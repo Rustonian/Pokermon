@@ -64,11 +64,66 @@
     src.connect(fl); fl.connect(env(t, dur, o.gain || 0.2, o.attack));
     src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
   }
-  const chime = (t, f, dur, gain) => { // a soft bell: the note plus a quiet octave above it
-    tone(t, f, dur, { type: 'triangle', gain });
-    tone(t, f * 2, dur * 0.6, { gain: gain * 0.35 });
-    tone(t, f * 3.01, dur * 0.35, { gain: gain * 0.12 });
-  };
+  // --- instruments: plucked and bowed strings, wooden bars and blocks, hummed voices (no bells) ---
+  function env2(t, dur, gain, attack, release) { // swell in, hold, fade out
+    const g = ctx.createGain(), a = attack || 0.06, r = release || 0.15;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + a);
+    g.gain.setValueAtTime(gain, t + Math.max(a, dur - r)); g.gain.linearRampToValueAtTime(0, t + dur);
+    g.connect(out); return g;
+  }
+  const strings = {};
+  function pluck(t, f, dur, gain) { // a plucked string (harp, guitar), modelled the classic way: a burst of noise ringing down
+    const sr = ctx.sampleRate, key = Math.round(f) + ':' + dur;
+    let buf = strings[key];
+    if (!buf) {
+      const n = Math.max(2, Math.round(sr / f)), ring = new Float32Array(n);
+      let prev = 0;
+      for (let i = 0; i < n; i++) { prev = 0.5 * prev + 0.5 * (Math.random() * 2 - 1); ring[i] = prev; } // a soft pick, not a sharp one
+      buf = strings[key] = ctx.createBuffer(1, Math.floor(sr * dur), sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0, j = 0; i < d.length; i++) { const k = (j + 1) % n; d[i] = ring[j]; ring[j] = 0.4985 * (ring[j] + ring[k]); j = k; }
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    const g = ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(gain, t + dur * 0.7); g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(lp); lp.connect(g); g.connect(out); src.start(t);
+  }
+  function wood(t, f, dur, gain) { // a wooden bar, like a marimba
+    tone(t, f, dur, { gain, attack: 0.003 });
+    tone(t, f * 4, Math.min(0.09, dur), { gain: gain * 0.28, attack: 0.002 });
+    noise(t, 0.012, { f: 1100, q: 1.5, gain: gain * 0.7, attack: 0.001 });
+  }
+  function knock(t, f, gain) { // a hollow wood block
+    noise(t, 0.07, { f, q: 9, gain: gain * 2.2, attack: 0.001 });
+    tone(t, f, 0.06, { gain: gain * 0.6, attack: 0.001 });
+  }
+  const VOWEL = { oo: [[320, 1], [820, 0.4], [2300, 0.04]], ah: [[700, 1], [1150, 0.6], [2500, 0.12]], mm: [[260, 1], [1000, 0.1]], uh: [[520, 1], [1000, 0.5], [2300, 0.06]] };
+  function voice(t, f, dur, o) { // a hummed or sung note: a buzzy source shaped by the mouth's resonances
+    o = o || {};
+    const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.setValueAtTime(f, t);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + dur);
+    const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.2; lg.gain.value = f * 0.012; // a little vibrato
+    l.connect(lg); lg.connect(osc.frequency); l.start(t); l.stop(t + dur + 0.05);
+    const dest = env2(t, dur, o.gain || 0.2, o.attack || 0.09, o.release || 0.2);
+    (VOWEL[o.vowel || 'oo']).forEach(([ff, amt]) => {
+      const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = ff; b.Q.value = 5;
+      const g = ctx.createGain(); g.gain.value = amt; osc.connect(b); b.connect(g); g.connect(dest);
+    });
+    osc.start(t); osc.stop(t + dur + 0.05);
+  }
+  function bow(t, f, dur, gain, to) { // a bowed string, cello-like
+    [1, 1.004].forEach(m => {
+      const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.setValueAtTime(f * m, t);
+      if (to) osc.frequency.exponentialRampToValueAtTime(to * m, t + dur);
+      const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.5; lg.gain.value = f * 0.008;
+      l.connect(lg); lg.connect(osc.frequency); l.start(t); l.stop(t + dur + 0.05);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(2200, f * 6); lp.Q.value = 0.7;
+      osc.connect(lp); lp.connect(env2(t, dur, gain * 0.5, 0.07, 0.18)); osc.start(t); osc.stop(t + dur + 0.05);
+    });
+  }
+  // note pitches
+  const N = { C2: 65.41, G2: 98, A2: 110, C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, G3: 196, A3: 220, Bb3: 233.08, B3: 246.94,
+    C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99 };
 
   // ---------- the sounds ----------
   const S = {
@@ -107,12 +162,12 @@
       const n = Math.max(1, Math.min(3, (o && o.n) || 1));
       for (let i = 0; i < n; i++) {
         const t0 = t + i * 0.07, land = t0 + 1.45 + i * 0.15, p = 1 + i * 0.06;
-        [2640, 4150, 6240].forEach((f, k) => tone(t0, f * p, 1.1, { gain: 0.07 / (k + 1), wob: 13, wobAmt: 0.004, attack: 0.002 }));
+        [1480, 2330, 3110].forEach((f, k) => tone(t0, f * p, 0.5, { gain: 0.06 / (k + 1), wob: 13, wobAmt: 0.004, attack: 0.002 })); // a short, dull ring
         noise(t0, 0.02, { filter: 'highpass', f: 5000, gain: 0.2, attack: 0.001 });
-        tone(land, 2900 * p, 0.25, { gain: 0.1, attack: 0.001 });
-        tone(land, 4700 * p, 0.14, { gain: 0.05, attack: 0.001 });
+        tone(land, 1650 * p, 0.14, { gain: 0.09, attack: 0.001 });
+        tone(land, 2480 * p, 0.09, { gain: 0.05, attack: 0.001 });
         noise(land, 0.03, { f: 1800, q: 1, gain: 0.22, attack: 0.001 });
-        tone(land + 0.09, 3100 * p, 0.12, { gain: 0.05, attack: 0.001 });
+        knock(land, 500, 0.12); tone(land + 0.09, 1750 * p, 0.08, { gain: 0.04, attack: 0.001 });
       }
     },
     // battle
@@ -127,75 +182,78 @@
       noise(t, 0.2, { filter: 'lowpass', f: 2600, to: 400, gain: 0.45, attack: 0.001 });
       noise(t + 0.02, 0.35, { f: 700, q: 0.5, gain: 0.14 });
     },
-    block(t) {
-      tone(t, 1760, 0.22, { type: 'square', gain: 0.07, attack: 0.001, lp: 6000 });
-      tone(t, 2637, 0.3, { gain: 0.1, attack: 0.001 });
-      noise(t, 0.03, { filter: 'highpass', f: 4000, gain: 0.2, attack: 0.001 });
+    block(t) { // a hard knock on wood
+      knock(t, 950, 0.3); knock(t + 0.012, 620, 0.22);
+      tone(t, 140, 0.09, { to: 80, gain: 0.25, attack: 0.002 });
     },
-    ko(t) {
-      tone(t, 392, 0.55, { type: 'triangle', to: 70, gain: 0.3 });
-      tone(t + 0.02, 294, 0.6, { type: 'sawtooth', to: 52, gain: 0.12, lp: 900 });
+    ko(t) { // a falling groan, then the body hits the floor
+      voice(t, N.G4, 0.55, { to: 80, vowel: 'ah', gain: 0.24, attack: 0.03, release: 0.1 });
+      bow(t, N.D4, 0.55, 0.14, 60);
       S.bigHit(t + 0.5);
     },
-    revive(t) {
-      tone(t, 300, 0.4, { to: 1200, type: 'triangle', gain: 0.16, attack: 0.1 });
-      chime(t + 0.3, 1318.5, 0.6, 0.16); chime(t + 0.4, 1760, 0.7, 0.14);
+    revive(t) { // a voice rising back up, then a bright pluck
+      voice(t, N.G3, 0.55, { to: N.G4, vowel: 'ah', gain: 0.22, attack: 0.12 });
+      pluck(t + 0.42, N.C4, 0.9, 0.3); pluck(t + 0.5, N.G4, 0.9, 0.3); pluck(t + 0.58, N.C5, 1, 0.28);
     },
     // good things
-    heal(t) { [523.25, 659.25, 783.99].forEach((f, i) => chime(t + i * 0.085, f, 0.5, 0.16)); },
-    good(t) { chime(t, 659.25, 0.3, 0.14); chime(t + 0.1, 880, 0.4, 0.14); },
-    activity(t) { // a little run of sparkles
-      noise(t, 0.35, { filter: 'highpass', f: 5000, to: 9000, gain: 0.05, attack: 0.1 });
-      [880, 1108.7, 1318.5, 1760].forEach((f, i) => chime(t + i * 0.055, f, 0.35, 0.1));
+    heal(t) { // a harp run over a soft hum
+      [N.C4, N.E4, N.G4, N.C5].forEach((f, i) => pluck(t + i * 0.085, f, 0.9, 0.3));
+      voice(t, N.C4, 0.75, { vowel: 'oo', gain: 0.1, attack: 0.15, release: 0.3 });
     },
-    ascend(t) {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => chime(t + i * 0.11, f, 0.7, 0.17));
-      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach(f => chime(t + 0.5, f, 1.4, 0.09));
-      noise(t + 0.5, 0.9, { filter: 'highpass', f: 6000, gain: 0.04, attack: 0.05 });
+    good(t) { wood(t, N.E4, 0.3, 0.3); wood(t + 0.11, N.A4, 0.4, 0.3); },
+    activity(t) { // a quick run up a marimba
+      [N.A3, N.D4, N.E4, N.A4].forEach((f, i) => wood(t + i * 0.06, f, 0.32, 0.26));
+      pluck(t + 0.24, N.A3, 0.7, 0.16);
     },
-    steal(t) { tone(t, 900, 0.09, { to: 500, type: 'triangle', gain: 0.16 }); tone(t + 0.1, 600, 0.12, { to: 1300, type: 'triangle', gain: 0.16 }); S.slide(t + 0.05); },
+    ascend(t) { // voices swelling into a chord, with a harp run climbing through it
+      [[N.C3, 'oo'], [N.G3, 'ah'], [N.E4, 'ah']].forEach(([f, v], i) => voice(t + i * 0.08, f, 1.7, { vowel: v, gain: 0.13, attack: 0.35, release: 0.5 }));
+      [N.C3, N.G3, N.C4, N.E4, N.G4, N.C5].forEach((f, i) => pluck(t + 0.15 + i * 0.1, f, 1.3, 0.26));
+    },
+    steal(t) { pluck(t, N.A3, 0.25, 0.3); pluck(t + 0.1, N.D4, 0.3, 0.3); S.slide(t + 0.05); },
     // bad things
     tick(t) { // poison, burn or infection doing its damage at the start of a turn
-      tone(t, 196, 0.14, { type: 'square', to: 150, gain: 0.13, lp: 700 });
-      tone(t + 0.15, 147, 0.2, { type: 'square', to: 104, gain: 0.13, lp: 700 });
+      wood(t, N.G3, 0.16, 0.3); wood(t + 0.15, N.Eb3, 0.24, 0.32);
     },
     poison(t) {
-      tone(t, 330, 0.6, { to: 150, type: 'triangle', gain: 0.2, wob: 9, wobAmt: 0.08 });
-      [0.1, 0.24, 0.33, 0.46].forEach(d => tone(t + d, rnd(500, 900), 0.06, { to: rnd(1000, 1500), gain: 0.07 })); // bubbles
+      voice(t, N.E4, 0.65, { to: N.Bb3, vowel: 'uh', gain: 0.2, attack: 0.05 }); // a queasy groan sliding down
+      [0.1, 0.24, 0.33, 0.46].forEach(d => tone(t + d, rnd(350, 600), 0.06, { to: rnd(700, 950), gain: 0.07 })); // bubbles
     },
     burn(t) {
       noise(t, 0.5, { f: 900, to: 3500, q: 0.7, gain: 0.2, attack: 0.03 });
       for (let i = 0; i < 9; i++) noise(t + rnd(0.02, 0.5), 0.012, { filter: 'highpass', f: 3500, gain: rnd(0.1, 0.25), attack: 0.001 }); // crackle
       tone(t, 110, 0.5, { type: 'sawtooth', to: 70, gain: 0.1, lp: 500 });
     },
-    infect(t) { // two notes that grind against each other, sinking
-      tone(t, 233, 0.8, { type: 'sawtooth', to: 110, gain: 0.13, lp: 1100, wob: 6, wobAmt: 0.03 });
-      tone(t, 247, 0.8, { type: 'sawtooth', to: 104, gain: 0.13, lp: 1100 });
-      noise(t + 0.1, 0.5, { f: 400, to: 180, q: 3, gain: 0.2, attack: 0.1 });
+    infect(t) { // two low voices that grind against each other, sinking
+      voice(t, N.Bb3, 0.85, { to: N.A2, vowel: 'uh', gain: 0.2, attack: 0.06 });
+      voice(t, N.B3, 0.85, { to: 104, vowel: 'ah', gain: 0.16, attack: 0.06 });
+      noise(t + 0.1, 0.5, { f: 400, to: 180, q: 3, gain: 0.16, attack: 0.1 });
     },
-    curse(t) {
-      tone(t, 440, 0.3, { type: 'triangle', gain: 0.2 }); tone(t + 0.16, 311.1, 0.55, { type: 'triangle', to: 290, gain: 0.22 });
-      tone(t + 0.16, 155.5, 0.6, { type: 'sawtooth', gain: 0.08, lp: 600 });
+    curse(t) { // a cello sinking a dark interval
+      bow(t, N.A3, 0.3, 0.3); bow(t + 0.24, N.Eb3, 0.65, 0.34, 150);
+      voice(t + 0.24, N.Eb3 / 2, 0.65, { vowel: 'oo', gain: 0.12 });
     },
-    sleep(t) { tone(t, 659.25, 0.4, { gain: 0.15, attack: 0.05 }); tone(t + 0.3, 523.25, 0.45, { gain: 0.15, attack: 0.05 }); tone(t + 0.6, 392, 0.8, { to: 370, gain: 0.15, attack: 0.05 }); },
-    dazzle(t) { for (let i = 0; i < 7; i++) tone(t + i * 0.05 + rnd(0, 0.02), rnd(2200, 5200), 0.12, { gain: 0.07, attack: 0.001 }); },
-    debuff(t) { tone(t, 349.2, 0.16, { type: 'triangle', gain: 0.18 }); tone(t + 0.14, 261.6, 0.32, { type: 'triangle', to: 247, gain: 0.2 }); },
+    sleep(t) { // a hummed lullaby drifting down
+      voice(t, N.E4, 0.42, { vowel: 'mm', gain: 0.2, attack: 0.07 }); voice(t + 0.36, N.C4, 0.42, { vowel: 'mm', gain: 0.2, attack: 0.07 });
+      voice(t + 0.72, N.G3, 0.8, { to: 185, vowel: 'mm', gain: 0.2, attack: 0.07, release: 0.4 });
+    },
+    dazzle(t) { const P = [N.E4, N.G4, N.B4, N.D5, N.E5]; for (let i = 0; i < 7; i++) pluck(t + i * 0.05 + rnd(0, 0.02), P[Math.floor(rnd(0, 5))], 0.3, 0.2); }, // a scatter of pizzicato
+    debuff(t) { wood(t, N.F3, 0.2, 0.3); wood(t + 0.14, N.C3, 0.38, 0.34); },
     // turns and endings
-    turn(t) { chime(t, 659.25, 0.5, 0.2); chime(t + 0.16, 987.77, 0.8, 0.2); },
-    win(t) {
-      [523.25, 659.25, 783.99].forEach((f, i) => chime(t + i * 0.13, f, 0.4, 0.2));
-      [523.25, 659.25, 783.99, 1046.5].forEach(f => chime(t + 0.42, f, 1.6, 0.13));
-      [1046.5, 1318.5, 1568].forEach((f, i) => chime(t + 0.75 + i * 0.1, f, 1.1, 0.1));
+    turn(t) { knock(t, 700, 0.2); wood(t, N.G3, 0.4, 0.3); wood(t + 0.17, N.D4, 0.6, 0.3); },
+    win(t) { // a strummed chord, a marimba flourish and voices holding the chord
+      [N.G2, N.D3, N.G3, N.B3, N.D4, N.G4].forEach((f, i) => pluck(t + i * 0.03, f, 1.8, 0.24));
+      [N.G3, N.B3, N.D4, N.G4].forEach((f, i) => wood(t + 0.3 + i * 0.1, f, 0.4, 0.22));
+      [[N.G3, 'ah'], [N.B3, 'ah'], [N.D4, 'ah']].forEach(([f, v]) => voice(t + 0.6, f, 1.3, { vowel: v, gain: 0.12, attack: 0.25, release: 0.5 }));
+      [N.G2, N.D3, N.G3, N.B3, N.D4, N.G4].forEach((f, i) => pluck(t + 0.72 + i * 0.025, f, 1.4, 0.22));
     },
-    lose(t) {
-      [392, 349.2, 311.1].forEach((f, i) => tone(t + i * 0.26, f, 0.4, { type: 'triangle', gain: 0.2 }));
-      [130.8, 155.5, 196].forEach(f => tone(t + 0.78, f, 1.5, { type: 'triangle', gain: 0.14 }));
+    lose(t) { // a cello walking down, and a low hum to finish
+      [N.G3, N.F3, N.Eb3].forEach((f, i) => bow(t + i * 0.3, f, 0.36, 0.3));
+      bow(t + 0.9, N.C3, 1.2, 0.3); voice(t + 0.9, N.C3, 1.2, { vowel: 'mm', gain: 0.14, attack: 0.2, release: 0.5 }); voice(t + 0.9, N.G2, 1.2, { vowel: 'oo', gain: 0.1, attack: 0.2, release: 0.5 });
     },
   };
 
   // volume of each sound, balanced so the card sounds sit under the hits and chimes
-  const TRIM = { deal: 1.7, slide: 3, coin: 1.4, whoosh: 2.5, block: 1.1, revive: 1.7, heal: 1.7, good: 2, activity: 2.2, steal: 1.7,
-    tick: 2.5, poison: 2.1, burn: 1.7, infect: 1.7, curse: 1.4, sleep: 2, dazzle: 3.5, debuff: 1.8, turn: 1.8, lose: 1.7 };
+  const TRIM = { deal: 1.7, slide: 3, whoosh: 2.5, coin: 1.5, revive: 1.4, heal: 1.2, poison: 2.6, burn: 1.6, infect: 2.6, curse: 1.3, sleep: 3.2, dazzle: 1.4, lose: 1.5 };
   function play(name, o) {
     if (muted) return;
     init();
