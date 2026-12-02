@@ -97,6 +97,7 @@
       ${join ? '' : `<div class="box"><h3>Play solo</h3>
         <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer</button></div>`}
       <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
+      <div><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(showRoster)}>Characters</button></div>
     </div>`;
   }
   function go(fn) {
@@ -887,6 +888,7 @@
     openSheet(`<h3>Menu</h3>
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <button class="btn alt" ${son(showRules)}>Rules</button>
+      <button class="btn alt" ${son(showRoster)}>Characters</button>
       <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
   }
   function showRules() {
@@ -900,7 +902,24 @@
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1.</p>
+      <button class="btn alt" ${son(showRoster)}>See all characters</button>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  }
+  // every Player in the game, grouped by class, with Ascension lines last
+  function showRoster() {
+    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span>${d.icon} ${esc(d.name)}</span><span>${d.hp} HP</span></div>
+      <div class="cost">${suitSym(d.cls)} ${CL(d.cls).name} · Retreat ${d.retreat}</div>
+      ${d.ability ? `<div class="muted"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
+      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div>
+        <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
+    const groups = ['magic', 'brute', 'cunning'].map(c => {
+      const list = D.PLAYERS.filter(p => p.cls === c && !p.royal);
+      return `<h4 class="rhead">${suitSym(c)} ${CL(c).name} (${list.length}) <small>${CL(c).beats ? 'beats ' + CL(CL(c).beats).name : ''}</small></h4>${list.map(row).join('')}`;
+    });
+    const royals = ['D', 'C', 'S', 'H'].map(su => D.PLAYERS.filter(p => p.royal && p.suit === su).sort((a, b) => 'JQK'.indexOf(a.royal) - 'JQK'.indexOf(b.royal)).map(row).join('')).join('');
+    openSheet(`<div class="detail"><h3>Characters</h3><p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random each game.</p>
+      ${groups.join('')}<h4 class="rhead">Jacks, Queens and Kings <small>Jacks are dealt; Queens and Kings come from the deck</small></h4>${royals}
+      <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
   function shareLink() {
     const url = shareUrl();

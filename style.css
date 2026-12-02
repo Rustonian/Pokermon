@@ -193,3 +193,10 @@ body.dragging { cursor: grabbing; }
 @keyframes flipH { 0% { transform: translateY(0) rotateX(0); } 50% { transform: translateY(-70px) rotateX(900deg); } 100% { transform: translateY(0) rotateX(1800deg); } }
 @keyframes flipT { 0% { transform: translateY(0) rotateX(0); } 50% { transform: translateY(-70px) rotateX(990deg); } 100% { transform: translateY(0) rotateX(1980deg); } }
 .coinres { font-weight: 800; font-size: 17px; color: var(--gold); opacity: 0; animation: pop .3s 1.85s ease-out forwards; }
+
+/* character list */
+.rhead { margin: 16px 0 2px; font-family: Cinzel, serif; font-size: 17px; color: var(--gold); }
+.rhead small { font: 400 12px Inter, sans-serif; color: var(--dim); margin-left: 6px; }
+.rost { border-left: 4px solid var(--cc, var(--line)); }
+.rost.magic { --cc: var(--magic); } .rost.brute { --cc: var(--brute); } .rost.cunning { --cc: var(--cunning); } .rost.royal { --cc: var(--royal); }
+.ratk { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
