@@ -513,18 +513,17 @@
       case 'loaded': P.loaded = 2; msg = 'every coin flip of theirs lands heads this turn and next'; break;
       case 'coronation': {
         // Crown ANY of your Players as a Queen or King you are holding: it becomes that exact card.
-        // Costs that card, every energy card on the Player, plus 1 (Queen) or 2 (King) more cards
-        // from hand, and ends the turn.
+        // Costs that card plus 2 more cards sacrificed from hand, and ends the turn. Energy stays on.
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
         const rc = P.hand.find(x => x.id === a.royalCard);
         if (!rc || !isAscension(rc)) return 'A Coronation needs a Queen or King from your hand.';
         const into = BY_ID[royalId(rc.r, rc.s)];
         if (t.cid === into.id) return `That Player is already the ${into.name}.`;
-        const n = rc.r === 'Q' ? 1 : 2, ids = a.cardIds || [];
-        if (ids.length !== n || new Set(ids).size !== n || ids.includes(rc.id) || ids.some(id => !P.hand.find(x => x.id === id))) return `Crowning a ${rc.r === 'Q' ? 'Queen' : 'King'} costs the ${rc.r === 'Q' ? 'Queen' : 'King'} plus ${n} more card${n > 1 ? 's' : ''} from your hand.`;
+        const n = 2, ids = a.cardIds || [];
+        if (ids.length !== n || new Set(ids).size !== n || ids.includes(rc.id) || ids.some(id => !P.hand.find(x => x.id === id))) return `A Coronation uses your ${rc.r === 'Q' ? 'Queen' : 'King'} and sacrifices 2 more cards from your hand.`;
         const cs = takeFromHand(P, ids), old = shortName(t);
         takeFromHand(P, [rc.id]); t.stack = [...(t.stack || []), rc]; // the Queen or King becomes the Player, like an Ascension
-        st.discard.push(...cs, ...t.energy); t.energy = [];
+        st.discard.push(...cs);
         t.cid = into.id; t.dmg = 0; t.status = t.status.infect ? { infect: true } : {}; // only a Potion cures infection
         crowned = { t, old };
         msg = `crowns ${old} as the ${into.name}`; break;

@@ -541,7 +541,7 @@
       case 'grave': return room && v.discard.length > 0;
       case 'trap': return !!P.arena && !P.chars[P.arena].status.trap;
       case 'loaded': return !P.loaded;
-      case 'coronation': return alive(P).length > 0 && P.hand.some(c => E.isAscension(c) && P.hand.length - 1 >= (c.r === 'Q' ? 1 : 2));
+      case 'coronation': return alive(P).length > 0 && P.hand.length >= 3 && P.hand.some(E.isAscension);
     }
     return true;
   }
@@ -1025,7 +1025,7 @@
       case 'mirror': return { keys: mine(P.arena && P.hand.length ? [P.arena] : []), hint: 'your Arena Player' };
       case 'phoenix': return { keys: mine(P.ko), hint: 'one of your knocked-out Players' };
       case 'trap': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
-      case 'coronation': return { keys: mine(actUsable(v, card) ? alive(P) : []), hint: 'one of your Players (needs a Queen or King in your hand, plus 1 more card for a Queen or 2 for a King)' };
+      case 'coronation': return { keys: mine(actUsable(v, card) ? alive(P) : []), hint: 'one of your Players (needs a Queen or King in your hand, plus 2 more cards to sacrifice)' };
     }
     return { board: true };
   }
@@ -1072,16 +1072,16 @@
       }
       case 'coronation': {
         const ch = P.chars[iid], cur = E.BY_ID[ch.cid];
-        // the Player becomes a Queen or King you are holding: that card is used up, plus 1 or 2 more
+        // the Player becomes a Queen or King you are holding: that card is used up, and 2 more are sacrificed
         const royals = P.hand.filter(E.isAscension);
         const royalCard = await choose(`👑 Crown ${cur.name} as…`, royals.map(c => {
-          const x = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()], n = c.r === 'Q' ? 1 : 2, same = x.id === ch.cid;
-          return { label: `${chip(c)} ${x.icon} ${esc(x.name)}`, sub: same ? `${esc(cur.name)} is already this` : `${suitSym(x.cls)} ${clsName(x)} · ${x.hp} HP · uses your ${E.cardLabel(c)} plus ${n} more card${n > 1 ? 's' : ''} from your hand`, disabled: same || P.hand.length - 1 < n, value: c.id };
-        }), `${ch.energy.length ? `All ${ch.energy.length} energy card${ch.energy.length > 1 ? 's' : ''} on ${esc(cur.name)} will be discarded. ` : ''}It is fully healed, and your turn ends with no attack.`);
+          const x = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()], n = 2, same = x.id === ch.cid;
+          return { label: `${chip(c)} ${x.icon} ${esc(x.name)}`, sub: same ? `${esc(cur.name)} is already this` : `${suitSym(x.cls)} ${clsName(x)} · ${x.hp} HP · uses your ${E.cardLabel(c)} and sacrifices ${n} more cards from your hand`, disabled: same || P.hand.length - 1 < n, value: c.id };
+        }), `${ch.energy.length ? `${esc(cur.name)} keeps its energy cards. ` : ''}It is fully healed, and your turn ends with no attack.`);
         if (!royalCard) return;
-        const n = P.hand.find(c => c.id === royalCard).r === 'Q' ? 1 : 2, rest = P.hand.filter(c => c.id !== royalCard);
+        const n = 2, rest = P.hand.filter(c => c.id !== royalCard);
         const ids = rest.length === n ? rest.map(c => c.id)
-          : await chooseMulti(`Discard ${n} more card${n > 1 ? 's' : ''} from your hand`, rest.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })), sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
+          : await chooseMulti(`Sacrifice ${n} cards from your hand`, rest.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })), sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
         if (ids) act({ ...base, iid, royalCard, cardIds: ids });
         return;
       }

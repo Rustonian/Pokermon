@@ -136,10 +136,10 @@
           if (atk && atk.ko) break;
           const t = maxBy(alive(P).filter(c => def(c).royal !== 'K' && hpLeft(c) <= 40 && c.dmg >= 30), c => -energyTotals(c).total);
           if (!t) break;
-          const rc = P.hand.filter(c => isAscension(c) && P.hand.length - 1 >= (c.r === 'Q' ? 1 : 2) && !(c.r === 'Q' && def(t).royal === 'Q'))
+          const rc = P.hand.filter(c => isAscension(c) && P.hand.length >= 3 && !(c.r === 'Q' && def(t).royal === 'Q'))
             .sort((a, b) => cardValue(b) - cardValue(a))[0]; // a King if it can be paid for
           if (!rc) break;
-          const n = rc.r === 'Q' ? 1 : 2;
+          const n = 2;
           const pay = P.hand.filter(c => c !== rc).sort((a, b) => cardValue(a) - cardValue(b)).slice(0, n);
           return { ...base, iid: t.iid, royalCard: rc.id, cardIds: pay.map(c => c.id) };
         }
