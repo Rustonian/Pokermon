@@ -22,9 +22,10 @@
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
 
-    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 70, retreat: 0, attacks: [
-      { name: 'Glitter', dmg: 20, total: 6, min: 3, effect: 'dazzle', text: "Flip a coin: heads, the target can't attack next turn" },
-      { name: 'Sparkle Burst', dmg: 40, total: 12, min: 6 } ] },
+    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 40, retreat: 0,
+      ability: 'Revival: once per game, when she is knocked out, she comes right back with 10 HP', attacks: [
+      { name: 'Pixie Dust', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
+      { name: 'Tiny Punch', dmg: 40, total: 5, min: 5 } ] },
     { id: 'ghost', icon: '👻', name: 'Ghost', cls: 'magic', hp: 80, retreat: 5,
       ability: 'Incorporeal: when attacked, flip a coin; heads, takes 20 less damage', attacks: [
       { name: 'Haunt', dmg: 30, total: 9, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
@@ -96,9 +97,8 @@
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'royal', hp: 70, retreat: 5, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 8, min: 0, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
       { name: 'Shiv', dmg: 40, total: 18, min: 0 } ] },
-    { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 10,
-      ability: 'Undead: his attacks do 10 more for every heart card attached to him', attacks: [
-      { name: 'Infection', dmg: 10, total: 10, min: 0, effect: 'poison', text: 'Infects the target: 10 damage each turn until it retreats' },
+    { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 10, attacks: [
+      { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Only a Potion cures it' },
       { name: 'Acid Vomit', dmg: 60, total: 25, min: 0, selfPerHeart: 10, text: 'Deals 10 to himself for every heart card attached to him' } ] },
 
     // ---- Royals (face cards) ----
@@ -147,7 +147,7 @@
   ];
 
   const ACTIVITIES = [
-    { id: 'potion', icon: '🧪', name: 'Potion', copies: 3, text: 'Fully heal any one of your Players' },
+    { id: 'potion', icon: '🧪', name: 'Potion', copies: 3, text: 'Fully heal any one of your Players and cure its infection' },
     { id: 'teleport', icon: '📜', name: 'Teleport Scroll', copies: 2, text: 'Swap your Arena Player with a Bench Player for free' },
     { id: 'banish', icon: '🌀', name: 'Banish Hex', copies: 2, text: 'Choose an opposing Bench Player; it swaps into their Arena' },
     { id: 'chest', icon: '💰', name: 'Treasure Chest', copies: 2, text: 'Draw 2 playing cards' },

@@ -15,7 +15,7 @@
     if (atk.effect === 'backstab' && target.dmg > 0) d += 30;
     if (d <= 0) return 0;
     d += st.t.rage || 0;
-    if (me.cid === 'zombie_barbarian') d += 10 * me.energy.filter(isHeart).length;
+    if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;
@@ -34,7 +34,7 @@
       for (const t of targets) {
         const d = estimate(st, atk, me, t, t === foe);
         let score = d + (d >= hpLeft(t) ? 100 : 0);
-        if (['poison', 'burn', 'sleep', 'curse', 'noretreat', 'decree', 'nightraid', 'plunder', 'usurp', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        if (['infect', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'decree', 'nightraid', 'plunder', 'usurp', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
@@ -97,7 +97,7 @@
     for (const card of P.acts) {
       const base = { type: 'activity', actId: card.id };
       switch (card.k) {
-        case 'potion': { const t = maxBy(alive(P).filter(c => c.dmg >= 40), c => c.dmg); if (t) return { ...base, iid: t.iid }; break; }
+        case 'potion': { const t = maxBy(alive(P).filter(c => c.dmg >= 40 || c.status.infect), c => c.dmg + (c.status.infect ? 100 : 0)); if (t) return { ...base, iid: t.iid }; break; }
         case 'chest': if (P.hand.length <= HAND_LIMIT - 2 && (st.deck.length || st.discard.length)) return base; break;
         case 'crystal': if (P.hand.length < HAND_LIMIT && (st.deck.length || st.discard.length)) return base; break;
         case 'glove': if (O.hand.length + O.acts.length > 0) return base; break;

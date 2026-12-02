@@ -276,14 +276,14 @@
   function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   function dmgText(a) { return a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
-  function costText(a, cls) { return a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
+  function costText(a, cls) { return !a.total ? 'no energy' : a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
   // heart Royals and classless Players share the 'royal' class rules; only the label differs
   function clsName(d) { return d.cls === 'royal' && !d.royal ? 'Classless' : CL(d.cls).name; }
   function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${clsName(d)}">${suitSym(d.cls)}</span>`; }
   function statusIcons(c) {
     const s = c.status, out = [];
-    if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
+    if (s.infect) out.push('🧟'); if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
     if (s.dazzle) out.push('✨'); if (s.tired) out.push('😮‍💨'); if (s.noRetreat) out.push('🔒'); if (s.curse) out.push('🩸'); if (s.shell) out.push('🛡️'); if (s.mirror) out.push('🪞');
     return out.join(' ');
   }
@@ -302,7 +302,7 @@
     const P = v.players[v.me], O = v.players[1 - v.me];
     const hearts = P.hand.filter(E.isHeart).length, room = P.hand.length < E.HAND_LIMIT;
     switch (card.k) {
-      case 'potion': return alive(P).some(i => P.chars[i].dmg);
+      case 'potion': return alive(P).some(i => P.chars[i].dmg || P.chars[i].status.infect);
       case 'teleport': return !!P.arena && P.bench.length > 0;
       case 'banish': return !!O.arena && O.bench.length > 0;
       case 'chest': case 'crystal': return room && (v.deckCount > 0 || v.discard.length > 0);
@@ -370,6 +370,7 @@
     const mine = owner === v.me;
     const et = E.energyTotals(c);
     const st = c.status, sl = [];
+    if (st.infect) sl.push('🧟 Infected: 10 damage at the start of every turn until it is knocked out. Only a Potion cures it');
     if (st.poison) sl.push('☠️ Poisoned: 10 damage at the start of its turn until it retreats');
     if (st.burn) sl.push('🔥 Burned: 10 damage at the start of its turn until it retreats');
     if (st.sleep) sl.push('💤 Asleep: flips a coin each turn, tails it can’t attack');
@@ -385,7 +386,7 @@
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span class="admg">${dmgText(a)}</span></div>
-        <div class="cost ${E.canPay(c, a) ? 'ok' : ''}">Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}${E.canPay(c, a) ? ' ✔ ready' : ''}</div>
+        <div class="cost ${E.canPay(c, a) ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${E.canPay(c, a) ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
@@ -703,7 +704,7 @@
     const me = v.me, P = v.players[me], O = v.players[1 - me];
     const mine = l => l.map(i => `pc:${me}:${i}`), theirs = l => l.map(i => `pc:${1 - me}:${i}`);
     switch (card.k) {
-      case 'potion': return { keys: mine(alive(P).filter(i => P.chars[i].dmg)), hint: 'one of your damaged Players' };
+      case 'potion': return { keys: mine(alive(P).filter(i => P.chars[i].dmg || P.chars[i].status.infect)), hint: 'one of your damaged or infected Players' };
       case 'teleport': return { keys: mine(P.arena ? P.bench : []), hint: 'one of your Bench Players' };
       case 'banish': return { keys: theirs(O.arena ? O.bench : []), hint: 'an opposing Bench Player' };
       case 'dispel': return { keys: theirs(alive(O).filter(i => O.chars[i].energy.length)), hint: 'an opposing Player with energy' };

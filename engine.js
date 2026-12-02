@@ -106,6 +106,11 @@
       const c = iid && P.chars[iid];
       if (c && c.cid === 'reptilian' && c.dmg > 0) { heal(st, c, 10); log(st, `Regrow: ${shortName(c)} heals 10.`); }
     }
+    for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
+      const c = iid && P.chars[iid];
+      if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { log(st, `${shortName(c)} takes 10 from infection.`); damage(st, p, iid, 10, rng); }
+    }
+    if (st.phase !== 'play') return;
     if (a) {
       for (const k of ['poison', 'burn']) {
         if (a.status[k] && st.phase === 'play' && P.arena === a.iid) {
@@ -157,6 +162,9 @@
     if (c.cid === 'zombie_cat_herd') { // every knockout, not once per game
       if (flip(st, rng, 'Nine Lives')) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
       log(st, `Nine Lives: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
+    }
+    if (c.cid === 'pixie' && !c.revived) { // once per game
+      c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `Revival! ${d.name} comes right back with 10 HP.`); return false;
     }
     if (c.cid === 'king_c' && !c.willUsed) {
       c.willUsed = true; c.dmg = d.hp - 10; log(st, `Iron Will! ${d.name} survives with 10 HP.`); return false;
@@ -356,7 +364,8 @@
     switch (k) {
       case 'potion': {
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
-        msg = `fully heals ${shortName(t)} (+${heal(st, t, Infinity)})`; break;
+        const cured = t.status.infect; delete t.status.infect;
+        msg = `fully heals ${shortName(t)} (+${heal(st, t, Infinity)})${cured ? ' and cures its infection' : ''}`; break;
       }
       case 'teleport': {
         if (!P.bench.includes(a.to) || !arena) return 'Choose a Bench Player.';
@@ -469,7 +478,7 @@
     if (atk.effect === 'lure' && a.pull && !O.bench.includes(a.pull)) return 'Choose an opposing Bench Player.';
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
 
-    st.cap = []; st.hits = [];
+    st.cap = []; st.hits = []; st.revivedNow = null;
     log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `Mimic → ${atk.name}` : atk.name}!`);
     if (atk.effect === 'lure' && a.pull) {
       moveToBench(foe);
@@ -520,7 +529,7 @@
     let dmg = base;
     if (base > 0) {
       dmg += T.rage;
-      if (me.cid === 'zombie_barbarian') { const h = me.energy.filter(isHeart).length; if (h) { dmg += 10 * h; log(st, `Undead: +${10 * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
+      if (atk.perHeart) { const h = me.energy.filter(isHeart).length; if (h) { dmg += atk.perHeart * h; log(st, `+${atk.perHeart * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
@@ -534,10 +543,11 @@
     else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
 
     // status effects on target (if it survived)
-    if (!ko && st.phase === 'play') {
+    if (!ko && st.phase === 'play' && st.revivedNow !== target.iid) { // a Player that just used Revival shrugs off the attack's effect
       const s = target.status;
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = true; log(st, `${shortName(target)} falls asleep.`); }
+      if (atk.effect === 'infect') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
@@ -613,7 +623,7 @@
     takeFromHand(P, [card.id]);
     tgt.energy = tgt.energy.filter(c => !cost.includes(c)); st.discard.push(...cost);
     tgt.stack = [...(tgt.stack || []), card];
-    tgt.cid = royalId(card.r, card.s); tgt.dmg = 0; tgt.status = {};
+    tgt.cid = royalId(card.r, card.s); tgt.dmg = 0; tgt.status = tgt.status.infect ? { infect: true } : {}; // only a Potion cures infection
     st.cap = [];
     log(st, `\u2728 ${oldName} Ascends into the ${def(tgt).name}! Fully healed.`);
     if (tgt.cid === 'king_d') { const n = draw(st, p, 2); log(st, `Command: draws ${n} card${n === 1 ? '' : 's'}.`); }
