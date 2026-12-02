@@ -49,7 +49,7 @@
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
-    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null,
+    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null, ready: false, wait: false, dealing: false, dealNow: false, dealTm: null,
     reports: {}, rec: null, recFor: null };
 
   // ---------- click handlers ----------
@@ -387,9 +387,9 @@
   // the computer makes one move at a time, with a pause so you can follow along
   function scheduleCpu() {
     clearTimeout(app.cpuTm);
-    if (!cpuDue() || app.box || app.coin) return;
+    if (!cpuDue() || app.box || app.coin || app.wait || app.dealing) return;
     app.cpuTm = setTimeout(() => {
-      if (!cpuDue() || app.box || app.coin) return;
+      if (!cpuDue() || app.box || app.coin || app.wait || app.dealing) return;
       const st = app.state;
       let err = E.apply(st, 1, AI.next(st, 1));
       if (err) err = E.apply(st, 1, { type: 'endTurn' });
@@ -607,11 +607,20 @@
       app.coinTm = setTimeout(() => { if (app.coin === cn) { app.coin = null; render(); } }, 3600);
     }
 
+    // The opening hands stay in the deck until teams are chosen and the coin is flipped. Then a
+    // "Ready?" pop-up comes up, and saying yes deals your cards from the draw pile into your hand.
+    if (v.phase === 'draft' || v.phase === 'setup') app.ready = false;
+    else if (!app.ready && !(v.phase === 'play' && v.turnNo === 1 && (v.turn !== me || v.t.drawn === false))) app.ready = true; // came back to a game already under way
+    const undealt = v.phase === 'draft' || v.phase === 'setup' || (v.phase === 'play' && !app.ready);
+    app.wait = v.phase === 'play' && !app.ready;
+    const myHand = undealt ? [] : P.hand, myActs = undealt ? [] : P.acts;
+
     // which cards are new in my hand since the last render?
     const ids = [...P.hand.map(c => c.id), ...P.acts.map(a => a.id)];
     let newIds = [];
     if (app.prev && app.prev.seat === me) newIds = ids.filter(id => !app.prev.ids.has(id));
     app.prev = { seat: me, ids: new Set(ids) };
+    if (undealt || app.dealNow) newIds = [];
     newIds.forEach(id => app.fresh.add(id));
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
@@ -623,7 +632,7 @@
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
-    html += `<div class="side opp"><div class="sidehead"><span><i class="tag">Opponent</i><b>${esc(O.name)}</b></span><span>Hand ${O.handCount} · Activities ${O.actsCount}</span></div>`;
+    html += `<div class="side opp"><div class="sidehead"><span><i class="tag">Opponent</i><b>${esc(O.name)}</b></span><span>${undealt ? '' : `Hand ${O.handCount} · Activities ${O.actsCount}`}</span></div>`;
     if (v.phase === 'draft') html += `<p class="muted">${v.draft.turn === me ? `${esc(O.name)} is waiting for your pick.` : `${esc(O.name)} is picking…`}</p>`;
     else if (v.phase === 'setup') html += `${v.draft ? `<div class="dteam">${teamChips(O)}</div>` : ''}<p class="muted">${O.ready ? `${esc(O.name)} has chosen an Arena Player.` : `${esc(O.name)} is choosing an Arena Player…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
@@ -632,7 +641,7 @@
     html += `</div>`;
 
     // draw pile + log strip
-    html += `<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount}</b><span>deck</span></div>
+    html += `<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount + (undealt ? P.hand.length + O.handCount : 0)}</b><span>deck</span></div>
       <div class="logstrip" ${on(showLog)}>${v.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
 
     // prompts
@@ -668,10 +677,10 @@
 
     // hand
     const dragOk = mayAct ? 'data-drag' : 'data-nodrag';
-    html += `<div class="hand"><div class="hgrp" style="flex:${Math.max(P.hand.length, 2)}"><h5>Cards ${P.hand.length}/${E.HAND_LIMIT}</h5><div class="cards">${P.hand.map(c =>
-      cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `${dragOk}="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || '<span class="muted">Empty</span>'}</div></div>
-      <div class="hgrp" style="flex:${Math.max(P.acts.length, 2)}"><h5>Activity ${P.acts.length}</h5><div class="cards">${P.acts.map(a =>
-      actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `${dragOk}="act:${a.id}" ${on(() => clickAct(a))}`)).join('') || '<span class="muted">None</span>'}</div></div></div></div>`;
+    html += `<div class="hand"><div class="hgrp" style="flex:${Math.max(myHand.length, 2)}"><h5>Cards ${myHand.length}/${E.HAND_LIMIT}</h5><div class="cards">${myHand.map(c =>
+      cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `${dragOk}="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || `<span class="muted">${undealt ? 'Dealt when the battle starts' : 'Empty'}</span>`}</div></div>
+      <div class="hgrp" style="flex:${Math.max(myActs.length, 2)}"><h5>Activity ${myActs.length}</h5><div class="cards">${myActs.map(a =>
+      actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `${dragOk}="act:${a.id}" ${on(() => clickAct(a))}`)).join('') || (undealt ? '' : '<span class="muted">None</span>')}</div></div></div></div>`;
 
     if (v.phase === 'over') {
       const won = v.winner === me;
@@ -684,7 +693,7 @@
     $('#app').innerHTML = html;
 
     renderOverlay(v);
-    flyIn(v, newIds);
+    if (app.dealNow) { app.dealNow = false; flyIn(v, ids, true); } else flyIn(v, newIds);
     if (app.hits && !app.coin) { playHits(app.hits); app.hits = null; }
     if (drag && drag.active) markTargets();
     scheduleAutoEnd(); scheduleCpu();
@@ -754,6 +763,13 @@
     if (k === 'coin') { clearTimeout(app.coinTm); app.coin = null; render(); }
     else if (k === 'dismiss') { clearTimeout(app.boxTm); app.box = null; render(); }
     else if (k === 'draw') act({ type: 'draw' });
+    else if (k === 'ready') {
+      const v = app.view, n = v.players[v.me].hand.length + v.players[v.me].acts.length;
+      app.ready = true; app.dealNow = true; app.dealing = true;
+      clearTimeout(app.dealTm);
+      app.dealTm = setTimeout(() => { app.dealing = false; render(); }, n * DEAL_GAP + 1100); // hold the turn pop-up until the last card lands
+      render();
+    }
   }
   function renderOverlay(v) {
     let key = '', html = '', cls = 'overlay';
@@ -773,6 +789,14 @@
         <div class="evtitle">${esc(ev.lines[0] || '')}</div>
         ${ev.lines.slice(1).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
         <button class="btn" data-ov="dismiss">OK</button></div>`;
+    } else if (v && app.wait) {
+      const first = v.players[v.turn].name;
+      key = 'ready' + v.me; cls += ' light';
+      html = `<div class="turnbox"><div class="big">Ready to battle?</div>
+        <div class="evline">${v.turn === v.me && app.mode !== 'local' ? 'You go first.' : esc(first) + ' goes first.'}</div>
+        <button class="btn bigbtn" data-ov="ready">${app.mode === 'local' ? esc(first) + ' is ready' : 'Ready!'}</button></div>`;
+    } else if (v && app.dealing) {
+      key = '';
     } else if (v && needsDraw(v)) {
       const P = v.players[v.me], full = P.hand.length >= E.HAND_LIMIT, empty = !v.deckCount && !v.discard.length;
       key = 'turn' + v.turnNo + ':' + v.me + ':' + v.seq;
@@ -790,7 +814,8 @@
   }
 
   // newly drawn cards fly from the draw pile into the hand
-  function flyIn(v, newIds) {
+  const DEAL_GAP = 230; // ms between cards in the opening deal
+  function flyIn(v, newIds, deal) {
     if (!newIds.length) return;
     const dk = $('#deckpile'), got = [];
     newIds.forEach((id, i) => {
@@ -798,10 +823,10 @@
       if (!el || !el.animate) return;
       const c = v.players[v.me].hand.find(x => x.id === id);
       if (c) got.push(E.cardLabel(c));
-      const b = el.getBoundingClientRect(), a = c && dk ? dk.getBoundingClientRect() : null;
+      const b = el.getBoundingClientRect(), a = (c || deal) && dk ? dk.getBoundingClientRect() : null;
       const from = a ? `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(.6) rotate(-12deg)` : 'translateY(-30px) scale(.5)';
       el.animate([{ transform: from, opacity: .2 }, { transform: 'translateY(-18px) scale(1.2)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }],
-        { duration: 750, delay: i * 160, easing: 'ease-out', fill: 'backwards' });
+        { duration: 750, delay: i * (deal ? DEAL_GAP : 160), easing: 'ease-out', fill: 'backwards' });
     });
     if (got.length && got.length <= 3) toast('You got ' + got.join(', '));
   }
@@ -1266,8 +1291,8 @@
   }
   function leave() {
     try { if (app.conn) app.conn.close(); if (app.peer) app.peer.destroy(); } catch (e) { }
-    clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm);
-    app.coin = null; app.seenCoin = null;
+    clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
+    app.coin = null; app.seenCoin = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null;
     history.replaceState(null, '', location.pathname); closeSheet(); render();
