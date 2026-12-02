@@ -320,7 +320,7 @@
     if ((!t.playUsed || t.extraAttach > 0) && P.hand.length) return true;
     if (attackReady(v) || canRetreat(v)) return true;
     if (!t.heartDraw && P.hand.filter(E.isHeart).length >= 2) return true;
-    if (!t.actUsed && P.hand.some(c => E.isAscension(c) && alive(P).some(i => {
+    if (P.hand.some(c => E.isAscension(c) && alive(P).some(i => {
       const ch = P.chars[i]; return E.BY_ID[ch.cid].royal === (c.r === 'Q' ? 'J' : 'Q') && ch.energy.length >= (c.r === 'Q' ? 1 : 2);
     }))) return true;
     if (!P.decree && P.acts.some(a => actUsable(v, a))) return true;
@@ -638,11 +638,11 @@
     const P = v.players[v.me], ch = P.chars[iid], out = [];
     if (!mayActNow(v) || !ch || !alive(P).includes(iid)) return out;
     const d = E.BY_ID[ch.cid], t = v.t;
-    if (E.isAscension(c) && !t.actUsed) {
+    if (E.isAscension(c)) {
       const need = c.r === 'Q' ? 'J' : 'Q', n = c.r === 'Q' ? 1 : 2;
       const into = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()];
       if (d.royal === need && ch.energy.length >= n) out.push({ label: `✨ Ascend ${nameOf(P, iid)} into ${esc(into.name)}`,
-        sub: `Discards ${n} energy card${n > 1 ? 's' : ''}, fully heals, ends your turn`, value: { type: 'ascend', cardId: c.id, iid } });
+        sub: `Discards ${n} energy card${n > 1 ? 's' : ''}, fully heals, takes the place of your attack`, value: { type: 'ascend', cardId: c.id, iid } });
     }
     if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
     if (E.isHeart(c) && !t.playUsed && ch.dmg) {
@@ -677,7 +677,7 @@
     const why = !mayAct ? 'You can play this on your turn.'
       : !items.length ? "You've used your card play this turn."
       : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach as energy or be discarded to heal (either one uses your card play).' : '');
-    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why + (E.isAscension(c) ? '<br>Ascension card: play it on a ' + (c.r === 'Q' ? 'Jack' : 'Queen') + ' of any suit' + (t.actUsed ? ' (not after playing an Activity card).' : '.') : ''));
+    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why + (E.isAscension(c) ? '<br>Ascension card: play it on a ' + (c.r === 'Q' ? 'Jack' : 'Queen') + ' of any suit. It takes the place of your attack.' : ''));
     if (a) runCardAction(a);
   }
   function energyNote(ch, c) {
@@ -932,10 +932,10 @@
   function showRules() {
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all 5 of your opponent's Players.</p>
-      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (ends your turn) or end your turn. If you have nothing left to do, your turn ends on its own.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack or Ascend (either one ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Royals are classless: their costs are a total only, and they have no weakness.</p>
       <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
-      <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending ends your turn. You can still make your card play first, but you can't Ascend after playing an Activity card. Queens and Kings also work as energy worth 12 and 13.</p>
+      <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending takes the place of your attack, so it ends your turn. Before it you can still make your card play, play Activity cards and retreat. Queens and Kings also work as energy worth 12 and 13.</p>
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
@@ -945,7 +945,7 @@
   }
   // every Player in the game, grouped by class, with Ascension lines last
   function showRoster() {
-    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span>${d.icon} ${esc(d.name)}</span><span>${d.hp} HP</span></div>
+    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${CL(d.cls).name} · Retreat ${d.retreat}</div>
       ${d.ability ? `<div class="muted"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div>

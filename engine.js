@@ -588,10 +588,9 @@
 
   // ---------- ascension ----------
   // Play a Queen on any Jack, or a King on any Queen (Arena or Bench). Costs 1 / 2 attached energy cards.
-  // Fully heals, clears status effects, and ends your turn. Not allowed after playing an Activity card.
+  // Fully heals, clears status effects, and ends your turn: it takes the place of your attack, nothing else.
   function ascend(st, p, a, rng) {
     const P = st.players[p], T = st.t;
-    if (T.actUsed) return "You can't Ascend on a turn you played an Activity card.";
     const card = P.hand.find(x => x.id === a.cardId);
     if (!card || !isAscension(card)) return 'Choose a Queen or King from your hand.';
     const tgt = P.chars[a.iid];

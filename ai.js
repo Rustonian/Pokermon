@@ -77,7 +77,6 @@
 
   function ascension(st, p, atk) {
     const P = st.players[p];
-    if (st.t.actUsed) return null;
     for (const card of P.hand.filter(isAscension)) {
       const need = card.r === 'Q' ? 'J' : 'Q', n = card.r === 'Q' ? 1 : 2;
       const t = alive(P).find(c => def(c).royal === need && c.energy.length >= n);
