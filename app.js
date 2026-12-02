@@ -49,7 +49,7 @@
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
-    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null,
+    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null, deal: null, dealKey: '', dealTm: null,
     reports: {}, rec: null, recFor: null };
 
   // ---------- click handlers ----------
@@ -387,9 +387,9 @@
   // the computer makes one move at a time, with a pause so you can follow along
   function scheduleCpu() {
     clearTimeout(app.cpuTm);
-    if (!cpuDue() || app.box || app.coin) return;
+    if (!cpuDue() || app.box || app.coin || app.deal) return;
     app.cpuTm = setTimeout(() => {
-      if (!cpuDue() || app.box || app.coin) return;
+      if (!cpuDue() || app.box || app.coin || app.deal) return;
       const st = app.state;
       let err = E.apply(st, 1, AI.next(st, 1));
       if (err) err = E.apply(st, 1, { type: 'endTurn' });
@@ -612,6 +612,11 @@
     let newIds = [];
     if (app.prev && app.prev.seat === me) newIds = ids.filter(id => !app.prev.ids.has(id));
     app.prev = { seat: me, ids: new Set(ids) };
+    // a brand new game opens with both hands being dealt out
+    if (v.seq === 0 && v.turnNo === 0 && ids.length) {
+      const dk = me + ':' + ids.join();
+      if (dk !== app.dealKey) { app.dealKey = dk; newIds = []; startDeal(v); }
+    }
     newIds.forEach(id => app.fresh.add(id));
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
@@ -751,13 +756,23 @@
     if (app.mode !== 'local' && ev.by === v.me) app.boxTm = setTimeout(() => { if (app.box === ev) { app.box = null; render(); } }, 4500);
   }
   function overlayClick(k) {
-    if (k === 'coin') { clearTimeout(app.coinTm); app.coin = null; render(); }
+    if (k === 'deal') endDeal(app.deal);
+    else if (k === 'coin') { clearTimeout(app.coinTm); app.coin = null; render(); }
     else if (k === 'dismiss') { clearTimeout(app.boxTm); app.box = null; render(); }
     else if (k === 'draw') act({ type: 'draw' });
   }
   function renderOverlay(v) {
     let key = '', html = '', cls = 'overlay';
-    if (v && app.coin) {
+    if (v && app.deal) {
+      const d = app.deal, slot = (i, who, inner) => `<div class="dslot ${who}" data-deal="${who}${i}"><div class="dflip">${inner}<div class="dback"></div></div></div>`;
+      const row = (list, who, from) => list.length ? `<div class="dealrow">${list.map((x, i) => slot(from + i, who, who[0] === 'o' ? '' : x.r ? cardFace(x) : actFace(x))).join('')}</div>` : '';
+      key = 'deal' + d.id; cls += ' deal';
+      html = `<div class="dealbox" data-ov="deal">
+        <div class="dealside"><div class="evwho">${esc(d.oppName)}</div>${row(Array(d.opp[0]).fill(0), 'o', 0)}${row(Array(d.opp[1]).fill(0), 'o act', d.opp[0])}</div>
+        <div class="dealmid"><div class="dealdeck" style="animation-delay:${d.ms}ms"></div><div class="dealgo" style="animation-delay:${d.ms}ms">Let’s battle!</div></div>
+        <div class="dealside">${row(d.cards, 'm', 0)}${row(d.acts, 'm', d.cards.length)}<div class="evwho">${app.mode === 'local' ? esc(d.myName) + '’s hand' : 'Your hand'}</div></div>
+        <div class="dealskip">Tap to skip</div></div>`;
+    } else if (v && app.coin) {
       key = 'coin' + app.coin.id; cls += ' light';
       html = `<div class="coinbox" data-ov="coin">${app.coin.sets.map(s => {
         const h = s.flips.filter(Boolean).length;
@@ -787,6 +802,36 @@
     const o = $('#overlay');
     if (key === app.ovKey) return;
     app.ovKey = key; o.className = key ? cls : 'overlay hidden'; o.innerHTML = html;
+    if (app.deal && key === 'deal' + app.deal.id) animateDeal(o);
+  }
+
+  // ---------- opening deal: one card to each player in turn, yours flip face up as they land ----------
+  const DEAL = { start: 450, gap: 190, fly: 480 };
+  let dealN = 0;
+  function startDeal(v) {
+    const P = v.players[v.me], O = v.players[1 - v.me];
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const n = Math.max(P.hand.length, O.handCount) + Math.max(P.acts.length, O.actsCount);
+    const d = app.deal = { id: ++dealN, myName: P.name, oppName: O.name, cards: P.hand.slice(), acts: P.acts.slice(), opp: [O.handCount, O.actsCount],
+      ms: DEAL.start + n * 2 * DEAL.gap + DEAL.fly }; // ms until the last card has landed
+    clearTimeout(app.dealTm);
+    app.dealTm = setTimeout(() => endDeal(d), d.ms + 2000);
+  }
+  function endDeal(d) { if (d && app.deal === d) { clearTimeout(app.dealTm); app.deal = null; render(); } }
+  function animateDeal(o) {
+    const deck = o.querySelector('.dealdeck');
+    if (!deck || !deck.animate) return;
+    const a = deck.getBoundingClientRect();
+    o.querySelectorAll('[data-deal]').forEach(el => {
+      const mine = el.classList.contains('m'), i = +el.dataset.deal.replace(/\D/g, '');
+      const delay = DEAL.start + (i * 2 + (mine ? 1 : 0)) * DEAL.gap; // opponent, you, opponent, you...
+      const b = el.getBoundingClientRect();
+      const from = `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) rotate(${mine ? -200 : 200}deg) scale(.8)`;
+      el.animate([{ transform: from, opacity: 0 }, { transform: from, opacity: 1, offset: .01 }, { transform: 'none', opacity: 1 }],
+        { duration: DEAL.fly, delay, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' });
+      const fl = el.firstElementChild;
+      if (mine) fl.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(0)' }], { duration: 380, delay: delay + DEAL.fly * .55, easing: 'ease-out', fill: 'backwards' });
+    });
   }
 
   // newly drawn cards fly from the draw pile into the hand
@@ -1266,8 +1311,8 @@
   }
   function leave() {
     try { if (app.conn) app.conn.close(); if (app.peer) app.peer.destroy(); } catch (e) { }
-    clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm);
-    app.coin = null; app.seenCoin = null;
+    clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
+    app.coin = null; app.seenCoin = null; app.deal = null; app.dealKey = '';
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null;
     history.replaceState(null, '', location.pathname); closeSheet(); render();
