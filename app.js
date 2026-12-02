@@ -12,8 +12,8 @@
   };
 
   // ---------- skins ----------
-  // Felt table is the default. The skin is chosen on the home screen only; during a game the menu
-  // offers just the felt color. (A fresh storage key, so everyone starts on Felt table.)
+  // Felt table is the default. The skin (and the felt color) can be changed on the home screen
+  // or from the in-game menu. (A fresh storage key, so everyone starts on Felt table.)
   const THEMES = [['felt', 'Felt table'], ['classic', 'Classic', '#14112a'], ['terminal', 'Terminal', '#0b0d10']];
   const FELTS = [['green', 'Green', '#1f6b48'], ['purple', 'Purple', '#3d3275'], ['blue', 'Blue', '#1f5282'], ['red', 'Burgundy', '#7c2736']];
   function curTheme() { const t = store.get('pkm-skin'); return THEMES.some(x => x[0] === t) ? t : 'felt'; }
@@ -928,6 +928,7 @@
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showRoster)}>Characters</button>
+      <p style="margin:14px 0 0">Skin</p>${themePicker(son, showMenu)}
       ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, showMenu)}` : ''}
       <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
   }
