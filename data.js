@@ -29,6 +29,17 @@
       { name: 'Static Field', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Thunderbolt', dmg: 80, total: 24, min: 14, effect: 'discard5', text: 'Then discard 5 worth of her energy' } ] },
 
+    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 70, retreat: 0, attacks: [
+      { name: 'Glitter', dmg: 20, total: 6, min: 3, effect: 'dazzle', text: "Flip a coin: heads, the target can't attack next turn" },
+      { name: 'Sparkle Burst', dmg: 40, total: 12, min: 6 } ] },
+    { id: 'ghost', icon: '👻', name: 'Ghost', cls: 'magic', hp: 80, retreat: 5,
+      ability: 'Incorporeal: when attacked, flip a coin; heads, takes 20 less damage', attacks: [
+      { name: 'Haunt', dmg: 30, total: 9, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
+      { name: 'Chill Touch', dmg: 50, total: 15, min: 8 } ] },
+    { id: 'siren', icon: '🧜‍♀️', name: 'Siren', cls: 'magic', hp: 90, retreat: 10, attacks: [
+      { name: 'Siren Song', dmg: 20, total: 9, min: 5, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
+      { name: 'Drowning Wave', dmg: 60, total: 18, min: 10 } ] },
+
     // ---- Brute (♣) ----
     { id: 'barbarian', icon: '🪓', name: 'Barbarian', cls: 'brute', hp: 100, retreat: 10, attacks: [
       { name: 'Axe Swing', dmg: 40, total: 12, min: 6 },
@@ -50,6 +61,13 @@
       { name: 'Boulder Toss', dmg: 40, total: 12, min: 6, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Crushing Grip', dmg: 70, total: 22, min: 12 } ] },
 
+    { id: 'orc', icon: '🐗', name: 'Orc', cls: 'brute', hp: 110, retreat: 15, attacks: [
+      { name: 'Club Smash', dmg: 40, total: 12, min: 6 },
+      { name: 'Warpath', dmg: 50, total: 16, min: 8, effect: 'warpath', text: 'Does 10 more for each of your knocked-out Players' } ] },
+    { id: 'minotaur', icon: '🐂', name: 'Minotaur', cls: 'brute', hp: 130, retreat: 20, attacks: [
+      { name: 'Labyrinth', dmg: 20, total: 8, min: 4, effect: 'noretreat', text: "Target can't retreat next turn" },
+      { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
+
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Mutant Pirate Gang', short: 'Pirate Gang', cls: 'cunning', hp: 100, retreat: 10, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', text: 'Move 1 energy card from the opposing Arena Player to this one' },
@@ -63,6 +81,20 @@
     { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 15, attacks: [
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14 } ] },
+
+    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 5, attacks: [
+      { name: 'Pickpocket', dmg: 20, total: 6, min: 3, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
+      { name: 'Shiv', dmg: 40, total: 12, min: 6 } ] },
+    { id: 'rogue', icon: '🗡️', name: 'Rogue', cls: 'cunning', hp: 90, retreat: 5, attacks: [
+      { name: 'Smoke Bomb', dmg: 20, total: 8, min: 4, effect: 'smokebomb', text: 'Then you may swap with one of your Bench Players for free' },
+      { name: 'Backstab', dmg: 30, total: 12, min: 6, effect: 'backstab', text: 'Does 30 more if the target is already damaged' } ] },
+    { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 10,
+      ability: 'Regrow: heals 10 at the start of your turn', attacks: [
+      { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
+      { name: 'Venom Fangs', dmg: 50, total: 16, min: 9, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' } ] },
+    { id: 'gypsy', icon: '🔮', name: 'Gypsy', cls: 'cunning', hp: 80, retreat: 5, attacks: [
+      { name: 'Tarot Reading', dmg: 20, total: 6, min: 3, effect: 'tarot', text: 'Draw a card' },
+      { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
 
     // ---- Royals (face cards) ----
     // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:

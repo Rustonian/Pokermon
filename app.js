@@ -217,7 +217,7 @@
   function statusIcons(c) {
     const s = c.status, out = [];
     if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
-    if (s.noRetreat) out.push('🔒'); if (s.curse) out.push('🩸'); if (s.shell) out.push('🛡️'); if (s.mirror) out.push('🪞');
+    if (s.dazzle) out.push('✨'); if (s.tired) out.push('😮‍💨'); if (s.noRetreat) out.push('🔒'); if (s.curse) out.push('🩸'); if (s.shell) out.push('🛡️'); if (s.mirror) out.push('🪞');
     return out.join(' ');
   }
   function mayActNow(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn !== false; }
@@ -288,7 +288,7 @@
         <div class="stat">${statusIcons(c)}</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><b>${esc(a.name)}</b><span>${(x => x ? x + ' · ' : '')(a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'mimic' ? '?' : ''))}${costText(a, d.cls)}</span></div>`).join('')}`;
+        ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><b>${esc(a.name)}</b><span>${(x => x ? x + ' · ' : '')(a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''))}${costText(a, d.cls)}</span></div>`).join('')}`;
     } else {
       inner += `<div class="hpbar" style="margin-top:3px"><i class="${bar}" style="width:${pct}%"></i></div><div class="hptxt">${ko ? 'KO' : hp}</div>
         <div class="stat">${statusIcons(c)}</div>${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
@@ -305,6 +305,8 @@
     if (st.poison) sl.push('☠️ Poisoned: 10 damage at the start of its turn until it retreats');
     if (st.burn) sl.push('🔥 Burned: 10 damage at the start of its turn until it retreats');
     if (st.sleep) sl.push('💤 Asleep: flips a coin each turn, tails it can’t attack');
+    if (st.dazzle) sl.push("✨ Dazzled: can't attack on its next turn");
+    if (st.tired) sl.push("😮‍💨 Winded: can't attack on its next turn");
     if (st.noRetreat) sl.push("🔒 Can't retreat this turn");
     if (st.curse) sl.push('🩸 Cursed: next attack does 20 less');
     if (st.shell) sl.push('🛡️ Shell Up: takes 30 less damage from attacks until its next turn');
@@ -403,7 +405,7 @@
       else if (nudgeEnd) info = (first ? "You go first, so there's no attack this turn. " : ready ? '' : 'No attack ready. ') + 'End your turn when you are done.';
       else info = (t.playUsed ? (t.extraAttach ? `Extra attach available (${t.extraAttach})` : 'Card play used') : 'Drag a card onto one of your Players to attach it') + (t.rage ? ` · Rage +${t.rage}` : '') + (first ? ' · No attack on the first turn' : '');
       html += `<div class="actions">
-        <button class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? '<small>asleep</small>' : ''}</button>
+        <button class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
         <button ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>
         <button ${mayAct && hearts.length >= 2 && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>♥♥ Draw</button>
         <button class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn</button></div>
@@ -761,7 +763,7 @@
   async function doAttack() {
     const v = app.view, me = v.me, P = v.players[me], O = v.players[1 - me];
     const c = P.chars[P.arena], d = E.BY_ID[c.cid];
-    const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is asleep this turn.` : 'Attacking ends your turn.';
+    const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is ${v.t.blockWhy || 'asleep'} and can't attack this turn.` : 'Attacking ends your turn.';
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => ({
       label: `${esc(a.name)} ${a.dmg ? '· ' + a.dmg : ''}`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
@@ -778,6 +780,16 @@
     if (atk.target === 'any') {
       const t = await choose('Hit which Player?', alive(O).map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target = t;
+    }
+    if (atk.effect === 'lure' && O.bench.length) {
+      const t = await choose('Lure which Player into the Arena?', [{ label: `Leave ${nameOf(O, O.arena)} in the Arena`, sub: hpText(foe), value: '-' },
+        ...O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i }))]);
+      if (!t) return; if (t !== '-') action.pull = t;
+    }
+    if (atk.effect === 'smokebomb' && P.bench.length) {
+      const t = await choose('Swap out after the attack?', [{ label: `Stay in the Arena`, value: '-' },
+        ...P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i }))]);
+      if (!t) return; if (t !== '-') action.swapTo = t;
     }
     if (atk.effect === 'twinbite' && O.bench.length) {
       const t = await choose('Second bite (20) on…', O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
