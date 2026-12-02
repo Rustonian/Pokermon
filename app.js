@@ -11,17 +11,25 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
   };
 
-  // ---------- color schemes ----------
-  const THEMES = [['classic', 'Classic', '#14112a'], ['terminal', 'Terminal', '#0b0d10']];
-  function curTheme() { const t = store.get('pkm-theme'); return THEMES.some(x => x[0] === t) ? t : 'classic'; }
-  function applyTheme(t) {
-    const th = THEMES.find(x => x[0] === t) || THEMES[0];
-    document.documentElement.dataset.theme = th[0];
-    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = th[2];
+  // ---------- skins ----------
+  // Felt table is the default. The skin is chosen on the home screen only; during a game the menu
+  // offers just the felt color. (A fresh storage key, so everyone starts on Felt table.)
+  const THEMES = [['felt', 'Felt table'], ['classic', 'Classic', '#14112a'], ['terminal', 'Terminal', '#0b0d10']];
+  const FELTS = [['green', 'Green', '#1f6b48'], ['purple', 'Purple', '#3d3275'], ['blue', 'Blue', '#1f5282'], ['red', 'Burgundy', '#7c2736']];
+  function curTheme() { const t = store.get('pkm-skin'); return THEMES.some(x => x[0] === t) ? t : 'felt'; }
+  function curFelt() { const f = store.get('pkm-felt'); return FELTS.some(x => x[0] === f) ? f : 'green'; }
+  function applyTheme() {
+    const t = curTheme(), th = THEMES.find(x => x[0] === t), fl = FELTS.find(x => x[0] === curFelt());
+    document.documentElement.dataset.theme = t;
+    document.documentElement.dataset.felt = fl[0];
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === 'felt' ? fl[2] : th[2];
   }
-  applyTheme(curTheme());
+  applyTheme();
   function themePicker(reg, after) {
-    return `<div class="themes">${THEMES.map(th => `<button class="opt ${curTheme() === th[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-theme', th[0]); applyTheme(th[0]); after(); })}>${th[1]}</button>`).join('')}</div>`;
+    return `<div class="themes">${THEMES.map(th => `<button class="opt ${curTheme() === th[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-skin', th[0]); applyTheme(); after(); })}>${th[1]}</button>`).join('')}</div>`;
+  }
+  function feltPicker(reg, after) {
+    return `<div class="felts">${FELTS.map(f => `<button class="fsw ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]} felt" title="${f[1]}" ${reg(() => { store.set('pkm-felt', f[0]); applyTheme(); after(); })}></button>`).join('')}</div>`;
   }
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
@@ -90,6 +98,7 @@
   // ---------- lobby ----------
   function params() { return new URLSearchParams(location.search); }
   function renderLobby() {
+    const keepName = () => { const n = $('#nm'); if (n) app.name = n.value; renderLobby(); };
     handlers = [];
     const join = (params().get('join') || '').toUpperCase();
     const last = store.get('pkm-last');
@@ -114,7 +123,8 @@
       ${signedIn() ? '' : acctBox()}
       <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
       <div><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(showRoster)}>Characters</button></div>
-      <div class="box"><h3>Color scheme</h3>${themePicker(on, () => { const n = $('#nm'); if (n) app.name = n.value; renderLobby(); })}</div>
+      <div class="box"><h3>Skin</h3>${themePicker(on, keepName)}
+        ${curTheme() === 'felt' ? `<p class="muted" style="margin:12px 0 0">Felt color</p>${feltPicker(on, keepName)}` : ''}</div>
     </div>`;
   }
   function go(fn) {
@@ -916,7 +926,7 @@
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showRoster)}>Characters</button>
-      <p style="margin:14px 0 0">Color scheme</p>${themePicker(son, showMenu)}
+      ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, showMenu)}` : ''}
       <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
   }
   function showRules() {
