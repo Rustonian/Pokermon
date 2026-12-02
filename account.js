@@ -86,6 +86,14 @@
     return data || [];
   };
 
+  // Playtest feedback: anyone can send a note, signed in or not. Nobody can read them from the game.
+  A.feedback = async (message, name, context) => {
+    if (!sb) fail('Feedback is not set up.');
+    const { error } = await sb.from('feedback').insert({ message: String(message).slice(0, 2000), name: String(name || '').slice(0, 40) || null,
+      context: context || null, user_id: A.user ? A.user.id : null });
+    if (error) fail(error);
+  };
+
   function boot() {
     try {
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);

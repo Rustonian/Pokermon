@@ -7,4 +7,4 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - `app.js`, `index.html`, `style.css` — the game page and online play
 - `account.js`, `config.js`, `supabase/schema.sql` — optional accounts, game history and leaderboard (see `supabase/SETUP.md`)
 
-Play: open the site, tap **Create game**, and send your friend the link. Add `?local=1` to practice on one device.
+Play: open the site, tap **Create game**, and send your friend the link, or tap **Play vs computer** to try it alone. Add `?local=1` to practice on one device.

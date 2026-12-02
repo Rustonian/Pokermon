@@ -101,7 +101,7 @@
         case 'potion': { const t = maxBy(alive(P).filter(c => c.dmg >= 40 || c.status.infect), c => c.dmg + (c.status.infect ? 100 : 0)); if (t) return { ...base, iid: t.iid }; break; }
         case 'chest': if (P.hand.length <= HAND_LIMIT - 2 && (st.deck.length || st.discard.length)) return base; break;
         case 'crystal': if (P.hand.length < HAND_LIMIT && (st.deck.length || st.discard.length)) return base; break;
-        case 'glove': if (O.hand.length + O.acts.length > 0) return base; break;
+        case 'glove': if (st.turnNo > 1 && O.hand.length + O.acts.length > 0) return base; break;
         case 'surge': if (T.playUsed && !T.extraAttach && P.hand.length >= 2 && alive(P).some(wanted)) return base; break;
         case 'dispel': if (foe && foe.energy.length) return { ...base, iid: foe.iid, cardId: maxBy(foe.energy, cardValue).id }; break;
         case 'rage': if (atk && atk.dmg > 0 && !atk.ko) return base; break;

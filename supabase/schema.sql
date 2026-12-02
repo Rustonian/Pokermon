@@ -106,3 +106,22 @@ grant insert, update on public.profiles to authenticated;
 revoke all on public.match_reports from anon, authenticated;
 revoke insert, update, delete, truncate on public.matches from anon, authenticated;
 revoke delete, truncate on public.profiles from anon, authenticated;
+
+-- 6. Playtest feedback ---------------------------------------------------------
+-- The "Send feedback" link writes here. Anyone can add a note (signed in or not);
+-- nobody can read, change or delete notes from the game. Read them in the Supabase
+-- Table Editor.
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  user_id uuid references auth.users (id) on delete set null,
+  name text check (name is null or char_length(name) <= 40),
+  message text not null check (char_length(message) between 3 and 2000),
+  context jsonb
+);
+alter table public.feedback enable row level security;
+drop policy if exists "anyone can send feedback" on public.feedback;
+create policy "anyone can send feedback" on public.feedback for insert to anon, authenticated
+  with check (user_id is null or user_id = auth.uid());
+revoke all on public.feedback from anon, authenticated;
+grant insert on public.feedback to anon, authenticated;

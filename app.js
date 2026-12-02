@@ -9,6 +9,7 @@
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { } },
   };
 
   // ---------- skins ----------
@@ -51,6 +52,7 @@
 
   // ---------- click handlers ----------
   let handlers = [];
+  const TIPS = '.abil, .sti'; // anything with a data-tip explanation
   const on = fn => { handlers.push(fn); return `data-h="${handlers.length - 1}"`; };
   // sheet buttons use their own registry so a board re-render can't break an open sheet
   let sheetH = [], sheetTok = 0;
@@ -58,7 +60,7 @@
   let suppressClick = 0; // set when a drag ends, so the drop doesn't also count as a tap
   document.addEventListener('click', e => {
     if (Date.now() - suppressClick < 80) return;
-    const ab = e.target.closest('.abil');
+    const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
     const s = e.target.closest('[data-s]');
@@ -69,7 +71,7 @@
     if (el && !el.disabled) { const fn = handlers[+el.dataset.h]; if (fn) fn(e); }
   });
 
-  // ability star: hover (or tap) the 🌟 on a Player card to read its ability
+  // ability star and status icons: hover (or tap) one on a Player card to read what it means
   let tipFor = null, tipTm = 0, tipTap = false;
   function showTip(el, timed) {
     let t = $('#tip');
@@ -81,8 +83,8 @@
     clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, 5000);
   }
   function hideTip() { const t = $('#tip'); if (t) t.classList.add('hidden'); tipFor = null; clearTimeout(tipTm); }
-  document.addEventListener('mouseover', e => { const ab = e.target.closest && e.target.closest('.abil'); if (ab && ab !== tipFor) showTip(ab); });
-  document.addEventListener('mouseout', e => { const ab = e.target.closest && e.target.closest('.abil'); if (ab && ab === tipFor && !tipTap && !ab.contains(e.relatedTarget)) hideTip(); });
+  document.addEventListener('mouseover', e => { const ab = e.target.closest && e.target.closest(TIPS); if (ab && ab !== tipFor) showTip(ab); });
+  document.addEventListener('mouseout', e => { const ab = e.target.closest && e.target.closest(TIPS); if (ab && ab === tipFor && !tipTap && !ab.contains(e.relatedTarget)) hideTip(); });
   window.addEventListener('scroll', hideTip, { passive: true });
   function abilBadge(d) { return d.ability ? `<span class="abil" role="img" aria-label="Ability: ${esc(d.ability)}" data-tip="${esc(d.ability)}">🌟</span>` : ''; }
 
@@ -129,36 +131,117 @@
 
   // ---------- lobby ----------
   function params() { return new URLSearchParams(location.search); }
+  function refreshLobby() { // re-draw the home screen, keeping anything typed
+    const n = $('#nm'); if (n) app.name = n.value;
+    const cd = ($('#cd') || {}).value;
+    renderLobby();
+    if (cd && $('#cd')) $('#cd').value = cd;
+  }
   function renderLobby() {
-    const keepName = () => { const n = $('#nm'); if (n) app.name = n.value; renderLobby(); };
     handlers = [];
     const join = (params().get('join') || '').toUpperCase();
-    const last = store.get('pkm-last');
-    const canResume = last && last.role === 'host' && store.get('pkm-host-' + last.code);
+    const res = join ? [] : resumables();
+    const skin = THEMES.find(t => t[0] === curTheme())[1];
     $('#app').innerHTML = `<div class="lobby">
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
+      <p class="pitch">Build a team of five fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
+      <button class="btn alt learn" ${on(showQuick)}>New here? Learn in 60 seconds</button>
       <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
+      ${res.length ? `<div class="box resume"><h3>Game in progress</h3>
+        ${res.map(r => `<button class="btn" ${on(r.run)}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}
+        <button class="link" ${on(() => { store.del('pkm-solo'); store.del('pkm-last'); refreshLobby(); })}>Forget ${res.length > 1 ? 'these games' : 'this game'}</button></div>` : ''}
       ${signedIn() ? acctBox() : `<div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>`}
       ${join ? `<div class="box"><h3>Join game</h3><div class="bigcode">${esc(join)}</div>
         <button class="btn" ${on(() => go(() => startGuest(join)))}>Join game ${esc(join)}</button></div>` : `
-      <div class="box"><h3>Teams</h3>${teamsPicker(on, keepName)}</div>
+      <div class="box"><h3>Teams</h3>${teamsPicker(on, refreshLobby)}</div>
       <div class="box"><h3>Start a game</h3>
-        <button class="btn" ${on(() => go(() => startHost(randomCode(), false)))}>Create game</button>
-        ${canResume ? `<button class="btn alt" ${on(() => go(() => startHost(last.code, true)))}>Resume game ${esc(last.code)}</button>` : ''}
+        <div class="row2"><button class="btn" ${on(() => go(() => startHost(randomCode(), false)))}>Create game<small>play a friend online</small></button>
+        <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer<small>try it on your own</small></button></div>
       </div>
       <div class="box"><h3>Join a friend</h3>
         <div class="row"><input id="cd" class="code" maxlength="4" placeholder="CODE"></div>
         <button class="btn alt" ${on(() => { const c = ($('#cd').value || '').trim().toUpperCase(); if (c.length !== 4) return toast('Enter the 4-letter room code.'); go(() => startGuest(c)); })}>Join</button>
       </div>`}
-      ${join ? '' : `<div class="box"><h3>Play solo</h3>
-        <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer</button></div>`}
       ${signedIn() ? '' : acctBox()}
-      <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
-      <div class="box"><h3>Skin</h3>${themePicker(on, keepName)}
-        ${curTheme() === 'felt' ? `<p class="muted" style="margin:12px 0 0">Felt color</p>${feltPicker(on, keepName)}` : ''}</div>
+      <div class="footlinks">${join ? '' : `<button class="link" ${on(() => go(startLocal))}>Two players on one device</button> · `}<button class="link" ${on(showSkins)}>Skin: ${skin}</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
+  }
+
+  // ---------- resume ----------
+  // Solo games (vs computer, one device) are saved after every move, so leaving mid-turn is safe.
+  // Online games: the host's browser already keeps the game; a guest just rejoins the room.
+  function saveSolo() {
+    if (app.mode !== 'cpu' && app.mode !== 'local') return;
+    if (!app.state || app.state.phase === 'over') store.del('pkm-solo'); else store.set('pkm-solo', { mode: app.mode, state: app.state });
+  }
+  function resumeSolo(s) {
+    app.mode = s.mode; app.state = s.state; app.seat = 0; app.prev = null; app.seenEvent = null; app.seenCoin = null;
+    refreshSolo();
+  }
+  function resumables() {
+    const out = [], solo = store.get('pkm-solo'), last = store.get('pkm-last');
+    const where = st => st.phase === 'play' ? 'turn ' + st.turnNo : st.phase === 'draft' ? 'picking teams' : 'choosing Arena Players';
+    if (solo && solo.state && solo.state.players && solo.state.phase !== 'over' && (solo.mode === 'cpu' || solo.mode === 'local'))
+      out.push({ label: solo.mode === 'cpu' ? 'Resume game vs computer' : 'Resume one-device game', sub: where(solo.state), run: () => resumeSolo(solo) });
+    if (last && last.role === 'host') {
+      const st = store.get('pkm-host-' + last.code);
+      if (st && st.players && st.phase !== 'over') out.push({ label: 'Resume game ' + last.code, sub: `vs ${st.players[1].name}, ${where(st)}`, run: () => startHost(last.code, true) });
+    }
+    if (last && last.role === 'guest' && Date.now() - (last.at || 0) < 6 * 3600e3)
+      out.push({ label: 'Rejoin game ' + last.code, sub: 'your friend needs to have it open', run: () => go(() => startGuest(last.code)) });
+    return out;
+  }
+
+  // ---------- home screen sheets: quick start, skins, feedback ----------
+  function showQuick() {
+    const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
+    openSheet(`<h3>Pokermon in 60 seconds</h3>
+      ${step(1, 'You each get <b>5 Players</b>. One fights in the <b>Arena</b>; the other four wait on your <b>Bench</b>.')}
+      ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>.')}
+      ${step(3, 'Attacks unlock when a Player has enough energy. <b>Attack</b> to hit the opposing Arena Player. That ends your turn.')}
+      ${step(4, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Magic beats Brute, Brute beats Cunning, Cunning beats Magic, for +${E.CLASS_BONUS} damage.`)}
+      ${step(5, '<b>Hearts</b> heal. <b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
+      ${step(6, '<b>Knock out all 5</b> of your opponent\'s Players to win.')}
+      <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
+      ${app.mode ? '' : `<button class="btn" ${son(() => { closeSheet(); go(startCpu); })}>Try it vs the computer</button>`}
+      <button class="btn alt" ${son(showRules)}>Full rules</button>
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  }
+  function showSkins() {
+    const redo = () => { if (!app.mode && !app.page) refreshLobby(); showSkins(); };
+    openSheet(`<h3>Skin</h3><p>Changes how the table and cards look. You can also switch during a game, from the ☰ menu.</p>
+      ${themePicker(son, redo)}
+      ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, redo)}` : ''}
+      <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
+  }
+  // Feedback goes to the game's database when accounts are set up. If that fails for any reason,
+  // the note is handed to the phone's share sheet (or copied) so it is never lost.
+  function showFeedback() {
+    const keep = ($('#fb') || {}).value || '';
+    const submit = e => submitForm(e.target.closest('button'), async () => {
+      const msg = $('#fb').value.trim();
+      if (msg.length < 3) throw new Error('Type a quick note first.');
+      const v = app.view;
+      const ctx = { where: app.mode ? `${app.mode} game${v ? ', ' + v.phase + (v.phase === 'play' ? ' turn ' + v.turnNo : '') : ''}` : 'home screen',
+        skin: curTheme(), screen: window.innerWidth + 'x' + window.innerHeight, ua: navigator.userAgent.slice(0, 200) };
+      try { await ACCT.feedback(msg, app.name || ($('#nm') || {}).value || '', ctx); }
+      catch (err) {
+        const text = 'Pokermon feedback: ' + msg;
+        let shared = false, copied = false;
+        if (navigator.share) { try { await navigator.share({ title: 'Pokermon feedback', text }); shared = true; } catch (e2) { } }
+        if (shared) { closeSheet(); return; }
+        if (navigator.clipboard) { try { await navigator.clipboard.writeText(text); copied = true; } catch (e3) { } }
+        throw new Error(copied ? "Couldn't send it from here, so your note was copied. Paste it in a text to whoever invited you." : "Couldn't send it right now. Please try again in a bit.");
+      }
+      closeSheet(); toast('Thanks! Your feedback was sent.');
+    });
+    openSheet(`<h3>Send feedback</h3><p>Bugs, confusing moments, cards that feel too strong or too weak: all of it helps.</p>
+      <textarea id="fb" maxlength="2000" rows="5" placeholder="What happened, and what did you expect?">${esc(keep)}</textarea>
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(submit)}>Send</button>
+      <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
   }
   function go(fn) {
     const n = signedIn() ? ACCT.profile.username : (($('#nm') || {}).value || '').trim();
@@ -244,7 +327,10 @@
     const conn = app.peer.connect(PREFIX + app.code, { reliable: true }); app.conn = conn;
     conn.on('open', () => { setStatus(''); conn.send({ t: 'hello', name: app.name, uid: ACCT.uid() }); render(); });
     conn.on('data', msg => {
-      if (msg.t === 'view') { app.view = msg.v; render(); }
+      if (msg.t === 'view') {
+        if (msg.v.phase === 'over') store.del('pkm-last'); else store.set('pkm-last', { role: 'guest', code: app.code, at: Date.now() });
+        app.view = msg.v; render();
+      }
       else if (msg.t === 'err') toast(msg.msg);
     });
     conn.on('close', () => { if (app.conn === conn) { app.conn = null; setStatus('Lost connection. Reconnecting…'); render(); scheduleGuest(); } });
@@ -260,14 +346,14 @@
     else if (st.phase === 'draft') app.seat = st.draft.turn;
     else if (st.phase === 'setup') app.seat = st.players[0].ready ? 1 : 0;
     else if (st.phase === 'play') app.seat = st.turn;
-    app.view = E.viewFor(st, app.seat); render();
+    saveSolo(); app.view = E.viewFor(st, app.seat); render();
   }
 
   // ---------- vs computer ----------
   function startCpu() {
     app.mode = 'cpu'; app.seat = 0; app.state = freshGame([app.name, 'Computer']); cpuView();
   }
-  function cpuView() { app.view = E.viewFor(app.state, 0); render(); }
+  function cpuView() { saveSolo(); app.view = E.viewFor(app.state, 0); render(); }
   function cpuDue() {
     const st = app.state;
     if (app.mode !== 'cpu' || !st || st.phase === 'over') return false;
@@ -316,11 +402,39 @@
   // heart Royals and classless Players share the 'royal' class rules; only the label differs
   function clsName(d) { return d.cls === 'royal' && !d.royal ? 'Classless' : CL(d.cls).name; }
   function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${clsName(d)}">${suitSym(d.cls)}</span>`; }
+  // every status effect: [key, icon, what it means]. Icons on a card can be tapped (or hovered) to read it.
+  const STATUS = [
+    ['infect', '🧟', 'Infected: 10 damage at the start of every turn until it is knocked out. Only a Potion cures it'],
+    ['poison', '☠️', 'Poisoned: 10 damage at the start of its turn until it retreats'],
+    ['burn', '🔥', 'Burned: 10 damage at the start of its turn until it retreats'],
+    ['sleep', '💤', 'Asleep: flips a coin each turn, tails it can\u2019t attack'],
+    ['dazzle', '✨', "Dazzled: can't attack on its next turn"],
+    ['tired', '😮‍💨', "Winded: can't attack on its next turn"],
+    ['noRetreat', '🔒', "Locked in: can't retreat this turn"],
+    ['curse', '🩸', 'Cursed: its next attack does 20 less'],
+    ['shell', '🛡️', 'Shell Up: takes 30 less damage from attacks until its next turn'],
+    ['mirror', '🪞', 'Mirror Shield: takes no damage this turn'],
+    ['trap', '🪤', 'Booby Trap: a Player that attacks it in the Arena this turn takes 30'],
+  ];
+  function statusList(c) { return STATUS.filter(s => c.status[s[0]]); }
   function statusIcons(c) {
-    const s = c.status, out = [];
-    if (s.infect) out.push('🧟'); if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
-    if (s.dazzle) out.push('✨'); if (s.tired) out.push('😮‍💨'); if (s.noRetreat) out.push('🔒'); if (s.curse) out.push('🩸'); if (s.shell) out.push('🛡️'); if (s.mirror) out.push('🪞'); if (s.trap) out.push('🪤');
-    return out.join(' ');
+    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(s[2])}" data-tip="${esc(s[2])}">${s[1]}</span>`).join('');
+  }
+  // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
+  function liveDmg(v, owner, iid, a, targetIid) {
+    if (a.effect === 'mimic') return { text: '?', cls: '', why: '' };
+    const pv = E.preview(v, owner, iid, a, targetIid);
+    if (!pv.printed) return { text: '', cls: '', why: '' };
+    const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
+    const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
+    return { text: pv.flips ? '0-' + pv.dmg : String(pv.dmg), cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
+  }
+  // energy toward an attack: "Needs 15 (8♦)" once it is paid for, "13 of 25" style progress until then
+  function needText(c, a, cls) {
+    if (!a.total) return 'No energy needed';
+    if (E.canPay(c, a)) return `Needs ${costText(a, cls)}`;
+    const et = E.energyTotals(c);
+    return `Energy ${Math.min(et.total, a.total)} of ${a.total}` + (a.min ? ` · ${Math.min(et.cls, a.min)} of ${a.min}${suitSym(cls)}` : '');
   }
   function mayActNow(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn !== false; }
   function needsDraw(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn === false; }
@@ -341,7 +455,7 @@
       case 'teleport': return !!P.arena && P.bench.length > 0;
       case 'banish': return !!O.arena && O.bench.length > 0;
       case 'chest': case 'crystal': return room && (v.deckCount > 0 || v.discard.length > 0);
-      case 'glove': return O.handCount + O.actsCount > 0;
+      case 'glove': return v.turnNo > 1 && O.handCount + O.actsCount > 0; // no theft on the first turn of the game
       case 'surge': return P.hand.length > 0;
       case 'dispel': return alive(O).some(i => O.chars[i].energy.length);
       case 'rage': return attackReady(v);
@@ -391,12 +505,13 @@
     const pick = pd && pd.type === 'promote' && pd.player === v.me && owner === v.me && P.bench.includes(iid) && !app.box;
     let inner = `${clsBadge(d)}${abilBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
-      inner += `<div class="meta"><span>${suitSym(d.cls)} ${CL(d.cls).name}</span><span>Retreat ${d.retreat}</span></div>
+      inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${d.retreat}</span></div>
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="stat">${statusIcons(c)}</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div><div class="aneed">Needs ${costText(a, d.cls)}</div></div>`).join('')}`;
+        ${d.attacks.map(a => { const ld = ko ? { text: dmgText(a), cls: '' } : liveDmg(v, owner, iid, a);
+          return `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
         <div class="stat">${statusIcons(c)}</div>${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
@@ -409,26 +524,18 @@
     const v = app.view, P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
     const mine = owner === v.me;
     const et = E.energyTotals(c);
-    const st = c.status, sl = [];
-    if (st.infect) sl.push('🧟 Infected: 10 damage at the start of every turn until it is knocked out. Only a Potion cures it');
-    if (st.poison) sl.push('☠️ Poisoned: 10 damage at the start of its turn until it retreats');
-    if (st.burn) sl.push('🔥 Burned: 10 damage at the start of its turn until it retreats');
-    if (st.sleep) sl.push('💤 Asleep: flips a coin each turn, tails it can’t attack');
-    if (st.dazzle) sl.push("✨ Dazzled: can't attack on its next turn");
-    if (st.tired) sl.push("😮‍💨 Winded: can't attack on its next turn");
-    if (st.noRetreat) sl.push("🔒 Can't retreat this turn");
-    if (st.curse) sl.push('🩸 Cursed: next attack does 20 less');
-    if (st.shell) sl.push('🛡️ Shell Up: takes 30 less damage from attacks until its next turn');
-    if (st.mirror) sl.push('🪞 Mirror Shield: no damage this turn');
-    if (st.trap) sl.push('🪤 Booby Trap: a Player that attacks it in the Arena this turn takes 30');
+    const sl = statusList(c).map(s => `${s[1]} ${esc(s[2])}`);
+    const out = P.ko.includes(iid);
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
-      <p>${suitSym(d.cls)} ${CL(d.cls).name} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
+      <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
       ${d.ability ? `<p><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
-      ${d.attacks.map((a, i) => `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span class="admg">${dmgText(a)}</span></div>
-        <div class="cost ${E.canPay(c, a) ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${E.canPay(c, a) ? ' ✔ ready' : ''}</div>
-        ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`).join('')}
+      ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), pay = E.canPay(c, a);
+        return `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
+        ${ld.why ? `<div class="pvwhy">${esc(ld.why)}</div>` : ''}
+        <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : out || !a.total ? '' : ` · so far ${needText(c, a, d.cls).replace('Energy ', '')}`}</div>
+        ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
@@ -518,6 +625,7 @@
     }
     html += `</div>`; // .board
 
+    html += `<div class="tray">`; // pinned to the bottom of the screen so your cards are always in reach
     if (v.phase === 'play') {
       const hearts = P.hand.filter(E.isHeart);
       const t = v.t, first = v.turnNo === 1, ready = mayAct && attackReady(v);
@@ -538,10 +646,10 @@
 
     // hand
     const dragOk = mayAct ? 'data-drag' : 'data-nodrag';
-    html += `<div class="hand"><h5>Playing cards (${P.hand.length}/${E.HAND_LIMIT})</h5><div class="cards">${P.hand.map(c =>
-      cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `${dragOk}="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || '<span class="muted">Empty</span>'}</div>
-      <h5>Activity cards (${P.acts.length})</h5><div class="cards">${P.acts.map(a =>
-      actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `${dragOk}="act:${a.id}" ${on(() => clickAct(a))}`)).join('') || '<span class="muted">None</span>'}</div></div>`;
+    html += `<div class="hand"><div class="hgrp" style="flex:${Math.max(P.hand.length, 2)}"><h5>Cards ${P.hand.length}/${E.HAND_LIMIT}</h5><div class="cards">${P.hand.map(c =>
+      cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `${dragOk}="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || '<span class="muted">Empty</span>'}</div></div>
+      <div class="hgrp" style="flex:${Math.max(P.acts.length, 2)}"><h5>Activity ${P.acts.length}</h5><div class="cards">${P.acts.map(a =>
+      actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `${dragOk}="act:${a.id}" ${on(() => clickAct(a))}`)).join('') || '<span class="muted">None</span>'}</div></div></div></div>`;
 
     if (v.phase === 'over') {
       const won = v.winner === me;
@@ -586,7 +694,7 @@
       return `<div class="prompt"><h4>Choose your Arena Player</h4><div class="muted">Tap one to see its stats. The rest go on your Bench.</div>
         <div class="choices" style="margin-top:8px">${Object.keys(P.chars).map(iid => {
           const d = E.BY_ID[P.chars[iid].cid];
-          return `<button class="opt" style="width:auto;flex:1 1 45%" ${on(() => pickArena(iid))}>${d.icon} ${esc(d.short || d.name)}<small>${suitSym(d.cls)} ${CL(d.cls).name} · ${d.hp} HP</small></button>`;
+          return `<button class="opt" style="width:auto;flex:1 1 45%" ${on(() => pickArena(iid))}>${d.icon} ${esc(d.short || d.name)}<small>${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP</small></button>`;
         }).join('')}</div></div>`;
     }
     const pd = v.pending[0];
@@ -647,6 +755,8 @@
       const P = v.players[v.me], full = P.hand.length >= E.HAND_LIMIT, empty = !v.deckCount && !v.discard.length;
       key = 'turn' + v.turnNo + ':' + v.me + ':' + v.seq;
       html = `<div class="turnbox"><div class="big">${app.mode === 'local' ? esc(P.name) + "'s turn" : "It's your turn!"}</div>
+        ${(v.t.recap || []).length ? `<div class="recap"><div class="evwho">What ${esc(v.players[1 - v.me].name)} did</div>${v.t.recap.map(l => `<div class="evline">${esc(l)}</div>`).join('')}</div>` : ''}
+        ${(v.t.notes || []).length && (v.t.recap || []).length ? '<div class="evwho" style="margin-top:10px">Start of your turn</div>' : ''}
         ${(v.t.notes || []).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
         ${v.turnNo === 1 ? `<div class="evline">You go first, so you can't attack this turn. Attach a card, then end your turn.</div>` : ''}
         ${full ? `<div class="evline warn">Your hand is full (${E.HAND_LIMIT}/${E.HAND_LIMIT}), so you don't draw this turn. Play some cards!</div>` : empty ? `<div class="evline">There are no cards left to draw.</div>` : ''}
@@ -719,7 +829,7 @@
   async function pickArena(iid) {
     const d = E.BY_ID[app.view.players[app.view.me].chars[iid].cid];
     const ok = await choose(`${d.icon} ${d.name}`, [{ label: 'Send to the Arena', value: true }],
-      `${suitSym(d.cls)} ${CL(d.cls).name} · ${d.hp} HP · Retreat ${d.retreat}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${a.dmg || ''} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br>' + esc(d.ability) : ''}`);
+      defStats(d));
     if (ok) act({ type: 'setupPick', iid });
   }
 
@@ -850,7 +960,7 @@
         const royals = D.PLAYERS.filter(x => (x.royal === 'Q' || x.royal === 'K') && x.id !== ch.cid);
         const royal = await choose(`👑 Crown ${cur.name} as…`, royals.map(x => {
           const n = x.royal === 'Q' ? 1 : 2;
-          return { label: `${x.icon} ${esc(x.name)}`, sub: `${suitSym(x.cls)} ${CL(x.cls).name} · ${x.hp} HP · costs ${n} card${n > 1 ? 's' : ''} from your hand`, disabled: P.hand.length < n, value: x.id };
+          return { label: `${x.icon} ${esc(x.name)}`, sub: `${suitSym(x.cls)} ${clsName(x)} · ${x.hp} HP · costs ${n} card${n > 1 ? 's' : ''} from your hand`, disabled: P.hand.length < n, value: x.id };
         }), `${ch.energy.length ? `All ${ch.energy.length} energy card${ch.energy.length > 1 ? 's' : ''} on ${esc(cur.name)} will be discarded. ` : ''}It is fully healed, and your turn ends with no attack.`);
         if (!royal) return;
         const n = E.BY_ID[royal].royal === 'Q' ? 1 : 2;
@@ -938,7 +1048,10 @@
       markTargets();
       const tick = () => { // scroll the page when the card is held near the top or bottom edge
         if (!drag || !drag.active) return;
-        if (drag.y < 70) window.scrollBy(0, -10); else if (drag.y > window.innerHeight - 24) window.scrollBy(0, 10);
+        // (the hand tray is pinned to the bottom, so only scroll down once the card has left it and come back)
+        const tr = $('.tray'), edge = tr ? tr.getBoundingClientRect().top : window.innerHeight;
+        if (drag.y < edge - 60) drag.left = true;
+        if (drag.y < 70) window.scrollBy(0, -10); else if (drag.left && drag.y > edge - 16) window.scrollBy(0, 10);
         drag.raf = requestAnimationFrame(tick);
       };
       drag.raf = requestAnimationFrame(tick);
@@ -953,7 +1066,7 @@
     if (!drag.active) { drag = null; return; }
     suppressClick = Date.now();
     const d = drag, tg = dropTargetAt(e.clientX, e.clientY);
-    const overHand = (() => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest('.hand'); })();
+    const overHand = (() => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest('.tray'); })();
     endDrag();
     if (!tg) { if (!overHand) toast(d.t.keys.length || d.t.board ? `Drop it on ${d.t.hint || 'the board'}.` : d.kind === 'card' ? "You've used your card play this turn." : `No target right now: it needs ${d.t.hint}.`); return; }
     if (d.kind === 'card') dropCard(d.t.item, tg.dataset.drop.split(':')[2]);
@@ -968,20 +1081,20 @@
     const c = P.chars[P.arena], d = E.BY_ID[c.cid];
     const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is ${v.t.blockWhy || 'asleep'} and can't attack this turn.` : 'Attacking ends your turn.';
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
-    const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => ({
-      label: `${esc(a.name)}<b class="admg r">${dmgText(a)}</b>`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
-      disabled: blocked || !E.canPay(c, a), value: String(i) })), note);
+    const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a); return {
+      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${ld.why ? ' · ' + esc(ld.why) : ''}${a.text ? ' · ' + esc(a.text) : ''}`,
+      disabled: blocked || !E.canPay(c, a), value: String(i) }; }), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
     let atk = d.attacks[+idx];
     const foe = O.chars[O.arena], fd = E.BY_ID[foe.cid];
     if (atk.effect === 'mimic') {
-      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + a.dmg : ''}`, sub: a.text ? esc(a.text) : '', disabled: a.effect === 'mimic', value: String(i) })));
+      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: a.text ? esc(a.text) : '', disabled: a.effect === 'mimic', value: String(i) })));
       if (m === null) return;
       action.mimicIdx = +m; atk = fd.attacks[+m];
     }
     if (atk.target === 'any') {
-      const t = await choose('Hit which Player?', alive(O).map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
+      const t = await choose('Hit which Player?', alive(O).map(i => ({ label: `${nameOf(O, i)}<b class="admg r">${liveDmg(v, me, P.arena, atk, i).text}</b>`, sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target = t;
     }
     if (atk.effect === 'lure' && O.bench.length) {
@@ -1042,6 +1155,7 @@
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showRoster)}>Characters</button>
       <button class="btn alt" ${son(() => showRoster('activities'))}>Activity cards</button>
+      <button class="btn alt" ${son(showFeedback)}>Send feedback</button>
       <p style="margin:14px 0 0">Skin</p>${themePicker(son, showMenu)}
       ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, showMenu)}` : ''}
       <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
@@ -1057,7 +1171,7 @@
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
-      <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1.</p>
+      <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
       <button class="btn alt" ${son(showRoster)}>See all characters</button>
       <button class="btn alt" ${son(() => showRoster('activities'))}>See all Activity cards</button>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);

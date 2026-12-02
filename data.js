@@ -83,7 +83,8 @@
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
       { name: 'Venom Fangs', dmg: 50, total: 16, min: 9, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' } ] },
-    { id: 'gypsy', icon: '🔮', name: 'Gypsy', cls: 'cunning', hp: 80, retreat: 5, attacks: [
+    // Oracle was called Gypsy; the id stays 'gypsy' so saved games keep working
+    { id: 'gypsy', icon: '🔮', name: 'Oracle', cls: 'cunning', hp: 80, retreat: 5, attacks: [
       { name: 'Tarot Reading', dmg: 20, total: 6, min: 3, effect: 'tarot', text: 'Draw a card' },
       { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
 
@@ -151,7 +152,7 @@
     { id: 'teleport', icon: '📜', name: 'Teleport Scroll', copies: 2, text: 'Swap your Arena Player with a Bench Player for free' },
     { id: 'banish', icon: '🌀', name: 'Banish Hex', copies: 2, text: 'Choose an opposing Bench Player; it swaps into their Arena' },
     { id: 'chest', icon: '💰', name: 'Treasure Chest', copies: 2, text: 'Draw 2 playing cards' },
-    { id: 'glove', icon: '🧤', name: "Thieves' Glove", copies: 2, text: "Take a random card from your opponent's hand" },
+    { id: 'glove', icon: '🧤', name: "Thieves' Glove", copies: 2, text: "Take a random card from your opponent's hand. Can't be played on the first turn of the game" },
     { id: 'surge', icon: '✨', name: 'Mana Surge', copies: 2, text: 'Attach one extra card this turn' },
     { id: 'dispel', icon: '🚫', name: 'Dispel', copies: 2, text: 'Discard 1 energy card from any opposing Player' },
     { id: 'rage', icon: '🍺', name: 'Rage Draught', copies: 2, text: 'Your attack this turn does 20 more damage' },

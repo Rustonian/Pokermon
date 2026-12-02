@@ -65,7 +65,13 @@
     return st;
   }
 
-  function log(st, msg) { st.log.push(msg); if (st.log.length > 80) st.log.shift(); if (st.cap) st.cap.push(msg); }
+  function log(st, msg) {
+    st.log.push(msg); if (st.log.length > 80) st.log.shift();
+    // turnLog feeds the "what your opponent did" recap on the next turn pop-up. An attack or Ascension
+    // adds only its headline there: the details were just shown in its own pop-up.
+    if (st.turnLog && (!st.cap || !st.cap.length || st.cap === st.t.notes)) st.turnLog.push(msg);
+    if (st.cap) st.cap.push(msg);
+  }
   // every coin flip goes through here so both players can watch it
   // `owner` is the player the flip belongs to (heads is always the good side for them).
   // While their Loaded Coin is active the flip always lands heads.
@@ -104,7 +110,10 @@
   // ---------- turn flow ----------
   function startTurn(st, p, rng) {
     st.turn = p; st.turnNo++;
-    st.t = { drawn: false, playUsed: false, extraAttach: 0, heartDraw: false, retreated: false, rage: 0, sleepBlocked: false, blockWhy: '', actUsed: false, notes: [] };
+    // what the other player did on the turn that just ended (skipping the routine lines)
+    const recap = (st.turnLog || []).filter(l => !/^--- /.test(l) && !/ (draws a card|ends the turn)\.$/.test(l));
+    st.turnLog = [];
+    st.t = { drawn: false, playUsed: false, extraAttach: 0, heartDraw: false, retreated: false, rage: 0, sleepBlocked: false, blockWhy: '', actUsed: false, notes: [], recap };
     const P = st.players[p];
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.shell; delete s.mirror; delete s.trap; }
     log(st, `--- ${P.name}'s turn ---`);
@@ -422,6 +431,7 @@
         const n = draw(st, p, 2); msg = `draws ${n} card${n === 1 ? '' : 's'}`; break;
       }
       case 'glove': {
+        if (st.turnNo === 1) return "Thieves' Glove can't be played on the first turn of the game.";
         const r = stealRandom(st, p, rng);
         if (!r) return 'Your opponent has no cards.';
         msg = r === 'full' ? 'steals a random card, but their hand is full so it is discarded' : 'steals a random card'; break;
@@ -699,6 +709,39 @@
     return null;
   }
 
+  // ---------- damage preview ----------
+  // What an attack would do right now if player p's Player `iid` used it: the printed damage plus every
+  // bonus and reduction that is already known (hearts, class bonus, Rage, Curse, shields). Coin flips
+  // are not known yet, so flip attacks report their best case and `flips: true`, and Ghost's dodge is
+  // left out. Works on a full state or on a player's view. Mirrors the maths in attack().
+  function preview(st, p, iid, atk, targetIid) {
+    const P = st.players[p], O = st.players[1 - p], me = P.chars[iid];
+    const flips = atk.effect === 'triplesnap' || atk.effect === 'fate';
+    const printed = atk.effect === 'triplesnap' ? 90 : atk.effect === 'fate' ? 80 : atk.dmg;
+    const out = { printed, dmg: printed, flips, notes: [], target: null };
+    if (!me || !printed || P.ko.includes(iid)) return out;
+    const foe = O.arena ? O.chars[O.arena] : null;
+    const target = targetIid && O.chars[targetIid] && !O.ko.includes(targetIid) ? O.chars[targetIid] : foe;
+    let d = printed;
+    const add = (n, why) => { if (n) { d += n; out.notes.push((n > 0 ? '+' : '\u2212') + Math.abs(n) + ' ' + why); } };
+    if (atk.effect === 'warpath') add(10 * P.ko.length, 'knocked-out allies');
+    if (atk.effect === 'backstab' && target && target.dmg > 0) add(30, 'wounded target');
+    if (st.phase === 'play' && st.turn === p && P.arena === iid) add(st.t.rage || 0, 'Rage Draught');
+    if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
+    if (target) {
+      out.target = target.iid;
+      if (target === foe && CLASSES[def(me).cls].beats === def(target).cls) add(CLASS_BONUS, 'class bonus');
+    }
+    if (me.status.curse) add(-Math.min(20, d), 'Cursed');
+    if (target) {
+      if (target.status.mirror && target === foe) { out.notes.push('blocked by Mirror Shield'); d = 0; }
+      if (target.status.shell) add(-Math.min(target.status.shell, d), 'Shell Up');
+      if (target.cid === 'jack_c') add(-Math.min(10, d), 'Shield Wall');
+    }
+    out.dmg = Math.max(0, d);
+    return out;
+  }
+
   // ---------- ascension ----------
   // Play a Queen on any Jack, or a King on any Queen (Arena or Bench). Costs 1 / 2 attached energy cards.
   // Fully heals, clears status effects, and ends your turn: it takes the place of your attack, nothing else.
@@ -745,7 +788,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay,
-    TEAM_SIZE, newGame, apply, viewFor, def, shortName };
+    TEAM_SIZE, newGame, apply, viewFor, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
