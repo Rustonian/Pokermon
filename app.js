@@ -46,6 +46,9 @@
   let suppressClick = 0; // set when a drag ends, so the drop doesn't also count as a tap
   document.addEventListener('click', e => {
     if (Date.now() - suppressClick < 80) return;
+    const ab = e.target.closest('.abil');
+    if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
+    hideTip();
     const s = e.target.closest('[data-s]');
     if (s) { if (!s.disabled) { const fn = sheetH[+s.dataset.s]; if (fn) fn(e); } return; }
     const ov = e.target.closest('[data-ov]');
@@ -53,6 +56,23 @@
     const el = e.target.closest('[data-h]');
     if (el && !el.disabled) { const fn = handlers[+el.dataset.h]; if (fn) fn(e); }
   });
+
+  // ability star: hover (or tap) the 🌟 on a Player card to read its ability
+  let tipFor = null, tipTm = 0, tipTap = false;
+  function showTip(el, timed) {
+    let t = $('#tip');
+    if (!t) { t = document.createElement('div'); t.id = 'tip'; t.className = 'tip'; document.body.appendChild(t); }
+    t.textContent = el.dataset.tip; t.classList.remove('hidden'); tipFor = el; tipTap = !!timed;
+    const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+    t.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    t.style.top = (r.bottom + h + 14 > window.innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+    clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, 5000);
+  }
+  function hideTip() { const t = $('#tip'); if (t) t.classList.add('hidden'); tipFor = null; clearTimeout(tipTm); }
+  document.addEventListener('mouseover', e => { const ab = e.target.closest && e.target.closest('.abil'); if (ab && ab !== tipFor) showTip(ab); });
+  document.addEventListener('mouseout', e => { const ab = e.target.closest && e.target.closest('.abil'); if (ab && ab === tipFor && !tipTap && !ab.contains(e.relatedTarget)) hideTip(); });
+  window.addEventListener('scroll', hideTip, { passive: true });
+  function abilBadge(d) { return d.ability ? `<span class="abil" role="img" aria-label="Ability: ${esc(d.ability)}" data-tip="${esc(d.ability)}">🌟</span>` : ''; }
 
   function toast(msg) {
     const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
@@ -354,7 +374,7 @@
     const et = E.energyTotals(c);
     const pd = v.pending[0];
     const pick = pd && pd.type === 'promote' && pd.player === v.me && owner === v.me && P.bench.includes(iid) && !app.box;
-    let inner = `${clsBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
+    let inner = `${clsBadge(d)}${abilBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${CL(d.cls).name}</span><span>Retreat ${d.retreat}</span></div>
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
@@ -400,6 +420,7 @@
 
   // ---------- rendering ----------
   function render() {
+    if (tipFor && !document.contains(tipFor)) hideTip();
     handlers = [];
     clearTimeout(app.autoTm);
     if (!app.mode) { renderOverlay(null); return app.page ? renderLibrary() : renderLobby(); }

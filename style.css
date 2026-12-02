@@ -80,6 +80,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .clsb { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fbf8f1; color: #1e1e1e; font-size: 15px; line-height: 1;
   display: grid; place-items: center; box-shadow: 0 1px 3px #0008; }
 .clsb.r { color: #c41d24; }
+.abil { position: absolute; top: 2px; right: 3px; font-size: 18px; line-height: 1; padding: 3px; cursor: help; filter: drop-shadow(0 0 4px var(--gold)); z-index: 2; }
+.pc.small .abil { font-size: 13px; top: 0; right: 0; }
+.tip { position: fixed; z-index: 40; max-width: min(260px, 86vw); background: #000e; color: #fff; border: 1px solid var(--gold); border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 1.3; pointer-events: none; box-shadow: 0 6px 18px #0008; }
 .pc.small .clsb { width: 17px; height: 17px; font-size: 12px; top: 2px; left: 2px; }
 .pc.pick { animation: pulse 1s infinite; cursor: pointer; }
 .pc.drop-ok { outline: 3px dashed var(--gold); outline-offset: 1px; }
