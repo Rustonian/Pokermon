@@ -89,17 +89,17 @@
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 10, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 24, min: 0, effect: 'discard5', discard: 10, ownBench: 10, text: 'Then discard 10 worth of his energy and deal 10 to each of your own Bench Players' } ] },
+      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 10, attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'White Fire', dmg: 60, total: 20, min: 0 } ] },
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'royal', hp: 70, retreat: 5, attacks: [
-      { name: 'Pickpocket', dmg: 20, total: 6, min: 0, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
-      { name: 'Shiv', dmg: 40, total: 12, min: 0 } ] },
+      { name: 'Pickpocket', dmg: 20, total: 8, min: 0, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
+      { name: 'Shiv', dmg: 40, total: 18, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 10,
-      ability: 'Blood Feud: does 30 more damage to Barbarian', attacks: [
-      { name: 'Grave Axe', dmg: 40, total: 12, min: 0 },
-      { name: 'Bone Fury', dmg: 70, total: 20, min: 0 } ] },
+      ability: 'Undead: his attacks do 10 more for every heart card attached to him', attacks: [
+      { name: 'Infection', dmg: 10, total: 10, min: 0, effect: 'poison', text: 'Infects the target: 10 damage each turn until it retreats' },
+      { name: 'Acid Vomit', dmg: 60, total: 25, min: 0 } ] },
 
     // ---- Royals (face cards) ----
     // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:

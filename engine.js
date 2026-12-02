@@ -520,7 +520,7 @@
     let dmg = base;
     if (base > 0) {
       dmg += T.rage;
-      if (me.cid === 'zombie_barbarian' && target.cid === 'barbarian') { dmg += 30; log(st, 'Blood Feud: +30!'); }
+      if (me.cid === 'zombie_barbarian') { const h = me.energy.filter(isHeart).length; if (h) { dmg += 10 * h; log(st, `Undead: +${10 * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }

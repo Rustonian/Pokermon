@@ -15,7 +15,7 @@
     if (atk.effect === 'backstab' && target.dmg > 0) d += 30;
     if (d <= 0) return 0;
     d += st.t.rage || 0;
-    if (me.cid === 'zombie_barbarian' && target.cid === 'barbarian') d += 30;
+    if (me.cid === 'zombie_barbarian') d += 10 * me.energy.filter(isHeart).length;
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;
