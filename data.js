@@ -94,7 +94,7 @@
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     { id: 'lightning_goddess', icon: '⚡', name: 'Sky Daddy', cls: 'royal', hp: 100, retreat: 1, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
+      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, discard: 1, text: 'Also 10 to each of your own Bench Players. Then discard 1 energy card' } ] },
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'White Fire', dmg: 60, total: 20, min: 0 } ] },
