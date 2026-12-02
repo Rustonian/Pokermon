@@ -566,7 +566,7 @@
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
       let sum = 0; const gone = [];
-      for (const c of sorted) { if (sum >= 5) break; gone.push(c); sum += cardValue(c); }
+      for (const c of sorted) { if (sum >= (atk.discard || 5)) break; gone.push(c); sum += cardValue(c); }
       me.energy = me.energy.filter(c => !gone.includes(c)); st.discard.push(...gone);
       log(st, `${shortName(me)} discards ${gone.map(cardLabel).join(', ')}.`);
     }

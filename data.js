@@ -96,7 +96,7 @@
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 10, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 24, min: 0, effect: 'discard5', text: 'Then discard 5 worth of his energy' } ] },
+      { name: 'Thunderbolt', dmg: 80, total: 24, min: 0, effect: 'discard5', discard: 10, text: 'Then discard 10 worth of his energy' } ] },
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 10, attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'White Fire', dmg: 60, total: 20, min: 0 } ] },
