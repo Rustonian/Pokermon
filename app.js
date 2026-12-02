@@ -995,7 +995,7 @@
   function rosterHtml() {
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${d.retreat}</div>
-      ${d.ability ? `<div class="muted"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
+      ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const groups = ['magic', 'brute', 'cunning'].map(c => {
