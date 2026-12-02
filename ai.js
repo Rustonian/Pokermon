@@ -38,6 +38,7 @@
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
+        if (atk.ownBench) for (const i of P.bench) score -= atk.ownBench >= hpLeft(P.chars[i]) ? 60 : atk.ownBench / 2;
         const a = Object.assign({}, action);
         if (atk.target === 'any') a.target = t.iid;
         if (atk.effect === 'twinbite' && O.bench.length) a.target2 = maxBy(O.bench, i => -hpLeft(O.chars[i]));
