@@ -32,6 +32,18 @@
     return `<div class="felts">${FELTS.map(f => `<button class="fsw ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]} felt" title="${f[1]}" ${reg(() => { store.set('pkm-felt', f[0]); applyTheme(); after(); })}></button>`).join('')}</div>`;
   }
 
+  // ---------- teams setting ----------
+  // Random teams is the classic game: each player is dealt 5 Players. Pick your team is a draft:
+  // players take turns choosing their 5 in the open. Whoever starts the game decides.
+  const TEAMS = [['random', 'Random teams', 'Classic. Each player is dealt 5 Players at random.'],
+    ['pick', 'Pick your team', 'Take turns choosing your 5. You see every pick your opponent makes.']];
+  function curTeams() { return store.get('pkm-teams') === 'pick' ? 'pick' : 'random'; }
+  function teamsPicker(reg, after) {
+    return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>
+      <p class="muted" style="margin:10px 0 0">${TEAMS.find(t => t[0] === curTeams())[2]}</p>`;
+  }
+  function freshGame(names, teams) { return E.newGame(names, Math.random, { teams: teams || curTeams() }); }
+
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
     seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null,
@@ -131,6 +143,7 @@
       ${signedIn() ? acctBox() : `<div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>`}
       ${join ? `<div class="box"><h3>Join game</h3><div class="bigcode">${esc(join)}</div>
         <button class="btn" ${on(() => go(() => startGuest(join)))}>Join game ${esc(join)}</button></div>` : `
+      <div class="box"><h3>Teams</h3>${teamsPicker(on, keepName)}</div>
       <div class="box"><h3>Start a game</h3>
         <button class="btn" ${on(() => go(() => startHost(randomCode(), false)))}>Create game</button>
         ${canResume ? `<button class="btn alt" ${on(() => go(() => startHost(last.code, true)))}>Resume game ${esc(last.code)}</button>` : ''}
@@ -189,7 +202,7 @@
     if (msg.t === 'hello') {
       const nm = String(msg.name || 'Friend').slice(0, 16);
       const gu = typeof msg.uid === 'string' && msg.uid.length < 64 ? msg.uid : null;
-      if (!app.state || app.state.phase === 'over' && msg.fresh) { app.state = E.newGame([app.name, nm]); app.state.meta = newMeta(gu); }
+      if (!app.state || app.state.phase === 'over' && msg.fresh) { app.state = freshGame([app.name, nm], app.state && app.state.teams); app.state.meta = newMeta(gu); }
       else {
         app.state.players[1].name = nm;
         const m = app.state.meta;
@@ -239,11 +252,12 @@
 
   // ---------- local practice ----------
   function startLocal() {
-    app.mode = 'local'; app.state = E.newGame([app.name, 'Player 2']); app.seat = 0; localView();
+    app.mode = 'local'; app.state = freshGame([app.name, 'Player 2']); app.seat = 0; localView();
   }
   function localView() {
     const st = app.state;
     if (st.pending.length) app.seat = st.pending[0].player;
+    else if (st.phase === 'draft') app.seat = st.draft.turn;
     else if (st.phase === 'setup') app.seat = st.players[0].ready ? 1 : 0;
     else if (st.phase === 'play') app.seat = st.turn;
     app.view = E.viewFor(st, app.seat); render();
@@ -251,12 +265,13 @@
 
   // ---------- vs computer ----------
   function startCpu() {
-    app.mode = 'cpu'; app.seat = 0; app.state = E.newGame([app.name, 'Computer']); cpuView();
+    app.mode = 'cpu'; app.seat = 0; app.state = freshGame([app.name, 'Computer']); cpuView();
   }
   function cpuView() { app.view = E.viewFor(app.state, 0); render(); }
   function cpuDue() {
     const st = app.state;
     if (app.mode !== 'cpu' || !st || st.phase === 'over') return false;
+    if (st.phase === 'draft') return st.draft.turn === 1;
     if (st.phase === 'setup') return !st.players[1].ready;
     return st.pending.length ? st.pending[0].player === 1 : st.turn === 1;
   }
@@ -271,7 +286,7 @@
       if (err) err = E.apply(st, 1, { type: 'endTurn' });
       if (err) E.apply(st, 1, { type: 'draw' });
       cpuView();
-    }, app.state.phase === 'setup' ? 300 : 1100);
+    }, app.state.phase === 'setup' ? 300 : app.state.phase === 'draft' ? 900 : 1100);
   }
   function refreshSolo() { if (app.mode === 'cpu') cpuView(); else localView(); }
 
@@ -432,6 +447,7 @@
         $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
           <div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. The game starts as soon as they join.</p>
+          <p class="muted">Teams: <b>${TEAMS.find(t => t[0] === curTeams())[1]}</b></p>
           <input readonly value="${esc(shareUrl())}" onclick="this.select()">
           <button class="btn" ${on(shareLink)}>Share link</button></div>
           <p class="muted">Keep this page open while you play.</p>
@@ -469,17 +485,18 @@
     app.prev = { seat: me, ids: new Set(ids) };
     newIds.forEach(id => app.fresh.add(id));
 
-    const whose = v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
+    const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? '▶ Your turn' : 'You'} · lost ${P.ko.length}/5${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
-      <div class="vs">${v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? '▶ Their turn' : 'Opponent'} · lost ${O.ko.length}/5${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/5${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/5${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <button class="link menu" ${on(showMenu)}>☰</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
     html += `<div class="side opp"><div class="sidehead"><span><i class="tag">Opponent</i><b>${esc(O.name)}</b></span><span>Hand ${O.handCount} · Activities ${O.actsCount}</span></div>`;
-    if (v.phase === 'setup') html += `<p class="muted">${O.ready ? `${esc(O.name)} has chosen.` : `${esc(O.name)} is choosing…`}</p>`;
+    if (v.phase === 'draft') html += `<p class="muted">${v.draft.turn === me ? `${esc(O.name)} is waiting for your pick.` : `${esc(O.name)} is picking…`}</p>`;
+    else if (v.phase === 'setup') html += `${v.teams === 'pick' ? `<div class="dteam">${teamChips(O)}</div>` : ''}<p class="muted">${O.ready ? `${esc(O.name)} has chosen an Arena Player.` : `${esc(O.name)} is choosing an Arena Player…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
       <div class="bench"><span class="bench-label">${esc(O.name)}'s bench</span>${O.bench.map(i => pcard(v, 1 - me, i, 'small')).join('')}
       ${O.ko.map(i => pcard(v, 1 - me, i, 'small')).join('')}</div></div>`;
@@ -493,7 +510,7 @@
     html += renderPrompt(v);
 
     // my side
-    if (v.phase !== 'setup') {
+    if (v.phase !== 'setup' && v.phase !== 'draft') {
       html += `<div class="side mine"><div class="sidehead"><span><i class="tag">You</i><b>${esc(P.name)}</b></span><span></span></div>
         <div class="arena-row">${P.arena ? pcard(v, me, P.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Empty</p></div>'}
         <div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, me, i, 'small')).join('')}
@@ -545,6 +562,23 @@
 
   function renderPrompt(v) {
     const me = v.me, P = v.players[me], O = v.players[1 - me];
+    if (v.phase === 'draft') {
+      const dr = v.draft, mine = dr.turn === me, n = Object.keys(P.chars).length;
+      const owner = cid => P.chars['p' + me + '_' + cid] ? 'Yours' : O.chars['p' + (1 - me) + '_' + cid] ? esc(O.name) + "'s" : '';
+      const btn = d => {
+        const who = owner(d.id);
+        return `<button class="opt dpick ${d.cls} ${who ? 'taken' : ''}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${who ? who : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
+      };
+      const all = D.PLAYERS.filter(d => !d.royal || d.royal === 'J');
+      const groups = [['magic', d => d.cls === 'magic' && !d.royal], ['brute', d => d.cls === 'brute' && !d.royal], ['cunning', d => d.cls === 'cunning' && !d.royal]]
+        .map(([c, f]) => [`${suitSym(c)} ${CL(c).name}`, all.filter(f)]);
+      groups.push(['♥ Classless', all.filter(d => d.cls === 'royal' && !d.royal)], ['Jacks', all.filter(d => d.royal)]);
+      return `<div class="prompt draft"><h4>${mine ? `Your pick: choose Player ${n + 1} of ${dr.size}` : `Waiting for ${esc(O.name)} to pick…`}</h4>
+        <div class="muted">Take turns picking ${dr.size} Players each. Tap any Player to see its stats.</div>
+        <div class="dlabel">Your team (${n}/${dr.size})</div><div class="dteam">${teamChips(P) || '<span class="muted">No picks yet</span>'}</div>
+        <div class="dlabel">${esc(O.name)}'s team (${Object.keys(O.chars).length}/${dr.size})</div><div class="dteam">${teamChips(O) || '<span class="muted">No picks yet</span>'}</div>
+        ${groups.filter(g => g[1].length).map(g => `<div class="dlabel">${g[0]}</div><div class="choices">${g[1].map(btn).join('')}</div>`).join('')}</div>`;
+    }
     if (v.phase === 'setup') {
       if (P.ready) return `<div class="prompt"><h4>${esc(E.BY_ID[P.chars[P.arena].cid].name)} is your Arena Player.</h4><div class="muted">Waiting for ${esc(O.name)}…</div></div>`;
       return `<div class="prompt"><h4>Choose your Arena Player</h4><div class="muted">Tap one to see its stats. The rest go on your Bench.</div>
@@ -662,6 +696,22 @@
       toast('No moves left, so your turn ended.');
       act({ type: 'endTurn' });
     }, 1500);
+  }
+
+  // ---------- pick your team ----------
+  function teamChips(P) {
+    return Object.values(P.chars).map(c => { const d = E.BY_ID[c.cid]; return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
+  }
+  function defStats(d) {
+    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${d.retreat}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><b>Ability.</b> ' + esc(d.ability) : ''}`;
+  }
+  // tap a Player during the draft: read its card, and take it if it's your pick and it's still free
+  async function showPick(cid) {
+    const v = app.view, d = E.BY_ID[cid];
+    const free = v.phase === 'draft' && v.draft.pool.includes(cid), mine = free && v.draft.turn === v.me;
+    const ok = await choose(`${d.icon} ${d.name}`, mine ? [{ label: 'Pick for my team', value: true }] : [],
+      defStats(d) + (v.phase !== 'draft' ? '' : free ? (mine ? '' : `<br><br>It's ${esc(v.players[1 - v.me].name)}'s pick right now.`) : '<br><br>Already taken.'));
+    if (ok) act({ type: 'draftPick', cid });
   }
 
   async function pickArena(iid) {
@@ -997,6 +1047,7 @@
   function showRules() {
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all 5 of your opponent's Players.</p>
+      <p><b>Teams:</b> whoever starts the game chooses. <b>Random teams</b> (classic) deals each player 5 Players. <b>Pick your team</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. Either way, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack or Ascend (either one ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Classless Players and the heart Royals have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
@@ -1026,7 +1077,7 @@
     const free = D.PLAYERS.filter(p => p.cls === 'royal' && !p.royal);
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     const royals = ['D', 'C', 'S', 'H'].map(su => D.PLAYERS.filter(p => p.royal && p.suit === su).sort((a, b) => 'JQK'.indexOf(a.royal) - 'JQK'.indexOf(b.royal)).map(row).join('')).join('');
-    return `<p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random each game.</p>
+    return `<p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random each game, or you take turns picking your 5 in a Pick your team game.</p>
       ${groups.join('')}<h4 class="rhead">Jacks, Queens and Kings <small>Jacks are dealt; Queens and Kings come from the deck</small></h4>${royals}`;
   }
   function activitiesHtml() {
@@ -1070,9 +1121,9 @@
   }
   function rematch() {
     app.box = null; app.prev = null;
-    if (app.mode === 'local' || app.mode === 'cpu') { app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); refreshSolo(); return; }
+    if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams); refreshSolo(); return; }
     const old = app.state.meta;
-    app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]);
+    app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {

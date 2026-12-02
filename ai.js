@@ -151,6 +151,20 @@
 
   function next(st, p) {
     const P = st.players[p];
+    if (st.phase === 'draft') {
+      // take the sturdiest hitter left, leaning toward suits already in hand, classes not yet on
+      // the team, and Players that beat what the opponent has picked so far
+      const O = st.players[1 - p], mine = Object.values(P.chars).map(c => def(c).cls), theirs = Object.values(O.chars).map(c => def(c).cls);
+      const score = cid => {
+        const d = BY_ID[cid], top = Math.max(0, ...d.attacks.map(a => a.dmg || 0));
+        let s = d.hp / 10 + top / 5 + (d.ability ? 2 : 0);
+        s += P.hand.reduce((n, card) => n + (d.cls === 'royal' || card.s === 'J' || card.s === CLASSES[d.cls].suit ? cardValue(card) : 0), 0) / (d.cls === 'royal' ? 8 : 4);
+        if (!mine.includes(d.cls)) s += 4;
+        s += theirs.filter(c => CLASSES[d.cls].beats === c).length * 2 - theirs.filter(c => CLASSES[c].beats === d.cls).length * 2;
+        return s;
+      };
+      return { type: 'draftPick', cid: maxBy(st.draft.pool, score) };
+    }
     if (st.phase === 'setup') {
       const score = c => P.hand.reduce((s, card) => s + (fits(card, c) ? cardValue(card) : 0), 0) / (def(c).cls === 'royal' ? 2 : 1) + def(c).hp / 10;
       return { type: 'setupPick', iid: maxBy(Object.values(P.chars), score).iid };

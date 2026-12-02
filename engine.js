@@ -32,7 +32,12 @@
   function canPay(inst, atk) { const e = energyTotals(inst); return e.total >= atk.total && e.cls >= atk.min; }
 
   // ---------- setup ----------
-  function newGame(names, rng = Math.random) {
+  // opts.teams: 'random' (classic, each player is dealt 5 Players) or 'pick' (players take turns
+  // picking their 5 from the whole pool, in the open, before choosing an Arena Player).
+  const TEAM_SIZE = 5;
+  function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], stack: [], status: {}, nineUsed: false }; }
+  function newGame(names, rng = Math.random, opts = {}) {
+    const pick = opts.teams === 'pick';
     let n = 0;
     const deck = [];
     for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'Q', 'K']) deck.push({ id: 'c' + (n++), r, s });
@@ -42,20 +47,21 @@
     let an = 0;
     for (const a of ACTIVITIES) for (let i = 0; i < a.copies; i++) actDeck.push({ id: 'a' + (an++), k: a.id });
     shuffle(actDeck, rng);
-    const pool = shuffle(PLAYERS.filter(p => !p.royal || p.royal === 'J').map(p => p.id), rng);
+    const all = PLAYERS.filter(p => !p.royal || p.royal === 'J').map(p => p.id);
+    const pool = shuffle(all.slice(), rng);
     const players = [0, 1].map(p => {
       const chars = {};
-      const ids = pool.slice(p * 5, p * 5 + 5);
-      for (const cid of ids) {
-        const iid = 'p' + p + '_' + cid;
-        chars[iid] = { iid, cid, owner: p, dmg: 0, energy: [], stack: [], status: {}, nineUsed: false };
-      }
+      const ids = pick ? [] : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
+      for (const cid of ids) { const c = newChar(p, cid); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
-    const st = { phase: 'setup', players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
+    const st = { phase: pick ? 'draft' : 'setup', teams: pick ? 'pick' : 'random', players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0 };
     for (const p of [0, 1]) { draw(st, p, 5); for (let i = 0; i < 3; i++) drawAct(st, p); }
-    log(st, 'New game! Each player picks an Arena Player.');
+    if (pick) {
+      st.draft = { pool: all, turn: rng() < 0.5 ? 0 : 1, size: TEAM_SIZE };
+      log(st, `New game! Pick your team: take turns choosing ${TEAM_SIZE} Players each. ${pname(st, st.draft.turn)} picks first.`);
+    } else log(st, 'New game! Each player picks an Arena Player.');
     return st;
   }
 
@@ -222,6 +228,22 @@
   function applyInner(st, p, a, rng) {
     const P = st.players[p], O = st.players[1 - p];
     if (st.phase === 'over') return 'The game is over.';
+
+    if (st.phase === 'draft') {
+      const dr = st.draft;
+      if (a.type !== 'draftPick') return 'Pick your team first.';
+      if (dr.turn !== p) return `It's ${pname(st, dr.turn)}'s pick.`;
+      const at = dr.pool.indexOf(a.cid);
+      if (at < 0) return 'That Player is already taken.';
+      dr.pool.splice(at, 1);
+      const c = newChar(p, a.cid); P.chars[c.iid] = c; P.bench.push(c.iid);
+      log(st, `${pname(st, p)} picks ${shortName(c)}.`);
+      if (st.players.every(x => Object.keys(x.chars).length >= dr.size)) {
+        st.phase = 'setup'; dr.turn = null;
+        log(st, 'Teams are set! Each player picks an Arena Player.');
+      } else if (Object.keys(O.chars).length < dr.size) dr.turn = 1 - p;
+      return null;
+    }
 
     if (st.phase === 'setup') {
       if (a.type !== 'setupPick') return 'Pick your Arena Player first.';
@@ -723,7 +745,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay,
-    newGame, apply, viewFor, def, shortName };
+    TEAM_SIZE, newGame, apply, viewFor, def, shortName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

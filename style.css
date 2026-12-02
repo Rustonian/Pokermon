@@ -357,3 +357,12 @@ html[data-theme="felt"] { min-height: 100%; background:
 .hrow.l b { color: var(--dim); }
 .hrow span { flex: 1; }
 .hrow small { color: var(--dim); }
+
+/* pick your team (draft) */
+.draft .dlabel { margin: 10px 0 4px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
+.dteam { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; }
+.dchip { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-weight: 700; font-size: 13px; }
+.draft .choices .opt { width: auto; flex: 1 1 45%; margin-top: 0; }
+.opt.taken { opacity: .4; }
+.dpick, .dchip { border-left: 4px solid var(--cc, var(--line)); }
+.dpick.magic, .dchip.magic { --cc: var(--magic); } .dpick.brute, .dchip.brute { --cc: var(--brute); } .dpick.cunning, .dchip.cunning { --cc: var(--cunning); } .dpick.royal, .dchip.royal { --cc: var(--royal); }
