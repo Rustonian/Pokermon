@@ -32,12 +32,14 @@
   function canPay(inst, atk) { const e = energyTotals(inst); return e.total >= atk.total && e.cls >= atk.min; }
 
   // ---------- setup ----------
-  // opts.teams: 'random' (classic, each player is dealt 5 Players) or 'pick' (players take turns
-  // picking their 5 from the whole pool, in the open, before choosing an Arena Player).
+  // opts.teams is the game mode: 'random' (Classic, each player is dealt 5 Players), 'pick' (Pick 5,
+  // players take turns picking their 5 from the whole pool, in the open, before choosing an Arena
+  // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
   const TEAM_SIZE = 5;
+  const DRAFT_SIZES = { pick: 5, pick3: 3 };
   function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], stack: [], status: {}, nineUsed: false }; }
   function newGame(names, rng = Math.random, opts = {}) {
-    const pick = opts.teams === 'pick';
+    const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
     let n = 0;
     const deck = [];
     for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'Q', 'K']) deck.push({ id: 'c' + (n++), r, s });
@@ -55,12 +57,12 @@
       for (const cid of ids) { const c = newChar(p, cid); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
-    const st = { phase: pick ? 'draft' : 'setup', teams: pick ? 'pick' : 'random', players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
+    const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0 };
     for (const p of [0, 1]) { draw(st, p, 5); for (let i = 0; i < 3; i++) drawAct(st, p); }
     if (pick) {
-      st.draft = { pool: all, turn: rng() < 0.5 ? 0 : 1, size: TEAM_SIZE };
-      log(st, `New game! Pick your team: take turns choosing ${TEAM_SIZE} Players each. ${pname(st, st.draft.turn)} picks first.`);
+      st.draft = { pool: all, turn: rng() < 0.5 ? 0 : 1, size };
+      log(st, `New game! Pick ${size}: take turns choosing ${size} Players each. ${pname(st, st.draft.turn)} picks first.`);
     } else log(st, 'New game! Each player picks an Arena Player.');
     return st;
   }

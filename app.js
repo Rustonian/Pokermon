@@ -34,11 +34,13 @@
   }
 
   // ---------- teams setting ----------
-  // Random teams is the classic game: each player is dealt 5 Players. Pick your team is a draft:
-  // players take turns choosing their 5 in the open. Whoever starts the game decides.
-  const TEAMS = [['random', 'Random teams', 'Classic. Each player is dealt 5 Players at random.'],
-    ['pick', 'Pick your team', 'Take turns choosing your 5. You see every pick your opponent makes.']];
-  function curTeams() { return store.get('pkm-teams') === 'pick' ? 'pick' : 'random'; }
+  // Classic deals each player 5 Players at random. Pick 5 and Pick 3 are drafts: players take turns
+  // choosing their team in the open. Whoever starts the game decides.
+  const TEAMS = [['random', 'Classic', 'Each player is dealt 5 Players at random.'],
+    ['pick', 'Pick 5', 'Take turns choosing your 5. You see every pick your opponent makes.'],
+    ['pick3', 'Pick 3', 'A shorter game. Take turns choosing just 3 Players each, picks out in the open.']];
+  function curTeams() { const t = store.get('pkm-teams'); return TEAMS.some(x => x[0] === t) ? t : 'random'; }
+  function teamSize(v) { return v && v.size || 5; }
   function teamsPicker(reg, after) {
     return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>
       <p class="muted" style="margin:10px 0 0">${TEAMS.find(t => t[0] === curTeams())[2]}</p>`;
@@ -146,7 +148,7 @@
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
-      <p class="pitch">Build a team of five fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
+      <p class="pitch">Build a team of fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
       <button class="btn alt learn" ${on(showQuick)}>New here? Learn in 60 seconds</button>
       <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
       ${res.length ? `<div class="box resume"><h3>Game in progress</h3>
@@ -155,7 +157,7 @@
       ${signedIn() ? acctBox() : `<div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>`}
       ${join ? `<div class="box"><h3>Join game</h3><div class="bigcode">${esc(join)}</div>
         <button class="btn" ${on(() => go(() => startGuest(join)))}>Join game ${esc(join)}</button></div>` : `
-      <div class="box"><h3>Teams</h3>${teamsPicker(on, refreshLobby)}</div>
+      <div class="box"><h3>Game mode</h3>${teamsPicker(on, refreshLobby)}</div>
       <div class="box"><h3>Start a game</h3>
         <div class="row2"><button class="btn" ${on(() => go(() => startHost(randomCode(), false)))}>Create game<small>play a friend online</small></button>
         <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer<small>try it on your own</small></button></div>
@@ -198,12 +200,12 @@
   function showQuick() {
     const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
     openSheet(`<h3>Pokermon in 60 seconds</h3>
-      ${step(1, 'You each get <b>5 Players</b>. One fights in the <b>Arena</b>; the other four wait on your <b>Bench</b>.')}
+      ${step(1, 'You each get <b>5 Players</b> (3 in a Pick 3 game). One fights in the <b>Arena</b>; the rest wait on your <b>Bench</b>.')}
       ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>.')}
       ${step(3, 'Attacks unlock when a Player has enough energy. <b>Attack</b> to hit the opposing Arena Player. That ends your turn.')}
       ${step(4, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Magic beats Brute, Brute beats Cunning, Cunning beats Magic, for +${E.CLASS_BONUS} damage.`)}
       ${step(5, '<b>Hearts</b> heal. <b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
-      ${step(6, '<b>Knock out all 5</b> of your opponent\'s Players to win.')}
+      ${step(6, '<b>Knock out all</b> of your opponent\'s Players to win.')}
       <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
       ${app.mode ? '' : `<button class="btn" ${son(() => { closeSheet(); go(startCpu); })}>Try it vs the computer</button>`}
       <button class="btn alt" ${son(showRules)}>Full rules</button>
@@ -553,7 +555,7 @@
         $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
           <div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. The game starts as soon as they join.</p>
-          <p class="muted">Teams: <b>${TEAMS.find(t => t[0] === curTeams())[1]}</b></p>
+          <p class="muted">Game mode: <b>${TEAMS.find(t => t[0] === curTeams())[1]}</b></p>
           <input readonly value="${esc(shareUrl())}" onclick="this.select()">
           <button class="btn" ${on(shareLink)}>Share link</button></div>
           <p class="muted">Keep this page open while you play.</p>
@@ -593,16 +595,16 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/5${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/5${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <button class="link menu" ${on(showMenu)}>☰</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
     html += `<div class="side opp"><div class="sidehead"><span><i class="tag">Opponent</i><b>${esc(O.name)}</b></span><span>Hand ${O.handCount} · Activities ${O.actsCount}</span></div>`;
     if (v.phase === 'draft') html += `<p class="muted">${v.draft.turn === me ? `${esc(O.name)} is waiting for your pick.` : `${esc(O.name)} is picking…`}</p>`;
-    else if (v.phase === 'setup') html += `${v.teams === 'pick' ? `<div class="dteam">${teamChips(O)}</div>` : ''}<p class="muted">${O.ready ? `${esc(O.name)} has chosen an Arena Player.` : `${esc(O.name)} is choosing an Arena Player…`}</p>`;
+    else if (v.phase === 'setup') html += `${v.draft ? `<div class="dteam">${teamChips(O)}</div>` : ''}<p class="muted">${O.ready ? `${esc(O.name)} has chosen an Arena Player.` : `${esc(O.name)} is choosing an Arena Player…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
       <div class="bench"><span class="bench-label">${esc(O.name)}'s bench</span>${O.bench.map(i => pcard(v, 1 - me, i, 'small')).join('')}
       ${O.ko.map(i => pcard(v, 1 - me, i, 'small')).join('')}</div></div>`;
@@ -652,7 +654,7 @@
 
     if (v.phase === 'over') {
       const won = v.winner === me;
-      html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${esc(v.players[v.winner].name)} knocked out all 5 Players.</p>
+      html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${esc(v.players[v.winner].name)} knocked out all ${teamSize(v)} Players.</p>
         ${app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
         ${rankNote(v)}
         <button class="btn ghost" ${on(leave)}>Leave</button></div>` + html;
@@ -1161,8 +1163,8 @@
   }
   function showRules() {
     openSheet(`<h3>How to play</h3>
-      <p><b>Goal:</b> knock out all 5 of your opponent's Players.</p>
-      <p><b>Teams:</b> whoever starts the game chooses. <b>Random teams</b> (classic) deals each player 5 Players. <b>Pick your team</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. Either way, you each then secretly choose an Arena Player.</p>
+      <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game).</p>
+      <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack or Ascend (either one ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Classless Players and the heart Royals have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
@@ -1192,7 +1194,7 @@
     const free = D.PLAYERS.filter(p => p.cls === 'royal' && !p.royal);
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     const royals = ['D', 'C', 'S', 'H'].map(su => D.PLAYERS.filter(p => p.royal && p.suit === su).sort((a, b) => 'JQK'.indexOf(a.royal) - 'JQK'.indexOf(b.royal)).map(row).join('')).join('');
-    return `<p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random each game, or you take turns picking your 5 in a Pick your team game.</p>
+    return `<p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
       ${groups.join('')}<h4 class="rhead">Jacks, Queens and Kings <small>Jacks are dealt; Queens and Kings come from the deck</small></h4>${royals}`;
   }
   function activitiesHtml() {
