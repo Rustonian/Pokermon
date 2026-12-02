@@ -286,6 +286,9 @@ html[data-theme="felt"] { min-height: 100%; background:
 [data-theme="felt"] .pc.small { padding: 7px 5px 5px; border-width: 2px; border-radius: 8px; }
 [data-theme="felt"] .pc.small::before { inset: 2px; border-width: 1px; border-radius: 5px; }
 [data-theme="felt"] .pc.ko { opacity: .45; box-shadow: none; }
+/* cards keep their own height: the Arena card never stretches to match the bench */
+[data-theme="felt"] .arena-row { align-items: flex-start; }
+[data-theme="felt"] .bench { align-self: stretch; }
 [data-theme="felt"] .clsb { background: none; box-shadow: none; width: auto; height: auto; font-size: 18px; top: 7px; left: 9px; }
 [data-theme="felt"] .pc.small .clsb { font-size: 12px; top: 4px; left: 5px; width: auto; height: auto; }
 [data-theme="felt"] .pc .meta, [data-theme="felt"] .pc .aneed, [data-theme="felt"] .pc .entot, [data-theme="felt"] .pc .muted { color: var(--ink2); }

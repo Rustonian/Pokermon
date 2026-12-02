@@ -452,7 +452,7 @@
     if (v.phase === 'setup') html += `<p class="muted">${O.ready ? `${esc(O.name)} has chosen.` : `${esc(O.name)} is choosing…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
       <div class="bench"><span class="bench-label">${esc(O.name)}'s bench</span>${O.bench.map(i => pcard(v, 1 - me, i, 'small')).join('')}
-      ${O.ko.length ? `<span class="ko-label">Knocked out</span>${O.ko.map(i => pcard(v, 1 - me, i, 'small')).join('')}` : ''}</div></div>`;
+      ${O.ko.map(i => pcard(v, 1 - me, i, 'small')).join('')}</div></div>`;
     html += `</div>`;
 
     // draw pile + log strip
@@ -467,7 +467,7 @@
       html += `<div class="side mine"><div class="sidehead"><span><i class="tag">You</i><b>${esc(P.name)}</b></span><span></span></div>
         <div class="arena-row">${P.arena ? pcard(v, me, P.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Empty</p></div>'}
         <div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, me, i, 'small')).join('')}
-        ${P.ko.length ? `<span class="ko-label">Knocked out</span>${P.ko.map(i => pcard(v, me, i, 'small')).join('')}` : ''}</div></div></div>`;
+        ${P.ko.map(i => pcard(v, me, i, 'small')).join('')}</div></div></div>`;
     }
     html += `</div>`; // .board
 
