@@ -169,6 +169,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .card[data-nodrag] { cursor: pointer; }
 @media (hover: hover) { .slot:hover .card { transform: translateY(-6px); z-index: 3; } }
 .card.drag-src { opacity: .25; }
+/* rearranging your hand: a gold bar shows where the card will land */
+.card.ins-l { box-shadow: -5px 0 0 var(--gold), -2px 2px 4px #0007; transform: translateX(5px); }
+.card.ins-r { box-shadow: 5px 0 0 var(--gold), -2px 2px 4px #0007; transform: translateX(-5px); }
 .card.ghost { position: fixed; z-index: 40; pointer-events: none; transform: rotate(4deg) scale(1.12); box-shadow: 0 10px 24px #000b; transition: none; margin: 0; }
 body.dragging { cursor: grabbing; }
 

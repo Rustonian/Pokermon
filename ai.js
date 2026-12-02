@@ -132,16 +132,16 @@
         }
         case 'coronation': {
           // a rescue: crown a badly hurt Player (full heal) when no knockout is on offer
-          if ((atk && atk.ko) || !P.hand.length) break;
+          // (needs a Queen or King in hand: the Player becomes that card)
+          if (atk && atk.ko) break;
           const t = maxBy(alive(P).filter(c => def(c).royal !== 'K' && hpLeft(c) <= 40 && c.dmg >= 30), c => -energyTotals(c).total);
           if (!t) break;
-          const rank = P.hand.length >= 3 ? 'king_' : def(t).royal === 'Q' ? null : 'queen_';
-          if (!rank) break;
-          const n = rank === 'king_' ? 2 : 1;
-          const pay = [...P.hand].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, n);
-          const rest = P.hand.filter(c => !pay.includes(c));
-          const suit = maxBy(['d', 'c', 's', 'h'], x => rest.reduce((sum, c) => sum + (x === 'h' ? cardValue(c) / 2 : c.s.toLowerCase() === x || c.s === 'J' ? cardValue(c) : 0), 0));
-          return { ...base, iid: t.iid, royal: rank + suit, cardIds: pay.map(c => c.id) };
+          const rc = P.hand.filter(c => isAscension(c) && P.hand.length - 1 >= (c.r === 'Q' ? 1 : 2) && !(c.r === 'Q' && def(t).royal === 'Q'))
+            .sort((a, b) => cardValue(b) - cardValue(a))[0]; // a King if it can be paid for
+          if (!rc) break;
+          const n = rc.r === 'Q' ? 1 : 2;
+          const pay = P.hand.filter(c => c !== rc).sort((a, b) => cardValue(a) - cardValue(b)).slice(0, n);
+          return { ...base, iid: t.iid, royalCard: rc.id, cardIds: pay.map(c => c.id) };
         }
         case 'phoenix': if (P.ko.length && hearts.length >= 2) return { ...base, iid: maxBy(P.ko, i => def(P.chars[i]).hp), cardIds: hearts.sort((a, b) => cardValue(a) - cardValue(b)).slice(0, 2).map(c => c.id) }; break;
       }

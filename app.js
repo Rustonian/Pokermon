@@ -50,7 +50,7 @@
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
-    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, logPrev: null, cues: [], overSnd: false, autoTm: null, ready: false, wait: false, dealing: false, dealNow: false, dealTm: null,
+    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, order: {}, logPrev: null, cues: [], overSnd: false, autoTm: null, ready: false, wait: false, dealing: false, dealNow: false, dealTm: null,
     reports: {}, rec: null, recFor: null };
 
   // ---------- click handlers ----------
@@ -541,7 +541,7 @@
       case 'grave': return room && v.discard.length > 0;
       case 'trap': return !!P.arena && !P.chars[P.arena].status.trap;
       case 'loaded': return !P.loaded;
-      case 'coronation': return alive(P).length > 0 && P.hand.length > 0;
+      case 'coronation': return alive(P).length > 0 && P.hand.some(c => E.isAscension(c) && P.hand.length - 1 >= (c.r === 'Q' ? 1 : 2));
     }
     return true;
   }
@@ -677,7 +677,7 @@
     else if (!app.ready && !(v.phase === 'play' && v.turnNo === 1 && (v.turn !== me || v.t.drawn === false))) app.ready = true; // came back to a game already under way
     const undealt = v.phase === 'draft' || v.phase === 'setup' || (v.phase === 'play' && !app.ready);
     app.wait = v.phase === 'play' && !app.ready;
-    const myHand = undealt ? [] : P.hand, myActs = undealt ? [] : P.acts;
+    const myHand = undealt ? [] : handOrder(me + ':h', P.hand), myActs = undealt ? [] : handOrder(me + ':a', P.acts); // in the order you arranged them
 
     // which cards are new in my hand since the last render?
     const ids = [...P.hand.map(c => c.id), ...P.acts.map(a => a.id)];
@@ -740,7 +740,7 @@
     }
 
     // hand
-    const dragOk = mayAct ? 'data-drag' : 'data-nodrag';
+    const dragOk = 'data-drag'; // always draggable: you can rearrange your hand even when it isn't your turn
     html += `<div class="hand"><div class="hgrp" style="flex:${Math.max(myHand.length, 2)}"><h5>Cards ${myHand.length}/${E.HAND_LIMIT}</h5><div class="cards">${myHand.map(c =>
       cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `${dragOk}="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || `<span class="muted">${undealt ? 'Dealt when the battle starts' : 'Empty'}</span>`}</div></div>
       <div class="hgrp" style="flex:${Math.max(myActs.length, 2)}"><h5>Activity ${myActs.length}</h5><div class="cards">${myActs.map(a =>
@@ -1025,7 +1025,7 @@
       case 'mirror': return { keys: mine(P.arena && P.hand.length ? [P.arena] : []), hint: 'your Arena Player' };
       case 'phoenix': return { keys: mine(P.ko), hint: 'one of your knocked-out Players' };
       case 'trap': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
-      case 'coronation': return { keys: mine(P.hand.length ? alive(P) : []), hint: 'one of your Players (needs a card in hand)' };
+      case 'coronation': return { keys: mine(actUsable(v, card) ? alive(P) : []), hint: 'one of your Players (needs a Queen or King in your hand, plus 1 more card for a Queen or 2 for a King)' };
     }
     return { board: true };
   }
@@ -1072,16 +1072,17 @@
       }
       case 'coronation': {
         const ch = P.chars[iid], cur = E.BY_ID[ch.cid];
-        const royals = D.PLAYERS.filter(x => (x.royal === 'Q' || x.royal === 'K') && x.id !== ch.cid);
-        const royal = await choose(`👑 Crown ${cur.name} as…`, royals.map(x => {
-          const n = x.royal === 'Q' ? 1 : 2;
-          return { label: `${x.icon} ${esc(x.name)}`, sub: `${suitSym(x.cls)} ${clsName(x)} · ${x.hp} HP · costs ${n} card${n > 1 ? 's' : ''} from your hand`, disabled: P.hand.length < n, value: x.id };
+        // the Player becomes a Queen or King you are holding: that card is used up, plus 1 or 2 more
+        const royals = P.hand.filter(E.isAscension);
+        const royalCard = await choose(`👑 Crown ${cur.name} as…`, royals.map(c => {
+          const x = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()], n = c.r === 'Q' ? 1 : 2, same = x.id === ch.cid;
+          return { label: `${chip(c)} ${x.icon} ${esc(x.name)}`, sub: same ? `${esc(cur.name)} is already this` : `${suitSym(x.cls)} ${clsName(x)} · ${x.hp} HP · uses your ${E.cardLabel(c)} plus ${n} more card${n > 1 ? 's' : ''} from your hand`, disabled: same || P.hand.length - 1 < n, value: c.id };
         }), `${ch.energy.length ? `All ${ch.energy.length} energy card${ch.energy.length > 1 ? 's' : ''} on ${esc(cur.name)} will be discarded. ` : ''}It is fully healed, and your turn ends with no attack.`);
-        if (!royal) return;
-        const n = E.BY_ID[royal].royal === 'Q' ? 1 : 2;
-        const ids = P.hand.length === n ? P.hand.map(c => c.id)
-          : await chooseMulti(`Discard ${n} card${n > 1 ? 's' : ''} from your hand`, P.hand.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })), sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
-        if (ids) act({ ...base, iid, royal, cardIds: ids });
+        if (!royalCard) return;
+        const n = P.hand.find(c => c.id === royalCard).r === 'Q' ? 1 : 2, rest = P.hand.filter(c => c.id !== royalCard);
+        const ids = rest.length === n ? rest.map(c => c.id)
+          : await chooseMulti(`Discard ${n} more card${n > 1 ? 's' : ''} from your hand`, rest.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })), sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
+        if (ids) act({ ...base, iid, royalCard, cardIds: ids });
         return;
       }
     }
@@ -1106,6 +1107,28 @@
 
   // ---------- drag and drop ----------
   let drag = null;
+  // Your hand shows in whatever order you dragged it into. The order lives on this device only;
+  // new cards join at the right-hand end.
+  function handOrder(key, list) {
+    const o = app.order[key] = (app.order[key] || []).filter(id => list.some(c => c.id === id));
+    list.forEach(c => { if (!o.includes(c.id)) o.push(c.id); });
+    return [...list].sort((a, b) => o.indexOf(a.id) - o.indexOf(b.id));
+  }
+  // where in the hand would the dragged card land? (null when the pointer isn't over the hand)
+  function handSlot(x, y) {
+    const at = document.elementFromPoint(x, y);
+    if (!at || !at.closest('.tray')) return null;
+    const self = document.querySelector(`.hand [data-drag="${drag.kind}:${drag.id}"]`); if (!self) return null;
+    const all = [...self.closest('.cards').querySelectorAll('[data-drag]')], others = all.filter(el => el !== self);
+    const idx = others.findIndex(el => { const r = el.getBoundingClientRect(); return x < r.left + r.width / 2; });
+    const index = idx < 0 ? others.length : idx;
+    return { index, moved: index !== all.indexOf(self), before: others[index] || null, last: others[others.length - 1] || null };
+  }
+  function markSlot(s) {
+    document.querySelectorAll('.ins-l, .ins-r').forEach(el => el.classList.remove('ins-l', 'ins-r'));
+    if (!s || !s.moved) return;
+    if (s.before) s.before.classList.add('ins-l'); else if (s.last) s.last.classList.add('ins-r');
+  }
   function dragTargets(v, kind, id) {
     const P = v.players[v.me];
     if (kind === 'card') {
@@ -1135,7 +1158,7 @@
     if (drag.raf) cancelAnimationFrame(drag.raf);
     document.body.classList.remove('dragging');
     document.querySelectorAll('.drag-src').forEach(el => el.classList.remove('drag-src'));
-    drag = null; markTargets(); scheduleAutoEnd();
+    drag = null; markTargets(); markSlot(null); scheduleAutoEnd();
   }
   document.addEventListener('pointerdown', e => {
     if (e.button > 0 || drag) return;
@@ -1149,9 +1172,13 @@
     drag.x = e.clientX; drag.y = e.clientY;
     if (!drag.active) {
       if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 8) return;
-      const v = app.view, t = v && mayActNow(v) && dragTargets(v, drag.kind, drag.id);
+      const v = app.view, P = v && v.players[v.me];
+      let t = v && mayActNow(v) && dragTargets(v, drag.kind, drag.id);
+      if (!t && P) { // not your turn to act: the card can still be moved around in your hand
+        const item = (drag.kind === 'card' ? P.hand : P.acts).find(x => x.id === drag.id);
+        if (item) t = { item, keys: [], hint: '', idle: true };
+      }
       if (!t) { drag = null; return; }
-      if (t.blocked) { toast(t.blocked); drag = null; return; }
       drag.t = t; drag.active = true; clearTimeout(app.autoTm);
       const r = drag.el.getBoundingClientRect();
       drag.ox = drag.x0 - r.left; drag.oy = drag.y0 - r.top;
@@ -1175,6 +1202,7 @@
     drag.ghost.style.left = (drag.x - drag.ox) + 'px'; drag.ghost.style.top = (drag.y - drag.oy) + 'px';
     document.querySelectorAll('.drop-hover').forEach(el => el.classList.remove('drop-hover'));
     const tg = dropTargetAt(drag.x, drag.y); if (tg) tg.classList.add('drop-hover');
+    markSlot(tg ? null : handSlot(drag.x, drag.y));
   }, { passive: false });
   document.addEventListener('pointerup', e => {
     if (!drag || e.pointerId !== drag.pid) return;
@@ -1182,8 +1210,17 @@
     suppressClick = Date.now();
     const d = drag, tg = dropTargetAt(e.clientX, e.clientY);
     const overHand = (() => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest('.tray'); })();
+    const slot = tg ? null : handSlot(e.clientX, e.clientY);
     endDrag();
-    if (!tg) { if (!overHand) toast(d.t.keys.length || d.t.board ? `Drop it on ${d.t.hint || 'the board'}.` : d.kind === 'card' ? "You've used your card play this turn." : `No target right now: it needs ${d.t.hint}.`); return; }
+    if (!tg) {
+      if (slot) { // dropped back in the hand: move it to that spot
+        if (slot.moved) {
+          const key = app.view.me + (d.kind === 'card' ? ':h' : ':a'), o = (app.order[key] || []).filter(id => id !== d.id);
+          o.splice(slot.index, 0, d.id); app.order[key] = o; render();
+        }
+      } else if (!overHand) toast(d.t.idle ? 'You can play cards on your turn.' : d.t.blocked ? d.t.blocked : d.t.keys.length || d.t.board ? `Drop it on ${d.t.hint || 'the board'}.` : d.kind === 'card' ? "You've used your card play this turn." : `No target right now: it needs ${d.t.hint}.`);
+      return;
+    }
     if (d.kind === 'card') dropCard(d.t.item, tg.dataset.drop.split(':')[2]);
     else if (d.t.board) playActOn(d.t.item, null);
     else playActOn(d.t.item, tg.dataset.drop.split(':')[2]);
