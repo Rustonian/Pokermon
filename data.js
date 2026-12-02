@@ -12,10 +12,10 @@
   // effect keys are implemented in engine.js
   const PLAYERS = [
     // ---- Magic (♦) ----
-    { id: 'witch', icon: '🧙‍♀️', name: 'Witch', cls: 'magic', hp: 80, retreat: 5, attacks: [
+    { id: 'witch', icon: '🧙‍♀️', name: 'Dark Mage', cls: 'magic', hp: 80, retreat: 5, attacks: [
       { name: 'Curse', dmg: 20, total: 6, min: 3, effect: 'curse', text: "Target's next attack does 20 less" },
       { name: 'Brew Blast', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'wizard', icon: '🧙', name: 'Wizard', cls: 'magic', hp: 90, retreat: 10, attacks: [
+    { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 10, attacks: [
       { name: 'Fireball', dmg: 50, total: 15, min: 8 },
       { name: 'Arcane Storm', dmg: 70, total: 22, min: 12 } ] },
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'magic', hp: 90, retreat: 10,
@@ -25,9 +25,9 @@
     { id: 'twin_poppies', icon: '🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 5, attacks: [
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
-    { id: 'lightning_goddess', icon: '⚡', name: 'Lightning Goddess', cls: 'magic', hp: 100, retreat: 10, attacks: [
+    { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'magic', hp: 100, retreat: 10, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 24, min: 14, effect: 'discard5', text: 'Then discard 5 worth of her energy' } ] },
+      { name: 'Thunderbolt', dmg: 80, total: 24, min: 14, effect: 'discard5', text: 'Then discard 5 worth of his energy' } ] },
 
     { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 70, retreat: 0, attacks: [
       { name: 'Glitter', dmg: 20, total: 6, min: 3, effect: 'dazzle', text: "Flip a coin: heads, the target can't attack next turn" },
@@ -51,7 +51,7 @@
       ability: 'Nine Lives: every time it is knocked out, flip a coin; heads, it survives with 10 HP', attacks: [
       { name: 'Cat Scratch Fever', dmg: 20, total: 6, min: 3 },
       { name: 'Feral Pounce', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'snapping_turtle', icon: '🐢', name: 'Snapping Turtle', cls: 'brute', hp: 120, retreat: 20, attacks: [
+    { id: 'snapping_turtle', icon: '🐢', name: 'Giant Turtle', cls: 'brute', hp: 120, retreat: 20, attacks: [
       { name: 'Shell Up', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
     { id: 'volcanic_rock', icon: '🌋', name: 'Volcanic Rock', cls: 'brute', hp: 150, retreat: 25, attacks: [
@@ -95,6 +95,11 @@
     { id: 'gypsy', icon: '🔮', name: 'Gypsy', cls: 'cunning', hp: 80, retreat: 5, attacks: [
       { name: 'Tarot Reading', dmg: 20, total: 6, min: 3, effect: 'tarot', text: 'Draw a card' },
       { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
+
+    // ---- Classless (no class suit, no weakness; costs are a total only) ----
+    { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 10, attacks: [
+      { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
+      { name: 'White Fire', dmg: 60, total: 20, min: 0 } ] },
 
     // ---- Royals (face cards) ----
     // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:
