@@ -282,10 +282,11 @@
     app.state = resume ? store.get('pkm-host-' + code) : null;
     if (app.state) app.view = E.viewFor(app.state, 0);
     store.set('pkm-last', { role: 'host', code });
-    setStatus('Opening room…'); render(); hostPeer();
+    setStatus('Opening room…'); render(); hostPeer(); relayStart();
   }
   function hostPeer() {
     if (app.peer) { try { app.peer.destroy(); } catch (e) { } }
+    if (!window.Peer) { setStatus(''); render(); return; }
     const peer = new Peer(PREFIX + app.code, PEER_OPTS); app.peer = peer;
     peer.on('open', () => { setStatus(app.conn ? '' : (app.state ? 'Waiting for your friend to reconnect…' : '')); render(); });
     peer.on('connection', conn => {
@@ -293,14 +294,14 @@
         if (app.conn && app.conn.open && app.conn !== conn) { try { app.conn.close(); } catch (e) { } }
         app.conn = conn; setStatus(''); render();
       });
-      conn.on('data', msg => onHostMsg(conn, msg));
+      conn.on('data', msg => { if (conn.open) app.conn = conn; onHostMsg(conn, msg); });
       conn.on('close', () => { if (app.conn === conn) { app.conn = null; setStatus('Your friend disconnected. They can rejoin with the same link.'); render(); } });
     });
     peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (e) { } }, 2000); });
     peer.on('error', err => {
       if (err.type === 'unavailable-id') { setStatus('Reopening room ' + app.code + '…'); render(); setTimeout(hostPeer, 5000); }
       else if (err.type === 'browser-incompatible') { setStatus("This browser can't do online play. Try Chrome or Safari."); render(); }
-      else { setStatus('Connection trouble (' + err.type + '), retrying…'); render(); setTimeout(() => { if (peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch (e) { } }, 3000); }
+      else { if (!(app.conn && app.conn.open)) { setStatus('Connection trouble (' + err.type + '), retrying…'); render(); } setTimeout(() => { if (peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch (e) { } }, 3000); }
     });
   }
   function onHostMsg(conn, msg) {
@@ -333,10 +334,13 @@
     app.mode = 'guest'; app.code = code; app.seat = 1;
     history.replaceState(null, '', location.pathname + '?join=' + code);
     setStatus('Connecting to room ' + code + '…'); render();
+    relayStart();
+    if (!window.Peer) return;
     const peer = new Peer(undefined, PEER_OPTS); app.peer = peer;
     peer.on('open', guestConnect);
     peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (e) { } }, 2000); });
     peer.on('error', err => {
+      if (app.conn && app.conn.open) return scheduleGuest();
       if (err.type === 'peer-unavailable') setStatus(`Can't reach room ${code} yet. Make sure your friend has the game open. Retrying…`);
       else setStatus('Connection trouble (' + err.type + '), retrying…');
       render(); scheduleGuest();
@@ -346,17 +350,64 @@
   function guestConnect() {
     if (app.conn && app.conn.open) return;
     if (!app.peer || app.peer.destroyed) return;
+    if (app.pending) { try { app.pending.close(); } catch (e) { } }
     if (app.peer.disconnected) { try { app.peer.reconnect(); } catch (e) { } scheduleGuest(); return; }
-    const conn = app.peer.connect(PREFIX + app.code, { reliable: true }); app.conn = conn;
-    conn.on('open', () => { setStatus(''); conn.send({ t: 'hello', name: app.name, uid: ACCT.uid() }); render(); });
-    conn.on('data', msg => {
-      if (msg.t === 'view') {
-        if (msg.v.phase === 'over') store.del('pkm-last'); else store.set('pkm-last', { role: 'guest', code: app.code, at: Date.now() });
-        app.view = msg.v; render();
-      }
-      else if (msg.t === 'err') toast(msg.msg);
+    const conn = app.peer.connect(PREFIX + app.code, { reliable: true }); app.pending = conn;
+    conn.on('open', () => { app.conn = conn; setStatus(''); conn.send({ t: 'hello', name: app.name, uid: ACCT.uid() }); render(); });
+    conn.on('data', onGuestMsg);
+    conn.on('close', () => { if (app.conn === conn) { app.conn = null; setStatus('Lost connection. Reconnecting…'); render(); scheduleGuest(); relayHello(); } });
+  }
+  function onGuestMsg(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'view') {
+      if (msg.v.phase === 'over') store.del('pkm-last'); else store.set('pkm-last', { role: 'guest', code: app.code, at: Date.now() });
+      app.view = msg.v; render();
+    }
+    else if (msg.t === 'err') toast(msg.msg);
+  }
+
+  // ---------- relay ----------
+  // Backup route through the game server, for when two devices can't reach each other
+  // directly (different networks, mobile data). Same messages, and the host still runs the game.
+  const direct = () => !!(app.conn && app.conn.open && !app.conn.relay);
+  function relayStart() {
+    relayStop();
+    const mode = app.mode, code = app.code;
+    const ch = ACCT.channel && ACCT.channel('pkm-room-' + code);
+    if (!ch) { if (ACCT.enabled && !ACCT.ready) app.relayTm = setTimeout(relayStart, 1000); return; }
+    const link = { relay: true, open: false, close() { },
+      send(m) { try { ch.send({ type: 'broadcast', event: mode === 'host' ? 'h' : 'g', payload: { m } }); } catch (e) { } } };
+    app.relay = { ch, link, tries: 0 };
+    ch.on('broadcast', { event: mode === 'host' ? 'g' : 'h' }, ({ payload }) => relayMsg(link, payload && payload.m));
+    ch.subscribe(st => {
+      if (!app.relay || app.relay.link !== link) return;
+      const was = link.open; link.open = st === 'SUBSCRIBED';
+      if (link.open && mode === 'guest') { clearTimeout(app.relayTm); app.relayTm = setTimeout(relayHello, app.view ? 0 : 4000); } // give the direct route a head start
+      if (link.open && mode === 'host' && app.conn === link && app.state) link.send({ t: 'view', v: E.viewFor(app.state, 1) });
+      if (was && !link.open && app.conn === link) { setStatus(mode === 'host' ? 'Connection trouble, reconnecting…' : 'Lost connection. Reconnecting…'); render(); }
     });
-    conn.on('close', () => { if (app.conn === conn) { app.conn = null; setStatus('Lost connection. Reconnecting…'); render(); scheduleGuest(); } });
+  }
+  function relayStop() {
+    clearTimeout(app.relayTm);
+    if (app.relay) { try { ACCT.dropChannel(app.relay.ch); } catch (e) { } }
+    app.relay = null;
+  }
+  // guest: say hello over the relay, and keep trying until the host answers
+  function relayHello() {
+    clearTimeout(app.relayTm);
+    const r = app.relay;
+    if (!r || app.mode !== 'guest' || direct()) return;
+    if (r.link.open) { r.link.send({ t: 'hello', name: app.name, uid: ACCT.uid() }); r.tries++; }
+    if (r.tries === 3 && !app.view) { setStatus(`Can't reach room ${app.code} yet. Make sure your friend has the game open, and have them reload the page if it has been open a while. Retrying…`); render(); }
+    app.relayTm = setTimeout(relayHello, 4000);
+  }
+  function relayMsg(link, m) {
+    const r = app.relay;
+    if (!r || r.link !== link || !m) return;
+    if (app.mode === 'host') { app.conn = link; if (app.status) { setStatus(''); render(); } return onHostMsg(link, m); }
+    clearTimeout(app.relayTm); r.tries = 0;
+    if (!direct()) { app.conn = link; if (app.status) setStatus(''); }
+    onGuestMsg(m);
   }
 
   // ---------- local practice ----------
@@ -1291,6 +1342,7 @@
   }
   function leave() {
     try { if (app.conn) app.conn.close(); if (app.peer) app.peer.destroy(); } catch (e) { }
+    relayStop(); clearTimeout(app.retry); app.pending = null;
     clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
     app.coin = null; app.seenCoin = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
@@ -1450,6 +1502,6 @@
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
   else { if (params().get('cards')) app.page = libTab(params().get('cards')); render(); if (!app.page && params().get('join')) showPlay('join'); }
-  if (!window.Peer) setStatus('Online play could not load. Check your connection and reload.');
+  if (!window.Peer && !ACCT.enabled) setStatus('Online play could not load. Check your connection and reload.');
   window.__pokermon = app; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
 })();

@@ -94,6 +94,10 @@
     if (error) fail(error);
   };
 
+  // Realtime room used as the backup route for online play (see the relay section in app.js).
+  A.channel = name => (sb ? sb.channel(name, { config: { broadcast: { self: false } } }) : null);
+  A.dropChannel = ch => { if (sb && ch) sb.removeChannel(ch); };
+
   function boot() {
     try {
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
