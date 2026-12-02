@@ -528,7 +528,7 @@
     const out = P.ko.includes(iid);
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
       <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
-      ${d.ability ? `<p><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
+      ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), pay = E.canPay(c, a);
@@ -814,7 +814,7 @@
     return Object.values(P.chars).map(c => { const d = E.BY_ID[c.cid]; return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
   }
   function defStats(d) {
-    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${d.retreat}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><b>Ability.</b> ' + esc(d.ability) : ''}`;
+    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${d.retreat}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
   }
   // tap a Player during the draft: read its card, and take it if it's your pick and it's still free
   async function showPick(cid) {
