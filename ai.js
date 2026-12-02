@@ -16,7 +16,7 @@
     if (d <= 0) return 0;
     d += st.t.rage || 0;
     if (me.cid === 'zombie_barbarian' && target.cid === 'barbarian') d += 30;
-    if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += 30;
+    if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;
     if (target.status.shell) d -= target.status.shell;

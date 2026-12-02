@@ -8,6 +8,7 @@
 
   const SUIT_SYM = { D: '♦', C: '♣', H: '♥', S: '♠', J: '★' };
   const HAND_LIMIT = 9;
+  const CLASS_BONUS = 20; // extra damage when hitting the class you beat
 
   // ---------- helpers ----------
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
@@ -520,7 +521,7 @@
     if (base > 0) {
       dmg += T.rage;
       if (me.cid === 'zombie_barbarian' && target.cid === 'barbarian') { dmg += 30; log(st, 'Blood Feud: +30!'); }
-      if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += 30; log(st, `Super effective: +30 (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
+      if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
       if (target.status.shell) { dmg = Math.max(0, dmg - target.status.shell); log(st, `Shell Up blocks ${target.status.shell}.`); }
@@ -631,7 +632,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay,
     newGame, apply, viewFor, def, shortName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

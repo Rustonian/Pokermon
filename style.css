@@ -66,9 +66,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .pc .nm { font-weight: 800; font-size: 13px; line-height: 1.1; }
 .pc.small .nm { font-size: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc .meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin: 2px 0 3px; }
-.hpbar { height: 8px; border-radius: 4px; background: #0e0b1e; overflow: hidden; }
-.hpbar i { display: block; height: 100%; background: var(--green); }
-.hpbar i.mid { background: var(--gold); } .hpbar i.low { background: var(--red); }
+/* drawn as one gradient on the bar itself, so nothing inside it can fail to render */
+.hpbar { --c: var(--green); height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--c) 0, var(--c) var(--w, 0%), #0e0b1e var(--w, 0%), #0e0b1e 100%); border: 1px solid #ffffff22; }
+.hpbar.mid { --c: var(--gold); } .hpbar.low { --c: var(--red); }
 .hptxt { font-size: 11px; font-weight: 700; margin-top: 2px; }
 .pc.small .hptxt { text-align: center; font-size: 10px; }
 .clsb { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fbf8f1; color: #1e1e1e; font-size: 15px; line-height: 1;

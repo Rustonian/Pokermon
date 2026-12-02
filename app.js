@@ -314,13 +314,13 @@
     let inner = `${clsBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${CL(d.cls).name}</span><span>Retreat ${d.retreat}</span></div>
-        <div class="hpbar"><i class="${bar}" style="width:${barW}%"></i></div><div class="hptxt">${hp} / ${d.hp} HP</div>
+        <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="stat">${statusIcons(c)}</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
         ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div><div class="aneed">Needs ${costText(a, d.cls)}</div></div>`).join('')}`;
     } else {
-      inner += `<div class="hpbar" style="margin-top:3px"><i class="${bar}" style="width:${barW}%"></i></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
+      inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
         <div class="stat">${statusIcons(c)}</div>${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
     }
     const click = pick ? on(() => act({ type: 'promote', iid })) : on(() => showDetail(owner, iid));
@@ -894,7 +894,7 @@
       <p><b>Goal:</b> knock out all 5 of your opponent's Players.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (ends your turn) or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Royals are classless: their costs are a total only, and they have no weakness.</p>
-      <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +30. Every Player shows its class suit in the top corner of its card.</p>
+      <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending ends your turn. You can still make your card play first, but you can't Ascend after playing an Activity card. Queens and Kings also work as energy worth 12 and 13.</p>
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>

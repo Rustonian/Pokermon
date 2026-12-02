@@ -18,7 +18,7 @@
     { id: 'wizard', icon: '🧙', name: 'Wizard', cls: 'magic', hp: 90, retreat: 10, attacks: [
       { name: 'Fireball', dmg: 50, total: 15, min: 8 },
       { name: 'Arcane Storm', dmg: 70, total: 22, min: 12 } ] },
-    { id: 'zombie_barbarian', icon: '💀', name: 'Zombie Barbarian', cls: 'magic', hp: 90, retreat: 10,
+    { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'magic', hp: 90, retreat: 10,
       ability: 'Blood Feud: does 30 more damage to Barbarian', attacks: [
       { name: 'Grave Axe', dmg: 40, total: 12, min: 6 },
       { name: 'Bone Fury', dmg: 70, total: 20, min: 12 } ] },
@@ -47,11 +47,11 @@
     { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 15, attacks: [
       { name: 'Rash', dmg: 20, total: 6, min: 3, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' },
       { name: 'Bramble Slam', dmg: 60, total: 18, min: 10 } ] },
-    { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cat Herd', cls: 'brute', hp: 90, retreat: 10,
+    { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cats', cls: 'cunning', hp: 90, retreat: 10,
       ability: 'Nine Lives: every time it is knocked out, flip a coin; heads, it survives with 10 HP', attacks: [
       { name: 'Cat Scratch Fever', dmg: 20, total: 6, min: 3 },
       { name: 'Feral Pounce', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'snapping_turtle', icon: '🐢', name: 'Three-Headed Snapping Turtle', short: '3-Head Turtle', cls: 'brute', hp: 120, retreat: 20, attacks: [
+    { id: 'snapping_turtle', icon: '🐢', name: 'Snapping Turtle', cls: 'brute', hp: 120, retreat: 20, attacks: [
       { name: 'Shell Up', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
     { id: 'volcanic_rock', icon: '🌋', name: 'Volcanic Rock', cls: 'brute', hp: 150, retreat: 25, attacks: [
@@ -69,20 +69,20 @@
       { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
 
     // ---- Cunning (♠) ----
-    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Mutant Pirate Gang', short: 'Pirate Gang', cls: 'cunning', hp: 100, retreat: 10, attacks: [
+    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirates', cls: 'cunning', hp: 100, retreat: 10, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', text: 'Move 1 energy card from the opposing Arena Player to this one' },
       { name: 'Broadside', dmg: 60, total: 18, min: 10 } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 5, attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Ambush', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'cunning', hp: 80, retreat: 5, attacks: [
+    { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 5, attacks: [
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
     { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 15, attacks: [
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14 } ] },
 
-    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 5, attacks: [
+    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'brute', hp: 70, retreat: 5, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 6, min: 3, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
       { name: 'Shiv', dmg: 40, total: 12, min: 6 } ] },
     { id: 'rogue', icon: '🗡️', name: 'Rogue', cls: 'cunning', hp: 90, retreat: 5, attacks: [
