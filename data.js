@@ -111,34 +111,34 @@
     // ---- Royals (face cards) ----
     // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:
     // play one on a Jack (or Queen) of ANY suit to Ascend it. The new suit sets its class.
-    { id: 'jack_d', icon: '🃏', name: 'Jack of Spells', royal: 'J', suit: 'D', cls: 'magic', hp: 80, retreat: 1, attacks: [
+    { id: 'jack_d', icon: '🃏', name: 'Jack of Magic', royal: 'J', suit: 'D', cls: 'magic', hp: 80, retreat: 1, attacks: [
       { name: 'Card Trick', dmg: 20, total: 6, min: 3, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Arcane Slash', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'queen_d', icon: '👸', name: 'Queen of Spells', royal: 'Q', suit: 'D', cls: 'magic', hp: 100, retreat: 1, attacks: [
+    { id: 'queen_d', icon: '👸', name: 'Queen of Magic', royal: 'Q', suit: 'D', cls: 'magic', hp: 100, retreat: 1, attacks: [
       { name: 'Royal Decree', dmg: 30, total: 9, min: 5, effect: 'decree', text: "Opponent can't play Activity cards next turn" },
       { name: 'Starfall', dmg: 70, total: 22, min: 12 } ] },
-    { id: 'king_d', icon: '🤴', name: 'King of Spells', royal: 'K', suit: 'D', cls: 'magic', hp: 130, retreat: 2,
+    { id: 'king_d', icon: '🤴', name: 'King of Magic', royal: 'K', suit: 'D', cls: 'magic', hp: 130, retreat: 2,
       ability: 'Command: when he Ascends, draw 2 cards', attacks: [
       { name: 'Hex Bolt', dmg: 50, total: 14, min: 8 },
       { name: 'Sovereign Blast', dmg: 100, total: 28, min: 16 } ] },
 
-    { id: 'jack_c', icon: '🃏', name: 'Jack of Iron', royal: 'J', suit: 'C', cls: 'brute', hp: 80, retreat: 1,
+    { id: 'jack_c', icon: '🃏', name: 'Jack of Brute', royal: 'J', suit: 'C', cls: 'brute', hp: 80, retreat: 1,
       ability: 'Shield Wall: takes 10 less damage from every attack', attacks: [
       { name: 'Lance', dmg: 40, total: 12, min: 6 } ] },
-    { id: 'queen_c', icon: '👸', name: 'Queen of Iron', royal: 'Q', suit: 'C', cls: 'brute', hp: 110, retreat: 1, attacks: [
+    { id: 'queen_c', icon: '👸', name: 'Queen of Brute', royal: 'Q', suit: 'C', cls: 'brute', hp: 110, retreat: 1, attacks: [
       { name: 'Rally', dmg: 20, total: 6, min: 3, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
       { name: 'Warhammer', dmg: 70, total: 20, min: 12 } ] },
-    { id: 'king_c', icon: '🤴', name: 'King of Iron', royal: 'K', suit: 'C', cls: 'brute', hp: 150, retreat: 2,
+    { id: 'king_c', icon: '🤴', name: 'King of Brute', royal: 'K', suit: 'C', cls: 'brute', hp: 150, retreat: 2,
       ability: 'Iron Will: once per game, survives a knockout with 10 HP', attacks: [
       { name: 'Shield Bash', dmg: 50, total: 14, min: 8 },
       { name: 'Conquer', dmg: 100, total: 28, min: 16 } ] },
 
-    { id: 'jack_s', icon: '🃏', name: 'Jack of Shadows', royal: 'J', suit: 'S', cls: 'cunning', hp: 70, retreat: 0, attacks: [
+    { id: 'jack_s', icon: '🃏', name: 'Jack of Cunning', royal: 'J', suit: 'S', cls: 'cunning', hp: 70, retreat: 0, attacks: [
       { name: 'Dagger Throw', dmg: 30, total: 8, min: 4, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
-    { id: 'queen_s', icon: '👸', name: 'Queen of Shadows', royal: 'Q', suit: 'S', cls: 'cunning', hp: 100, retreat: 1, attacks: [
+    { id: 'queen_s', icon: '👸', name: 'Queen of Cunning', royal: 'Q', suit: 'S', cls: 'cunning', hp: 100, retreat: 1, attacks: [
       { name: 'Poison Kiss', dmg: 30, total: 9, min: 5, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' },
       { name: 'Eclipse', dmg: 70, total: 20, min: 12 } ] },
-    { id: 'king_s', icon: '🤴', name: 'King of Shadows', royal: 'K', suit: 'S', cls: 'cunning', hp: 130, retreat: 2, attacks: [
+    { id: 'king_s', icon: '🤴', name: 'King of Cunning', royal: 'K', suit: 'S', cls: 'cunning', hp: 130, retreat: 2, attacks: [
       { name: 'Usurp', dmg: 20, total: 8, min: 4, effect: 'usurp', text: 'Move 1 energy card from the opposing Arena Player to him' },
       { name: 'Doom', dmg: 100, total: 28, min: 16 } ] },
 
