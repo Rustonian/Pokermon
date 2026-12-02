@@ -431,3 +431,9 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .lobby .tag { margin-bottom: 18px; }
 .lobby .pitch { margin-bottom: 18px; }
 .home { margin-bottom: 18px; }
+
+/* Your games: saved games on the home screen */
+.games { max-width: 340px; margin: 0 auto 18px; text-align: left; }
+.games h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); text-align: center; font-weight: 600; }
+.games .opt { font-weight: 600; }
+.games .opt.done { opacity: .7; }

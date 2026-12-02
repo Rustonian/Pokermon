@@ -264,6 +264,8 @@
   function applyInner(st, p, a, rng) {
     const P = st.players[p], O = st.players[1 - p];
     if (st.phase === 'over') return 'The game is over.';
+    // give up the game at any point; the other player wins
+    if (a.type === 'forfeit') { log(st, `${pname(st, p)} forfeits. ${pname(st, 1 - p)} wins!`); st.phase = 'over'; st.winner = 1 - p; st.pending = []; return null; }
 
     if (st.phase === 'draft') {
       const dr = st.draft;

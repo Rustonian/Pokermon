@@ -141,15 +141,17 @@
     const join = (params().get('join') || '').toUpperCase();
     const res = join ? [] : resumables();
     const skin = THEMES.find(t => t[0] === curTheme())[1];
+    const mine = join ? 0 : myTurnCount();
     $('#app').innerHTML = `<div class="lobby">
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
       <p class="pitch">Build a team of fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="home">
-        <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${res.length ? '<small>you have a game in progress</small>' : ''}</button>
+        <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${homeAcctBtn()}
       </div>
+      ${join ? '' : gamesHtml()}
       <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
       <div class="footlinks"><button class="link" ${on(showSkins)}>Skin: ${skin}</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
@@ -173,9 +175,9 @@
       if (who === 'join') {
         const c = ($('#cd').value || '').trim().toUpperCase();
         if (c.length !== 4) return toast('Enter the 4-letter room code.');
-        return go(() => { closeSheet(); startGuest(c); });
+        return joinCode(c);
       }
-      go(() => { closeSheet(); who === 'cpu' ? startCpu() : who === 'local' ? startLocal() : startHost(randomCode(), false); });
+      go(() => { closeSheet(); who === 'cpu' ? startCpu() : who === 'local' ? startLocal() : signedIn() ? createCloud() : startHost(randomCode(), false); });
     };
     openSheet(`<h3>Play</h3>
       ${res.length ? `<div class="resume"><p>Game in progress</p>
@@ -187,6 +189,8 @@
       ${who === 'join' ? `<p class="step">Room code</p><input id="cd" class="code" maxlength="4" placeholder="CODE" value="${esc(app.joinCode || '')}">
         <p class="muted">Your friend picked the game mode when they created the game.</p>`
         : `<p class="step">Game mode</p>${teamsPicker(son, () => showPlay())}`}
+      ${who !== 'host' || !ACCT.enabled ? '' : signedIn() ? '<p class="muted">Saved to your account. Play it live or a turn at a time, close the page whenever you like, and keep several games going at once. Your friend signs in to join.</p>'
+        : '<p class="muted">Sign in first if you want the game saved, so you can leave and come back and keep several going at once. Without an account, you both keep the page open until the game ends.</p>'}
       <button class="btn" ${son(start)}>${who === 'join' ? 'Join game' : who === 'host' ? 'Create game' : 'Play'}</button>
       <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
   }
@@ -411,6 +415,190 @@
     onGuestMsg(m);
   }
 
+  // ---------- saved games ----------
+  // A game between two signed-in players lives in the database, so either of them can close the page
+  // and come back, and one player can have several games going. Both devices run the rules: whoever
+  // moves applies it to the saved game and writes the whole game back. A version number goes up with
+  // every save, so a device that is behind can never overwrite a newer game; it takes the newer game
+  // and puts its own unsaved move back on top. (Both devices can read the whole game, hands included.)
+  const cloud = { id: null, row: null, ver: 0, queue: [], dirty: false, saving: false, pulling: false, ch: null, poll: null, list: null, listAt: 0, listBusy: false };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function createCloud() {
+    setStatus(''); toast('Creating your game…');
+    for (let i = 0; i < 6; i++) {
+      try { return openCloud(await ACCT.gameCreate(randomCode(), app.name, curTeams())); }
+      catch (e) { if (!e.dup) return toast(e.message); } // that room code is in use: try another
+    }
+    toast("Couldn't create a game. Try again.");
+  }
+  // the join box takes any room code: a saved game if there is one, otherwise a live room
+  async function joinCode(c) {
+    if (ACCT.enabled && !ACCT.ready) return toast('One moment, loading your account…');
+    if (ACCT.enabled && !ACCT.offline) {
+      try {
+        if (signedIn()) { const id = await ACCT.gameJoin(c); if (id) { app.name = ACCT.profile.username; return openGame(id); } }
+        else if (await ACCT.gameOpen(c)) {
+          const n = $('#nm'); if (n) app.name = n.value.trim();
+          app.afterAuth = () => joinCode(c);
+          showAuth('up'); toast('Game ' + c + ' is a saved game. Create an account (or sign in) to join.'); return;
+        }
+      } catch (e) { if (signedIn()) return toast(e.message); }
+    }
+    go(() => { closeSheet(); startGuest(c); });
+  }
+  function openGame(id) {
+    ACCT.gameGet(id).then(row => { if (row) openCloud(row); else { toast('That game is no longer there.'); history.replaceState(null, '', location.pathname); loadGames(true); } },
+      e => toast(e.message));
+  }
+  function openCloud(row) {
+    if (app.mode) leave();
+    app.mode = 'cloud'; app.code = row.code; app.seat = row.host === ACCT.uid() ? 0 : 1;
+    app.prev = null; app.seenEvent = null; app.seenCoin = null; app.logPrev = null; app.cues = []; app.ready = false; app.box = null;
+    cloud.id = row.id; cloud.queue = []; cloud.dirty = false;
+    history.replaceState(null, '', location.pathname + '?game=' + row.id);
+    closeSheet(); setStatus('');
+    cloudTake(row); cloudListen(); render();
+  }
+  function cloudTake(row) {
+    cloud.row = row; cloud.ver = row.ver; app.code = row.code;
+    app.state = row.state || null;
+    // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
+    if (!app.state && row.guest) {
+      app.state = freshGame([row.host_name, row.guest_name], row.teams);
+      app.state.meta = { gid: uuid(), uids: [row.host, row.guest] };
+      cloud.dirty = true; setTimeout(cloudFlush, 0);
+    }
+    app.view = app.state ? E.viewFor(app.state, app.seat) : null;
+  }
+  // what the home screen list needs to know about a game, kept beside the saved game itself
+  function cloudPatch(st) {
+    const over = st.phase === 'over', pl = st.players;
+    const w = over ? null : st.pending.length ? st.pending[0].player : st.phase === 'draft' ? st.draft.turn
+      : st.phase === 'setup' ? (pl[0].ready ? (pl[1].ready ? null : 1) : pl[1].ready ? 0 : 2) : st.turn;
+    return { state: st, status: over ? 'over' : 'active', waiting_on: w == null ? null : w, turn_no: st.turnNo || 0, winner: over ? st.winner : null };
+  }
+  function cloudChanged() { app.view = E.viewFor(app.state, app.seat); cloud.dirty = true; render(); cloudFlush(); }
+  async function cloudFlush() {
+    if (cloud.saving || !cloud.id) return;
+    cloud.saving = true;
+    const id = cloud.id;
+    try {
+      while (cloud.dirty && cloud.id === id) {
+        const n = cloud.queue.length; cloud.dirty = false;
+        let saved, row;
+        try { saved = await ACCT.gameSave(id, cloud.ver, cloudPatch(app.state)); if (!saved) row = await ACCT.gameGet(id); }
+        catch (e) {
+          if (cloud.id !== id) return;
+          cloud.dirty = true; setStatus("Can't save your move right now. Retrying…"); render(); await sleep(3000); continue;
+        }
+        if (cloud.id !== id) return;
+        const hadStatus = !!app.status; if (hadStatus) setStatus('');
+        if (saved) { cloud.ver++; cloud.queue.splice(0, n); cloudPing(); if (cloud.row) cloud.row.ver = cloud.ver; if (hadStatus) render(); continue; }
+        if (!row) { toast('That game was removed.'); leave(); return; }
+        // someone saved first: take their game, then put my unsaved moves back on top of it
+        const mine = cloud.queue.splice(0), had = !!row.state;
+        cloud.row = row; cloud.ver = row.ver;
+        if (had) {
+          app.state = row.state;
+          for (const a of mine) if (!E.apply(app.state, app.seat, a)) { cloud.queue.push(a); cloud.dirty = true; }
+          if (cloud.queue.length < mine.length) toast('The game moved on while you were playing. Take another look.');
+        } else cloud.dirty = true; // they only joined: my deal still stands
+        app.view = E.viewFor(app.state, app.seat); render();
+      }
+    } finally { cloud.saving = false; }
+  }
+  // look for a newer save (called when the other player says they moved, and every few seconds as a backstop)
+  async function cloudPull() {
+    const id = cloud.id;
+    if (!id || cloud.saving || cloud.dirty || cloud.pulling) return;
+    cloud.pulling = true;
+    try {
+      const ver = await ACCT.gameVer(id);
+      if (cloud.id !== id || cloud.saving || cloud.dirty) return;
+      if (ver == null) { toast('That game was removed.'); leave(); return; }
+      if (ver <= cloud.ver) return;
+      const row = await ACCT.gameGet(id);
+      if (cloud.id !== id || cloud.saving || cloud.dirty || !row || row.ver <= cloud.ver) return;
+      cloudTake(row); render();
+    } catch (e) { } finally { cloud.pulling = false; }
+  }
+  function cloudListen() {
+    const id = cloud.id, ch = ACCT.channel && ACCT.channel('pkm-game-' + id);
+    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, () => { if (cloud.id === id) cloudPull(); }); ch.subscribe(); }
+    clearInterval(cloud.poll);
+    cloud.poll = setInterval(() => { if (document.visibilityState !== 'hidden') cloudPull(); }, 6000);
+  }
+  function cloudPing() { try { if (cloud.ch) cloud.ch.send({ type: 'broadcast', event: 'v', payload: { ver: cloud.ver } }); } catch (e) { } }
+  function cloudStop() {
+    clearInterval(cloud.poll); cloud.poll = null;
+    if (cloud.ch) { try { ACCT.dropChannel(cloud.ch); } catch (e) { } }
+    cloud.ch = null; cloud.id = null; cloud.row = null; cloud.queue = []; cloud.dirty = false; cloud.listAt = 0;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') return;
+    if (app.mode === 'cloud') cloudPull(); else if (!app.mode) loadGames();
+  });
+  function cancelCloud() {
+    const id = cloud.id;
+    ACCT.gameDelete(id).then(() => { toast('Game cancelled.'); if (cloud.id === id) leave(); }, e => toast(e.message));
+  }
+  async function forfeitCloud() {
+    const ok = await choose('Forfeit this game?', [{ label: 'Yes, forfeit', sub: `${esc(app.view.players[1 - app.seat].name)} wins the game`, value: 1 }]);
+    if (ok) act({ type: 'forfeit' });
+  }
+
+  // ----- the "Your games" list on the home screen -----
+  function loadGames(force) {
+    if (!signedIn() || ACCT.offline || cloud.listBusy || (!force && Date.now() - cloud.listAt < 8000)) return;
+    cloud.listBusy = true; cloud.listAt = Date.now();
+    const uid = ACCT.uid();
+    ACCT.gameList().then(list => {
+      cloud.listBusy = false;
+      if (ACCT.uid() !== uid) return;
+      const same = JSON.stringify(list) === JSON.stringify(cloud.list);
+      cloud.list = list; reportFinished(list);
+      if (!same && !app.mode && !app.page) renderLobby();
+    }, () => { cloud.listBusy = false; });
+  }
+  setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') loadGames(); }, 20000);
+  function gameSeat(g) { return g.host === ACCT.uid() ? 0 : 1; }
+  function myMove(g) { return g.status === 'active' && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
+  function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(myMove).length : 0; }
+  function ago(iso) {
+    const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' d ago';
+  }
+  function gamesHtml() {
+    if (!signedIn()) return '';
+    loadGames();
+    const list = cloud.list;
+    if (!list || !list.length) return '';
+    const rank = g => myMove(g) ? 0 : g.status === 'active' ? 1 : g.status === 'waiting' ? 2 : 3;
+    const rows = list.slice().sort((a, b) => rank(a) - rank(b));
+    return `<div class="games"><h4>Your games</h4>${rows.map(g => {
+      const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
+      const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}`
+        : g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
+        : mine ? '▶ Your turn' : g.waiting_on == null ? 'Starting…' : 'Their turn';
+      return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${opp ? 'vs ' + esc(opp) : 'New game'}
+        <small>${what} · ${ago(g.updated_at)}</small></button>`;
+    }).join('')}</div>`;
+  }
+  // ranked results count once both players report. In a saved game the loser may never open the final
+  // board, so finished games are also reported from the home screen list.
+  function markReported(gid) { const r = store.get('pkm-reported') || []; if (!r.includes(gid)) { r.push(gid); store.set('pkm-reported', r.slice(-60)); } }
+  function reportFinished(list) {
+    const me = ACCT.uid(), done = store.get('pkm-reported') || [];
+    for (const g of list) {
+      const m = g.meta, seat = gameSeat(g);
+      if (g.status !== 'over' || g.winner == null || !m || !m.gid || !m.uids || !m.uids[0] || !m.uids[1] || m.uids[0] === m.uids[1] || m.uids[seat] !== me) continue;
+      if (done.includes(m.gid) || app.reports[m.gid]) continue;
+      app.reports[m.gid] = { status: 'sending', tries: 0 };
+      ACCT.report(m.gid, m.uids[1 - seat], g.winner === seat, g.turn_no).then(s => { app.reports[m.gid].status = s; markReported(m.gid); if (s === 'recorded') app.recFor = null; },
+        () => { delete app.reports[m.gid]; });
+    }
+  }
+
   // ---------- local practice ----------
   function startLocal() {
     app.mode = 'local'; app.state = freshGame([app.name, 'Player 2']); app.seat = 0; localView();
@@ -457,6 +645,11 @@
     if (app.mode === 'guest') {
       if (!app.conn || !app.conn.open) return toast('Not connected right now.');
       app.conn.send({ t: 'action', a });
+    } else if (app.mode === 'cloud') {
+      if (!app.state) return;
+      const err = E.apply(app.state, app.seat, a);
+      if (err) return toast(err);
+      cloud.queue.push(a); cloudChanged();
     } else {
       const err = E.apply(app.state, app.seat, a);
       if (err) return toast(err);
@@ -634,7 +827,19 @@
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
     if (!v) {
       renderOverlay(null);
-      if (app.mode === 'host') {
+      if (app.mode === 'cloud') {
+        const r = cloud.row || {}, mine = r.host === ACCT.uid();
+        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
+          ${r.guest ? `<div class="box"><h3>Starting</h3><p class="muted">Setting up your game with ${esc(mine ? r.guest_name : r.host_name)}…</p></div>`
+          : `<div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
+          <p class="muted">Send your friend this link. They sign in (or create a free account) and the game starts.</p>
+          <p class="muted">Game mode: <b>${(TEAMS.find(t => t[0] === r.teams) || TEAMS[0])[1]}</b></p>
+          <input readonly value="${esc(shareUrl())}" onclick="this.select()">
+          <button class="btn" ${on(shareLink)}>Share link</button></div>
+          <p class="muted">This game is saved to your account. You can close this page: it will be under Your games on the home screen when your friend joins.</p>`}
+          <button class="link" ${on(leave)}>Back to home</button>
+          ${!r.guest && mine ? ` · <button class="link" ${on(cancelCloud)}>Cancel this game</button>` : ''}</div>`;
+      } else if (app.mode === 'host') {
         $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
           <div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. The game starts as soon as they join.</p>
@@ -759,10 +964,11 @@
 
     if (v.phase === 'over') {
       const won = v.winner === me;
-      html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${esc(v.players[v.winner].name)} knocked out all ${teamSize(v)} Players.</p>
+      const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || '');
+      html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${gaveUp ? esc(v.players[1 - v.winner].name) + ' forfeited the game.' : esc(v.players[v.winner].name) + ` knocked out all ${teamSize(v)} Players.`}</p>
         ${app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
         ${rankNote(v)}
-        <button class="btn ghost" ${on(leave)}>Leave</button></div>` + html;
+        <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
       maybeReport(v);
     }
     $('#app').innerHTML = html;
@@ -1345,7 +1551,10 @@
       ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
       <p style="margin:14px 0 0">Skin</p>${themePicker(son, showMenu)}
       ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, showMenu)}` : ''}
-      <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
+      ${app.mode === 'cloud' ? `<p class="muted" style="margin:14px 0 0">This game is saved. Leave whenever you like and pick it up again from the home screen.</p>
+        <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to home</button>
+        ${app.view && app.view.phase !== 'over' ? `<button class="link one" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
+        : `<button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}`);
   }
   function showRules() {
     openSheet(`<h3>How to play</h3>
@@ -1428,11 +1637,13 @@
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams); refreshSolo(); return; }
     const old = app.state.meta;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
+    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest] }; cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
     try { if (app.conn) app.conn.close(); if (app.peer) app.peer.destroy(); } catch (e) { }
     relayStop(); clearTimeout(app.retry); app.pending = null;
+    cloudStop();
     clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
     app.coin = null; app.seenCoin = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
@@ -1450,7 +1661,7 @@
   function newMeta(guestUid) { return { gid: uuid(), uids: [ACCT.uid(), guestUid || null] }; }
   // a game is ranked when both players were signed in to different accounts
   function rankInfo(v) {
-    if (!ACCT.enabled || (app.mode !== 'host' && app.mode !== 'guest')) return null;
+    if (!ACCT.enabled || (app.mode !== 'host' && app.mode !== 'guest' && app.mode !== 'cloud')) return null;
     const m = v.meta, u = m && m.uids;
     if (!m || !m.gid || !u || !u[0] || !u[1] || u[0] === u[1] || ACCT.uid() !== u[v.me]) return { ranked: false };
     return { ranked: true, gid: m.gid, opp: u[1 - v.me] };
@@ -1464,6 +1675,7 @@
       rep.status = s; rep.tries++;
       if (s === 'pending' && rep.tries < 8) setTimeout(send, 2500);
       if (s === 'recorded') app.recFor = null;
+      markReported(r.gid);
       if (app.mode) render();
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
     send();
@@ -1526,7 +1738,7 @@
       if (pw.length < 6) throw new Error('Passwords need at least 6 characters.');
       if (up) await ACCT.signUp(email, pw, $('#au').value); else await ACCT.signIn(email, pw);
       closeSheet();
-      if (ACCT.profile) toast('Welcome, ' + ACCT.profile.username + '!'); else showUsername();
+      if (ACCT.profile) { toast('Welcome, ' + ACCT.profile.username + '!'); afterAuth(); } else showUsername();
     });
     openSheet(`<h3>${up ? 'Create account' : 'Sign in'}</h3>
       <p>${up ? 'Your username is what other players see on the leaderboard.' : 'Welcome back.'}</p>
@@ -1536,11 +1748,47 @@
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(submit)}>${up ? 'Create account' : 'Sign in'}</button>
       <button class="link" ${son(() => showAuth(up ? 'in' : 'up'))}>${up ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
+      ${up ? '' : `<button class="link one" ${son(showForgot)}>Forgot your password?</button>`}
+      <button class="btn ghost" ${son(() => { app.afterAuth = null; closeSheet(); })}>Cancel</button>`);
+  }
+  // run whatever the player was in the middle of when they were asked to sign in (joining a saved game)
+  function afterAuth() { const f = app.afterAuth; app.afterAuth = null; if (f) f(); }
+  // forgot password: email a link, which opens the game on a "choose a new password" sheet
+  function showForgot() {
+    const keep = ($('#ae') || {}).value || '';
+    const submit = e => submitForm(e.target.closest('button'), async () => {
+      const email = $('#ae').value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter your email address.');
+      await ACCT.resetRequest(email);
+      openSheet(`<h3>Check your email</h3><p>If <b>${esc(email)}</b> has a Pokermon account, a link to choose a new password is on its way. It can take a minute, and it may land in spam.</p>
+        <p class="muted">Open the link on this device and you will be asked for a new password.</p>
+        <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    });
+    openSheet(`<h3>Forgot your password?</h3><p>Enter the email you signed up with and we will send you a link to choose a new one.</p>
+      <input id="ae" type="email" placeholder="Email" autocomplete="email" value="${esc(keep)}">
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(submit)}>Email me a link</button>
+      <button class="link" ${son(() => showAuth('in'))}>Back to sign in</button>
       <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
+  }
+  function showNewPassword() {
+    const submit = e => submitForm(e.target.closest('button'), async () => {
+      const pw = $('#ap').value;
+      if (pw.length < 6) throw new Error('Passwords need at least 6 characters.');
+      if (pw !== $('#ap2').value) throw new Error('Those two passwords do not match.');
+      await ACCT.setPassword(pw);
+      closeSheet(); toast('Password changed. You are signed in.');
+    });
+    openSheet(`<h3>Choose a new password</h3><p>${ACCT.user && ACCT.user.email ? 'For ' + esc(ACCT.user.email) + '.' : ''} At least 6 characters.</p>
+      <input id="ap" type="password" placeholder="New password" autocomplete="new-password">
+      <input id="ap2" type="password" placeholder="New password again" autocomplete="new-password">
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(submit)}>Save password</button>
+      <button class="btn ghost" ${son(() => { ACCT.recovery = false; closeSheet(); })}>Not now</button>`);
   }
   function showUsername() {
     const submit = e => submitForm(e.target.closest('button'), async () => {
-      await ACCT.setUsername($('#au').value); closeSheet(); toast('Welcome, ' + ACCT.profile.username + '!');
+      await ACCT.setUsername($('#au').value); closeSheet(); toast('Welcome, ' + ACCT.profile.username + '!'); afterAuth();
     });
     openSheet(`<h3>Pick a username</h3><p>3 to 16 letters, numbers, spaces or underscores. Other players see it on the leaderboard.</p>
       <input id="au" maxlength="16" placeholder="Username" autocapitalize="off" value="${esc(ACCT.validName(app.name) ? app.name : '')}">
@@ -1581,17 +1829,25 @@
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
   ACCT.onChange = () => {
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); }
-    else { app.rec = null; app.recFor = null; }
+    else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
+    if (app.mode === 'cloud' && !signedIn()) return leave();
     if (app.mode) return;
+    if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); return; }
     render();
+    if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); }
   };
+  if (ACCT.linkError) setTimeout(() => toast(ACCT.linkError), 400);
 
   // ---------- boot ----------
   const hostCode = (params().get('host') || '').toUpperCase();
   if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
-  else { if (params().get('cards')) app.page = libTab(params().get('cards')); render(); if (!app.page && params().get('join')) showPlay('join'); }
+  else {
+    if (params().get('cards')) app.page = libTab(params().get('cards'));
+    if (/^[0-9a-f-]{36}$/i.test(params().get('game') || '')) app.wantGame = params().get('game'); // a saved game: opened once the account has loaded
+    render(); if (!app.page && params().get('join')) showPlay('join');
+  }
   if (!window.Peer && !ACCT.enabled) setStatus('Online play could not load. Check your connection and reload.');
-  window.__pokermon = app; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
+  window.__pokermon = app; app.act = act; app.cloud = cloud; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
 })();

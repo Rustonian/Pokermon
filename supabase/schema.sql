@@ -125,3 +125,95 @@ create policy "anyone can send feedback" on public.feedback for insert to anon, 
   with check (user_id is null or user_id = auth.uid());
 revoke all on public.feedback from anon, authenticated;
 grant insert on public.feedback to anon, authenticated;
+
+-- 7. Saved games ---------------------------------------------------------------
+-- A game between two signed-in players lives here, so either of them can close the
+-- page and come back, and a player can have several games going at once. Both devices
+-- run the rules and write the whole game back after each move; `ver` goes up by one
+-- with every save, so two devices can never overwrite each other. Both players can
+-- read the whole saved game (hands included): this is the trust-your-friends version.
+create table if not exists public.games (
+  id uuid primary key default gen_random_uuid(),
+  code text not null check (code ~ '^[A-Z]{4}$'),
+  host uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  guest uuid references public.profiles (id) on delete cascade,
+  host_name text not null check (char_length(host_name) between 1 and 16),
+  guest_name text,
+  teams text not null default 'random' check (teams in ('random', 'pick', 'pick3')),
+  state jsonb,
+  ver int not null default 0,
+  status text not null default 'waiting' check (status in ('waiting', 'active', 'over')),
+  waiting_on smallint check (waiting_on in (0, 1, 2)),  -- 0 host, 1 guest, 2 both
+  turn_no int,
+  winner smallint check (winner in (0, 1)),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (guest is null or guest <> host)
+);
+create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
+create index if not exists games_host on public.games (host);
+create index if not exists games_guest on public.games (guest);
+
+-- every save must move the version up by exactly one
+create or replace function public.games_touch() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.ver <> old.ver + 1 then raise exception 'Out of date. Reload the game.'; end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists games_touch on public.games;
+create trigger games_touch before update on public.games for each row execute function public.games_touch();
+
+alter table public.games enable row level security;
+drop policy if exists "players read their games" on public.games;
+create policy "players read their games" on public.games for select to authenticated
+  using ((select auth.uid()) in (host, guest));
+drop policy if exists "start a game" on public.games;
+create policy "start a game" on public.games for insert to authenticated
+  with check (host = (select auth.uid()));
+drop policy if exists "players save their games" on public.games;
+create policy "players save their games" on public.games for update to authenticated
+  using ((select auth.uid()) in (host, guest)) with check ((select auth.uid()) in (host, guest));
+drop policy if exists "host cancels an unjoined game" on public.games;
+create policy "host cancels an unjoined game" on public.games for delete to authenticated
+  using (host = (select auth.uid()) and status = 'waiting');
+
+-- players can only fill in the columns the game needs; who is playing is set by the database
+revoke all on public.games from anon, authenticated;
+grant select, delete on public.games to authenticated;
+grant insert (code, host_name, teams) on public.games to authenticated;
+grant update (state, ver, status, waiting_on, turn_no, winner) on public.games to authenticated;
+
+-- join a friend's game by its room code; returns the game id, or null when no saved game has that code
+create or replace function public.join_game(p_code text)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  gid uuid;
+begin
+  if me is null then raise exception 'Sign in to join this game.'; end if;
+  select username into nm from public.profiles where id = me;
+  if nm is null then raise exception 'Pick a username first.'; end if;
+  select id into gid from public.games
+    where code = upper(p_code) and status <> 'over' and me in (host, guest)
+    order by created_at desc limit 1;
+  if gid is not null then return gid; end if;   -- already in it: just open it
+  update public.games set guest = me, guest_name = nm, status = 'active', ver = ver + 1
+    where code = upper(p_code) and status = 'waiting' and guest is null and host <> me
+    returning id into gid;
+  return gid;
+end $$;
+revoke all on function public.join_game(text) from public, anon;
+grant execute on function public.join_game(text) to authenticated;
+
+-- lets the join screen tell a saved game (sign in to join) from a live room, before signing in
+create or replace function public.game_open(p_code text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select exists (select 1 from public.games where code = upper(p_code) and status = 'waiting'); $$;
+revoke all on function public.game_open(text) from public;
+grant execute on function public.game_open(text) to anon, authenticated;

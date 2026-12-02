@@ -20,8 +20,31 @@ The game runs without accounts until `config.js` has a Supabase URL and key.
   computer and games on one device are never ranked.
 - The leaderboard and game history are read from the `leaderboard` and `match_list` views.
 
+## Saved games
+
+- When a signed-in player creates a game, it is saved in the `games` table (section 7 of
+  `schema.sql`) instead of living in the host's browser. Either player can close the page and
+  come back, and a player can have several games going. The home screen lists them under
+  "Your games".
+- Both devices run the rules. Whoever moves writes the whole game back, and a version number
+  stops a device that is behind from overwriting a newer save.
+- Both players can read the whole saved game, hands included. This is the trust-your-friends
+  version; running games on the server is what would hide hands properly.
+- Joining a saved game needs an account. Signed-out players still get the older live rooms,
+  where the host keeps the page open.
+
+## Password reset ("Forgot your password?")
+
+The screens are built. Two settings in Supabase make the emails work:
+
+1. **Authentication > URL Configuration:** set **Site URL** to the game's address
+   (for example `https://rustonian.github.io/pokermon/`), so the link in the email comes back
+   to the game.
+2. **Authentication > Emails > SMTP Settings:** add a custom email sender (for example Resend).
+   Until then Supabase's built-in sender only delivers to project team members, and only a
+   few emails an hour.
+
 ## Known limits (for now)
 
-- No password reset until a custom email sender is added.
 - Two people working together could still trade fake wins. Running games on the server
   (the next phase) closes that.
