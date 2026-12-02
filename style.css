@@ -179,29 +179,6 @@ body.dragging { cursor: grabbing; }
 .turnbox .big { font-family: var(--display); font-weight: 900; font-size: 34px; line-height: 1.1; margin-bottom: 10px;
   background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .bigbtn { font-size: 20px; padding: 16px; margin-top: 16px; }
-
-/* opening deal */
-.overlay.deal { background: #000000ee; padding: 12px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.dealbox { width: min(440px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; cursor: pointer; }
-.dealside { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-.dealrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.dslot { position: relative; width: 56px; height: 80px; perspective: 500px; }
-.dslot.o { width: 39px; height: 56px; }
-.dflip { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
-.dslot .slot { flex: none; width: 56px; max-width: none; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.dslot .slot .card, .dslot .slot:hover .card { transform: none; cursor: pointer; }
-.dback, .dealdeck { border-radius: 8px; border: 2px solid #f3efe6; background: repeating-linear-gradient(45deg, #3b2f7a, #3b2f7a 5px, #2c2360 5px, #2c2360 10px); box-shadow: -2px 3px 5px #00000073; }
-.dback { position: absolute; inset: 0; transform: rotateY(180deg); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.dslot.o .dback { transform: none; border-radius: 6px; }
-.dslot.act .dback { background: repeating-linear-gradient(45deg, #2f5fa8, #2f5fa8 5px, #24497f 5px, #24497f 10px); }
-.dealmid { position: relative; height: 96px; width: 100%; display: grid; place-items: center; }
-.dealdeck { width: 56px; height: 80px; box-shadow: 2px 2px 0 #f3efe6aa, 4px 4px 0 #f3efe655; animation: dealout .3s ease-in both; }
-.dealgo { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 44px; line-height: 1; white-space: nowrap;
-  background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 10px #000a);
-  animation: dealgo .55s cubic-bezier(.2, 1.5, .4, 1) both; }
-.dealskip { font-size: 11px; color: var(--dim); opacity: .7; }
-@keyframes dealout { to { opacity: 0; transform: scale(.6); } }
-@keyframes dealgo { 0% { opacity: 0; transform: scale(2.6) rotate(-6deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 .evbox { cursor: pointer; }
 .evwho { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--dim); }
 .evicon { font-size: 44px; line-height: 1.2; }
@@ -280,7 +257,7 @@ body.dragging { cursor: grabbing; }
   --pc1: #14181d; --pc2: #0f1216; --well: #07090b;
 }
 [data-theme="terminal"] body { font-size: 14px; letter-spacing: -.2px; }
-[data-theme="terminal"] .logo, [data-theme="terminal"] .turnbox .big, [data-theme="terminal"] .dealgo { background: none; color: var(--gold); letter-spacing: 0; }
+[data-theme="terminal"] .logo, [data-theme="terminal"] .turnbox .big { background: none; color: var(--gold); letter-spacing: 0; }
 [data-theme="terminal"] .logo { font-size: 38px; }
 [data-theme="terminal"] .winner .logo { font-size: 30px; }
 [data-theme="terminal"] .bigcode { letter-spacing: 8px; }
@@ -301,8 +278,6 @@ body.dragging { cursor: grabbing; }
 [data-theme="terminal"] .chip { background: var(--bg); border: 1px solid var(--line); }
 [data-theme="terminal"] .chip.j, [data-theme="terminal"] .card.j { background: var(--card); color: var(--gold); border-color: var(--gold); }
 [data-theme="terminal"] .card.actc { background: #1b2028; border-color: #4a5562; color: var(--text); }
-[data-theme="terminal"] .dback, [data-theme="terminal"] .dealdeck { background: repeating-linear-gradient(45deg, #1b2028, #1b2028 5px, #14181d 5px, #14181d 10px); border-color: #3a434e; }
-[data-theme="terminal"] .dslot.act .dback { border-color: #4a7fd0; }
 [data-theme="terminal"] .deckpile { background: repeating-linear-gradient(45deg, #1b2028, #1b2028 5px, #14181d 5px, #14181d 10px); border-color: #3a434e; box-shadow: 2px 2px 0 #3a434eaa, 4px 4px 0 #3a434e55; }
 [data-theme="terminal"] .actions button { font-size: 12px; }
 [data-theme="terminal"] .pc .nm { font-size: 12px; } [data-theme="terminal"] .pc.small .nm { font-size: 9.5px; }
