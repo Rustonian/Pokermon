@@ -3,7 +3,8 @@
 // Hearts count toward total only. Jokers count as 10 of any suit (including the class suit).
 // Anything that is paid by discarding is counted in whole cards, never points: `retreat` is the number of
 // attached cards to discard, and an attack with `discard: n` discards n attached cards after it resolves
-// (`discardClass: true` means they must be class-suit cards).
+// (`discardClass: true` means they must be class-suit cards). `selfDmg: n` is recoil. `boost` with `boostDiscard: n`
+// is extra damage the player may buy by discarding n attached cards (Backstab: only on an already damaged target).
 (function (root) {
   const CLASSES = {
     magic:   { name: 'Magic',   suit: 'D', beats: 'brute',   color: '#7c4dff' },
@@ -67,7 +68,7 @@
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 100, retreat: 1, attacks: [
-      { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', text: 'Move 1 energy card from the opposing Arena Player to this one' },
+      { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 10, text: 'Move 1 energy card from the opposing Arena Player to this one. Deals 10 to itself' },
       { name: 'Broadside', dmg: 60, total: 18, min: 10 } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
@@ -77,11 +78,11 @@
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
     { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2, attacks: [
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
-      { name: 'Rend', dmg: 80, total: 24, min: 14 } ] },
+      { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 energy cards' } ] },
 
     { id: 'rogue', icon: '🗡️', name: 'Cloaked Stranger', cls: 'cunning', hp: 90, retreat: 1, attacks: [
       { name: 'Smoke Bomb', dmg: 20, total: 8, min: 4, effect: 'smokebomb', text: 'Then you may swap with one of your Bench Players for free' },
-      { name: 'Backstab', dmg: 30, total: 12, min: 6, effect: 'backstab', text: 'Does 30 more if the target is already damaged' } ] },
+      { name: 'Backstab', dmg: 30, total: 12, min: 6, effect: 'backstab', boost: 30, boostDiscard: 1, text: 'If the target is already damaged, you may discard 1 energy card to do 30 more' } ] },
     { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1,
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },

@@ -10,10 +10,10 @@
   const fits = (card, c) => def(c).cls === 'royal' || card.s === 'J' || card.s === CLASSES[def(c).cls].suit;
   const maxBy = (arr, f) => arr.reduce((b, x) => (b === null || f(x) > f(b)) ? x : b, null);
 
-  function estimate(st, atk, me, target, inArena) {
+  function estimate(st, atk, me, target, inArena, boost) {
     const sure = st.players[me.owner].loaded > 0; // Loaded Coin: every flip is heads
     let d = atk.effect === 'triplesnap' ? (sure ? 90 : 45) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg;
-    if (atk.effect === 'backstab' && target.dmg > 0) d += 30;
+    if (boost) d += atk.boost;
     if (d <= 0) return 0;
     d += st.t.rage || 0;
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
@@ -32,15 +32,18 @@
     let best = null;
     const consider = (action, atk) => {
       const targets = atk.target === 'any' ? alive(O) : [foe];
-      for (const t of targets) {
-        const d = estimate(st, atk, me, t, t === foe);
+      for (const t of targets) for (const boost of (atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
+        const d = estimate(st, atk, me, t, t === foe, boost);
         let score = d + (d >= hpLeft(t) ? 100 : 0);
+        if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
+        if (atk.discard) score -= 4 * atk.discard;
         if (['infect', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'decree', 'nightraid', 'plunder', 'usurp', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
-        const self = atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
+        const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
         if (atk.ownBench) for (const i of P.bench) score -= atk.ownBench >= hpLeft(P.chars[i]) ? 60 : atk.ownBench / 2;
         const a = Object.assign({}, action);
+        if (boost) a.boost = true;
         if (atk.target === 'any') a.target = t.iid;
         if (atk.effect === 'twinbite' && O.bench.length) a.target2 = maxBy(O.bench, i => -hpLeft(O.chars[i]));
         if (!best || score > best.score) best = { action: a, score, dmg: d, ko: d >= hpLeft(t) };

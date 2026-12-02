@@ -604,6 +604,14 @@
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
     // discard cost: whole cards, chosen by the player (or the cheapest ones when none are named)
     let payIds = [];
+    // optional boost (Backstab): only when asked for, the target is already damaged and a card is there to pay with
+    const boostAtk = atk.boostDiscard ? { discard: atk.boostDiscard } : null;
+    const boosted = !!(boostAtk && a.boost && target.dmg > 0 && payCount(me, boostAtk) === atk.boostDiscard);
+    if (boostAtk && a.boost && !boosted) return target.dmg > 0 ? 'Not enough energy cards attached for the extra damage.' : 'The extra damage only works on a damaged target.';
+    if (boosted) {
+      payIds = a.payIds ? a.payIds : autoPay(me, boostAtk);
+      if (!payOk(me, boostAtk, payIds)) return `Choose ${atk.boostDiscard} energy card${atk.boostDiscard === 1 ? '' : 's'} to discard.`;
+    }
     if (atk.discard) {
       payIds = a.payIds ? a.payIds : autoPay(me, atk);
       if (!payOk(me, atk, payIds)) { const n = payCount(me, atk); return `Choose ${n} ${atk.discardClass ? 'class ' : ''}energy card${n === 1 ? '' : 's'} to discard.`; }
@@ -651,7 +659,7 @@
       base = 40 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'warpath' && P.ko.length) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
-    if (atk.effect === 'backstab' && target.dmg > 0) { base += 30; log(st, 'Backstab: +30 on a wounded target.'); }
+    if (boosted) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
     const hostile = atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate';
     const trapped = hostile && target.status.trap && O.arena === target.iid;
@@ -727,8 +735,8 @@
       me.energy = me.energy.filter(c => !gone.includes(c)); st.discard.push(...gone);
       if (gone.length) log(st, `${shortName(me)} discards ${gone.map(cardLabel).join(', ')}.`);
     }
-    if (st.phase === 'play' && (atk.effect === 'self20' || atk.effect === 'self30')) {
-      const n = atk.effect === 'self20' ? 20 : 30;
+    if (st.phase === 'play' && !P.ko.includes(me.iid) && (atk.effect === 'self20' || atk.effect === 'self30' || atk.selfDmg)) {
+      const n = atk.selfDmg || (atk.effect === 'self20' ? 20 : 30);
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
@@ -746,7 +754,7 @@
   // bonus and reduction that is already known (hearts, class bonus, Rage, Curse, shields). Coin flips
   // are not known yet, so flip attacks report their best case and `flips: true`, and Ghost's dodge is
   // left out. Works on a full state or on a player's view. Mirrors the maths in attack().
-  function preview(st, p, iid, atk, targetIid) {
+  function preview(st, p, iid, atk, targetIid, boost) {
     const P = st.players[p], O = st.players[1 - p], me = P.chars[iid];
     const flips = atk.effect === 'triplesnap' || atk.effect === 'fate';
     const printed = atk.effect === 'triplesnap' ? 90 : atk.effect === 'fate' ? 80 : atk.dmg;
@@ -757,7 +765,7 @@
     let d = printed;
     const add = (n, why) => { if (n) { d += n; out.notes.push((n > 0 ? '+' : '\u2212') + Math.abs(n) + ' ' + why); } };
     if (atk.effect === 'warpath') add(10 * P.ko.length, 'knocked-out allies');
-    if (atk.effect === 'backstab' && target && target.dmg > 0) add(30, 'wounded target');
+    if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
     if (st.phase === 'play' && st.turn === p && P.arena === iid) add(st.t.rage || 0, 'Rage Draught');
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
     if (target) {

@@ -496,9 +496,9 @@
     return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(s[2])}" data-tip="${esc(s[2])}">${s[1]}</span>`).join('');
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
-  function liveDmg(v, owner, iid, a, targetIid) {
+  function liveDmg(v, owner, iid, a, targetIid, boost) {
     if (a.effect === 'mimic') return { text: '?', cls: '', why: '' };
-    const pv = E.preview(v, owner, iid, a, targetIid);
+    const pv = E.preview(v, owner, iid, a, targetIid, boost);
     if (!pv.printed) return { text: '', cls: '', why: '' };
     const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
     const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
@@ -1263,6 +1263,20 @@
     if (atk.effect === 'twinbite' && O.bench.length) {
       const t = await choose('Second bite (20) on…', O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target2 = t;
+    }
+    if (atk.boostDiscard && foe.dmg > 0 && c.energy.length >= atk.boostDiscard) { // optional extra damage, paid in whole cards
+      const n = atk.boostDiscard, cards = `${n} energy card${n === 1 ? '' : 's'}`;
+      const pick = await choose(`${atk.name}: pay for the extra damage?`, [
+        { label: `Discard ${cards}<b class="admg r">${liveDmg(v, me, P.arena, atk, null, true).text}</b>`, sub: `${esc(fd.name)} is already damaged`, value: 'y' },
+        { label: `Keep your cards<b class="admg r">${liveDmg(v, me, P.arena, atk).text}</b>`, value: 'n' }]);
+      if (!pick) return;
+      if (pick === 'y') {
+        action.boost = true;
+        if (c.energy.length > n) {
+          const ids = await chooseMulti(`${atk.name}: discard ${cards}`, c.energy.map(x => ({ label: E.cardLabel(x), value: x.id })), s => ({ ok: s.length === n, note: `Selected ${s.length} of ${n}` }));
+          if (!ids) return; action.payIds = ids;
+        }
+      }
     }
     if (atk.discard) { // discard cost: pick whole cards, never points
       const n = E.payCount(c, atk), pool = E.payable(c, atk);
