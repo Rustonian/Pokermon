@@ -107,6 +107,7 @@
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
+      <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
       ${signedIn() ? acctBox() : `<div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>`}
       ${join ? `<div class="box"><h3>Join game</h3><div class="bigcode">${esc(join)}</div>
         <button class="btn" ${on(() => go(() => startGuest(join)))}>Join game ${esc(join)}</button></div>` : `
@@ -122,7 +123,6 @@
         <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer</button></div>`}
       ${signedIn() ? '' : acctBox()}
       <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
-      <div><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
       <div class="box"><h3>Skin</h3>${themePicker(on, keepName)}
         ${curTheme() === 'felt' ? `<p class="muted" style="margin:12px 0 0">Felt color</p>${feltPicker(on, keepName)}` : ''}</div>
     </div>`;

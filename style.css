@@ -21,6 +21,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tag { color: var(--dim); margin: 4px 0 28px; }
 .suits { font-size: 22px; letter-spacing: 10px; margin-bottom: 18px; }
 .suits .r { color: var(--red); }
+.toplinks { margin: -6px 0 14px; }
+.toplinks .link { margin-top: 0; }
 .box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin: 12px 0; text-align: left; }
 .box h3 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
 input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: inherit; font-size: 16px; }
