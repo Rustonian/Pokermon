@@ -533,7 +533,6 @@
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), pay = E.canPay(c, a);
         return `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
-        ${ld.why ? `<div class="pvwhy">${esc(ld.why)}</div>` : ''}
         <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : out || !a.total ? '' : ` · so far ${needText(c, a, d.cls).replace('Energy ', '')}`}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
@@ -1082,7 +1081,7 @@
     const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is ${v.t.blockWhy || 'asleep'} and can't attack this turn.` : 'Attacking ends your turn.';
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a); return {
-      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${ld.why ? ' · ' + esc(ld.why) : ''}${a.text ? ' · ' + esc(a.text) : ''}`,
+      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
       disabled: blocked || !E.canPay(c, a), value: String(i) }; }), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };

@@ -100,7 +100,6 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .admg.up { color: #8dffb5; } .admg.down { color: #ff9c9c; }
 .admg.up::after { content: '▲'; font-size: .45em; vertical-align: .5em; margin-left: 1px; }
 .admg.down::after { content: '▼'; font-size: .45em; vertical-align: .5em; margin-left: 1px; }
-.pvwhy { font-size: 12px; font-weight: 700; color: var(--gold); margin: 1px 0 2px; }
 .pc.small .stat { text-align: center; font-size: 10px; }
 .en { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 .chip { font-size: 11px; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: #f3efe6; color: #222; }
