@@ -566,9 +566,12 @@
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
       let sum = 0; const gone = [];
-      for (const c of sorted) { if (sum >= 5) break; gone.push(c); sum += cardValue(c); }
+      for (const c of sorted) { if (sum >= (atk.discard || 5)) break; gone.push(c); sum += cardValue(c); }
       me.energy = me.energy.filter(c => !gone.includes(c)); st.discard.push(...gone);
       log(st, `${shortName(me)} discards ${gone.map(cardLabel).join(', ')}.`);
+    }
+    if (st.phase === 'play' && atk.ownBench) { // friendly fire: hits the attacker's own Bench
+      for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid || P.chars[iid].cid === 'jack_c') continue; log(st, `${shortName(P.chars[iid])} takes ${atk.ownBench}.`); damage(st, p, iid, atk.ownBench, rng); }
     }
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {

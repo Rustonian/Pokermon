@@ -278,7 +278,9 @@
   function dmgText(a) { return a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   function costText(a, cls) { return a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
-  function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${CL(d.cls).name}">${suitSym(d.cls)}</span>`; }
+  // heart Royals and classless Players share the 'royal' class rules; only the label differs
+  function clsName(d) { return d.cls === 'royal' && !d.royal ? 'Classless' : CL(d.cls).name; }
+  function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${clsName(d)}">${suitSym(d.cls)}</span>`; }
   function statusIcons(c) {
     const s = c.status, out = [];
     if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
@@ -683,7 +685,7 @@
   function energyNote(ch, c) {
     const d = E.BY_ID[ch.cid], et = E.energyTotals(ch);
     const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
-    if (d.cls === 'royal') return `♥ Royal: energy ${et.total} → ${et.total + add}`;
+    if (d.cls === 'royal') return `♥ ${clsName(d)}: energy ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${CL(d.cls).name}: energy ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }
   async function dropCard(c, iid) {
@@ -946,7 +948,7 @@
   // every Player in the game, grouped by class, with Ascension lines last
   function showRoster() {
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
-      <div class="cost">${suitSym(d.cls)} ${CL(d.cls).name} · Retreat ${d.retreat}</div>
+      <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${d.retreat}</div>
       ${d.ability ? `<div class="muted"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
@@ -954,6 +956,8 @@
       const list = D.PLAYERS.filter(p => p.cls === c && !p.royal);
       return `<h4 class="rhead">${suitSym(c)} ${CL(c).name} (${list.length}) <small>${CL(c).beats ? 'beats ' + CL(CL(c).beats).name : ''}</small></h4>${list.map(row).join('')}`;
     });
+    const free = D.PLAYERS.filter(p => p.cls === 'royal' && !p.royal);
+    if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     const royals = ['D', 'C', 'S', 'H'].map(su => D.PLAYERS.filter(p => p.royal && p.suit === su).sort((a, b) => 'JQK'.indexOf(a.royal) - 'JQK'.indexOf(b.royal)).map(row).join('')).join('');
     openSheet(`<div class="detail"><h3>Characters</h3><p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random each game.</p>
       ${groups.join('')}<h4 class="rhead">Jacks, Queens and Kings <small>Jacks are dealt; Queens and Kings come from the deck</small></h4>${royals}
