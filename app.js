@@ -223,8 +223,10 @@
       ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>.')}
       ${step(3, 'Attacks unlock when a Player has enough energy. <b>Attack</b> to hit the opposing Arena Player. That ends your turn.')}
       ${step(4, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Magic beats Brute, Brute beats Cunning, Cunning beats Magic, for +${E.CLASS_BONUS} damage.`)}
-      ${step(5, '<b>Hearts</b> heal. <b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
-      ${step(6, '<b>Knock out all</b> of your opponent\'s Players to win.')}
+      ${step(5, '<b>Hearts</b> can be played two ways: drag one onto a Player as <b>energy</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
+      ${step(6, '<b>Ascension:</b> a <b>Jack</b> on your team can level up. Play a <b>Queen</b> from your hand onto a Jack, or a <b>King</b> onto a Queen. It becomes that stronger Player, fully healed, and it ends your turn. It costs 1 of its energy cards for a Queen, 2 for a King.')}
+      ${step(7, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
+      ${step(8, '<b>Knock out all</b> of your opponent\'s Players to win.')}
       <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
       ${app.mode ? '' : `<button class="btn" ${son(() => showPlay('cpu'))}>Try it vs the computer</button>`}
       <button class="btn alt" ${son(showRules)}>Full rules</button>
