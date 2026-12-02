@@ -2,6 +2,7 @@
 (function () {
   const E = window.POKERMON, D = E.DATA, AI = window.POKERMON_AI;
   const ACCT = window.POKERMON_ACCT || { enabled: false, uid: () => null };
+  const SFX = window.POKERMON_SFX || { play() { }, cues() { }, cueFor() { return null; }, muted: () => true, setMuted() { }, supported: false };
   const PREFIX = 'pokermon-v1-';
   const PEER_OPTS = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
   const $ = s => document.querySelector(s);
@@ -49,7 +50,7 @@
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
-    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null, ready: false, wait: false, dealing: false, dealNow: false, dealTm: null,
+    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, logPrev: null, cues: [], overSnd: false, autoTm: null, ready: false, wait: false, dealing: false, dealNow: false, dealTm: null,
     reports: {}, rec: null, recFor: null };
 
   // ---------- click handlers ----------
@@ -198,7 +199,7 @@
     if (!app.state || app.state.phase === 'over') store.del('pkm-solo'); else store.set('pkm-solo', { mode: app.mode, state: app.state });
   }
   function resumeSolo(s) {
-    app.mode = s.mode; app.state = s.state; app.seat = 0; app.prev = null; app.seenEvent = null; app.seenCoin = null;
+    app.mode = s.mode; app.state = s.state; app.seat = 0; app.prev = null; app.seenEvent = null; app.seenCoin = null; app.logPrev = null; app.cues = [];
     refreshSolo();
   }
   function resumables() {
@@ -655,8 +656,20 @@
     else if (app.seenCoin === null) app.seenCoin = cn.id;
     else if (cn.id !== app.seenCoin) {
       app.seenCoin = cn.id; app.coin = cn; clearTimeout(app.coinTm);
+      SFX.play('coin', { n: cn.sets.reduce((n, s) => n + s.flips.length, 0) });
       app.coinTm = setTimeout(() => { if (app.coin === cn) { app.coin = null; render(); } }, 3600);
     }
+
+    // sounds: every new line in the log gets its sound (both players see the same log, so both hear it)
+    if (!app.logPrev) app.overSnd = v.phase === 'over'; // first view after a reload: stay quiet about old news
+    else {
+      const pl = app.logPrev; let k = 0;
+      while (k < pl.length && !pl.slice(k).every((l, i) => v.log[i] === l)) k++; // the log drops old lines, so line up the overlap
+      for (const l of v.log.slice(pl.length - k)) { const c = SFX.cueFor(l); if (c) app.cues.push(c); }
+      if (v.phase !== 'over') app.overSnd = false;
+      else if (!app.overSnd) { app.overSnd = true; app.cues.push(app.mode === 'local' || v.winner === me ? 'win' : 'lose'); }
+    }
+    app.logPrev = v.log.slice();
 
     // The opening hands stay in the deck until teams are chosen and the coin is flipped. Then a
     // "Ready?" pop-up comes up, and saying yes deals your cards from the draw pile into your hand.
@@ -745,6 +758,7 @@
 
     renderOverlay(v);
     if (app.dealNow) { app.dealNow = false; flyIn(v, ids, true); } else flyIn(v, newIds);
+    if (app.cues.length && !app.coin) { SFX.cues(app.cues); app.cues = []; } // wait for a coin flip to finish, like the hits do
     if (app.hits && !app.coin) { playHits(app.hits); app.hits = null; }
     if (drag && drag.active) markTargets();
     scheduleAutoEnd(); scheduleCpu();
@@ -862,6 +876,7 @@
     const o = $('#overlay');
     if (key === app.ovKey) return;
     app.ovKey = key; o.className = key ? cls : 'overlay hidden'; o.innerHTML = html;
+    if (key.startsWith('ready')) SFX.play('shuffle'); else if (key.startsWith('turn')) SFX.play('turn');
   }
 
   // newly drawn cards fly from the draw pile into the hand
@@ -873,6 +888,7 @@
       const el = document.querySelector(`.hand [data-cid="${id}"]`);
       if (!el || !el.animate) return;
       const c = v.players[v.me].hand.find(x => x.id === id);
+      if (deal) SFX.play('deal', { delay: i * DEAL_GAP / 1000 + 0.05 });
       if (c) got.push(E.cardLabel(c));
       const b = el.getBoundingClientRect(), a = (c || deal) && dk ? dk.getBoundingClientRect() : null;
       const from = a ? `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(.6) rotate(-12deg)` : 'translateY(-30px) scale(.5)';
@@ -886,6 +902,7 @@
     const ev = app.box;
     if (ev && ev.src) { const s = pcEl(ev.by, ev.src); if (s && s.animate) s.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 350 }); }
     hits.forEach((h, i) => {
+      SFX.play(h.amt >= 50 ? 'bigHit' : 'hit', { delay: 0.25 + i * 0.2 });
       const el = pcEl(h.owner, h.iid); if (!el || !el.animate) return;
       el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(0)' }], { duration: 420, delay: 250 + i * 200 });
       const f = document.createElement('div'); f.className = 'float'; f.textContent = '-' + h.amt; el.appendChild(f);
@@ -1254,6 +1271,7 @@
       <button class="btn alt" ${son(showRoster)}>Characters</button>
       <button class="btn alt" ${son(() => showRoster('activities'))}>Activity cards</button>
       <button class="btn alt" ${son(showFeedback)}>Send feedback</button>
+      ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
       <p style="margin:14px 0 0">Skin</p>${themePicker(son, showMenu)}
       ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, showMenu)}` : ''}
       <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
@@ -1346,7 +1364,7 @@
     clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
     app.coin = null; app.seenCoin = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
-    app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null;
+    app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
     history.replaceState(null, '', location.pathname); closeSheet(); render();
   }
 
