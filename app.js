@@ -575,8 +575,10 @@
       groups.push(['♥ Classless', all.filter(d => d.cls === 'royal' && !d.royal)], ['Jacks', all.filter(d => d.royal)]);
       return `<div class="prompt draft"><h4>${mine ? `Your pick: choose Player ${n + 1} of ${dr.size}` : `Waiting for ${esc(O.name)} to pick…`}</h4>
         <div class="muted">Take turns picking ${dr.size} Players each. Tap any Player to see its stats.</div>
-        <div class="dlabel">Your team (${n}/${dr.size})</div><div class="dteam">${teamChips(P) || '<span class="muted">No picks yet</span>'}</div>
-        <div class="dlabel">${esc(O.name)}'s team (${Object.keys(O.chars).length}/${dr.size})</div><div class="dteam">${teamChips(O) || '<span class="muted">No picks yet</span>'}</div>
+        <div class="dcols">
+          <div class="dcol"><div class="dlabel">Your team (${n}/${dr.size})</div><div class="dteam">${teamChips(P) || '<span class="muted">No picks yet</span>'}</div></div>
+          <div class="dcol"><div class="dlabel">${esc(O.name)} (${Object.keys(O.chars).length}/${dr.size})</div><div class="dteam">${teamChips(O) || '<span class="muted">No picks yet</span>'}</div></div>
+        </div>
         ${groups.filter(g => g[1].length).map(g => `<div class="dlabel">${g[0]}</div><div class="choices">${g[1].map(btn).join('')}</div>`).join('')}</div>`;
     }
     if (v.phase === 'setup') {
