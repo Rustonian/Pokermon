@@ -1,6 +1,7 @@
 // Pokermon app: lobby, online play (PeerJS), and the game board.
 (function () {
   const E = window.POKERMON, D = E.DATA, AI = window.POKERMON_AI;
+  const ACCT = window.POKERMON_ACCT || { enabled: false, uid: () => null };
   const PREFIX = 'pokermon-v1-';
   const PEER_OPTS = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
   const $ = s => document.querySelector(s);
@@ -25,13 +26,14 @@
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
-    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null };
+    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null,
+    reports: {}, rec: null, recFor: null };
 
   // ---------- click handlers ----------
   let handlers = [];
   const on = fn => { handlers.push(fn); return `data-h="${handlers.length - 1}"`; };
   // sheet buttons use their own registry so a board re-render can't break an open sheet
-  let sheetH = [];
+  let sheetH = [], sheetTok = 0;
   const son = fn => { sheetH.push(fn); return `data-s="${sheetH.length - 1}"`; };
   let suppressClick = 0; // set when a drag ends, so the drop doesn't also count as a tap
   document.addEventListener('click', e => {
@@ -53,12 +55,12 @@
   // ---------- sheets (bottom panels) ----------
   function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
   function openSheet(html, onClose) {
-    const s = $('#sheet'); s.classList.remove('hidden');
+    const s = $('#sheet'); s.classList.remove('hidden'); sheetTok++;
     s.querySelector('.sheet-panel').innerHTML = html;
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
     clearTimeout(app.autoTm);
   }
-  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; scheduleAutoEnd(); }
+  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; scheduleAutoEnd(); }
   // choose one: items = [{label, sub, disabled, value}]
   function choose(title, items, sub) {
     return new Promise(res => {
@@ -96,7 +98,7 @@
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
-      <div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>
+      ${signedIn() ? acctBox() : `<div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>`}
       ${join ? `<div class="box"><h3>Join game</h3><div class="bigcode">${esc(join)}</div>
         <button class="btn" ${on(() => go(() => startGuest(join)))}>Join game ${esc(join)}</button></div>` : `
       <div class="box"><h3>Start a game</h3>
@@ -109,13 +111,15 @@
       </div>`}
       ${join ? '' : `<div class="box"><h3>Play solo</h3>
         <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer</button></div>`}
+      ${signedIn() ? '' : acctBox()}
       <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
       <div><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(showRoster)}>Characters</button></div>
       <div class="box"><h3>Color scheme</h3>${themePicker(on, () => { const n = $('#nm'); if (n) app.name = n.value; renderLobby(); })}</div>
     </div>`;
   }
   function go(fn) {
-    const n = ($('#nm').value || '').trim();
+    const n = signedIn() ? ACCT.profile.username : (($('#nm') || {}).value || '').trim();
+    if (ACCT.enabled && !ACCT.ready) return toast('One moment, loading your account…');
     if (!n) return toast('Enter your name first.');
     app.name = n; store.set('pkm-name', n); fn();
   }
@@ -154,8 +158,13 @@
     if (!msg || typeof msg !== 'object') return;
     if (msg.t === 'hello') {
       const nm = String(msg.name || 'Friend').slice(0, 16);
-      if (!app.state || app.state.phase === 'over' && msg.fresh) app.state = E.newGame([app.name, nm]);
-      else app.state.players[1].name = nm;
+      const gu = typeof msg.uid === 'string' && msg.uid.length < 64 ? msg.uid : null;
+      if (!app.state || app.state.phase === 'over' && msg.fresh) { app.state = E.newGame([app.name, nm]); app.state.meta = newMeta(gu); }
+      else {
+        app.state.players[1].name = nm;
+        const m = app.state.meta;
+        if (m && app.state.phase !== 'over' && !m.uids[1]) m.uids[1] = gu;
+      }
       hostChanged();
     } else if (msg.t === 'action' && app.state) {
       const err = E.apply(app.state, 1, msg.a);
@@ -163,6 +172,8 @@
     }
   }
   function hostChanged() {
+    const m = app.state.meta;
+    if (m && app.state.phase !== 'over' && !m.uids[0]) m.uids[0] = ACCT.uid();
     store.set('pkm-host-' + app.code, app.state);
     if (app.conn && app.conn.open) app.conn.send({ t: 'view', v: E.viewFor(app.state, 1) });
     app.view = E.viewFor(app.state, 0); render();
@@ -188,7 +199,7 @@
     if (!app.peer || app.peer.destroyed) return;
     if (app.peer.disconnected) { try { app.peer.reconnect(); } catch (e) { } scheduleGuest(); return; }
     const conn = app.peer.connect(PREFIX + app.code, { reliable: true }); app.conn = conn;
-    conn.on('open', () => { setStatus(''); conn.send({ t: 'hello', name: app.name }); render(); });
+    conn.on('open', () => { setStatus(''); conn.send({ t: 'hello', name: app.name, uid: ACCT.uid() }); render(); });
     conn.on('data', msg => {
       if (msg.t === 'view') { app.view = msg.v; render(); }
       else if (msg.t === 'err') toast(msg.msg);
@@ -479,7 +490,9 @@
       const won = v.winner === me;
       html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${esc(v.players[v.winner].name)} knocked out all 5 Players.</p>
         ${app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
+        ${rankNote(v)}
         <button class="btn ghost" ${on(leave)}>Leave</button></div>` + html;
+      maybeReport(v);
     }
     $('#app').innerHTML = html;
 
@@ -944,7 +957,9 @@
   function rematch() {
     app.box = null; app.prev = null;
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); refreshSolo(); return; }
-    app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); hostChanged();
+    const old = app.state.meta;
+    app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]);
+    app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
     try { if (app.conn) app.conn.close(); if (app.peer) app.peer.destroy(); } catch (e) { }
@@ -954,6 +969,155 @@
     app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null;
     history.replaceState(null, '', location.pathname); closeSheet(); render();
   }
+
+  // ---------- accounts, history and leaderboard ----------
+  function signedIn() { return !!(ACCT.enabled && ACCT.user && ACCT.profile); }
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : r & 3 | 8).toString(16); });
+  }
+  // every online game gets an id plus both players' account ids (null for guests)
+  function newMeta(guestUid) { return { gid: uuid(), uids: [ACCT.uid(), guestUid || null] }; }
+  // a game is ranked when both players were signed in to different accounts
+  function rankInfo(v) {
+    if (!ACCT.enabled || (app.mode !== 'host' && app.mode !== 'guest')) return null;
+    const m = v.meta, u = m && m.uids;
+    if (!m || !m.gid || !u || !u[0] || !u[1] || u[0] === u[1] || ACCT.uid() !== u[v.me]) return { ranked: false };
+    return { ranked: true, gid: m.gid, opp: u[1 - v.me] };
+  }
+  // each device reports the result; the server counts it once both reports agree
+  function maybeReport(v) {
+    const r = rankInfo(v);
+    if (!r || !r.ranked || app.reports[r.gid]) return;
+    const rep = app.reports[r.gid] = { status: 'sending', tries: 0 };
+    const send = () => ACCT.report(r.gid, r.opp, v.winner === v.me, v.turnNo).then(s => {
+      rep.status = s; rep.tries++;
+      if (s === 'pending' && rep.tries < 8) setTimeout(send, 2500);
+      if (s === 'recorded') app.recFor = null;
+      if (app.mode) render();
+    }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
+    send();
+  }
+  function rankNote(v) {
+    const r = rankInfo(v);
+    if (!r) return '';
+    const lb = `<button class="btn alt" ${on(showLeaderboard)}>🏆 Leaderboard</button>`;
+    if (!r.ranked) return `<p class="muted">Unranked game. It counts on the leaderboard when both players are signed in before the game starts.</p>${lb}`;
+    const rep = app.reports[r.gid] || { status: 'sending' };
+    const O = v.players[1 - v.me];
+    const txt = {
+      recorded: 'Ranked game saved to the leaderboard.',
+      sending: 'Saving ranked result…',
+      pending: rep.tries >= 8 ? `Waiting for ${esc(O.name)}'s device to confirm the result.` : 'Saving ranked result…',
+      disputed: "This result wasn't counted because the two devices disagreed.",
+      unranked: `Unranked game: ${esc(O.name)}'s account wasn't found.`,
+      error: `Couldn't save the result. ${esc(rep.err || '')}`,
+    }[rep.status] || '';
+    const retry = rep.status === 'error' ? `<button class="btn alt" ${on(() => { delete app.reports[r.gid]; render(); })}>Try saving again</button>` : '';
+    return `<p class="muted">${txt}</p>${retry}${lb}`;
+  }
+
+  function loadRecord() {
+    const id = ACCT.uid();
+    if (!id || app.recFor === id) return;
+    app.recFor = id;
+    ACCT.record(id).then(r => { if (ACCT.uid() !== id) return; app.rec = r; const el = $('#rec'); if (el) el.textContent = recText(); }, () => { app.recFor = null; });
+  }
+  function recText() { return app.rec && app.recFor === ACCT.uid() ? `${app.rec.wins} W · ${app.rec.losses} L` : ''; }
+  function acctBox() {
+    if (!ACCT.enabled) return '';
+    const lb = `<button class="btn alt" ${on(showLeaderboard)}>🏆 Leaderboard</button>`;
+    if (!ACCT.ready) return `<div class="box acct"><h3>Account</h3><p class="muted">Loading…</p></div>`;
+    if (!ACCT.user) return `<div class="box acct"><h3>Account</h3>
+      <p class="muted">Sign in to save your games and climb the leaderboard, or just play as a guest.</p>
+      <button class="btn" ${on(() => showAuth('in'))}>Sign in or create account</button>${lb}</div>`;
+    if (!ACCT.profile) return `<div class="box acct"><h3>Account</h3>
+      <p class="muted">Almost there. Pick the username other players will see.</p>
+      <button class="btn" ${on(showUsername)}>Pick a username</button>
+      <button class="link" ${on(signOut)}>Sign out</button></div>`;
+    loadRecord();
+    return `<div class="box acct"><h3>Playing as</h3>
+      <div class="acctrow"><b>${esc(ACCT.profile.username)}</b><span id="rec">${recText()}</span></div>
+      <div class="row2">${lb}<button class="btn alt" ${on(showHistory)}>My games</button></div>
+      <button class="link" ${on(signOut)}>Sign out</button></div>`;
+  }
+  function signOut() { ACCT.signOut().then(() => toast('Signed out.')); }
+  // run an account action from a sheet form: disable the button, show errors inline
+  async function submitForm(btn, fn) {
+    const err = $('#ferr'); if (err) err.textContent = '';
+    btn.disabled = true;
+    try { await fn(); } catch (e) { btn.disabled = false; if ($('#ferr')) $('#ferr').textContent = e.message; else toast(e.message); }
+  }
+  function showAuth(mode) {
+    const up = mode === 'up', keepE = ($('#ae') || {}).value || '', keepP = ($('#ap') || {}).value || '';
+    const submit = e => submitForm(e.target.closest('button'), async () => {
+      const email = $('#ae').value.trim(), pw = $('#ap').value;
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter your email address.');
+      if (pw.length < 6) throw new Error('Passwords need at least 6 characters.');
+      if (up) await ACCT.signUp(email, pw, $('#au').value); else await ACCT.signIn(email, pw);
+      closeSheet();
+      if (ACCT.profile) toast('Welcome, ' + ACCT.profile.username + '!'); else showUsername();
+    });
+    openSheet(`<h3>${up ? 'Create account' : 'Sign in'}</h3>
+      <p>${up ? 'Your username is what other players see on the leaderboard.' : 'Welcome back.'}</p>
+      ${up ? `<input id="au" maxlength="16" placeholder="Username" autocapitalize="off" autocomplete="username" value="${esc(ACCT.validName(app.name) ? app.name : '')}">` : ''}
+      <input id="ae" type="email" placeholder="Email" autocomplete="email" value="${esc(keepE)}">
+      <input id="ap" type="password" placeholder="${up ? 'Password (6 or more characters)' : 'Password'}" autocomplete="${up ? 'new-password' : 'current-password'}" value="${esc(keepP)}">
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(submit)}>${up ? 'Create account' : 'Sign in'}</button>
+      <button class="link" ${son(() => showAuth(up ? 'in' : 'up'))}>${up ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
+      <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
+  }
+  function showUsername() {
+    const submit = e => submitForm(e.target.closest('button'), async () => {
+      await ACCT.setUsername($('#au').value); closeSheet(); toast('Welcome, ' + ACCT.profile.username + '!');
+    });
+    openSheet(`<h3>Pick a username</h3><p>3 to 16 letters, numbers, spaces or underscores. Other players see it on the leaderboard.</p>
+      <input id="au" maxlength="16" placeholder="Username" autocapitalize="off" value="${esc(ACCT.validName(app.name) ? app.name : '')}">
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(submit)}>Save</button>
+      <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
+  }
+  // open a sheet now, fill it when the data arrives (unless the player closed it meanwhile)
+  function loadSheet(title, load, body) {
+    const close = `<button class="btn ghost" ${son(closeSheet)}>Close</button>`;
+    openSheet(`<h3>${title}</h3><p>Loading…</p>${close}`);
+    const tok = sheetTok;
+    load().then(d => { if (tok === sheetTok) { openSheet(`<h3>${title}</h3>${body(d)}<button class="btn ghost" ${son(closeSheet)}>Close</button>`); } },
+      e => { if (tok === sheetTok) { openSheet(`<h3>${title}</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); } });
+  }
+  function showLeaderboard() {
+    const me = ACCT.uid();
+    loadSheet('🏆 Leaderboard', ACCT.leaderboard, rows => {
+      if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
+      return `<p>Ranked by wins. A game counts when both players are signed in.</p>
+        <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th></tr>
+        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.username)}</td><td>${r.wins}</td><td>${r.losses}</td>
+          <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td></tr>`).join('')}</table>
+        ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}`;
+    });
+  }
+  function showHistory() {
+    const me = ACCT.uid(); if (!me) return;
+    loadSheet('My games', () => ACCT.history(me), rows => {
+      if (!rows.length) return '<p>No ranked games yet. Games count when you and your opponent are both signed in.</p>';
+      const w = rows.filter(r => r.winner === me).length;
+      return `<p>Last ${rows.length} ranked game${rows.length === 1 ? '' : 's'}: ${w} won, ${rows.length - w} lost.</p>
+        ${rows.map(r => { const won = r.winner === me; return `<div class="hrow ${won ? 'w' : 'l'}"><b>${won ? 'Won' : 'Lost'}</b>
+          <span>vs ${esc(won ? r.loser_name : r.winner_name)}</span>
+          <small>${new Date(r.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${r.turns ? ' · ' + r.turns + ' turns' : ''}</small></div>`; }).join('')}`;
+    });
+  }
+  // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
+  ACCT.onChange = () => {
+    if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); }
+    else { app.rec = null; app.recFor = null; }
+    if (app.mode) return;
+    const cd = ($('#cd') || {}).value, nm = ($('#nm') || {}).value;
+    render();
+    if (cd && $('#cd')) $('#cd').value = cd;
+    if (nm && $('#nm')) $('#nm').value = nm;
+  };
 
   // ---------- boot ----------
   const hostCode = (params().get('host') || '').toUpperCase();

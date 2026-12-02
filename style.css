@@ -247,3 +247,25 @@ body.dragging { cursor: grabbing; }
 .themes { display: flex; gap: 8px; margin-top: 10px; }
 .themes .opt { margin-top: 0; text-align: center; font-weight: 800; }
 [data-theme="terminal"] .who small { font-size: 10px; letter-spacing: -.5px; white-space: nowrap; }
+
+/* accounts, leaderboard and game history */
+.sheet-panel input { margin-top: 8px; }
+.ferr { color: #ff8f8f; font-size: 13px; min-height: 18px; margin-top: 8px; }
+.acct .muted { margin: 0; }
+.acctrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.acctrow b { font-size: 20px; }
+.acctrow span { color: var(--gold); font-weight: 800; white-space: nowrap; }
+.row2 { display: flex; gap: 8px; }
+.row2 .btn { flex: 1; }
+.lb { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 10px; }
+.lb th { text-align: left; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; padding: 6px 4px; }
+.lb td { padding: 9px 4px; border-top: 1px solid var(--line); }
+.lb td:first-child { color: var(--dim); width: 28px; }
+.lb td:nth-child(2) { font-weight: 800; }
+.lb tr.me td { color: var(--gold); }
+.hrow { display: flex; align-items: baseline; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.hrow b { width: 42px; }
+.hrow.w b { color: var(--gold); }
+.hrow.l b { color: var(--dim); }
+.hrow span { flex: 1; }
+.hrow small { color: var(--dim); }
