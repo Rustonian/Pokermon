@@ -122,7 +122,7 @@
         <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer</button></div>`}
       ${signedIn() ? '' : acctBox()}
       <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
-      <div><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(showRoster)}>Characters</button></div>
+      <div><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
       <div class="box"><h3>Skin</h3>${themePicker(on, keepName)}
         ${curTheme() === 'felt' ? `<p class="muted" style="margin:12px 0 0">Felt color</p>${feltPicker(on, keepName)}` : ''}</div>
     </div>`;
@@ -402,7 +402,7 @@
   function render() {
     handlers = [];
     clearTimeout(app.autoTm);
-    if (!app.mode) { renderOverlay(null); return renderLobby(); }
+    if (!app.mode) { renderOverlay(null); return app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
     if (!v) {
@@ -968,6 +968,7 @@
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showRoster)}>Characters</button>
+      <button class="btn alt" ${son(() => showRoster('activities'))}>Activity cards</button>
       <p style="margin:14px 0 0">Skin</p>${themePicker(son, showMenu)}
       ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, showMenu)}` : ''}
       <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
@@ -984,10 +985,14 @@
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1.</p>
       <button class="btn alt" ${son(showRoster)}>See all characters</button>
+      <button class="btn alt" ${son(() => showRoster('activities'))}>See all Activity cards</button>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
+  // ---------- card library: every character and every Activity card ----------
+  // Shown two ways: as its own page from the home screen (linkable: ?cards=characters or ?cards=activities),
+  // and as a sheet during a game so nobody has to leave the table.
   // every Player in the game, grouped by class, with Ascension lines last
-  function showRoster() {
+  function rosterHtml() {
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${d.retreat}</div>
       ${d.ability ? `<div class="muted"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
@@ -1000,10 +1005,43 @@
     const free = D.PLAYERS.filter(p => p.cls === 'royal' && !p.royal);
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     const royals = ['D', 'C', 'S', 'H'].map(su => D.PLAYERS.filter(p => p.royal && p.suit === su).sort((a, b) => 'JQK'.indexOf(a.royal) - 'JQK'.indexOf(b.royal)).map(row).join('')).join('');
-    openSheet(`<div class="detail"><h3>Characters</h3><p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random each game.</p>
-      ${groups.join('')}<h4 class="rhead">Jacks, Queens and Kings <small>Jacks are dealt; Queens and Kings come from the deck</small></h4>${royals}
+    return `<p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random each game.</p>
+      ${groups.join('')}<h4 class="rhead">Jacks, Queens and Kings <small>Jacks are dealt; Queens and Kings come from the deck</small></h4>${royals}`;
+  }
+  function activitiesHtml() {
+    const total = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
+    return `<p>${D.ACTIVITIES.length} different Activity cards, ${total} in the pile. You start with 3 and draw one more each time one of your Players is knocked out. Play as many as you like on your turn.</p>
+      ${D.ACTIVITIES.map(a => `<div class="atkd rost actl"><div class="h"><span class="rname">${a.icon} ${esc(a.name)}</span><span class="rhp">${a.copies} in the pile</span></div>
+        <div class="atxt">${esc(a.text)}</div></div>`).join('')}`;
+  }
+  const libTab = t => t === 'activities' ? 'activities' : 'characters';
+  function libraryHtml(tab, reg, setTab) {
+    return `<div class="themes libtabs"><button class="opt ${tab === 'characters' ? 'on' : ''}" ${reg(() => setTab('characters'))}>Characters</button>
+      <button class="opt ${tab === 'activities' ? 'on' : ''}" ${reg(() => setTab('activities'))}>Activity cards</button></div>
+      ${tab === 'activities' ? activitiesHtml() : rosterHtml()}`;
+  }
+  function showRoster(tab) {
+    tab = libTab(tab);
+    openSheet(`<div class="detail"><h3>${tab === 'activities' ? 'Activity cards' : 'Characters'}</h3>${libraryHtml(tab, son, showRoster)}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
+  function setLibrary(tab, push) {
+    const n = $('#nm'); if (n) app.name = n.value;
+    app.page = tab;
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (tab ? '?cards=' + tab : ''));
+    render(); if (push || !tab) window.scrollTo(0, 0);
+  }
+  function openLibrary(tab) { setLibrary(libTab(tab), true); }
+  function renderLibrary() {
+    handlers = [];
+    const tab = libTab(app.page);
+    $('#app').innerHTML = `<div class="lobby library">
+      <button class="link back" ${on(() => setLibrary(null))}>← Back to home</button>
+      <h1 class="logo">Pokermon</h1><div class="tag">Every card in the game</div>
+      <div class="detail">${libraryHtml(tab, on, t => setLibrary(t))}</div>
+      <button class="btn" ${on(() => setLibrary(null))}>Play Pokermon</button></div>`;
+  }
+  window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('cards') ? libTab(params().get('cards')) : null; render(); });
   function shareLink() {
     const url = shareUrl();
     if (navigator.share) navigator.share({ title: 'Pokermon', text: `Join my Pokermon game (room ${app.code})`, url }).catch(() => { });
@@ -1179,7 +1217,7 @@
   if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
-  else render();
+  else { if (params().get('cards')) app.page = libTab(params().get('cards')); render(); }
   if (!window.Peer) setStatus('Online play could not load. Check your connection and reload.');
   window.__pokermon = app; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
 })();

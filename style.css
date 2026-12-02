@@ -210,6 +210,15 @@ body.dragging { cursor: grabbing; }
 .rost .h { align-items: center; gap: 10px; margin-bottom: 3px; }
 .rname { color: color-mix(in srgb, var(--cc) 72%, #fff); font-size: 16px; }
 .rhp { flex: none; padding: 2px 9px; border: 1.5px solid currentColor; border-radius: 999px; background: #00000038; color: color-mix(in srgb, var(--green) 80%, #fff); font-size: 12px; font-weight: 800; letter-spacing: .3px; white-space: nowrap; }
+.rost.actl { --cc: #7fb7e6; }
+.rost .atxt { font-size: 13px; margin-top: 3px; }
+.libtabs { margin: 10px 0 12px; }
+.library { padding-top: 2vh; }
+.library .logo { font-size: 30px; }
+.library .tag { margin-bottom: 14px; }
+.library .back { display: block; margin: 0 0 10px; }
+.library .detail { text-align: left; }
+.library .detail p { margin: 4px 0 10px; color: var(--dim); font-size: 13px; }
 .rost.magic { --cc: var(--magic); } .rost.brute { --cc: var(--brute); } .rost.cunning { --cc: var(--cunning); } .rost.royal { --cc: var(--royal); }
 .ratk { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 
