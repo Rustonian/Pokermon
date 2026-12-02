@@ -143,12 +143,12 @@
     $('#app').innerHTML = `<div class="lobby">
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
+      <p class="pitch">Build a team of fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="home">
         <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${homeAcctBtn()}
       </div>
-      <p class="pitch">Build a team of fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
       <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
       <div class="footlinks"><button class="link" ${on(showSkins)}>Skin: ${skin}</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
