@@ -101,3 +101,8 @@ join public.profiles l on l.id = m.loser;
 
 grant select on public.profiles, public.matches, public.leaderboard, public.match_list to anon, authenticated;
 grant insert, update on public.profiles to authenticated;
+
+-- 5. Belt and braces: players can never touch reports or matches directly -----
+revoke all on public.match_reports from anon, authenticated;
+revoke insert, update, delete, truncate on public.matches from anon, authenticated;
+revoke delete, truncate on public.profiles from anon, authenticated;

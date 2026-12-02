@@ -4,6 +4,6 @@
 // the database rules in supabase/schema.sql decide what anyone can read or write.
 // Leave them blank and the game works exactly as before, with no accounts.
 window.POKERMON_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://pbjmprzfpukeofqjqpqp.supabase.co',
+  supabaseKey: 'sb_publishable_hml26WeaksG5p3zqdedWnA_YTutJe_R',
 };
