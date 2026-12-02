@@ -21,7 +21,7 @@
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;
     if (target.status.shell) d -= target.status.shell;
-    if (target.cid === 'jack_c') d -= 10;
+    if (E.abil(target, 'jack_c')) d -= 10;
     return Math.max(0, d);
   }
 
@@ -38,6 +38,7 @@
         if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
         if (atk.discard) score -= 4 * atk.discard;
         if (['infect', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'decree', 'nightraid', 'plunder', 'usurp', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        if (atk.effect === 'possess' && t === foe && def(foe).ability && !foe.status.possessed) score += 22; // switching off an ability beats a small hit
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
@@ -137,7 +138,7 @@
         case 'loaded': {
           if (P.loaded || !me) break;
           const flips = st.turnNo > 1 && !T.sleepBlocked && def(me).attacks.some(x => (x.effect === 'triplesnap' || x.effect === 'fate') && canPay(me, x));
-          const dodge = (me.cid === 'ghost' || me.cid === 'zombie_cat_herd') && hpLeft(me) <= 60;
+          const dodge = (E.abil(me, 'ghost') || E.abil(me, 'zombie_cat_herd')) && hpLeft(me) <= 60;
           if (flips || dodge) return base; break;
         }
         case 'coronation': {

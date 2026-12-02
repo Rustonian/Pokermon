@@ -150,7 +150,7 @@
     const a = P.arena && P.chars[P.arena];
     for (const iid of [P.arena, ...P.bench]) {
       const c = iid && P.chars[iid];
-      if (c && c.cid === 'reptilian' && c.dmg > 0) { heal(st, c, 10); log(st, `Regrow: ${shortName(c)} heals 10.`); }
+      if (abil(c, 'reptilian') && c.dmg > 0) { heal(st, c, 10); log(st, `Regrow: ${shortName(c)} heals 10.`); }
     }
     for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
       const c = iid && P.chars[iid];
@@ -206,14 +206,14 @@
 
   function knockOut(st, owner, iid, rng) {
     const P = st.players[owner], c = P.chars[iid], d = def(c);
-    if (c.cid === 'zombie_cat_herd') { // every knockout, not once per game
+    if (abil(c, 'zombie_cat_herd')) { // every knockout, not once per game
       if (flip(st, rng, 'Nine Lives', owner)) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
       log(st, `Nine Lives: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
     }
-    if (c.cid === 'pixie' && !c.revived) { // once per game
+    if (abil(c, 'pixie') && !c.revived) { // once per game
       c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `Revival! ${d.name} comes right back with 10 HP.`); return false;
     }
-    if (c.cid === 'king_c' && !c.willUsed) {
+    if (abil(c, 'king_c') && !c.willUsed) {
       c.willUsed = true; c.dmg = d.hp - 10; log(st, `Iron Will! ${d.name} survives with 10 HP.`); return false;
     }
     st.discard.push(...c.energy, ...(c.stack || [])); c.energy = []; c.stack = []; c.status = {}; c.dmg = d.hp;
@@ -235,7 +235,10 @@
     return true;
   }
 
-  function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'curse', 'noRetreat', 'dazzle', 'tired']) delete c.status[k]; }
+  function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'curse', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
+  // does this Player have that Player's ability right now? Ghost's Possession switches an ability off
+  // for as long as the possessed Player stays in the Arena.
+  function abil(c, cid) { return !!c && c.cid === cid && !c.status.possessed; }
 
   // ---------- actions ----------
   // apply(st, p, action, rng) mutates st; returns null on success or an error string.
@@ -357,7 +360,7 @@
         if (!c || !isHeart(c)) return 'Healing needs a heart.';
         T.playUsed = true;
         takeFromHand(P, [c.id]); st.discard.push(c);
-        const grace = [P.arena, ...P.bench].some(i => i && P.chars[i].cid === 'queen_h');
+        const grace = [P.arena, ...P.bench].some(i => i && abil(P.chars[i], 'queen_h'));
         const amt = healAmount(c) + (grace ? 10 : 0);
         const healed = heal(st, tgt, amt);
         log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}.`);
@@ -427,11 +430,11 @@
     else { O.acts = O.acts.filter(x => x !== c); P.acts.push(c); }
     return 'ok';
   }
-  // Ghost's Incorporeal: coin flip to shave 20 off an attack's damage.
+  // Ghost's Apparition: coin flip, heads and the attack does no damage at all.
   function ghostly(st, target, dmg, rng) {
-    if (target.cid !== 'ghost' || dmg <= 0) return dmg;
-    if (flip(st, rng, 'Incorporeal', target.owner)) { log(st, 'Incorporeal: heads, Ghost takes 20 less.'); flipNote(st, 'Heads: Ghost takes 20 less'); return Math.max(0, dmg - 20); }
-    log(st, 'Incorporeal: tails.'); flipNote(st, 'Tails: full damage'); return dmg;
+    if (!abil(target, 'ghost') || dmg <= 0) return dmg;
+    if (flip(st, rng, 'Apparition', target.owner)) { log(st, 'Apparition: heads, the attack passes right through Ghost.'); flipNote(st, 'Heads: Ghost takes no damage'); return 0; }
+    log(st, 'Apparition: tails.'); flipNote(st, 'Tails: full damage'); return dmg;
   }
 
   function playActivity(st, p, a, rng) {
@@ -681,7 +684,7 @@
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
       if (target.status.shell) { dmg = Math.max(0, dmg - target.status.shell); log(st, `Shell Up blocks ${target.status.shell}.`); }
-      if (target.cid === 'jack_c' && dmg > 0) { dmg = Math.max(0, dmg - 10); log(st, 'Shield Wall blocks 10.'); }
+      if (abil(target, 'jack_c') && dmg > 0) { dmg = Math.max(0, dmg - 10); log(st, 'Shield Wall blocks 10.'); }
       dmg = ghostly(st, target, dmg, rng);
     }
     delete me.status.curse;
@@ -692,6 +695,10 @@
     // status effects on target (if it survived)
     if (!ko && st.phase === 'play' && st.revivedNow !== target.iid) { // a Player that just used Revival shrugs off the attack's effect
       const s = target.status;
+      if (atk.effect === 'possess' && target === foe) {
+        if (def(target).ability && !s.possessed) { s.possessed = true; log(st, `${shortName(target)} is possessed: its ability (${def(target).ability.split(':')[0]}) does nothing while it stays in the Arena.`); }
+        else log(st, def(target).ability ? `${shortName(target)} is already possessed.` : `${shortName(target)} has no ability to take over.`);
+      }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = true; log(st, `${shortName(target)} falls asleep.`); }
       if (atk.effect === 'infect') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
@@ -705,13 +712,13 @@
       if (atk.effect === 'decree') { O.decree = true; log(st, `${O.name} can't play Activity cards next turn.`); }
     }
     if (st.phase === 'play' && second && O.chars[second.iid] && !O.ko.includes(second.iid)) {
-      let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell); if (second.cid === 'jack_c') d2 = Math.max(0, d2 - 10);
+      let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell); if (abil(second, 'jack_c')) d2 = Math.max(0, d2 - 10);
       d2 = ghostly(st, second, d2, rng);
       if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); }
       else log(st, `${shortName(second)} takes no damage.`);
     }
     if (st.phase === 'play' && atk.effect === 'benchsplash') {
-      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; if (O.chars[iid].cid === 'jack_c') continue; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
+      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; if (abil(O.chars[iid], 'jack_c')) continue; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
     }
 
     // self effects
@@ -728,7 +735,7 @@
       log(st, `${shortName(me)} discards ${gone.map(cardLabel).join(', ')}.`);
     }
     if (st.phase === 'play' && atk.ownBench) { // friendly fire: hits the attacker's own Bench
-      for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid || P.chars[iid].cid === 'jack_c') continue; log(st, `${shortName(P.chars[iid])} takes ${atk.ownBench}.`); damage(st, p, iid, atk.ownBench, rng); }
+      for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid || abil(P.chars[iid], 'jack_c')) continue; log(st, `${shortName(P.chars[iid])} takes ${atk.ownBench}.`); damage(st, p, iid, atk.ownBench, rng); }
     }
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {
@@ -785,7 +792,7 @@
     if (target) {
       if (target.status.mirror && target === foe) { out.notes.push('blocked by Mirror Shield'); d = 0; }
       if (target.status.shell) add(-Math.min(target.status.shell, d), 'Shell Up');
-      if (target.cid === 'jack_c') add(-Math.min(10, d), 'Shield Wall');
+      if (abil(target, 'jack_c')) add(-Math.min(10, d), 'Shield Wall');
     }
     out.dmg = Math.max(0, d);
     return out;
@@ -837,7 +844,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, newGame, apply, viewFor, def, shortName, preview };
+    TEAM_SIZE, abil, newGame, apply, viewFor, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

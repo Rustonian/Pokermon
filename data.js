@@ -32,10 +32,10 @@
       ability: 'Revival: once per game, when she is knocked out, she comes right back with 10 HP', attacks: [
       { name: 'Pixie Dust', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
       { name: 'Tiny Punch', dmg: 40, total: 5, min: 5 } ] },
-    { id: 'ghost', icon: '👻', name: 'Ghost', cls: 'magic', hp: 80, retreat: 1,
-      ability: 'Incorporeal: when attacked, flip a coin; heads, takes 20 less damage', attacks: [
+    { id: 'ghost', icon: '👻', name: 'Ghost', cls: 'magic', hp: 70, retreat: 1,
+      ability: 'Apparition: when attacked, flip a coin; heads, the attack does no damage', attacks: [
       { name: 'Haunt', dmg: 30, total: 9, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
-      { name: 'Chill Touch', dmg: 50, total: 15, min: 8 } ] },
+      { name: 'Possession', dmg: 0, total: 0, min: 0, effect: 'possess', text: "The opposing Arena Player's ability does nothing for as long as it stays in the Arena" } ] },
     { id: 'siren', icon: '🧜‍♀️', name: 'Siren', cls: 'magic', hp: 90, retreat: 1, attacks: [
       { name: 'Siren Song', dmg: 20, total: 9, min: 5, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Drowning Wave', dmg: 60, total: 18, min: 10 } ] },
@@ -168,7 +168,7 @@
     { id: 'phoenix', icon: '🪶', name: 'Phoenix Feather', copies: 1, text: 'Discard 2 hearts: return one knocked-out Player to your Bench with 30 HP' },
     { id: 'map', icon: '🗺️', name: 'Treasure Map', copies: 1, text: 'Search the draw pile for any 1 playing card and the Activity pile for any 1 Activity card. Take both, then shuffle both piles' },
     { id: 'coronation', icon: '👑', name: 'Coronation', copies: 1, text: 'Crown any one of your Players as a Queen or King from your hand. Uses up that Queen or King, and you sacrifice 2 more cards from your hand. Its energy cards stay on. Fully heals it and ends your turn (no attack)' },
-    { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip of yours lands heads: attacks, waking up, Nine Lives and Ghost's dodge" },
+    { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip of yours lands heads: attacks, waking up, Nine Lives and Ghost's Apparition" },
     { id: 'grave', icon: '⚰️', name: 'Grave Robber', copies: 2, text: 'Take any 1 playing card from the discard pile' },
     { id: 'trap', icon: '🪤', name: 'Booby Trap', copies: 2, text: "Trap your Arena Player: on your opponent's next turn, a Player that attacks it takes 30" },
   ];

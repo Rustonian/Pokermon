@@ -487,6 +487,7 @@
     ['tired', '😮‍💨', "Winded: can't attack on its next turn"],
     ['noRetreat', '🔒', "Locked in: can't retreat this turn"],
     ['curse', '🩸', 'Cursed: its next attack does 20 less'],
+    ['possessed', '👻', 'Possessed: its ability does nothing while it stays in the Arena'],
     ['shell', '🛡️', 'Shell Up: takes 30 less damage from attacks until its next turn'],
     ['mirror', '🪞', 'Mirror Shield: takes no damage this turn'],
     ['trap', '🪤', 'Booby Trap: a Player that attacks it in the Arena this turn takes 30'],
@@ -611,7 +612,7 @@
     const out = P.ko.includes(iid);
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
       <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${retreatText(d.retreat)}</p>
-      ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
+      ${d.ability ? `<p class="abline"><b>Ability.</b> ${c.status.possessed ? `<s>${esc(d.ability)}</s> (possessed)` : esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), pay = E.canPay(c, a);
