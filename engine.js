@@ -59,6 +59,9 @@
   }
 
   function log(st, msg) { st.log.push(msg); if (st.log.length > 80) st.log.shift(); if (st.cap) st.cap.push(msg); }
+  // every coin flip goes through here so both players can watch it
+  function flip(st, rng, label) { const h = rng() < 0.5; if (st.fl) st.fl.push({ label, h }); return h; }
+  function flipNote(st, note) { if (st.fl && st.fl.length) st.fl[st.fl.length - 1].note = note; }
   function setEvent(st, ev) { st.evn = (st.evn || 0) + 1; st.event = Object.assign({ id: st.evn }, ev); }
   function pname(st, p) { return st.players[p].name; }
 
@@ -112,8 +115,8 @@
       if (st.phase !== 'play') return;
       const a2 = P.arena && P.chars[P.arena];
       if (a2 && a2.status.sleep) {
-        if (rng() < 0.5) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); }
-        else { st.t.sleepBlocked = true; st.t.blockWhy = 'asleep'; log(st, `${shortName(a2)} flips tails and stays asleep (can't attack).`); }
+        if (flip(st, rng, `${shortName(a2)} is asleep`)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); flipNote(st, 'Heads: it wakes up'); }
+        else { st.t.sleepBlocked = true; st.t.blockWhy = 'asleep'; log(st, `${shortName(a2)} flips tails and stays asleep (can't attack).`); flipNote(st, "Tails: it stays asleep and can't attack"); }
       }
       if (a2 && a2.status.dazzle) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'dazzled'; log(st, `${shortName(a2)} is dazzled and can't attack this turn.`); }
       if (a2 && a2.status.tired) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'recovering'; log(st, `${shortName(a2)} is recovering and can't attack this turn.`); }
@@ -150,10 +153,9 @@
 
   function knockOut(st, owner, iid, rng) {
     const P = st.players[owner], c = P.chars[iid], d = def(c);
-    if (c.cid === 'zombie_cat_herd' && !c.nineUsed) {
-      c.nineUsed = true;
-      if (rng() < 0.5) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); return false; }
-      log(st, `Nine Lives: ${d.name} flips tails.`);
+    if (c.cid === 'zombie_cat_herd') { // every knockout, not once per game
+      if (flip(st, rng, 'Nine Lives')) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
+      log(st, `Nine Lives: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
     }
     if (c.cid === 'king_c' && !c.willUsed) {
       c.willUsed = true; c.dmg = d.hp - 10; log(st, `Iron Will! ${d.name} survives with 10 HP.`); return false;
@@ -182,8 +184,21 @@
   // ---------- actions ----------
   // apply(st, p, action, rng) mutates st; returns null on success or an error string.
   function apply(st, p, a, rng = Math.random) {
+    st.fl = [];
     const err = applyInner(st, p, a, rng);
-    if (!err) st.seq++;
+    const fl = st.fl; delete st.fl;
+    if (!err) {
+      st.seq++;
+      if (fl.length) { // flips with the same label are shown together, at once
+        const sets = [];
+        for (const f of fl) {
+          const last = sets[sets.length - 1];
+          if (last && last.label === f.label) { last.flips.push(f.h); if (f.note) last.note = f.note; }
+          else sets.push({ label: f.label, flips: [f.h], note: f.note || '' });
+        }
+        st.coinN = (st.coinN || 0) + 1; st.coins = { id: st.coinN, sets };
+      }
+    }
     return err;
   }
 
@@ -197,7 +212,8 @@
       P.arena = a.iid; P.bench = Object.keys(P.chars).filter(x => x !== a.iid); P.ready = true;
       if (st.players.every(x => x.ready)) {
         st.phase = 'play';
-        st.first = rng() < 0.5 ? 0 : 1;
+        st.first = flip(st, rng, 'Who goes first?') ? 0 : 1;
+        flipNote(st, `${pname(st, st.first)} goes first`);
         log(st, `Both Arena Players revealed: ${shortName(st.players[0].chars[st.players[0].arena])} vs ${shortName(st.players[1].chars[st.players[1].arena])}.`);
         log(st, `Coin flip: ${pname(st, st.first)} goes first, so they can't attack on their first turn.`);
         startTurn(st, st.first, rng);
@@ -324,8 +340,8 @@
   // Ghost's Incorporeal: coin flip to shave 20 off an attack's damage.
   function ghostly(st, target, dmg, rng) {
     if (target.cid !== 'ghost' || dmg <= 0) return dmg;
-    if (rng() < 0.5) { log(st, 'Incorporeal: heads, Ghost takes 20 less.'); return Math.max(0, dmg - 20); }
-    log(st, 'Incorporeal: tails.'); return dmg;
+    if (flip(st, rng, 'Incorporeal')) { log(st, 'Incorporeal: heads, Ghost takes 20 less.'); flipNote(st, 'Heads: Ghost takes 20 less'); return Math.max(0, dmg - 20); }
+    log(st, 'Incorporeal: tails.'); flipNote(st, 'Tails: full damage'); return dmg;
   }
 
   function playActivity(st, p, a, rng) {
@@ -339,7 +355,7 @@
     switch (k) {
       case 'potion': {
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
-        msg = `heals ${shortName(t)} by ${heal(st, t, 30)}`; break;
+        msg = `fully heals ${shortName(t)} (+${heal(st, t, Infinity)})`; break;
       }
       case 'teleport': {
         if (!P.bench.includes(a.to) || !arena) return 'Choose a Bench Player.';
@@ -490,13 +506,13 @@
     let base = atk.dmg;
     if (atk.effect === 'triplesnap') {
       let heads = 0; const flips = [];
-      for (let i = 0; i < 3; i++) { const h = rng() < 0.5; flips.push(h ? 'H' : 'T'); if (h) heads++; }
-      base = 30 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`);
+      for (let i = 0; i < 3; i++) { const h = flip(st, rng, 'Triple Snap'); flips.push(h ? 'H' : 'T'); if (h) heads++; }
+      base = 30 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'fate') {
       let heads = 0; const flips = [];
-      for (let i = 0; i < 2; i++) { const h = rng() < 0.5; flips.push(h ? 'H' : 'T'); if (h) heads++; }
-      base = 40 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`);
+      for (let i = 0; i < 2; i++) { const h = flip(st, rng, atk.name); flips.push(h ? 'H' : 'T'); if (h) heads++; }
+      base = 40 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'warpath' && P.ko.length) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (atk.effect === 'backstab' && target.dmg > 0) { base += 30; log(st, 'Backstab: +30 on a wounded target.'); }
@@ -525,13 +541,13 @@
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
       if (atk.effect === 'dazzle') {
-        if (rng() < 0.5) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is dazzled and can't attack next turn.`); }
-        else log(st, 'Tails: the glitter misses.');
+        if (flip(st, rng, atk.name)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is dazzled and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
+        else { log(st, 'Tails: the glitter misses.'); flipNote(st, 'Tails: no effect'); }
       }
       if (atk.effect === 'decree') { O.decree = true; log(st, `${O.name} can't play Activity cards next turn.`); }
     }
     if (st.phase === 'play' && second && O.chars[second.iid] && !O.ko.includes(second.iid)) {
-      let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell); if (second.cid === 'jack_c') d2 -= 10;
+      let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell); if (second.cid === 'jack_c') d2 = Math.max(0, d2 - 10);
       d2 = ghostly(st, second, d2, rng);
       if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); }
       else log(st, `${shortName(second)} takes no damage.`);

@@ -48,7 +48,7 @@
       { name: 'Rash', dmg: 20, total: 6, min: 3, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' },
       { name: 'Bramble Slam', dmg: 60, total: 18, min: 10 } ] },
     { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cat Herd', cls: 'brute', hp: 90, retreat: 10,
-      ability: 'Nine Lives: once per game, when knocked out, flip a coin; heads, survive with 10 HP', attacks: [
+      ability: 'Nine Lives: every time it is knocked out, flip a coin; heads, it survives with 10 HP', attacks: [
       { name: 'Cat Scratch Fever', dmg: 20, total: 6, min: 3 },
       { name: 'Feral Pounce', dmg: 50, total: 15, min: 8 } ] },
     { id: 'snapping_turtle', icon: '🐢', name: 'Three-Headed Snapping Turtle', short: '3-Head Turtle', cls: 'brute', hp: 120, retreat: 20, attacks: [
@@ -142,7 +142,7 @@
   ];
 
   const ACTIVITIES = [
-    { id: 'potion', icon: '🧪', name: 'Potion', copies: 3, text: 'Heal 30 on any of your Players' },
+    { id: 'potion', icon: '🧪', name: 'Potion', copies: 3, text: 'Fully heal any one of your Players' },
     { id: 'teleport', icon: '📜', name: 'Teleport Scroll', copies: 2, text: 'Swap your Arena Player with a Bench Player for free' },
     { id: 'banish', icon: '🌀', name: 'Banish Hex', copies: 2, text: 'Choose an opposing Bench Player; it swaps into their Arena' },
     { id: 'chest', icon: '💰', name: 'Treasure Chest', copies: 2, text: 'Draw 2 playing cards' },

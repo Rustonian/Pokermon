@@ -1,0 +1,147 @@
+// Pokermon computer opponent. Looks only at what a player could see: its own hand and the board.
+// next(st, p) returns ONE action for player p; the app applies it and asks again.
+(function (root) {
+  const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.POKERMON;
+  const { BY_ID, cardValue, isHeart, isAscension, energyTotals, canPay, healAmount, HAND_LIMIT } = E;
+  const CLASSES = E.DATA.CLASSES;
+  const def = c => BY_ID[c.cid];
+  const hpLeft = c => def(c).hp - c.dmg;
+  const alive = P => [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
+  const fits = (card, c) => def(c).cls === 'royal' || card.s === 'J' || card.s === CLASSES[def(c).cls].suit;
+  const maxBy = (arr, f) => arr.reduce((b, x) => (b === null || f(x) > f(b)) ? x : b, null);
+
+  function estimate(st, atk, me, target, inArena) {
+    let d = atk.effect === 'triplesnap' ? 45 : atk.effect === 'fate' ? 40 : atk.dmg;
+    if (atk.effect === 'backstab' && target.dmg > 0) d += 30;
+    if (d <= 0) return 0;
+    d += st.t.rage || 0;
+    if (me.cid === 'zombie_barbarian' && target.cid === 'barbarian') d += 30;
+    if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += 30;
+    if (me.status.curse) d -= 20;
+    if (target.status.mirror && inArena) return 0;
+    if (target.status.shell) d -= target.status.shell;
+    if (target.cid === 'jack_c') d -= 10;
+    return Math.max(0, d);
+  }
+
+  function bestAttack(st, p) {
+    const P = st.players[p], O = st.players[1 - p];
+    const me = P.arena && P.chars[P.arena], foe = O.arena && O.chars[O.arena];
+    if (!me || !foe || st.turnNo === 1 || st.t.sleepBlocked) return null;
+    let best = null;
+    const consider = (action, atk) => {
+      const targets = atk.target === 'any' ? alive(O) : [foe];
+      for (const t of targets) {
+        const d = estimate(st, atk, me, t, t === foe);
+        let score = d + (d >= hpLeft(t) ? 100 : 0);
+        if (['poison', 'burn', 'sleep', 'curse', 'noretreat', 'decree', 'nightraid', 'plunder', 'usurp', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
+        const self = atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : 0;
+        if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
+        const a = Object.assign({}, action);
+        if (atk.target === 'any') a.target = t.iid;
+        if (atk.effect === 'twinbite' && O.bench.length) a.target2 = maxBy(O.bench, i => -hpLeft(O.chars[i]));
+        if (!best || score > best.score) best = { action: a, score, dmg: d, ko: d >= hpLeft(t) };
+      }
+    };
+    def(me).attacks.forEach((atk, idx) => {
+      if (!canPay(me, atk)) return;
+      if (atk.effect === 'mimic') def(foe).attacks.forEach((c, mi) => { if (c.effect !== 'mimic') consider({ type: 'attack', idx, mimicIdx: mi }, c); });
+      else consider({ type: 'attack', idx }, atk);
+    });
+    return best;
+  }
+
+  // the cheapest attack this Player can't pay for yet
+  function wanted(c) { return def(c).attacks.filter(a => !canPay(c, a)).sort((x, y) => x.total - y.total)[0] || null; }
+
+  function cardPlay(st, p) {
+    const P = st.players[p], T = st.t, me = P.arena && P.chars[P.arena];
+    if (!P.hand.length || !me) return null;
+    // heal a badly hurt Arena Player if a heart fits
+    if (!T.playUsed && me.dmg >= 50) {
+      const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c) <= me.dmg + 10);
+      if (h) return { type: 'heal', cardId: h.id, iid: me.iid };
+    }
+    if (T.playUsed && !(T.extraAttach > 0)) return null;
+    const mine = alive(P);
+    const jack = mine.some(c => def(c).royal === 'J'), queen = mine.some(c => def(c).royal === 'Q');
+    let cards = P.hand.filter(c => !((c.r === 'Q' && jack) || (c.r === 'K' && queen))); // keep Ascension cards we can use
+    if (!cards.length) cards = P.hand;
+    const tgt = wanted(me) ? me : (maxBy(mine.filter(c => c !== me && wanted(c)), c => energyTotals(c).total * 2 + hpLeft(c)) || me);
+    const want = wanted(tgt), e = energyTotals(tgt);
+    const needCls = want ? want.min - e.cls > 0 : false;
+    const card = maxBy(cards, c => cardValue(c) + (needCls && fits(c, tgt) ? 100 : 0) + (fits(c, tgt) ? 5 : 0) - (isHeart(c) ? 3 : 0));
+    return { type: 'attach', cardId: card.id, iid: tgt.iid };
+  }
+
+  function ascension(st, p, atk) {
+    const P = st.players[p];
+    if (st.t.actUsed) return null;
+    for (const card of P.hand.filter(isAscension)) {
+      const need = card.r === 'Q' ? 'J' : 'Q', n = card.r === 'Q' ? 1 : 2;
+      const t = alive(P).find(c => def(c).royal === need && c.energy.length >= n);
+      if (!t) continue;
+      if (atk && (atk.ko || t.dmg < 30)) continue; // a good attack beats Ascending
+      const cost = [...t.energy].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, n).map(c => c.id);
+      return { type: 'ascend', cardId: card.id, iid: t.iid, cardIds: cost };
+    }
+    return null;
+  }
+
+  function activity(st, p, atk) {
+    const P = st.players[p], O = st.players[1 - p], T = st.t;
+    if (P.decree) return null;
+    const me = P.arena && P.chars[P.arena], foe = O.arena && O.chars[O.arena];
+    const hearts = P.hand.filter(isHeart);
+    for (const card of P.acts) {
+      const base = { type: 'activity', actId: card.id };
+      switch (card.k) {
+        case 'potion': { const t = maxBy(alive(P).filter(c => c.dmg >= 40), c => c.dmg); if (t) return { ...base, iid: t.iid }; break; }
+        case 'chest': if (P.hand.length <= HAND_LIMIT - 2 && (st.deck.length || st.discard.length)) return base; break;
+        case 'crystal': if (P.hand.length < HAND_LIMIT && (st.deck.length || st.discard.length)) return base; break;
+        case 'glove': if (O.hand.length + O.acts.length > 0) return base; break;
+        case 'surge': if (T.playUsed && !T.extraAttach && P.hand.length >= 2 && alive(P).some(wanted)) return base; break;
+        case 'dispel': if (foe && foe.energy.length) return { ...base, iid: foe.iid, cardId: maxBy(foe.energy, cardValue).id }; break;
+        case 'rage': if (atk && atk.dmg > 0 && !atk.ko) return base; break;
+        case 'teleport': {
+          if (!me || hpLeft(me) > 30) break;
+          const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => hpLeft(c) >= 60), c => energyTotals(c).total * 2 + hpLeft(c));
+          if (t) return { ...base, to: t.iid }; break;
+        }
+        case 'banish': {
+          if (!me || !foe || !atk || atk.ko) break;
+          const raw = Math.max(0, ...def(me).attacks.filter(a => canPay(me, a)).map(a => a.dmg));
+          const t = O.bench.map(i => O.chars[i]).find(c => hpLeft(c) <= raw);
+          if (t) return { ...base, iid: t.iid }; break;
+        }
+        case 'mirror': if (me && hpLeft(me) <= 50 && P.hand.length >= 2) return { ...base, cardId: maxBy(P.hand, c => -cardValue(c)).id }; break;
+        case 'phoenix': if (P.ko.length && hearts.length >= 2) return { ...base, iid: maxBy(P.ko, i => def(P.chars[i]).hp), cardIds: hearts.sort((a, b) => cardValue(a) - cardValue(b)).slice(0, 2).map(c => c.id) }; break;
+      }
+    }
+    return null;
+  }
+
+  function next(st, p) {
+    const P = st.players[p];
+    if (st.phase === 'setup') {
+      const score = c => P.hand.reduce((s, card) => s + (fits(card, c) ? cardValue(card) : 0), 0) / (def(c).cls === 'royal' ? 2 : 1) + def(c).hp / 10;
+      return { type: 'setupPick', iid: maxBy(Object.values(P.chars), score).iid };
+    }
+    const pd = st.pending[0];
+    if (pd && pd.player === p) {
+      if (pd.type === 'promote') return { type: 'promote', iid: maxBy(P.bench, i => energyTotals(P.chars[i]).total * 2 + hpLeft(P.chars[i])) };
+      if (pd.type === 'crystal') return { type: 'crystalPick', cardId: maxBy(pd.cards, cardValue).id };
+      if (pd.type === 'discardDown') return { type: 'discardDown', cardIds: [...P.hand].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, pd.n).map(c => c.id) };
+    }
+    if (st.t.drawn === false) return { type: 'draw' };
+    const play = cardPlay(st, p);
+    if (play) return play;
+    const atk = bestAttack(st, p);
+    return ascension(st, p, atk) || activity(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
+  }
+
+  const api = { next };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.POKERMON_AI = api;
+})(typeof window !== 'undefined' ? window : globalThis);

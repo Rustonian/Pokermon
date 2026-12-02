@@ -1,6 +1,6 @@
 // Pokermon app: lobby, online play (PeerJS), and the game board.
 (function () {
-  const E = window.POKERMON, D = E.DATA;
+  const E = window.POKERMON, D = E.DATA, AI = window.POKERMON_AI;
   const PREFIX = 'pokermon-v1-';
   const PEER_OPTS = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
   const $ = s => document.querySelector(s);
@@ -12,7 +12,7 @@
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
-    seenEvent: null, box: null, boxTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null };
+    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null };
 
   // ---------- click handlers ----------
   let handlers = [];
@@ -94,7 +94,9 @@
         <div class="row"><input id="cd" class="code" maxlength="4" placeholder="CODE"></div>
         <button class="btn alt" ${on(() => { const c = ($('#cd').value || '').trim().toUpperCase(); if (c.length !== 4) return toast('Enter the 4-letter room code.'); go(() => startGuest(c)); })}>Join</button>
       </div>`}
-      <button class="link" ${on(() => go(startLocal))}>Practice on one device</button>
+      ${join ? '' : `<div class="box"><h3>Play solo</h3>
+        <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer</button></div>`}
+      <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
     </div>`;
   }
   function go(fn) {
@@ -191,6 +193,32 @@
     app.view = E.viewFor(st, app.seat); render();
   }
 
+  // ---------- vs computer ----------
+  function startCpu() {
+    app.mode = 'cpu'; app.seat = 0; app.state = E.newGame([app.name, 'Computer']); cpuView();
+  }
+  function cpuView() { app.view = E.viewFor(app.state, 0); render(); }
+  function cpuDue() {
+    const st = app.state;
+    if (app.mode !== 'cpu' || !st || st.phase === 'over') return false;
+    if (st.phase === 'setup') return !st.players[1].ready;
+    return st.pending.length ? st.pending[0].player === 1 : st.turn === 1;
+  }
+  // the computer makes one move at a time, with a pause so you can follow along
+  function scheduleCpu() {
+    clearTimeout(app.cpuTm);
+    if (!cpuDue() || app.box || app.coin) return;
+    app.cpuTm = setTimeout(() => {
+      if (!cpuDue() || app.box || app.coin) return;
+      const st = app.state;
+      let err = E.apply(st, 1, AI.next(st, 1));
+      if (err) err = E.apply(st, 1, { type: 'endTurn' });
+      if (err) E.apply(st, 1, { type: 'draw' });
+      cpuView();
+    }, app.state.phase === 'setup' ? 300 : 1100);
+  }
+  function refreshSolo() { if (app.mode === 'cpu') cpuView(); else localView(); }
+
   // ---------- acting ----------
   function act(a) {
     app.sel.clear(); app.fresh.clear(); clearTimeout(app.autoTm);
@@ -200,7 +228,7 @@
     } else {
       const err = E.apply(app.state, app.seat, a);
       if (err) return toast(err);
-      if (app.mode === 'host') hostChanged(); else localView();
+      if (app.mode === 'host') hostChanged(); else refreshSolo();
     }
   }
 
@@ -211,6 +239,7 @@
   function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
   function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
   function chip(c) { return `<span class="chip ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
+  function dmgText(a) { return a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   function costText(a, cls) { return a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
   function clsBadge(d) { return `<span class="clsb ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${CL(d.cls).name}">${suitSym(d.cls)}</span>`; }
@@ -278,19 +307,20 @@
     const P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
     const ko = P.ko.includes(iid), hp = Math.max(0, d.hp - c.dmg), pct = hp / d.hp * 100;
     const bar = pct > 50 ? '' : pct > 25 ? 'mid' : 'low';
+    const barW = hp > 0 ? Math.max(12, pct) : 0; // never let a living Player's bar look empty
     const et = E.energyTotals(c);
     const pd = v.pending[0];
     const pick = pd && pd.type === 'promote' && pd.player === v.me && owner === v.me && P.bench.includes(iid) && !app.box;
     let inner = `${clsBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${CL(d.cls).name}</span><span>Retreat ${d.retreat}</span></div>
-        <div class="hpbar"><i class="${bar}" style="width:${pct}%"></i></div><div class="hptxt">${hp} / ${d.hp} HP</div>
+        <div class="hpbar"><i class="${bar}" style="width:${barW}%"></i></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="stat">${statusIcons(c)}</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><b>${esc(a.name)}</b><span>${(x => x ? x + ' · ' : '')(a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''))}${costText(a, d.cls)}</span></div>`).join('')}`;
+        ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div><div class="aneed">Needs ${costText(a, d.cls)}</div></div>`).join('')}`;
     } else {
-      inner += `<div class="hpbar" style="margin-top:3px"><i class="${bar}" style="width:${pct}%"></i></div><div class="hptxt">${ko ? 'KO' : hp}</div>
+      inner += `<div class="hpbar" style="margin-top:3px"><i class="${bar}" style="width:${barW}%"></i></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
         <div class="stat">${statusIcons(c)}</div>${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
     }
     const click = pick ? on(() => act({ type: 'promote', iid })) : on(() => showDetail(owner, iid));
@@ -316,7 +346,7 @@
       ${d.ability ? `<p><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
-      ${d.attacks.map((a, i) => `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span>${a.dmg ? a.dmg : ''}</span></div>
+      ${d.attacks.map((a, i) => `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span class="admg">${dmgText(a)}</span></div>
         <div class="cost ${E.canPay(c, a) ? 'ok' : ''}">Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}${E.canPay(c, a) ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
@@ -358,6 +388,14 @@
     else if (app.seenEvent === null) app.seenEvent = ev.id; // first view after a reload: don't replay old news
     else if (ev.id !== app.seenEvent) { app.seenEvent = ev.id; onEvent(v, ev); }
 
+    const cn = v.coins;
+    if (!cn) app.seenCoin = 0;
+    else if (app.seenCoin === null) app.seenCoin = cn.id;
+    else if (cn.id !== app.seenCoin) {
+      app.seenCoin = cn.id; app.coin = cn; clearTimeout(app.coinTm);
+      app.coinTm = setTimeout(() => { if (app.coin === cn) { app.coin = null; render(); } }, 3600);
+    }
+
     // which cards are new in my hand since the last render?
     const ids = [...P.hand.map(c => c.id), ...P.acts.map(a => a.id)];
     let newIds = [];
@@ -365,16 +403,19 @@
     app.prev = { seat: me, ids: new Set(ids) };
     newIds.forEach(id => app.fresh.add(id));
 
-    let html = `<div class="topbar"><span>Room <b>${esc(app.code || 'local')}</b></span>
-      <span class="turnpill ${myTurn || (pend && pend.player === me) ? 'mine' : ''}">${v.phase === 'setup' ? 'Setup' : v.phase === 'over' ? 'Game over' : myTurn ? 'Your turn' : esc(O.name) + "'s turn"}</span>
-      <button class="link" style="margin:0" ${on(showMenu)}>☰</button></div>${statusHtml}`;
+    const whose = v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
+    let html = `<div class="topbar">
+      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? '▶ Your turn' : 'You'} · lost ${P.ko.length}/5</small></div>
+      <div class="vs">${v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? '▶ Their turn' : 'Opponent'} · lost ${O.ko.length}/5</small></div>
+      <button class="link menu" ${on(showMenu)}>☰</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
-    html += `<div class="side opp"><div class="sidehead"><span><b>${esc(O.name)}</b></span><span>Hand ${O.handCount} · Activities ${O.actsCount} · KO ${O.ko.length}/5</span></div>`;
+    html += `<div class="side opp"><div class="sidehead"><span><i class="tag">Opponent</i><b>${esc(O.name)}</b></span><span>Hand ${O.handCount} · Activities ${O.actsCount}</span></div>`;
     if (v.phase === 'setup') html += `<p class="muted">${O.ready ? `${esc(O.name)} has chosen.` : `${esc(O.name)} is choosing…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
-      <div class="bench"><span class="bench-label">Bench</span>${O.bench.map(i => pcard(v, 1 - me, i, 'small')).join('')}
+      <div class="bench"><span class="bench-label">${esc(O.name)}'s bench</span>${O.bench.map(i => pcard(v, 1 - me, i, 'small')).join('')}
       ${O.ko.length ? `<span class="ko-label">Knocked out</span>${O.ko.map(i => pcard(v, 1 - me, i, 'small')).join('')}` : ''}</div></div>`;
     html += `</div>`;
 
@@ -387,9 +428,9 @@
 
     // my side
     if (v.phase !== 'setup') {
-      html += `<div class="side"><div class="sidehead"><span><b>${esc(P.name)} (you)</b></span><span>KO ${P.ko.length}/5</span></div>
+      html += `<div class="side mine"><div class="sidehead"><span><i class="tag">You</i><b>${esc(P.name)}</b></span><span></span></div>
         <div class="arena-row">${P.arena ? pcard(v, me, P.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Empty</p></div>'}
-        <div class="bench"><span class="bench-label">Bench</span>${P.bench.map(i => pcard(v, me, i, 'small')).join('')}
+        <div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, me, i, 'small')).join('')}
         ${P.ko.length ? `<span class="ko-label">Knocked out</span>${P.ko.map(i => pcard(v, me, i, 'small')).join('')}` : ''}</div></div></div>`;
     }
     html += `</div>`; // .board
@@ -429,9 +470,9 @@
 
     renderOverlay(v);
     flyIn(v, newIds);
-    if (app.hits) { playHits(app.hits); app.hits = null; }
+    if (app.hits && !app.coin) { playHits(app.hits); app.hits = null; }
     if (drag && drag.active) markTargets();
-    scheduleAutoEnd();
+    scheduleAutoEnd(); scheduleCpu();
   }
 
   function renderPrompt(v) {
@@ -467,12 +508,21 @@
     if (app.mode !== 'local' && ev.by === v.me) app.boxTm = setTimeout(() => { if (app.box === ev) { app.box = null; render(); } }, 4500);
   }
   function overlayClick(k) {
-    if (k === 'dismiss') { clearTimeout(app.boxTm); app.box = null; render(); }
+    if (k === 'coin') { clearTimeout(app.coinTm); app.coin = null; render(); }
+    else if (k === 'dismiss') { clearTimeout(app.boxTm); app.box = null; render(); }
     else if (k === 'draw') act({ type: 'draw' });
   }
   function renderOverlay(v) {
     let key = '', html = '', cls = 'overlay';
-    if (v && app.box) {
+    if (v && app.coin) {
+      key = 'coin' + app.coin.id; cls += ' light';
+      html = `<div class="coinbox" data-ov="coin">${app.coin.sets.map(s => {
+        const h = s.flips.filter(Boolean).length;
+        return `<div class="coinset"><div class="evwho">Coin flip · ${esc(s.label)}</div>
+          <div class="coins">${s.flips.map(f => `<div class="coin ${f ? 'h' : 't'}"><div class="cf ch">H</div><div class="cf ct">T</div></div>`).join('')}</div>
+          <div class="coinres">${esc(s.note || (s.flips.length === 1 ? (h ? 'Heads' : 'Tails') : `${h} heads, ${s.flips.length - h} tails`))}</div></div>`;
+      }).join('')}</div>`;
+    } else if (v && app.box) {
       const ev = app.box, who = v.players[ev.by].name;
       key = 'box' + ev.id; cls += ' light';
       html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(who)} ${ev.type === 'ascend' ? 'Ascends' : 'attacks'}</div>
@@ -527,7 +577,7 @@
   function scheduleAutoEnd() {
     clearTimeout(app.autoTm);
     const v = app.view;
-    if (!v || !app.mode || !mayActNow(v) || app.box || sheetOpen() || (drag && drag.active) || hasMoves(v)) return;
+    if (!v || !app.mode || !mayActNow(v) || app.box || app.coin || sheetOpen() || (drag && drag.active) || hasMoves(v)) return;
     const seq = v.seq;
     app.autoTm = setTimeout(() => {
       const w = app.view;
@@ -766,7 +816,7 @@
     const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is ${v.t.blockWhy || 'asleep'} and can't attack this turn.` : 'Attacking ends your turn.';
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => ({
-      label: `${esc(a.name)} ${a.dmg ? '· ' + a.dmg : ''}`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
+      label: `${esc(a.name)}<b class="admg r">${dmgText(a)}</b>`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
       disabled: blocked || !E.canPay(c, a), value: String(i) })), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
@@ -846,6 +896,7 @@
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Royals are classless: their costs are a total only, and they have no weakness.</p>
       <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +30. Every Player shows its class suit in the top corner of its card.</p>
       <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending ends your turn. You can still make your card play first, but you can't Ascend after playing an Activity card. Queens and Kings also work as energy worth 12 and 13.</p>
+      <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1.</p>
@@ -858,12 +909,13 @@
   }
   function rematch() {
     app.box = null; app.prev = null;
-    if (app.mode === 'local') { app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); localView(); return; }
+    if (app.mode === 'local' || app.mode === 'cpu') { app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); refreshSolo(); return; }
     app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); hostChanged();
   }
   function leave() {
     try { if (app.conn) app.conn.close(); if (app.peer) app.peer.destroy(); } catch (e) { }
-    clearTimeout(app.autoTm); clearTimeout(app.boxTm);
+    clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm);
+    app.coin = null; app.seenCoin = null;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null;
     history.replaceState(null, '', location.pathname); closeSheet(); render();
@@ -873,7 +925,8 @@
   const hostCode = (params().get('host') || '').toUpperCase();
   if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
+  else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
   else render();
   if (!window.Peer) setStatus('Online play could not load. Check your connection and reload.');
-  window.__pokermon = app; app.refresh = () => app.mode === "local" ? localView() : render(); // for debugging
+  window.__pokermon = app; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
 })();
