@@ -61,9 +61,18 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .hpbar i.mid { background: var(--gold); } .hpbar i.low { background: var(--red); }
 .hptxt { font-size: 11px; font-weight: 700; margin-top: 2px; }
 .pc.small .hptxt { text-align: center; font-size: 10px; }
-.dmg { position: absolute; top: 4px; right: 4px; min-width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8a8a, #c41d24);
-  color: #fff; font-weight: 900; font-size: 13px; display: grid; place-items: center; box-shadow: 0 2px 6px #0008; border: 2px solid #ffd2d2; padding: 0 3px; }
-.pc.small .dmg { min-width: 22px; height: 22px; font-size: 10px; top: 2px; right: 2px; }
+.clsb { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fbf8f1; color: #1e1e1e; font-size: 15px; line-height: 1;
+  display: grid; place-items: center; box-shadow: 0 1px 3px #0008; }
+.clsb.r { color: #c41d24; }
+.pc.small .clsb { width: 17px; height: 17px; font-size: 12px; top: 2px; left: 2px; }
+.pc.pick { animation: pulse 1s infinite; cursor: pointer; }
+.pc.drop-ok { outline: 3px dashed var(--gold); outline-offset: 1px; }
+.pc.drop-hover { outline-style: solid; transform: scale(1.04); background: color-mix(in srgb, var(--gold) 30%, #221d40); }
+.board.drop-board { outline: 3px dashed var(--gold); outline-offset: 3px; border-radius: 18px; }
+.float { position: absolute; left: 50%; top: 40%; font-weight: 900; font-size: 26px; color: #fff; text-shadow: 0 0 6px #c41d24, 0 2px 0 #7a0d12; pointer-events: none; z-index: 3; }
+.pc.small .float { font-size: 18px; top: 30%; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 #f2c14ecc; } 50% { box-shadow: 0 0 0 7px #f2c14e33; } }
+@keyframes pop { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
 .stat { font-size: 12px; margin-top: 3px; min-height: 0; }
 .pc.small .stat { text-align: center; font-size: 10px; }
 .en { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
@@ -75,7 +84,11 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .atk b { font-weight: 800; }
 
 /* log */
-.logstrip { margin: 8px 0; padding: 8px 10px; background: var(--panel); border-radius: 12px; font-size: 12px; color: var(--dim); cursor: pointer; }
+.mid { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
+.deckpile { flex: none; width: 46px; border-radius: 8px; background: repeating-linear-gradient(45deg, #3b2f7a, #3b2f7a 5px, #2c2360 5px, #2c2360 10px); border: 2px solid #f3efe6;
+  box-shadow: 2px 2px 0 #f3efe6aa, 4px 4px 0 #f3efe655; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 9px; text-transform: uppercase; letter-spacing: 1px; margin-right: 4px; }
+.deckpile b { font-size: 17px; line-height: 1; }
+.logstrip { flex: 1; min-width: 0; padding: 8px 10px; background: var(--panel); border-radius: 12px; font-size: 12px; color: var(--dim); cursor: pointer; }
 .logstrip div:last-child { color: var(--text); }
 
 /* prompt */
@@ -87,20 +100,50 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
 .actions button { padding: 11px 4px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); font-weight: 800; font-size: 13px; }
 .actions button.primary { background: var(--gold); color: #2a1d00; border-color: var(--gold); }
+.actions button.go { background: var(--gold); color: #2a1d00; border-color: var(--gold); animation: pulse 1s infinite; }
+.actions button small { display: block; font-size: 9px; font-weight: 600; opacity: .9; }
 .actions button:disabled { opacity: .4; }
 .playinfo { font-size: 12px; color: var(--dim); text-align: center; }
 
 /* hand */
 .hand { margin-top: 8px; }
 .hand h5 { margin: 6px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); font-weight: 600; }
-.cards { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.card { flex: none; width: 50px; height: 70px; border-radius: 8px; background: #fbf8f1; color: #1e1e1e; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-weight: 900; font-size: 18px; box-shadow: 0 2px 0 #0006; cursor: pointer; border: 2px solid transparent; }
-.card span { font-size: 22px; line-height: 1; }
+.board, .hand, .actions { -webkit-user-select: none; user-select: none; }
+.cards { display: flex; padding: 8px 2px 4px; }
+.slot { flex: 1 1 0; min-width: 0; max-width: 62px; height: 80px; }
+.slot:last-child { flex: 0 0 56px; }
+/* playing cards and Activity cards share one size and layout */
+.card { position: relative; width: 56px; height: 80px; border-radius: 8px; background: #fbf8f1; color: #1e1e1e; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-shadow: -2px 2px 4px #0007; cursor: grab; border: 2px solid #d8d2c4; touch-action: none; transition: transform .12s; }
+.card .rk { position: absolute; top: 3px; left: 5px; font-weight: 900; font-size: 15px; line-height: 1; text-align: center; }
+.card .rk i { display: block; font-style: normal; font-size: 13px; }
+.card .pip { font-size: 28px; line-height: 1; margin-top: 8px; }
+.card small { position: absolute; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; opacity: .6; }
 .card.r { color: #c41d24; } .card.j { background: linear-gradient(160deg, #ffe08a, #e29a2d); }
+.card.actc { background: #d5e6ff; border-color: #9dbdf0; color: #14254d; }
+.card.actc .rk { font-size: 16px; left: 3px; }
+.card.actc .nmx { font-size: 9.5px; font-weight: 800; line-height: 1.1; text-align: center; padding: 0 3px; margin-top: 12px; overflow-wrap: anywhere; }
 .card.sel { border-color: var(--gold); transform: translateY(-6px); }
-.act { flex: none; width: 92px; min-height: 70px; border-radius: 10px; background: linear-gradient(160deg, #3b2f7a, #241d4f); border: 1px solid #6c5fcf; padding: 6px; font-size: 11px; font-weight: 800; cursor: pointer; text-align: center; }
-.act .ai { font-size: 22px; display: block; }
+.card.fresh { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 14px #f2c14ecc; z-index: 2; }
+.card[data-nodrag] { cursor: pointer; }
+@media (hover: hover) { .slot:hover .card { transform: translateY(-6px); z-index: 3; } }
+.card.drag-src { opacity: .25; }
+.card.ghost { position: fixed; z-index: 40; pointer-events: none; transform: rotate(4deg) scale(1.12); box-shadow: 0 10px 24px #000b; transition: none; margin: 0; }
+body.dragging { cursor: grabbing; }
+
+/* overlays: turn start and attack results */
+.overlay { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; background: #000b; padding: 20px; }
+.overlay.light { background: #0007; }
+.turnbox, .evbox { width: min(400px, 100%); background: var(--bg2); border: 2px solid var(--gold); border-radius: 20px; padding: 22px 18px; text-align: center; box-shadow: 0 12px 40px #000c; animation: pop .22s ease-out; }
+.turnbox .big { font-family: Cinzel, serif; font-weight: 900; font-size: 34px; line-height: 1.1; margin-bottom: 10px;
+  background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bigbtn { font-size: 20px; padding: 16px; margin-top: 16px; }
+.evbox { cursor: pointer; }
+.evwho { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--dim); }
+.evicon { font-size: 44px; line-height: 1.2; }
+.evtitle { font-family: Cinzel, serif; font-weight: 900; font-size: 21px; color: var(--gold); margin-bottom: 8px; }
+.evline { font-size: 15px; padding: 5px 0; border-top: 1px solid var(--line); }
+.evline.warn { color: #ffd99a; }
 
 /* sheet */
 .sheet { position: fixed; inset: 0; z-index: 20; }
@@ -118,6 +161,6 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .cost { font-size: 12px; color: var(--dim); }
 .cost.ok { color: var(--green); }
 .logfull div { padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #000d; border: 1px solid var(--line); padding: 10px 14px; border-radius: 12px; z-index: 30; max-width: 90vw; font-size: 14px; }
+.toast { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); background: #000d; border: 1px solid var(--line); padding: 10px 14px; border-radius: 12px; z-index: 30; max-width: 90vw; font-size: 14px; }
 .winner { text-align: center; padding: 18px; }
 .winner .logo { font-size: 36px; }

@@ -7,7 +7,7 @@
   const ACT_BY_ID = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
 
   const SUIT_SYM = { D: '♦', C: '♣', H: '♥', S: '♠', J: '★' };
-  const HAND_LIMIT = 7;
+  const HAND_LIMIT = 9;
 
   // ---------- helpers ----------
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
@@ -58,18 +58,23 @@
     return st;
   }
 
-  function log(st, msg) { st.log.push(msg); if (st.log.length > 80) st.log.shift(); }
+  function log(st, msg) { st.log.push(msg); if (st.log.length > 80) st.log.shift(); if (st.cap) st.cap.push(msg); }
+  function setEvent(st, ev) { st.evn = (st.evn || 0) + 1; st.event = Object.assign({ id: st.evn }, ev); }
   function pname(st, p) { return st.players[p].name; }
 
+  // Draws up to k cards. A full hand (HAND_LIMIT) draws nothing. Returns how many were drawn.
   function draw(st, p, k) {
+    let got = 0;
     for (let i = 0; i < k; i++) {
+      if (st.players[p].hand.length >= HAND_LIMIT) { log(st, `${pname(st, p)}'s hand is full (${HAND_LIMIT}), so no card is drawn.`); break; }
       if (!st.deck.length) {
-        if (!st.discard.length) return;
+        if (!st.discard.length) return got;
         st.deck = shuffle(st.discard, Math.random); st.discard = [];
         log(st, 'The draw pile ran out, so the discard pile was shuffled back in.');
       }
-      st.players[p].hand.push(st.deck.pop());
+      st.players[p].hand.push(st.deck.pop()); got++;
     }
+    return got;
   }
   function drawAct(st, p) {
     if (!st.actDeck.length) {
@@ -82,10 +87,16 @@
   // ---------- turn flow ----------
   function startTurn(st, p, rng) {
     st.turn = p; st.turnNo++;
-    st.t = { playUsed: false, extraAttach: 0, heartDraw: false, retreated: false, rage: 0, sleepBlocked: false, actUsed: false };
+    st.t = { drawn: false, playUsed: false, extraAttach: 0, heartDraw: false, retreated: false, rage: 0, sleepBlocked: false, actUsed: false, notes: [] };
     const P = st.players[p];
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.shell; delete s.mirror; }
     log(st, `--- ${P.name}'s turn ---`);
+    const outer = st.cap; st.cap = st.t.notes; // start-of-turn effects are shown on the turn pop-up
+    startEffects(st, p, rng);
+    st.cap = outer;
+  }
+  function startEffects(st, p, rng) {
+    const P = st.players[p];
     const a = P.arena && P.chars[P.arena];
     if (a) {
       for (const k of ['poison', 'burn']) {
@@ -101,7 +112,6 @@
         else { st.t.sleepBlocked = true; log(st, `${shortName(a2)} flips tails and stays asleep (can't attack).`); }
       }
     }
-    draw(st, p, 1);
   }
 
   function endTurn(st, rng) {
@@ -127,6 +137,7 @@
     if (!c || amt <= 0) return false;
     const hp = def(c).hp;
     c.dmg = Math.min(hp, c.dmg + amt);
+    if (st.hits) st.hits.push({ owner, iid, amt });
     if (c.dmg >= hp) return knockOut(st, owner, iid, rng);
     return false;
   }
@@ -182,7 +193,7 @@
         st.phase = 'play';
         st.first = rng() < 0.5 ? 0 : 1;
         log(st, `Both Arena Players revealed: ${shortName(st.players[0].chars[st.players[0].arena])} vs ${shortName(st.players[1].chars[st.players[1].arena])}.`);
-        log(st, `Coin flip: ${pname(st, st.first)} goes first (no attack on the first turn).`);
+        log(st, `Coin flip: ${pname(st, st.first)} goes first, so they can't attack on their first turn.`);
         startTurn(st, st.first, rng);
       }
       return null;
@@ -216,6 +227,14 @@
     if (st.turn !== p) return "It's not your turn.";
     const T = st.t;
     const arena = P.arena && P.chars[P.arena];
+
+    if (a.type === 'draw') {
+      if (T.drawn !== false) return 'You already drew this turn.';
+      T.drawn = true;
+      if (draw(st, p, 1)) log(st, `${P.name} draws a card.`);
+      return null;
+    }
+    if (T.drawn === false) return 'Draw your card first.';
 
     switch (a.type) {
       case 'attach': {
@@ -309,13 +328,17 @@
         O.bench = O.bench.filter(x => x !== a.iid); O.bench.push(old.iid); O.arena = a.iid;
         msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
       }
-      case 'chest': draw(st, p, 2); msg = 'draws 2 cards'; break;
+      case 'chest': {
+        if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
+        const n = draw(st, p, 2); msg = `draws ${n} card${n === 1 ? '' : 's'}`; break;
+      }
       case 'glove': {
         const pool = [...O.hand.map(c => ['h', c]), ...O.acts.filter(x => true).map(c => ['a', c])];
         if (!pool.length) return 'Your opponent has no cards.';
         const [w, c] = pool[Math.floor(rng() * pool.length)];
-        if (w === 'h') { O.hand = O.hand.filter(x => x !== c); P.hand.push(c); } else { O.acts = O.acts.filter(x => x !== c); P.acts.push(c); }
-        msg = 'steals a random card'; break;
+        if (w === 'h') { O.hand = O.hand.filter(x => x !== c); if (P.hand.length < HAND_LIMIT) P.hand.push(c); else { st.discard.push(c); msg = 'steals a random card, but their hand is full so it is discarded'; } }
+        else { O.acts = O.acts.filter(x => x !== c); P.acts.push(c); }
+        msg = msg || 'steals a random card'; break;
       }
       case 'surge': T.extraAttach++; msg = 'can attach one extra card this turn'; break;
       case 'dispel': {
@@ -326,6 +349,7 @@
       }
       case 'rage': T.rage += 20; msg = 'powers up: +20 damage this turn'; break;
       case 'crystal': {
+        if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
         const cards = [];
         for (let i = 0; i < 3; i++) {
           if (!st.deck.length && st.discard.length) { st.deck = shuffle(st.discard, rng); st.discard = []; }
@@ -367,6 +391,7 @@
     }
     P.acts = P.acts.filter(x => x !== card); st.actDiscard.push(card); T.actUsed = true;
     log(st, `${P.name} plays ${nm}: ${msg}.`);
+    setEvent(st, { type: 'activity', by: p, icon: ACT_BY_ID[k].icon, lines: [`${P.name} plays ${nm}: ${msg}.`] });
     return null;
   }
 
@@ -403,6 +428,7 @@
       }
     }
 
+    st.cap = []; st.hits = [];
     log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `Mimic → ${atk.name}` : atk.name}!`);
 
     // pre-damage effects
@@ -445,6 +471,7 @@
     delete me.status.curse;
     let ko = false;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
+    else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
 
     // status effects on target (if it survived)
     if (!ko && st.phase === 'play') {
@@ -469,7 +496,7 @@
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const h = heal(st, c, 30); log(st, `${shortName(c)} heals ${h}.`); }
-    if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up.`); }
+    if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up: it takes 30 less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
       let sum = 0; const gone = [];
@@ -482,6 +509,8 @@
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);
     }
 
+    setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
+    st.cap = null; st.hits = null;
     if (st.phase === 'play') endTurn(st, rng);
     return null;
   }
@@ -508,8 +537,11 @@
     tgt.energy = tgt.energy.filter(c => !cost.includes(c)); st.discard.push(...cost);
     tgt.stack = [...(tgt.stack || []), card];
     tgt.cid = royalId(card.r, card.s); tgt.dmg = 0; tgt.status = {};
+    st.cap = [];
     log(st, `\u2728 ${oldName} Ascends into the ${def(tgt).name}! Fully healed.`);
-    if (tgt.cid === 'king_d') { draw(st, p, 2); log(st, 'Command: draws 2 cards.'); }
+    if (tgt.cid === 'king_d') { const n = draw(st, p, 2); log(st, `Command: draws ${n} card${n === 1 ? '' : 's'}.`); }
+    setEvent(st, { type: 'ascend', by: p, src: tgt.iid, icon: def(tgt).icon, lines: st.cap, hits: [] });
+    st.cap = null;
     if (P.arena === tgt.iid) T.sleepBlocked = false;
     endTurn(st, rng);
     return null;

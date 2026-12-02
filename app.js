@@ -11,7 +11,8 @@
   };
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
-    peer: null, conn: null, status: '', sel: new Set(), retry: null };
+    peer: null, conn: null, status: '', sel: new Set(), retry: null,
+    seenEvent: null, box: null, boxTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null };
 
   // ---------- click handlers ----------
   let handlers = [];
@@ -19,9 +20,13 @@
   // sheet buttons use their own registry so a board re-render can't break an open sheet
   let sheetH = [];
   const son = fn => { sheetH.push(fn); return `data-s="${sheetH.length - 1}"`; };
+  let suppressClick = 0; // set when a drag ends, so the drop doesn't also count as a tap
   document.addEventListener('click', e => {
+    if (Date.now() - suppressClick < 80) return;
     const s = e.target.closest('[data-s]');
     if (s) { if (!s.disabled) { const fn = sheetH[+s.dataset.s]; if (fn) fn(e); } return; }
+    const ov = e.target.closest('[data-ov]');
+    if (ov) { overlayClick(ov.dataset.ov); return; }
     const el = e.target.closest('[data-h]');
     if (el && !el.disabled) { const fn = handlers[+el.dataset.h]; if (fn) fn(e); }
   });
@@ -33,12 +38,14 @@
   function setStatus(s) { app.status = s; }
 
   // ---------- sheets (bottom panels) ----------
+  function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
   function openSheet(html, onClose) {
     const s = $('#sheet'); s.classList.remove('hidden');
     s.querySelector('.sheet-panel').innerHTML = html;
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
+    clearTimeout(app.autoTm);
   }
-  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; }
+  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; scheduleAutoEnd(); }
   // choose one: items = [{label, sub, disabled, value}]
   function choose(title, items, sub) {
     return new Promise(res => {
@@ -186,7 +193,7 @@
 
   // ---------- acting ----------
   function act(a) {
-    app.sel.clear();
+    app.sel.clear(); app.fresh.clear(); clearTimeout(app.autoTm);
     if (app.mode === 'guest') {
       if (!app.conn || !app.conn.open) return toast('Not connected right now.');
       app.conn.send({ t: 'action', a });
@@ -197,23 +204,84 @@
     }
   }
 
-  // ---------- rendering ----------
+  // ---------- helpers ----------
   const CL = id => D.CLASSES[id];
   function suitSym(cls) { return E.SUIT_SYM[CL(cls).suit]; }
+  function alive(P) { return [P.arena, ...P.bench].filter(Boolean); }
+  function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
+  function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
   function chip(c) { return `<span class="chip ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   function costText(a, cls) { return a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
-  function statusIcons(c, v, owner) {
+  // small class icon so class never depends on colour alone
+  function clsBadge(d) { return `<span class="clsb ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${CL(d.cls).name}">${suitSym(d.cls)}</span>`; }
+  function statusIcons(c) {
     const s = c.status, out = [];
     if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
     if (s.noRetreat) out.push('🔒'); if (s.curse) out.push('🩸'); if (s.shell) out.push('🛡️'); if (s.mirror) out.push('🪞');
     return out.join(' ');
   }
+  function mayActNow(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn !== false; }
+  function needsDraw(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn === false; }
+  function attackReady(v) {
+    const P = v.players[v.me], c = P.arena && P.chars[P.arena];
+    return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some(a => E.canPay(c, a));
+  }
+  function canRetreat(v) {
+    const P = v.players[v.me], c = P.arena && P.chars[P.arena];
+    if (!c || v.t.retreated || !P.bench.length || c.status.noRetreat) return false;
+    return c.energy.reduce((s, x) => s + E.cardValue(x), 0) >= E.BY_ID[c.cid].retreat;
+  }
+  function actUsable(v, card) {
+    const P = v.players[v.me], O = v.players[1 - v.me];
+    const hearts = P.hand.filter(E.isHeart).length, room = P.hand.length < E.HAND_LIMIT;
+    switch (card.k) {
+      case 'potion': return alive(P).some(i => P.chars[i].dmg);
+      case 'teleport': return !!P.arena && P.bench.length > 0;
+      case 'banish': return !!O.arena && O.bench.length > 0;
+      case 'chest': case 'crystal': return room && (v.deckCount > 0 || v.discard.length > 0);
+      case 'glove': return O.handCount + O.actsCount > 0;
+      case 'surge': return P.hand.length > 0;
+      case 'dispel': return alive(O).some(i => O.chars[i].energy.length);
+      case 'rage': return attackReady(v);
+      case 'soullink': return alive(P).length > 1 && alive(P).some(i => P.chars[i].energy.length);
+      case 'mirror': return !!P.arena && P.hand.length > 0;
+      case 'phoenix': return P.ko.length > 0 && hearts >= 2;
+    }
+    return true;
+  }
+  // Is there anything left the player could still do this turn (besides ending it)?
+  function hasMoves(v) {
+    const P = v.players[v.me], t = v.t;
+    if ((!t.playUsed || t.extraAttach > 0) && P.hand.length) return true;
+    if (attackReady(v) || canRetreat(v)) return true;
+    if (!t.heartDraw && P.hand.filter(E.isHeart).length >= 2) return true;
+    if (!t.actUsed && P.hand.some(c => E.isAscension(c) && alive(P).some(i => {
+      const ch = P.chars[i]; return E.BY_ID[ch.cid].royal === (c.r === 'Q' ? 'J' : 'Q') && ch.energy.length >= (c.r === 'Q' ? 1 : 2);
+    }))) return true;
+    if (!P.decree && P.acts.some(a => actUsable(v, a))) return true;
+    return false;
+  }
+
+  // ---------- card faces ----------
+  function cardFace(c, cls, attrs) {
+    const jk = c.r === 'JK', su = jk ? '' : E.SUIT_SYM[c.s];
+    return `<div class="slot"><div class="card ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''} ${cls || ''}" data-cid="${c.id}" ${attrs || ''}>
+      <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${E.isAscension(c) ? '<small>Ascend</small>' : jk ? '<small>Wild 10</small>' : ''}</div></div>`;
+  }
+  function actFace(a, cls, attrs) {
+    const d = E.ACT_BY_ID[a.k];
+    return `<div class="slot"><div class="card actc ${cls || ''}" data-cid="${a.id}" ${attrs || ''}>
+      <b class="rk">${d.icon || '✦'}</b><span class="nmx">${esc(d.name)}</span><small>Activity</small></div></div>`;
+  }
+
   function pcard(v, owner, iid, size) {
     const P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
     const ko = P.ko.includes(iid), hp = Math.max(0, d.hp - c.dmg), pct = hp / d.hp * 100;
     const bar = pct > 50 ? '' : pct > 25 ? 'mid' : 'low';
     const et = E.energyTotals(c);
-    let inner = `<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
+    const pd = v.pending[0];
+    const pick = pd && pd.type === 'promote' && pd.player === v.me && owner === v.me && P.bench.includes(iid) && !app.box;
+    let inner = `${clsBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${CL(d.cls).name}</span><span>Retreat ${d.retreat}</span></div>
         <div class="hpbar"><i class="${bar}" style="width:${pct}%"></i></div><div class="hptxt">${hp} / ${d.hp} HP</div>
@@ -225,12 +293,13 @@
       inner += `<div class="hpbar" style="margin-top:3px"><i class="${bar}" style="width:${pct}%"></i></div><div class="hptxt">${ko ? 'KO' : hp}</div>
         <div class="stat">${statusIcons(c)}</div>${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
     }
-    return `<div class="pc ${size} ${d.cls} ${ko ? 'ko' : ''}" ${on(() => showDetail(owner, iid))}>${c.dmg && !ko ? `<div class="dmg">${c.dmg}</div>` : ''}${inner}</div>`;
+    const click = pick ? on(() => act({ type: 'promote', iid })) : on(() => showDetail(owner, iid));
+    return `<div class="pc ${size} ${d.cls} ${ko ? 'ko' : ''} ${pick ? 'pick' : ''}" data-drop="pc:${owner}:${iid}" ${click}>${inner}</div>`;
   }
 
   function showDetail(owner, iid) {
     const v = app.view, P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
-    const mine = owner === v.me, myTurn = v.phase === 'play' && v.turn === v.me && !v.pending.length;
+    const mine = owner === v.me;
     const et = E.energyTotals(c);
     const st = c.status, sl = [];
     if (st.poison) sl.push('☠️ Poisoned: 10 damage at the start of its turn until it retreats');
@@ -238,26 +307,29 @@
     if (st.sleep) sl.push('💤 Asleep: flips a coin each turn, tails it can’t attack');
     if (st.noRetreat) sl.push("🔒 Can't retreat this turn");
     if (st.curse) sl.push('🩸 Cursed: next attack does 20 less');
-    if (st.shell) sl.push('🛡️ Shell Up: takes 30 less damage');
+    if (st.shell) sl.push('🛡️ Shell Up: takes 30 less damage from attacks until its next turn');
     if (st.mirror) sl.push('🪞 Mirror Shield: no damage this turn');
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
       <p>${suitSym(d.cls)} ${CL(d.cls).name} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
       ${d.ability ? `<p><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
-      <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `— total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
+      <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span>${a.dmg ? a.dmg : ''}</span></div>
         <div class="cost ${E.canPay(c, a) ? 'ok' : ''}">Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}${E.canPay(c, a) ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`).join('')}
-      ${mine && myTurn && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
+      ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
 
+  // ---------- rendering ----------
   function render() {
     handlers = [];
-    if (!app.mode) return renderLobby();
+    clearTimeout(app.autoTm);
+    if (!app.mode) { renderOverlay(null); return renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
     if (!v) {
+      renderOverlay(null);
       if (app.mode === 'host') {
         $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
           <div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
@@ -276,12 +348,26 @@
     const me = v.me, P = v.players[me], O = v.players[1 - me];
     const myTurn = v.phase === 'play' && v.turn === me;
     const pend = v.pending[0];
-    const mayAct = myTurn && !pend;
+    const mayAct = mayActNow(v);
 
-    let html = `<div class="topbar"><span>Room <b>${esc(app.code || 'local')}</b> · Deck ${v.deckCount}</span>
+    // new attack / activity / ascension since the last render?
+    const ev = v.event;
+    if (!ev) app.seenEvent = 0;
+    else if (app.seenEvent === null) app.seenEvent = ev.id; // first view after a reload: don't replay old news
+    else if (ev.id !== app.seenEvent) { app.seenEvent = ev.id; onEvent(v, ev); }
+
+    // which cards are new in my hand since the last render?
+    const ids = [...P.hand.map(c => c.id), ...P.acts.map(a => a.id)];
+    let newIds = [];
+    if (app.prev && app.prev.seat === me) newIds = ids.filter(id => !app.prev.ids.has(id));
+    app.prev = { seat: me, ids: new Set(ids) };
+    newIds.forEach(id => app.fresh.add(id));
+
+    let html = `<div class="topbar"><span>Room <b>${esc(app.code || 'local')}</b></span>
       <span class="turnpill ${myTurn || (pend && pend.player === me) ? 'mine' : ''}">${v.phase === 'setup' ? 'Setup' : v.phase === 'over' ? 'Game over' : myTurn ? 'Your turn' : esc(O.name) + "'s turn"}</span>
       <button class="link" style="margin:0" ${on(showMenu)}>☰</button></div>${statusHtml}`;
 
+    html += `<div class="board" data-drop="board">`;
     // opponent side
     html += `<div class="side opp"><div class="sidehead"><span><b>${esc(O.name)}</b></span><span>Hand ${O.handCount} · Activities ${O.actsCount} · KO ${O.ko.length}/5</span></div>`;
     if (v.phase === 'setup') html += `<p class="muted">${O.ready ? `${esc(O.name)} has chosen.` : `${esc(O.name)} is choosing…`}</p>`;
@@ -290,8 +376,9 @@
       ${O.ko.length ? `<span class="ko-label">Knocked out</span>${O.ko.map(i => pcard(v, 1 - me, i, 'small')).join('')}` : ''}</div></div>`;
     html += `</div>`;
 
-    // log strip
-    html += `<div class="logstrip" ${on(showLog)}>${v.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div>`;
+    // draw pile + log strip
+    html += `<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount}</b><span>deck</span></div>
+      <div class="logstrip" ${on(showLog)}>${v.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
 
     // prompts
     html += renderPrompt(v);
@@ -302,27 +389,33 @@
         <div class="arena-row">${P.arena ? pcard(v, me, P.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Empty</p></div>'}
         <div class="bench"><span class="bench-label">Bench</span>${P.bench.map(i => pcard(v, me, i, 'small')).join('')}
         ${P.ko.length ? `<span class="ko-label">Knocked out</span>${P.ko.map(i => pcard(v, me, i, 'small')).join('')}` : ''}</div></div></div>`;
-      if (v.phase === 'play') {
-        const hearts = P.hand.filter(E.isHeart);
-        const t = v.t;
-        html += `<div class="actions">
-          <button class="primary" ${mayAct ? on(doAttack) : 'disabled'}>Attack</button>
-          <button ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>
-          <button ${mayAct && hearts.length >= 2 && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>♥♥ Draw</button>
-          <button ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn</button></div>
-          <div class="playinfo">${myTurn ? (t.playUsed ? (t.extraAttach ? `Extra attach available (${t.extraAttach})` : 'Card play used') : 'Card play available: attach or heal') + (t.rage ? ` · Rage +${t.rage}` : '') : 'Waiting for ' + esc(O.name) + '…'}</div>`;
-      }
+    }
+    html += `</div>`; // .board
+
+    if (v.phase === 'play') {
+      const hearts = P.hand.filter(E.isHeart);
+      const t = v.t, first = v.turnNo === 1, ready = mayAct && attackReady(v);
+      const playLeft = (!t.playUsed || t.extraAttach > 0) && P.hand.length > 0;
+      const nudgeEnd = mayAct && !ready && !playLeft; // nothing big left to do: point at End turn
+      let info;
+      if (!myTurn) info = 'Waiting for ' + esc(O.name) + '…';
+      else if (!mayAct) info = '';
+      else if (nudgeEnd) info = (first ? "You go first, so there's no attack this turn. " : ready ? '' : 'No attack ready. ') + 'End your turn when you are done.';
+      else info = (t.playUsed ? (t.extraAttach ? `Extra attach available (${t.extraAttach})` : 'Card play used') : 'Drag a card onto one of your Players to attach it') + (t.rage ? ` · Rage +${t.rage}` : '') + (first ? ' · No attack on the first turn' : '');
+      html += `<div class="actions">
+        <button class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? '<small>asleep</small>' : ''}</button>
+        <button ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>
+        <button ${mayAct && hearts.length >= 2 && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>♥♥ Draw</button>
+        <button class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn</button></div>
+        <div class="playinfo">${info}</div>`;
     }
 
     // hand
-    html += `<div class="hand"><h5>Playing cards (${P.hand.length}/${E.HAND_LIMIT})</h5><div class="cards">${P.hand.map(c => {
-      const sel = app.sel.has(c.id);
-      return `<div class="card ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''} ${sel ? 'sel' : ''}" ${on(() => clickCard(c))}>${c.r === 'JK' ? '★' : esc(c.r)}<span>${c.r === 'JK' ? '' : E.SUIT_SYM[c.s]}</span></div>`;
-    }).join('') || '<span class="muted">Empty</span>'}</div>
-      <h5>Activity cards (${P.acts.length})</h5><div class="cards">${P.acts.map(a => {
-      const d = E.ACT_BY_ID[a.k];
-      return `<div class="act" ${on(() => clickAct(a))}><span class="ai">${d.icon || ''}</span>${esc(d.name)}</div>`;
-    }).join('') || '<span class="muted">None</span>'}</div></div>`;
+    const dragOk = mayAct ? 'data-drag' : 'data-nodrag';
+    html += `<div class="hand"><h5>Playing cards (${P.hand.length}/${E.HAND_LIMIT})</h5><div class="cards">${P.hand.map(c =>
+      cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `${dragOk}="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || '<span class="muted">Empty</span>'}</div>
+      <h5>Activity cards (${P.acts.length})</h5><div class="cards">${P.acts.map(a =>
+      actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `${dragOk}="act:${a.id}" ${on(() => clickAct(a))}`)).join('') || '<span class="muted">None</span>'}</div></div>`;
 
     if (v.phase === 'over') {
       const won = v.winner === me;
@@ -331,6 +424,12 @@
         <button class="btn ghost" ${on(leave)}>Leave</button></div>` + html;
     }
     $('#app').innerHTML = html;
+
+    renderOverlay(v);
+    flyIn(v, newIds);
+    if (app.hits) { playHits(app.hits); app.hits = null; }
+    if (drag && drag.active) markTargets();
+    scheduleAutoEnd();
   }
 
   function renderPrompt(v) {
@@ -346,70 +445,150 @@
     const pd = v.pending[0];
     if (!pd) return '';
     if (pd.player !== me) return `<div class="prompt"><h4>Waiting for ${esc(O.name)}…</h4></div>`;
-    if (pd.type === 'promote') return `<div class="prompt"><h4>Your Arena Player was knocked out. Choose who goes in next.</h4><div class="choices">${P.bench.map(iid => {
-      const c = P.chars[iid], d = E.BY_ID[c.cid];
-      return `<button class="opt" style="width:auto;flex:1 1 45%" ${on(() => act({ type: 'promote', iid }))}>${d.icon} ${esc(d.short || d.name)}<small>${d.hp - c.dmg}/${d.hp} HP</small></button>`;
-    }).join('')}</div></div>`;
+    if (pd.type === 'promote') return `<div class="prompt"><h4>Your Arena Player was knocked out.</h4><div>Tap one of your glowing Bench Players to send it into the Arena.</div></div>`;
     if (pd.type === 'discardDown') {
       const n = app.sel.size;
       return `<div class="prompt"><h4>Hand limit is ${E.HAND_LIMIT}. Tap ${pd.n} card(s) below to discard.</h4>
         <button class="btn" ${n === pd.n ? on(() => act({ type: 'discardDown', cardIds: [...app.sel] })) : 'disabled'}>Discard ${n}/${pd.n}</button></div>`;
     }
     if (pd.type === 'crystal') return `<div class="prompt"><h4>Crystal Ball: take one card</h4><div class="cards">${pd.cards.map(c =>
-      `<div class="card ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}" ${on(() => act({ type: 'crystalPick', cardId: c.id }))}>${c.r === 'JK' ? '★' : esc(c.r)}<span>${c.r === 'JK' ? '' : E.SUIT_SYM[c.s]}</span></div>`).join('')}</div></div>`;
+      cardFace(c, '', on(() => act({ type: 'crystalPick', cardId: c.id })))).join('')}</div></div>`;
     return '';
+  }
+
+  // ---------- overlays: turn start and "what just happened" ----------
+  function onEvent(v, ev) {
+    if (ev.type === 'activity') { if (app.mode !== 'local' && ev.by !== v.me) toast(`${ev.icon || ''} ${ev.lines[0]}`); return; }
+    app.box = ev; app.hits = (ev.hits || []).slice();
+    clearTimeout(app.boxTm);
+    // the player who made the move doesn't need to dismiss their own news
+    if (app.mode !== 'local' && ev.by === v.me) app.boxTm = setTimeout(() => { if (app.box === ev) { app.box = null; render(); } }, 4500);
+  }
+  function overlayClick(k) {
+    if (k === 'dismiss') { clearTimeout(app.boxTm); app.box = null; render(); }
+    else if (k === 'draw') act({ type: 'draw' });
+  }
+  function renderOverlay(v) {
+    let key = '', html = '', cls = 'overlay';
+    if (v && app.box) {
+      const ev = app.box, who = v.players[ev.by].name;
+      key = 'box' + ev.id; cls += ' light';
+      html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(who)} ${ev.type === 'ascend' ? 'Ascends' : 'attacks'}</div>
+        <div class="evicon">${ev.icon || '⚔️'}</div>
+        <div class="evtitle">${esc(ev.lines[0] || '')}</div>
+        ${ev.lines.slice(1).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
+        <button class="btn" data-ov="dismiss">OK</button></div>`;
+    } else if (v && needsDraw(v)) {
+      const P = v.players[v.me], full = P.hand.length >= E.HAND_LIMIT, empty = !v.deckCount && !v.discard.length;
+      key = 'turn' + v.turnNo + ':' + v.me + ':' + v.seq;
+      html = `<div class="turnbox"><div class="big">${app.mode === 'local' ? esc(P.name) + "'s turn" : "It's your turn!"}</div>
+        ${(v.t.notes || []).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
+        ${v.turnNo === 1 ? `<div class="evline">You go first, so you can't attack this turn. Attach a card, then end your turn.</div>` : ''}
+        ${full ? `<div class="evline warn">Your hand is full (${E.HAND_LIMIT}/${E.HAND_LIMIT}), so you don't draw this turn. Play some cards!</div>` : empty ? `<div class="evline">There are no cards left to draw.</div>` : ''}
+        <button class="btn bigbtn" data-ov="draw">${full || empty ? 'Start turn' : 'Draw'}</button></div>`;
+    }
+    const o = $('#overlay');
+    if (key === app.ovKey) return;
+    app.ovKey = key; o.className = key ? cls : 'overlay hidden'; o.innerHTML = html;
+  }
+
+  // newly drawn cards fly from the draw pile into the hand
+  function flyIn(v, newIds) {
+    if (!newIds.length) return;
+    const dk = $('#deckpile'), got = [];
+    newIds.forEach((id, i) => {
+      const el = document.querySelector(`.hand [data-cid="${id}"]`);
+      if (!el || !el.animate) return;
+      const c = v.players[v.me].hand.find(x => x.id === id);
+      if (c) got.push(E.cardLabel(c));
+      const b = el.getBoundingClientRect(), a = c && dk ? dk.getBoundingClientRect() : null;
+      const from = a ? `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(.6) rotate(-12deg)` : 'translateY(-30px) scale(.5)';
+      el.animate([{ transform: from, opacity: .2 }, { transform: 'translateY(-18px) scale(1.2)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }],
+        { duration: 750, delay: i * 160, easing: 'ease-out', fill: 'backwards' });
+    });
+    if (got.length && got.length <= 3) toast('You got ' + got.join(', '));
+  }
+  function pcEl(owner, iid) { return document.querySelector(`[data-drop="pc:${owner}:${iid}"]`); }
+  function playHits(hits) {
+    const ev = app.box;
+    if (ev && ev.src) { const s = pcEl(ev.by, ev.src); if (s && s.animate) s.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 350 }); }
+    hits.forEach((h, i) => {
+      const el = pcEl(h.owner, h.iid); if (!el || !el.animate) return;
+      el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(0)' }], { duration: 420, delay: 250 + i * 200 });
+      const f = document.createElement('div'); f.className = 'float'; f.textContent = '-' + h.amt; el.appendChild(f);
+      f.animate([{ transform: 'translate(-50%, 0) scale(.6)', opacity: 0 }, { transform: 'translate(-50%, -6px) scale(1.2)', opacity: 1, offset: .2 }, { transform: 'translate(-50%, -26px) scale(1)', opacity: 0 }],
+        { duration: 2200, delay: 250 + i * 200, fill: 'both' }).onfinish = () => f.remove();
+    });
+  }
+
+  // nothing left to do? end the turn for them
+  function scheduleAutoEnd() {
+    clearTimeout(app.autoTm);
+    const v = app.view;
+    if (!v || !app.mode || !mayActNow(v) || app.box || sheetOpen() || (drag && drag.active) || hasMoves(v)) return;
+    const seq = v.seq;
+    app.autoTm = setTimeout(() => {
+      const w = app.view;
+      if (!w || w.seq !== seq || !mayActNow(w) || app.box || sheetOpen() || hasMoves(w)) return;
+      toast('No moves left, so your turn ended.');
+      act({ type: 'endTurn' });
+    }, 1500);
   }
 
   async function pickArena(iid) {
     const d = E.BY_ID[app.view.players[app.view.me].chars[iid].cid];
     const ok = await choose(`${d.icon} ${d.name}`, [{ label: 'Send to the Arena', value: true }],
-      `${suitSym(d.cls)} ${CL(d.cls).name} · ${d.hp} HP · Retreat ${d.retreat}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${a.dmg || ''} — ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br>' + esc(d.ability) : ''}`);
+      `${suitSym(d.cls)} ${CL(d.cls).name} · ${d.hp} HP · Retreat ${d.retreat}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${a.dmg || ''} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br>' + esc(d.ability) : ''}`);
     if (ok) act({ type: 'setupPick', iid });
   }
 
-  // ---------- player actions ----------
-  function alive(P) { return [P.arena, ...P.bench].filter(Boolean); }
-  function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
-
+  // ---------- playing cards ----------
+  // What can this playing card do on this Player right now?
+  function cardOptions(v, c, iid) {
+    const P = v.players[v.me], ch = P.chars[iid], out = [];
+    if (!mayActNow(v) || !ch || !alive(P).includes(iid)) return out;
+    const d = E.BY_ID[ch.cid], t = v.t;
+    if (E.isAscension(c) && !t.actUsed) {
+      const need = c.r === 'Q' ? 'J' : 'Q', n = c.r === 'Q' ? 1 : 2;
+      const into = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()];
+      if (d.royal === need && ch.energy.length >= n) out.push({ label: `✨ Ascend ${nameOf(P, iid)} into ${esc(into.name)}`,
+        sub: `Discards ${n} energy card${n > 1 ? 's' : ''}, fully heals, ends your turn`, value: { type: 'ascend', cardId: c.id, iid } });
+    }
+    if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
+    if (E.isHeart(c) && !t.playUsed && ch.dmg) {
+      const amt = E.healAmount(c);
+      out.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${hpText(ch)} · discards the card`, value: { type: 'heal', cardId: c.id, iid } });
+    }
+    return out;
+  }
+  async function runCardAction(a) {
+    if (a.type === 'ascend') {
+      const P = app.view.players[app.view.me], ch = P.chars[a.iid], c = P.hand.find(x => x.id === a.cardId), n = c.r === 'Q' ? 1 : 2;
+      if (ch.energy.length === n) a.cardIds = ch.energy.map(x => x.id);
+      else {
+        const ids = await chooseMulti(`Discard ${n} energy card${n > 1 ? 's' : ''} to Ascend`, ch.energy.map(x => ({ label: E.cardLabel(x), sub: 'worth ' + E.cardValue(x), value: x.id })),
+          sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
+        if (!ids) return;
+        a.cardIds = ids;
+      }
+    }
+    act(a);
+  }
+  // tap a card: list everything it can do (dragging it onto a Player is the quick way)
   async function clickCard(c) {
     const v = app.view, P = v.players[v.me];
     const pd = v.pending[0];
     if (pd && pd.type === 'discardDown' && pd.player === v.me) {
       app.sel.has(c.id) ? app.sel.delete(c.id) : app.sel.add(c.id); render(); return;
     }
-    const mayAct = v.phase === 'play' && v.turn === v.me && !pd;
-    const t = v.t || {};
-    const canAttach = mayAct && (!t.playUsed || t.extraAttach > 0);
-    const canHeal = mayAct && !t.playUsed && E.isHeart(c);
-    const items = alive(P).map(iid => ({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(P.chars[iid], c), disabled: !canAttach, value: { type: 'attach', cardId: c.id, iid } }));
-    if (E.isHeart(c)) {
-      const amt = E.healAmount(c);
-      alive(P).forEach(iid => {
-        const ch = P.chars[iid];
-        items.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${E.BY_ID[ch.cid].hp - ch.dmg}/${E.BY_ID[ch.cid].hp} HP`, disabled: !canHeal || !ch.dmg, value: { type: 'heal', cardId: c.id, iid } });
-      });
-    }
-    if (E.isAscension(c)) {
-      const need = c.r === 'Q' ? 'J' : 'Q', n = c.r === 'Q' ? 1 : 2;
-      const into = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()];
-      alive(P).filter(iid => E.BY_ID[P.chars[iid].cid].royal === need).forEach(iid => {
-        const ch = P.chars[iid];
-        items.unshift({ label: `✨ Ascend ${nameOf(P, iid)} into ${into.name}`,
-          sub: ch.energy.length < n ? `Needs ${n} attached energy card${n > 1 ? 's' : ''}` : (t.actUsed ? 'Not after playing an Activity card' : `Discards ${n} energy card${n > 1 ? 's' : ''}, fully heals, ends your turn`),
-          disabled: !mayAct || ch.energy.length < n || t.actUsed, value: { type: 'ascend', cardId: c.id, iid } });
-      });
-    }
-    const why = !mayAct ? "You can play this on your turn." : (!canAttach ? "You've used your card play this turn." : 'Attach as energy' + (E.isHeart(c) ? ', or discard to heal (uses your card play).' : '.'));
-    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why + (E.isAscension(c) ? '<br>Ascension card: play it on a ' + (c.r === 'Q' ? 'Jack' : 'Queen') + ' of any suit.' : ''));
-    if (!a) return;
-    if (a.type === 'ascend') {
-      const ch = P.chars[a.iid], n = c.r === 'Q' ? 1 : 2;
-      const ids = await chooseMulti(`Discard ${n} energy card${n > 1 ? 's' : ''} to Ascend`, ch.energy.map(x => ({ label: E.cardLabel(x), sub: 'worth ' + E.cardValue(x), value: x.id })),
-        sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
-      if (!ids) return;
-      a.cardIds = ids;
-    }
-    act(a);
+    const mayAct = mayActNow(v), t = v.t || {};
+    const items = [];
+    alive(P).forEach(iid => items.push(...cardOptions(v, c, iid)));
+    const why = !mayAct ? 'You can play this on your turn.'
+      : !items.length ? "You've used your card play this turn."
+      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach as energy or be discarded to heal (either one uses your card play).' : '');
+    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why + (E.isAscension(c) ? '<br>Ascension card: play it on a ' + (c.r === 'Q' ? 'Jack' : 'Queen') + ' of any suit' + (t.actUsed ? ' (not after playing an Activity card).' : '.') : ''));
+    if (a) runCardAction(a);
   }
   function energyNote(ch, c) {
     const d = E.BY_ID[ch.cid], et = E.energyTotals(ch);
@@ -417,76 +596,182 @@
     if (d.cls === 'royal') return `♥ Royal: energy ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${CL(d.cls).name}: energy ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }
+  async function dropCard(c, iid) {
+    const v = app.view, P = v.players[v.me];
+    const opts = cardOptions(v, c, iid);
+    if (!opts.length) return;
+    if (opts.length === 1 && opts[0].value.type !== 'ascend') return runCardAction(opts[0].value);
+    const a = await choose(`${E.cardLabel(c)} on ${E.BY_ID[P.chars[iid].cid].name}`, opts);
+    if (a) runCardAction(a);
+  }
 
-  async function clickAct(card) {
+  // ---------- activity cards ----------
+  // Where can this Activity card be dropped? Returns { board: true } or { keys: [...], hint }.
+  function actTargets(v, card) {
+    const me = v.me, P = v.players[me], O = v.players[1 - me];
+    const mine = l => l.map(i => `pc:${me}:${i}`), theirs = l => l.map(i => `pc:${1 - me}:${i}`);
+    switch (card.k) {
+      case 'potion': return { keys: mine(alive(P).filter(i => P.chars[i].dmg)), hint: 'one of your damaged Players' };
+      case 'teleport': return { keys: mine(P.arena ? P.bench : []), hint: 'one of your Bench Players' };
+      case 'banish': return { keys: theirs(O.arena ? O.bench : []), hint: 'an opposing Bench Player' };
+      case 'dispel': return { keys: theirs(alive(O).filter(i => O.chars[i].energy.length)), hint: 'an opposing Player with energy' };
+      case 'soullink': return { keys: mine(alive(P).filter(i => alive(P).some(j => j !== i && P.chars[j].energy.length))), hint: 'the Player who should receive the energy' };
+      case 'mirror': return { keys: mine(P.arena && P.hand.length ? [P.arena] : []), hint: 'your Arena Player' };
+      case 'phoenix': return { keys: mine(P.ko), hint: 'one of your knocked-out Players' };
+    }
+    return { board: true };
+  }
+  async function playActOn(card, iid) {
     const v = app.view, me = v.me, P = v.players[me], O = v.players[1 - me];
-    const d = E.ACT_BY_ID[card.k];
-    const mayAct = v.phase === 'play' && v.turn === me && !v.pending.length;
-    const ok = await choose(`${d.icon} ${d.name}`, [{ label: 'Play it', disabled: !mayAct, value: true }], esc(d.text) + (mayAct ? '' : '<br>You can play this on your turn.'));
-    if (!ok) return;
     const base = { type: 'activity', actId: card.id };
     switch (card.k) {
-      case 'potion': {
-        const iid = await choose('Heal 30 on…', alive(P).map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), disabled: !P.chars[i].dmg, value: i })));
-        if (iid) act({ ...base, iid }); break;
-      }
-      case 'teleport': {
-        const to = await choose('Swap in…', P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })));
-        if (to) act({ ...base, to }); break;
-      }
-      case 'banish': {
-        const iid = await choose("Drag which opposing Player into their Arena?", O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
-        if (iid) act({ ...base, iid }); break;
-      }
+      case 'potion': case 'banish': return act({ ...base, iid });
+      case 'teleport': return act({ ...base, to: iid });
       case 'dispel': {
-        const items = [];
-        alive(O).forEach(i => O.chars[i].energy.forEach(c => items.push({ label: `${E.cardLabel(c)} on ${nameOf(O, i)}`, value: { iid: i, cardId: c.id } })));
-        if (!items.length) return toast('Your opponent has no energy attached.');
-        const x = await choose('Discard which energy?', items);
-        if (x) act({ ...base, ...x }); break;
+        const en = O.chars[iid].energy;
+        if (en.length === 1) return act({ ...base, iid, cardId: en[0].id });
+        const cardId = await choose(`Discard which energy from ${E.BY_ID[O.chars[iid].cid].name}?`, en.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
+        if (cardId) act({ ...base, iid, cardId });
+        return;
       }
       case 'soullink': {
         const items = [];
-        alive(P).forEach(i => P.chars[i].energy.forEach(c => items.push({ label: `${E.cardLabel(c)} on ${nameOf(P, i)}`, value: c.id })));
-        if (!items.length) return toast('You have no energy attached.');
-        const ids = await chooseMulti('Move which energy?', items, s => ({ ok: s.length > 0 }));
-        if (!ids) return;
-        const to = await choose('Move it to…', alive(P).map(i => ({ label: nameOf(P, i), value: i })));
-        if (to) act({ ...base, cardIds: ids, to }); break;
+        alive(P).filter(i => i !== iid).forEach(i => P.chars[i].energy.forEach(c => items.push({ label: `${E.cardLabel(c)} on ${nameOf(P, i)}`, value: c.id })));
+        const ids = await chooseMulti(`Move which energy to ${E.BY_ID[P.chars[iid].cid].name}?`, items, s => ({ ok: s.length > 0 }));
+        if (ids) act({ ...base, cardIds: ids, to: iid });
+        return;
       }
       case 'mirror': {
-        if (!P.hand.length) return toast('You need a playing card to discard.');
-        const cardId = await choose('Discard which card?', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })));
-        if (cardId) act({ ...base, cardId }); break;
+        const cardId = await choose('Discard which card for the Mirror Shield?', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })));
+        if (cardId) act({ ...base, cardId });
+        return;
       }
       case 'phoenix': {
-        if (!P.ko.length) return toast('None of your Players are knocked out.');
         const hearts = P.hand.filter(E.isHeart);
         if (hearts.length < 2) return toast('You need 2 hearts in hand.');
-        const iid = await choose('Revive which Player?', P.ko.map(i => ({ label: nameOf(P, i), value: i })));
-        if (!iid) return;
+        if (hearts.length === 2) return act({ ...base, iid, cardIds: hearts.map(c => c.id) });
         const ids = await chooseMulti('Discard 2 hearts', hearts.map(c => ({ label: E.cardLabel(c), value: c.id })), s => ({ ok: s.length === 2, note: `${s.length}/2 chosen` }));
-        if (ids) act({ ...base, iid, cardIds: ids }); break;
+        if (ids) act({ ...base, iid, cardIds: ids });
+        return;
       }
-      default: act(base);
     }
+    act(base);
   }
-  function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
+  // tap an Activity card: read it, then play it step by step
+  async function clickAct(card) {
+    const v = app.view, me = v.me, P = v.players[me], O = v.players[1 - me];
+    const d = E.ACT_BY_ID[card.k];
+    const mayAct = mayActNow(v);
+    const tg = actTargets(v, card);
+    const ok = await choose(`${d.icon} ${d.name}`, [{ label: 'Play it', disabled: !mayAct, value: true }],
+      esc(d.text) + (mayAct ? `<br>Tip: drag it onto ${tg.board ? 'the board' : tg.hint} to play it.` : '<br>You can play this on your turn.'));
+    if (!ok) return;
+    if (tg.board) return act({ type: 'activity', actId: card.id });
+    if (!tg.keys.length) return toast(`No target right now: it needs ${tg.hint}.`);
+    const owner = +tg.keys[0].split(':')[1], Q = v.players[owner];
+    const iid = tg.keys.length === 1 ? tg.keys[0].split(':')[2]
+      : await choose(`${d.name}: choose ${tg.hint}`, tg.keys.map(k => { const i = k.split(':')[2]; return { label: nameOf(Q, i), sub: hpText(Q.chars[i]), value: i }; }));
+    if (iid) playActOn(card, iid);
+  }
 
+  // ---------- drag and drop ----------
+  let drag = null;
+  function dragTargets(v, kind, id) {
+    const P = v.players[v.me];
+    if (kind === 'card') {
+      const c = P.hand.find(x => x.id === id); if (!c) return null;
+      return { item: c, keys: alive(P).filter(i => cardOptions(v, c, i).length).map(i => `pc:${v.me}:${i}`), hint: 'one of your Players' };
+    }
+    const a = P.acts.find(x => x.id === id); if (!a) return null;
+    if (P.decree) return { item: a, keys: [], hint: '', blocked: "Royal Decree: you can't play Activity cards this turn." };
+    return Object.assign({ item: a, keys: [] }, actTargets(v, a));
+  }
+  function markTargets() {
+    document.querySelectorAll('.drop-ok, .drop-hover').forEach(el => el.classList.remove('drop-ok', 'drop-hover'));
+    const b = $('.board'); if (b) b.classList.toggle('drop-board', !!(drag && drag.active && drag.t.board));
+    if (!drag || !drag.active) return;
+    drag.t.keys.forEach(k => { const el = document.querySelector(`[data-drop="${k}"]`); if (el) el.classList.add('drop-ok'); });
+  }
+  function dropTargetAt(x, y) {
+    const el = document.elementFromPoint(x, y); if (!el) return null;
+    const pc = el.closest('[data-drop^="pc:"]');
+    if (pc && drag.t.keys.includes(pc.dataset.drop)) return pc;
+    if (drag.t.board) return el.closest('[data-drop="board"]');
+    return null;
+  }
+  function endDrag() {
+    if (!drag) return;
+    if (drag.ghost) drag.ghost.remove();
+    if (drag.raf) cancelAnimationFrame(drag.raf);
+    document.body.classList.remove('dragging');
+    document.querySelectorAll('.drag-src').forEach(el => el.classList.remove('drag-src'));
+    drag = null; markTargets(); scheduleAutoEnd();
+  }
+  document.addEventListener('pointerdown', e => {
+    if (e.button > 0 || drag) return;
+    const el = e.target.closest('[data-drag]');
+    if (!el || sheetOpen()) return;
+    const [kind, id] = el.dataset.drag.split(':');
+    drag = { kind, id, el, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pid: e.pointerId, active: false };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.active) {
+      if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 8) return;
+      const v = app.view, t = v && mayActNow(v) && dragTargets(v, drag.kind, drag.id);
+      if (!t) { drag = null; return; }
+      if (t.blocked) { toast(t.blocked); drag = null; return; }
+      drag.t = t; drag.active = true; clearTimeout(app.autoTm);
+      const r = drag.el.getBoundingClientRect();
+      drag.ox = drag.x0 - r.left; drag.oy = drag.y0 - r.top;
+      const g = drag.el.cloneNode(true); g.classList.add('ghost'); g.classList.remove('fresh', 'sel');
+      g.removeAttribute('data-h'); g.removeAttribute('data-drag');
+      g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
+      document.body.appendChild(g); drag.ghost = g;
+      drag.el.classList.add('drag-src'); document.body.classList.add('dragging');
+      markTargets();
+      const tick = () => { // scroll the page when the card is held near the top or bottom edge
+        if (!drag || !drag.active) return;
+        if (drag.y < 70) window.scrollBy(0, -10); else if (drag.y > window.innerHeight - 24) window.scrollBy(0, 10);
+        drag.raf = requestAnimationFrame(tick);
+      };
+      drag.raf = requestAnimationFrame(tick);
+    }
+    e.preventDefault();
+    drag.ghost.style.left = (drag.x - drag.ox) + 'px'; drag.ghost.style.top = (drag.y - drag.oy) + 'px';
+    document.querySelectorAll('.drop-hover').forEach(el => el.classList.remove('drop-hover'));
+    const tg = dropTargetAt(drag.x, drag.y); if (tg) tg.classList.add('drop-hover');
+  }, { passive: false });
+  document.addEventListener('pointerup', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    if (!drag.active) { drag = null; return; }
+    suppressClick = Date.now();
+    const d = drag, tg = dropTargetAt(e.clientX, e.clientY);
+    const overHand = (() => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest('.hand'); })();
+    endDrag();
+    if (!tg) { if (!overHand) toast(d.t.keys.length || d.t.board ? `Drop it on ${d.t.hint || 'the board'}.` : d.kind === 'card' ? "You've used your card play this turn." : `No target right now: it needs ${d.t.hint}.`); return; }
+    if (d.kind === 'card') dropCard(d.t.item, tg.dataset.drop.split(':')[2]);
+    else if (d.t.board) act({ type: 'activity', actId: d.id });
+    else playActOn(d.t.item, tg.dataset.drop.split(':')[2]);
+  });
+  document.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.pid) endDrag(); });
+
+  // ---------- attack / retreat / end ----------
   async function doAttack() {
     const v = app.view, me = v.me, P = v.players[me], O = v.players[1 - me];
     const c = P.chars[P.arena], d = E.BY_ID[c.cid];
     const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is asleep this turn.` : 'Attacking ends your turn.';
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => ({
-      label: `${esc(a.name)} ${a.dmg ? '— ' + a.dmg : ''}`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
+      label: `${esc(a.name)} ${a.dmg ? '· ' + a.dmg : ''}`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
       disabled: blocked || !E.canPay(c, a), value: String(i) })), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
     let atk = d.attacks[+idx];
     const foe = O.chars[O.arena], fd = E.BY_ID[foe.cid];
     if (atk.effect === 'mimic') {
-      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '— ' + a.dmg : ''}`, sub: a.text ? esc(a.text) : '', disabled: a.effect === 'mimic', value: String(i) })));
+      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + a.dmg : ''}`, sub: a.text ? esc(a.text) : '', disabled: a.effect === 'mimic', value: String(i) })));
       if (m === null) return;
       action.mimicIdx = +m; atk = fd.attacks[+m];
     }
@@ -522,9 +807,15 @@
     const ids = await chooseMulti('Discard 2 hearts to draw 1', P.hand.filter(E.isHeart).map(c => ({ label: E.cardLabel(c), value: c.id })), s => ({ ok: s.length === 2, note: `${s.length}/2 chosen` }));
     if (ids) act({ type: 'heartDraw', cardIds: ids });
   }
+  // only ask "are you sure" when ending would skip something worth doing
   async function confirmEnd() {
-    const ok = await choose('End your turn without attacking?', [{ label: 'End turn', value: true }]);
-    if (ok) act({ type: 'endTurn' });
+    const v = app.view, P = v.players[v.me], t = v.t;
+    const skipAttack = attackReady(v), skipPlay = !t.playUsed && P.hand.length > 0;
+    if (skipAttack || skipPlay) {
+      const ok = await choose(skipAttack ? 'End your turn without attacking?' : 'End your turn without attaching a card?', [{ label: 'End turn', value: true }]);
+      if (!ok) return;
+    }
+    act({ type: 'endTurn' });
   }
 
   function showLog() {
@@ -539,12 +830,13 @@
   function showRules() {
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all 5 of your opponent's Players.</p>
-      <p><b>Your turn:</b> you draw 1 card. Make one card play: attach a playing card to any of your Players as energy, or discard a heart to heal. Play any Activity cards. Retreat once if you like. Then attack (ends your turn) or end your turn.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (ends your turn) or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Royals are classless: their costs are a total only, and they have no weakness.</p>
-      <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +30.</p>
+      <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +30. Every Player shows its class suit in the top corner of its card.</p>
       <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending ends your turn. You can still make your card play first, but you can't Ascend after playing an Activity card. Queens and Kings also work as energy worth 12 and 13.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
-      <p><b>Other:</b> hand limit 7. When one of your Players is knocked out you draw an Activity card. The first player can't attack on turn 1.</p>
+      <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
+      <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1.</p>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
   function shareLink() {
@@ -553,12 +845,15 @@
     else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Link copied'));
   }
   function rematch() {
+    app.box = null; app.prev = null;
     if (app.mode === 'local') { app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); localView(); return; }
     app.state = E.newGame([app.state.players[0].name, app.state.players[1].name]); hostChanged();
   }
   function leave() {
     try { if (app.conn) app.conn.close(); if (app.peer) app.peer.destroy(); } catch (e) { }
+    clearTimeout(app.autoTm); clearTimeout(app.boxTm);
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
+    app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null;
     history.replaceState(null, '', location.pathname); closeSheet(); render();
   }
 
