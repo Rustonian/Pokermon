@@ -47,7 +47,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 /* player card */
 .pc { position: relative; border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 30%, #221d40), #1a1633 70%);
   border: 2px solid var(--cc); padding: 6px; cursor: pointer; overflow: hidden; }
-.pc.magic { --cc: var(--magic); } .pc.brute { --cc: var(--brute); } .pc.cunning { --cc: var(--cunning); }
+.pc.magic { --cc: var(--magic); } .pc.brute { --cc: var(--brute); } .pc.cunning { --cc: var(--cunning); } .pc.royal { --cc: var(--royal); }
 .pc.big { width: 168px; flex: none; min-height: 196px; }
 .pc.small { width: 70px; min-height: 86px; padding: 4px; border-width: 1.5px; }
 .pc.ko { filter: grayscale(1); opacity: .35; }

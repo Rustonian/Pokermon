@@ -6,6 +6,7 @@
     magic:   { name: 'Magic',   suit: 'D', beats: 'brute',   color: '#7c4dff' },
     brute:   { name: 'Brute',   suit: 'C', beats: 'cunning', color: '#d84315' },
     cunning: { name: 'Cunning', suit: 'S', beats: 'magic',   color: '#2e7d32' },
+    royal:   { name: 'Royal',   suit: 'H', beats: null,      color: '#f2c14e' }, // heart Royals: costs are a total only, no weakness
   };
 
   // effect keys are implemented in engine.js
@@ -62,6 +63,50 @@
     { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 15, attacks: [
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14 } ] },
+
+    // ---- Royals (face cards) ----
+    // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:
+    // play one on a Jack (or Queen) of ANY suit to Ascend it. The new suit sets its class.
+    { id: 'jack_d', icon: '🃏', name: 'Jack of Spells', royal: 'J', suit: 'D', cls: 'magic', hp: 80, retreat: 5, attacks: [
+      { name: 'Card Trick', dmg: 20, total: 6, min: 3, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
+      { name: 'Arcane Slash', dmg: 50, total: 15, min: 8 } ] },
+    { id: 'queen_d', icon: '👸', name: 'Queen of Spells', royal: 'Q', suit: 'D', cls: 'magic', hp: 100, retreat: 10, attacks: [
+      { name: 'Royal Decree', dmg: 30, total: 9, min: 5, effect: 'decree', text: "Opponent can't play Activity cards next turn" },
+      { name: 'Starfall', dmg: 70, total: 22, min: 12 } ] },
+    { id: 'king_d', icon: '🤴', name: 'King of Spells', royal: 'K', suit: 'D', cls: 'magic', hp: 130, retreat: 15,
+      ability: 'Command: when he Ascends, draw 2 cards', attacks: [
+      { name: 'Hex Bolt', dmg: 50, total: 14, min: 8 },
+      { name: 'Sovereign Blast', dmg: 100, total: 28, min: 16 } ] },
+
+    { id: 'jack_c', icon: '🃏', name: 'Jack of Iron', royal: 'J', suit: 'C', cls: 'brute', hp: 80, retreat: 5,
+      ability: 'Shield Wall: takes 10 less damage from every attack', attacks: [
+      { name: 'Lance', dmg: 40, total: 12, min: 6 } ] },
+    { id: 'queen_c', icon: '👸', name: 'Queen of Iron', royal: 'Q', suit: 'C', cls: 'brute', hp: 110, retreat: 10, attacks: [
+      { name: 'Rally', dmg: 20, total: 6, min: 3, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
+      { name: 'Warhammer', dmg: 70, total: 20, min: 12 } ] },
+    { id: 'king_c', icon: '🤴', name: 'King of Iron', royal: 'K', suit: 'C', cls: 'brute', hp: 150, retreat: 20,
+      ability: 'Iron Will: once per game, survives a knockout with 10 HP', attacks: [
+      { name: 'Shield Bash', dmg: 50, total: 14, min: 8 },
+      { name: 'Conquer', dmg: 100, total: 28, min: 16 } ] },
+
+    { id: 'jack_s', icon: '🃏', name: 'Jack of Shadows', royal: 'J', suit: 'S', cls: 'cunning', hp: 70, retreat: 0, attacks: [
+      { name: 'Dagger Throw', dmg: 30, total: 8, min: 4, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
+    { id: 'queen_s', icon: '👸', name: 'Queen of Shadows', royal: 'Q', suit: 'S', cls: 'cunning', hp: 100, retreat: 10, attacks: [
+      { name: 'Poison Kiss', dmg: 30, total: 9, min: 5, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' },
+      { name: 'Eclipse', dmg: 70, total: 20, min: 12 } ] },
+    { id: 'king_s', icon: '🤴', name: 'King of Shadows', royal: 'K', suit: 'S', cls: 'cunning', hp: 130, retreat: 15, attacks: [
+      { name: 'Usurp', dmg: 20, total: 8, min: 4, effect: 'usurp', text: 'Move up to 10 worth of energy from the opposing Arena Player to him' },
+      { name: 'Doom', dmg: 100, total: 28, min: 16 } ] },
+
+    { id: 'jack_h', icon: '🃏', name: 'Jack of Hearts', royal: 'J', suit: 'H', cls: 'royal', hp: 80, retreat: 5, attacks: [
+      { name: 'Mend', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
+      { name: 'Kind Blow', dmg: 30, total: 9, min: 0 } ] },
+    { id: 'queen_h', icon: '👸', name: 'Queen of Hearts', royal: 'Q', suit: 'H', cls: 'royal', hp: 100, retreat: 10,
+      ability: 'Grace: while she is in play, your heart heals heal 10 more', attacks: [
+      { name: 'Heartstrike', dmg: 50, total: 16, min: 0 } ] },
+    { id: 'king_h', icon: '🤴', name: 'King of Hearts', royal: 'K', suit: 'H', cls: 'royal', hp: 130, retreat: 15, attacks: [
+      { name: 'Royal Feast', dmg: 0, total: 12, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
+      { name: 'Crown Strike', dmg: 80, total: 24, min: 0 } ] },
   ];
 
   const ACTIVITIES = [

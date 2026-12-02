@@ -201,7 +201,7 @@
   const CL = id => D.CLASSES[id];
   function suitSym(cls) { return E.SUIT_SYM[CL(cls).suit]; }
   function chip(c) { return `<span class="chip ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
-  function costText(a, cls) { return `${a.total} (${a.min}${suitSym(cls)})`; }
+  function costText(a, cls) { return a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   function statusIcons(c, v, owner) {
     const s = c.status, out = [];
     if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
@@ -220,7 +220,7 @@
         <div class="stat">${statusIcons(c)}</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><b>${esc(a.name)}</b><span>${a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'mimic' ? '?' : '')} · ${costText(a, d.cls)}</span></div>`).join('')}`;
+        ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><b>${esc(a.name)}</b><span>${(x => x ? x + ' · ' : '')(a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'mimic' ? '?' : ''))}${costText(a, d.cls)}</span></div>`).join('')}`;
     } else {
       inner += `<div class="hpbar" style="margin-top:3px"><i class="${bar}" style="width:${pct}%"></i></div><div class="hptxt">${ko ? 'KO' : hp}</div>
         <div class="stat">${statusIcons(c)}</div>${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
@@ -241,12 +241,12 @@
     if (st.shell) sl.push('🛡️ Shell Up: takes 30 less damage');
     if (st.mirror) sl.push('🪞 Mirror Shield: no damage this turn');
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
-      <p>${suitSym(d.cls)} ${CL(d.cls).name} · beats ${CL(CL(d.cls).beats).name} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
+      <p>${suitSym(d.cls)} ${CL(d.cls).name} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
       ${d.ability ? `<p><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `— total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => `<div class="atkd"><div class="h"><span>${esc(a.name)}</span><span>${a.dmg ? a.dmg : ''}</span></div>
-        <div class="cost ${E.canPay(c, a) ? 'ok' : ''}">Needs ${a.total} energy, at least ${a.min}${suitSym(d.cls)}${E.canPay(c, a) ? ' ✔ ready' : ''}</div>
+        <div class="cost ${E.canPay(c, a) ? 'ok' : ''}">Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}${E.canPay(c, a) ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`).join('')}
       ${mine && myTurn && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
@@ -389,13 +389,32 @@
         items.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${E.BY_ID[ch.cid].hp - ch.dmg}/${E.BY_ID[ch.cid].hp} HP`, disabled: !canHeal || !ch.dmg, value: { type: 'heal', cardId: c.id, iid } });
       });
     }
+    if (E.isAscension(c)) {
+      const need = c.r === 'Q' ? 'J' : 'Q', n = c.r === 'Q' ? 1 : 2;
+      const into = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()];
+      alive(P).filter(iid => E.BY_ID[P.chars[iid].cid].royal === need).forEach(iid => {
+        const ch = P.chars[iid];
+        items.unshift({ label: `✨ Ascend ${nameOf(P, iid)} into ${into.name}`,
+          sub: ch.energy.length < n ? `Needs ${n} attached energy card${n > 1 ? 's' : ''}` : (t.actUsed ? 'Not after playing an Activity card' : `Discards ${n} energy card${n > 1 ? 's' : ''}, fully heals, ends your turn`),
+          disabled: !mayAct || ch.energy.length < n || t.actUsed, value: { type: 'ascend', cardId: c.id, iid } });
+      });
+    }
     const why = !mayAct ? "You can play this on your turn." : (!canAttach ? "You've used your card play this turn." : 'Attach as energy' + (E.isHeart(c) ? ', or discard to heal (uses your card play).' : '.'));
-    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why);
-    if (a) act(a);
+    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why + (E.isAscension(c) ? '<br>Ascension card: play it on a ' + (c.r === 'Q' ? 'Jack' : 'Queen') + ' of any suit.' : ''));
+    if (!a) return;
+    if (a.type === 'ascend') {
+      const ch = P.chars[a.iid], n = c.r === 'Q' ? 1 : 2;
+      const ids = await chooseMulti(`Discard ${n} energy card${n > 1 ? 's' : ''} to Ascend`, ch.energy.map(x => ({ label: E.cardLabel(x), sub: 'worth ' + E.cardValue(x), value: x.id })),
+        sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
+      if (!ids) return;
+      a.cardIds = ids;
+    }
+    act(a);
   }
   function energyNote(ch, c) {
     const d = E.BY_ID[ch.cid], et = E.energyTotals(ch);
     const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
+    if (d.cls === 'royal') return `♥ Royal: energy ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${CL(d.cls).name}: energy ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }
 
@@ -460,7 +479,7 @@
     const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is asleep this turn.` : 'Attacking ends your turn.';
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => ({
-      label: `${esc(a.name)} ${a.dmg ? '— ' + a.dmg : ''}`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${a.total} (${a.min}${suitSym(d.cls)})${a.text ? ' · ' + esc(a.text) : ''}`,
+      label: `${esc(a.name)} ${a.dmg ? '— ' + a.dmg : ''}`, sub: `${E.canPay(c, a) ? '✔ ' : '✖ '}Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
       disabled: blocked || !E.canPay(c, a), value: String(i) })), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
@@ -521,8 +540,9 @@
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all 5 of your opponent's Players.</p>
       <p><b>Your turn:</b> you draw 1 card. Make one card play: attach a playing card to any of your Players as energy, or discard a heart to heal. Play any Activity cards. Retreat once if you like. Then attack (ends your turn) or end your turn.</p>
-      <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Ace 14, Joker 10 of any suit.</p>
+      <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Royals are classless: their costs are a total only, and they have no weakness.</p>
       <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +30.</p>
+      <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending ends your turn. You can still make your card play first, but you can't Ascend after playing an Activity card. Queens and Kings also work as energy worth 12 and 13.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
       <p><b>Other:</b> hand limit 7. When one of your Players is knocked out you draw an Activity card. The first player can't attack on turn 1.</p>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
@@ -548,5 +568,5 @@
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else render();
   if (!window.Peer) setStatus('Online play could not load. Check your connection and reload.');
-  window.__pokermon = app; // for debugging
+  window.__pokermon = app; app.refresh = () => app.mode === "local" ? localView() : render(); // for debugging
 })();
