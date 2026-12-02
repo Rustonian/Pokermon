@@ -133,12 +133,8 @@
 
   // ---------- lobby ----------
   function params() { return new URLSearchParams(location.search); }
-  function refreshLobby() { // re-draw the home screen, keeping anything typed
-    const n = $('#nm'); if (n) app.name = n.value;
-    const cd = ($('#cd') || {}).value;
-    renderLobby();
-    if (cd && $('#cd')) $('#cd').value = cd;
-  }
+  function refreshLobby() { renderLobby(); }
+  // Home screen: the title, three buttons, and a few text links. Everything about starting a game lives in the Play sheet.
   function renderLobby() {
     handlers = [];
     const join = (params().get('join') || '').toUpperCase();
@@ -148,27 +144,50 @@
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
-      <p class="pitch">Build a team of fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
-      <button class="btn alt learn" ${on(showQuick)}>New here? Learn in 60 seconds</button>
-      <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
-      ${res.length ? `<div class="box resume"><h3>Game in progress</h3>
-        ${res.map(r => `<button class="btn" ${on(r.run)}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}
-        <button class="link" ${on(() => { store.del('pkm-solo'); store.del('pkm-last'); refreshLobby(); })}>Forget ${res.length > 1 ? 'these games' : 'this game'}</button></div>` : ''}
-      ${signedIn() ? acctBox() : `<div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>`}
-      ${join ? `<div class="box"><h3>Join game</h3><div class="bigcode">${esc(join)}</div>
-        <button class="btn" ${on(() => go(() => startGuest(join)))}>Join game ${esc(join)}</button></div>` : `
-      <div class="box"><h3>Game mode</h3>${teamsPicker(on, refreshLobby)}</div>
-      <div class="box"><h3>Start a game</h3>
-        <div class="row2"><button class="btn" ${on(() => go(() => startHost(randomCode(), false)))}>Create game<small>play a friend online</small></button>
-        <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer<small>try it on your own</small></button></div>
+      <div class="home">
+        <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${res.length ? '<small>you have a game in progress</small>' : ''}</button>
+        ${homeAcctBtn()}
       </div>
-      <div class="box"><h3>Join a friend</h3>
-        <div class="row"><input id="cd" class="code" maxlength="4" placeholder="CODE"></div>
-        <button class="btn alt" ${on(() => { const c = ($('#cd').value || '').trim().toUpperCase(); if (c.length !== 4) return toast('Enter the 4-letter room code.'); go(() => startGuest(c)); })}>Join</button>
-      </div>`}
-      ${signedIn() ? '' : acctBox()}
-      <div class="footlinks">${join ? '' : `<button class="link" ${on(() => go(startLocal))}>Two players on one device</button> · `}<button class="link" ${on(showSkins)}>Skin: ${skin}</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
+      <p class="pitch">Build a team of fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
+      <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
+      <div class="footlinks"><button class="link" ${on(showSkins)}>Skin: ${skin}</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
+  }
+
+  // ---------- Play sheet: who you are playing, then the game mode (or a room code), then Play ----------
+  const WHO = [['host', 'Play a friend', 'create a game and send them the link'],
+    ['join', 'Join a friend', 'enter their room code'],
+    ['cpu', 'Play vs computer', 'try it on your own']];
+  function curWho() { const w = store.get('pkm-who'); return w === 'local' || WHO.some(x => x[0] === w) ? w : 'host'; }
+  function showPlay(who) {
+    const link = (params().get('join') || '').toUpperCase();
+    // keep anything already typed when the sheet is re-drawn
+    const nm = $('#nm'); if (nm) app.name = nm.value;
+    const cd = $('#cd'); if (cd) app.joinCode = cd.value;
+    if (who) store.set('pkm-who', who); else who = link ? 'join' : curWho();
+    if (link && app.joinCode == null) app.joinCode = link;
+    const res = link ? [] : resumables();
+    const pick = w => son(() => showPlay(w));
+    const start = () => {
+      if (who === 'join') {
+        const c = ($('#cd').value || '').trim().toUpperCase();
+        if (c.length !== 4) return toast('Enter the 4-letter room code.');
+        return go(() => { closeSheet(); startGuest(c); });
+      }
+      go(() => { closeSheet(); who === 'cpu' ? startCpu() : who === 'local' ? startLocal() : startHost(randomCode(), false); });
+    };
+    openSheet(`<h3>Play</h3>
+      ${res.length ? `<div class="resume"><p>Game in progress</p>
+        ${res.map(r => `<button class="btn" ${son(() => { closeSheet(); r.run(); })}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}
+        <button class="link" ${son(() => { store.del('pkm-solo'); store.del('pkm-last'); renderLobby(); showPlay(); })}>Forget ${res.length > 1 ? 'these games' : 'this game'}</button></div>` : ''}
+      ${signedIn() ? `<p>Playing as <b>${esc(ACCT.profile.username)}</b></p>` : `<input id="nm" maxlength="16" placeholder="Your name" value="${esc(app.name)}">`}
+      ${WHO.map(w => `<button class="opt ${who === w[0] ? 'on' : ''}" ${pick(w[0])}>${w[1]}<small>${w[2]}</small></button>`).join('')}
+      <button class="link one ${who === 'local' ? 'on' : ''}" ${pick('local')}>${who === 'local' ? '✔ ' : ''}Two players on one device</button>
+      ${who === 'join' ? `<p class="step">Room code</p><input id="cd" class="code" maxlength="4" placeholder="CODE" value="${esc(app.joinCode || '')}">
+        <p class="muted">Your friend picked the game mode when they created the game.</p>`
+        : `<p class="step">Game mode</p>${teamsPicker(son, () => showPlay())}`}
+      <button class="btn" ${son(start)}>${who === 'join' ? 'Join game' : who === 'host' ? 'Create game' : 'Play'}</button>
+      <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
   }
 
   // ---------- resume ----------
@@ -207,7 +226,7 @@
       ${step(5, '<b>Hearts</b> heal. <b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
       ${step(6, '<b>Knock out all</b> of your opponent\'s Players to win.')}
       <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
-      ${app.mode ? '' : `<button class="btn" ${son(() => { closeSheet(); go(startCpu); })}>Try it vs the computer</button>`}
+      ${app.mode ? '' : `<button class="btn" ${son(() => showPlay('cpu'))}>Try it vs the computer</button>`}
       <button class="btn alt" ${son(showRules)}>Full rules</button>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
@@ -1306,22 +1325,22 @@
     ACCT.record(id).then(r => { if (ACCT.uid() !== id) return; app.rec = r; const el = $('#rec'); if (el) el.textContent = recText(); }, () => { app.recFor = null; });
   }
   function recText() { return app.rec && app.recFor === ACCT.uid() ? `${app.rec.wins} W · ${app.rec.losses} L` : ''; }
-  function acctBox() {
+  // the two account buttons on the home screen: sign in (or your name once signed in) and the leaderboard
+  function homeAcctBtn() {
     if (!ACCT.enabled) return '';
     const lb = `<button class="btn alt" ${on(showLeaderboard)}>🏆 Leaderboard</button>`;
-    if (!ACCT.ready) return `<div class="box acct"><h3>Account</h3><p class="muted">Loading…</p></div>`;
-    if (!ACCT.user) return `<div class="box acct"><h3>Account</h3>
-      <p class="muted">Sign in to save your games and climb the leaderboard, or just play as a guest.</p>
-      <button class="btn" ${on(() => showAuth('in'))}>Sign in or create account</button>${lb}</div>`;
-    if (!ACCT.profile) return `<div class="box acct"><h3>Account</h3>
-      <p class="muted">Almost there. Pick the username other players will see.</p>
-      <button class="btn" ${on(showUsername)}>Pick a username</button>
-      <button class="link" ${on(signOut)}>Sign out</button></div>`;
+    if (!ACCT.ready) return `<button class="btn alt" disabled>Loading account…</button>${lb}`;
+    if (!ACCT.user) return `<button class="btn alt" ${on(() => showAuth('in'))}>Sign in or create account</button>${lb}`;
+    if (!ACCT.profile) return `<button class="btn alt" ${on(showUsername)}>Pick a username<small>one step left</small></button>${lb}`;
     loadRecord();
-    return `<div class="box acct"><h3>Playing as</h3>
-      <div class="acctrow"><b>${esc(ACCT.profile.username)}</b><span id="rec">${recText()}</span></div>
-      <div class="row2">${lb}<button class="btn alt" ${on(showHistory)}>My games</button></div>
-      <button class="link" ${on(signOut)}>Sign out</button></div>`;
+    return `<button class="btn alt" ${on(showAccount)}>${esc(ACCT.profile.username)}<small id="rec">${recText() || 'your account'}</small></button>${lb}`;
+  }
+  function showAccount() {
+    if (!signedIn()) return;
+    openSheet(`<h3>${esc(ACCT.profile.username)}</h3><p>${recText() || 'Signed in. Ranked games count when your opponent is signed in too.'}</p>
+      <button class="btn alt" ${son(showHistory)}>My games</button>
+      <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
   function signOut() { ACCT.signOut().then(() => toast('Signed out.')); }
   // run an account action from a sheet form: disable the button, show errors inline
@@ -1395,10 +1414,7 @@
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); }
     else { app.rec = null; app.recFor = null; }
     if (app.mode) return;
-    const cd = ($('#cd') || {}).value, nm = ($('#nm') || {}).value;
     render();
-    if (cd && $('#cd')) $('#cd').value = cd;
-    if (nm && $('#nm')) $('#nm').value = nm;
   };
 
   // ---------- boot ----------
@@ -1406,7 +1422,7 @@
   if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
-  else { if (params().get('cards')) app.page = libTab(params().get('cards')); render(); }
+  else { if (params().get('cards')) app.page = libTab(params().get('cards')); render(); if (!app.page && params().get('join')) showPlay('join'); }
   if (!window.Peer) setStatus('Online play could not load. Check your connection and reload.');
   window.__pokermon = app; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
 })();

@@ -412,3 +412,16 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .recap { max-height: 34dvh; overflow-y: auto; margin: 4px 0 8px; padding: 8px 12px 4px; border-radius: 12px; background: #00000038; text-align: left; }
 .recap .evwho { margin-bottom: 4px; }
 .recap .evline { font-size: 13.5px; padding: 4px 0; }
+
+/* ---------- simple home: three buttons, and the Play sheet ---------- */
+.home { max-width: 340px; margin: 0 auto 22px; }
+.home .btn { padding: 15px; font-size: 17px; }
+.home .btn.alt { font-size: 15px; }
+.lobby .toplinks { margin: 0 0 6px; line-height: 2; }
+.sheet-panel p.step { margin: 16px 0 0; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+.sheet-panel .resume { border: 1px solid var(--gold); border-radius: 14px; padding: 12px; margin: 8px 0 12px; text-align: center; }
+.sheet-panel .resume p { margin: 0; }
+.sheet-panel .resume .link { display: block; margin: 10px auto 0; font-size: 13px; }
+.sheet-panel .resume + input, .sheet-panel .resume + p { margin-top: 0; }
+.sheet-panel .link.one { display: block; margin: 10px auto 0; font-size: 13px; }
+.sheet-panel .link.one.on { color: var(--gold); text-decoration: none; font-weight: 800; }
