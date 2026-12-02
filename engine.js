@@ -578,6 +578,10 @@
       moveToBench(me); P.bench = P.bench.filter(x => x !== a.swapTo); P.bench.push(me.iid); P.arena = a.swapTo;
       log(st, `${shortName(me)} vanishes in the smoke; ${shortName(P.chars[a.swapTo])} enters the Arena.`);
     }
+    if (st.phase === 'play' && atk.selfPerHeart && !P.ko.includes(me.iid)) {
+      const n = atk.selfPerHeart * me.energy.filter(isHeart).length;
+      if (n) { log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng); }
+    }
     if (st.phase === 'play' && (atk.effect === 'self20' || atk.effect === 'self30')) {
       const n = atk.effect === 'self20' ? 20 : 30;
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);

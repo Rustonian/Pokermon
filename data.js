@@ -99,7 +99,7 @@
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 10,
       ability: 'Undead: his attacks do 10 more for every heart card attached to him', attacks: [
       { name: 'Infection', dmg: 10, total: 10, min: 0, effect: 'poison', text: 'Infects the target: 10 damage each turn until it retreats' },
-      { name: 'Acid Vomit', dmg: 60, total: 25, min: 0 } ] },
+      { name: 'Acid Vomit', dmg: 60, total: 25, min: 0, selfPerHeart: 10, text: 'Deals 10 to himself for every heart card attached to him' } ] },
 
     // ---- Royals (face cards) ----
     // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:
