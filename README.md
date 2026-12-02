@@ -1,0 +1,9 @@
+# Pokermon
+
+A 2-player online card battle: fantasy creatures powered by a standard deck of playing cards.
+
+- `data.js` — the character roster and Activity cards (edit this to change cards)
+- `engine.js` — the rules
+- `app.js`, `index.html`, `style.css` — the game page and online play
+
+Play: open the site, tap **Create game**, and send your friend the link. Add `?local=1` to practice on one device.
