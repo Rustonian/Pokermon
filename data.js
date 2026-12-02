@@ -13,8 +13,8 @@
   const PLAYERS = [
     // ---- Magic (♦) ----
     { id: 'witch', icon: '🧙‍♀️', name: 'Dark Mage', cls: 'magic', hp: 80, retreat: 5, attacks: [
-      { name: 'Curse', dmg: 20, total: 6, min: 3, effect: 'curse', text: "Target's next attack does 20 less" },
-      { name: 'Brew Blast', dmg: 50, total: 15, min: 8 } ] },
+      { name: 'Curse Words', dmg: 20, total: 6, min: 3, effect: 'curse', text: "Target's next attack does 20 less" },
+      { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
     { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 10, attacks: [
       { name: 'Fireball', dmg: 50, total: 15, min: 8 },
       { name: 'Arcane Storm', dmg: 70, total: 22, min: 12 } ] },
@@ -55,7 +55,7 @@
       { name: 'Boulder Toss', dmg: 40, total: 12, min: 6, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Crushing Grip', dmg: 70, total: 22, min: 12 } ] },
 
-    { id: 'orc', icon: '🐗', name: 'Orc', cls: 'brute', hp: 110, retreat: 15, attacks: [
+    { id: 'orc', icon: '🐗', name: 'War Orc', cls: 'brute', hp: 110, retreat: 15, attacks: [
       { name: 'Club Smash', dmg: 40, total: 12, min: 6 },
       { name: 'Warpath', dmg: 50, total: 16, min: 8, effect: 'warpath', text: 'Does 10 more for each of your knocked-out Players' } ] },
     { id: 'minotaur', icon: '🐂', name: 'Minotaur', cls: 'brute', hp: 130, retreat: 20, attacks: [
@@ -63,7 +63,7 @@
       { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
 
     // ---- Cunning (♠) ----
-    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirates', cls: 'cunning', hp: 100, retreat: 10, attacks: [
+    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 100, retreat: 10, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', text: 'Move 1 energy card from the opposing Arena Player to this one' },
       { name: 'Broadside', dmg: 60, total: 18, min: 10 } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 5, attacks: [
@@ -76,7 +76,7 @@
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14 } ] },
 
-    { id: 'rogue', icon: '🗡️', name: 'Rogue', cls: 'cunning', hp: 90, retreat: 5, attacks: [
+    { id: 'rogue', icon: '🗡️', name: 'Cloaked Stranger', cls: 'cunning', hp: 90, retreat: 5, attacks: [
       { name: 'Smoke Bomb', dmg: 20, total: 8, min: 4, effect: 'smokebomb', text: 'Then you may swap with one of your Bench Players for free' },
       { name: 'Backstab', dmg: 30, total: 12, min: 6, effect: 'backstab', text: 'Does 30 more if the target is already damaged' } ] },
     { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 10,
@@ -89,7 +89,7 @@
       { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
-    { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 10, attacks: [
+    { id: 'lightning_goddess', icon: '⚡', name: 'Sky Daddy', cls: 'royal', hp: 100, retreat: 10, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 10, attacks: [
@@ -100,7 +100,7 @@
       { name: 'Shiv', dmg: 40, total: 18, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 10, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Only a Potion cures it' },
-      { name: 'Acid Vomit', dmg: 60, total: 25, min: 0, selfPerHeart: 10, text: 'Deals 10 to himself for every heart card attached to him' } ] },
+      { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
 
     // ---- Royals (face cards) ----
     // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:
