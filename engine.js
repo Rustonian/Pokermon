@@ -29,6 +29,27 @@
     for (const c of inst.energy) { const v = cardValue(c); total += v; if (c.s === suit || c.s === 'J') cls += v; }
     return { total, cls };
   }
+  // Cards an attack's discard cost may be paid with: class-suit cards (Jokers count) when it asks for them.
+  function payable(inst, atk) {
+    const suit = CLASSES[def(inst).cls].suit;
+    const cls = inst.energy.filter(c => c.s === suit || c.s === 'J');
+    return atk.discardClass && cls.length ? cls : inst.energy;
+  }
+  // How many cards the attack's discard cost takes right now (never more than are attached).
+  function payCount(inst, atk) { return Math.min(atk.discard || 0, inst.energy.length); }
+  // Is this a legal way to pay? Class cards come first; other cards only cover a shortfall (Mimic can cause one).
+  function payOk(inst, atk, ids) {
+    const n = payCount(inst, atk);
+    if (!Array.isArray(ids) || ids.length !== n || new Set(ids).size !== n) return false;
+    const cs = ids.map(id => inst.energy.find(c => c.id === id)); if (cs.some(c => !c)) return false;
+    const pool = payable(inst, atk);
+    return cs.filter(c => pool.includes(c)).length >= Math.min(n, pool.length);
+  }
+  function autoPay(inst, atk) {
+    const pool = payable(inst, atk), byVal = (x, y) => cardValue(x) - cardValue(y);
+    const order = [...[...pool].sort(byVal), ...inst.energy.filter(c => !pool.includes(c)).sort(byVal)];
+    return order.slice(0, payCount(inst, atk)).map(c => c.id);
+  }
   function canPay(inst, atk) { const e = energyTotals(inst); return e.total >= atk.total && e.cls >= atk.min; }
 
   // ---------- setup ----------
@@ -360,7 +381,7 @@
         const cs = ids.map(id => arena.energy.find(c => c.id === id));
         if (cs.some(c => !c) || new Set(ids).size !== ids.length) return 'Choose energy attached to your Arena Player.';
         const cost = def(arena).retreat;
-        if (cs.reduce((s, c) => s + cardValue(c), 0) < cost) return `Retreat costs ${cost}.`;
+        if (cs.length !== cost) return `Retreat costs ${cost} energy card${cost === 1 ? '' : 's'}.`;
         arena.energy = arena.energy.filter(c => !ids.includes(c.id)); st.discard.push(...cs);
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
@@ -581,6 +602,12 @@
 
     if (atk.effect === 'lure' && a.pull && !O.bench.includes(a.pull)) return 'Choose an opposing Bench Player.';
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
+    // discard cost: whole cards, chosen by the player (or the cheapest ones when none are named)
+    let payIds = [];
+    if (atk.discard) {
+      payIds = a.payIds ? a.payIds : autoPay(me, atk);
+      if (!payOk(me, atk, payIds)) { const n = payCount(me, atk); return `Choose ${n} ${atk.discardClass ? 'class ' : ''}energy card${n === 1 ? '' : 's'} to discard.`; }
+    }
 
     st.cap = []; st.hits = []; st.revivedNow = null;
     log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `Mimic → ${atk.name}` : atk.name}!`);
@@ -592,15 +619,10 @@
     }
 
     // pre-damage effects
-    if (atk.effect === 'plunder' && foe.energy.length) {
+    if ((atk.effect === 'plunder' || atk.effect === 'usurp') && foe.energy.length) {
       const best = foe.energy.reduce((b, c) => cardValue(c) > cardValue(b) ? c : b);
       foe.energy = foe.energy.filter(x => x !== best); me.energy.push(best);
       log(st, `It steals ${cardLabel(best)} from ${shortName(foe)}.`);
-    }
-    if (atk.effect === 'usurp' && foe.energy.length) {
-      const sorted = [...foe.energy].sort((x, y) => cardValue(y) - cardValue(x)); let sum = 0; const took = [];
-      for (const c of sorted) if (sum + cardValue(c) <= 10) { took.push(c); sum += cardValue(c); }
-      if (took.length) { foe.energy = foe.energy.filter(c => !took.includes(c)); me.energy.push(...took); log(st, `It takes ${took.map(cardLabel).join(', ')} from ${shortName(foe)}.`); }
     }
     if (atk.effect === 'pickpocket') {
       const r = stealRandom(st, p, rng);
@@ -700,6 +722,11 @@
       const n = atk.selfPerHeart * me.energy.filter(isHeart).length;
       if (n) { log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng); }
     }
+    if (payIds.length && !P.ko.includes(me.iid)) {
+      const gone = me.energy.filter(c => payIds.includes(c.id));
+      me.energy = me.energy.filter(c => !gone.includes(c)); st.discard.push(...gone);
+      if (gone.length) log(st, `${shortName(me)} discards ${gone.map(cardLabel).join(', ')}.`);
+    }
     if (st.phase === 'play' && (atk.effect === 'self20' || atk.effect === 'self30')) {
       const n = atk.effect === 'self20' ? 20 : 30;
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);
@@ -792,7 +819,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, newGame, apply, viewFor, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

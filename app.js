@@ -517,10 +517,11 @@
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
     return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some(a => E.canPay(c, a));
   }
+  function retreatText(n) { return n ? `${n} card${n === 1 ? '' : 's'}` : 'free'; }
   function canRetreat(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
     if (!c || v.t.retreated || !P.bench.length || c.status.noRetreat) return false;
-    return c.energy.reduce((s, x) => s + E.cardValue(x), 0) >= E.BY_ID[c.cid].retreat;
+    return c.energy.length >= E.BY_ID[c.cid].retreat;
   }
   function actUsable(v, card) {
     const P = v.players[v.me], O = v.players[1 - v.me];
@@ -580,7 +581,7 @@
     const pick = pd && pd.type === 'promote' && pd.player === v.me && owner === v.me && P.bench.includes(iid) && !app.box;
     let inner = `${clsBadge(d)}${abilBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
-      inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${d.retreat}</span></div>
+      inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="stat">${statusIcons(c)}</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
@@ -602,7 +603,7 @@
     const sl = statusList(c).map(s => `${s[1]} ${esc(s[2])}`);
     const out = P.ko.includes(iid);
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
-      <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
+      <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${retreatText(d.retreat)}</p>
       ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
@@ -930,7 +931,7 @@
     return Object.values(P.chars).map(c => { const d = E.BY_ID[c.cid]; return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
   }
   function defStats(d) {
-    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${d.retreat}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
+    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
   }
   // tap a Player during the draft: read its card, and take it if it's your pick and it's still free
   async function showPick(cid) {
@@ -1263,20 +1264,29 @@
       const t = await choose('Second bite (20) on…', O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target2 = t;
     }
+    if (atk.discard) { // discard cost: pick whole cards, never points
+      const n = E.payCount(c, atk), pool = E.payable(c, atk);
+      if (pool.length > n) {
+        const ids = await chooseMulti(`${atk.name}: discard ${n} ${atk.discardClass ? suitSym(d.cls) + ' ' : ''}energy card${n === 1 ? '' : 's'}`,
+          pool.map(x => ({ label: E.cardLabel(x), value: x.id })), s => ({ ok: s.length === n, note: `Selected ${s.length} of ${n}` }));
+        if (!ids) return; action.payIds = ids;
+      }
+    }
     act(action);
   }
 
   async function doRetreat() {
     const v = app.view, P = v.players[v.me], c = P.chars[P.arena], d = E.BY_ID[c.cid];
     if (c.status.noRetreat) return toast(`${d.name} can't retreat this turn.`);
-    const to = await choose(`Retreat ${d.name} (cost ${d.retreat})`, P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })), 'Choose who comes in.');
+    const to = await choose(`Retreat ${d.name} (${d.retreat ? 'discard ' + retreatText(d.retreat) : 'free'})`, P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })), 'Choose who comes in.');
     if (!to) return;
     let ids = [];
     if (d.retreat > 0) {
-      const tot = c.energy.reduce((s, x) => s + E.cardValue(x), 0);
-      if (tot < d.retreat) return toast(`Not enough energy attached to retreat (need ${d.retreat}).`);
-      ids = await chooseMulti(`Discard energy worth ${d.retreat}+`, c.energy.map(x => ({ label: E.cardLabel(x), sub: 'worth ' + E.cardValue(x), value: x.id })),
-        s => { const sum = s.reduce((a, id) => a + E.cardValue(c.energy.find(x => x.id === id)), 0); return { ok: sum >= d.retreat, note: `Selected ${sum} / ${d.retreat}` }; });
+      const n = d.retreat;
+      if (c.energy.length < n) return toast(`Not enough energy cards attached to retreat (need ${n}).`);
+      if (c.energy.length === n) ids = c.energy.map(x => x.id);
+      else ids = await chooseMulti(`Discard ${retreatText(n)} to retreat`, c.energy.map(x => ({ label: E.cardLabel(x), value: x.id })),
+        s => ({ ok: s.length === n, note: `Selected ${s.length} of ${n}` }));
       if (!ids) return;
     }
     act({ type: 'retreat', to, cardIds: ids });
@@ -1319,6 +1329,7 @@
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 4 playing cards and 2 Activity cards instead of 5 and 3. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack or Ascend (either one ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Classless Players and the heart Royals have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
+      <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the energy cards attached to your Arena Player, shown on its card. A few attacks, like Eruption, also discard a card after they hit.</p>
       <p><b>Classes:</b> ♦ Magic beats ♣ Brute, ♣ Brute beats ♠ Cunning, ♠ Cunning beats ♦ Magic. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending takes the place of your attack, so it ends your turn. Before it you can still make your card play, play Activity cards and retreat. Queens and Kings also work as energy worth 12 and 13.</p>
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
@@ -1335,7 +1346,7 @@
   // every Player in the game, grouped by class, with Ascension lines last
   function rosterHtml() {
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
-      <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${d.retreat}</div>
+      <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
