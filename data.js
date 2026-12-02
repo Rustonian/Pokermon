@@ -69,8 +69,8 @@
       { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
 
     // ---- Cunning (♠) ----
-    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 100, retreat: 1, attacks: [
-      { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 10, text: 'Move 1 energy card from the opposing Arena Player to this one. Deals 10 to itself' },
+    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
+      { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, text: 'Move 1 energy card from the opposing Arena Player to this one. Deals 20 to itself' },
       { name: 'Broadside', dmg: 60, total: 18, min: 10 } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
@@ -84,7 +84,7 @@
 
     { id: 'rogue', icon: '🗡️', name: 'Cloaked Stranger', cls: 'cunning', hp: 90, retreat: 1, attacks: [
       { name: 'Smoke Bomb', dmg: 20, total: 8, min: 4, effect: 'smokebomb', text: 'Then you may swap with one of your Bench Players for free' },
-      { name: 'Backstab', dmg: 30, total: 12, min: 6, effect: 'backstab', boost: 30, boostDiscard: 1, text: 'If the target is already damaged, you may discard 1 energy card to do 30 more' } ] },
+      { name: 'Backstab', dmg: 30, total: 12, min: 10, effect: 'backstab', boost: 30, boostDiscard: 1, text: 'If the target is already damaged, you may discard 1 energy card to do 30 more' } ] },
     { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1,
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
