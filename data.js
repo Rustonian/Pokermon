@@ -25,9 +25,6 @@
     { id: 'twin_poppies', icon: '🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 5, attacks: [
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
-    { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'magic', hp: 100, retreat: 10, attacks: [
-      { name: 'Static Field', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 24, min: 14, effect: 'discard5', text: 'Then discard 5 worth of his energy' } ] },
 
     { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 70, retreat: 0, attacks: [
       { name: 'Glitter', dmg: 20, total: 6, min: 3, effect: 'dazzle', text: "Flip a coin: heads, the target can't attack next turn" },
@@ -97,6 +94,9 @@
       { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
+    { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 10, attacks: [
+      { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
+      { name: 'Thunderbolt', dmg: 80, total: 24, min: 0, effect: 'discard5', text: 'Then discard 5 worth of his energy' } ] },
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 10, attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'White Fire', dmg: 60, total: 20, min: 0 } ] },
