@@ -254,6 +254,7 @@
   window.POKERMON_SFX = {
     play, cues, cueFor, unlock,
     muted: () => muted,
+    ready: () => !!ctx && ctx.state === 'running',
     setMuted(m) { muted = !!m; try { localStorage.setItem(KEY, muted ? 'off' : 'on'); } catch (e) { } if (!muted) { unlock(); play('good'); } },
     supported: !!AC,
   };
