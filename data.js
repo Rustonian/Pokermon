@@ -18,10 +18,6 @@
     { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 10, attacks: [
       { name: 'Fireball', dmg: 50, total: 15, min: 8 },
       { name: 'Arcane Storm', dmg: 70, total: 22, min: 12 } ] },
-    { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'magic', hp: 90, retreat: 10,
-      ability: 'Blood Feud: does 30 more damage to Barbarian', attacks: [
-      { name: 'Grave Axe', dmg: 40, total: 12, min: 6 },
-      { name: 'Bone Fury', dmg: 70, total: 20, min: 12 } ] },
     { id: 'twin_poppies', icon: '🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 5, attacks: [
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
@@ -79,9 +75,6 @@
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14 } ] },
 
-    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'brute', hp: 70, retreat: 5, attacks: [
-      { name: 'Pickpocket', dmg: 20, total: 6, min: 3, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
-      { name: 'Shiv', dmg: 40, total: 12, min: 6 } ] },
     { id: 'rogue', icon: '🗡️', name: 'Rogue', cls: 'cunning', hp: 90, retreat: 5, attacks: [
       { name: 'Smoke Bomb', dmg: 20, total: 8, min: 4, effect: 'smokebomb', text: 'Then you may swap with one of your Bench Players for free' },
       { name: 'Backstab', dmg: 30, total: 12, min: 6, effect: 'backstab', text: 'Does 30 more if the target is already damaged' } ] },
@@ -100,6 +93,13 @@
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 10, attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'White Fire', dmg: 60, total: 20, min: 0 } ] },
+    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'royal', hp: 70, retreat: 5, attacks: [
+      { name: 'Pickpocket', dmg: 20, total: 6, min: 0, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
+      { name: 'Shiv', dmg: 40, total: 12, min: 0 } ] },
+    { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 10,
+      ability: 'Blood Feud: does 30 more damage to Barbarian', attacks: [
+      { name: 'Grave Axe', dmg: 40, total: 12, min: 0 },
+      { name: 'Bone Fury', dmg: 70, total: 20, min: 0 } ] },
 
     // ---- Royals (face cards) ----
     // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:
