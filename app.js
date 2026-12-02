@@ -10,6 +10,19 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
   };
 
+  // ---------- color schemes ----------
+  const THEMES = [['classic', 'Classic', '#14112a'], ['terminal', 'Terminal', '#0b0d10']];
+  function curTheme() { const t = store.get('pkm-theme'); return THEMES.some(x => x[0] === t) ? t : 'classic'; }
+  function applyTheme(t) {
+    const th = THEMES.find(x => x[0] === t) || THEMES[0];
+    document.documentElement.dataset.theme = th[0];
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = th[2];
+  }
+  applyTheme(curTheme());
+  function themePicker(reg, after) {
+    return `<div class="themes">${THEMES.map(th => `<button class="opt ${curTheme() === th[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-theme', th[0]); applyTheme(th[0]); after(); })}>${th[1]}</button>`).join('')}</div>`;
+  }
+
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
     seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, autoTm: null };
@@ -82,7 +95,7 @@
     $('#app').innerHTML = `<div class="lobby">
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
-      <div class="suits">♠<span class="r">♥</span>♣<span class="r">♦</span></div>
+      <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="box"><h3>Your name</h3><input id="nm" maxlength="16" placeholder="e.g. Rusty" value="${esc(app.name)}"></div>
       ${join ? `<div class="box"><h3>Join game</h3><div class="bigcode">${esc(join)}</div>
         <button class="btn" ${on(() => go(() => startGuest(join)))}>Join game ${esc(join)}</button></div>` : `
@@ -98,6 +111,7 @@
         <button class="btn alt" ${on(() => go(startCpu))}>Play vs computer</button></div>`}
       <button class="link" ${on(() => go(startLocal))}>Two players on one device</button>
       <div><button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(showRoster)}>Characters</button></div>
+      <div class="box"><h3>Color scheme</h3>${themePicker(on, () => { const n = $('#nm'); if (n) app.name = n.value; renderLobby(); })}</div>
     </div>`;
   }
   function go(fn) {
@@ -239,11 +253,11 @@
   function alive(P) { return [P.arena, ...P.bench].filter(Boolean); }
   function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
   function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
-  function chip(c) { return `<span class="chip ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
+  function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   function dmgText(a) { return a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   function costText(a, cls) { return a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
-  function clsBadge(d) { return `<span class="clsb ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${CL(d.cls).name}">${suitSym(d.cls)}</span>`; }
+  function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${CL(d.cls).name}">${suitSym(d.cls)}</span>`; }
   function statusIcons(c) {
     const s = c.status, out = [];
     if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
@@ -295,7 +309,7 @@
   // ---------- card faces ----------
   function cardFace(c, cls, attrs) {
     const jk = c.r === 'JK', su = jk ? '' : E.SUIT_SYM[c.s];
-    return `<div class="slot"><div class="card ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''} ${cls || ''}" data-cid="${c.id}" ${attrs || ''}>
+    return `<div class="slot"><div class="card s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''} ${cls || ''}" data-cid="${c.id}" ${attrs || ''}>
       <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${E.isAscension(c) ? '<small>Ascend</small>' : jk ? '<small>Wild 10</small>' : ''}</div></div>`;
   }
   function actFace(a, cls, attrs) {
@@ -889,6 +903,7 @@
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showRoster)}>Characters</button>
+      <p style="margin:14px 0 0">Color scheme</p>${themePicker(son, showMenu)}
       <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`);
   }
   function showRules() {
