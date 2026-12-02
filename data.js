@@ -5,6 +5,7 @@
 // attached cards to discard, and an attack with `discard: n` discards n attached cards after it resolves
 // (`discardClass: true` means they must be class-suit cards). `selfDmg: n` is recoil. `boost` with `boostDiscard: n`
 // is extra damage the player may buy by discarding n attached cards (Backstab: only on an already damaged target).
+// `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
     magic:   { name: 'Magic',   suit: 'D', beats: 'brute',   color: '#7c4dff' },
@@ -16,7 +17,8 @@
   // effect keys are implemented in engine.js
   const PLAYERS = [
     // ---- Magic (♦) ----
-    { id: 'witch', icon: '🧙‍♀️', name: 'Dark Mage', cls: 'magic', hp: 80, retreat: 1, attacks: [
+    { id: 'witch', icon: '🧙‍♀️', name: 'Dark Mage', cls: 'magic', hp: 80, retreat: 0, benchTeleport: true,
+      ability: 'Teleport: once per turn, while she is on your Bench, she can swap into the Arena for free. It takes the place of your retreat', attacks: [
       { name: 'Curse Words', dmg: 20, total: 6, min: 3, effect: 'curse', text: "Target's next attack does 20 less" },
       { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
     { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 1, attacks: [

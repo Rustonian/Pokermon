@@ -128,7 +128,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* actions */
-.actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 8px 0; }
 .actions button { padding: 11px 4px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); font-weight: 800; font-size: 13px; }
 .actions button.primary { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
 .actions button.go { background: var(--gold); color: var(--on-gold); border-color: var(--gold); animation: pulse 1s infinite; }

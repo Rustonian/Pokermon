@@ -93,6 +93,13 @@
     return null;
   }
 
+  // Dark Mage's Teleport: a free rescue when the Arena Player is nearly out and no knockout is on offer
+  function teleportIn(st, p, atk) {
+    const P = st.players[p], me = P.arena && P.chars[P.arena];
+    if (!me || st.t.retreated || (atk && atk.ko) || hpLeft(me) > 30) return null;
+    const m = P.bench.map(i => P.chars[i]).find(c => def(c).benchTeleport && hpLeft(c) >= 50);
+    return m ? { type: 'teleportIn', iid: m.iid } : null;
+  }
   function activity(st, p, atk) {
     const P = st.players[p], O = st.players[1 - p], T = st.t;
     if (P.decree) return null;
@@ -189,7 +196,7 @@
     const play = cardPlay(st, p);
     if (play) return play;
     const atk = bestAttack(st, p);
-    return ascension(st, p, atk) || activity(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
+    return ascension(st, p, atk) || activity(st, p, atk) || teleportIn(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
   }
 
   const api = { next };

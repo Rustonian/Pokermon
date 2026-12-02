@@ -523,6 +523,13 @@
     if (!c || v.t.retreated || !P.bench.length || c.status.noRetreat) return false;
     return c.energy.length >= E.BY_ID[c.cid].retreat;
   }
+  // Bench Players that can Teleport into the Arena right now (Dark Mage)
+  function teleporters(v) {
+    const P = v.players[v.me];
+    if (!mayActNow(v) || v.phase !== 'play' || !P.arena || v.t.retreated) return [];
+    return P.bench.filter(i => E.BY_ID[P.chars[i].cid].benchTeleport);
+  }
+  function doTeleportIn(iid) { act({ type: 'teleportIn', iid }); }
   function actUsable(v, card) {
     const P = v.players[v.me], O = v.players[1 - v.me];
     const hearts = P.hand.filter(E.isHeart).length, room = P.hand.length < E.HAND_LIMIT;
@@ -612,6 +619,7 @@
         <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : out || !a.total ? '' : ` · so far ${needText(c, a, d.cls).replace('Energy ', '')}`}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
+      ${mine && teleporters(v).includes(iid) ? `<button class="btn" ${son(() => { closeSheet(); doTeleportIn(iid); })}>Teleport into the Arena</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
 
@@ -735,6 +743,7 @@
       html += `<div class="actions">
         <button class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
         <button ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>
+        ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>Teleport<small>${esc(E.BY_ID[P.chars[tp[0]].cid].name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
         <button ${mayAct && hearts.length >= 2 && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>♥♥ Draw</button>
         <button class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn</button></div>
         <div class="playinfo">${info}</div>`;

@@ -388,6 +388,15 @@
         log(st, `${shortName(arena)} retreats; ${shortName(P.chars[a.to])} enters the Arena.`);
         return null;
       }
+      case 'teleportIn': { // Dark Mage's Teleport: from the Bench straight into the Arena, nothing discarded
+        const m = P.chars[a.iid];
+        if (!arena || !m || !P.bench.includes(a.iid) || !def(m).benchTeleport) return 'Choose a Player on your Bench that can Teleport.';
+        if (T.retreated) return 'You have already retreated this turn.';
+        moveToBench(arena);
+        P.bench = P.bench.filter(x => x !== a.iid); P.bench.push(arena.iid); P.arena = a.iid; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
+        log(st, `${shortName(m)} teleports into the Arena; ${shortName(arena)} goes to the Bench.`);
+        return null;
+      }
       case 'ascend': return ascend(st, p, a, rng);
       case 'activity': return playActivity(st, p, a, rng);
       case 'attack': return attack(st, p, a, rng);
