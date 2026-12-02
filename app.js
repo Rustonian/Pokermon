@@ -284,7 +284,7 @@
   function statusIcons(c) {
     const s = c.status, out = [];
     if (s.infect) out.push('🧟'); if (s.poison) out.push('☠️'); if (s.burn) out.push('🔥'); if (s.sleep) out.push('💤');
-    if (s.dazzle) out.push('✨'); if (s.tired) out.push('😮‍💨'); if (s.noRetreat) out.push('🔒'); if (s.curse) out.push('🩸'); if (s.shell) out.push('🛡️'); if (s.mirror) out.push('🪞');
+    if (s.dazzle) out.push('✨'); if (s.tired) out.push('😮‍💨'); if (s.noRetreat) out.push('🔒'); if (s.curse) out.push('🩸'); if (s.shell) out.push('🛡️'); if (s.mirror) out.push('🪞'); if (s.trap) out.push('🪤');
     return out.join(' ');
   }
   function mayActNow(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn !== false; }
@@ -313,6 +313,11 @@
       case 'soullink': return alive(P).length > 1 && alive(P).some(i => P.chars[i].energy.length);
       case 'mirror': return !!P.arena && P.hand.length > 0;
       case 'phoenix': return P.ko.length > 0 && hearts >= 2;
+      case 'map': return (room && (v.deckCount > 0 || v.discard.length > 0)) || v.actDeckCount > 0 || v.actDiscard.length > 0;
+      case 'grave': return room && v.discard.length > 0;
+      case 'trap': return !!P.arena && !P.chars[P.arena].status.trap;
+      case 'loaded': return !P.loaded;
+      case 'coronation': return alive(P).length > 0 && P.hand.length > 0;
     }
     return true;
   }
@@ -380,6 +385,7 @@
     if (st.curse) sl.push('🩸 Cursed: next attack does 20 less');
     if (st.shell) sl.push('🛡️ Shell Up: takes 30 less damage from attacks until its next turn');
     if (st.mirror) sl.push('🪞 Mirror Shield: no damage this turn');
+    if (st.trap) sl.push('🪤 Booby Trap: a Player that attacks it in the Arena this turn takes 30');
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
       <p>${suitSym(d.cls)} ${CL(d.cls).name} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${d.retreat}</p>
       ${d.ability ? `<p><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
@@ -444,9 +450,9 @@
 
     const whose = v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? '▶ Your turn' : 'You'} · lost ${P.ko.length}/5</small></div>
+      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? '▶ Your turn' : 'You'} · lost ${P.ko.length}/5${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <div class="vs">${v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? '▶ Their turn' : 'Opponent'} · lost ${O.ko.length}/5</small></div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? '▶ Their turn' : 'Opponent'} · lost ${O.ko.length}/5${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <button class="link menu" ${on(showMenu)}>☰</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
@@ -537,6 +543,15 @@
     }
     if (pd.type === 'crystal') return `<div class="prompt"><h4>Crystal Ball: take one card</h4><div class="cards">${pd.cards.map(c =>
       cardFace(c, '', on(() => act({ type: 'crystalPick', cardId: c.id })))).join('')}</div></div>`;
+    if (pd.type === 'map') {
+      const m = app.map = app.map || {};
+      const ready = (!pd.cards.length || m.cardId) && (!pd.acts.length || m.actK);
+      return `<div class="prompt"><h4>Treasure Map: take ${[pd.cards.length && '1 playing card', pd.acts.length && '1 Activity card'].filter(Boolean).join(' and ')}</h4>
+        ${pd.cards.length ? `<div class="muted">Draw pile</div><div class="cards grid">${pd.cards.map(c => cardFace(c, m.cardId === c.id ? 'sel' : '', on(() => { m.cardId = c.id; render(); }))).join('')}</div>` : '<div class="muted">Your hand is full or the draw pile is empty, so no playing card.</div>'}
+        ${pd.acts.length ? `<div class="muted" style="margin-top:8px">Activity pile</div><div class="cards grid">${pd.acts.map(k => actFace({ id: 'map_' + k, k }, m.actK === k ? 'sel' : '', on(() => { m.actK = k; render(); }))).join('')}</div>
+          ${m.actK ? `<div class="muted">${esc(E.ACT_BY_ID[m.actK].name)}: ${esc(E.ACT_BY_ID[m.actK].text)}</div>` : ''}` : ''}
+        <button class="btn" ${ready ? on(() => { const a = { type: 'mapPick', cardId: m.cardId || null, actK: m.actK || null }; app.map = null; act(a); }) : 'disabled'}>Take</button></div>`;
+    }
     return '';
   }
 
@@ -566,7 +581,7 @@
     } else if (v && app.box) {
       const ev = app.box, who = v.players[ev.by].name;
       key = 'box' + ev.id; cls += ' light';
-      html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(who)} ${ev.type === 'ascend' ? 'Ascends' : 'attacks'}</div>
+      html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(who)} ${ev.type === 'ascend' ? 'Ascends' : ev.type === 'crown' ? 'holds a Coronation' : 'attacks'}</div>
         <div class="evicon">${ev.icon || '⚔️'}</div>
         <div class="evtitle">${esc(ev.lines[0] || '')}</div>
         ${ev.lines.slice(1).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
@@ -711,6 +726,8 @@
       case 'soullink': return { keys: mine(alive(P).filter(i => alive(P).some(j => j !== i && P.chars[j].energy.length))), hint: 'the Player who should receive the energy' };
       case 'mirror': return { keys: mine(P.arena && P.hand.length ? [P.arena] : []), hint: 'your Arena Player' };
       case 'phoenix': return { keys: mine(P.ko), hint: 'one of your knocked-out Players' };
+      case 'trap': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
+      case 'coronation': return { keys: mine(P.hand.length ? alive(P) : []), hint: 'one of your Players (needs a card in hand)' };
     }
     return { board: true };
   }
@@ -747,6 +764,28 @@
         if (ids) act({ ...base, iid, cardIds: ids });
         return;
       }
+      case 'grave': {
+        if (P.hand.length >= E.HAND_LIMIT) return toast(`Your hand is full (${E.HAND_LIMIT}).`);
+        if (!v.discard.length) return toast('The discard pile is empty.');
+        const pile = [...v.discard].sort((x, y) => E.cardValue(y) - E.cardValue(x));
+        const cardId = await choose('Grave Robber: take which card from the discard pile?', pile.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
+        if (cardId) act({ ...base, cardId });
+        return;
+      }
+      case 'coronation': {
+        const ch = P.chars[iid], cur = E.BY_ID[ch.cid];
+        const royals = D.PLAYERS.filter(x => (x.royal === 'Q' || x.royal === 'K') && x.id !== ch.cid);
+        const royal = await choose(`👑 Crown ${cur.name} as…`, royals.map(x => {
+          const n = x.royal === 'Q' ? 1 : 2;
+          return { label: `${x.icon} ${esc(x.name)}`, sub: `${suitSym(x.cls)} ${CL(x.cls).name} · ${x.hp} HP · costs ${n} card${n > 1 ? 's' : ''} from your hand`, disabled: P.hand.length < n, value: x.id };
+        }), `${ch.energy.length ? `All ${ch.energy.length} energy card${ch.energy.length > 1 ? 's' : ''} on ${esc(cur.name)} will be discarded. ` : ''}It is fully healed, and your turn ends with no attack.`);
+        if (!royal) return;
+        const n = E.BY_ID[royal].royal === 'Q' ? 1 : 2;
+        const ids = P.hand.length === n ? P.hand.map(c => c.id)
+          : await chooseMulti(`Discard ${n} card${n > 1 ? 's' : ''} from your hand`, P.hand.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })), sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
+        if (ids) act({ ...base, iid, royal, cardIds: ids });
+        return;
+      }
     }
     act(base);
   }
@@ -759,7 +798,7 @@
     const ok = await choose(`${d.icon} ${d.name}`, [{ label: 'Play it', disabled: !mayAct, value: true }],
       esc(d.text) + (mayAct ? `<br>Tip: drag it onto ${tg.board ? 'the board' : tg.hint} to play it.` : '<br>You can play this on your turn.'));
     if (!ok) return;
-    if (tg.board) return act({ type: 'activity', actId: card.id });
+    if (tg.board) return playActOn(card, null);
     if (!tg.keys.length) return toast(`No target right now: it needs ${tg.hint}.`);
     const owner = +tg.keys[0].split(':')[1], Q = v.players[owner];
     const iid = tg.keys.length === 1 ? tg.keys[0].split(':')[2]
@@ -845,7 +884,7 @@
     endDrag();
     if (!tg) { if (!overHand) toast(d.t.keys.length || d.t.board ? `Drop it on ${d.t.hint || 'the board'}.` : d.kind === 'card' ? "You've used your card play this turn." : `No target right now: it needs ${d.t.hint}.`); return; }
     if (d.kind === 'card') dropCard(d.t.item, tg.dataset.drop.split(':')[2]);
-    else if (d.t.board) act({ type: 'activity', actId: d.id });
+    else if (d.t.board) playActOn(d.t.item, null);
     else playActOn(d.t.item, tg.dataset.drop.split(':')[2]);
   });
   document.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.pid) endDrag(); });

@@ -159,6 +159,11 @@
     { id: 'soullink', icon: '🔗', name: 'Soul Link', copies: 1, text: 'Move energy cards between your own Players' },
     { id: 'mirror', icon: '🪞', name: 'Mirror Shield', copies: 2, text: "Discard any card from your hand: prevent all damage to your Arena Player on your opponent's next turn" },
     { id: 'phoenix', icon: '🪶', name: 'Phoenix Feather', copies: 1, text: 'Discard 2 hearts: return one knocked-out Player to your Bench with 30 HP' },
+    { id: 'map', icon: '🗺️', name: 'Treasure Map', copies: 1, text: 'Search the draw pile for any 1 playing card and the Activity pile for any 1 Activity card. Take both, then shuffle both piles' },
+    { id: 'coronation', icon: '👑', name: 'Coronation', copies: 1, text: 'Crown any one of your Players as any Queen or King. Costs every energy card on that Player, plus 1 card from your hand for a Queen or 2 for a King. Fully heals it and ends your turn (no attack)' },
+    { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip of yours lands heads: attacks, waking up, Nine Lives and Ghost's dodge" },
+    { id: 'grave', icon: '⚰️', name: 'Grave Robber', copies: 2, text: 'Take any 1 playing card from the discard pile' },
+    { id: 'trap', icon: '🪤', name: 'Booby Trap', copies: 2, text: "Trap your Arena Player: on your opponent's next turn, a Player that attacks it takes 30" },
   ];
 
   const data = { CLASSES, PLAYERS, ACTIVITIES };

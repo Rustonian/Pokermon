@@ -131,6 +131,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .cards { display: flex; padding: 8px 2px 4px; }
 .slot { flex: 1 1 0; min-width: 0; max-width: 62px; height: 80px; }
 .slot:last-child { flex: 0 0 56px; }
+/* a pile laid out to pick from (Treasure Map): cards wrap instead of overlapping */
+.cards.grid { flex-wrap: wrap; gap: 8px 5px; }
+.cards.grid .slot { flex: 0 0 56px; }
 /* playing cards and Activity cards share one size and layout */
 .card { position: relative; width: 56px; height: 80px; border-radius: 8px; background: var(--card); color: var(--card-fg); display: flex; flex-direction: column; align-items: center; justify-content: center;
   box-shadow: -2px 2px 4px #0007; cursor: grab; border: 2px solid var(--card-line); touch-action: none; transition: transform .12s; }

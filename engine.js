@@ -61,7 +61,14 @@
 
   function log(st, msg) { st.log.push(msg); if (st.log.length > 80) st.log.shift(); if (st.cap) st.cap.push(msg); }
   // every coin flip goes through here so both players can watch it
-  function flip(st, rng, label) { const h = rng() < 0.5; if (st.fl) st.fl.push({ label, h }); return h; }
+  // `owner` is the player the flip belongs to (heads is always the good side for them).
+  // While their Loaded Coin is active the flip always lands heads.
+  function flip(st, rng, label, owner) {
+    const loaded = owner != null && st.players[owner].loaded > 0;
+    const h = loaded ? true : rng() < 0.5;
+    if (st.fl) st.fl.push({ label: loaded ? label + ' (Loaded Coin)' : label, h });
+    return h;
+  }
   function flipNote(st, note) { if (st.fl && st.fl.length) st.fl[st.fl.length - 1].note = note; }
   function setEvent(st, ev) { st.evn = (st.evn || 0) + 1; st.event = Object.assign({ id: st.evn }, ev); }
   function pname(st, p) { return st.players[p].name; }
@@ -93,7 +100,7 @@
     st.turn = p; st.turnNo++;
     st.t = { drawn: false, playUsed: false, extraAttach: 0, heartDraw: false, retreated: false, rage: 0, sleepBlocked: false, blockWhy: '', actUsed: false, notes: [] };
     const P = st.players[p];
-    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.shell; delete s.mirror; }
+    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.shell; delete s.mirror; delete s.trap; }
     log(st, `--- ${P.name}'s turn ---`);
     const outer = st.cap; st.cap = st.t.notes; // start-of-turn effects are shown on the turn pop-up
     startEffects(st, p, rng);
@@ -121,7 +128,7 @@
       if (st.phase !== 'play') return;
       const a2 = P.arena && P.chars[P.arena];
       if (a2 && a2.status.sleep) {
-        if (flip(st, rng, `${shortName(a2)} is asleep`)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); flipNote(st, 'Heads: it wakes up'); }
+        if (flip(st, rng, `${shortName(a2)} is asleep`, p)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); flipNote(st, 'Heads: it wakes up'); }
         else { st.t.sleepBlocked = true; st.t.blockWhy = 'asleep'; log(st, `${shortName(a2)} flips tails and stays asleep (can't attack).`); flipNote(st, "Tails: it stays asleep and can't attack"); }
       }
       if (a2 && a2.status.dazzle) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'dazzled'; log(st, `${shortName(a2)} is dazzled and can't attack this turn.`); }
@@ -139,6 +146,7 @@
     st.endQueued = false;
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.curse; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; }
     delete P.decree;
+    for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s Loaded Coin wears off.`); }
     startTurn(st, 1 - p, rng);
   }
 
@@ -160,7 +168,7 @@
   function knockOut(st, owner, iid, rng) {
     const P = st.players[owner], c = P.chars[iid], d = def(c);
     if (c.cid === 'zombie_cat_herd') { // every knockout, not once per game
-      if (flip(st, rng, 'Nine Lives')) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
+      if (flip(st, rng, 'Nine Lives', owner)) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
       log(st, `Nine Lives: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
     }
     if (c.cid === 'pixie' && !c.revived) { // once per game
@@ -249,6 +257,15 @@
         const [c] = pd.cards.splice(i, 1); P.hand.push(c);
         for (let j = pd.cards.length - 1; j >= 0; j--) st.deck.push(pd.cards[j]);
         log(st, `${P.name} takes a card from the Crystal Ball.`);
+      } else if (pd.type === 'map') {
+        if (a.type !== 'mapPick') return 'Pick your cards from the Treasure Map.';
+        const c = pd.cards.length ? st.deck.find(x => x.id === a.cardId) : null;
+        if (pd.cards.length && !c) return 'Pick a playing card.';
+        const ac = pd.acts.length ? st.actDeck.find(x => x.k === a.actK) : null;
+        if (pd.acts.length && !ac) return 'Pick an Activity card.';
+        if (c) { st.deck = st.deck.filter(x => x !== c); P.hand.push(c); shuffle(st.deck, rng); }
+        if (ac) { st.actDeck = st.actDeck.filter(x => x !== ac); P.acts.push(ac); shuffle(st.actDeck, rng); }
+        log(st, `${P.name} takes ${[c && 'a playing card', ac && 'an Activity card'].filter(Boolean).join(' and ')} and shuffles.`);
       }
       st.pending.shift();
       continueAfterPending(st, rng);
@@ -349,7 +366,7 @@
   // Ghost's Incorporeal: coin flip to shave 20 off an attack's damage.
   function ghostly(st, target, dmg, rng) {
     if (target.cid !== 'ghost' || dmg <= 0) return dmg;
-    if (flip(st, rng, 'Incorporeal')) { log(st, 'Incorporeal: heads, Ghost takes 20 less.'); flipNote(st, 'Heads: Ghost takes 20 less'); return Math.max(0, dmg - 20); }
+    if (flip(st, rng, 'Incorporeal', target.owner)) { log(st, 'Incorporeal: heads, Ghost takes 20 less.'); flipNote(st, 'Heads: Ghost takes 20 less'); return Math.max(0, dmg - 20); }
     log(st, 'Incorporeal: tails.'); flipNote(st, 'Tails: full damage'); return dmg;
   }
 
@@ -360,7 +377,7 @@
     if (P.decree) return "Royal Decree: you can't play Activity cards this turn.";
     const k = card.k, nm = ACT_BY_ID[k].name;
     const arena = P.arena && P.chars[P.arena];
-    let msg = '';
+    let msg = '', crowned = null;
     switch (k) {
       case 'potion': {
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
@@ -434,11 +451,61 @@
         P.ko = P.ko.filter(x => x !== a.iid); P.bench.push(a.iid);
         msg = `revives ${shortName(c)} to the Bench with 30 HP`; break;
       }
+      case 'map': {
+        // search both piles: any 1 playing card (if there is room in hand) and any 1 Activity card
+        if (!st.deck.length && st.discard.length) { st.deck = shuffle(st.discard, rng); st.discard = []; }
+        if (!st.actDeck.length && st.actDiscard.length) { st.actDeck = shuffle(st.actDiscard, rng); st.actDiscard = []; }
+        const room = P.hand.length < HAND_LIMIT;
+        const order = 'DCSHJ';
+        const cards = room ? [...st.deck].sort((x, y) => order.indexOf(x.s) - order.indexOf(y.s) || cardValue(y) - cardValue(x)) : [];
+        const acts = ACTIVITIES.map(x => x.id).filter(id => st.actDeck.some(x => x.k === id));
+        if (!cards.length && !acts.length) return room ? 'Both piles are empty.' : `Your hand is full (${HAND_LIMIT}) and the Activity pile is empty.`;
+        st.pending.push({ type: 'map', player: p, cards, acts });
+        msg = 'searches the piles'; break;
+      }
+      case 'grave': {
+        if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
+        const c = st.discard.find(x => x.id === a.cardId); if (!c) return 'Choose a card from the discard pile.';
+        st.discard = st.discard.filter(x => x !== c); P.hand.push(c);
+        msg = `takes ${cardLabel(c)} from the discard pile`; break;
+      }
+      case 'trap': {
+        if (!arena) return 'No Arena Player.';
+        if (arena.status.trap) return `${shortName(arena)} is already trapped.`;
+        arena.status.trap = true;
+        msg = `rigs ${shortName(arena)}: an attacker takes 30 next turn`; break;
+      }
+      case 'loaded': P.loaded = 2; msg = 'every coin flip of theirs lands heads this turn and next'; break;
+      case 'coronation': {
+        // Crown ANY of your Players as ANY Queen or King. Costs every energy card on that Player
+        // plus 1 (Queen) or 2 (King) cards from hand, and ends the turn.
+        const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
+        const into = BY_ID[a.royal];
+        if (!into || (into.royal !== 'Q' && into.royal !== 'K')) return 'Choose a Queen or King.';
+        if (t.cid === into.id) return `That Player is already the ${into.name}.`;
+        const n = into.royal === 'Q' ? 1 : 2, ids = a.cardIds || [];
+        if (ids.length !== n || new Set(ids).size !== n || ids.some(id => !P.hand.find(x => x.id === id))) return `Crowning a ${into.royal === 'Q' ? 'Queen' : 'King'} costs ${n} card${n > 1 ? 's' : ''} from your hand.`;
+        const cs = takeFromHand(P, ids), old = shortName(t);
+        st.discard.push(...cs, ...t.energy); t.energy = [];
+        t.cid = into.id; t.dmg = 0; t.status = t.status.infect ? { infect: true } : {}; // only a Potion cures infection
+        crowned = { t, old };
+        msg = `crowns ${old} as the ${into.name}`; break;
+      }
       default: return 'Unknown Activity card.';
     }
     P.acts = P.acts.filter(x => x !== card); st.actDiscard.push(card); T.actUsed = true;
     log(st, `${P.name} plays ${nm}: ${msg}.`);
     setEvent(st, { type: 'activity', by: p, icon: ACT_BY_ID[k].icon, lines: [`${P.name} plays ${nm}: ${msg}.`] });
+    if (crowned) { // shown to both players like an Ascension, then the turn ends
+      const t = crowned.t;
+      st.cap = [];
+      log(st, `\u{1F451} ${crowned.old} is crowned the ${def(t).name}! Fully healed.`);
+      if (t.cid === 'king_d') { const n = draw(st, p, 2); log(st, `Command: draws ${n} card${n === 1 ? '' : 's'}.`); }
+      setEvent(st, { type: 'crown', by: p, src: t.iid, icon: def(t).icon, lines: st.cap, hits: [] });
+      st.cap = null;
+      if (P.arena === t.iid) { T.sleepBlocked = false; T.blockWhy = ''; }
+      endTurn(st, rng);
+    }
     return null;
   }
 
@@ -516,16 +583,20 @@
     let base = atk.dmg;
     if (atk.effect === 'triplesnap') {
       let heads = 0; const flips = [];
-      for (let i = 0; i < 3; i++) { const h = flip(st, rng, 'Triple Snap'); flips.push(h ? 'H' : 'T'); if (h) heads++; }
+      for (let i = 0; i < 3; i++) { const h = flip(st, rng, 'Triple Snap', p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
       base = 30 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'fate') {
       let heads = 0; const flips = [];
-      for (let i = 0; i < 2; i++) { const h = flip(st, rng, atk.name); flips.push(h ? 'H' : 'T'); if (h) heads++; }
+      for (let i = 0; i < 2; i++) { const h = flip(st, rng, atk.name, p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
       base = 40 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'warpath' && P.ko.length) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (atk.effect === 'backstab' && target.dmg > 0) { base += 30; log(st, 'Backstab: +30 on a wounded target.'); }
+    // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
+    const hostile = atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate';
+    const trapped = hostile && target.status.trap && O.arena === target.iid;
+    if (trapped) delete target.status.trap;
     let dmg = base;
     if (base > 0) {
       dmg += T.rage;
@@ -552,7 +623,7 @@
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
       if (atk.effect === 'dazzle') {
-        if (flip(st, rng, atk.name)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is dazzled and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
+        if (flip(st, rng, atk.name, p)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is dazzled and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
         else { log(st, 'Tails: the glitter misses.'); flipNote(st, 'Tails: no effect'); }
       }
       if (atk.effect === 'decree') { O.decree = true; log(st, `${O.name} can't play Activity cards next turn.`); }
@@ -595,6 +666,9 @@
     if (st.phase === 'play' && (atk.effect === 'self20' || atk.effect === 'self30')) {
       const n = atk.effect === 'self20' ? 20 : 30;
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);
+    }
+    if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
+      log(st, `Booby Trap! ${shortName(me)} takes 30.`); damage(st, p, me.iid, 30, rng);
     }
 
     setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
@@ -643,7 +717,7 @@
     o.actsCount = o.acts.length; o.acts = [];
     v.deckCount = v.deck.length; v.deck = [];
     v.actDeckCount = v.actDeck.length; v.actDeck = [];
-    v.pending = v.pending.map(x => (x.type === 'crystal' && x.player !== p) ? { type: 'crystal', player: x.player } : x);
+    v.pending = v.pending.map(x => ((x.type === 'crystal' || x.type === 'map') && x.player !== p) ? { type: x.type, player: x.player } : x);
     v.me = p;
     return v;
   }

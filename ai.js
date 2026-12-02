@@ -11,7 +11,8 @@
   const maxBy = (arr, f) => arr.reduce((b, x) => (b === null || f(x) > f(b)) ? x : b, null);
 
   function estimate(st, atk, me, target, inArena) {
-    let d = atk.effect === 'triplesnap' ? 45 : atk.effect === 'fate' ? 40 : atk.dmg;
+    const sure = st.players[me.owner].loaded > 0; // Loaded Coin: every flip is heads
+    let d = atk.effect === 'triplesnap' ? (sure ? 90 : 45) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg;
     if (atk.effect === 'backstab' && target.dmg > 0) d += 30;
     if (d <= 0) return 0;
     d += st.t.rage || 0;
@@ -116,6 +117,32 @@
           if (t) return { ...base, iid: t.iid }; break;
         }
         case 'mirror': if (me && hpLeft(me) <= 50 && P.hand.length >= 2) return { ...base, cardId: maxBy(P.hand, c => -cardValue(c)).id }; break;
+        case 'map': if ((P.hand.length < HAND_LIMIT && (st.deck.length || st.discard.length)) || st.actDeck.length || st.actDiscard.length) return base; break;
+        case 'grave': {
+          if (P.hand.length >= HAND_LIMIT || !me) break;
+          const c = maxBy(st.discard, x => cardValue(x) + (fits(x, me) ? 5 : 0));
+          if (c && cardValue(c) >= 9) return { ...base, cardId: c.id }; break;
+        }
+        case 'trap': if (me && foe && !me.status.trap && def(foe).attacks.some(x => x.dmg > 0 && canPay(foe, x))) return base; break;
+        case 'loaded': {
+          if (P.loaded || !me) break;
+          const flips = st.turnNo > 1 && !T.sleepBlocked && def(me).attacks.some(x => (x.effect === 'triplesnap' || x.effect === 'fate') && canPay(me, x));
+          const dodge = (me.cid === 'ghost' || me.cid === 'zombie_cat_herd') && hpLeft(me) <= 60;
+          if (flips || dodge) return base; break;
+        }
+        case 'coronation': {
+          // a rescue: crown a badly hurt Player (full heal) when no knockout is on offer
+          if ((atk && atk.ko) || !P.hand.length) break;
+          const t = maxBy(alive(P).filter(c => def(c).royal !== 'K' && hpLeft(c) <= 40 && c.dmg >= 30), c => -energyTotals(c).total);
+          if (!t) break;
+          const rank = P.hand.length >= 3 ? 'king_' : def(t).royal === 'Q' ? null : 'queen_';
+          if (!rank) break;
+          const n = rank === 'king_' ? 2 : 1;
+          const pay = [...P.hand].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, n);
+          const rest = P.hand.filter(c => !pay.includes(c));
+          const suit = maxBy(['d', 'c', 's', 'h'], x => rest.reduce((sum, c) => sum + (x === 'h' ? cardValue(c) / 2 : c.s.toLowerCase() === x || c.s === 'J' ? cardValue(c) : 0), 0));
+          return { ...base, iid: t.iid, royal: rank + suit, cardIds: pay.map(c => c.id) };
+        }
         case 'phoenix': if (P.ko.length && hearts.length >= 2) return { ...base, iid: maxBy(P.ko, i => def(P.chars[i]).hp), cardIds: hearts.sort((a, b) => cardValue(a) - cardValue(b)).slice(0, 2).map(c => c.id) }; break;
       }
     }
@@ -131,6 +158,13 @@
     const pd = st.pending[0];
     if (pd && pd.player === p) {
       if (pd.type === 'promote') return { type: 'promote', iid: maxBy(P.bench, i => energyTotals(P.chars[i]).total * 2 + hpLeft(P.chars[i])) };
+      if (pd.type === 'map') {
+        const me = P.arena && P.chars[P.arena];
+        const c = maxBy(pd.cards, x => cardValue(x) + (me && fits(x, me) ? 5 : 0));
+        const order = ['potion', 'phoenix', 'mirror', 'chest', 'rage', 'dispel', 'trap', 'surge'];
+        const k = order.find(x => pd.acts.includes(x)) || pd.acts[0];
+        return { type: 'mapPick', cardId: c ? c.id : null, actK: k || null };
+      }
       if (pd.type === 'crystal') return { type: 'crystalPick', cardId: maxBy(pd.cards, cardValue).id };
       if (pd.type === 'discardDown') return { type: 'discardDown', cardIds: [...P.hand].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, pd.n).map(c => c.id) };
     }
