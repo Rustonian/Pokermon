@@ -199,9 +199,14 @@ body.dragging { cursor: grabbing; }
 .coinres { font-weight: 800; font-size: 17px; color: var(--gold); opacity: 0; animation: pop .3s 1.85s ease-out forwards; }
 
 /* character list */
-.rhead { margin: 16px 0 2px; font-family: var(--display); font-size: 17px; color: var(--gold); }
+.rhead { margin: 28px 0 2px; font-family: var(--display); font-size: 17px; color: var(--gold); }
 .rhead small { font: 400 12px var(--font); color: var(--dim); margin-left: 6px; }
 .rost { border-left: 4px solid var(--cc, var(--line)); }
+.detail .rost { margin-top: 18px; padding: 12px 12px 12px 14px; }
+.rhead + .rost { margin-top: 10px; }
+.rost .h { align-items: center; gap: 10px; margin-bottom: 3px; }
+.rname { color: color-mix(in srgb, var(--cc) 72%, #fff); font-size: 16px; }
+.rhp { flex: none; padding: 2px 9px; border: 1.5px solid currentColor; border-radius: 999px; background: #00000038; color: color-mix(in srgb, var(--green) 80%, #fff); font-size: 12px; font-weight: 800; letter-spacing: .3px; white-space: nowrap; }
 .rost.magic { --cc: var(--magic); } .rost.brute { --cc: var(--brute); } .rost.cunning { --cc: var(--cunning); } .rost.royal { --cc: var(--royal); }
 .ratk { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 
