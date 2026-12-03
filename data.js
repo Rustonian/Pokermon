@@ -9,7 +9,7 @@
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
 // `ownBenchPick: n` (Tyranny, on the retired Bad King) also does n to one of the attacker's own Bench Players, chosen by the attacker.
 // `heartsDouble: true` (White Wizard): while he is in his owner's Arena, that player's heart heals are doubled (not the opponent's).
-// `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` poisons every opposing Bench Player.
+// `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` poisons the opposing Arena Player and every opposing Bench Player.
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
@@ -85,8 +85,8 @@
       { name: 'City Stomp', dmg: 70, total: 24, min: 14, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
     // Hercules: half god, all muscle
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, attacks: [
-      { name: 'Lion Wrestle', dmg: 30, total: 10, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
-      { name: 'Herculean Blow', dmg: 70, total: 24, min: 14, flipBonus: 20, text: 'Flip a coin: heads, his godly half kicks in for 20 more' } ] },
+      { name: 'Headlock', dmg: 30, total: 10, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
+      { name: 'Hammer Punch', dmg: 70, total: 24, min: 14, flipBonus: 20, text: 'Flip a coin: heads, his godly half kicks in for 20 more' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
@@ -99,7 +99,7 @@
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
     { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2,
-      ability: 'Dread: the first time each opposing Player attacks him, it flips a coin; tails, it is too scared and the attack fails. After that first try it attacks him as normal', attacks: [
+      ability: 'Dread: the first attack ever aimed at him flips a coin; tails, the attacker is too scared and the attack fails. It only happens once per game', attacks: [
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 energy cards' } ] },
 
@@ -120,7 +120,7 @@
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 20, total: 0, min: 0 },
-      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Poisons every opposing Bench Player: 10 damage each turn, even on the Bench, until it retreats from the Arena. Then Street Rat is knocked out' } ] },
+      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Poisons the opposing Arena Player and every opposing Bench Player: 10 damage each turn, even on the Bench, until it retreats from the Arena. Then Street Rat is knocked out' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     // Zeus has been Lightning Goddess, Sky Daddy and Demi God; the id stays 'lightning_goddess' so saved games keep working.

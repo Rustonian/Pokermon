@@ -451,11 +451,11 @@
   // Street Rat's Dodge: any attack aimed at it flips a coin, and on heads the whole attack misses (damage and effects).
   const AIMED = ['possess', 'curse', 'sleep', 'infect', 'poison', 'burn', 'noretreat', 'dazzle', 'plunder'];
   const aimed = atk => atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || AIMED.includes(atk.effect);
-  // Grendel's Dread: each opposing Player flips a coin the first time it attacks him, and on tails the whole attack fails.
-  // `faced` on the attacker marks that it has had its first try, whichever way the coin fell.
+  // Grendel's Dread: the first attack aimed at him in the game flips a coin (the attacker's), and on tails the whole attack fails.
+  // `dreadUsed` on Grendel marks that the one flip has happened, whichever way the coin fell.
   function dreads(st, me, target, atk, rng) {
-    if (!abil(target, 'grendel') || me.faced || !aimed(atk)) return false;
-    me.faced = true;
+    if (!abil(target, 'grendel') || target.dreadUsed || !aimed(atk)) return false;
+    target.dreadUsed = true;
     if (flip(st, rng, 'Dread', me.owner)) { log(st, `Dread: heads, ${shortName(me)} holds its nerve.`); flipNote(st, 'Heads: the attack goes ahead'); return false;  }
     log(st, `Dread: tails, ${shortName(me)} is too scared of ${shortName(target)} and the attack fails.`); flipNote(st, 'Tails: too scared, the attack fails'); return true;
   }
@@ -715,7 +715,7 @@
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = true; log(st, `${shortName(target)} falls asleep.`); }
       if (atk.effect === 'infect') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
-      if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
+      if (atk.effect === 'poison' || atk.effect === 'plague') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
       if (atk.effect === 'dazzle') {
@@ -734,8 +734,8 @@
       for (const iid of [...O.bench]) { if (st.phase !== 'play') break; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
     }
 
-    if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: every opposing Bench Player is poisoned where it sits
-      for (const iid of O.bench) { O.chars[iid].status.poison = true; log(st, `${shortName(O.chars[iid])} is poisoned.`); }
+    if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is poisoned above (if it survived); every opposing Bench Player is poisoned where it sits
+      for (const iid of O.bench) { if (iid === target.iid && dodged) continue; O.chars[iid].status.poison = true; log(st, `${shortName(O.chars[iid])} is poisoned.`); }
     }
 
     // self effects

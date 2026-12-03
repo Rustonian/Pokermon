@@ -16,7 +16,7 @@
     if (boost) d += atk.boost;
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
     if (d <= 0) return 0;
-    if (E.abil(target, 'grendel') && !me.faced && !sure) d /= 2; // Dread: the first attack on him is a coin flip
+    if (E.abil(target, 'grendel') && !target.dreadUsed && !sure) d /= 2; // Dread: the first attack on him is a coin flip
     d += st.t.rage || 0;
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
@@ -51,7 +51,7 @@
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
-        if (atk.effect === 'plague') score += 25 * O.bench.filter(i => !O.chars[i].status.poison).length; // poison that keeps ticking on their Bench
+        if (atk.effect === 'plague') score += 25 * O.bench.filter(i => !O.chars[i].status.poison).length + (foe.status.poison ? 0 : 12); // poison that keeps ticking on their Bench
         if (atk.selfKO) score -= (d >= hpLeft(t) && !O.bench.length) ? 0 : alive(P).length === 1 ? 500 : 70; // it costs the attacker; never as the last Player unless it wins
         let hurt = null;
         if (atk.ownBenchPick && P.bench.length) { // Tyranny: the healthiest Bench Player pays
