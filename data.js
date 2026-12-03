@@ -36,7 +36,7 @@
     { id: 'ghost', icon: '👻', name: 'Ghost', cls: 'magic', hp: 70, retreat: 1,
       ability: 'Apparition: when attacked, flip a coin; heads, the attack does no damage', attacks: [
       { name: 'Haunt', dmg: 30, total: 9, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
-      { name: 'Possession', dmg: 0, total: 0, min: 0, effect: 'possess', text: "The opposing Arena Player's ability does nothing for as long as it stays in the Arena" } ] },
+      { name: 'Possession', dmg: 0, total: 0, min: 0, effect: 'possess', text: "Choose one of the opposing Arena Player's attacks: it can't be used while that Player stays in the Arena. Works once on each opposing Player" } ] },
     { id: 'siren', icon: '🧜‍♀️', name: 'Siren', cls: 'magic', hp: 90, retreat: 1, attacks: [
       { name: 'Siren Song', dmg: 20, total: 9, min: 5, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Drowning Wave', dmg: 60, total: 18, min: 10 } ] },

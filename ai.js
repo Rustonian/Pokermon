@@ -38,20 +38,28 @@
         if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
         if (atk.discard) score -= 4 * atk.discard;
         if (['infect', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'decree', 'nightraid', 'plunder', 'usurp', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
-        if (atk.effect === 'possess' && t === foe && def(foe).ability && !foe.status.possessed) score += 22; // switching off an ability beats a small hit
+        let possessIdx = null;
+        if (atk.effect === 'possess') { // switch off the most dangerous attack the target can pay for
+          if (foe.wasPossessed) continue;
+          const threat = x => x.effect === 'triplesnap' ? 45 : x.effect === 'fate' ? 40 : x.dmg + (x.flipBonus || 0) / 2 + (x.effect ? 5 : 0);
+          const fa = def(foe).attacks, ready = fa.map((x, i) => i).filter(i => canPay(foe, fa[i]));
+          possessIdx = maxBy(ready.length ? ready : fa.map((x, i) => i), i => threat(fa[i]));
+          score += ready.length ? 12 + threat(fa[possessIdx]) / 2 : 6; // a ready big attack is worth more than a small hit
+        }
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
         if (atk.ownBench) for (const i of P.bench) score -= atk.ownBench >= hpLeft(P.chars[i]) ? 60 : atk.ownBench / 2;
         const a = Object.assign({}, action);
         if (boost) a.boost = true;
+        if (possessIdx !== null) a.possessIdx = possessIdx;
         if (atk.target === 'any') a.target = t.iid;
         if (atk.effect === 'twinbite' && O.bench.length) a.target2 = maxBy(O.bench, i => -hpLeft(O.chars[i]));
         if (!best || score > best.score) best = { action: a, score, dmg: d, ko: d >= hpLeft(t) };
       }
     };
     def(me).attacks.forEach((atk, idx) => {
-      if (!canPay(me, atk)) return;
+      if (!canPay(me, atk) || E.attackOff(me, idx)) return;
       if (atk.effect === 'mimic') def(foe).attacks.forEach((c, mi) => { if (c.effect !== 'mimic') consider({ type: 'attack', idx, mimicIdx: mi }, c); });
       else consider({ type: 'attack', idx }, atk);
     });
@@ -100,6 +108,16 @@
     if (!me || st.t.retreated || (atk && atk.ko) || hpLeft(me) > 30) return null;
     const m = P.bench.map(i => P.chars[i]).find(c => def(c).benchTeleport && hpLeft(c) >= 50);
     return m ? { type: 'teleportIn', iid: m.iid } : null;
+  }
+  // Possessed with its better attack switched off: retreat to shake it off, when someone on the Bench can fight
+  function shakeOff(st, p, atk) {
+    const P = st.players[p], me = P.arena && P.chars[P.arena];
+    if (!me || !me.status.possessed || st.t.retreated || me.status.noRetreat || (atk && atk.ko)) return null;
+    const off = def(me).attacks[me.status.possessed - 1], cost = def(me).retreat;
+    if (!off || !canPay(me, off) || (atk && atk.dmg >= off.dmg) || me.energy.length < cost) return null;
+    const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => def(c).attacks.some(x => x.dmg > 0 && canPay(c, x))), c => energyTotals(c).total * 2 + hpLeft(c));
+    if (!t) return null;
+    return { type: 'retreat', to: t.iid, cardIds: [...me.energy].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, cost).map(c => c.id) };
   }
   function activity(st, p, atk) {
     const P = st.players[p], O = st.players[1 - p], T = st.t;
@@ -200,7 +218,7 @@
     const play = cardPlay(st, p);
     if (play) return play;
     const atk = bestAttack(st, p);
-    return ascension(st, p, atk) || activity(st, p, atk) || teleportIn(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
+    return ascension(st, p, atk) || activity(st, p, atk) || teleportIn(st, p, atk) || shakeOff(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
   }
 
   const api = { next };

@@ -238,9 +238,11 @@
   // whose Bench a promote prompt fills. Normally the chooser's own; Oracle's Foresight lets the attacker (`player`) choose for the other side (`of`).
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'curse', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
-  // does this Player have that Player's ability right now? Ghost's Possession switches an ability off
-  // for as long as the possessed Player stays in the Arena.
-  function abil(c, cid) { return !!c && c.cid === cid && !c.status.possessed; }
+  // does this Player have that Player's ability?
+  function abil(c, cid) { return !!c && c.cid === cid; }
+  // Ghost's Possession switches one attack off for as long as the possessed Player stays in the Arena.
+  // status.possessed holds that attack's number + 1; `wasPossessed` on the Player marks the once-per-Player use.
+  function attackOff(c, idx) { return !!c && c.status.possessed === idx + 1; }
 
   // ---------- actions ----------
   // apply(st, p, action, rng) mutates st; returns null on success or an error string.
@@ -593,6 +595,7 @@
     const myDef = def(me);
     const own = myDef.attacks[a.idx];
     if (!own) return 'Choose an attack.';
+    if (attackOff(me, a.idx)) return `${own.name} is switched off by Possession until ${shortName(me)} leaves the Arena.`;
     if (!canPay(me, own)) return 'Not enough energy for that attack.';
     let foe = O.arena && O.chars[O.arena];
     if (!foe) return 'No opposing Arena Player.';
@@ -601,6 +604,10 @@
       const copy = def(foe).attacks[a.mimicIdx];
       if (!copy || copy.effect === 'mimic') return 'Choose an attack to copy.';
       atk = copy;
+    }
+    if (atk.effect === 'possess') { // refused up front, so a wasted Possession never spends the turn
+      if (foe.wasPossessed) return `${shortName(foe)} has already been possessed once.`;
+      if (!def(foe).attacks[a.possessIdx]) return 'Choose which attack to switch off.';
     }
     // resolve main target
     let target = foe;
@@ -705,8 +712,8 @@
     if (!ko && st.phase === 'play' && st.revivedNow !== target.iid) { // a Player that just used Revival shrugs off the attack's effect
       const s = target.status;
       if (atk.effect === 'possess' && target === foe) {
-        if (def(target).ability && !s.possessed) { s.possessed = true; log(st, `${shortName(target)} is possessed: its ability (${def(target).ability.split(':')[0]}) does nothing while it stays in the Arena.`); }
-        else log(st, def(target).ability ? `${shortName(target)} is already possessed.` : `${shortName(target)} has no ability to take over.`);
+        s.possessed = a.possessIdx + 1; target.wasPossessed = true;
+        log(st, `${shortName(target)} is possessed: it can't use ${def(target).attacks[a.possessIdx].name} while it stays in the Arena.`);
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = true; log(st, `${shortName(target)} falls asleep.`); }
@@ -860,7 +867,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, abil, newGame, apply, viewFor, def, shortName, preview };
+    TEAM_SIZE, abil, attackOff, newGame, apply, viewFor, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

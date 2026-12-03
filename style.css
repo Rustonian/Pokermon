@@ -112,6 +112,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .detail .admg { font-size: 22px; }
 .aneed { font-size: 10px; color: var(--dim); margin-top: 1px; }
 .atk.ok { background: color-mix(in srgb, var(--green) 25%, transparent); }
+.atk.off { opacity: .45; }
+.atk.off b { text-decoration: line-through; }
+.detail .atkd.off .cost, .detail .atkd.off .muted, .detail .atkd.off .admg { opacity: .45; }
 .atk b { font-weight: 800; }
 
 /* log */
