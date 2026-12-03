@@ -106,7 +106,7 @@
   };
 
   // Saved games: a game between two signed-in players lives in the database (see section 7 of schema.sql).
-  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, status, waiting_on, turn_no, winner, updated_at';
+  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, status, waiting_on, turn_no, winner, created_at, updated_at';
   A.gameCreate = async (code, name, teams) => {
     const { data, error } = await sb.from('games').insert({ code, host_name: name, teams }).select().single();
     if (error) { const e = new Error(friendly(error)); e.dup = error.code === '23505'; throw e; }
@@ -131,6 +131,10 @@
     return data || [];
   };
   A.gameDelete = async id => { const { error } = await sb.from('games').delete().eq('id', id); if (error) fail(error); };
+  // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
+  // Declining or withdrawing a challenge is gameDelete.
+  A.challenge = async (opponentId, teams) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams }); if (error) fail(error); return data; };
+  A.challengeAccept = async id => { const { data, error } = await sb.rpc('accept_challenge', { p_game: id }); if (error) fail(error); return data; };
 
   // Playtest feedback: anyone can send a note, signed in or not. Nobody can read them from the game.
   A.feedback = async (message, name, context) => {

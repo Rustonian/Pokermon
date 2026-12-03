@@ -142,7 +142,7 @@ create table if not exists public.games (
   teams text not null default 'random' check (teams in ('random', 'pick', 'pick3')),
   state jsonb,
   ver int not null default 0,
-  status text not null default 'waiting' check (status in ('waiting', 'active', 'over')),
+  status text not null default 'waiting' check (status in ('waiting', 'active', 'over', 'challenge')),
   waiting_on smallint check (waiting_on in (0, 1, 2)),  -- 0 host, 1 guest, 2 both
   turn_no int,
   winner smallint check (winner in (0, 1)),
@@ -154,11 +154,20 @@ create unique index if not exists games_open_code on public.games (code) where s
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
 
--- every save must move the version up by exactly one
+-- every save must move the version up by exactly one. An open challenge (section 8) can only
+-- turn into a game, and only the challenged player can make that happen.
 create or replace function public.games_touch() returns trigger
 language plpgsql set search_path = public as $$
 begin
   if new.ver <> old.ver + 1 then raise exception 'Out of date. Reload the game.'; end if;
+  if old.status = 'challenge' then
+    if new.status <> 'active' or new.state is not null or auth.uid() is distinct from old.guest then
+      raise exception 'This challenge has not been accepted yet.';
+    end if;
+    if old.created_at < now() - interval '7 days' then raise exception 'That challenge has expired.'; end if;
+  elsif new.status = 'challenge' then
+    raise exception 'Bad game update.';
+  end if;
   new.updated_at := now();
   return new;
 end $$;
@@ -199,7 +208,7 @@ begin
   select username into nm from public.profiles where id = me;
   if nm is null then raise exception 'Pick a username first.'; end if;
   select id into gid from public.games
-    where code = upper(p_code) and status <> 'over' and me in (host, guest)
+    where code = upper(p_code) and status in ('waiting', 'active') and me in (host, guest)
     order by created_at desc limit 1;
   if gid is not null then return gid; end if;   -- already in it: just open it
   update public.games set guest = me, guest_name = nm, status = 'active', ver = ver + 1
@@ -217,3 +226,79 @@ language sql stable security definer set search_path = public
 as $$ select exists (select 1 from public.games where code = upper(p_code) and status = 'waiting'); $$;
 revoke all on function public.game_open(text) from public;
 grant execute on function public.game_open(text) to anon, authenticated;
+
+-- 8. Challenges ----------------------------------------------------------------
+-- A signed-in player can challenge another player from the leaderboard. A challenge is a row in
+-- `games` with status 'challenge': the challenger is the host, the challenged player is the guest.
+-- The challenged player accepts (it becomes an ordinary saved game) or declines (the row is
+-- deleted). The challenger can withdraw it the same way. Limits: one open challenge between any
+-- two players, 5 open challenges per challenger, and a challenge expires after 7 days.
+alter table public.games drop constraint if exists games_status_check;
+alter table public.games add constraint games_status_check check (status in ('waiting', 'active', 'over', 'challenge'));
+create unique index if not exists games_open_challenge on public.games (least(host, guest), greatest(host, guest)) where status = 'challenge';
+
+drop policy if exists "players drop an open challenge" on public.games;
+create policy "players drop an open challenge" on public.games for delete to authenticated
+  using ((select auth.uid()) in (host, guest) and status = 'challenge');
+
+create or replace function public.challenge(p_opponent uuid, p_teams text default 'random')
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  them text;
+  gid uuid;
+begin
+  if me is null then raise exception 'Sign in to challenge a player.'; end if;
+  select username into nm from public.profiles where id = me;
+  if nm is null then raise exception 'Pick a username first.'; end if;
+  if p_opponent is null or p_opponent = me then raise exception 'Pick another player to challenge.'; end if;
+  select username into them from public.profiles where id = p_opponent;
+  if them is null then raise exception 'That player is no longer here.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- one challenge at a time per challenger
+  delete from public.games where status = 'challenge' and created_at < now() - interval '7 days';
+  if exists (select 1 from public.games where status = 'challenge' and host = me and guest = p_opponent) then
+    raise exception 'You already have an open challenge to %.', them;
+  end if;
+  if exists (select 1 from public.games where status = 'challenge' and host = p_opponent and guest = me) then
+    raise exception '% has already challenged you. Answer it under Your games.', them;
+  end if;
+  if (select count(*) from public.games where status = 'challenge' and host = me) >= 5 then
+    raise exception 'You have 5 open challenges. Wait for an answer or withdraw one first.';
+  end if;
+
+  begin
+    insert into public.games (code, host, guest, host_name, guest_name, teams, status)
+    values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
+            me, p_opponent, nm, them, p_teams, 'challenge')
+    returning id into gid;
+  exception when unique_violation then
+    raise exception 'You and % already have an open challenge.', them;
+  end;
+  return gid;
+end $$;
+revoke all on function public.challenge(uuid, text) from public, anon;
+grant execute on function public.challenge(uuid, text) to authenticated;
+
+-- the challenged player accepts: the challenge becomes a saved game, dealt when either player opens it
+create or replace function public.accept_challenge(p_game uuid)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  gid uuid;
+begin
+  if me is null then raise exception 'Sign in to accept this challenge.'; end if;
+  update public.games set status = 'active', ver = ver + 1
+    where id = p_game and guest = me and status = 'challenge' and created_at >= now() - interval '7 days'
+    returning id into gid;
+  if gid is null then raise exception 'That challenge is no longer open.'; end if;
+  return gid;
+end $$;
+revoke all on function public.accept_challenge(uuid) from public, anon;
+grant execute on function public.accept_challenge(uuid) to authenticated;

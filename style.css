@@ -443,3 +443,10 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .games h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); text-align: center; font-weight: 600; }
 .games .opt { font-weight: 600; }
 .games .opt.done { opacity: .7; }
+
+/* Challenges: the button on the leaderboard and the Accept / Decline row under Your games */
+.lb td.act { text-align: right; white-space: nowrap; width: 1%; }
+.lb td.act .muted { font-size: 12px; font-weight: 400; }
+.chalb { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-size: 12px; font-weight: 800; }
+.games .opt.chal .pair { display: flex; gap: 8px; margin-top: 10px; }
+.games .opt.chal .pair .btn { margin-top: 0; padding: 10px; font-size: 14px; }
