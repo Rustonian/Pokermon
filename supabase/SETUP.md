@@ -33,6 +33,16 @@ The game runs without accounts until `config.js` has a Supabase URL and key.
 - Joining a saved game needs an account. Signed-out players still get the older live rooms,
   where the host keeps the page open.
 
+## Challenges
+
+- Signed-in players get a **Challenge** button beside every other player on the leaderboard.
+  They pick a game mode and send it.
+- The challenged player sees it under "Your games" with **Accept** and **Decline**. Accepting
+  turns it into an ordinary saved game. Declining removes it. The challenger can withdraw it.
+- Limits (section 8 of `schema.sql`): one open challenge between any two players, 5 open
+  challenges per challenger, and a challenge expires after 7 days.
+- There is no notification yet. The challenged player sees it the next time they open the game.
+
 ## Password reset ("Forgot your password?")
 
 The screens are built. Two settings in Supabase make the emails work:

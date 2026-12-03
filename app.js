@@ -446,7 +446,7 @@
     go(() => { closeSheet(); startGuest(c); });
   }
   function openGame(id) {
-    ACCT.gameGet(id).then(row => { if (row) openCloud(row); else { toast('That game is no longer there.'); history.replaceState(null, '', location.pathname); loadGames(true); } },
+    ACCT.gameGet(id).then(row => { if (row && isChal(row)) { history.replaceState(null, '', location.pathname); if (!app.mode) render(); showChallenge(row); } else if (row) openCloud(row); else { toast('That game is no longer there.'); history.replaceState(null, '', location.pathname); loadGames(true); } },
       e => toast(e.message));
   }
   function openCloud(row) {
@@ -462,7 +462,7 @@
     cloud.row = row; cloud.ver = row.ver; app.code = row.code;
     app.state = row.state || null;
     // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
-    if (!app.state && row.guest) {
+    if (!app.state && row.guest && !isChal(row)) {
       app.state = freshGame([row.host_name, row.guest_name], row.teams);
       app.state.meta = { gid: uuid(), uids: [row.host, row.guest] };
       cloud.dirty = true; setTimeout(cloudFlush, 0);
@@ -562,7 +562,17 @@
   setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') loadGames(); }, 20000);
   function gameSeat(g) { return g.host === ACCT.uid() ? 0 : 1; }
   function myMove(g) { return g.status === 'active' && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
-  function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(myMove).length : 0; }
+  function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
+  // challenges: a saved game that has not started yet, waiting for the challenged player (the guest) to answer
+  const CHAL_DAYS = 7, CHAL_MAX = 5;
+  function isChal(g) { return g.status === 'challenge'; }
+  function chalLeft(g) { return CHAL_DAYS * 864e5 - (Date.now() - new Date(g.created_at).getTime()); }
+  function chalOpen(g) { return isChal(g) && chalLeft(g) > 0; }
+  function chalIn(g) { return chalOpen(g) && g.guest === ACCT.uid(); }
+  function chalOut(g) { return chalOpen(g) && g.host === ACCT.uid(); }
+  function chalWith(id) { return signedIn() && cloud.list ? cloud.list.find(g => chalOpen(g) && (g.host === id || g.guest === id)) : null; }
+  function chalExpires(g) { const d = Math.ceil(chalLeft(g) / 864e5); return d <= 1 ? 'expires today' : `expires in ${d} days`; }
+  function modeName(t) { return (TEAMS.find(x => x[0] === t) || TEAMS[0])[1]; }
   function ago(iso) {
     const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
     return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' d ago';
@@ -570,12 +580,17 @@
   function gamesHtml() {
     if (!signedIn()) return '';
     loadGames();
-    const list = cloud.list;
-    if (!list || !list.length) return '';
-    const rank = g => myMove(g) ? 0 : g.status === 'active' ? 1 : g.status === 'waiting' ? 2 : 3;
+    const list = (cloud.list || []).filter(g => !isChal(g) || chalOpen(g)); // an expired challenge just drops off
+    if (!list.length) return '';
+    const rank = g => chalIn(g) ? 0 : myMove(g) ? 1 : g.status === 'active' ? 2 : g.status === 'over' ? 4 : 3;
     const rows = list.slice().sort((a, b) => rank(a) - rank(b));
     return `<div class="games"><h4>Your games</h4>${rows.map(g => {
       const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
+      if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
+        <small>${modeName(g.teams)} · ${ago(g.created_at)} · ${chalExpires(g)}</small>
+        <div class="pair"><button class="btn" ${on(() => acceptChallenge(g))}>Accept</button><button class="btn ghost" ${on(() => dropChallenge(g))}>Decline</button></div></div>`;
+      if (isChal(g)) return `<button class="opt grow" ${on(() => showChallenge(g))}>vs ${esc(g.guest_name)}
+        <small>⚔️ Challenge sent · ${modeName(g.teams)} · ${chalExpires(g)}</small></button>`;
       const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}`
         : g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
         : mine ? '▶ Your turn' : g.waiting_on == null ? 'Starting…' : 'Their turn';
@@ -1791,11 +1806,56 @@
     loadSheet('🏆 Leaderboard', ACCT.leaderboard, rows => {
       if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
       return `<p>Ranked by wins. A game counts when both players are signed in.</p>
-        <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th></tr>
+        <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
         ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.username)}</td><td>${r.wins}</td><td>${r.losses}</td>
-          <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td></tr>`).join('')}</table>
-        ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}`;
+          <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r)}</td>` : ''}</tr>`).join('')}</table>
+        ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
+        ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
     });
+  }
+  // ----- challenges: start a game with a player straight from the leaderboard -----
+  function challengeBtn(r) {
+    if (r.id === ACCT.uid()) return '';
+    const g = chalWith(r.id);
+    if (g && chalIn(g)) return `<button class="chalb" ${son(() => showChallenge(g))}>Answer</button>`;
+    if (g) return '<span class="muted">Challenged</span>';
+    return `<button class="chalb" ${son(() => showChallengeTo(r))}>Challenge</button>`;
+  }
+  function showChallengeTo(r) {
+    const send = btn => submitForm(btn, async () => {
+      await ACCT.challenge(r.id, curTeams());
+      closeSheet(); toast('Challenge sent to ' + r.username + '.'); loadGames(true);
+    });
+    openSheet(`<h3>⚔️ Challenge ${esc(r.username)}</h3>
+      <p>They accept or decline from their home screen. A challenge stays open for ${CHAL_DAYS} days, and you can have ${CHAL_MAX} open at a time.</p>
+      <p class="step">Game mode</p>${teamsPicker(son, () => showChallengeTo(r))}
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(e => send(e.target.closest('button')))}>Send challenge</button>
+      <button class="btn ghost" ${son(showLeaderboard)}>Back</button>`);
+  }
+  // an open challenge, opened from the Your games list (or the leaderboard): answer it, or withdraw your own
+  function showChallenge(g) {
+    if (!chalOpen(g)) { toast('That challenge has expired.'); return loadGames(true); }
+    const inb = chalIn(g);
+    openSheet(`<h3>⚔️ ${inb ? esc(g.host_name) + ' challenged you' : 'Challenge to ' + esc(g.guest_name)}</h3>
+      <p>Game mode: <b>${modeName(g.teams)}</b> · sent ${ago(g.created_at)} · ${chalExpires(g)}</p>
+      ${inb ? `<p>Accept and the game goes into Your games like any other. Play it live or a turn at a time.</p>
+        <button class="btn" ${son(() => acceptChallenge(g))}>Accept</button>
+        <button class="btn ghost" ${son(() => dropChallenge(g))}>Decline</button>`
+        : `<p>Waiting for ${esc(g.guest_name)} to accept or decline. The game starts when they accept.</p>
+        <button class="btn ghost" ${son(() => dropChallenge(g))}>Withdraw challenge</button>`}
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  }
+  function acceptChallenge(g) {
+    if (app.chalBusy) return; app.chalBusy = true;
+    ACCT.challengeAccept(g.id).then(id => { app.chalBusy = false; closeSheet(); app.name = ACCT.profile.username; openGame(id || g.id); },
+      e => { app.chalBusy = false; closeSheet(); toast(e.message); loadGames(true); });
+  }
+  function dropChallenge(g) {
+    if (app.chalBusy) return; app.chalBusy = true;
+    const mine = g.host === ACCT.uid();
+    ACCT.gameDelete(g.id).then(() => { toast(mine ? 'Challenge withdrawn.' : 'Challenge declined.'); },
+      e => toast(e.message)).then(() => { app.chalBusy = false; closeSheet(); if (cloud.list) cloud.list = cloud.list.filter(x => x.id !== g.id); if (!app.mode && !app.page) renderLobby(); loadGames(true); });
   }
   function showHistory() {
     const me = ACCT.uid(); if (!me) return;
@@ -1829,6 +1889,7 @@
     if (params().get('cards')) app.page = libTab(params().get('cards'));
     if (/^[0-9a-f-]{36}$/i.test(params().get('game') || '')) app.wantGame = params().get('game'); // a saved game: opened once the account has loaded
     render(); if (!app.page && params().get('join')) showPlay('join');
+    if (ACCT.ready) ACCT.onChange(); // the account can finish loading before this file runs: don't miss a saved game in the address
   }
   if (!window.Peer && !ACCT.enabled) setStatus('Online play could not load. Check your connection and reload.');
   window.__pokermon = app; app.act = act; app.cloud = cloud; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
