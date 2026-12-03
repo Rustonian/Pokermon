@@ -175,7 +175,7 @@
         if (flip(st, rng, `${shortName(a2)} is asleep`, p)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); flipNote(st, 'Heads: it wakes up'); }
         else { st.t.sleepBlocked = true; st.t.blockWhy = 'asleep'; log(st, `${shortName(a2)} flips tails and stays asleep (can't attack).`); flipNote(st, "Tails: it stays asleep and can't attack"); }
       }
-      if (a2 && a2.status.dazzle) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'dazzled'; log(st, `${shortName(a2)} is dazzled and can't attack this turn.`); }
+      if (a2 && a2.status.dazzle) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'confused'; log(st, `${shortName(a2)} is confused and can't attack this turn.`); }
       if (a2 && a2.status.tired) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'recovering'; log(st, `${shortName(a2)} is recovering and can't attack this turn.`); }
     }
   }
@@ -695,8 +695,8 @@
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
       if (atk.effect === 'dazzle') {
-        if (flip(st, rng, atk.name, p)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is dazzled and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
-        else { log(st, 'Tails: the glitter misses.'); flipNote(st, 'Tails: no effect'); }
+        if (flip(st, rng, atk.name, p)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is confused and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
+        else { log(st, `Tails: ${shortName(target)} ignores it.`); flipNote(st, 'Tails: no effect'); }
       }
     }
     if (st.phase === 'play' && second && O.chars[second.iid] && !O.ko.includes(second.iid)) {

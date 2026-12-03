@@ -674,7 +674,7 @@
     ['poison', '☠️', 'Poisoned: 10 damage at the start of its turn until it retreats'],
     ['burn', '🔥', 'Burned: 10 damage at the start of its turn until it retreats'],
     ['sleep', '💤', 'Asleep: flips a coin each turn, tails it can\u2019t attack'],
-    ['dazzle', '✨', "Dazzled: can't attack on its next turn"],
+    ['dazzle', '😵‍💫', "Confused: can't attack on its next turn"],
     ['tired', '😮‍💨', "Winded: can't attack on its next turn"],
     ['noRetreat', '🔒', "Locked in: can't retreat this turn"],
     ['curse', '🩸', 'Cursed: its next attack does 20 less'],

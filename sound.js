@@ -275,7 +275,7 @@
     [/is knocked out!/, 'ko'],
     [/takes \d+ from (infection|poison|burn)/, 'tick'],
     [/is infected/, 'infect'], [/is poisoned/, 'poison'], [/is burned/, 'burn'], [/is cursed/, 'curse'],
-    [/falls asleep|stays asleep/, 'sleep'], [/dazzled/, 'dazzle'],
+    [/falls asleep|stays asleep/, 'sleep'], [/dazzled|confused/, 'dazzle'],
     [/can't retreat|is winded|is recovering|Booby Trap!/, 'debuff'],
     [/ plays .+: .*heal/, 'heal'],
     [/ plays .+:/, 'activity'],
