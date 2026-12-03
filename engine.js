@@ -91,6 +91,7 @@
       st.draft = { pool: all, turn: rng() < 0.5 ? 0 : 1, size };
       log(st, `New game! Pick ${size}: take turns choosing ${size} Players each. ${pname(st, st.draft.turn)} picks first.`);
     } else log(st, 'New game! Each player picks an Arena Player.');
+    tickClock(st, Date.now());
     return st;
   }
 
@@ -188,7 +189,7 @@
     }
     if (st.pending.length) { st.endQueued = true; return; }
     st.endQueued = false;
-    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.curse; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; }
+    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.curse; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; if (s.rest && s.rest.n === 1) s.rest.n = 2; else delete s.rest; }
     for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s Loaded Coin wears off.`); }
     startTurn(st, 1 - p, rng);
   }
@@ -244,6 +245,30 @@
   // Ghost's Possession switches one attack off for as long as the possessed Player stays in the Arena.
   // status.possessed holds that attack's number + 1; `wasPossessed` on the Player marks the once-per-Player use.
   function attackOff(c, idx) { return !!c && c.status.possessed === idx + 1; }
+  // City Stomp can't be used two turns running. status.rest = { a: attack name, n } marks it: n is 1 on the turn it
+  // was used and 2 through its owner's next turn, then it clears. Only that attack rests, the Player's others still
+  // work, and it follows the Player to the Bench and back (and a Shapeshifter that copied it).
+  function resting(c, atk) { return !!c && !!atk && !!c.status.rest && c.status.rest.a === atk.name; }
+
+  // ---------- clock ----------
+  // How long each player has taken. st.clock = { ms: [a, b], who, at }: time already banked for each seat, whose
+  // clock is running (null during setup and once the game is over) and when it started (epoch ms). It runs for
+  // whoever the game is waiting on: the picker in a draft, the player whose turn it is, or the one a prompt is for.
+  function onClock(st) {
+    if (st.phase === 'draft') return st.draft ? st.draft.turn : null;
+    if (st.phase !== 'play') return null;
+    return st.pending.length ? st.pending[0].player : st.turn;
+  }
+  function tickClock(st, now) {
+    const k = st.clock || (st.clock = { ms: [0, 0], who: null, at: now });
+    if (k.who != null) k.ms[k.who] += Math.max(0, now - k.at);
+    k.who = onClock(st); k.at = now;
+  }
+  // time taken by seat p as of `now`, in ms (0 for a game saved before the clock existed, until its next move)
+  function clockMs(st, p, now) {
+    const k = st && st.clock; if (!k) return 0;
+    return k.ms[p] + (k.who === p ? Math.max(0, now - k.at) : 0);
+  }
 
   // ---------- actions ----------
   // apply(st, p, action, rng) mutates st; returns null on success or an error string.
@@ -254,6 +279,7 @@
     const fl = st.fl; delete st.fl;
     if (!err) {
       st.seq++;
+      tickClock(st, Date.now());
       if (fl.length) { // flips with the same label are shown together, at once
         const sets = [];
         for (const f of fl) {
@@ -431,16 +457,17 @@
     return before - c.dmg;
   }
 
-  // Takes a random card (playing or Activity) from the opponent. Returns null if they have none,
-  // 'full' if it was a playing card and the taker's hand was full (the card is discarded), else 'ok'.
+  // Takes a random card (playing or Activity) from the opponent. Returns null if they have none, else
+  // { card: its name, full }. `full`: it was a playing card and the taker's hand was full, so it is discarded.
+  // The card is named out loud: the thief now holds it and the victim knows what is missing.
   function stealRandom(st, p, rng) {
     const P = st.players[p], O = st.players[1 - p];
     const pool = [...O.hand.map(c => ['h', c]), ...O.acts.map(c => ['a', c])];
     if (!pool.length) return null;
     const [w, c] = pool[Math.floor(rng() * pool.length)];
-    if (w === 'h') { O.hand = O.hand.filter(x => x !== c); if (P.hand.length < HAND_LIMIT) P.hand.push(c); else { st.discard.push(c); return 'full'; } }
+    if (w === 'h') { O.hand = O.hand.filter(x => x !== c); if (P.hand.length < HAND_LIMIT) P.hand.push(c); else { st.discard.push(c); return { card: cardLabel(c), full: true }; } }
     else { O.acts = O.acts.filter(x => x !== c); P.acts.push(c); }
-    return 'ok';
+    return { card: w === 'h' ? cardLabel(c) : `${ACT_BY_ID[c.k].name} (Activity card)`, full: false };
   }
   // Ghost's Apparition: coin flip, heads and the attack does no damage at all.
   function ghostly(st, target, dmg, rng) {
@@ -499,7 +526,7 @@
         if (st.turnNo === 1) return "Thieves' Glove can't be played on the first turn of the game.";
         const r = stealRandom(st, p, rng);
         if (!r) return 'Your opponent has no cards.';
-        msg = r === 'full' ? 'steals a random card, but their hand is full so it is discarded' : 'steals a random card'; break;
+        msg = r.full ? `steals ${r.card} from ${O.name}, but their own hand is full so it is discarded` : `steals ${r.card} from ${O.name}`; break;
       }
       case 'surge': T.extraAttach++; msg = 'can attach one extra card this turn'; break;
       case 'dispel': {
@@ -600,6 +627,7 @@
       if (!copy || copy.effect === 'mimic') return 'Choose an attack to copy.';
       atk = copy;
     }
+    if (resting(me, atk)) return `${atk.name} can't be used two turns in a row. ${shortName(me)} can use it again next turn.`;
     if (atk.effect === 'possess') { // refused up front, so a wasted Possession never spends the turn
       if (foe.wasPossessed) return `${shortName(foe)} has already been possessed once.`;
       if (!def(foe).attacks[a.possessIdx]) return 'Choose which attack to switch off.';
@@ -655,7 +683,7 @@
     }
     if (atk.effect === 'pickpocket') {
       const r = stealRandom(st, p, rng);
-      if (r) log(st, r === 'full' ? `It steals a card from ${O.name}, but ${P.name}'s hand is full so it is discarded.` : `It steals a card from ${O.name}.`);
+      if (r) log(st, r.full ? `It steals ${r.card} from ${O.name}, but ${P.name}'s hand is full so it is discarded.` : `It steals ${r.card} from ${O.name}.`);
     }
     if (atk.effect === 'tarot') { if (draw(st, p, 1)) log(st, `${P.name} draws a card.`); }
     if (atk.effect === 'nightraid') {
@@ -736,7 +764,8 @@
       else log(st, `${shortName(second)} takes no damage.`);
     }
     if (st.phase === 'play' && atk.effect === 'benchsplash') {
-      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
+      const splash = atk.splash || 10;
+      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; log(st, `${shortName(O.chars[iid])} takes ${splash}.`); damage(st, 1 - p, iid, splash, rng); }
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
@@ -762,6 +791,7 @@
     if (st.phase === 'play' && atk.ownBenchPick && a.hurt && P.bench.includes(a.hurt)) { // Tyranny: the attacker picks which of their own Bench Players pays
       log(st, `${shortName(P.chars[a.hurt])} takes ${atk.ownBenchPick}.`); damage(st, p, a.hurt, atk.ownBenchPick, rng);
     }
+    if (atk.rest && !P.ko.includes(me.iid)) { me.status.rest = { a: atk.name, n: 1 }; log(st, `${shortName(me)} can't use ${atk.name} on its next turn.`); }
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {
       moveToBench(me); P.bench = P.bench.filter(x => x !== a.swapTo); P.bench.push(me.iid); P.arena = a.swapTo;
@@ -881,7 +911,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, abil, attackOff, newGame, apply, viewFor, migrate, def, shortName, preview };
+    TEAM_SIZE, abil, attackOff, resting, clockMs, newGame, apply, viewFor, migrate, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -690,6 +690,7 @@
     ['sleep', '💤', 'Asleep: flips a coin each turn, tails it can\u2019t attack'],
     ['dazzle', '😵‍💫', "Confused: can't attack on its next turn"],
     ['tired', '😮‍💨', "Winded: can't attack on its next turn"],
+    ['rest', '⏳', "Resting an attack: one of its attacks can't be used on its next turn"],
     ['noRetreat', '🔒', "Locked in: can't retreat this turn"],
     ['curse', '🩸', 'Cursed: its next attack does 20 less'],
     ['possessed', '👻', "Possessed: one of its attacks can't be used while it stays in the Arena"],
@@ -700,6 +701,7 @@
   function statusList(c) {
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
       const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
+      if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
   function statusIcons(c) {
@@ -725,8 +727,24 @@
   function needsDraw(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn === false; }
   function attackReady(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
-    return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i));
+    return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i) && !E.resting(c, a));
   }
+  // ---------- clock ----------
+  // Time each player has taken so far, beside their name. The running one ticks every second without a full redraw.
+  function clockText(ms) {
+    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), pad = n => String(n).padStart(2, '0');
+    return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+  }
+  function clockHtml(v, p) {
+    if (!v.clock) return '';
+    const run = v.clock.who === p;
+    return `<span class="clk ${run ? 'run' : ''}" data-clk="${p}" title="Time taken so far">⏱ ${clockText(E.clockMs(v, p, Date.now()))}</span>`;
+  }
+  setInterval(() => {
+    const v = app.view; if (!v || !v.clock || v.clock.who == null) return;
+    const el = document.querySelector(`[data-clk="${v.clock.who}"]`);
+    if (el) el.textContent = '⏱ ' + clockText(E.clockMs(v, v.clock.who, Date.now()));
+  }, 1000);
   function retreatText(n) { return n ? `${n} card${n === 1 ? '' : 's'}` : 'free'; }
   function canRetreat(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
@@ -803,7 +821,7 @@
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map((a, i) => { const ld = ko ? { text: dmgText(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i);
+        ${d.attacks.map((a, i) => { const ld = ko ? { text: dmgText(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a);
           return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
@@ -825,8 +843,8 @@
       ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
-      ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i), pay = E.canPay(c, a) && !off;
-        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
+      ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest, pay = E.canPay(c, a) && !off;
+        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
         <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : out || !a.total ? '' : ` · so far ${needText(c, a, d.cls).replace('Energy ', '')}`}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
@@ -922,9 +940,9 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}"><b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === me ? 'on' : ''}">${clockHtml(v, me)}<b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}"><b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}">${clockHtml(v, 1 - me)}<b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <button class="link menu" ${on(showMenu)}>☰</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
@@ -1438,15 +1456,15 @@
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
     const foe = O.chars[O.arena], fd = E.BY_ID[foe.cid];
     const used = a => a.effect === 'possess' && foe.wasPossessed; // Possession works once on each opposing Player
-    const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i); return {
+    const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a); return {
       label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`,
-      sub: off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? `✖ ${esc(fd.short || fd.name)} has already been possessed once` : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
-      disabled: blocked || off || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
+      sub: rest ? "⏳ Can't be used two turns in a row. Ready again next turn" : off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? `✖ ${esc(fd.short || fd.name)} has already been possessed once` : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
+      disabled: blocked || off || rest || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
     let atk = d.attacks[+idx];
     if (atk.effect === 'mimic') {
-      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a), value: String(i) })));
+      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a), value: String(i) })));
       if (m === null) return;
       action.mimicIdx = +m; atk = fd.attacks[+m];
     }
@@ -1876,7 +1894,7 @@
       ['village_idiot', "Notoriously awful. Stupid Question is free and, on heads, leaves the other Player too confused to attack. Retreats for free."],
       ['street_rat', "The lowest HP in the game, but every attack aimed at it flips a coin to miss. The Plague infects the whole opposing team, then knocks the rat out."],
       ['elf', "Elven Song heals 30 on your most damaged Player. Moonlit Arrow can hit any opposing Player, Bench included."],
-      ['frogzilla', "Sticky Tongue pulls a Bench Player into the Arena. City Stomp does 70 and hits the whole opposing Bench too."],
+      ['frogzilla', "Sticky Tongue pulls a Bench Player into the Arena. City Stomp does 70 and 20 to the whole opposing Bench too, but it can't be used two turns in a row."],
       ['demi_god', "Based on Hercules. Comes back once with 10 HP, and Hammer Punch grows with every energy card on him, up to 100."],
     ],
     roster: [

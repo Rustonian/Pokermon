@@ -70,8 +70,8 @@
       }
     };
     def(me).attacks.forEach((atk, idx) => {
-      if (!canPay(me, atk) || E.attackOff(me, idx)) return;
-      if (atk.effect === 'mimic') def(foe).attacks.forEach((c, mi) => { if (c.effect !== 'mimic') consider({ type: 'attack', idx, mimicIdx: mi }, c); });
+      if (!canPay(me, atk) || E.attackOff(me, idx) || E.resting(me, atk)) return;
+      if (atk.effect === 'mimic') def(foe).attacks.forEach((c, mi) => { if (c.effect !== 'mimic' && !E.resting(me, c)) consider({ type: 'attack', idx, mimicIdx: mi }, c); });
       else consider({ type: 'attack', idx }, atk);
     });
     return best;

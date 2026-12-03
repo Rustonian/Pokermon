@@ -84,7 +84,7 @@
       { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
     { id: 'frogzilla', icon: '🐸', name: 'Frogzilla', cls: 'brute', hp: 130, retreat: 2, attacks: [
       { name: 'Sticky Tongue', dmg: 20, total: 8, min: 4, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
-      { name: 'City Stomp', dmg: 70, total: 24, min: 14, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
+      { name: 'City Stomp', dmg: 70, total: 26, min: 20, effect: 'benchsplash', splash: 20, rest: true, text: "Also 20 to each opposing Bench Player. Can't be used again on your next turn" } ] },
     // Hercules: half god, all muscle
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [

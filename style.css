@@ -43,6 +43,8 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .who { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 12px; background: var(--panel); border: 2px solid var(--line); color: var(--dim); }
 .who b { display: block; font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .who small { font-size: 11px; }
+.who .clk { float: right; margin-left: 6px; font: 700 12px/20px 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .75; }
+.who .clk.run { opacity: 1; }
 .who.on { background: var(--gold); border-color: #fff2c4; color: #4a3500; box-shadow: 0 0 14px #f2c14e88; }
 .who.on b { color: var(--on-gold); } .who.on small { font-weight: 800; }
 .vs { align-self: center; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
