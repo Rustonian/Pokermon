@@ -2,7 +2,7 @@
 // next(st, p) returns ONE action for player p; the app applies it and asks again.
 (function (root) {
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.POKERMON;
-  const { BY_ID, cardValue, isHeart, isAscension, energyTotals, canPay, healAmount, HAND_LIMIT } = E;
+  const { BY_ID, cardValue, isHeart, energyTotals, canPay, healAmount, HAND_LIMIT } = E;
   const CLASSES = E.DATA.CLASSES;
   const def = c => BY_ID[c.cid];
   const hpLeft = c => def(c).hp - c.dmg;
@@ -22,7 +22,6 @@
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;
     if (target.status.shell) d -= target.status.shell;
-    if (E.abil(target, 'jack_c')) d -= 10;
     return Math.max(0, d);
   }
 
@@ -38,7 +37,7 @@
         let score = d + (d >= hpLeft(t) ? 100 : 0);
         if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
         if (atk.discard) score -= 4 * atk.discard;
-        if (['infect', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'decree', 'nightraid', 'plunder', 'usurp', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        if (['infect', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
         let possessIdx = null;
         if (atk.effect === 'possess') { // switch off the most dangerous attack the target can pay for
           if (foe.wasPossessed) continue;
@@ -47,7 +46,7 @@
           possessIdx = maxBy(ready.length ? ready : fa.map((x, i) => i), i => threat(fa[i]));
           score += ready.length ? 12 + threat(fa[possessIdx]) / 2 : 6; // a ready big attack is worth more than a small hit
         }
-        if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
+        if (['mend', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
         if (atk.ownBench) for (const i of P.bench) score -= atk.ownBench >= hpLeft(P.chars[i]) ? 60 : atk.ownBench / 2;
@@ -80,27 +79,12 @@
     }
     if (T.playUsed && !(T.extraAttach > 0)) return null;
     const mine = alive(P);
-    const jack = mine.some(c => def(c).royal === 'J'), queen = mine.some(c => def(c).royal === 'Q');
-    let cards = P.hand.filter(c => !((c.r === 'Q' && jack) || (c.r === 'K' && queen))); // keep Ascension cards we can use
-    if (!cards.length) cards = P.hand;
+    const cards = P.hand;
     const tgt = wanted(me) ? me : (maxBy(mine.filter(c => c !== me && wanted(c)), c => energyTotals(c).total * 2 + hpLeft(c)) || me);
     const want = wanted(tgt), e = energyTotals(tgt);
     const needCls = want ? want.min - e.cls > 0 : false;
     const card = maxBy(cards, c => cardValue(c) + (needCls && fits(c, tgt) ? 100 : 0) + (fits(c, tgt) ? 5 : 0) - (isHeart(c) ? 3 : 0));
     return { type: 'attach', cardId: card.id, iid: tgt.iid };
-  }
-
-  function ascension(st, p, atk) {
-    const P = st.players[p];
-    for (const card of P.hand.filter(isAscension)) {
-      const need = card.r === 'Q' ? 'J' : 'Q', n = card.r === 'Q' ? 1 : 2;
-      const t = alive(P).find(c => def(c).royal === need && c.energy.length >= n);
-      if (!t) continue;
-      if (atk && (atk.ko || t.dmg < 30)) continue; // a good attack beats Ascending
-      const cost = [...t.energy].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, n).map(c => c.id);
-      return { type: 'ascend', cardId: card.id, iid: t.iid, cardIds: cost };
-    }
-    return null;
   }
 
   // Dark Mage's Teleport: a free rescue when the Arena Player is nearly out and no knockout is on offer
@@ -122,7 +106,6 @@
   }
   function activity(st, p, atk) {
     const P = st.players[p], O = st.players[1 - p], T = st.t;
-    if (P.decree) return null;
     const me = P.arena && P.chars[P.arena], foe = O.arena && O.chars[O.arena];
     const hearts = P.hand.filter(isHeart);
     for (const card of P.acts) {
@@ -159,19 +142,6 @@
           const flips = st.turnNo > 1 && !T.sleepBlocked && def(me).attacks.some(x => (x.effect === 'triplesnap' || x.effect === 'fate' || x.flipBonus) && canPay(me, x));
           const dodge = (E.abil(me, 'ghost') || E.abil(me, 'zombie_cat_herd')) && hpLeft(me) <= 60;
           if (flips || dodge) return base; break;
-        }
-        case 'coronation': {
-          // a rescue: crown a badly hurt Player (full heal) when no knockout is on offer
-          // (needs a Queen or King in hand: the Player becomes that card)
-          if (atk && atk.ko) break;
-          const t = maxBy(alive(P).filter(c => def(c).royal !== 'K' && hpLeft(c) <= 40 && c.dmg >= 30), c => -energyTotals(c).total);
-          if (!t) break;
-          const rc = P.hand.filter(c => isAscension(c) && P.hand.length >= 3 && !(c.r === 'Q' && def(t).royal === 'Q'))
-            .sort((a, b) => cardValue(b) - cardValue(a))[0]; // a King if it can be paid for
-          if (!rc) break;
-          const n = 2;
-          const pay = P.hand.filter(c => c !== rc).sort((a, b) => cardValue(a) - cardValue(b)).slice(0, n);
-          return { ...base, iid: t.iid, royalCard: rc.id, cardIds: pay.map(c => c.id) };
         }
         case 'phoenix': if (P.ko.length && hearts.length >= 2) return { ...base, iid: maxBy(P.ko, i => def(P.chars[i]).hp), cardIds: hearts.sort((a, b) => cardValue(a) - cardValue(b)).slice(0, 2).map(c => c.id) }; break;
       }
@@ -219,7 +189,7 @@
     const play = cardPlay(st, p);
     if (play) return play;
     const atk = bestAttack(st, p);
-    return ascension(st, p, atk) || activity(st, p, atk) || teleportIn(st, p, atk) || shakeOff(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
+    return activity(st, p, atk) || teleportIn(st, p, atk) || shakeOff(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
   }
 
   const api = { next };

@@ -205,10 +205,6 @@
       [N.A3, N.D4, N.E4, N.A4].forEach((f, i) => wood(t + i * 0.06, f, 0.32, 0.26));
       pluck(t + 0.24, N.A3, 0.7, 0.16);
     },
-    ascend(t) { // voices swelling into a chord, with a harp run climbing through it
-      [[N.C3, 'oo'], [N.G3, 'ah'], [N.E4, 'ah']].forEach(([f, v], i) => voice(t + i * 0.08, f, 1.7, { vowel: v, gain: 0.13, attack: 0.35, release: 0.5 }));
-      [N.C3, N.G3, N.C4, N.E4, N.G4, N.C5].forEach((f, i) => pluck(t + 0.15 + i * 0.1, f, 1.3, 0.26));
-    },
     steal(t) { pluck(t, N.A3, 0.25, 0.3); pluck(t + 0.1, N.D4, 0.3, 0.3); S.slide(t + 0.05); },
     // bad things
     tick(t) { // poison, burn or infection doing its damage at the start of a turn
@@ -273,15 +269,14 @@
   // Which sound goes with a line of the game log? Both players get the same log, so both hear it.
   // (Attack damage and coin flips are timed with their animations instead, in app.js.)
   const RULES = [
-    [/Nine Lives!|Revival!|Iron Will!/, 'revive'],
+    [/Nine Lives!|Revival!/, 'revive'],
     [/wakes up/, 'good'],
     [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|wears off|^New game|Teams are set|revealed/, null],
     [/is knocked out!/, 'ko'],
-    [/Ascends into|is crowned/, 'ascend'],
     [/takes \d+ from (infection|poison|burn)/, 'tick'],
     [/is infected/, 'infect'], [/is poisoned/, 'poison'], [/is burned/, 'burn'], [/is cursed/, 'curse'],
     [/falls asleep|stays asleep/, 'sleep'], [/dazzled/, 'dazzle'],
-    [/can't retreat|can't play Activity|is winded|is recovering|Booby Trap!/, 'debuff'],
+    [/can't retreat|is winded|is recovering|Booby Trap!/, 'debuff'],
     [/ plays .+: .*heal/, 'heal'],
     [/ plays .+:/, 'activity'],
     [/heals? (by )?\d+|to heal|Fully healed/, 'heal'],

@@ -12,8 +12,6 @@
 
   // ---------- helpers ----------
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
-  function isAscension(c) { return c.r === 'Q' || c.r === 'K'; }
-  function royalId(rank, suit) { return ({ Q: 'queen_', K: 'king_', J: 'jack_' })[rank] + suit.toLowerCase(); }
   function cardLabel(c) { return c.r === 'JK' ? 'Joker' : c.r + SUIT_SYM[c.s]; }
   function isHeart(c) { return c.s === 'H' || c.s === 'J'; }
   function healAmount(c) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10; }
@@ -58,7 +56,7 @@
   // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick: 5, pick3: 3 };
-  function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], stack: [], status: {}, nineUsed: false }; }
+  function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; }
   function newGame(names, rng = Math.random, opts = {}) {
     const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
     let n = 0;
@@ -70,7 +68,7 @@
     let an = 0;
     for (const a of ACTIVITIES) for (let i = 0; i < a.copies; i++) actDeck.push({ id: 'a' + (an++), k: a.id });
     shuffle(actDeck, rng);
-    const all = PLAYERS.filter(p => !p.royal || p.royal === 'J').map(p => p.id);
+    const all = PLAYERS.map(p => p.id);
     const pool = shuffle(all.slice(), rng);
     const players = [0, 1].map(p => {
       const chars = {};
@@ -91,7 +89,7 @@
 
   function log(st, msg) {
     st.log.push(msg); if (st.log.length > 80) st.log.shift();
-    // turnLog feeds the "what your opponent did" recap on the next turn pop-up. An attack or Ascension
+    // turnLog feeds the "what your opponent did" recap on the next turn pop-up. An attack
     // adds only its headline there: the details were just shown in its own pop-up.
     if (st.turnLog && (!st.cap || !st.cap.length || st.cap === st.t.notes)) st.turnLog.push(msg);
     if (st.cap) st.cap.push(msg);
@@ -184,7 +182,6 @@
     if (st.pending.length) { st.endQueued = true; return; }
     st.endQueued = false;
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.curse; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; }
-    delete P.decree;
     for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s Loaded Coin wears off.`); }
     startTurn(st, 1 - p, rng);
   }
@@ -213,10 +210,7 @@
     if (abil(c, 'pixie') && !c.revived) { // once per game
       c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `Revival! ${d.name} comes right back with 10 HP.`); return false;
     }
-    if (abil(c, 'king_c') && !c.willUsed) {
-      c.willUsed = true; c.dmg = d.hp - 10; log(st, `Iron Will! ${d.name} survives with 10 HP.`); return false;
-    }
-    st.discard.push(...c.energy, ...(c.stack || [])); c.energy = []; c.stack = []; c.status = {}; c.dmg = d.hp;
+    st.discard.push(...c.energy); c.energy = []; c.status = {}; c.dmg = d.hp;
     if (P.arena === iid) P.arena = null;
     P.bench = P.bench.filter(x => x !== iid);
     P.ko.push(iid);
@@ -247,6 +241,7 @@
   // ---------- actions ----------
   // apply(st, p, action, rng) mutates st; returns null on success or an error string.
   function apply(st, p, a, rng = Math.random) {
+    migrate(st);
     st.fl = [];
     const err = applyInner(st, p, a, rng);
     const fl = st.fl; delete st.fl;
@@ -367,8 +362,7 @@
         if (!c || !isHeart(c)) return 'Healing needs a heart.';
         T.playUsed = true;
         takeFromHand(P, [c.id]); st.discard.push(c);
-        const grace = [P.arena, ...P.bench].some(i => i && abil(P.chars[i], 'queen_h'));
-        const amt = healAmount(c) + (grace ? 10 : 0);
+        const amt = healAmount(c);
         const healed = heal(st, tgt, amt);
         log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}.`);
         return null;
@@ -407,7 +401,6 @@
         log(st, `${shortName(m)} teleports into the Arena; ${shortName(arena)} goes to the Bench.`);
         return null;
       }
-      case 'ascend': return ascend(st, p, a, rng);
       case 'activity': return playActivity(st, p, a, rng);
       case 'attack': return attack(st, p, a, rng);
       case 'endTurn': {
@@ -448,10 +441,9 @@
     const P = st.players[p], O = st.players[1 - p], T = st.t;
     const card = P.acts.find(x => x.id === a.actId);
     if (!card) return 'Activity card not in hand.';
-    if (P.decree) return "Royal Decree: you can't play Activity cards this turn.";
     const k = card.k, nm = ACT_BY_ID[k].name;
     const arena = P.arena && P.chars[P.arena];
-    let msg = '', crowned = null;
+    let msg = '';
     switch (k) {
       case 'potion': {
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
@@ -551,38 +543,11 @@
         msg = `rigs ${shortName(arena)}: an attacker takes 30 next turn`; break;
       }
       case 'loaded': P.loaded = 2; msg = 'every coin flip of theirs lands heads this turn and next'; break;
-      case 'coronation': {
-        // Crown ANY of your Players as a Queen or King you are holding: it becomes that exact card.
-        // Costs that card plus 2 more cards sacrificed from hand, and ends the turn. Energy stays on.
-        const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
-        const rc = P.hand.find(x => x.id === a.royalCard);
-        if (!rc || !isAscension(rc)) return 'A Coronation needs a Queen or King from your hand.';
-        const into = BY_ID[royalId(rc.r, rc.s)];
-        if (t.cid === into.id) return `That Player is already the ${into.name}.`;
-        const n = 2, ids = a.cardIds || [];
-        if (ids.length !== n || new Set(ids).size !== n || ids.includes(rc.id) || ids.some(id => !P.hand.find(x => x.id === id))) return `A Coronation uses your ${rc.r === 'Q' ? 'Queen' : 'King'} and sacrifices 2 more cards from your hand.`;
-        const cs = takeFromHand(P, ids), old = shortName(t);
-        takeFromHand(P, [rc.id]); t.stack = [...(t.stack || []), rc]; // the Queen or King becomes the Player, like an Ascension
-        st.discard.push(...cs);
-        t.cid = into.id; t.dmg = 0; t.status = t.status.infect ? { infect: true } : {}; // only a Potion cures infection
-        crowned = { t, old };
-        msg = `crowns ${old} as the ${into.name}`; break;
-      }
       default: return 'Unknown Activity card.';
     }
     P.acts = P.acts.filter(x => x !== card); st.actDiscard.push(card); T.actUsed = true;
     log(st, `${P.name} plays ${nm}: ${msg}.`);
     setEvent(st, { type: 'activity', by: p, icon: ACT_BY_ID[k].icon, lines: [`${P.name} plays ${nm}: ${msg}.`] });
-    if (crowned) { // shown to both players like an Ascension, then the turn ends
-      const t = crowned.t;
-      st.cap = [];
-      log(st, `\u{1F451} ${crowned.old} is crowned the ${def(t).name}! Fully healed.`);
-      if (t.cid === 'king_d') { const n = draw(st, p, 2); log(st, `Command: draws ${n} card${n === 1 ? '' : 's'}.`); }
-      setEvent(st, { type: 'crown', by: p, src: t.iid, icon: def(t).icon, lines: st.cap, hits: [] });
-      st.cap = null;
-      if (P.arena === t.iid) { T.sleepBlocked = false; T.blockWhy = ''; }
-      endTurn(st, rng);
-    }
     return null;
   }
 
@@ -651,7 +616,7 @@
     }
 
     // pre-damage effects
-    if ((atk.effect === 'plunder' || atk.effect === 'usurp') && foe.energy.length) {
+    if (atk.effect === 'plunder' && foe.energy.length) {
       const best = foe.energy.reduce((b, c) => cardValue(c) > cardValue(b) ? c : b);
       foe.energy = foe.energy.filter(x => x !== best); me.energy.push(best);
       log(st, `It steals ${cardLabel(best)} from ${shortName(foe)}.`);
@@ -701,7 +666,6 @@
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
       if (target.status.shell) { dmg = Math.max(0, dmg - target.status.shell); log(st, `Shell Up blocks ${target.status.shell}.`); }
-      if (abil(target, 'jack_c') && dmg > 0) { dmg = Math.max(0, dmg - 10); log(st, 'Shield Wall blocks 10.'); }
       dmg = ghostly(st, target, dmg, rng);
     }
     delete me.status.curse;
@@ -726,22 +690,20 @@
         if (flip(st, rng, atk.name, p)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is dazzled and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
         else { log(st, 'Tails: the glitter misses.'); flipNote(st, 'Tails: no effect'); }
       }
-      if (atk.effect === 'decree') { O.decree = true; log(st, `${O.name} can't play Activity cards next turn.`); }
     }
     if (st.phase === 'play' && second && O.chars[second.iid] && !O.ko.includes(second.iid)) {
-      let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell); if (abil(second, 'jack_c')) d2 = Math.max(0, d2 - 10);
+      let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell);
       d2 = ghostly(st, second, d2, rng);
       if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); }
       else log(st, `${shortName(second)} takes no damage.`);
     }
     if (st.phase === 'play' && atk.effect === 'benchsplash') {
-      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; if (abil(O.chars[iid], 'jack_c')) continue; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
+      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
     }
 
     // self effects
     const mine = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
-    if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const h = heal(st, c, 30); log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up: it takes 30 less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
@@ -752,7 +714,7 @@
       log(st, `${shortName(me)} discards ${gone.map(cardLabel).join(', ')}.`);
     }
     if (st.phase === 'play' && atk.ownBench) { // friendly fire: hits the attacker's own Bench
-      for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid || abil(P.chars[iid], 'jack_c')) continue; log(st, `${shortName(P.chars[iid])} takes ${atk.ownBench}.`); damage(st, p, iid, atk.ownBench, rng); }
+      for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid) continue; log(st, `${shortName(P.chars[iid])} takes ${atk.ownBench}.`); damage(st, p, iid, atk.ownBench, rng); }
     }
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {
@@ -816,48 +778,44 @@
     if (target) {
       if (target.status.mirror && target === foe) { out.notes.push('blocked by Mirror Shield'); d = 0; }
       if (target.status.shell) add(-Math.min(target.status.shell, d), 'Shell Up');
-      if (abil(target, 'jack_c')) add(-Math.min(10, d), 'Shield Wall');
     }
     out.dmg = Math.max(0, d);
     out.low = atk.flipBonus ? Math.max(0, out.dmg - atk.flipBonus) : 0;
     return out;
   }
 
-  // ---------- ascension ----------
-  // Play a Queen on any Jack, or a King on any Queen (Arena or Bench). Costs 1 / 2 attached energy cards.
-  // Fully heals, clears status effects, and ends your turn: it takes the place of your attack, nothing else.
-  function ascend(st, p, a, rng) {
-    const P = st.players[p], T = st.t;
-    const card = P.hand.find(x => x.id === a.cardId);
-    if (!card || !isAscension(card)) return 'Choose a Queen or King from your hand.';
-    const tgt = P.chars[a.iid];
-    if (!tgt || P.ko.includes(a.iid)) return 'Choose one of your Players.';
-    const from = def(tgt).royal, need = card.r === 'Q' ? 'J' : 'Q';
-    if (from !== need) return card.r === 'Q' ? 'A Queen can only Ascend a Jack.' : 'A King can only Ascend a Queen.';
-    const n = card.r === 'Q' ? 1 : 2;
-    const ids = a.cardIds || [];
-    if (ids.length !== n || new Set(ids).size !== n) return `Ascending to ${card.r === 'Q' ? 'Queen' : 'King'} costs ${n} attached energy card${n > 1 ? 's' : ''}.`;
-    const cost = ids.map(id => tgt.energy.find(c => c.id === id));
-    if (cost.some(c => !c)) return 'Choose energy attached to that Player.';
-    const oldName = shortName(tgt);
-    takeFromHand(P, [card.id]);
-    tgt.energy = tgt.energy.filter(c => !cost.includes(c)); st.discard.push(...cost);
-    tgt.stack = [...(tgt.stack || []), card];
-    tgt.cid = royalId(card.r, card.s); tgt.dmg = 0; tgt.status = tgt.status.infect ? { infect: true } : {}; // only a Potion cures infection
-    st.cap = [];
-    log(st, `\u2728 ${oldName} Ascends into the ${def(tgt).name}! Fully healed.`);
-    if (tgt.cid === 'king_d') { const n = draw(st, p, 2); log(st, `Command: draws ${n} card${n === 1 ? '' : 's'}.`); }
-    setEvent(st, { type: 'ascend', by: p, src: tgt.iid, icon: def(tgt).icon, lines: st.cap, hits: [] });
-    st.cap = null;
-    if (P.arena === tgt.iid) { T.sleepBlocked = false; T.blockWhy = ''; }
-    endTurn(st, rng);
-    return null;
+  // ---------- retired cards ----------
+  // The Jack, Queen and King Players, Ascension and the Coronation card were removed. A game saved while
+  // they existed is patched the next time it is loaded, so it still opens: a retired Player becomes the
+  // first Player of its class that nobody in that game has (the same choice on every device), keeping its
+  // energy and damage, and Coronation cards are dropped.
+  const RETIRED_CLS = { d: 'magic', c: 'brute', s: 'cunning', h: 'royal' };
+  function migrate(st) {
+    if (!st || !st.players) return st;
+    const all = st.players.flatMap(P => Object.values(P.chars || {}));
+    const used = new Set(all.map(c => c.cid));
+    for (const P of st.players) {
+      for (const c of Object.values(P.chars || {})) {
+        if (c.stack) { if (st.discard) st.discard.push(...c.stack); delete c.stack; }
+        if (BY_ID[c.cid]) continue;
+        const cls = RETIRED_CLS[String(c.cid).slice(-1)];
+        const d = PLAYERS.find(x => x.cls === cls && !used.has(x.id)) || PLAYERS.find(x => !used.has(x.id));
+        c.cid = d.id; used.add(d.id);
+        c.dmg = (P.ko || []).includes(c.iid) ? d.hp : Math.min(c.dmg, d.hp - 10);
+        for (const o of all) if (o.status && o.status.possessed) delete o.status.possessed; // attack numbers no longer line up
+      }
+      if (P.acts) P.acts = P.acts.filter(a => ACT_BY_ID[a.k]);
+      delete P.decree;
+    }
+    for (const k of ['actDeck', 'actDiscard']) if (st[k]) st[k] = st[k].filter(a => ACT_BY_ID[a.k]);
+    if (st.draft && st.draft.pool) st.draft.pool = st.draft.pool.filter(id => BY_ID[id]);
+    return st;
   }
 
   // ---------- views ----------
   // What player `p` is allowed to see.
   function viewFor(st, p) {
-    const v = JSON.parse(JSON.stringify(st));
+    const v = JSON.parse(JSON.stringify(migrate(st)));
     const o = v.players[1 - p];
     o.handCount = o.hand.length; o.hand = [];
     o.actsCount = o.acts.length; o.acts = [];
@@ -868,8 +826,8 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, isAscension, healAmount, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, abil, attackOff, newGame, apply, viewFor, def, shortName, preview };
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, energyTotals, canPay, payable, payCount,
+    TEAM_SIZE, abil, attackOff, newGame, apply, viewFor, migrate, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

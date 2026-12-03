@@ -13,7 +13,7 @@
     magic:   { name: 'Magic',   suit: 'D', beats: 'cunning', color: '#7c4dff' },
     brute:   { name: 'Brute',   suit: 'C', beats: 'magic',   color: '#d84315' },
     cunning: { name: 'Cunning', suit: 'S', beats: 'brute',   color: '#2e7d32' },
-    royal:   { name: 'Royal',   suit: 'H', beats: null,      color: '#f2c14e' }, // heart Royals: costs are a total only, no weakness
+    royal:   { name: 'Classless', suit: 'H', beats: null,    color: '#f2c14e' }, // no class suit: costs are a total only, no weakness, no class bonus
   };
 
   // effect keys are implemented in engine.js
@@ -110,50 +110,6 @@
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Only a Potion cures it' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
-
-    // ---- Royals (face cards) ----
-    // Jacks are dealt like other Players. Queens and Kings are cards in the draw deck:
-    // play one on a Jack (or Queen) of ANY suit to Ascend it. The new suit sets its class.
-    { id: 'jack_d', icon: '🃏', name: 'Jack of Magic', royal: 'J', suit: 'D', cls: 'magic', hp: 80, retreat: 1, attacks: [
-      { name: 'Card Trick', dmg: 20, total: 6, min: 3, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
-      { name: 'Arcane Slash', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'queen_d', icon: '👸', name: 'Queen of Magic', royal: 'Q', suit: 'D', cls: 'magic', hp: 100, retreat: 1, attacks: [
-      { name: 'Royal Decree', dmg: 30, total: 9, min: 5, effect: 'decree', text: "Opponent can't play Activity cards next turn" },
-      { name: 'Starfall', dmg: 70, total: 22, min: 12 } ] },
-    { id: 'king_d', icon: '🤴', name: 'King of Magic', royal: 'K', suit: 'D', cls: 'magic', hp: 130, retreat: 2,
-      ability: 'Command: when he Ascends, draw 2 cards', attacks: [
-      { name: 'Hex Bolt', dmg: 50, total: 14, min: 8 },
-      { name: 'Sovereign Blast', dmg: 100, total: 28, min: 16 } ] },
-
-    { id: 'jack_c', icon: '🃏', name: 'Jack of Brute', royal: 'J', suit: 'C', cls: 'brute', hp: 80, retreat: 1,
-      ability: 'Shield Wall: takes 10 less damage from every attack', attacks: [
-      { name: 'Lance', dmg: 40, total: 12, min: 6 } ] },
-    { id: 'queen_c', icon: '👸', name: 'Queen of Brute', royal: 'Q', suit: 'C', cls: 'brute', hp: 110, retreat: 1, attacks: [
-      { name: 'Rally', dmg: 20, total: 6, min: 3, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
-      { name: 'Warhammer', dmg: 70, total: 20, min: 12 } ] },
-    { id: 'king_c', icon: '🤴', name: 'King of Brute', royal: 'K', suit: 'C', cls: 'brute', hp: 150, retreat: 2,
-      ability: 'Iron Will: once per game, survives a knockout with 10 HP', attacks: [
-      { name: 'Shield Bash', dmg: 50, total: 14, min: 8 },
-      { name: 'Conquer', dmg: 100, total: 28, min: 16 } ] },
-
-    { id: 'jack_s', icon: '🃏', name: 'Jack of Cunning', royal: 'J', suit: 'S', cls: 'cunning', hp: 70, retreat: 0, attacks: [
-      { name: 'Dagger Throw', dmg: 30, total: 8, min: 4, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
-    { id: 'queen_s', icon: '👸', name: 'Queen of Cunning', royal: 'Q', suit: 'S', cls: 'cunning', hp: 100, retreat: 1, attacks: [
-      { name: 'Poison Kiss', dmg: 30, total: 9, min: 5, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' },
-      { name: 'Eclipse', dmg: 70, total: 20, min: 12 } ] },
-    { id: 'king_s', icon: '🤴', name: 'King of Cunning', royal: 'K', suit: 'S', cls: 'cunning', hp: 130, retreat: 2, attacks: [
-      { name: 'Usurp', dmg: 20, total: 8, min: 4, effect: 'usurp', text: 'Move 1 energy card from the opposing Arena Player to him' },
-      { name: 'Doom', dmg: 100, total: 28, min: 16 } ] },
-
-    { id: 'jack_h', icon: '🃏', name: 'Jack of Hearts', royal: 'J', suit: 'H', cls: 'royal', hp: 80, retreat: 1, attacks: [
-      { name: 'Mend', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
-      { name: 'Kind Blow', dmg: 30, total: 9, min: 0 } ] },
-    { id: 'queen_h', icon: '👸', name: 'Queen of Hearts', royal: 'Q', suit: 'H', cls: 'royal', hp: 100, retreat: 1,
-      ability: 'Grace: while she is in play, your heart heals heal 10 more', attacks: [
-      { name: 'Heartstrike', dmg: 50, total: 16, min: 0 } ] },
-    { id: 'king_h', icon: '🤴', name: 'King of Hearts', royal: 'K', suit: 'H', cls: 'royal', hp: 130, retreat: 2, attacks: [
-      { name: 'Royal Feast', dmg: 0, total: 12, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
-      { name: 'Crown Strike', dmg: 80, total: 24, min: 0 } ] },
   ];
 
   const ACTIVITIES = [
@@ -170,7 +126,6 @@
     { id: 'mirror', icon: '🪞', name: 'Mirror Shield', copies: 2, text: "Discard any card from your hand: prevent all damage to your Arena Player on your opponent's next turn" },
     { id: 'phoenix', icon: '🪶', name: 'Phoenix Feather', copies: 1, text: 'Discard 2 hearts: return one knocked-out Player to your Bench with 30 HP' },
     { id: 'map', icon: '🗺️', name: 'Treasure Map', copies: 1, text: 'Search the draw pile for any 1 playing card and the Activity pile for any 1 Activity card. Take both, then shuffle both piles' },
-    { id: 'coronation', icon: '👑', name: 'Coronation', copies: 1, text: 'Crown any one of your Players as a Queen or King from your hand. Uses up that Queen or King, and you sacrifice 2 more cards from your hand. Its energy cards stay on. Fully heals it and ends your turn (no attack)' },
     { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip of yours lands heads: attacks, waking up, Nine Lives and Ghost's Apparition" },
     { id: 'grave', icon: '⚰️', name: 'Grave Robber', copies: 2, text: 'Take any 1 playing card from the discard pile' },
     { id: 'trap', icon: '🪤', name: 'Booby Trap', copies: 2, text: "Trap your Arena Player: on your opponent's next turn, a Player that attacks it takes 30" },

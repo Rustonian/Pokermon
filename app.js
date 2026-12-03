@@ -229,9 +229,8 @@
       ${step(3, 'Attacks unlock when a Player has enough energy. <b>Attack</b> to hit the opposing Arena Player. That ends your turn.')}
       ${step(4, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Cunning beats Brute, Brute beats Magic, Magic beats Cunning, for +${E.CLASS_BONUS} damage.`)}
       ${step(5, '<b>Hearts</b> can be played two ways: drag one onto a Player as <b>energy</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
-      ${step(6, '<b>Ascension:</b> a <b>Jack</b> on your team can level up. Play a <b>Queen</b> from your hand onto a Jack, or a <b>King</b> onto a Queen. It becomes that stronger Player, fully healed, and it ends your turn. It costs 1 of its energy cards for a Queen, 2 for a King.')}
-      ${step(7, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
-      ${step(8, '<b>Knock out all</b> of your opponent\'s Players to win.')}
+      ${step(6, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
+      ${step(7, '<b>Knock out all</b> of your opponent\'s Players to win.')}
       <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
       ${app.mode ? '' : `<button class="btn" ${son(() => showPlay('cpu'))}>Try it vs the computer</button>`}
       <button class="btn alt" ${son(showRules)}>Full rules</button>
@@ -366,7 +365,7 @@
     if (!msg || typeof msg !== 'object') return;
     if (msg.t === 'view') {
       if (msg.v.phase === 'over') store.del('pkm-last'); else store.set('pkm-last', { role: 'guest', code: app.code, at: Date.now() });
-      app.view = msg.v; render();
+      app.view = E.migrate(msg.v); render();
     }
     else if (msg.t === 'err') toast(msg.msg);
   }
@@ -667,8 +666,7 @@
   function dmgText(a) { return a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   function costText(a, cls) { return !a.total ? 'no energy' : a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
-  // heart Royals and classless Players share the 'royal' class rules; only the label differs
-  function clsName(d) { return d.cls === 'royal' && !d.royal ? 'Classless' : CL(d.cls).name; }
+  function clsName(d) { return CL(d.cls).name; }
   function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${clsName(d)}">${suitSym(d.cls)}</span>`; }
   // every status effect: [key, icon, what it means]. Icons on a card can be tapped (or hovered) to read it.
   const STATUS = [
@@ -747,7 +745,6 @@
       case 'grave': return room && v.discard.length > 0;
       case 'trap': return !!P.arena && !P.chars[P.arena].status.trap;
       case 'loaded': return !P.loaded;
-      case 'coronation': return alive(P).length > 0 && P.hand.length >= 3 && P.hand.some(E.isAscension);
     }
     return true;
   }
@@ -757,10 +754,7 @@
     if ((!t.playUsed || t.extraAttach > 0) && P.hand.length) return true;
     if (attackReady(v) || canRetreat(v)) return true;
     if (!t.heartDraw && P.hand.filter(E.isHeart).length >= 2) return true;
-    if (P.hand.some(c => E.isAscension(c) && alive(P).some(i => {
-      const ch = P.chars[i]; return E.BY_ID[ch.cid].royal === (c.r === 'Q' ? 'J' : 'Q') && ch.energy.length >= (c.r === 'Q' ? 1 : 2);
-    }))) return true;
-    if (!P.decree && P.acts.some(a => actUsable(v, a))) return true;
+    if (P.acts.some(a => actUsable(v, a))) return true;
     return false;
   }
 
@@ -768,7 +762,7 @@
   function cardFace(c, cls, attrs) {
     const jk = c.r === 'JK', su = jk ? '' : E.SUIT_SYM[c.s];
     return `<div class="slot"><div class="card s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''} ${cls || ''}" data-cid="${c.id}" ${attrs || ''}>
-      <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${E.isAscension(c) ? '<small>Ascend</small>' : jk ? '<small>Wild 10</small>' : ''}</div></div>`;
+      <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${jk ? '<small>Wild 10</small>' : ''}</div></div>`;
   }
   function actFace(a, cls, attrs) {
     const d = E.ACT_BY_ID[a.k];
@@ -870,7 +864,7 @@
     const pend = v.pending[0];
     const mayAct = mayActNow(v);
 
-    // new attack / activity / ascension since the last render?
+    // new attack / activity since the last render?
     const ev = v.event;
     if (!ev) app.seenEvent = 0;
     else if (app.seenEvent === null) app.seenEvent = ev.id; // first view after a reload: don't replay old news
@@ -1000,10 +994,9 @@
         const who = owner(d.id);
         return `<button class="opt dpick ${d.cls} ${who ? 'taken' : ''}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${who ? who : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
       };
-      const all = D.PLAYERS.filter(d => !d.royal || d.royal === 'J');
-      const groups = [['magic', d => d.cls === 'magic' && !d.royal], ['brute', d => d.cls === 'brute' && !d.royal], ['cunning', d => d.cls === 'cunning' && !d.royal]]
-        .map(([c, f]) => [`${suitSym(c)} ${CL(c).name}`, all.filter(f)]);
-      groups.push(['♥ Classless', all.filter(d => d.cls === 'royal' && !d.royal)], ['Jacks', all.filter(d => d.royal)]);
+      const all = D.PLAYERS;
+      const groups = ['magic', 'brute', 'cunning'].map(c => [`${suitSym(c)} ${CL(c).name}`, all.filter(d => d.cls === c)]);
+      groups.push(['♥ Classless', all.filter(d => d.cls === 'royal')]);
       return `<div class="prompt draft"><h4>${mine ? `Your pick: choose Player ${n + 1} of ${dr.size}` : `Waiting for ${esc(O.name)} to pick…`}</h4>
         <div class="muted">Take turns picking ${dr.size} Players each. Tap any Player to see its stats.</div>
         <div class="dcols">
@@ -1078,7 +1071,7 @@
     } else if (v && app.box) {
       const ev = app.box, who = v.players[ev.by].name;
       key = 'box' + ev.id; cls += ' light';
-      html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(who)} ${ev.type === 'ascend' ? 'Ascends' : ev.type === 'crown' ? 'holds a Coronation' : 'attacks'}</div>
+      html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(who)} attacks</div>
         <div class="evicon">${ev.icon || '⚔️'}</div>
         <div class="evtitle">${esc(ev.lines[0] || '')}</div>
         ${ev.lines.slice(1).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
@@ -1183,12 +1176,6 @@
     const P = v.players[v.me], ch = P.chars[iid], out = [];
     if (!mayActNow(v) || !ch || !alive(P).includes(iid)) return out;
     const d = E.BY_ID[ch.cid], t = v.t;
-    if (E.isAscension(c)) {
-      const need = c.r === 'Q' ? 'J' : 'Q', n = c.r === 'Q' ? 1 : 2;
-      const into = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()];
-      if (d.royal === need && ch.energy.length >= n) out.push({ label: `✨ Ascend ${nameOf(P, iid)} into ${esc(into.name)}`,
-        sub: `Discards ${n} energy card${n > 1 ? 's' : ''}, fully heals, takes the place of your attack`, value: { type: 'ascend', cardId: c.id, iid } });
-    }
     if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
     if (E.isHeart(c) && !t.playUsed && ch.dmg) {
       const amt = E.healAmount(c);
@@ -1197,16 +1184,6 @@
     return out;
   }
   async function runCardAction(a) {
-    if (a.type === 'ascend') {
-      const P = app.view.players[app.view.me], ch = P.chars[a.iid], c = P.hand.find(x => x.id === a.cardId), n = c.r === 'Q' ? 1 : 2;
-      if (ch.energy.length === n) a.cardIds = ch.energy.map(x => x.id);
-      else {
-        const ids = await chooseMulti(`Discard ${n} energy card${n > 1 ? 's' : ''} to Ascend`, ch.energy.map(x => ({ label: E.cardLabel(x), sub: 'worth ' + E.cardValue(x), value: x.id })),
-          sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
-        if (!ids) return;
-        a.cardIds = ids;
-      }
-    }
     act(a);
   }
   // tap a card: list everything it can do (dragging it onto a Player is the quick way)
@@ -1222,7 +1199,7 @@
     const why = !mayAct ? 'You can play this on your turn.'
       : !items.length ? "You've used your card play this turn."
       : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach as energy or be discarded to heal (either one uses your card play).' : '');
-    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why + (E.isAscension(c) ? '<br>Ascension card: play it on a ' + (c.r === 'Q' ? 'Jack' : 'Queen') + ' of any suit. It takes the place of your attack.' : ''));
+    const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why);
     if (a) runCardAction(a);
   }
   function energyNote(ch, c) {
@@ -1235,7 +1212,7 @@
     const v = app.view, P = v.players[v.me];
     const opts = cardOptions(v, c, iid);
     if (!opts.length) return;
-    if (opts.length === 1 && opts[0].value.type !== 'ascend') return runCardAction(opts[0].value);
+    if (opts.length === 1) return runCardAction(opts[0].value);
     const a = await choose(`${E.cardLabel(c)} on ${E.BY_ID[P.chars[iid].cid].name}`, opts);
     if (a) runCardAction(a);
   }
@@ -1254,7 +1231,6 @@
       case 'mirror': return { keys: mine(P.arena && P.hand.length ? [P.arena] : []), hint: 'your Arena Player' };
       case 'phoenix': return { keys: mine(P.ko), hint: 'one of your knocked-out Players' };
       case 'trap': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
-      case 'coronation': return { keys: mine(actUsable(v, card) ? alive(P) : []), hint: 'one of your Players (needs a Queen or King in your hand, plus 2 more cards to sacrifice)' };
     }
     return { board: true };
   }
@@ -1297,21 +1273,6 @@
         const pile = [...v.discard].sort((x, y) => E.cardValue(y) - E.cardValue(x));
         const cardId = await choose('Grave Robber: take which card from the discard pile?', pile.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
         if (cardId) act({ ...base, cardId });
-        return;
-      }
-      case 'coronation': {
-        const ch = P.chars[iid], cur = E.BY_ID[ch.cid];
-        // the Player becomes a Queen or King you are holding: that card is used up, and 2 more are sacrificed
-        const royals = P.hand.filter(E.isAscension);
-        const royalCard = await choose(`👑 Crown ${cur.name} as…`, royals.map(c => {
-          const x = E.BY_ID[(c.r === 'Q' ? 'queen_' : 'king_') + c.s.toLowerCase()], n = 2, same = x.id === ch.cid;
-          return { label: `${chip(c)} ${x.icon} ${esc(x.name)}`, sub: same ? `${esc(cur.name)} is already this` : `${suitSym(x.cls)} ${clsName(x)} · ${x.hp} HP · uses your ${E.cardLabel(c)} and sacrifices ${n} more cards from your hand`, disabled: same || P.hand.length - 1 < n, value: c.id };
-        }), `${ch.energy.length ? `${esc(cur.name)} keeps its energy cards. ` : ''}It is fully healed, and your turn ends with no attack.`);
-        if (!royalCard) return;
-        const n = 2, rest = P.hand.filter(c => c.id !== royalCard);
-        const ids = rest.length === n ? rest.map(c => c.id)
-          : await chooseMulti(`Sacrifice ${n} cards from your hand`, rest.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })), sel => ({ ok: sel.length === n, note: `${sel.length}/${n} chosen` }));
-        if (ids) act({ ...base, iid, royalCard, cardIds: ids });
         return;
       }
     }
@@ -1365,7 +1326,6 @@
       return { item: c, keys: alive(P).filter(i => cardOptions(v, c, i).length).map(i => `pc:${v.me}:${i}`), hint: 'one of your Players' };
     }
     const a = P.acts.find(x => x.id === id); if (!a) return null;
-    if (P.decree) return { item: a, keys: [], hint: '', blocked: "Royal Decree: you can't play Activity cards this turn." };
     return Object.assign({ item: a, keys: [] }, actTargets(v, a));
   }
   function markTargets() {
@@ -1580,11 +1540,10 @@
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game).</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 4 playing cards and 2 Activity cards instead of 5 and 3. In every mode, you each then secretly choose an Arena Player.</p>
-      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack or Ascend (either one ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
-      <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Classless Players and the heart Royals have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
+      <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Q 12, K 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the energy cards attached to your Arena Player, shown on its card. A few attacks, like Eruption, also discard a card after they hit.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
-      <p><b>Ascension:</b> Jacks are dealt like other Players. Queens and Kings are in the draw deck. Play a Queen on any Jack, or a King on any Queen (Arena or Bench): discard 1 attached energy card for a Queen, 2 for a King. It fully heals and takes the new card's class. Ascending takes the place of your attack, so it ends your turn. Before it you can still make your card play, play Activity cards and retreat. Queens and Kings also work as energy worth 12 and 13.</p>
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
@@ -1596,7 +1555,7 @@
   // ---------- card library: every character and every Activity card ----------
   // Shown two ways: as its own page from the home screen (linkable: ?cards=characters or ?cards=activities),
   // and as a sheet during a game so nobody has to leave the table.
-  // every Player in the game, grouped by class, with Ascension lines last
+  // every Player in the game, grouped by class
   function rosterHtml() {
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
@@ -1604,14 +1563,13 @@
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const groups = ['magic', 'brute', 'cunning'].map(c => {
-      const list = D.PLAYERS.filter(p => p.cls === c && !p.royal);
+      const list = D.PLAYERS.filter(p => p.cls === c);
       return `<h4 class="rhead">${suitSym(c)} ${CL(c).name} (${list.length}) <small>${CL(c).beats ? 'beats ' + CL(CL(c).beats).name : ''}</small></h4>${list.map(row).join('')}`;
     });
-    const free = D.PLAYERS.filter(p => p.cls === 'royal' && !p.royal);
+    const free = D.PLAYERS.filter(p => p.cls === 'royal');
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
-    const royals = ['D', 'C', 'S', 'H'].map(su => D.PLAYERS.filter(p => p.royal && p.suit === su).sort((a, b) => 'JQK'.indexOf(a.royal) - 'JQK'.indexOf(b.royal)).map(row).join('')).join('');
-    return `<p>${D.PLAYERS.filter(p => !p.royal).length} Players plus the Jacks, who can Ascend into Queens and Kings. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
-      ${groups.join('')}<h4 class="rhead">Jacks, Queens and Kings <small>Jacks are dealt; Queens and Kings come from the deck</small></h4>${royals}`;
+    return `<p>${D.PLAYERS.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
+      ${groups.join('')}`;
   }
   function activitiesHtml() {
     const total = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
