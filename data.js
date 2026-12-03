@@ -121,9 +121,9 @@
       { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
       { name: 'Righteous Hand', dmg: 60, total: 22, min: 0 } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
-    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 50, retreat: 1, attacks: [
-      { name: 'Dumb Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
-      { name: 'Faceplant', dmg: 10, total: 12, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
+    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 50, retreat: 0, attacks: [
+      { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
+      { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
   ];
 
   const ACTIVITIES = [
