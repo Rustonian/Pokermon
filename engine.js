@@ -11,7 +11,7 @@
   const CLASS_BONUS = 20; // extra damage when hitting the class you beat
 
   // ---------- helpers ----------
-  function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
+  function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'J' ? 11 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
   function cardLabel(c) { return c.r === 'JK' ? 'Joker' : c.r + SUIT_SYM[c.s]; }
   function isHeart(c) { return c.s === 'H' || c.s === 'J'; }
   function healAmount(c) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10; }
@@ -61,7 +61,7 @@
     const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
     let n = 0;
     const deck = [];
-    for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'Q', 'K']) deck.push({ id: 'c' + (n++), r, s });
+    for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) deck.push({ id: 'c' + (n++), r, s });
     deck.push({ id: 'c' + (n++), r: 'JK', s: 'J' }, { id: 'c' + (n++), r: 'JK', s: 'J' });
     shuffle(deck, rng);
     const actDeck = [];
