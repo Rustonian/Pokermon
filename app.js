@@ -225,12 +225,11 @@
     const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
     openSheet(`<h3>Pokermon in 60 seconds</h3>
       ${step(1, 'You each get <b>5 Players</b>. One fights in the <b>Arena</b>; the rest wait on your <b>Bench</b>.')}
-      ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>.')}
-      ${step(3, 'Attacks unlock when a Player has enough energy. <b>Attack</b> to hit the opposing Arena Player. That ends your turn.')}
-      ${step(4, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Cunning beats Brute, Brute beats Magic, Magic beats Cunning, for +${E.CLASS_BONUS} damage.`)}
-      ${step(5, '<b>Hearts</b> can be played two ways: drag one onto a Player as <b>energy</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
-      ${step(6, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like during your turn.')}
-      ${step(7, 'Attacking ends your turn. <b>Knock out all</b> of your opponent\'s Players to win.')}
+      ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>. Attacks unlock when a Player has enough energy.')}
+      ${step(3, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Cunning beats Brute, Brute beats Magic, Magic beats Cunning, for +${E.CLASS_BONUS} damage.`)}
+      ${step(4, '<b>Hearts</b> can be played two ways: drag one onto a Player as <b>energy</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
+      ${step(5, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like during your turn.')}
+      ${step(6, 'Attacking ends your turn. <b>Knock out all</b> of your opponent\'s Players to win.')}
       <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
       ${app.mode ? '' : `<button class="btn" ${son(() => showPlay('cpu'))}>Try it vs the computer</button>`}
       <button class="btn alt" ${son(showRules)}>Full rules</button>
