@@ -1204,7 +1204,7 @@
   }
   function energyNote(ch, c) {
     const d = E.BY_ID[ch.cid], et = E.energyTotals(ch);
-    const add = E.energyValue(ch, c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
+    const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
     if (d.cls === 'royal') return `♥ ${clsName(d)}: energy ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${CL(d.cls).name}: energy ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }
@@ -1508,7 +1508,7 @@
 
   async function doHeartDraw() {
     const P = app.view.players[app.view.me];
-    const ids = await chooseMulti(E.heartsDouble(app.view) ? 'Discard 2 hearts to draw 2 (doubled by White Wizard)' : 'Discard 2 hearts to draw 1', P.hand.filter(E.isHeart).map(c => ({ label: E.cardLabel(c), value: c.id })), s => ({ ok: s.length === 2, note: `${s.length}/2 chosen` }));
+    const ids = await chooseMulti('Discard 2 hearts to draw 1', P.hand.filter(E.isHeart).map(c => ({ label: E.cardLabel(c), value: c.id })), s => ({ ok: s.length === 2, note: `${s.length}/2 chosen` }));
     if (ids) act({ type: 'heartDraw', cardIds: ids });
   }
   // only ask "are you sure" when ending would skip something worth doing

@@ -8,7 +8,7 @@
 // `perFoeEnergy: n` is n extra damage for every energy card attached to the target (Cannonball).
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
 // `ownBenchPick: n` (Tyranny) also does n to one of the attacker's own Bench Players, chosen by the attacker.
-// `heartsDouble: true` (White Wizard): while he is in either Arena, hearts work double for both players (see engine.js).
+// `heartsDouble: true` (White Wizard): while he is in either Arena, heart heals are doubled for both players.
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
@@ -108,7 +108,7 @@
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, heartsDouble: true,
-      ability: 'Pure Heart: while he is in the Arena, every heart works double for both players: double the healing, double the energy, and 2 hearts draw 2 cards', attacks: [
+      ability: 'Pure Heart: while he is in the Arena, a heart heals double for both players', attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'royal', hp: 70, retreat: 1, attacks: [

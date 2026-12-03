@@ -21,24 +21,15 @@
   }
   function def(inst) { return BY_ID[inst.cid]; }
   function shortName(inst) { const d = def(inst); return d.short || d.name; }
-  // White Wizard's Pure Heart: while a White Wizard stands in either Arena, hearts work double for both
-  // players: heart heals are doubled, a heart attached as energy counts twice its value, and discarding
-  // 2 hearts draws 2 cards. Zombie's per-heart damage is not doubled. `hx` on every Player is a cached copy
-  // of heartsDouble(st), refreshed by syncHearts() around every action, so energyTotals(inst) needs no state.
+  // White Wizard's Pure Heart: while a White Wizard stands in either Arena, a heart discarded to heal
+  // heals double, for both players. Nothing else about hearts changes (energy value, the 2-hearts draw).
   function heartsDouble(st) {
     return !!st && !!st.players && st.players.some(P => { const c = P.arena && P.chars && P.chars[P.arena]; return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble; });
   }
-  function syncHearts(st) {
-    if (!st || !st.players) return;
-    const on = heartsDouble(st);
-    for (const P of st.players) for (const c of Object.values(P.chars || {})) { if (on) c.hx = true; else delete c.hx; }
-  }
-  // What an attached (or about to be attached) card is worth as energy on this Player.
-  function energyValue(inst, c) { return cardValue(c) * (inst.hx && c.s === 'H' ? 2 : 1); }
   function energyTotals(inst) {
     const suit = CLASSES[def(inst).cls].suit;
     let total = 0, cls = 0;
-    for (const c of inst.energy) { const v = energyValue(inst, c); total += v; if (c.s === suit || c.s === 'J') cls += v; }
+    for (const c of inst.energy) { const v = cardValue(c); total += v; if (c.s === suit || c.s === 'J') cls += v; }
     return { total, cls };
   }
   // Cards an attack's discard cost may be paid with: class-suit cards (Jokers count) when it asks for them.
@@ -258,7 +249,6 @@
     migrate(st);
     st.fl = [];
     const err = applyInner(st, p, a, rng);
-    syncHearts(st);
     const fl = st.fl; delete st.fl;
     if (!err) {
       st.seq++;
@@ -387,9 +377,8 @@
         if (!Array.isArray(a.cardIds) || a.cardIds.length !== 2) return 'Choose 2 hearts.';
         const cs = a.cardIds.map(id => P.hand.find(x => x.id === id));
         if (cs.some(c => !c || !isHeart(c)) || a.cardIds[0] === a.cardIds[1]) return 'Choose 2 hearts.';
-        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true;
-        const n = heartsDouble(st) ? 2 : 1; draw(st, p, n);
-        log(st, `${P.name} discards 2 hearts to draw ${n === 2 ? '2 cards (Pure Heart doubles it)' : 'a card'}.`);
+        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true; draw(st, p, 1);
+        log(st, `${P.name} discards 2 hearts to draw a card.`);
         return null;
       }
       case 'retreat': {
@@ -830,7 +819,7 @@
     }
     for (const k of ['actDeck', 'actDiscard']) if (st[k]) st[k] = st[k].filter(a => ACT_BY_ID[a.k]);
     if (st.draft && st.draft.pool) st.draft.pool = st.draft.pool.filter(id => BY_ID[id]);
-    syncHearts(st);
+    for (const c of all) delete c.hx; // left by a short-lived build that doubled heart energy
     return st;
   }
 
@@ -848,7 +837,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyValue, energyTotals, canPay, payable, payCount,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, abil, attackOff, newGame, apply, viewFor, migrate, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
