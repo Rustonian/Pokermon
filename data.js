@@ -29,7 +29,7 @@
     { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 1, attacks: [
       { name: 'Fireball', dmg: 50, total: 15, min: 8 },
       { name: 'Black Magic Beam', dmg: 70, total: 22, min: 12 } ] },
-    { id: 'twin_poppies', icon: '🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 1, attacks: [
+    { id: 'twin_poppies', icon: '🌺🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 1, attacks: [
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
 

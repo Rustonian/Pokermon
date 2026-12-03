@@ -68,7 +68,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .pc.big { width: 168px; flex: none; min-height: 196px; }
 .pc.small { width: 70px; min-height: 86px; padding: 4px; border-width: 1.5px; }
 .pc.ko { filter: grayscale(1); opacity: .35; }
-.pc .ic { font-size: 30px; text-align: center; line-height: 1.1; margin: 2px 0 0; }
+.pc .ic { font-size: 30px; text-align: center; line-height: 1.1; margin: 2px 0 0; white-space: nowrap; letter-spacing: -2px; } /* nowrap + tight spacing: Twin Poppies shows two icons */
 .pc.small .ic { font-size: 22px; }
 .pc .nm { font-weight: 800; font-size: 13px; line-height: 1.1; }
 .pc.small .nm { font-size: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
