@@ -1867,6 +1867,53 @@
           <small>${new Date(r.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${r.turns ? ' · ' + r.turns + ' turns' : ''}</small></div>`; }).join('')}`;
     });
   }
+  // ---------- what's new ----------
+  // Shown once to each signed-in account, the first time it lands on the home screen after an update.
+  // For the next update: change NEWS_ID and rewrite the three lists. Names, icons, classes and HP come from data.js.
+  const NEWS_ID = '2026-12-03';
+  const NEWS = {
+    added: [
+      ['village_idiot', "Notoriously awful. Stupid Question is free and, on heads, leaves the other Player too confused to attack. Retreats for free."],
+      ['street_rat', "The lowest HP in the game, but every attack aimed at it flips a coin to miss. The Plague infects the whole opposing team, then knocks the rat out."],
+      ['elf', "Elven Song heals 30 on your most damaged Player. Moonlit Arrow can hit any opposing Player, Bench included."],
+      ['frogzilla', "Sticky Tongue pulls a Bench Player into the Arena. City Stomp does 70 and hits the whole opposing Bench too."],
+      ['demi_god', "Based on Hercules. Comes back once with 10 HP, and Hammer Punch grows with every energy card on him, up to 100."],
+    ],
+    roster: [
+      ['lightning_goddess', "The Classless Player that was called Demi God is now <b>Zeus</b>. Same card, new name."],
+      ['gypsy', "<b>Oracle</b> moved to Magic, so her attacks need diamonds."],
+      ['good_king', "Good King is now <b>Jolly King</b> and moved to Cunning, so he needs spades."],
+      ['goblin', "<b>Goblin</b> moved to Cunning, so he needs spades."],
+      [null, "<b>Bad King</b> has left the game.", '👑'],
+    ],
+    rules: [
+      ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],
+      [null, "<b>Any heal cures an infection.</b> Hearts, Jokers, Potion and healing attacks all work. Before, only a Potion did.", '❤️‍🩹'],
+    ],
+  };
+  const newsKey = () => 'pkm-news-' + ACCT.user.id;
+  function showNews() {
+    const P = id => D.PLAYERS.find(p => p.id === id);
+    const card = ([id, txt]) => { const d = P(id); return !d ? '' : `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
+      <div class="cost">${suitSym(d.cls)} ${clsName(d)}</div><div class="atxt">${txt}</div></div>`; };
+    const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
+    const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
+    openSheet(`<div class="detail news"><h3>What's new in Pokermon</h3>
+      <h4 class="rhead">New Players</h4>${NEWS.added.map(card).join('')}
+      <h4 class="rhead">Roster changes</h4>${NEWS.roster.map(line).join('')}
+      <h4 class="rhead">Rule changes</h4>${NEWS.rules.map(line).join('')}
+      <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
+      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, done);
+  }
+  // wait a moment so the sign-in sheet and welcome message are out of the way; never cover another sheet or a game
+  function maybeNews() {
+    clearTimeout(app.newsTm);
+    app.newsTm = setTimeout(() => {
+      if (!signedIn() || !ACCT.ready || app.mode || app.page || app.wantGame || app.afterAuth || ACCT.recovery) return;
+      if (!$('#sheet').classList.contains('hidden') || store.get(newsKey()) === NEWS_ID) return;
+      showNews();
+    }, 700);
+  }
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
   ACCT.onChange = () => {
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); }
@@ -1875,7 +1922,7 @@
     if (app.mode) return;
     if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); return; }
     render();
-    if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); }
+    if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); }    maybeNews();
   };
   if (ACCT.linkError) setTimeout(() => toast(ACCT.linkError), 400);
 

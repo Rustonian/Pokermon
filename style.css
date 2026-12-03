@@ -450,3 +450,9 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .chalb { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-size: 12px; font-weight: 800; }
 .games .opt.chal .pair { display: flex; gap: 8px; margin-top: 10px; }
 .games .opt.chal .pair .btn { margin-top: 0; padding: 10px; font-size: 14px; }
+
+/* ---------- what's new ---------- */
+.news .rhead:first-of-type { margin-top: 14px; }
+.news .nline { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; font-size: 14px; line-height: 1.35; }
+.news .nline > span { flex: none; width: 24px; text-align: center; font-size: 18px; }
+.news .btn { margin-top: 22px; }
