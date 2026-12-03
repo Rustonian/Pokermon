@@ -227,7 +227,7 @@
       st.phase = 'over'; st.winner = 1 - owner; st.pending = [];
       log(st, `${pname(st, 1 - owner)} wins! All of ${P.name}'s Players are knocked out.`);
     } else if (!P.arena) {
-      const waiting = st.pending.some(x => x.type === 'promote' && x.player === owner);
+      const waiting = st.pending.some(x => x.type === 'promote' && promoteOf(x) === owner);
       if (waiting) { /* already asked to choose */ }
       else if (P.bench.length === 1) { P.arena = P.bench.shift(); log(st, `${shortName(P.chars[P.arena])} steps into the Arena.`); }
       else st.pending.push({ type: 'promote', player: owner });
@@ -235,6 +235,8 @@
     return true;
   }
 
+  // whose Bench a promote prompt fills. Normally the chooser's own; Oracle's Foresight lets the attacker (`player`) choose for the other side (`of`).
+  function promoteOf(x) { return x.of != null ? x.of : x.player; }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'curse', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
   // does this Player have that Player's ability right now? Ghost's Possession switches an ability off
   // for as long as the possessed Player stays in the Arena.
@@ -299,14 +301,15 @@
     }
 
     // pending prompts (drop any promote that no longer applies)
-    st.pending = st.pending.filter(x => x.type !== 'promote' || !st.players[x.player].arena);
+    st.pending = st.pending.filter(x => x.type !== 'promote' || !st.players[promoteOf(x)].arena);
     if (st.pending.length) {
       const pd = st.pending[0];
       if (pd.player !== p) return `Waiting for ${pname(st, pd.player)}.`;
       if (pd.type === 'promote') {
-        if (a.type !== 'promote' || !P.bench.includes(a.iid)) return 'Choose a Bench Player to send into the Arena.';
-        P.bench = P.bench.filter(x => x !== a.iid); P.arena = a.iid;
-        log(st, `${shortName(P.chars[a.iid])} steps into the Arena.`);
+        const W = st.players[promoteOf(pd)]; // Foresight: the Oracle's owner chooses from the other side's Bench
+        if (a.type !== 'promote' || !W.bench.includes(a.iid)) return W === P ? 'Choose a Bench Player to send into the Arena.' : `Choose which of ${W.name}'s Bench Players steps into the Arena.`;
+        W.bench = W.bench.filter(x => x !== a.iid); W.arena = a.iid;
+        log(st, W === P ? `${shortName(W.chars[a.iid])} steps into the Arena.` : `Foresight: ${P.name} sends ${shortName(W.chars[a.iid])} into the Arena.`);
       } else if (pd.type === 'discardDown') {
         if (a.type !== 'discardDown' || !Array.isArray(a.cardIds) || a.cardIds.length !== pd.n) return `Discard exactly ${pd.n} card(s).`;
         const cs = takeFromHand(P, a.cardIds); if (!cs) return 'Card not in hand.';
@@ -672,6 +675,10 @@
       for (let i = 0; i < 2; i++) { const h = flip(st, rng, atk.name, p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
       base = 40 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
+    if (atk.flipBonus) { // Ambush: one coin, heads adds to the damage
+      if (flip(st, rng, atk.name, p)) { base += atk.flipBonus; log(st, `${atk.name} flips heads: +${atk.flipBonus}.`); flipNote(st, `Heads: ${atk.flipBonus} more damage`); }
+      else { log(st, `${atk.name} flips tails: no extra damage.`); flipNote(st, 'Tails: no extra damage'); }
+    }
     if (atk.effect === 'warpath' && P.ko.length) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
@@ -761,6 +768,12 @@
       log(st, `Booby Trap! ${shortName(me)} takes 30.`); damage(st, p, me.iid, 30, rng);
     }
 
+    // Oracle's Foresight: she knocked out the opposing Arena Player, so her owner picks its replacement
+    if (st.phase === 'play' && ko && abil(me, 'gypsy') && !P.ko.includes(me.iid)) {
+      const pr = st.pending.find(x => x.type === 'promote' && x.player === 1 - p && x.of == null);
+      if (pr) { pr.player = p; pr.of = 1 - p; log(st, `Foresight: ${P.name} chooses who steps into the Arena for ${O.name}.`); }
+    }
+
     setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
     st.cap = null; st.hits = null;
     if (st.phase === 'play') endTurn(st, rng);
@@ -770,13 +783,13 @@
   // ---------- damage preview ----------
   // What an attack would do right now if player p's Player `iid` used it: the printed damage plus every
   // bonus and reduction that is already known (hearts, class bonus, Rage, Curse, shields). Coin flips
-  // are not known yet, so flip attacks report their best case and `flips: true`, and Ghost's dodge is
+  // are not known yet, so flip attacks report their best case, `flips: true` and `low` (the all-tails damage), and Ghost's dodge is
   // left out. Works on a full state or on a player's view. Mirrors the maths in attack().
   function preview(st, p, iid, atk, targetIid, boost) {
     const P = st.players[p], O = st.players[1 - p], me = P.chars[iid];
-    const flips = atk.effect === 'triplesnap' || atk.effect === 'fate';
-    const printed = atk.effect === 'triplesnap' ? 90 : atk.effect === 'fate' ? 80 : atk.dmg;
-    const out = { printed, dmg: printed, flips, notes: [], target: null };
+    const flips = atk.effect === 'triplesnap' || atk.effect === 'fate' || !!atk.flipBonus;
+    const printed = atk.effect === 'triplesnap' ? 90 : atk.effect === 'fate' ? 80 : atk.dmg + (atk.flipBonus || 0);
+    const out = { printed, dmg: printed, low: atk.flipBonus ? atk.dmg : 0, flips, notes: [], target: null }; // low: what all tails does
     if (!me || !printed || P.ko.includes(iid)) return out;
     const foe = O.arena ? O.chars[O.arena] : null;
     const target = targetIid && O.chars[targetIid] && !O.ko.includes(targetIid) ? O.chars[targetIid] : foe;
@@ -797,6 +810,7 @@
       if (abil(target, 'jack_c')) add(-Math.min(10, d), 'Shield Wall');
     }
     out.dmg = Math.max(0, d);
+    out.low = atk.flipBonus ? Math.max(0, out.dmg - atk.flipBonus) : 0;
     return out;
   }
 

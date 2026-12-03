@@ -5,6 +5,7 @@
 // attached cards to discard, and an attack with `discard: n` discards n attached cards after it resolves
 // (`discardClass: true` means they must be class-suit cards). `selfDmg: n` is recoil. `boost` with `boostDiscard: n`
 // is extra damage the player may buy by discarding n attached cards (Backstab: only on an already damaged target).
+// `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
@@ -71,10 +72,10 @@
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, text: 'Move 1 energy card from the opposing Arena Player to this one. Deals 20 to itself' },
-      { name: 'Broadside', dmg: 60, total: 18, min: 10 } ] },
+      { name: 'Cannonball', dmg: 60, total: 18, min: 10 } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
-      { name: 'Ambush', dmg: 50, total: 15, min: 8 } ] },
+      { name: 'Ambush', dmg: 50, total: 15, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
     { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 1, attacks: [
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
@@ -88,9 +89,10 @@
     { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1,
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
-      { name: 'Venom Fangs', dmg: 50, total: 16, min: 9, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' } ] },
+      { name: 'Zeitgeist Hypnosis', dmg: 50, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
     // Oracle was called Gypsy; the id stays 'gypsy' so saved games keep working
-    { id: 'gypsy', icon: '🔮', name: 'Oracle', cls: 'cunning', hp: 80, retreat: 1, attacks: [
+    { id: 'gypsy', icon: '🔮', name: 'Oracle', cls: 'cunning', hp: 80, retreat: 1,
+      ability: 'Foresight: when she knocks out the opposing Arena Player, you choose which of their Bench Players steps into the Arena', attacks: [
       { name: 'Tarot Reading', dmg: 20, total: 6, min: 3, effect: 'tarot', text: 'Draw a card' },
       { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
 

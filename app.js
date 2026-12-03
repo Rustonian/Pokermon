@@ -664,7 +664,7 @@
   function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
   function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
-  function dmgText(a) { return a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  function dmgText(a) { return a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   function costText(a, cls) { return !a.total ? 'no energy' : a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
   // heart Royals and classless Players share the 'royal' class rules; only the label differs
@@ -696,7 +696,7 @@
     if (!pv.printed) return { text: '', cls: '', why: '' };
     const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
     const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
-    return { text: pv.flips ? '0-' + pv.dmg : String(pv.dmg), cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
+    return { text: pv.flips && pv.low < pv.dmg ? pv.low + '-' + pv.dmg : String(pv.dmg), cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
   }
   // energy toward an attack: "Needs 15 (8♦)" once it is paid for, "13 of 25" style progress until then
   function needText(c, a, cls) {
@@ -779,7 +779,7 @@
     const barW = hp > 0 ? Math.max(12, pct) : 0; // never let a living Player's bar look empty
     const et = E.energyTotals(c);
     const pd = v.pending[0];
-    const pick = pd && pd.type === 'promote' && pd.player === v.me && owner === v.me && P.bench.includes(iid) && !app.box;
+    const pick = pd && pd.type === 'promote' && pd.player === v.me && owner === (pd.of != null ? pd.of : v.me) && P.bench.includes(iid) && !app.box; // pd.of: Oracle's Foresight picks from the other Bench
     let inner = `${clsBadge(d)}${abilBadge(d)}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
@@ -1012,7 +1012,9 @@
     }
     const pd = v.pending[0];
     if (!pd) return '';
+    if (pd.type === 'promote' && pd.of === me && pd.player !== me) return `<div class="prompt"><h4>Foresight: ${esc(O.name)} is choosing your next Arena Player…</h4></div>`;
     if (pd.player !== me) return `<div class="prompt"><h4>Waiting for ${esc(O.name)}…</h4></div>`;
+    if (pd.type === 'promote' && pd.of != null && pd.of !== me) return `<div class="prompt"><h4>Foresight: you choose ${esc(O.name)}'s next Arena Player.</h4><div>Tap one of ${esc(O.name)}'s glowing Bench Players to send it into the Arena.</div></div>`;
     if (pd.type === 'promote') return `<div class="prompt"><h4>Your Arena Player was knocked out.</h4><div>Tap one of your glowing Bench Players to send it into the Arena.</div></div>`;
     if (pd.type === 'discardDown') {
       const n = app.sel.size;

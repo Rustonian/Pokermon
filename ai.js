@@ -12,7 +12,7 @@
 
   function estimate(st, atk, me, target, inArena, boost) {
     const sure = st.players[me.owner].loaded > 0; // Loaded Coin: every flip is heads
-    let d = atk.effect === 'triplesnap' ? (sure ? 90 : 45) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg;
+    let d = atk.effect === 'triplesnap' ? (sure ? 90 : 45) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg + (atk.flipBonus ? (sure ? atk.flipBonus : atk.flipBonus / 2) : 0);
     if (boost) d += atk.boost;
     if (d <= 0) return 0;
     d += st.t.rage || 0;
@@ -137,7 +137,7 @@
         case 'trap': if (me && foe && !me.status.trap && def(foe).attacks.some(x => x.dmg > 0 && canPay(foe, x))) return base; break;
         case 'loaded': {
           if (P.loaded || !me) break;
-          const flips = st.turnNo > 1 && !T.sleepBlocked && def(me).attacks.some(x => (x.effect === 'triplesnap' || x.effect === 'fate') && canPay(me, x));
+          const flips = st.turnNo > 1 && !T.sleepBlocked && def(me).attacks.some(x => (x.effect === 'triplesnap' || x.effect === 'fate' || x.flipBonus) && canPay(me, x));
           const dodge = (E.abil(me, 'ghost') || E.abil(me, 'zombie_cat_herd')) && hpLeft(me) <= 60;
           if (flips || dodge) return base; break;
         }
@@ -182,7 +182,10 @@
     }
     const pd = st.pending[0];
     if (pd && pd.player === p) {
-      if (pd.type === 'promote') return { type: 'promote', iid: maxBy(P.bench, i => energyTotals(P.chars[i]).total * 2 + hpLeft(P.chars[i])) };
+      if (pd.type === 'promote') { // its own replacement: the strongest. Foresight (pd.of): the other side's weakest
+        const W = st.players[pd.of != null ? pd.of : p], sgn = W === P ? 1 : -1;
+        return { type: 'promote', iid: maxBy(W.bench, i => sgn * (energyTotals(W.chars[i]).total * 2 + hpLeft(W.chars[i]))) };
+      }
       if (pd.type === 'map') {
         const me = P.arena && P.chars[P.arena];
         const c = maxBy(pd.cards, x => cardValue(x) + (me && fits(x, me) ? 5 : 0));
