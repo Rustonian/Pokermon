@@ -80,7 +80,7 @@
     if (!P.hand.length || !me) return null;
     // heal a badly hurt Arena Player if a heart fits
     if (!T.playUsed && me.dmg >= 50) {
-      const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c, E.heartsDouble(st)) <= me.dmg + 10);
+      const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c, E.heartsDouble(st, p)) <= me.dmg + 10);
       if (h) return { type: 'heal', cardId: h.id, iid: me.iid };
     }
     if (T.playUsed && !(T.extraAttach > 0)) return null;

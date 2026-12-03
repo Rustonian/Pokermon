@@ -21,10 +21,12 @@
   }
   function def(inst) { return BY_ID[inst.cid]; }
   function shortName(inst) { const d = def(inst); return d.short || d.name; }
-  // White Wizard's Pure Heart: while a White Wizard stands in either Arena, a heart discarded to heal
-  // heals double, for both players. Nothing else about hearts changes (energy value, the 2-hearts draw).
-  function heartsDouble(st) {
-    return !!st && !!st.players && st.players.some(P => { const c = P.arena && P.chars && P.chars[P.arena]; return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble; });
+  // White Wizard's Pure Heart: while player p's White Wizard stands in their Arena, a heart p discards to
+  // heal any of their Players heals double. The opponent gets nothing from it, and nothing else about
+  // hearts changes (energy value, the 2-hearts draw).
+  function heartsDouble(st, p) {
+    const P = st && st.players && st.players[p], c = P && P.arena && P.chars && P.chars[P.arena];
+    return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble;
   }
   function energyTotals(inst) {
     const suit = CLASSES[def(inst).cls].suit;
@@ -367,7 +369,7 @@
         if (!c || !isHeart(c)) return 'Healing needs a heart.';
         T.playUsed = true;
         takeFromHand(P, [c.id]); st.discard.push(c);
-        const dbl = heartsDouble(st), amt = healAmount(c, dbl);
+        const dbl = heartsDouble(st, p), amt = healAmount(c, dbl);
         const healed = heal(st, tgt, amt);
         log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}${dbl ? ' (Pure Heart doubles it)' : ''}.`);
         return null;

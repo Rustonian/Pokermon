@@ -1178,7 +1178,7 @@
     const d = E.BY_ID[ch.cid], t = v.t;
     if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
     if (E.isHeart(c) && !t.playUsed && ch.dmg) {
-      const dbl = E.heartsDouble(v), amt = E.healAmount(c, dbl);
+      const dbl = E.heartsDouble(v, v.me), amt = E.healAmount(c, dbl);
       out.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${hpText(ch)} · discards the card${dbl && amt !== Infinity ? ' · doubled by White Wizard' : ''}`, value: { type: 'heal', cardId: c.id, iid } });
     }
     return out;
