@@ -83,6 +83,10 @@
     { id: 'frogzilla', icon: '🐸', name: 'Frogzilla', cls: 'brute', hp: 130, retreat: 2, attacks: [
       { name: 'Sticky Tongue', dmg: 20, total: 8, min: 4, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'City Stomp', dmg: 70, total: 24, min: 14, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
+    // Hercules: half god, all muscle
+    { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, attacks: [
+      { name: 'Lion Wrestle', dmg: 30, total: 10, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
+      { name: 'Herculean Blow', dmg: 70, total: 24, min: 14, flipBonus: 20, text: 'Flip a coin: heads, his godly half kicks in for 20 more' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
@@ -94,7 +98,8 @@
     { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 1, attacks: [
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
-    { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2, attacks: [
+    { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2,
+      ability: 'Dread: the first time each opposing Player attacks him, it flips a coin; tails, it is too scared and the attack fails. After that first try it attacks him as normal', attacks: [
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 energy cards' } ] },
 
@@ -118,7 +123,9 @@
       { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Poisons every opposing Bench Player: 10 damage each turn, even on the Bench, until it retreats from the Arena. Then Street Rat is knocked out' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
-    { id: 'lightning_goddess', icon: '⚡', name: 'Demi God', cls: 'royal', hp: 100, retreat: 1, attacks: [
+    // Zeus has been Lightning Goddess, Sky Daddy and Demi God; the id stays 'lightning_goddess' so saved games keep working.
+    // (Demi God is now a separate Brute Player, id 'demi_god'.)
+    { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 1, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
     { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, heartsDouble: true,

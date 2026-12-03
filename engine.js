@@ -450,9 +450,18 @@
 
   // Street Rat's Dodge: any attack aimed at it flips a coin, and on heads the whole attack misses (damage and effects).
   const AIMED = ['possess', 'curse', 'sleep', 'infect', 'poison', 'burn', 'noretreat', 'dazzle', 'plunder'];
+  const aimed = atk => atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || AIMED.includes(atk.effect);
+  // Grendel's Dread: each opposing Player flips a coin the first time it attacks him, and on tails the whole attack fails.
+  // `faced` on the attacker marks that it has had its first try, whichever way the coin fell.
+  function dreads(st, me, target, atk, rng) {
+    if (!abil(target, 'grendel') || me.faced || !aimed(atk)) return false;
+    me.faced = true;
+    if (flip(st, rng, 'Dread', me.owner)) { log(st, `Dread: heads, ${shortName(me)} holds its nerve.`); flipNote(st, 'Heads: the attack goes ahead'); return false;  }
+    log(st, `Dread: tails, ${shortName(me)} is too scared of ${shortName(target)} and the attack fails.`); flipNote(st, 'Tails: too scared, the attack fails'); return true;
+  }
   function dodges(st, target, atk, rng) {
     if (!abil(target, 'street_rat')) return false;
-    if (!(atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || AIMED.includes(atk.effect))) return false;
+    if (!aimed(atk)) return false;
     if (flip(st, rng, 'Dodge', target.owner)) { log(st, `Dodge: heads, ${shortName(target)} scurries clear and the attack misses.`); flipNote(st, 'Heads: the attack misses'); return true; }
     log(st, 'Dodge: tails.'); flipNote(st, 'Tails: the attack lands'); return false;
   }
@@ -636,7 +645,7 @@
       log(st, `${shortName(foe)} is lured into the Arena.`);
     }
 
-    const dodged = dodges(st, target, atk, rng);
+    const dodged = dreads(st, me, target, atk, rng) || dodges(st, target, atk, rng); // either way the whole attack misses
     // pre-damage effects
     if (atk.effect === 'plunder' && foe.energy.length && !dodged) {
       const best = foe.energy.reduce((b, c) => cardValue(c) > cardValue(b) ? c : b);
