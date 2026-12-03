@@ -14,6 +14,7 @@
     const sure = st.players[me.owner].loaded > 0; // Loaded Coin: every flip is heads
     let d = atk.effect === 'triplesnap' ? (sure ? 90 : 45) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg + (atk.flipBonus ? (sure ? atk.flipBonus : atk.flipBonus / 2) : 0);
     if (boost) d += atk.boost;
+    if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
     if (d <= 0) return 0;
     d += st.t.rage || 0;
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;

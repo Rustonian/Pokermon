@@ -5,6 +5,7 @@
 // attached cards to discard, and an attack with `discard: n` discards n attached cards after it resolves
 // (`discardClass: true` means they must be class-suit cards). `selfDmg: n` is recoil. `boost` with `boostDiscard: n`
 // is extra damage the player may buy by discarding n attached cards (Backstab: only on an already damaged target).
+// `perFoeEnergy: n` is n extra damage for every energy card attached to the target (Cannonball).
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
@@ -29,7 +30,7 @@
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
 
-    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 40, retreat: 0,
+    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 60, retreat: 0,
       ability: 'Revival: once per game, when she is knocked out, she comes right back with 10 HP', attacks: [
       { name: 'Pixie Dust', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
       { name: 'Tiny Punch', dmg: 40, total: 5, min: 5 } ] },
@@ -72,7 +73,7 @@
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, text: 'Move 1 energy card from the opposing Arena Player to this one. Deals 20 to itself' },
-      { name: 'Cannonball', dmg: 60, total: 18, min: 10 } ] },
+      { name: 'Cannonball', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every energy card attached to the target' } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Ambush', dmg: 50, total: 15, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },

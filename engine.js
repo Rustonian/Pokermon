@@ -686,6 +686,7 @@
       if (flip(st, rng, atk.name, p)) { base += atk.flipBonus; log(st, `${atk.name} flips heads: +${atk.flipBonus}.`); flipNote(st, `Heads: ${atk.flipBonus} more damage`); }
       else { log(st, `${atk.name} flips tails: no extra damage.`); flipNote(st, 'Tails: no extra damage'); }
     }
+    if (atk.perFoeEnergy && target.energy.length) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} energy card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
     if (atk.effect === 'warpath' && P.ko.length) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
@@ -803,6 +804,7 @@
     let d = printed;
     const add = (n, why) => { if (n) { d += n; out.notes.push((n > 0 ? '+' : '\u2212') + Math.abs(n) + ' ' + why); } };
     if (atk.effect === 'warpath') add(10 * P.ko.length, 'knocked-out allies');
+    if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their energy cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
     if (st.phase === 'play' && st.turn === p && P.arena === iid) add(st.t.rage || 0, 'Rage Draught');
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
