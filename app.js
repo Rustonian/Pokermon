@@ -687,7 +687,7 @@
   ];
   function statusList(c) {
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
-      const a = s[0] === 'possessed' && E.BY_ID[c.cid].attacks[c.status.possessed - 1];
+      const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
   function statusIcons(c) {
