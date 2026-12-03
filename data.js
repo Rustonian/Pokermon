@@ -10,9 +10,9 @@
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
-    magic:   { name: 'Magic',   suit: 'D', beats: 'brute',   color: '#7c4dff' },
-    brute:   { name: 'Brute',   suit: 'C', beats: 'cunning', color: '#d84315' },
-    cunning: { name: 'Cunning', suit: 'S', beats: 'magic',   color: '#2e7d32' },
+    magic:   { name: 'Magic',   suit: 'D', beats: 'cunning', color: '#7c4dff' },
+    brute:   { name: 'Brute',   suit: 'C', beats: 'magic',   color: '#d84315' },
+    cunning: { name: 'Cunning', suit: 'S', beats: 'brute',   color: '#2e7d32' },
     royal:   { name: 'Royal',   suit: 'H', beats: null,      color: '#f2c14e' }, // heart Royals: costs are a total only, no weakness
   };
 
