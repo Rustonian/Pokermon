@@ -155,25 +155,21 @@
     const a = P.arena && P.chars[P.arena];
     for (const iid of [P.arena, ...P.bench]) {
       const c = iid && P.chars[iid];
-      if (abil(c, 'reptilian') && c.dmg > 0) { heal(st, c, 10); log(st, `Regrow: ${shortName(c)} heals 10.`); }
+      if (abil(c, 'reptilian') && (c.dmg > 0 || c.status.infect)) { const h = heal(st, c, 10); if (h) log(st, `Regrow: ${shortName(c)} heals ${h}.`); }
     }
     for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
       const c = iid && P.chars[iid];
       if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { log(st, `${shortName(c)} takes 10 from infection.`); damage(st, p, iid, 10, rng); }
     }
     if (st.phase !== 'play') return;
-    // poison and burn tick wherever the Player is: The Plague poisons Players on the Bench, and it stays until they retreat from the Arena
-    for (const iid of [P.arena, ...P.bench]) {
-      const c = iid && P.chars[iid];
+    if (a) {
       for (const k of ['poison', 'burn']) {
-        if (c && c.status[k] && st.phase === 'play' && !P.ko.includes(iid)) {
-          log(st, `${shortName(c)} takes 10 from ${k}.`);
-          damage(st, p, iid, 10, rng);
+        if (a.status[k] && st.phase === 'play' && P.arena === a.iid) {
+          log(st, `${shortName(a)} takes 10 from ${k}.`);
+          damage(st, p, a.iid, 10, rng);
         }
       }
-    }
-    if (st.phase !== 'play') return;
-    if (a) {
+      if (st.phase !== 'play') return;
       const a2 = P.arena && P.chars[P.arena];
       if (a2 && a2.status.sleep) {
         if (flip(st, rng, `${shortName(a2)} is asleep`, p)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); flipNote(st, 'Heads: it wakes up'); }
@@ -428,7 +424,12 @@
     P.hand = P.hand.filter(c => !out.includes(c));
     return out;
   }
-  function heal(st, c, amt) { const before = c.dmg; c.dmg = Math.max(0, c.dmg - amt); return before - c.dmg; }
+  // Every heal goes through here (hearts and Jokers, Potion, healing attacks, Regrow), and any heal at all cures an infection.
+  function heal(st, c, amt) {
+    const before = c.dmg; c.dmg = Math.max(0, c.dmg - amt);
+    if (c.status.infect) { delete c.status.infect; log(st, `${shortName(c)}'s infection is cured.`); }
+    return before - c.dmg;
+  }
 
   // Takes a random card (playing or Activity) from the opponent. Returns null if they have none,
   // 'full' if it was a playing card and the taker's hand was full (the card is discarded), else 'ok'.
@@ -714,8 +715,8 @@
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = true; log(st, `${shortName(target)} falls asleep.`); }
-      if (atk.effect === 'infect') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
-      if (atk.effect === 'poison' || atk.effect === 'plague') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
+      if (atk.effect === 'infect' || atk.effect === 'plague') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
+      if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
       if (atk.effect === 'dazzle') {
@@ -734,8 +735,8 @@
       for (const iid of [...O.bench]) { if (st.phase !== 'play') break; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
     }
 
-    if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is poisoned above (if it survived); every opposing Bench Player is poisoned where it sits
-      for (const iid of O.bench) { if (iid === target.iid && dodged) continue; O.chars[iid].status.poison = true; log(st, `${shortName(O.chars[iid])} is poisoned.`); }
+    if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
+      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect) continue; O.chars[iid].status.infect = true; log(st, `${shortName(O.chars[iid])} is infected.`); }
     }
 
     // self effects

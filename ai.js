@@ -51,7 +51,7 @@
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
-        if (atk.effect === 'plague') score += 25 * O.bench.filter(i => !O.chars[i].status.poison).length + (foe.status.poison ? 0 : 12); // poison that keeps ticking on their Bench
+        if (atk.effect === 'plague') score += 20 * O.bench.filter(i => !O.chars[i].status.infect).length + (foe.status.infect ? 0 : 12); // poison that keeps ticking on their Bench
         if (atk.selfKO) score -= (d >= hpLeft(t) && !O.bench.length) ? 0 : alive(P).length === 1 ? 500 : 70; // it costs the attacker; never as the last Player unless it wins
         let hurt = null;
         if (atk.ownBenchPick && P.bench.length) { // Tyranny: the healthiest Bench Player pays
@@ -86,6 +86,11 @@
     if (!T.playUsed && me.dmg >= 50) {
       const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c, E.heartsDouble(st, p)) <= me.dmg + 10);
       if (h) return { type: 'heal', cardId: h.id, iid: me.iid };
+    }
+    // any heal cures an infection: spend the smallest heart on the infected Player with the least HP left
+    if (!T.playUsed) {
+      const sick = alive(P).filter(c => c.status.infect), h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b))[0];
+      if (sick.length && h) return { type: 'heal', cardId: h.id, iid: maxBy(sick, c => -hpLeft(c)).iid };
     }
     if (T.playUsed && !(T.extraAttach > 0)) return null;
     const mine = alive(P);

@@ -274,7 +274,7 @@
     [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|Dodge:|Dread: heads|wears off|^New game|Teams are set|revealed/, null],
     [/is knocked out!/, 'ko'],
     [/takes \d+ from (infection|poison|burn)/, 'tick'],
-    [/is infected/, 'infect'], [/is poisoned/, 'poison'], [/is burned/, 'burn'], [/is cursed/, 'curse'],
+    [/infection is cured/, 'heal'], [/is infected/, 'infect'], [/is poisoned/, 'poison'], [/is burned/, 'burn'], [/is cursed/, 'curse'],
     [/falls asleep|stays asleep/, 'sleep'], [/dazzled|confused/, 'dazzle'],
     [/can't retreat|Dread: tails|is winded|is recovering|Booby Trap!/, 'debuff'],
     [/ plays .+: .*heal/, 'heal'],

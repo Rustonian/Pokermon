@@ -9,7 +9,7 @@
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
 // `ownBenchPick: n` (Tyranny, on the retired Bad King) also does n to one of the attacker's own Bench Players, chosen by the attacker.
 // `heartsDouble: true` (White Wizard): while he is in his owner's Arena, that player's heart heals are doubled (not the opponent's).
-// `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` poisons the opposing Arena Player and every opposing Bench Player.
+// `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` infects the opposing Arena Player and every opposing Bench Player.
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
@@ -120,7 +120,7 @@
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 20, total: 0, min: 0 },
-      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Poisons the opposing Arena Player and every opposing Bench Player: 10 damage each turn, even on the Bench, until it retreats from the Arena. Then Street Rat is knocked out' } ] },
+      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Infects the opposing Arena Player and every opposing Bench Player: 10 damage every turn until it is knocked out. Any heal cures it. Then Street Rat is knocked out' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     // Zeus has been Lightning Goddess, Sky Daddy and Demi God; the id stays 'lightning_goddess' so saved games keep working.
@@ -133,7 +133,7 @@
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, attacks: [
-      { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Only a Potion cures it' },
+      { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 50, retreat: 0, attacks: [

@@ -684,8 +684,8 @@
   function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${clsName(d)}">${suitSym(d.cls)}</span>`; }
   // every status effect: [key, icon, what it means]. Icons on a card can be tapped (or hovered) to read it.
   const STATUS = [
-    ['infect', '🧟', 'Infected: 10 damage at the start of every turn until it is knocked out. Only a Potion cures it'],
-    ['poison', '☠️', 'Poisoned: 10 damage at the start of its turn, even on the Bench, until it retreats from the Arena'],
+    ['infect', '🧟', 'Infected: 10 damage at the start of every turn until it is knocked out. Any heal cures it'],
+    ['poison', '☠️', 'Poisoned: 10 damage at the start of its turn until it retreats'],
     ['burn', '🔥', 'Burned: 10 damage at the start of its turn until it retreats'],
     ['sleep', '💤', 'Asleep: flips a coin each turn, tails it can\u2019t attack'],
     ['dazzle', '😵‍💫', "Confused: can't attack on its next turn"],
@@ -1191,9 +1191,9 @@
     if (!mayActNow(v) || !ch || !alive(P).includes(iid)) return out;
     const d = E.BY_ID[ch.cid], t = v.t;
     if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
-    if (E.isHeart(c) && !t.playUsed && ch.dmg) {
+    if (E.isHeart(c) && !t.playUsed && (ch.dmg || ch.status.infect)) {
       const dbl = E.heartsDouble(v, v.me), amt = E.healAmount(c, dbl);
-      out.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${hpText(ch)} · discards the card${dbl && amt !== Infinity ? ' · doubled by White Wizard' : ''}`, value: { type: 'heal', cardId: c.id, iid } });
+      out.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${hpText(ch)} · discards the card${ch.status.infect ? ' · cures its infection' : ''}${dbl && amt !== Infinity ? ' · doubled by White Wizard' : ''}`, value: { type: 'heal', cardId: c.id, iid } });
     }
     return out;
   }
