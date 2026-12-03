@@ -145,7 +145,7 @@
     $('#app').innerHTML = `<div class="lobby">
       <h1 class="logo">Pokermon</h1>
       <div class="tag">A card battle for two</div>
-      <p class="pitch">Build a team of fantasy fighters, power their attacks with ordinary playing cards, and knock out your friend's team before they get yours.</p>
+      <p class="pitch">Build a team of fantasy fighters, power their attacks with traditional playing cards, and knock out your opponent's team before they get yours.</p>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="home">
         <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
@@ -224,13 +224,13 @@
   function showQuick() {
     const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
     openSheet(`<h3>Pokermon in 60 seconds</h3>
-      ${step(1, 'You each get <b>5 Players</b> (3 in a Pick 3 game). One fights in the <b>Arena</b>; the rest wait on your <b>Bench</b>.')}
+      ${step(1, 'You each get <b>5 Players</b>. One fights in the <b>Arena</b>; the rest wait on your <b>Bench</b>.')}
       ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>.')}
       ${step(3, 'Attacks unlock when a Player has enough energy. <b>Attack</b> to hit the opposing Arena Player. That ends your turn.')}
       ${step(4, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Cunning beats Brute, Brute beats Magic, Magic beats Cunning, for +${E.CLASS_BONUS} damage.`)}
       ${step(5, '<b>Hearts</b> can be played two ways: drag one onto a Player as <b>energy</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
-      ${step(6, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like.')}
-      ${step(7, '<b>Knock out all</b> of your opponent\'s Players to win.')}
+      ${step(6, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like during your turn.')}
+      ${step(7, 'Attacking ends your turn. <b>Knock out all</b> of your opponent\'s Players to win.')}
       <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
       ${app.mode ? '' : `<button class="btn" ${son(() => showPlay('cpu'))}>Try it vs the computer</button>`}
       <button class="btn alt" ${son(showRules)}>Full rules</button>
