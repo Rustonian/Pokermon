@@ -99,7 +99,7 @@
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
     { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2,
-      ability: 'Dread: the first attack ever aimed at him flips a coin; tails, the attacker is too scared and the attack fails. It only happens once per game', attacks: [
+      ability: 'Dread: the first time each opposing Player attacks him, it flips a coin; tails, it is too scared and the attack fails. After that first try it attacks him as normal', attacks: [
       { name: 'Night Raid', dmg: 30, total: 9, min: 5, effect: 'nightraid', text: 'Opponent discards a random card from their hand' },
       { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 energy cards' } ] },
 

@@ -16,7 +16,7 @@
     if (boost) d += atk.boost;
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
     if (d <= 0) return 0;
-    if (E.abil(target, 'grendel') && !target.dreadUsed && !sure) d /= 2; // Dread: the first attack on him is a coin flip
+    if (E.abil(target, 'grendel') && !me.faced && !sure) d /= 2; // Dread: the first attack on him is a coin flip
     d += st.t.rage || 0;
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;

@@ -452,11 +452,11 @@
   // Street Rat's Dodge: any attack aimed at it flips a coin, and on heads the whole attack misses (damage and effects).
   const AIMED = ['possess', 'curse', 'sleep', 'infect', 'poison', 'burn', 'noretreat', 'dazzle', 'plunder'];
   const aimed = atk => atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || AIMED.includes(atk.effect);
-  // Grendel's Dread: the first attack aimed at him in the game flips a coin (the attacker's), and on tails the whole attack fails.
-  // `dreadUsed` on Grendel marks that the one flip has happened, whichever way the coin fell.
+  // Grendel's Dread: each opposing Player flips a coin the first time it attacks him, and on tails the whole attack fails.
+  // `faced` on the attacker marks that it has had its first try, whichever way the coin fell. Once per opposing Player, for the whole game.
   function dreads(st, me, target, atk, rng) {
-    if (!abil(target, 'grendel') || target.dreadUsed || !aimed(atk)) return false;
-    target.dreadUsed = true;
+    if (!abil(target, 'grendel') || me.faced || !aimed(atk)) return false;
+    me.faced = true;
     if (flip(st, rng, 'Dread', me.owner)) { log(st, `Dread: heads, ${shortName(me)} holds its nerve.`); flipNote(st, 'Heads: the attack goes ahead'); return false;  }
     log(st, `Dread: tails, ${shortName(me)} is too scared of ${shortName(target)} and the attack fails.`); flipNote(st, 'Tails: too scared, the attack fails'); return true;
   }
