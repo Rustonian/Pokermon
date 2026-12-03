@@ -271,7 +271,7 @@
   const RULES = [
     [/Nine Lives!|Revival!/, 'revive'],
     [/wakes up/, 'good'],
-    [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|wears off|^New game|Teams are set|revealed/, null],
+    [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|Dodge:|wears off|^New game|Teams are set|revealed/, null],
     [/is knocked out!/, 'ko'],
     [/takes \d+ from (infection|poison|burn)/, 'tick'],
     [/is infected/, 'infect'], [/is poisoned/, 'poison'], [/is burned/, 'burn'], [/is cursed/, 'curse'],

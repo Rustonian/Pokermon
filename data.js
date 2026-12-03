@@ -9,6 +9,7 @@
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
 // `ownBenchPick: n` (Tyranny, on the retired Bad King) also does n to one of the attacker's own Bench Players, chosen by the attacker.
 // `heartsDouble: true` (White Wizard): while he is in his owner's Arena, that player's heart heals are doubled (not the opponent's).
+// `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` poisons every opposing Bench Player.
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
@@ -111,6 +112,10 @@
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
       { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
+    { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1,
+      ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
+      { name: 'Bite', dmg: 20, total: 0, min: 0 },
+      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Poisons every opposing Bench Player: 10 damage each turn, even on the Bench, until it retreats from the Arena. Then Street Rat is knocked out' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     { id: 'lightning_goddess', icon: '⚡', name: 'Demi God', cls: 'royal', hp: 100, retreat: 1, attacks: [
@@ -143,7 +148,7 @@
     { id: 'mirror', icon: '🪞', name: 'Mirror Shield', copies: 2, text: "Discard any card from your hand: prevent all damage to your Arena Player on your opponent's next turn" },
     { id: 'phoenix', icon: '🪶', name: 'Phoenix Feather', copies: 1, text: 'Discard 2 hearts: return one knocked-out Player to your Bench with 30 HP' },
     { id: 'map', icon: '🗺️', name: 'Treasure Map', copies: 1, text: 'Search the draw pile for any 1 playing card and the Activity pile for any 1 Activity card. Take both, then shuffle both piles' },
-    { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip of yours lands heads: attacks, waking up, Nine Lives and Ghost's Apparition" },
+    { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip of yours lands heads: attacks, waking up, Nine Lives, Ghost's Apparition and Street Rat's Dodge" },
     { id: 'grave', icon: '⚰️', name: 'Grave Robber', copies: 2, text: 'Take any 1 playing card from the discard pile' },
     { id: 'trap', icon: '🪤', name: 'Booby Trap', copies: 2, text: "Trap your Arena Player: on your opponent's next turn, a Player that attacks it takes 30" },
   ];

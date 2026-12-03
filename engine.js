@@ -162,14 +162,18 @@
       if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { log(st, `${shortName(c)} takes 10 from infection.`); damage(st, p, iid, 10, rng); }
     }
     if (st.phase !== 'play') return;
-    if (a) {
+    // poison and burn tick wherever the Player is: The Plague poisons Players on the Bench, and it stays until they retreat from the Arena
+    for (const iid of [P.arena, ...P.bench]) {
+      const c = iid && P.chars[iid];
       for (const k of ['poison', 'burn']) {
-        if (a.status[k] && st.phase === 'play' && P.arena === a.iid) {
-          log(st, `${shortName(a)} takes 10 from ${k}.`);
-          damage(st, p, a.iid, 10, rng);
+        if (c && c.status[k] && st.phase === 'play' && !P.ko.includes(iid)) {
+          log(st, `${shortName(c)} takes 10 from ${k}.`);
+          damage(st, p, iid, 10, rng);
         }
       }
-      if (st.phase !== 'play') return;
+    }
+    if (st.phase !== 'play') return;
+    if (a) {
       const a2 = P.arena && P.chars[P.arena];
       if (a2 && a2.status.sleep) {
         if (flip(st, rng, `${shortName(a2)} is asleep`, p)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); flipNote(st, 'Heads: it wakes up'); }
@@ -444,6 +448,15 @@
     log(st, 'Apparition: tails.'); flipNote(st, 'Tails: full damage'); return dmg;
   }
 
+  // Street Rat's Dodge: any attack aimed at it flips a coin, and on heads the whole attack misses (damage and effects).
+  const AIMED = ['possess', 'curse', 'sleep', 'infect', 'poison', 'burn', 'noretreat', 'dazzle', 'plunder'];
+  function dodges(st, target, atk, rng) {
+    if (!abil(target, 'street_rat')) return false;
+    if (!(atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || AIMED.includes(atk.effect))) return false;
+    if (flip(st, rng, 'Dodge', target.owner)) { log(st, `Dodge: heads, ${shortName(target)} scurries clear and the attack misses.`); flipNote(st, 'Heads: the attack misses'); return true; }
+    log(st, 'Dodge: tails.'); flipNote(st, 'Tails: the attack lands'); return false;
+  }
+
   function playActivity(st, p, a, rng) {
     const P = st.players[p], O = st.players[1 - p], T = st.t;
     const card = P.acts.find(x => x.id === a.actId);
@@ -623,8 +636,9 @@
       log(st, `${shortName(foe)} is lured into the Arena.`);
     }
 
+    const dodged = dodges(st, target, atk, rng);
     // pre-damage effects
-    if (atk.effect === 'plunder' && foe.energy.length) {
+    if (atk.effect === 'plunder' && foe.energy.length && !dodged) {
       const best = foe.energy.reduce((b, c) => cardValue(c) > cardValue(b) ? c : b);
       foe.energy = foe.energy.filter(x => x !== best); me.energy.push(best);
       log(st, `It steals ${cardLabel(best)} from ${shortName(foe)}.`);
@@ -645,23 +659,24 @@
 
     // main damage
     let base = atk.dmg;
-    if (atk.effect === 'triplesnap') {
+    if (dodged) base = 0;
+    if (atk.effect === 'triplesnap' && !dodged) {
       let heads = 0; const flips = [];
       for (let i = 0; i < 3; i++) { const h = flip(st, rng, 'Triple Snap', p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
       base = 30 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
-    if (atk.effect === 'fate') {
+    if (atk.effect === 'fate' && !dodged) {
       let heads = 0; const flips = [];
       for (let i = 0; i < 2; i++) { const h = flip(st, rng, atk.name, p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
       base = 40 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
-    if (atk.flipBonus) { // Ambush: one coin, heads adds to the damage
+    if (atk.flipBonus && !dodged) { // Ambush: one coin, heads adds to the damage
       if (flip(st, rng, atk.name, p)) { base += atk.flipBonus; log(st, `${atk.name} flips heads: +${atk.flipBonus}.`); flipNote(st, `Heads: ${atk.flipBonus} more damage`); }
       else { log(st, `${atk.name} flips tails: no extra damage.`); flipNote(st, 'Tails: no extra damage'); }
     }
-    if (atk.perFoeEnergy && target.energy.length) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} energy card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
-    if (atk.effect === 'warpath' && P.ko.length) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
-    if (boosted) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
+    if (atk.perFoeEnergy && target.energy.length && !dodged) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} energy card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
+    if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
+    if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
     const hostile = atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate';
     const trapped = hostile && target.status.trap && O.arena === target.iid;
@@ -682,7 +697,7 @@
     else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
 
     // status effects on target (if it survived)
-    if (!ko && st.phase === 'play' && st.revivedNow !== target.iid) { // a Player that just used Revival shrugs off the attack's effect
+    if (!ko && !dodged && st.phase === 'play' && st.revivedNow !== target.iid) { // a Player that just used Revival shrugs off the attack's effect
       const s = target.status;
       if (atk.effect === 'possess' && target === foe) {
         s.possessed = a.possessIdx + 1; target.wasPossessed = true;
@@ -702,11 +717,16 @@
     if (st.phase === 'play' && second && O.chars[second.iid] && !O.ko.includes(second.iid)) {
       let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell);
       d2 = ghostly(st, second, d2, rng);
+      if (d2 > 0 && dodges(st, second, { dmg: d2 }, rng)) d2 = 0;
       if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); }
       else log(st, `${shortName(second)} takes no damage.`);
     }
     if (st.phase === 'play' && atk.effect === 'benchsplash') {
       for (const iid of [...O.bench]) { if (st.phase !== 'play') break; log(st, `${shortName(O.chars[iid])} takes 10.`); damage(st, 1 - p, iid, 10, rng); }
+    }
+
+    if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: every opposing Bench Player is poisoned where it sits
+      for (const iid of O.bench) { O.chars[iid].status.poison = true; log(st, `${shortName(O.chars[iid])} is poisoned.`); }
     }
 
     // self effects
@@ -748,6 +768,10 @@
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
       log(st, `Booby Trap! ${shortName(me)} takes 30.`); damage(st, p, me.iid, 30, rng);
+    }
+
+    if (st.phase === 'play' && atk.selfKO && !P.ko.includes(me.iid)) { // The Plague takes its carrier with it
+      log(st, `${atk.name} takes ${shortName(me)} with it.`); damage(st, p, me.iid, def(me).hp, rng);
     }
 
     // Oracle's Foresight: she knocked out the opposing Arena Player, so her owner picks its replacement

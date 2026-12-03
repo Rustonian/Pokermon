@@ -50,6 +50,8 @@
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
+        if (atk.effect === 'plague') score += 25 * O.bench.filter(i => !O.chars[i].status.poison).length; // poison that keeps ticking on their Bench
+        if (atk.selfKO) score -= (d >= hpLeft(t) && !O.bench.length) ? 0 : alive(P).length === 1 ? 500 : 70; // it costs the attacker; never as the last Player unless it wins
         let hurt = null;
         if (atk.ownBenchPick && P.bench.length) { // Tyranny: the healthiest Bench Player pays
           hurt = maxBy(P.bench, i => hpLeft(P.chars[i]));
@@ -147,7 +149,7 @@
         case 'loaded': {
           if (P.loaded || !me) break;
           const flips = st.turnNo > 1 && !T.sleepBlocked && def(me).attacks.some(x => (x.effect === 'triplesnap' || x.effect === 'fate' || x.flipBonus) && canPay(me, x));
-          const dodge = (E.abil(me, 'ghost') || E.abil(me, 'zombie_cat_herd')) && hpLeft(me) <= 60;
+          const dodge = (E.abil(me, 'ghost') || E.abil(me, 'street_rat') || E.abil(me, 'zombie_cat_herd')) && hpLeft(me) <= 60;
           if (flips || dodge) return base; break;
         }
         case 'phoenix': if (P.ko.length && hearts.length >= 2) return { ...base, iid: maxBy(P.ko, i => def(P.chars[i]).hp), cardIds: hearts.sort((a, b) => cardValue(a) - cardValue(b)).slice(0, 2).map(c => c.id) }; break;
