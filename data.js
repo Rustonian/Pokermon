@@ -7,7 +7,7 @@
 // is extra damage the player may buy by discarding n attached cards (Backstab: only on an already damaged target).
 // `perFoeEnergy: n` is n extra damage for every energy card attached to the target (Cannonball).
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
-// `ownBenchPick: n` (Tyranny) also does n to one of the attacker's own Bench Players, chosen by the attacker.
+// `ownBenchPick: n` (Tyranny, on the retired Bad King) also does n to one of the attacker's own Bench Players, chosen by the attacker.
 // `heartsDouble: true` (White Wizard): while he is in his owner's Arena, that player's heart heals are doubled (not the opponent's).
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
@@ -43,6 +43,14 @@
     { id: 'siren', icon: '🧜‍♀️', name: 'Siren', cls: 'magic', hp: 90, retreat: 1, attacks: [
       { name: 'Siren Song', dmg: 20, total: 9, min: 5, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Drowning Wave', dmg: 60, total: 18, min: 10 } ] },
+    { id: 'elf', icon: '🧝', name: 'Elf', cls: 'magic', hp: 80, retreat: 1, attacks: [
+      { name: 'Elven Song', dmg: 0, total: 8, min: 4, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
+      { name: 'Moonlit Arrow', dmg: 40, total: 14, min: 8, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
+    // Oracle was called Gypsy; the id stays 'gypsy' so saved games keep working
+    { id: 'gypsy', icon: '🔮', name: 'Oracle', cls: 'magic', hp: 80, retreat: 1,
+      ability: 'Foresight: when she knocks out the opposing Arena Player, you choose which of their Bench Players steps into the Arena', attacks: [
+      { name: 'Tarot Reading', dmg: 20, total: 6, min: 3, effect: 'tarot', text: 'Draw a card' },
+      { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
 
     // ---- Brute (♣) ----
     { id: 'barbarian', icon: '🪓', name: 'Barbarian', cls: 'brute', hp: 100, retreat: 1, attacks: [
@@ -71,6 +79,9 @@
     { id: 'minotaur', icon: '🐂', name: 'Minotaur', cls: 'brute', hp: 130, retreat: 2, attacks: [
       { name: 'Labyrinth', dmg: 20, total: 8, min: 4, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
+    { id: 'frogzilla', icon: '🐸', name: 'Frogzilla', cls: 'brute', hp: 130, retreat: 2, attacks: [
+      { name: 'Sticky Tongue', dmg: 20, total: 8, min: 4, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
+      { name: 'City Stomp', dmg: 70, total: 24, min: 14, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
@@ -93,15 +104,13 @@
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
       { name: 'Zeitgeist Hypnosis', dmg: 50, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
-    // Oracle was called Gypsy; the id stays 'gypsy' so saved games keep working
-    { id: 'gypsy', icon: '🔮', name: 'Oracle', cls: 'cunning', hp: 80, retreat: 1,
-      ability: 'Foresight: when she knocks out the opposing Arena Player, you choose which of their Bench Players steps into the Arena', attacks: [
-      { name: 'Tarot Reading', dmg: 20, total: 6, min: 3, effect: 'tarot', text: 'Draw a card' },
-      { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
-
-    { id: 'bad_king', icon: '🦹', name: 'Bad King', cls: 'cunning', hp: 110, retreat: 2, attacks: [
-      { name: 'Usurp', dmg: 10, total: 10, min: 5, effect: 'plunder', text: 'Move 1 energy card from the opposing Arena Player to him' },
-      { name: 'Tyranny', dmg: 70, total: 22, min: 12, ownBenchPick: 20, text: 'Also 20 to one of your own Bench Players, your choice' } ] },
+    // Jolly King was called Good King; the id stays 'good_king' so saved games keep working
+    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'cunning', hp: 110, retreat: 2, attacks: [
+      { name: 'Royal Feast', dmg: 0, total: 14, min: 7, effect: 'feast', text: 'Heal 30 on each of your Players' },
+      { name: 'Righteous Hand', dmg: 60, total: 22, min: 12 } ] },
+    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, attacks: [
+      { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
+      { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     { id: 'lightning_goddess', icon: '⚡', name: 'Demi God', cls: 'royal', hp: 100, retreat: 1, attacks: [
@@ -111,15 +120,9 @@
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
-    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'royal', hp: 70, retreat: 1, attacks: [
-      { name: 'Pickpocket', dmg: 20, total: 8, min: 0, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
-      { name: 'Shiv', dmg: 40, total: 18, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Only a Potion cures it' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
-    { id: 'good_king', icon: '🤴', name: 'Good King', cls: 'royal', hp: 110, retreat: 2, attacks: [
-      { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
-      { name: 'Righteous Hand', dmg: 60, total: 22, min: 0 } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 50, retreat: 0, attacks: [
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
