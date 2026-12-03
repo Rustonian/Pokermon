@@ -364,7 +364,7 @@
     if (!msg || typeof msg !== 'object') return;
     if (msg.t === 'view') {
       if (msg.v.phase === 'over') store.del('pkm-last'); else store.set('pkm-last', { role: 'guest', code: app.code, at: Date.now() });
-      app.view = E.migrate(msg.v); render();
+      app.view = E.migrate(msg.v); E.syncClock(app.view, Date.now()); render();
     }
     else if (msg.t === 'err') toast(msg.msg);
   }
@@ -460,6 +460,7 @@
   function cloudTake(row) {
     cloud.row = row; cloud.ver = row.ver; app.code = row.code;
     app.state = row.state || null;
+    if (app.state) E.syncClock(E.migrate(app.state), Date.now()); // the other device may not have handed the clock over
     // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
     if (!app.state && row.guest && !isChal(row)) {
       app.state = freshGame([row.host_name, row.guest_name], row.teams);
@@ -497,7 +498,7 @@
         const mine = cloud.queue.splice(0), had = !!row.state;
         cloud.row = row; cloud.ver = row.ver;
         if (had) {
-          app.state = row.state;
+          app.state = row.state; E.syncClock(E.migrate(app.state), Date.now());
           for (const a of mine) if (!E.apply(app.state, app.seat, a)) { cloud.queue.push(a); cloud.dirty = true; }
           if (cloud.queue.length < mine.length) toast('The game moved on while you were playing. Take another look.');
         } else cloud.dirty = true; // they only joined: my deal still stands
