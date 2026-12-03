@@ -269,7 +269,7 @@
   // Which sound goes with a line of the game log? Both players get the same log, so both hear it.
   // (Attack damage and coin flips are timed with their animations instead, in app.js.)
   const RULES = [
-    [/Nine Lives!|Revival!/, 'revive'],
+    [/Nine Lives!|Revival!|Immortality!/, 'revive'],
     [/wakes up/, 'good'],
     [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|Dodge:|Dread: heads|wears off|^New game|Teams are set|revealed/, null],
     [/is knocked out!/, 'ko'],

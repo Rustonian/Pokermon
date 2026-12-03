@@ -6,6 +6,8 @@
 // (`discardClass: true` means they must be class-suit cards). `selfDmg: n` is recoil. `boost` with `boostDiscard: n`
 // is extra damage the player may buy by discarding n attached cards (Backstab: only on an already damaged target).
 // `perFoeEnergy: n` is n extra damage for every energy card attached to the target (Cannonball).
+// `perOwnEnergy: n` is n extra damage for every energy card attached to the attacker, capped at `maxDmg` before other bonuses (Hammer Punch).
+// `revives: true` (Pixie's Revival, Demi God's Immortality): once per game, a knockout brings the Player right back with 10 HP.
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
 // `ownBenchPick: n` (Tyranny, on the retired Bad King) also does n to one of the attacker's own Bench Players, chosen by the attacker.
 // `heartsDouble: true` (White Wizard): while he is in his owner's Arena, that player's heart heals are doubled (not the opponent's).
@@ -33,7 +35,7 @@
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
 
-    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 60, retreat: 0,
+    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 60, retreat: 0, revives: true,
       ability: 'Revival: once per game, when she is knocked out, she comes right back with 10 HP', attacks: [
       { name: 'Pixie Dust', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
       { name: 'Tiny Punch', dmg: 40, total: 5, min: 5 } ] },
@@ -84,9 +86,10 @@
       { name: 'Sticky Tongue', dmg: 20, total: 8, min: 4, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'City Stomp', dmg: 70, total: 24, min: 14, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
     // Hercules: half god, all muscle
-    { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, attacks: [
-      { name: 'Headlock', dmg: 30, total: 10, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
-      { name: 'Hammer Punch', dmg: 70, total: 24, min: 14, flipBonus: 20, text: 'Flip a coin: heads, his godly half kicks in for 20 more' } ] },
+    { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, revives: true,
+      ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
+      { name: 'Vanity Flex', dmg: 0, total: 0, min: 0, text: 'Does nothing' },
+      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, text: 'Does 10 more for every energy card attached to him, up to 100' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [

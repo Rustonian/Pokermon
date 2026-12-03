@@ -214,8 +214,8 @@
       if (flip(st, rng, 'Nine Lives', owner)) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
       log(st, `Nine Lives: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
     }
-    if (abil(c, 'pixie') && !c.revived) { // once per game
-      c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `Revival! ${d.name} comes right back with 10 HP.`); return false;
+    if (d.revives && !c.revived) { // once per game: Pixie's Revival, Demi God's Immortality
+      c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `${abil(c, 'pixie') ? 'Revival' : 'Immortality'}! ${d.name} comes right back with 10 HP.`); return false;
     }
     st.discard.push(...c.energy); c.energy = []; c.status = {}; c.dmg = d.hp;
     if (P.arena === iid) P.arena = null;
@@ -684,6 +684,10 @@
       if (flip(st, rng, atk.name, p)) { base += atk.flipBonus; log(st, `${atk.name} flips heads: +${atk.flipBonus}.`); flipNote(st, `Heads: ${atk.flipBonus} more damage`); }
       else { log(st, `${atk.name} flips tails: no extra damage.`); flipNote(st, 'Tails: no extra damage'); }
     }
+    if (atk.perOwnEnergy && me.energy.length && !dodged) { // Hammer Punch: grows with his own energy cards, up to maxDmg
+      const n = Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - base));
+      if (n) { base += n; log(st, `${atk.name}: +${n} for ${me.energy.length} energy card${me.energy.length > 1 ? 's' : ''} on ${shortName(me)}.`); }
+    }
     if (atk.perFoeEnergy && target.energy.length && !dodged) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} energy card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
     if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
@@ -812,6 +816,7 @@
     let d = printed;
     const add = (n, why) => { if (n) { d += n; out.notes.push((n > 0 ? '+' : '\u2212') + Math.abs(n) + ' ' + why); } };
     if (atk.effect === 'warpath') add(10 * P.ko.length, 'knocked-out allies');
+    if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his energy cards');
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their energy cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
     if (st.phase === 'play' && st.turn === p && P.arena === iid) add(st.t.rage || 0, 'Rage Draught');

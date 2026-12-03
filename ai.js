@@ -14,6 +14,7 @@
     const sure = st.players[me.owner].loaded > 0; // Loaded Coin: every flip is heads
     let d = atk.effect === 'triplesnap' ? (sure ? 90 : 45) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg + (atk.flipBonus ? (sure ? atk.flipBonus : atk.flipBonus / 2) : 0);
     if (boost) d += atk.boost;
+    if (atk.perOwnEnergy) d += Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - d));
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
     if (d <= 0) return 0;
     if (E.abil(target, 'grendel') && !me.faced && !sure) d /= 2; // Dread: the first attack on him is a coin flip
