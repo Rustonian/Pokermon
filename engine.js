@@ -801,7 +801,9 @@
   // they existed is patched the next time it is loaded, so it still opens: a retired Player becomes the
   // first Player of its class that nobody in that game has (the same choice on every device), keeping its
   // energy and damage, and Coronation cards are dropped.
+  // Bad King was removed later; in a saved game he becomes a Cunning Player the same way.
   const RETIRED_CLS = { d: 'magic', c: 'brute', s: 'cunning', h: 'royal' };
+  const RETIRED_ID = { bad_king: 'cunning' };
   function migrate(st) {
     if (!st || !st.players) return st;
     const all = st.players.flatMap(P => Object.values(P.chars || {}));
@@ -810,7 +812,7 @@
       for (const c of Object.values(P.chars || {})) {
         if (c.stack) { if (st.discard) st.discard.push(...c.stack); delete c.stack; }
         if (BY_ID[c.cid]) continue;
-        const cls = RETIRED_CLS[String(c.cid).slice(-1)];
+        const cls = RETIRED_ID[c.cid] || RETIRED_CLS[String(c.cid).slice(-1)];
         const d = PLAYERS.find(x => x.cls === cls && !used.has(x.id)) || PLAYERS.find(x => !used.has(x.id));
         c.cid = d.id; used.add(d.id);
         c.dmg = (P.ko || []).includes(c.iid) ? d.hp : Math.min(c.dmg, d.hp - 10);
