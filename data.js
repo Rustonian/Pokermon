@@ -136,7 +136,7 @@
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
-    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 50, retreat: 0, attacks: [
+    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, attacks: [
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
       { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
   ];
