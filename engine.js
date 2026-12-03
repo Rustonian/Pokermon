@@ -14,17 +14,31 @@
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'J' ? 11 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
   function cardLabel(c) { return c.r === 'JK' ? 'Joker' : c.r + SUIT_SYM[c.s]; }
   function isHeart(c) { return c.s === 'H' || c.s === 'J'; }
-  function healAmount(c) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10; }
+  function healAmount(c, dbl) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10 * (dbl ? 2 : 1); }
   function shuffle(arr, rng) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;
   }
   function def(inst) { return BY_ID[inst.cid]; }
   function shortName(inst) { const d = def(inst); return d.short || d.name; }
+  // White Wizard's Pure Heart: while a White Wizard stands in either Arena, hearts work double for both
+  // players: heart heals are doubled, a heart attached as energy counts twice its value, and discarding
+  // 2 hearts draws 2 cards. Zombie's per-heart damage is not doubled. `hx` on every Player is a cached copy
+  // of heartsDouble(st), refreshed by syncHearts() around every action, so energyTotals(inst) needs no state.
+  function heartsDouble(st) {
+    return !!st && !!st.players && st.players.some(P => { const c = P.arena && P.chars && P.chars[P.arena]; return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble; });
+  }
+  function syncHearts(st) {
+    if (!st || !st.players) return;
+    const on = heartsDouble(st);
+    for (const P of st.players) for (const c of Object.values(P.chars || {})) { if (on) c.hx = true; else delete c.hx; }
+  }
+  // What an attached (or about to be attached) card is worth as energy on this Player.
+  function energyValue(inst, c) { return cardValue(c) * (inst.hx && c.s === 'H' ? 2 : 1); }
   function energyTotals(inst) {
     const suit = CLASSES[def(inst).cls].suit;
     let total = 0, cls = 0;
-    for (const c of inst.energy) { const v = cardValue(c); total += v; if (c.s === suit || c.s === 'J') cls += v; }
+    for (const c of inst.energy) { const v = energyValue(inst, c); total += v; if (c.s === suit || c.s === 'J') cls += v; }
     return { total, cls };
   }
   // Cards an attack's discard cost may be paid with: class-suit cards (Jokers count) when it asks for them.
@@ -244,6 +258,7 @@
     migrate(st);
     st.fl = [];
     const err = applyInner(st, p, a, rng);
+    syncHearts(st);
     const fl = st.fl; delete st.fl;
     if (!err) {
       st.seq++;
@@ -362,9 +377,9 @@
         if (!c || !isHeart(c)) return 'Healing needs a heart.';
         T.playUsed = true;
         takeFromHand(P, [c.id]); st.discard.push(c);
-        const amt = healAmount(c);
+        const dbl = heartsDouble(st), amt = healAmount(c, dbl);
         const healed = heal(st, tgt, amt);
-        log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}.`);
+        log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}${dbl ? ' (Pure Heart doubles it)' : ''}.`);
         return null;
       }
       case 'heartDraw': {
@@ -372,8 +387,9 @@
         if (!Array.isArray(a.cardIds) || a.cardIds.length !== 2) return 'Choose 2 hearts.';
         const cs = a.cardIds.map(id => P.hand.find(x => x.id === id));
         if (cs.some(c => !c || !isHeart(c)) || a.cardIds[0] === a.cardIds[1]) return 'Choose 2 hearts.';
-        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true; draw(st, p, 1);
-        log(st, `${P.name} discards 2 hearts to draw a card.`);
+        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true;
+        const n = heartsDouble(st) ? 2 : 1; draw(st, p, n);
+        log(st, `${P.name} discards 2 hearts to draw ${n === 2 ? '2 cards (Pure Heart doubles it)' : 'a card'}.`);
         return null;
       }
       case 'retreat': {
@@ -591,6 +607,7 @@
 
     if (atk.effect === 'lure' && a.pull && !O.bench.includes(a.pull)) return 'Choose an opposing Bench Player.';
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
+    if (atk.ownBenchPick && P.bench.length && !P.bench.includes(a.hurt)) return `Choose one of your Bench Players to take ${atk.ownBenchPick}.`;
     // discard cost: whole cards, chosen by the player (or the cheapest ones when none are named)
     let payIds = [];
     // optional boost (Backstab): only when asked for, the target is already damaged and a card is there to pay with
@@ -717,6 +734,9 @@
     if (st.phase === 'play' && atk.ownBench) { // friendly fire: hits the attacker's own Bench
       for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid) continue; log(st, `${shortName(P.chars[iid])} takes ${atk.ownBench}.`); damage(st, p, iid, atk.ownBench, rng); }
     }
+    if (st.phase === 'play' && atk.ownBenchPick && a.hurt && P.bench.includes(a.hurt)) { // Tyranny: the attacker picks which of their own Bench Players pays
+      log(st, `${shortName(P.chars[a.hurt])} takes ${atk.ownBenchPick}.`); damage(st, p, a.hurt, atk.ownBenchPick, rng);
+    }
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {
       moveToBench(me); P.bench = P.bench.filter(x => x !== a.swapTo); P.bench.push(me.iid); P.arena = a.swapTo;
@@ -810,6 +830,7 @@
     }
     for (const k of ['actDeck', 'actDiscard']) if (st[k]) st[k] = st[k].filter(a => ACT_BY_ID[a.k]);
     if (st.draft && st.draft.pool) st.draft.pool = st.draft.pool.filter(id => BY_ID[id]);
+    syncHearts(st);
     return st;
   }
 
@@ -827,7 +848,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, energyTotals, canPay, payable, payCount,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyValue, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, abil, attackOff, newGame, apply, viewFor, migrate, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

@@ -49,9 +49,15 @@
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
+        let hurt = null;
+        if (atk.ownBenchPick && P.bench.length) { // Tyranny: the healthiest Bench Player pays
+          hurt = maxBy(P.bench, i => hpLeft(P.chars[i]));
+          score -= atk.ownBenchPick >= hpLeft(P.chars[hurt]) ? 60 : atk.ownBenchPick / 2;
+        }
         if (atk.ownBench) for (const i of P.bench) score -= atk.ownBench >= hpLeft(P.chars[i]) ? 60 : atk.ownBench / 2;
         const a = Object.assign({}, action);
         if (boost) a.boost = true;
+        if (hurt) a.hurt = hurt;
         if (possessIdx !== null) a.possessIdx = possessIdx;
         if (atk.target === 'any') a.target = t.iid;
         if (atk.effect === 'twinbite' && O.bench.length) a.target2 = maxBy(O.bench, i => -hpLeft(O.chars[i]));
@@ -74,7 +80,7 @@
     if (!P.hand.length || !me) return null;
     // heal a badly hurt Arena Player if a heart fits
     if (!T.playUsed && me.dmg >= 50) {
-      const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c) <= me.dmg + 10);
+      const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c, E.heartsDouble(st)) <= me.dmg + 10);
       if (h) return { type: 'heal', cardId: h.id, iid: me.iid };
     }
     if (T.playUsed && !(T.extraAttach > 0)) return null;

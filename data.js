@@ -7,6 +7,8 @@
 // is extra damage the player may buy by discarding n attached cards (Backstab: only on an already damaged target).
 // `perFoeEnergy: n` is n extra damage for every energy card attached to the target (Cannonball).
 // `flipBonus: n` flips a coin for n extra damage on heads (Ambush).
+// `ownBenchPick: n` (Tyranny) also does n to one of the attacker's own Bench Players, chosen by the attacker.
+// `heartsDouble: true` (White Wizard): while he is in either Arena, hearts work double for both players (see engine.js).
 // `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 (function (root) {
   const CLASSES = {
@@ -25,7 +27,7 @@
       { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
     { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 1, attacks: [
       { name: 'Fireball', dmg: 50, total: 15, min: 8 },
-      { name: 'Arcane Storm', dmg: 70, total: 22, min: 12 } ] },
+      { name: 'Black Magic Beam', dmg: 70, total: 22, min: 12 } ] },
     { id: 'twin_poppies', icon: '🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 1, attacks: [
       { name: 'Lullaby', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 20 to any other opposing Player' } ] },
@@ -99,15 +101,16 @@
 
     { id: 'bad_king', icon: '🦹', name: 'Bad King', cls: 'cunning', hp: 110, retreat: 2, attacks: [
       { name: 'Usurp', dmg: 10, total: 10, min: 5, effect: 'plunder', text: 'Move 1 energy card from the opposing Arena Player to him' },
-      { name: 'Tyranny', dmg: 70, total: 22, min: 12 } ] },
+      { name: 'Tyranny', dmg: 70, total: 22, min: 12, ownBenchPick: 20, text: 'Also 20 to one of your own Bench Players, your choice' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
-    { id: 'lightning_goddess', icon: '⚡', name: 'Sky Daddy', cls: 'royal', hp: 100, retreat: 1, attacks: [
+    { id: 'lightning_goddess', icon: '⚡', name: 'Demi God', cls: 'royal', hp: 100, retreat: 1, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, discard: 1, text: 'Also 10 to each of your own Bench Players. Then discard 1 energy card' } ] },
-    { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, attacks: [
+      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
+    { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, heartsDouble: true,
+      ability: 'Pure Heart: while he is in the Arena, every heart works double for both players: double the healing, double the energy, and 2 hearts draw 2 cards', attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
-      { name: 'White Fire', dmg: 60, total: 20, min: 0 } ] },
+      { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'royal', hp: 70, retreat: 1, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 8, min: 0, effect: 'pickpocket', text: "Take a random card from your opponent's hand" },
       { name: 'Shiv', dmg: 40, total: 18, min: 0 } ] },
@@ -116,7 +119,7 @@
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
     { id: 'good_king', icon: '🤴', name: 'Good King', cls: 'royal', hp: 110, retreat: 2, attacks: [
       { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
-      { name: 'Crown Strike', dmg: 60, total: 22, min: 0 } ] },
+      { name: 'Righteous Hand', dmg: 60, total: 22, min: 0 } ] },
   ];
 
   const ACTIVITIES = [

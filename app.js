@@ -1178,8 +1178,8 @@
     const d = E.BY_ID[ch.cid], t = v.t;
     if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
     if (E.isHeart(c) && !t.playUsed && ch.dmg) {
-      const amt = E.healAmount(c);
-      out.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${hpText(ch)} · discards the card`, value: { type: 'heal', cardId: c.id, iid } });
+      const dbl = E.heartsDouble(v), amt = E.healAmount(c, dbl);
+      out.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${hpText(ch)} · discards the card${dbl && amt !== Infinity ? ' · doubled by White Wizard' : ''}`, value: { type: 'heal', cardId: c.id, iid } });
     }
     return out;
   }
@@ -1204,7 +1204,7 @@
   }
   function energyNote(ch, c) {
     const d = E.BY_ID[ch.cid], et = E.energyTotals(ch);
-    const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
+    const add = E.energyValue(ch, c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
     if (d.cls === 'royal') return `♥ ${clsName(d)}: energy ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${CL(d.cls).name}: energy ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }
@@ -1456,6 +1456,10 @@
         ...P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i }))]);
       if (!t) return; if (t !== '-') action.swapTo = t;
     }
+    if (atk.ownBenchPick && P.bench.length) {
+      const t = await choose(`${atk.name} also does ${atk.ownBenchPick} to one of your own Bench Players`, P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })));
+      if (!t) return; action.hurt = t;
+    }
     if (atk.effect === 'twinbite' && O.bench.length) {
       const t = await choose('Second bite (20) on…', O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target2 = t;
@@ -1504,7 +1508,7 @@
 
   async function doHeartDraw() {
     const P = app.view.players[app.view.me];
-    const ids = await chooseMulti('Discard 2 hearts to draw 1', P.hand.filter(E.isHeart).map(c => ({ label: E.cardLabel(c), value: c.id })), s => ({ ok: s.length === 2, note: `${s.length}/2 chosen` }));
+    const ids = await chooseMulti(E.heartsDouble(app.view) ? 'Discard 2 hearts to draw 2 (doubled by White Wizard)' : 'Discard 2 hearts to draw 1', P.hand.filter(E.isHeart).map(c => ({ label: E.cardLabel(c), value: c.id })), s => ({ ok: s.length === 2, note: `${s.length}/2 chosen` }));
     if (ids) act({ type: 'heartDraw', cardIds: ids });
   }
   // only ask "are you sure" when ending would skip something worth doing
