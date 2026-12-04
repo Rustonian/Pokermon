@@ -1003,9 +1003,9 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b><span class="wn">${esc(P.name)}</span>${whoStat(v, me)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b><span class="wn">${esc(O.name)}</span>${whoStat(v, 1 - me)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
@@ -1753,7 +1753,7 @@
     const send = () => ACCT.report(r.gid, r.opp, v.winner === v.me, v.turnNo, statsFor(v.sum, v.meta.uids)).then(s => {
       rep.status = s; rep.tries++;
       if (s === 'pending' && rep.tries < 8) setTimeout(send, 2500);
-      if (s === 'recorded') { app.recFor = null; newBadges(r.gid, rep); }
+      if (s === 'recorded') { app.recFor = null; newBadges(r.gid, rep); for (const u of v.meta.uids) if (profs[u]) profs[u].at = 0; }
       markReported(r.gid);
       if (app.mode) render();
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
@@ -1807,10 +1807,6 @@
     { id: 'patient_zero', icon: '🐀', name: 'Patient Zero', how: "Street Rat's Plague infects a full Arena and Bench" },
     { id: 'not_today', icon: '💪', name: 'Not Today', how: 'Win with one Player left, at 30 HP or less' },
     { id: 'flawless', icon: '✨', name: 'Flawless', how: 'Win without losing a single Player' },
-    { id: 'purist_magic', icon: '♦', cls: 'magic', name: 'Magic Purist', how: 'Win with an all Magic team' },
-    { id: 'purist_brute', icon: '♣', cls: 'brute', name: 'Brute Purist', how: 'Win with an all Brute team' },
-    { id: 'purist_cunning', icon: '♠', cls: 'cunning', name: 'Cunning Purist', how: 'Win with an all Cunning team' },
-    { id: 'dragon_slayer', icon: '🐉', name: 'Dragon Slayer', how: 'Beat a top 10 player while ranked outside the top 10' },
     { id: 'blitz', icon: '⚡', name: 'Blitz', how: `Win in under ${BLITZ.random} turns (${BLITZ.pick} in Pick 5, ${BLITZ.pick3} in Pick 3)` },
     { id: 'headhunter', icon: '💀', name: 'Headhunter', tiers: [10, 100, 1000], unit: 'knockouts', count: p => p.knockouts || 0 },
     { id: 'veteran', icon: '🎖️', name: 'Veteran', tiers: [10, 50, 250], unit: 'ranked games', count: p => p.wins + p.losses },
@@ -1828,10 +1824,47 @@
   function statuses(p) {
     const out = [];
     if (p.rank === 1) out.push(['👑', 'Champion', 'Number 1 on the leaderboard']);
-    else if (p.rank && p.rank <= 10 && p.ranked > 10) out.push(['🏅', 'Top 10', 'In the top 10 on the leaderboard']);
     if (p.streak >= 3) out.push(['🔥' + p.streak, 'On Fire', `Won ${p.streak} in a row`]);
     if (p.streak <= -3) out.push(['🧊' + -p.streak, 'Cold Streak', `Lost ${-p.streak} in a row`]);
+    // pace is the player's usual time per turn; the quickest quarter of players are rabbits, the slowest quarter turtles
+    if (p.pace != null && p.pace25 != null && p.pace < p.pace25) out.push(['🐇', 'Rabbit', 'One of the quickest players: about ' + paceText(p.pace) + ' a turn']);
+    if (p.pace != null && p.pace75 != null && p.pace > p.pace75) out.push(['🐢', 'Turtle', 'One of the slowest players: about ' + paceText(p.pace) + ' a turn']);
     return out;
+  }
+  // seconds as "42s", "1m 20s", "3h 5m" or "2d 4h"
+  function paceText(s) {
+    s = Math.round(s);
+    if (s < 60) return s + 's';
+    if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm';
+    return Math.floor(s / 86400) + 'd ' + Math.floor(s % 86400 / 3600) + 'h';
+  }
+  // the value a fraction q of the way through a list of numbers, worked out the way the database does (percentile_cont)
+  function quart(vals, q) {
+    const a = vals.filter(x => x != null).map(Number).sort((x, y) => x - y); if (!a.length) return null;
+    const pos = q * (a.length - 1), lo = Math.floor(pos);
+    return a[lo] + (a[Math.min(lo + 1, a.length - 1)] - a[lo]) * (pos - lo);
+  }
+  // Rank, streak and pace for the players in the game on screen. Fetched when first needed, again every few
+  // minutes, and straight after a result is saved.
+  const profs = {};
+  function profOf(uid) {
+    const c = profs[uid] || (profs[uid] = { p: null, at: 0, busy: false });
+    if (!c.busy && Date.now() - c.at > 5 * 60000) {
+      c.busy = true;
+      ACCT.playerProfile(uid).then(p => {
+        const changed = JSON.stringify(p) !== JSON.stringify(c.p);
+        c.busy = false; c.at = Date.now(); c.p = p;
+        if (changed && app.mode) render();
+      }, () => { c.busy = false; c.at = Date.now() - 4 * 60000; });
+    }
+    return c.p;
+  }
+  // beside a name at the top of a game: "#2 🔥3 🐇"
+  function whoStat(v, seat) {
+    const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
+    const t = p ? [p.rank ? '#' + p.rank : '', statusIcons(p)].filter(Boolean).join(' ') : '';
+    return t ? `<span class="wst">${t}</span>` : '';
   }
   function statusIcons(p) { return statuses(p).map(s => s[0]).join(' '); }
   // the game summary as the database wants it: one entry per account
@@ -1880,6 +1913,8 @@
         <div><b>${p.wins}–${p.losses}</b><small>won–lost</small></div>
         <div><b>${games ? Math.round(100 * p.wins / games) + '%' : '–'}</b><small>win rate</small></div>
         <div><b>${num(p.knockouts || 0)}</b><small>knockouts</small></div>
+        <div><b>${p.streak > 0 ? 'W' + p.streak : p.streak < 0 ? 'L' + -p.streak : '–'}</b><small>streak</small></div>
+        <div><b>${p.pace != null ? paceText(p.pace) : '–'}</b><small>avg turn</small></div>
       </div>
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
       <p class="step">Badges · ${earned} of ${BADGES.length}</p>
@@ -1988,9 +2023,11 @@
     const me = ACCT.uid();
     loadSheet('🏆 Leaderboard', ACCT.leaderboard, rows => {
       if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
+      const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
+      const lbStat = (r, i) => statusIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
       return `<p>Ranked by wins. A game counts when both players are signed in. Tap a name to see that player's profile and badges.</p>
         <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${statusIcons({ rank: i + 1, ranked: rows.length, streak: r.streak }) ? ` <span class="sti2">${statusIcons({ rank: i + 1, ranked: rows.length, streak: r.streak })}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
+        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
           <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r)}</td>` : ''}</tr>`).join('')}</table>
         ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
         ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;

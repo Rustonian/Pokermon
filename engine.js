@@ -297,9 +297,9 @@
     const err = applyInner(st, p, a, rng);
     const fl = st.fl; delete st.fl;
     if (!err) {
-      if (st.phase === 'over' && !st.sum) st.sum = summary(st);
       st.seq++;
       tickClock(st, Date.now());
+      if (st.phase === 'over' && !st.sum) st.sum = summary(st); // after the clock, so it holds each player's final time
       if (fl.length) { // flips with the same label are shown together, at once
         const sets = [];
         for (const f of fl) {
@@ -318,9 +318,8 @@
   function summary(st) {
     const seats = st.players.map((P, p) => {
       const cs = Object.values(P.chars), up = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
-      const cls = [...new Set(cs.map(c => def(c).cls))];
       return { team: cs.map(c => c.cid).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
-        hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pure: cls.length === 1 && cls[0] !== 'royal' ? cls[0] : null, pz: !!(st.tally && st.tally[p].pz) };
+        hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: PLAYERS.map(d => d.id).sort(), seats };
   }

@@ -91,7 +91,7 @@
     return data; // 'recorded' | 'pending' | 'disputed' | 'unranked'
   };
   A.leaderboard = async () => {
-    const { data, error } = await sb.from('leaderboard').select('id, username, wins, losses, streak')
+    const { data, error } = await sb.from('leaderboard').select('id, username, wins, losses, streak, pace')
       .order('wins', { ascending: false }).order('losses', { ascending: true }).order('username', { ascending: true }).limit(100);
     if (error) fail(error);
     return data || [];

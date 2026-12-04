@@ -460,9 +460,12 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .who[data-tap] { cursor: pointer; }
 .pname { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
+.who b { display: flex; align-items: baseline; gap: 5px; }
+.who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.who .wst { flex: none; font-size: 11px; font-weight: 700; opacity: .9; }
 .stchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .stchip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-size: 12px; font-weight: 800; white-space: nowrap; }
-.pstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; }
+.pstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
 .pstats div { padding: 9px 4px; border-radius: 12px; border: 1px solid var(--line); text-align: center; min-width: 0; }
 .pstats b { display: block; font-size: 17px; white-space: nowrap; }
 .pstats small { display: block; color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }

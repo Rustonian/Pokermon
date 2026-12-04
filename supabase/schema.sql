@@ -100,6 +100,8 @@ grant execute on function public.report_match(uuid, uuid, boolean, int, jsonb) t
 
 -- 4. Read-only views the game uses --------------------------------------------
 -- streak: how many games in a row the player has won (positive) or lost (negative), counting back from their latest
+-- pace: the player's usual time per turn in seconds. For each ranked game it is the time on their clock divided
+-- by their share of the turns; the pace is the middle one of those, so one game left overnight does not swing it.
 create or replace view public.leaderboard with (security_invoker = true) as
 select p.id, p.username,
        count(*) filter (where m.winner = p.id)::int as wins,
@@ -110,7 +112,10 @@ select p.id, p.username,
         from (select (m2.winner = p.id) as won,
                      row_number() over (order by m2.played_at desc, m2.game_id) as rn,
                      first_value(m2.winner = p.id) over (order by m2.played_at desc, m2.game_id) as first_won
-              from public.matches m2 where p.id in (m2.winner, m2.loser)) q) as streak
+              from public.matches m2 where p.id in (m2.winner, m2.loser)) q) as streak,
+       (select round((percentile_cont(0.5) within group (order by (m3.stats->'p'->(p.id::text)->>'ms')::numeric / 1000 / (m3.turns / 2.0)))::numeric, 1)
+        from public.matches m3
+        where p.id in (m3.winner, m3.loser) and m3.turns >= 4 and (m3.stats->'p'->(p.id::text)->>'ms') is not null) as pace
 from public.profiles p
 join public.matches m on p.id in (m.winner, m.loser)
 group by p.id, p.username;
@@ -335,8 +340,6 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   patient_zero       The Plague infects a whole team that has not lost a Player yet (win or lose)
 --   not_today          win with one Player left, at 30 HP or less
 --   flawless           win without losing a Player
---   purist_magic / purist_brute / purist_cunning   win with a team of one class
---   dragon_slayer      beat a top 10 player while ranked outside the top 10 (ranks from before the game)
 --   blitz              win in under 25 turns (Classic), 28 (Pick 5) or 17 (Pick 3)
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
 --   veteran_1/2/3      10 / 50 / 250 ranked games
@@ -377,8 +380,8 @@ begin
       'lost', least(greatest((x->>'lost')::int, 0), 99),
       'left', least(greatest((x->>'left')::int, 0), 99),
       'hp', least(greatest((x->>'hp')::int, 0), 9999),
-      'pure', case when x->>'pure' in ('magic', 'brute', 'cunning') then x->>'pure' end,
-      'pz', coalesce((x->>'pz')::boolean, false)));
+      'pz', coalesce((x->>'pz')::boolean, false),
+      'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
   return jsonb_build_object('v', 1,
     'mode', case when s->>'mode' in ('random', 'pick', 'pick3') then s->>'mode' else 'random' end,
@@ -426,7 +429,7 @@ declare
   m public.matches;
   s jsonb; w jsonb; l jsonb;
   u uuid;
-  n int; wr int; lr int; np int;
+  n int;
 begin
   select * into m from public.matches where game_id = p_game;
   if not found then return; end if;
@@ -453,19 +456,9 @@ begin
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
   if (w->>'left')::int = 1 and (w->>'hp')::int <= 30 then perform public.badge_give(m.winner, 'not_today', p_game); end if;
   if (w->>'lost')::int = 0 then perform public.badge_give(m.winner, 'flawless', p_game); end if;
-  if w->>'pure' is not null then perform public.badge_give(m.winner, 'purist_' || (w->>'pure'), p_game); end if;
   if m.turns > 0 and m.turns < (case s->>'mode' when 'pick3' then 17 when 'pick' then 28 else 25 end) then
     perform public.badge_give(m.winner, 'blitz', p_game);
   end if;
-
-  -- Dragon Slayer: where both players stood before this game. A player with no games yet stands below everyone.
-  with lb as (
-    select p.id, p.username, count(*) filter (where x.winner = p.id) as wins, count(*) filter (where x.loser = p.id) as losses
-    from public.profiles p join public.matches x on p.id in (x.winner, x.loser)
-    where x.game_id <> p_game group by p.id, p.username
-  ), rk as (select id, row_number() over (order by wins desc, losses asc, username asc) as r from lb)
-  select (select r from rk where id = m.winner), (select r from rk where id = m.loser), (select count(*) from rk) into wr, lr, np;
-  if lr <= 10 and coalesce(wr, np + 1) > 10 then perform public.badge_give(m.winner, 'dragon_slayer', p_game); end if;
 
   -- Collector: every Player in the roster the game was played with
   if jsonb_array_length(s->'roster') >= 20
@@ -476,16 +469,21 @@ end $$;
 revoke all on function public.award_badges(uuid) from public, anon, authenticated;
 
 -- Everything a profile card shows about one player. "vs" is the viewer's own record against them.
+-- pace is the player's usual seconds per turn; pace25 and pace75 are the quartiles across all players
+-- with a pace (the game shows a rabbit below pace25 and a turtle above pace75).
 create or replace function public.player_profile(p_user uuid)
 returns jsonb
 language sql stable security definer set search_path = public
 as $$
   with lb as (
-    select id, wins, losses, streak, row_number() over (order by wins desc, losses asc, username asc) as rank from public.leaderboard
+    select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, username asc) as rank from public.leaderboard
   )
   select jsonb_build_object(
     'id', p.id, 'username', p.username, 'joined', p.created_at,
     'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
+    'pace', lb.pace,
+    'pace25', (select percentile_cont(0.25) within group (order by pace) from lb where pace is not null),
+    'pace75', (select percentile_cont(0.75) within group (order by pace) from lb where pace is not null),
     'rank', lb.rank, 'ranked', (select count(*) from lb),
     'knockouts', public.player_knockouts(p.id),
     'won_with', to_jsonb(public.player_won_with(p.id)),
