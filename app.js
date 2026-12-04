@@ -98,7 +98,7 @@
   document.addEventListener('mouseover', e => { const ab = e.target.closest && e.target.closest(TIPS); if (ab && ab !== tipFor) showTip(ab); });
   document.addEventListener('mouseout', e => { const ab = e.target.closest && e.target.closest(TIPS); if (ab && ab === tipFor && !tipTap && !ab.contains(e.relatedTarget)) hideTip(); });
   window.addEventListener('scroll', hideTip, { passive: true });
-  function abilBadge(d) { return d.ability ? `<span class="abil" role="img" aria-label="Ability: ${esc(d.ability)}" data-tip="${esc(d.ability)}">🌟</span>` : ''; }
+  function abilBadge(d) { return d.ability ? `<span class="abil" role="img" aria-label="Ability: ${esc(d.ability)}" data-tip="${esc(d.ability)}">✦</span>` : ''; }
 
   function toast(msg) {
     const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
@@ -886,7 +886,7 @@
     // status and power-up icons sit in the top right corner, beside the ability star
     const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
     const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="Rage Draught" data-tip="Rage Draught: its attack this turn does ${rage} more">🍺</span>` : '');
-    let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat ${d.ability ? '' : 'noab'}">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
+    let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
