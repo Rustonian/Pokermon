@@ -100,12 +100,12 @@
   // ---------- sheets (bottom panels) ----------
   function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
   function openSheet(html, onClose) {
-    const s = $('#sheet'); s.classList.remove('hidden'); sheetTok++;
+    const s = $('#sheet'); s.classList.remove('hidden'); sheetTok++; app.menuOpen = false;
     s.querySelector('.sheet-panel').innerHTML = html;
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
     clearTimeout(app.autoTm);
   }
-  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; scheduleAutoEnd(); }
+  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; scheduleAutoEnd(); }
   // choose one: items = [{label, sub, disabled, value}]
   function choose(title, items, sub) {
     return new Promise(res => {
@@ -456,6 +456,7 @@
     history.replaceState(null, '', location.pathname + '?game=' + row.id);
     closeSheet(); setStatus('');
     cloudTake(row); cloudListen(); render();
+    loadGames(); // for the count of other games waiting on me, shown on the menu button
   }
   function cloudTake(row) {
     cloud.row = row; cloud.ver = row.ver; app.code = row.code;
@@ -554,11 +555,16 @@
       cloud.listBusy = false;
       if (ACCT.uid() !== uid) return;
       const same = JSON.stringify(list) === JSON.stringify(cloud.list);
+      const was = otherTurns();
       cloud.list = list; reportFinished(list);
       if (!same && !app.mode && !app.page) renderLobby();
+      else if (app.mode && app.view) {
+        if (app.menuOpen && sheetOpen()) showMenu(); // the menu's game list is on screen: keep it current
+        else if (was !== otherTurns()) render(); // the count on the menu button changed
+      }
     }, () => { cloud.listBusy = false; });
   }
-  setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') loadGames(); }, 20000);
+  setInterval(() => { if ((app.mode ? app.view : !app.page) && document.visibilityState !== 'hidden') loadGames(); }, 20000);
   function gameSeat(g) { return g.host === ACCT.uid() ? 0 : 1; }
   function myMove(g) { return g.status === 'active' && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
   function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
@@ -575,6 +581,39 @@
   function ago(iso) {
     const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
     return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' d ago';
+  }
+  // ----- switching games from the in-game menu -----
+  // my other games that have started or are waiting for a friend (not the one on screen, not finished ones)
+  function otherGames() {
+    if (!signedIn() || !cloud.list) return [];
+    return cloud.list.filter(g => g.id !== cloud.id && (g.status === 'active' || g.status === 'waiting'))
+      .sort((a, b) => (myMove(b) ? 1 : 0) - (myMove(a) ? 1 : 0));
+  }
+  function otherTurns() { return otherGames().filter(myMove).length; }
+  function switchHtml() {
+    if (!signedIn()) return '';
+    const list = otherGames(), chal = (cloud.list || []).filter(chalIn).length;
+    const saved = app.mode === 'cloud';
+    return `<p style="margin:0">Switch game</p>
+      ${list.length ? `<div class="games switch">${list.map(g => {
+        const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
+        const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}` : mine ? '▶ Your turn' : g.waiting_on == null ? 'Starting…' : 'Their turn';
+        return `<button class="opt grow ${mine ? 'on' : ''}" ${son(() => switchGame(g.id))}>${opp ? 'vs ' + esc(opp) : 'New game'}
+          <small>${what} · ${modeName(g.teams)} · ${ago(g.updated_at)}</small></button>`;
+      }).join('')}</div>
+      ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
+      : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
+      <div style="height:10px"></div>
+      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the home screen.</p>` : ''}`;
+  }
+  // let a move that is still on its way to the server finish saving before leaving this game
+  function switchGame(id, tries) {
+    if (app.mode === 'cloud' && (cloud.saving || cloud.dirty) && (tries || 0) < 12) {
+      if (!tries) toast('Saving your move…');
+      return setTimeout(() => switchGame(id, (tries || 0) + 1), 400);
+    }
+    app.menuOpen = false; closeSheet(); toast('Opening game…');
+    openGame(id);
   }
   function gamesHtml() {
     if (!signedIn()) return '';
@@ -943,7 +982,7 @@
       <div class="who ${whose === me ? 'on' : ''}">${clockHtml(v, me)}<b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
       <div class="who ${whose === 1 - me ? 'on' : ''}">${clockHtml(v, 1 - me)}<b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
-      <button class="link menu" ${on(showMenu)}>☰</button></div>${statusHtml}`;
+      <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
@@ -1558,8 +1597,10 @@
     openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.slice().reverse().map(l => `<div>${esc(l)}</div>`).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
   function showMenu() {
+    loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
     openSheet(`<h3>Menu</h3>
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
+      ${switchHtml()}
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showRoster)}>Characters</button>
       <button class="btn alt" ${son(() => showRoster('activities'))}>Activity cards</button>
@@ -1571,6 +1612,7 @@
         <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to home</button>
         ${app.view && app.view.phase !== 'over' ? `<button class="link one" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
         : `<button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}`);
+    app.menuOpen = true;
   }
   function showRules() {
     openSheet(`<h3>How to play</h3>
@@ -1894,7 +1936,7 @@
       ['village_idiot', "Notoriously awful. Stupid Question is free and, on heads, leaves the other Player too confused to attack. Retreats for free."],
       ['street_rat', "The lowest HP in the game, but every attack aimed at it flips a coin to miss. The Plague infects the whole opposing team, then knocks the rat out."],
       ['elf', "Elven Song heals 30 on your most damaged Player. Moonlit Arrow can hit any opposing Player, Bench included."],
-      ['frogzilla', "Sticky Tongue pulls a Bench Player into the Arena. City Stomp does 70 and 20 to the whole opposing Bench too, but it can't be used two turns in a row."],
+      ['frogzilla', "Sticky Tongue pulls a Bench Player into the Arena. City Stomp does 60 and 20 to the whole opposing Bench too, but it can't be used two turns in a row."],
       ['demi_god', "Based on Hercules. Comes back once with 10 HP, and Hammer Punch grows with every energy card on him, up to 100."],
     ],
     roster: [

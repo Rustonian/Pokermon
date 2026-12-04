@@ -71,7 +71,7 @@
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
     { id: 'volcanic_rock', icon: '🌋', name: 'Volcanic Rock', cls: 'brute', hp: 150, retreat: 3, attacks: [
       { name: 'Magma Burn', dmg: 20, total: 8, min: 4, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
-      { name: 'Eruption', dmg: 100, total: 32, min: 20, effect: 'self30', discard: 1, discardClass: true, text: 'Deals 30 to itself. Then discard 1 ♣ energy card' } ] },
+      { name: 'Eruption', dmg: 120, total: 30, min: 20, effect: 'self30', discard: 1, discardClass: true, text: 'Deals 30 to itself. Then discard 1 ♣ energy card' } ] },
     { id: 'cyclops', icon: '👁️', name: 'Cyclops', cls: 'brute', hp: 110, retreat: 2, attacks: [
       { name: 'Boulder Toss', dmg: 40, total: 12, min: 6, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Crushing Grip', dmg: 70, total: 22, min: 12 } ] },
@@ -82,9 +82,9 @@
     { id: 'minotaur', icon: '🐂', name: 'Minotaur', cls: 'brute', hp: 130, retreat: 2, attacks: [
       { name: 'Labyrinth', dmg: 20, total: 8, min: 4, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
-    { id: 'frogzilla', icon: '🐸', name: 'Frogzilla', cls: 'brute', hp: 130, retreat: 2, attacks: [
+    { id: 'frogzilla', icon: '🐸', name: 'Frogzilla', cls: 'brute', hp: 110, retreat: 2, attacks: [
       { name: 'Sticky Tongue', dmg: 20, total: 8, min: 4, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
-      { name: 'City Stomp', dmg: 70, total: 26, min: 20, effect: 'benchsplash', splash: 20, rest: true, text: "Also 20 to each opposing Bench Player. Can't be used again on your next turn" } ] },
+      { name: 'City Stomp', dmg: 60, total: 26, min: 20, effect: 'benchsplash', splash: 20, rest: true, text: "Also 20 to each opposing Bench Player. Can't be used again on your next turn" } ] },
     // Hercules: half god, all muscle
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [

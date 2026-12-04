@@ -48,7 +48,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .who.on { background: var(--gold); border-color: #fff2c4; color: #4a3500; box-shadow: 0 0 14px #f2c14e88; }
 .who.on b { color: var(--on-gold); } .who.on small { font-weight: 800; }
 .vs { align-self: center; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
-.topbar .menu { margin: 0; text-decoration: none; font-size: 20px; padding: 0 4px; }
+.topbar .menu { margin: 0; text-decoration: none; font-size: 20px; padding: 0 4px; position: relative; }
+.topbar .menu .dot { position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--gold); color: #4a3500; font: 800 10px/16px Inter, sans-serif; font-style: normal; text-align: center; }
+.games.switch { max-width: none; margin: 0; }
 .side { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
 .side.opp { margin-bottom: 8px; background: #2a1626; border-color: #8a3a4c; }
 .side.mine { background: #14233d; border-color: #3d78b8; }
