@@ -518,3 +518,20 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 /* bigger icon beside the name on the Characters and Activity cards lists */
 .rname { display: inline-flex; align-items: center; gap: 9px; }
 .rico { font-size: 32px; line-height: 1; white-space: nowrap; letter-spacing: -2px; flex: none; }
+
+/* ---------- crests ---------- */
+.crest { flex: none; vertical-align: middle; }
+.who b .crest { align-self: center; }
+.lb td .crest { margin-right: 6px; }
+.crname { display: inline-flex; align-items: center; gap: 7px; }
+.phead { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.phead h3 { margin: 0; }
+.crlink { margin: 2px 0 0; padding: 0; font-size: 13px; }
+.crbig { display: flex; justify-content: center; margin: 8px 0 4px; }
+.crpick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.crb { display: grid; place-items: center; min-height: 56px; padding: 6px 0; border-radius: 12px; border: 2px solid var(--line); background: var(--panel); }
+.crb.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, var(--panel)); }
+.fsw:disabled { opacity: .25; }
+/* the deck in a game that began as a challenge: the challenger's color and crest */
+.deckpile.cr { background: repeating-linear-gradient(45deg, #0000 0 6px, #00000030 6px 12px), var(--dc); color: var(--dt); gap: 1px; }
+.deckpile.cr b { font-size: 13px; }

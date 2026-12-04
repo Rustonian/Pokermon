@@ -43,6 +43,15 @@ The game runs without accounts until `config.js` has a Supabase URL and key.
   challenges per challenger, and a challenge expires after 7 days.
 - There is no notification yet. The challenged player sees it the next time they open the game.
 
+## Crests
+
+- Every account has a crest: shape, pattern, two field colors, a center (the first letter of the
+  username, or an icon) and a center color (gold, silver, bone or black). It is saved in
+  `profiles.crest` and checked by `profiles_crest_check`; the same lists live in `crest.js`.
+- A player who has not picked one gets a crest worked out from their account id.
+- A game that began as a challenge has `games.chal` set, and its deck wears the challenger's crest.
+- Crests change nothing about how the game plays.
+
 ## Password reset ("Forgot your password?")
 
 The screens are built. Two settings in Supabase make the emails work:
