@@ -472,6 +472,8 @@
       case 'attach': {
         const tgt = P.chars[a.iid];
         if (!tgt || P.ko.includes(a.iid)) return 'Choose one of your Players.';
+        // check the card first, so a stale or doubled tap can't use up the turn's card play
+        if (!P.hand.some(x => x.id === a.cardId)) return 'Card not in hand.';
         if (!T.playUsed) T.playUsed = true; else if (T.extraAttach > 0) T.extraAttach--; else return 'You already made your card play this turn.';
         const cs = takeFromHand(P, [a.cardId]); if (!cs) return 'Card not in hand.';
         tgt.energy.push(cs[0]);

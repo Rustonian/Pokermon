@@ -535,3 +535,6 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 /* the deck in a game that began as a challenge: the challenger's color and crest */
 .deckpile.cr { background: repeating-linear-gradient(45deg, #0000 0 6px, #00000030 6px 12px), var(--dc); color: var(--dt); gap: 1px; }
 .deckpile.cr b { font-size: 13px; }
+/* update.js: shown when this copy of the game is older than the one on the site */
+.updbar { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; max-width: 94vw; white-space: nowrap; padding: 9px 16px; border-radius: 999px;
+  border: 1px solid #0006; background: #f2c94c; color: #1b1300; font: 800 13px/1.2 Inter, system-ui, sans-serif; box-shadow: 0 6px 18px #0008; cursor: pointer; }
