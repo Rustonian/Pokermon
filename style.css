@@ -116,6 +116,8 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .atop { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
 .admg { font-weight: 900; font-size: 17px; line-height: 1; color: #fff; }
 .admg.r { float: right; font-size: 20px; }
+/* the condition an attack leaves behind (infect, poison, burn), small, just left of its damage */
+.aff { font-size: .68em; font-weight: 400; margin-right: 3px; vertical-align: .14em; cursor: help; }
 .detail .admg { font-size: 22px; }
 .aneed { font-size: 10px; color: var(--dim); margin-top: 1px; }
 .atk.ok { background: color-mix(in srgb, var(--green) 25%, transparent); }
