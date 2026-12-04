@@ -264,14 +264,17 @@
     if (k.who != null) k.ms[k.who] += Math.max(0, now - k.at);
     k.who = onClock(st); k.at = now;
   }
-  // A device calls this when it takes in a game the other device saved. Normally the clock already matches the
-  // game (apply() hands it over the moment a play is made). If the other device runs an older build that leaves
-  // the clock alone, the clock would keep charging the player who just moved until this device makes a move, so
-  // hand it over here instead. Also keeps a start time from a device whose clock runs ahead from sitting in the future.
-  function syncClock(st, now) {
+  // A device calls this when it takes in a game the other device saved or sent (`was` is the clock this device
+  // held just before, if it had the game open). Two things can be off, because the other device stamped it:
+  // 1. A device on a build from before the clocks moves the game but leaves the clock alone, so it would keep
+  //    charging the player who just moved until this device makes a move. Hand it over here instead.
+  // 2. The start time is on the other device's clock, which can be ahead of or behind this one. A move was just
+  //    made, so restart the running clock from this device's own time.
+  function syncClock(st, now, was) {
     const k = st && st.clock; if (!k) return;
     const who = onClock(st);
     if (k.who !== who) { if (k.who != null) k.ms[k.who] += Math.max(0, now - k.at); k.who = who; k.at = now; }
+    else if (was && was.at !== k.at) k.at = now;
     else if (k.at > now) k.at = now;
   }
   // time taken by seat p as of `now`, in ms (0 for a game saved before the clock existed, until its next move)
