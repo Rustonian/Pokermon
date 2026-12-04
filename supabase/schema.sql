@@ -345,6 +345,8 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   rage_quit          forfeit 5 ranked games
 --   peacock            use Vanity Flex 3 times in one game and win
 --   overkill           knock out a Player that has 10 HP left with an attack doing 100 or more (win or lose)
+--   double_kill        knock out 2 of the other player's Players in one turn (win or lose)
+--   triple_kill        knock out 3 or more of the other player's Players in one turn (win or lose); also gives double_kill
 --   bench_warmer       win with at least 3 Players still on your Bench that never stood in the Arena
 --   marathon           win a game of 60 turns or more
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
@@ -391,6 +393,7 @@ begin
       'flex', least(greatest(coalesce((x->>'flex')::int, 0), 0), 999),
       'ok', coalesce((x->>'ok')::boolean, false),
       'dar', coalesce((x->>'dar')::boolean, false),
+      'mk', least(greatest(coalesce((x->>'mk')::int, 0), 0), 9),
       'warm', least(greatest(coalesce((x->>'warm')::int, 0), 0), 9),
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
@@ -464,6 +467,10 @@ begin
   if (l->>'pz')::boolean then perform public.badge_give(m.loser, 'patient_zero', p_game); end if;
   if (w->>'ok')::boolean then perform public.badge_give(m.winner, 'overkill', p_game); end if;
   if (l->>'ok')::boolean then perform public.badge_give(m.loser, 'overkill', p_game); end if;
+  if (w->>'mk')::int >= 2 then perform public.badge_give(m.winner, 'double_kill', p_game); end if;
+  if (l->>'mk')::int >= 2 then perform public.badge_give(m.loser, 'double_kill', p_game); end if;
+  if (w->>'mk')::int >= 3 then perform public.badge_give(m.winner, 'triple_kill', p_game); end if;
+  if (l->>'mk')::int >= 3 then perform public.badge_give(m.loser, 'triple_kill', p_game); end if;
   if (s->>'forfeit')::boolean then
     select count(*) into n from public.matches x where x.loser = m.loser and (x.stats->>'forfeit')::boolean;
     if n >= 5 then perform public.badge_give(m.loser, 'rage_quit', p_game); end if;

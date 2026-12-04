@@ -152,7 +152,7 @@
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.shell; delete s.mirror; delete s.trap; }
     log(st, `--- ${P.name}'s turn ---`);
     const outer = st.cap; st.cap = st.t.notes; // start-of-turn effects are shown on the turn pop-up
-    startEffects(st, p, rng);
+    st.sfx = true; startEffects(st, p, rng); delete st.sfx;
     st.cap = outer;
   }
   function startEffects(st, p, rng) {
@@ -245,7 +245,17 @@
     if (P.arena === iid) P.arena = null;
     P.bench = P.bench.filter(x => x !== iid);
     P.ko.push(iid);
-    if (st.tally) st.tally[owner].ko++;
+    if (st.tally) {
+      st.tally[owner].ko++;
+      // Double Kill and Triple Kill badges: the other side's Players knocked out within one turn. A turn's kills are the ones
+      // on your own turn, or the ones your infection, poison or burn finishes at the start of theirs. A Player knocked out
+      // by its own side on its own turn (recoil, its own Bench damage) is nobody's kill.
+      if (st.turn !== owner || st.sfx) {
+        const T = st.tally[1 - owner];
+        if (T.kt !== st.turnNo) { T.kt = st.turnNo; T.kn = 0; }
+        T.kn++; if (T.kn > (T.mk || 0)) T.mk = T.kn;
+      }
+    }
     log(st, `${shortName(c)} is knocked out!`);
     const a = drawAct(st, owner);
     if (a) log(st, `${P.name} draws an Activity card.`);
@@ -344,6 +354,7 @@
       return { team: cs.map(c => c.cid).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
         hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null,
         flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
+        mk: (st.tally && st.tally[p].mk) || 0,
         warm: P.bench.filter(i => !P.chars[i].up).length };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: PLAYERS.map(d => d.id).sort(), seats };
