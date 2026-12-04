@@ -515,6 +515,7 @@
       if (row.tourney) Object.assign(app.state.meta, { unranked: true, tourney: row.tourney, tmatch: row.tmatch });
       cloud.dirty = true; setTimeout(cloudFlush, 0);
     }
+    if (app.state) reportLast(app.state.meta);
     app.view = app.state ? E.viewFor(app.state, app.seat) : null;
   }
   // what the home screen list needs to know about a game, kept beside the saved game itself
@@ -554,6 +555,7 @@
         if (had) {
           const was = app.state && app.state.clock;
           app.state = row.state; E.syncClock(E.migrate(app.state), Date.now(), was);
+          reportLast(app.state.meta);
           for (const a of mine) if (!E.apply(app.state, app.seat, a)) { cloud.queue.push(a); cloud.dirty = true; }
           if (cloud.queue.length < mine.length) toast('The game moved on while you were playing. Take another look.');
         } else cloud.dirty = true; // they only joined: my deal still stands
@@ -706,12 +708,29 @@
     const me = ACCT.uid(), done = store.get('pkm-reported') || [];
     for (const g of list) {
       const m = g.meta, seat = gameSeat(g);
+      reportLast(m);
       if (g.status !== 'over' || g.winner == null || !m || m.unranked || !m.gid || !m.uids || !m.uids[0] || !m.uids[1] || m.uids[0] === m.uids[1] || m.uids[seat] !== me) continue;
       if (done.includes(m.gid) || app.reports[m.gid]) continue;
       app.reports[m.gid] = { status: 'sending', tries: 0 };
       ACCT.report(m.gid, m.uids[1 - seat], g.winner === seat, g.turn_no, statsFor(g.sum, m.uids)).then(s => { app.reports[m.gid].status = s; markReported(m.gid); if (s === 'recorded') app.recFor = null; },
         () => { delete app.reports[m.gid]; });
     }
+  }
+  // A rematch deals a new game over the finished one, so the new game carries the old result (meta.last).
+  // Whoever had not opened the finished board yet reports it from here, or the result would never count.
+  function lastResult(st) {
+    const m = st && st.meta;
+    if (!m || m.unranked || !m.gid || !m.uids || st.phase !== 'over' || (st.winner !== 0 && st.winner !== 1)) return null;
+    return { gid: m.gid, uids: m.uids.slice(), winner: st.winner, turns: st.turnNo || 0, sum: st.sum || null };
+  }
+  function reportLast(meta) {
+    const l = meta && meta.last, me = ACCT.uid(), u = l && l.uids;
+    if (!l || !me || !l.gid || !u || !u[0] || !u[1] || u[0] === u[1] || (l.winner !== 0 && l.winner !== 1)) return;
+    const seat = u[0] === me ? 0 : u[1] === me ? 1 : -1;
+    if (seat < 0 || (store.get('pkm-reported') || []).includes(l.gid) || app.reports[l.gid]) return;
+    app.reports[l.gid] = { status: 'sending', tries: 0 };
+    ACCT.report(l.gid, u[1 - seat], l.winner === seat, l.turns, statsFor(l.sum, u)).then(s => { app.reports[l.gid].status = s; markReported(l.gid); if (s === 'recorded') { app.recFor = null; for (const x of u) if (profs[x]) profs[x].at = 0; } },
+      () => { delete app.reports[l.gid]; });
   }
 
   // ---------- Christmas Tournament ----------
@@ -1921,9 +1940,9 @@
     }
     app.box = null; app.prev = null;
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams); refreshSolo(); return; }
-    const old = app.state.meta;
+    const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
-    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest] }; if (old ? old.chal : cloud.row.chal) app.state.meta.chal = true; cloud.queue = []; app.ready = false; return cloudChanged(); }
+    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest] }; if (old ? old.chal : cloud.row.chal) app.state.meta.chal = true; if (last) app.state.meta.last = last; cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
