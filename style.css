@@ -84,10 +84,10 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .clsb { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fbf8f1; color: #1e1e1e; font-size: 15px; line-height: 1;
   display: grid; place-items: center; box-shadow: 0 1px 3px #0008; }
 .clsb.r { color: #c41d24; }
-/* ability star: small and quiet, right beside the class suit, so the top right corner is free for status icons */
-.abil { position: absolute; top: 3px; left: 23px; font-size: 15px; line-height: 1; padding: 3px; cursor: help; color: #b07d12; z-index: 2; }
+/* ability star: small and quiet, centered directly under the class suit, so the top right corner is free for status icons */
+.abil { position: absolute; top: 25px; left: 4px; width: 22px; text-align: center; font-size: 15px; line-height: 1; padding: 2px 0 3px; cursor: help; color: #b07d12; z-index: 2; }
 [data-cards="cb"] .abil { color: var(--gold); }
-.pc.small .abil { font-size: 11px; top: 0; left: 16px; padding: 2px; }
+.pc.small .abil { font-size: 11px; top: 18px; left: 2px; width: 17px; padding: 1px 0 2px; }
 .tip { position: fixed; z-index: 40; max-width: min(260px, 86vw); background: #000e; color: #fff; border: 1px solid var(--gold); border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 1.3; pointer-events: none; box-shadow: 0 6px 18px #0008; }
 .pc.small .clsb { width: 17px; height: 17px; font-size: 12px; top: 2px; left: 2px; }
 .pc.pick { animation: pulse 1s infinite; cursor: pointer; }
