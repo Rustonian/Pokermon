@@ -104,7 +104,10 @@
     return st;
   }
 
-  function log(st, msg) {
+  // `only` makes the line private to one player (a hidden Booby Trap): it is stored with a marker,
+  // viewFor() drops it from the other player's log, and it stays out of the turn recap.
+  function log(st, msg, only) {
+    if (only != null) { st.log.push('\u0001' + only + msg); if (st.log.length > 80) st.log.shift(); return; }
     st.log.push(msg); if (st.log.length > 80) st.log.shift();
     // turnLog feeds the "what your opponent did" recap on the next turn pop-up. An attack
     // adds only its headline there: the details were just shown in its own pop-up.
@@ -121,6 +124,8 @@
     return h;
   }
   function flipNote(st, note) { if (st.fl && st.fl.length) st.fl[st.fl.length - 1].note = note; }
+  // A set Booby Trap card waits face down in `traps`, out of the public discard pile, until it springs or expires.
+  function springTrap(st, P) { if (P.traps && P.traps.length) st.actDiscard.push(...P.traps); delete P.traps; }
   function setEvent(st, ev) { st.evn = (st.evn || 0) + 1; st.event = Object.assign({ id: st.evn }, ev); }
   function pname(st, p) { return st.players[p].name; }
 
@@ -155,6 +160,7 @@
     st.t = { drawn: false, playUsed: false, extraAttach: 0, heartDraw: false, retreated: false, rage: 0, sleepBlocked: false, blockWhy: '', actUsed: false, notes: [], recap };
     const P = st.players[p];
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.shell; delete s.mirror; delete s.trap; }
+    springTrap(st, P); // an unsprung Booby Trap goes to the discard pile now
     log(st, `--- ${P.name}'s turn ---`);
     const outer = st.cap; st.cap = st.t.notes; // start-of-turn effects are shown on the turn pop-up
     st.sfx = true; startEffects(st, p, rng); delete st.sfx;
@@ -690,7 +696,12 @@
         if (!arena) return 'No Arena Player.';
         if (arena.status.trap) return `${shortName(arena)} is already trapped.`;
         arena.status.trap = true;
-        msg = `rigs ${shortName(arena)}: an attacker takes 30 next turn`; break;
+        // hidden: only the owner is told, and the card stays face down until the trap springs or expires
+        P.acts = P.acts.filter(x => x !== card); (P.traps = P.traps || []).push(card); T.actUsed = true;
+        const line = `${P.name} plays ${nm}: rigs ${shortName(arena)}, hidden from ${O.name}. An attacker takes 30 next turn.`;
+        log(st, line, p);
+        setEvent(st, { type: 'activity', by: p, only: p, icon: ACT_BY_ID[k].icon, lines: [line] });
+        return null;
       }
       case 'loaded': P.loaded = 2; msg = 'every coin flip of theirs lands heads this turn and next'; break;
       default: return 'Unknown Activity card.';
@@ -837,7 +848,7 @@
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
     const hostile = atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate';
     const trapped = hostile && target.status.trap && O.arena === target.iid;
-    if (trapped) delete target.status.trap;
+    if (trapped) { delete target.status.trap; springTrap(st, O); }
     let dmg = base;
     if (base > 0) {
       dmg += T.rage;
@@ -1041,7 +1052,11 @@
     const v = JSON.parse(JSON.stringify(migrate(st)));
     const o = v.players[1 - p];
     o.handCount = o.hand.length; o.hand = [];
-    o.actsCount = o.acts.length; o.acts = [];
+    // a set Booby Trap is hidden: no icon, no log line, no pop-up, and the card still counts as in their hand
+    o.actsCount = o.acts.length + (o.traps || []).length; o.acts = []; delete o.traps;
+    for (const iid of Object.keys(o.chars || {})) if (o.chars[iid].status) delete o.chars[iid].status.trap;
+    v.log = v.log.filter(l => l[0] !== '\u0001' || +l[1] === p).map(l => l[0] === '\u0001' ? l.slice(2) : l);
+    if (v.event && v.event.only != null && v.event.only !== p) delete v.event;
     v.deckCount = v.deck.length; v.deck = [];
     v.actDeckCount = v.actDeck.length; v.actDeck = [];
     v.pending = v.pending.map(x => ((x.type === 'crystal' || x.type === 'map') && x.player !== p) ? { type: x.type, player: x.player } : x);

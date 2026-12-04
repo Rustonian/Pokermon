@@ -898,7 +898,7 @@
     ['possessed', '👻', "Possessed: one of its attacks can't be used while it stays in the Arena"],
     ['shell', '🛡️', 'Shell Up: takes 30 less damage from attacks until its next turn'],
     ['mirror', '🪞', 'Mirror Shield: takes no damage this turn'],
-    ['trap', '🪤', 'Booby Trap: a Player that attacks it in the Arena this turn takes 30'],
+    ['trap', '🪤', 'Booby Trap (hidden from your opponent): a Player that attacks it in the Arena this turn takes 30'],
   ];
   function statusList(c) {
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
