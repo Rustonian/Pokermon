@@ -341,10 +341,17 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   not_today          win with one Player left, at 30 HP or less
 --   flawless           win without losing a Player
 --   blitz              win in under 25 turns (Classic), 28 (Pick 5) or 17 (Pick 3)
+--   darwin_award       lose when Village Idiot's Faceplant knocks out your own last Player
+--   rage_quit          forfeit 5 ranked games
+--   peacock            use Vanity Flex 3 times in one game and win
+--   overkill           knock out a Player that has 10 HP left with an attack doing 100 or more (win or lose)
+--   bench_warmer       win with a Player still on your Bench that never stood in the Arena
+--   marathon           win a game of 60 turns or more
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
 --   veteran_1/2/3      10 / 50 / 250 ranked games
 --   collector          win with every Player in the roster
--- A forfeit counts as a win and toward Veteran and Headhunter, but earns no other badge.
+-- A forfeit counts as a win and toward Veteran and Headhunter. The only other badges a forfeited game can
+-- give are Patient Zero and Overkill (already earned on the table) and Rage Quit.
 create table if not exists public.badges (
   user_id uuid not null references public.profiles (id) on delete cascade,
   badge text not null,
@@ -381,6 +388,10 @@ begin
       'left', least(greatest((x->>'left')::int, 0), 99),
       'hp', least(greatest((x->>'hp')::int, 0), 9999),
       'pz', coalesce((x->>'pz')::boolean, false),
+      'flex', least(greatest(coalesce((x->>'flex')::int, 0), 0), 999),
+      'ok', coalesce((x->>'ok')::boolean, false),
+      'dar', coalesce((x->>'dar')::boolean, false),
+      'warm', least(greatest(coalesce((x->>'warm')::int, 0), 0), 9),
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
   return jsonb_build_object('v', 1,
@@ -451,8 +462,18 @@ begin
   l := s->'p'->(m.loser::text);
   if (w->>'pz')::boolean then perform public.badge_give(m.winner, 'patient_zero', p_game); end if;
   if (l->>'pz')::boolean then perform public.badge_give(m.loser, 'patient_zero', p_game); end if;
-  if (s->>'forfeit')::boolean then return; end if;
+  if (w->>'ok')::boolean then perform public.badge_give(m.winner, 'overkill', p_game); end if;
+  if (l->>'ok')::boolean then perform public.badge_give(m.loser, 'overkill', p_game); end if;
+  if (s->>'forfeit')::boolean then
+    select count(*) into n from public.matches x where x.loser = m.loser and (x.stats->>'forfeit')::boolean;
+    if n >= 5 then perform public.badge_give(m.loser, 'rage_quit', p_game); end if;
+    return;
+  end if;
 
+  if (l->>'dar')::boolean then perform public.badge_give(m.loser, 'darwin_award', p_game); end if;
+  if (w->>'flex')::int >= 3 then perform public.badge_give(m.winner, 'peacock', p_game); end if;
+  if (w->>'warm')::int >= 1 then perform public.badge_give(m.winner, 'bench_warmer', p_game); end if;
+  if m.turns >= 60 then perform public.badge_give(m.winner, 'marathon', p_game); end if;
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
   if (w->>'left')::int = 1 and (w->>'hp')::int <= 30 then perform public.badge_give(m.winner, 'not_today', p_game); end if;
   if (w->>'lost')::int = 0 then perform public.badge_give(m.winner, 'flawless', p_game); end if;
@@ -486,6 +507,7 @@ as $$
     'pace75', (select percentile_cont(0.75) within group (order by pace) from lb where pace is not null),
     'rank', lb.rank, 'ranked', (select count(*) from lb),
     'knockouts', public.player_knockouts(p.id),
+    'forfeits', (select count(*) from public.matches x where x.loser = p.id and (x.stats->>'forfeit')::boolean),
     'won_with', to_jsonb(public.player_won_with(p.id)),
     'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
     'vs', case when auth.uid() is not null and auth.uid() <> p.id then jsonb_build_object(

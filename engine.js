@@ -298,6 +298,8 @@
     const fl = st.fl; delete st.fl;
     if (!err) {
       st.seq++;
+      // Bench Warmer badge: note every Player that has stood in the Arena (not during setup, where the pick is secret)
+      if (st.phase === 'play' || st.phase === 'over') for (const P of st.players) if (P.arena && P.chars[P.arena]) P.chars[P.arena].up = true;
       tickClock(st, Date.now());
       if (st.phase === 'over' && !st.sum) st.sum = summary(st); // after the clock, so it holds each player's final time
       if (fl.length) { // flips with the same label are shown together, at once
@@ -319,7 +321,9 @@
     const seats = st.players.map((P, p) => {
       const cs = Object.values(P.chars), up = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
       return { team: cs.map(c => c.cid).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
-        hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null };
+        hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null,
+        flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
+        warm: P.bench.filter(i => !P.chars[i].up).length };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: PLAYERS.map(d => d.id).sort(), seats };
   }
@@ -696,6 +700,7 @@
     }
 
     st.cap = []; st.hits = []; st.revivedNow = null;
+    if (st.tally && atk.name === 'Vanity Flex') st.tally[p].flex = (st.tally[p].flex || 0) + 1; // Peacock badge
     log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `Mimic → ${atk.name}` : atk.name}!`);
     if (atk.effect === 'lure' && a.pull) {
       moveToBench(foe);
@@ -765,7 +770,9 @@
     }
     delete me.status.curse;
     let ko = false;
+    const hpLeft = def(target).hp - target.dmg;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
+    if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
     else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
 
     // status effects on target (if it survived)
@@ -842,6 +849,7 @@
     if (st.phase === 'play' && !P.ko.includes(me.iid) && (atk.effect === 'self20' || atk.effect === 'self30' || atk.selfDmg)) {
       const n = atk.selfDmg || (atk.effect === 'self20' ? 20 : 30);
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);
+      if (st.tally && st.phase === 'over' && st.winner === 1 - p && me.cid === 'village_idiot') st.tally[p].dar = true; // Darwin Award badge: Faceplant ended his own team's game
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
       log(st, `Booby Trap! ${shortName(me)} takes 30.`); damage(st, p, me.iid, 30, rng);
@@ -908,7 +916,10 @@
   const RETIRED_ID = { bad_king: 'cunning' };
   function migrate(st) {
     if (!st || !st.players) return st;
-    if (!st.tally && st.players.every(P => P.ko)) st.tally = newTally(st); // games begun before badges
+    if (!st.tally && st.players.every(P => P.ko)) { // games begun before badges: nobody in them counts as a Bench Warmer
+      st.tally = newTally(st);
+      for (const P of st.players) for (const c of Object.values(P.chars || {})) c.up = true;
+    }
     const all = st.players.flatMap(P => Object.values(P.chars || {}));
     const used = new Set(all.map(c => c.cid));
     for (const P of st.players) {
