@@ -251,13 +251,15 @@
   function resting(c, atk) { return !!c && !!atk && !!c.status.rest && c.status.rest.a === atk.name; }
 
   // ---------- clock ----------
-  // How long each player has taken. st.clock = { ms: [a, b], who, at }: time already banked for each seat, whose
-  // clock is running (null during setup and once the game is over) and when it started (epoch ms). It runs for
-  // whoever the game is waiting on: the picker in a draft, the player whose turn it is, or the one a prompt is for.
+  // How long each player has taken on their turns. st.clock = { ms: [a, b], who, at }: time already banked for each
+  // seat, whose clock is running (null when nobody's is) and when it started (epoch ms). A player's clock starts
+  // when they click Draw and stops when they end their turn or attack. Everything in between is deliberately not
+  // counted: reading the pop-ups before drawing, picking a team, choosing a knockout replacement, discarding down
+  // after ending the turn, and any moment the turn player is waiting on a choice the other player has to make.
   function onClock(st) {
-    if (st.phase === 'draft') return st.draft ? st.draft.turn : null;
-    if (st.phase !== 'play') return null;
-    return st.pending.length ? st.pending[0].player : st.turn;
+    if (st.phase !== 'play' || st.endQueued || !st.t || st.t.drawn !== true) return null;
+    if (st.pending.length && st.pending[0].player !== st.turn) return null;
+    return st.turn;
   }
   function tickClock(st, now) {
     const k = st.clock || (st.clock = { ms: [0, 0], who: null, at: now });
