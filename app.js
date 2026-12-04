@@ -2405,27 +2405,15 @@
   }
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
-  // For the next update: change NEWS_ID and rewrite the three lists. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-04-suit-draw';
+  // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
+  const NEWS_ID = '2026-12-04-trim';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
       [null, `<b>Six Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph and Christmas Tree.`, '🎁'],
     ],
-    added: [
-      ['village_idiot', "Notoriously awful. Stupid Question is free and, on heads, leaves the other Player too confused to attack. Retreats for free."],
-      ['street_rat', "The lowest HP in the game, but every attack aimed at it flips a coin to miss. The Plague infects the whole opposing team, then knocks the rat out."],
-      ['elf', "Elven Song heals 30 on your most damaged Player. Moonlit Arrow can hit any opposing Player, Bench included."],
-      ['frogzilla', "Sticky Tongue pulls a Bench Player into the Arena. City Stomp does 60 and 20 to the whole opposing Bench too, but it can't be used two turns in a row."],
-      ['demi_god', "Based on Hercules. Comes back once with 10 HP, and Hammer Punch grows with every energy card on him, up to 100."],
-    ],
-    roster: [
-      ['lightning_goddess', "The Classless Player that was called Demi God is now <b>Zeus</b>. Same card, new name."],
-      ['gypsy', "<b>Oracle</b> moved to Magic, so her attacks need diamonds."],
-      ['good_king', "Good King is now <b>Jolly King</b> and moved to Cunning, so he needs spades."],
-      ['goblin', "<b>Goblin</b> moved to Cunning, so he needs spades."],
-      [null, "<b>Bad King</b> has left the game.", '👑'],
-    ],
+    added: [],   // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
+    roster: [],  // renames, class moves, departures; hides itself while empty
     rules: [
       [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
       ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],
@@ -2438,13 +2426,12 @@
     const card = ([id, txt]) => { const d = P(id); return !d ? '' : `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)}</div><div class="atxt">${txt}</div></div>`; };
     const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
+    const sec = (title, list, fn) => list.length ? `<h4 class="rhead">${title}</h4>${list.map(fn).join('')}` : '';
     const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
     openSheet(`<div class="detail news"><h3>What's new in Pokermon</h3>
       <h4 class="rhead">Christmas</h4>${NEWS.xmas.map(line).join('')}
       <button class="btn alt" ${son(() => { done(); closeSheet(); openTourney(); })}>🎄 Christmas Tournament</button>
-      <h4 class="rhead">New Players</h4>${NEWS.added.map(card).join('')}
-      <h4 class="rhead">Roster changes</h4>${NEWS.roster.map(line).join('')}
-      <h4 class="rhead">Rule changes</h4>${NEWS.rules.map(line).join('')}
+      ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${sec('Rule changes', NEWS.rules, line)}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, done);
   }
