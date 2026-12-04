@@ -945,7 +945,7 @@
     if (!c || v.t.retreated || !P.bench.length || c.status.noRetreat) return false;
     return c.energy.length >= E.BY_ID[c.cid].retreat;
   }
-  // Bench Players that can Teleport into the Arena right now (Dark Mage)
+  // Bench Players that can Teleport into the Arena right now (Mage)
   function teleporters(v) {
     const P = v.players[v.me];
     if (!mayActNow(v) || v.phase !== 'play' || !P.arena || v.t.retreated) return [];
@@ -979,7 +979,7 @@
     const P = v.players[v.me], t = v.t;
     if ((!t.playUsed || t.extraAttach > 0) && P.hand.length) return true;
     if (attackReady(v) || canRetreat(v)) return true;
-    if (teleporters(v).length) return true; // Dark Mage can still Teleport in from the Bench
+    if (teleporters(v).length) return true; // Mage can still Teleport in from the Bench
     if (!t.heartDraw && P.hand.filter(E.isHeart).length >= 2) return true;
     if (P.acts.some(a => actUsable(v, a))) return true;
     return false;

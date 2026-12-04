@@ -510,7 +510,7 @@
         log(st, `${shortName(arena)} retreats; ${shortName(P.chars[a.to])} enters the Arena.`);
         return null;
       }
-      case 'teleportIn': { // Dark Mage's Teleport: from the Bench straight into the Arena, nothing discarded
+      case 'teleportIn': { // Mage's Teleport: from the Bench straight into the Arena, nothing discarded
         const m = P.chars[a.iid];
         if (!arena || !m || !P.bench.includes(a.iid) || !def(m).benchTeleport) return 'Choose a Player on your Bench that can Teleport.';
         if (T.retreated) return 'You have already retreated this turn.';
