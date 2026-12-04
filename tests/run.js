@@ -108,7 +108,7 @@ function randomMove(st, p, rng) {
     () => ({ type: 'attach', iid: pick(mine), cardId: card() }),
     () => ({ type: 'attach', iid: pick(mine), cardId: 'c999' }),
     () => ({ type: 'heal', iid: pick(mine), cardId: card() }),
-    () => ({ type: 'heartDraw', cardIds: [card(), card()] }),
+    () => ({ type: 'heartDraw', cardIds: [card(), card(), card()] }),
     () => ({ type: 'retreat', to: pick(P.bench), cardIds: P.arena ? P.chars[P.arena].energy.slice(0, Math.floor(rng() * 3)).map(c => c.id) : [] }),
     () => ({ type: 'teleportIn', iid: pick(mine) }),
     () => ({ type: 'attack', idx: Math.floor(rng() * 3), mimicIdx: Math.floor(rng() * 2), target: pick(theirs) }),

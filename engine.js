@@ -19,6 +19,17 @@
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'J' ? 11 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
   function cardLabel(c) { return c.r === 'JK' ? 'Joker' : c.r + SUIT_SYM[c.s]; }
   function isHeart(c) { return c.s === 'H' || c.s === 'J'; }
+  // The 3-card draw: discard 3 cards of one suit to draw 1. Hearts (and Jokers) are wild, so 2♠ + 1♥ works,
+  // and so do 3 hearts. `drawSetOk` checks a chosen set, `hasDrawSet` checks whether a hand holds one.
+  function drawSetOk(cs) {
+    if (!Array.isArray(cs) || cs.length !== 3 || cs.some(c => !c) || new Set(cs.map(c => c.id)).size !== 3) return false;
+    return new Set(cs.filter(c => !isHeart(c)).map(c => c.s)).size <= 1;
+  }
+  function hasDrawSet(hand) {
+    const wild = hand.filter(isHeart).length, n = {};
+    for (const c of hand) if (!isHeart(c)) n[c.s] = (n[c.s] || 0) + 1;
+    return wild >= 3 || Object.values(n).some(k => k + wild >= 3);
+  }
   function healAmount(c, dbl) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10 * (dbl ? 2 : 1); }
   function shuffle(arr, rng) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
@@ -28,7 +39,7 @@
   function shortName(inst) { const d = def(inst); return d.short || d.name; }
   // White Wizard's Pure Heart: while player p's White Wizard stands in their Arena, a heart p discards to
   // heal any of their Players heals double. The opponent gets nothing from it, and nothing else about
-  // hearts changes (energy value, the 2-hearts draw).
+  // hearts changes (energy value, the 3-card draw).
   function heartsDouble(st, p) {
     const P = st && st.players && st.players[p], c = P && P.arena && P.chars && P.chars[P.arena];
     return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble;
@@ -499,11 +510,12 @@
       }
       case 'heartDraw': {
         if (T.heartDraw) return 'You can only do this once per turn.';
-        if (!Array.isArray(a.cardIds) || a.cardIds.length !== 2) return 'Choose 2 hearts.';
+        const need = 'Choose 3 cards of the same suit. Hearts are wild.';
+        if (!Array.isArray(a.cardIds)) return need;
         const cs = a.cardIds.map(id => P.hand.find(x => x.id === id));
-        if (cs.some(c => !c || !isHeart(c)) || a.cardIds[0] === a.cardIds[1]) return 'Choose 2 hearts.';
+        if (!drawSetOk(cs)) return need;
         takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true; draw(st, p, 1);
-        log(st, `${P.name} discards 2 hearts to draw a card.`);
+        log(st, `${P.name} discards ${cs.map(cardLabel).join(', ')} to draw a card.`);
         return null;
       }
       case 'retreat': {
@@ -1081,7 +1093,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

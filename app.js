@@ -1021,7 +1021,7 @@
     if ((!t.playUsed || t.extraAttach > 0) && P.hand.length) return true;
     if (attackReady(v) || canRetreat(v)) return true;
     if (teleporters(v).length) return true; // Mage can still Teleport in from the Bench
-    if (!t.heartDraw && P.hand.filter(E.isHeart).length >= 2) return true;
+    if (!t.heartDraw && E.hasDrawSet(P.hand)) return true;
     if (P.acts.some(a => actUsable(v, a))) return true;
     return false;
   }
@@ -1224,7 +1224,7 @@
         <button class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
         <button ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>
         ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>Teleport<small>${esc(E.BY_ID[P.chars[tp[0]].cid].name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
-        <button ${mayAct && hearts.length >= 2 && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>♥♥ Draw</button>
+        <button ${mayAct && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw</button>
         <button class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn</button></div>
         <div class="playinfo">${info}</div>`;
     }
@@ -1789,7 +1789,8 @@
 
   async function doHeartDraw() {
     const P = app.view.players[app.view.me];
-    const ids = await chooseMulti('Discard 2 hearts to draw 1', P.hand.filter(E.isHeart).map(c => ({ label: E.cardLabel(c), value: c.id })), s => ({ ok: s.length === 2, note: `${s.length}/2 chosen` }));
+    const ids = await chooseMulti('Discard 3 of a suit to draw 1', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })),
+      s => ({ ok: E.drawSetOk(s.map(id => P.hand.find(c => c.id === id))), note: `${s.length}/3 chosen` }), 'All 3 must be the same suit. Hearts are wild, so 2♠ and a ♥ works.');
     if (ids) act({ type: 'heartDraw', cardIds: ids });
   }
   // only ask "are you sure" when ending would skip something worth doing
@@ -1837,7 +1838,7 @@
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the energy cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
-      <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 2 hearts to draw a card (once per turn).</p>
+      <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 3 cards of the same suit to draw a card (once per turn). Hearts are wild here, so 2♠ and a ♥ counts.</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
       <button class="btn alt" ${son(showRoster)}>See all characters</button>
@@ -2386,7 +2387,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the three lists. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-04-xmas';
+  const NEWS_ID = '2026-12-04-suit-draw';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2407,6 +2408,7 @@
       [null, "<b>Bad King</b> has left the game.", '👑'],
     ],
     rules: [
+      [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
       ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],
       [null, "<b>Any heal cures an infection.</b> Hearts, Jokers, Potion and healing attacks all work. Before, only a Potion did.", '❤️‍🩹'],
     ],
