@@ -66,6 +66,10 @@
         if (possessIdx !== null) a.possessIdx = possessIdx;
         if (atk.target === 'any') a.target = t.iid;
         if (atk.effect === 'twinbite' && O.bench.length) a.target2 = maxBy(O.bench, i => -hpLeft(O.chars[i]));
+        if (atk.effect === 'nightraid') { // take the most valuable energy card on their Bench
+          const loot = O.bench.flatMap(i => O.chars[i].energy);
+          if (loot.length) a.stealId = maxBy(loot, cardValue).id;
+        }
         if (!best || score > best.score) best = { action: a, score, dmg: d, ko: d >= hpLeft(t) };
       }
     };

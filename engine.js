@@ -704,6 +704,9 @@
 
     if (atk.effect === 'lure' && a.pull && !O.bench.includes(a.pull)) return 'Choose an opposing Bench Player.';
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
+    // Night Raid: the attacker picks which energy card to steal from the opposing Bench (the best one when none is named)
+    const raidFrom = id => O.bench.map(iid => O.chars[iid]).find(c => c && c.energy.some(x => x.id === id));
+    if (atk.effect === 'nightraid' && a.stealId && !raidFrom(a.stealId)) return "Choose an energy card on one of the opponent's Bench Players.";
     if (atk.ownBenchPick && P.bench.length && !P.bench.includes(a.hurt)) return `Choose one of your Bench Players to take ${atk.ownBenchPick}.`;
     // discard cost: whole cards, chosen by the player (or the cheapest ones when none are named)
     let payIds = [];
@@ -753,13 +756,12 @@
     }
     if (atk.effect === 'tarot') { if (draw(st, p, 1)) log(st, `${P.name} draws a card.`); }
     if (atk.effect === 'nightraid') {
-      // a random energy card from a random opposing Bench Player (only Players that have energy attached are in the draw)
-      const raid = O.bench.map(iid => O.chars[iid]).filter(c => c && !O.ko.includes(c.iid) && c.energy.length);
-      if (raid.length) {
-        const t = raid[Math.floor(rng() * raid.length)];
-        const c = t.energy[Math.floor(rng() * t.energy.length)];
-        t.energy = t.energy.filter(x => x !== c); st.discard.push(c);
-        log(st, `${shortName(t)} loses ${cardLabel(c)} from the Bench.`);
+      // steals one energy card from an opposing Bench Player onto the attacker: the chosen card, or the most valuable one when none was named
+      let from = a.stealId && raidFrom(a.stealId), c = from && from.energy.find(x => x.id === a.stealId);
+      if (!c) for (const iid of O.bench) for (const x of O.chars[iid].energy) if (!c || cardValue(x) > cardValue(c)) { c = x; from = O.chars[iid]; }
+      if (c) {
+        from.energy = from.energy.filter(x => x !== c); me.energy.push(c);
+        log(st, `It steals ${cardLabel(c)} from ${shortName(from)} on the Bench.`);
       }
     }
 

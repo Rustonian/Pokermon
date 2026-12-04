@@ -1555,6 +1555,13 @@
         ...O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i }))]);
       if (!t) return; if (t !== '-') action.pull = t;
     }
+    if (atk.effect === 'nightraid') { // pick the energy card to steal from the opposing Bench
+      const loot = O.bench.flatMap(i => O.chars[i].energy.map(x => ({ label: E.cardLabel(x), sub: `on ${nameOf(O, i)}`, value: x.id })));
+      if (loot.length) {
+        const t = await choose(`${atk.name}: steal which energy card?`, loot, 'It moves onto your Arena Player.');
+        if (!t) return; action.stealId = t;
+      }
+    }
     if (atk.effect === 'smokebomb' && P.bench.length) {
       const t = await choose('Swap out after the attack?', [{ label: `Stay in the Arena`, value: '-' },
         ...P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i }))]);
