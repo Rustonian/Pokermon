@@ -26,6 +26,7 @@
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;
     if (target.status.shell) d -= target.status.shell;
+    if (def(target).armor) d -= def(target).armor; // Volcano's Rock Solid
     return Math.max(0, d);
   }
 

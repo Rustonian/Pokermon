@@ -555,6 +555,14 @@
     return { card: w === 'h' ? cardLabel(c) : `${ACT_BY_ID[c.k].name} (Activity card)`, full: false };
   }
   // Ghost's Apparition: coin flip, heads and the attack does no damage at all.
+  // Rock Solid (Volcano, `armor` in data.js): every attack that hits it does that much less.
+  function armored(st, target, dmg) {
+    const n = target && def(target).armor;
+    if (!n || dmg <= 0) return dmg;
+    log(st, `Rock Solid blocks ${Math.min(n, dmg)}.`);
+    return Math.max(0, dmg - n);
+  }
+
   function ghostly(st, target, dmg, rng) {
     if (!abil(target, 'ghost') || dmg <= 0) return dmg;
     if (flip(st, rng, 'Apparition', target.owner)) { log(st, 'Apparition: heads, the attack passes right through Ghost.'); flipNote(st, 'Heads: Ghost takes no damage'); return 0; }
@@ -841,6 +849,7 @@
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
       if (target.status.shell) { dmg = Math.max(0, dmg - target.status.shell); log(st, `Shell Up blocks ${target.status.shell}.`); }
+      dmg = armored(st, target, dmg);
       dmg = ghostly(st, target, dmg, rng);
     }
     delete me.status.curse;
@@ -870,6 +879,7 @@
     }
     if (st.phase === 'play' && second && O.chars[second.iid] && !O.ko.includes(second.iid)) {
       let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell);
+      d2 = armored(st, second, d2);
       d2 = ghostly(st, second, d2, rng);
       if (d2 > 0 && dodges(st, second, { dmg: d2 }, rng)) d2 = 0;
       if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); }
@@ -877,7 +887,7 @@
     }
     if (st.phase === 'play' && atk.effect === 'benchsplash') {
       const splash = atk.splash || 10;
-      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; log(st, `${shortName(O.chars[iid])} takes ${splash}.`); damage(st, 1 - p, iid, splash, rng); }
+      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; const d = armored(st, O.chars[iid], splash); log(st, d > 0 ? `${shortName(O.chars[iid])} takes ${d}.` : `${shortName(O.chars[iid])} takes no damage.`); damage(st, 1 - p, iid, d, rng); }
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
@@ -901,10 +911,10 @@
       log(st, `${shortName(me)} discards ${gone.map(cardLabel).join(', ')}.`);
     }
     if (st.phase === 'play' && atk.ownBench) { // friendly fire: hits the attacker's own Bench
-      for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid) continue; log(st, `${shortName(P.chars[iid])} takes ${atk.ownBench}.`); damage(st, p, iid, atk.ownBench, rng); }
+      for (const iid of [...P.bench]) { if (st.phase !== 'play') break; if (iid === me.iid) continue; const d = armored(st, P.chars[iid], atk.ownBench); log(st, d > 0 ? `${shortName(P.chars[iid])} takes ${d}.` : `${shortName(P.chars[iid])} takes no damage.`); damage(st, p, iid, d, rng); }
     }
     if (st.phase === 'play' && atk.ownBenchPick && a.hurt && P.bench.includes(a.hurt)) { // Tyranny: the attacker picks which of their own Bench Players pays
-      log(st, `${shortName(P.chars[a.hurt])} takes ${atk.ownBenchPick}.`); damage(st, p, a.hurt, atk.ownBenchPick, rng);
+      const d = armored(st, P.chars[a.hurt], atk.ownBenchPick); log(st, d > 0 ? `${shortName(P.chars[a.hurt])} takes ${d}.` : `${shortName(P.chars[a.hurt])} takes no damage.`); damage(st, p, a.hurt, d, rng);
     }
     if (atk.rest && !P.ko.includes(me.iid)) { me.status.rest = { a: atk.name, n: 1 }; log(st, `${shortName(me)} can't use ${atk.name} on its next turn.`); }
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
@@ -983,6 +993,7 @@
     if (target) {
       if (target.status.mirror && target === foe) { out.notes.push('blocked by Mirror Shield'); d = 0; }
       if (target.status.shell) add(-Math.min(target.status.shell, d), 'Shell Up');
+      if (def(target).armor) add(-Math.min(def(target).armor, Math.max(0, d)), 'Rock Solid');
     }
     out.dmg = Math.max(0, d);
     out.low = atk.flipBonus ? Math.max(0, out.dmg - atk.flipBonus) : 0;
