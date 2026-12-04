@@ -806,12 +806,12 @@
   function clockHtml(v, p) {
     if (!v.clock) return '';
     const run = v.clock.who === p;
-    return `<span class="clk ${run ? 'run' : ''}" data-clk="${p}" title="Time taken on their turns, from Draw to ending the turn">⏱ ${clockText(E.clockMs(v, p, Date.now()))}</span>`;
+    return `<span class="clk ${run ? 'run' : ''}" data-clk="${p}" title="Time taken on their turns, from Draw to ending the turn">${clockText(E.clockMs(v, p, Date.now()))}</span>`;
   }
   setInterval(() => {
     const v = app.view; if (!v || !v.clock || v.clock.who == null) return;
     const el = document.querySelector(`[data-clk="${v.clock.who}"]`);
-    if (el) el.textContent = '⏱ ' + clockText(E.clockMs(v, v.clock.who, Date.now()));
+    if (el) el.textContent = clockText(E.clockMs(v, v.clock.who, Date.now()));
   }, 1000);
   function retreatText(n) { return n ? `${n} card${n === 1 ? '' : 's'}` : 'free'; }
   function canRetreat(v) {
@@ -1009,9 +1009,9 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b><span class="wn">${esc(P.name)}</span>${whoStat(v, me)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b><span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
       <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b><span class="wn">${esc(O.name)}</span>${whoStat(v, 1 - me)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b><span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
       <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
@@ -1873,13 +1873,15 @@
     }
     return c.p;
   }
-  // beside a name at the top of a game: "#2 🔥3 🐇"
+  // under a name at the top of a game: "#2 👑 🔥3", the things worth bragging about. The pace icons (rabbit, turtle)
+  // stay on the profile only. A Loaded Coin in play shows here too, as a coin.
   function whoStat(v, seat) {
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
-    const t = p ? [p.rank ? '#' + p.rank : '', statusIcons(p)].filter(Boolean).join(' ') : '';
+    const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
+    const t = [p && p.rank ? '#' + p.rank : '', p ? statusIcons(p, true) : '', coin].filter(Boolean).join(' ');
     return t ? `<span class="wst">${t}</span>` : '';
   }
-  function statusIcons(p) { return statuses(p).map(s => s[0]).join(' '); }
+  function statusIcons(p, brag) { return statuses(p).filter(s => !brag || (s[1] !== 'Rabbit' && s[1] !== 'Turtle')).map(s => s[0]).join(' '); }
   // the game summary as the database wants it: one entry per account
   function statsFor(sum, uids) {
     if (!sum || !sum.seats || !uids || !uids[0] || !uids[1]) return null;
