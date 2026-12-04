@@ -488,7 +488,7 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .newbdg, .sheet-panel p.newbdg { color: var(--gold); font-weight: 800; font-size: 15px; margin: 6px 0; }
 
 /* ---------- Christmas Tournament ---------- */
-.home .btn.xmasbtn { border-color: #c0392b; box-shadow: inset 0 0 0 1px rgba(192, 57, 43, .35); }
+.home .btn.xmasbtn, .games .btn.xmasbtn { border-color: #c0392b; box-shadow: inset 0 0 0 1px rgba(192, 57, 43, .35); }
 .tourney { max-width: 720px; }
 .tourney .box { text-align: left; }
 .tourney .box.winner { text-align: center; }
@@ -535,3 +535,12 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 /* the deck in a game that began as a challenge: the challenger's color and crest */
 .deckpile.cr { background: repeating-linear-gradient(45deg, #0000 0 6px, #00000030 6px 12px), var(--dc); color: var(--dt); gap: 1px; }
 .deckpile.cr b { font-size: 13px; }
+
+/* home screen: tournament button inside Your games, and the Add to home screen button */
+.games .btn.xmasbtn { margin: 0 0 8px; padding: 13px; font-size: 15px; }
+.install { max-width: 340px; margin: 6px auto 10px; }
+.install .btn { margin-top: 0; padding: 11px; font-size: 14px; }
+.sheet-panel ol.steps { text-align: left; padding-left: 22px; line-height: 1.5; }
+.sheet-panel ol.steps li { margin: 0 0 8px; }
+.lobby .toplinks .link { font-size: 14px; }
+.lobby .toplinks { white-space: nowrap; }
