@@ -16,6 +16,7 @@
   function friendly(e) {
     const m = (e && (e.message || e.error_description)) || String(e || 'Something went wrong.');
     if (/profiles_username_lower|duplicate key/i.test(m)) return 'That username is taken.';
+    if (/profiles_crest_check/i.test(m)) return 'That crest can not be saved. Pick again.';
     if (/profiles_username_check|check constraint/i.test(m)) return 'Usernames are 3 to 16 letters, numbers, spaces or underscores.';
     if (/invalid login credentials/i.test(m)) return 'Wrong email or password.';
     if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
@@ -31,7 +32,8 @@
   async function loadProfile() {
     const seq = ++loadSeq, u = A.user;
     if (!u) { A.profile = null; return; }
-    const { data, error } = await sb.from('profiles').select('id, username').eq('id', u.id).maybeSingle();
+    // every column, so a database that has no crest column yet still gives back the username
+    const { data, error } = await sb.from('profiles').select().eq('id', u.id).maybeSingle();
     if (seq !== loadSeq) return;
     A.profile = error ? A.profile : (data || null);
   }
@@ -65,8 +67,15 @@
     username = username.trim();
     if (!A.user) fail('Sign in first.');
     if (!A.validName(username)) fail('Usernames are 3 to 16 letters, numbers, spaces or underscores.');
-    const { data, error } = await sb.from('profiles').upsert({ id: A.user.id, username }).select('id, username').single();
+    const { data, error } = await sb.from('profiles').upsert({ id: A.user.id, username }).select().single();
     if (error) fail(error);
+    loadSeq++; A.profile = data; changed();
+  };
+  // the player's crest (crest.js): looks only. The database checks the picks (profiles_crest_check).
+  A.setCrest = async crest => {
+    if (!A.uid()) fail('Sign in first.');
+    const { data, error } = await sb.from('profiles').update({ crest }).eq('id', A.user.id).select().single();
+    if (error) fail(/crest/i.test(error.message || '') && !/check/i.test(error.message || '') ? 'Crests are not switched on yet. Try again later.' : error);
     loadSeq++; A.profile = data; changed();
   };
 
@@ -91,7 +100,7 @@
     return data; // 'recorded' | 'pending' | 'disputed' | 'unranked'
   };
   A.leaderboard = async () => {
-    const { data, error } = await sb.from('leaderboard').select('id, username, wins, losses, streak, pace')
+    const { data, error } = await sb.from('leaderboard').select() // every column: crest is there once the database has it
       .order('wins', { ascending: false }).order('losses', { ascending: true }).order('username', { ascending: true }).limit(100);
     if (error) fail(error);
     return data || [];

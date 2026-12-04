@@ -9,6 +9,21 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 create unique index if not exists profiles_username_lower on public.profiles (lower(username));
+-- The player's crest: six picks (shape, pattern, two field colors, center, center color). Looks only.
+-- The lists match crest.js. The center color can't be one of the two field colors. Null means the
+-- player has not picked yet, and the game draws one worked out from the account id.
+alter table public.profiles add column if not exists crest jsonb;
+alter table public.profiles drop constraint if exists profiles_crest_check;
+alter table public.profiles add constraint profiles_crest_check check (crest is null or (
+  jsonb_typeof(crest) = 'object'
+  and crest - array['s', 'p', 'a', 'b', 'c', 'k'] = '{}'::jsonb
+  and coalesce(crest->>'s' in ('shield', 'round', 'banner', 'diamond', 'kite', 'hex', 'point', 'seal'), false)
+  and coalesce(crest->>'p' in ('split', 'diagonal', 'chevron', 'quarters', 'checkers', 'stripes', 'argyle', 'plain'), false)
+  and coalesce(crest->>'a' in ('crimson', 'royal', 'forest', 'purple', 'teal', 'orange', 'black', 'gold', 'silver', 'bone'), false)
+  and coalesce(crest->>'b' in ('crimson', 'royal', 'forest', 'purple', 'teal', 'orange', 'black', 'gold', 'silver', 'bone'), false)
+  and coalesce(crest->>'c' in ('letter', 'crown', 'sword', 'star', 'spade', 'heart', 'club', 'diamond'), false)
+  and coalesce(crest->>'k' in ('gold', 'silver', 'bone', 'black'), false)
+  and crest->>'a' <> crest->>'b' and crest->>'k' <> crest->>'a' and crest->>'k' <> crest->>'b'));
 
 alter table public.profiles enable row level security;
 drop policy if exists "profiles are public" on public.profiles;
@@ -115,10 +130,11 @@ select p.id, p.username,
               from public.matches m2 where p.id in (m2.winner, m2.loser)) q) as streak,
        (select round((percentile_cont(0.5) within group (order by (m3.stats->'p'->(p.id::text)->>'ms')::numeric / 1000 / (m3.turns / 2.0)))::numeric, 1)
         from public.matches m3
-        where p.id in (m3.winner, m3.loser) and m3.turns >= 4 and (m3.stats->'p'->(p.id::text)->>'ms') is not null) as pace
+        where p.id in (m3.winner, m3.loser) and m3.turns >= 4 and (m3.stats->'p'->(p.id::text)->>'ms') is not null) as pace,
+       p.crest
 from public.profiles p
 join public.matches m on p.id in (m.winner, m.loser)
-group by p.id, p.username;
+group by p.id, p.username, p.crest;
 
 create or replace view public.match_list with (security_invoker = true) as
 select m.game_id, m.played_at, m.turns, m.winner, m.loser,
@@ -182,6 +198,8 @@ create table if not exists public.games (
 );
 alter table public.games add column if not exists tourney uuid;
 alter table public.games add column if not exists tmatch text;
+-- true on a game that began as a challenge (section 8): the deck wears the challenger's crest. Players cannot write it.
+alter table public.games add column if not exists chal boolean not null default false;
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
@@ -356,9 +374,9 @@ begin
   end if;
 
   begin
-    insert into public.games (code, host, guest, host_name, guest_name, teams, status)
+    insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
     values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
-            me, p_opponent, nm, them, p_teams, 'challenge')
+            me, p_opponent, nm, them, p_teams, 'challenge', true)
     returning id into gid;
   exception when unique_violation then
     raise exception 'You and % already have an open challenge.', them;
@@ -572,7 +590,7 @@ as $$
     select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, username asc) as rank from public.leaderboard
   )
   select jsonb_build_object(
-    'id', p.id, 'username', p.username, 'joined', p.created_at,
+    'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest,
     'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
     'pace', lb.pace,
     'pace25', (select percentile_cont(0.25) within group (order by pace) from lb where pace is not null),

@@ -2,6 +2,7 @@
 (function () {
   const E = window.POKERMON, D = E.DATA, AI = window.POKERMON_AI;
   const ACCT = window.POKERMON_ACCT || { enabled: false, uid: () => null };
+  const CR = window.POKERMON_CREST;
   const SFX = window.POKERMON_SFX || { play() { }, cues() { }, cueFor() { return null; }, muted: () => true, setMuted() { }, supported: false };
   const PREFIX = 'pokermon-v1-';
   const PEER_OPTS = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
@@ -484,6 +485,7 @@
     if (!app.state && row.guest && !isChal(row) && row.status !== 'over') {
       app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney ? true : null);
       app.state.meta = { gid: uuid(), uids: [row.host, row.guest] };
+      if (row.chal) app.state.meta.chal = true; // began as a challenge: the deck wears the challenger's crest
       // a tournament match: Christmas Players in the pool, and it never goes on the leaderboard
       if (row.tourney) Object.assign(app.state.meta, { unranked: true, tourney: row.tourney, tmatch: row.tmatch });
       cloud.dirty = true; setTimeout(cloudFlush, 0);
@@ -1150,9 +1152,9 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b><span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
+      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
       <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b><span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
       <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
@@ -1166,7 +1168,7 @@
     html += `</div>`;
 
     // draw pile + log strip
-    html += `<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount + (undealt ? P.hand.length + O.handCount : 0)}</b><span>deck</span></div>
+    html += `<div class="mid">${deckPile(v, v.deckCount + (undealt ? P.hand.length + O.handCount : 0))}
       <div class="logstrip" ${on(showLog)}>${v.log.slice(-5).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
 
     // prompts
@@ -1894,7 +1896,7 @@
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams); refreshSolo(); return; }
     const old = app.state.meta;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
-    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest] }; cloud.queue = []; app.ready = false; return cloudChanged(); }
+    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest] }; if (old ? old.chal : cloud.row.chal) app.state.meta.chal = true; cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
@@ -1975,7 +1977,7 @@
     if (!ACCT.user) return `<button class="btn alt" ${on(() => showAuth('in'))}>Sign in or create account</button>${lb}`;
     if (!ACCT.profile) return `<button class="btn alt" ${on(showUsername)}>Pick a username<small>one step left</small></button>${lb}`;
     loadRecord();
-    return `<button class="btn alt" ${on(showAccount)}>${esc(ACCT.profile.username)}<small id="rec">${recText() || 'your account'}</small></button>${lb}`;
+    return `<button class="btn alt" ${on(showAccount)}><span class="crname">${crestOf({ id: ACCT.uid(), username: ACCT.profile.username, crest: ACCT.profile.crest }, 22)}${esc(ACCT.profile.username)}</span><small id="rec">${recText() || 'your account'}</small></button>${lb}`;
   }
   function showAccount() { if (signedIn()) showProfile(ACCT.uid()); }
   // ---------- badges, statuses and profiles ----------
@@ -2060,6 +2062,69 @@
   }
   // (named apart from statusIcons above: two functions with one name left the cards without their status icons)
   function profIcons(p, brag) { return statuses(p).filter(s => !brag || (s[1] !== 'Rabbit' && s[1] !== 'Turtle')).map(s => s[0]).join(' '); }
+  // ---------- crests ----------
+  // A crest is a player's picture: shape, pattern, colors and a center (crest.js). Looks only. It shows beside
+  // the name at the top of a game, on the leaderboard, on the profile and on the home screen. A player who has
+  // not picked one gets a crest worked out from their account id, so nobody is blank.
+  function crestOf(p, size, label) { return CR ? CR.svg(CR.clean(p.crest) || CR.defaultFor(p.id), p.username, size, label) : ''; }
+  // beside a name at the top of a game between two accounts (once that player's profile has loaded)
+  function whoCrest(v, seat) {
+    const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
+    return p ? crestOf(p, 20) : '';
+  }
+  // The draw pile. In a game that began as a challenge, the deck wears the challenger's crest and main color
+  // (the challenger is the host, seat 0). Every other game keeps the normal deck.
+  function deckPile(v, n) {
+    const u = CR && ACCT.enabled && v.meta && v.meta.chal && v.meta.uids, p = u && u[0] ? profOf(u[0]) : null;
+    if (!p) return `<div class="deckpile" id="deckpile" title="Draw pile"><b>${n}</b><span>deck</span></div>`;
+    const c = CR.clean(p.crest) || CR.defaultFor(p.id);
+    return `<div class="deckpile cr" id="deckpile" title="Draw pile: ${esc(p.username)}'s deck" style="--dc:${CR.hex(c.a)};--dt:${CR.light(c.a) ? '#1c1b1a' : '#f1eada'}">${crestOf(p, 26)}<b>${n}</b></div>`;
+  }
+  // the crest builder, opened from your own profile
+  function showCrest() {
+    const me = ACCT.uid(); if (!me || !CR) return;
+    const name = ACCT.profile.username;
+    let c = CR.clean(ACCT.profile.crest) || CR.defaultFor(me), busy = false, err = '';
+    // keep the picks legal: two different field colors, and a center color that is neither of them
+    const fix = (key, val) => {
+      const n = Object.assign({}, c, { [key]: val });
+      if (key === 'a' && n.a === n.b) n.b = c.a;
+      if (key === 'b' && n.a === n.b) n.a = c.b;
+      if (n.k === n.a || n.k === n.b) n.k = CR.inksFor(n.a, n.b)[0];
+      c = n; draw();
+    };
+    const thumbs = (key, list) => `<div class="crpick">${Object.keys(list).map(k => `<button class="crb ${c[key] === k ? 'on' : ''}" aria-label="${list[k][0]}" title="${list[k][0]}" aria-pressed="${c[key] === k}" ${son(() => fix(key, k))}>${CR.svg(Object.assign({}, c, { [key]: k }), name, 34)}</button>`).join('')}</div>`;
+    const swatches = (key, keys, off) => `<div class="felts">${keys.map(k => `<button class="fsw ${c[key] === k ? 'on' : ''}" style="--c:${CR.hex(k)}" aria-label="${CR.COLORS[k][0]}" title="${CR.COLORS[k][0]}" aria-pressed="${c[key] === k}" ${off(k) ? 'disabled' : ''} ${son(() => fix(key, k))}></button>`).join('')}</div>`;
+    const save = async () => {
+      if (busy) return; busy = true; err = ''; draw();
+      try {
+        await ACCT.setCrest(c);
+        if (profs[me]) profs[me].at = 0;
+        toast('Crest saved.'); showProfile(me); $('#sheet .sheet-panel').scrollTop = 0;
+        if (!app.mode) render(); else profOf(me);
+      } catch (e) { busy = false; err = e.message; draw(); }
+    };
+    function draw() {
+      const pan = $('#sheet .sheet-panel'), top = sheetOpen() && pan ? pan.scrollTop : 0;
+      sheetH = [];
+      openSheet(`<h3>Your crest</h3>
+        <div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div>
+        <p class="muted" style="text-align:center">It shows beside your name. It changes nothing about how the game plays.</p>
+        <p class="step">Shape</p>${thumbs('s', CR.SHAPES)}
+        <p class="step">Pattern</p>${thumbs('p', CR.PATTERNS)}
+        <p class="step">First color · ${CR.COLORS[c.a][0]}</p>${swatches('a', Object.keys(CR.COLORS), () => false)}
+        <p class="step">Second color · ${CR.COLORS[c.b][0]}</p>${swatches('b', Object.keys(CR.COLORS), () => false)}
+        <p class="step">Center</p>${thumbs('c', CR.CENTERS)}
+        <p class="step">Center color · ${CR.COLORS[c.k][0]}</p>${swatches('k', CR.INKS, k => k === c.a || k === c.b)}
+        <p class="muted" style="margin-top:12px">The letter is always the first letter of your username. The center can't be the same color as the field behind it.</p>
+        ${err ? `<p class="status">${esc(err)}</p>` : ''}
+        <button class="btn" ${busy ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
+        <button class="btn alt" ${son(() => { c = CR.random(); draw(); })}>Surprise me</button>
+        <button class="btn ghost" ${son(() => showProfile(me))}>Cancel</button>`);
+      if (pan) pan.scrollTop = top;
+    }
+    draw();
+  }
   // the game summary as the database wants it: one entry per account
   function statsFor(sum, uids) {
     if (!sum || !sum.seats || !uids || !uids[0] || !uids[1]) return null;
@@ -2099,7 +2164,8 @@
       : g && chalIn(g) ? `<button class="btn" ${son(() => showChallenge(g))}>⚔️ Answer their challenge</button>`
       : g ? '<p class="muted">You have an open challenge to this player.</p>'
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
-    return `<h3>${esc(p.username)}</h3>
+    return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
+        ${mine ? `<button class="link crlink" ${son(showCrest)}>Change your crest</button>` : ''}</div></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="pstats">
         <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
@@ -2220,7 +2286,7 @@
       const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
       return `<p>Ranked by wins. A game counts when both players are signed in. Tap a name to see that player's profile and badges.</p>
         <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
+        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
           <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r)}</td>` : ''}</tr>`).join('')}</table>
         ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
         ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
