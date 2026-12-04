@@ -1,0 +1,297 @@
+// Pokermon safety checks. Run before every merge:
+//
+//   node tests/run.js         quick run (about a minute)
+//   node tests/run.js full    long run (several minutes)
+//
+// It plays thousands of games with the real rules (engine.js) and the real computer player (ai.js)
+// and stops with a list of problems if anything breaks. It does not open a browser, so it checks
+// the rules, not the screen: taps, pop-ups, sounds, accounts and online play are not covered.
+//
+// Nothing here is loaded by the game. The folder can be deleted without affecting the site.
+'use strict';
+const fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..');
+const E = require(path.join(ROOT, 'engine.js'));
+const AI = require(path.join(ROOT, 'ai.js'));
+const D = E.DATA;
+const FULL = process.argv.includes('full');
+const N = FULL ? { games: 500, chaos: 400, reload: 150 } : { games: 120, chaos: 100, reload: 40 };
+
+const problems = [];
+let checks = 0;
+function fail(where, msg) { if (problems.length < 40) problems.push(where + ': ' + msg); }
+function ok(cond, where, msg) { checks++; if (!cond) fail(where, msg); return !!cond; }
+
+// every game uses its own seeded dice, so a failing game number can be played again exactly
+function seeded(seed) {
+  let a = seed >>> 0;
+  return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const realRandom = Math.random;
+
+// ---------- 1. version numbers ----------
+// The same build number has to be in index.html, emoji.js and version.json, or players get a mix of old and new files.
+function versions() {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const vs = [...html.matchAll(/\?v=(\d+)/g)].map(m => m[1]);
+  ok(vs.length > 0 && new Set(vs).size === 1, 'versions', 'index.html has mixed ?v= numbers: ' + [...new Set(vs)].join(', '));
+  const emo = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var V = '(\d+)'/) || [])[1];
+  ok(emo === vs[0], 'versions', `emoji.js V is ${emo}, index.html is ${vs[0]}`);
+  let vj = null; try { vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).v; } catch (e) { }
+  ok(String(vj) === vs[0], 'versions', `version.json is ${vj}, index.html is ${vs[0]}`);
+  const map = JSON.parse((fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var MAP = (\{.*?\});/) || [0, '{}'])[1]);
+  for (const k of Object.keys(map)) ok(fs.existsSync(path.join(ROOT, 'emoji', map[k] + '.svg')), 'emoji', `${k} points at emoji/${map[k]}.svg, which is missing`);
+  for (const m of html.matchAll(/src="([a-z]+\.js)\?v=/g)) ok(fs.existsSync(path.join(ROOT, m[1])), 'versions', m[1] + ' is in index.html but not in the repo');
+  return vs[0];
+}
+
+// ---------- 2. card data ----------
+function data() {
+  const ids = new Set();
+  for (const p of D.PLAYERS) {
+    ok(!ids.has(p.id), 'data', 'two Players share the id ' + p.id); ids.add(p.id);
+    ok(D.CLASSES[p.cls], 'data', p.id + ' has an unknown class ' + p.cls);
+    ok(p.hp > 0 && p.hp % 10 === 0, 'data', p.id + ' has odd HP ' + p.hp);
+    ok(Array.isArray(p.attacks) && p.attacks.length > 0, 'data', p.id + ' has no attacks');
+    for (const a of p.attacks || []) ok(a.name && a.total >= a.min, 'data', `${p.id} / ${a.name}: class minimum is more than the total`);
+  }
+  const aids = new Set();
+  for (const a of D.ACTIVITIES) { ok(!aids.has(a.id), 'data', 'two Activity cards share the id ' + a.id); aids.add(a.id); ok(a.copies > 0 && a.text, 'data', a.id + ' needs copies and text'); }
+}
+
+// ---------- 3. what must be true after every single move ----------
+const ACT_TOTAL = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
+function invariants(st, where) {
+  const cards = [...st.deck, ...st.discard];
+  const acts = [...st.actDeck, ...st.actDiscard];
+  for (const P of st.players) {
+    cards.push(...P.hand); acts.push(...P.acts, ...(P.traps || []));
+    for (const c of Object.values(P.chars)) cards.push(...c.energy);
+  }
+  for (const pd of st.pending) if (pd.type === 'crystal') cards.push(...pd.cards);
+  ok(cards.length === 54 && new Set(cards.map(c => c.id)).size === 54, where, `playing cards: ${cards.length} found, ${new Set(cards.map(c => c.id)).size} different (should be 54)`);
+  ok(acts.length === ACT_TOTAL && new Set(acts.map(c => c.id)).size === ACT_TOTAL, where, `Activity cards: ${acts.length} found (should be ${ACT_TOTAL})`);
+  st.players.forEach((P, p) => {
+    const spots = [P.arena, ...P.bench, ...P.ko].filter(Boolean);
+    ok(spots.length === Object.keys(P.chars).length && new Set(spots).size === spots.length && spots.every(i => P.chars[i]), where, `seat ${p}: a Player is in two places or nowhere`);
+    for (const c of Object.values(P.chars)) {
+      const hp = E.def(c).hp;
+      ok(c.dmg >= 0 && c.dmg <= hp, where, `${c.cid} has damage ${c.dmg} of ${hp}`);
+      if (st.phase === 'play' && !P.ko.includes(c.iid)) ok(c.dmg < hp, where, `${c.cid} is standing at 0 HP`);
+    }
+    const mustDiscard = st.pending.some(x => x.type === 'discardDown' && x.player === p);
+    ok(P.hand.length <= E.HAND_LIMIT || mustDiscard, where, `seat ${p} holds ${P.hand.length} cards`);
+    if (st.phase === 'play' && !P.arena) ok(st.pending.some(x => x.type === 'promote'), where, `seat ${p} has an empty Arena and nobody is asked to fill it`);
+    // nothing secret leaks into the other player's screen
+    const v = E.viewFor(st, 1 - p), o = v.players[p];
+    ok(o.hand.length === 0 && o.acts.length === 0 && !o.traps && v.deck.length === 0 && v.actDeck.length === 0, where, `seat ${1 - p} can see seat ${p}'s cards or the draw pile`);
+    ok(Object.values(o.chars).every(c => !c.status.trap), where, `seat ${1 - p} can see a hidden Booby Trap`);
+    ok(v.log.every(l => l[0] !== '\u0001'), where, 'a private log line reached the other player');
+  });
+  if (st.phase === 'over') { ok(st.winner === 0 || st.winner === 1, where, 'finished game has no winner'); ok(!!st.sum, where, 'finished game has no summary for badges'); }
+}
+
+function whoMoves(st) {
+  if (st.phase === 'draft') return st.draft.turn;
+  if (st.phase === 'setup') return st.players[0].ready ? 1 : 0;
+  const pd = st.pending.find(x => x.type !== 'promote' || !st.players[x.of != null ? x.of : x.player].arena);
+  return pd ? pd.player : st.turn;
+}
+
+// a made-up move: sometimes sensible, often nonsense. The rules have to refuse nonsense cleanly.
+function randomMove(st, p, rng) {
+  const P = st.players[p], O = st.players[1 - p], pick = a => a[Math.floor(rng() * a.length)];
+  const mine = Object.keys(P.chars), theirs = Object.keys(O.chars);
+  const card = () => (pick(P.hand) || { id: 'c999' }).id, act = () => (pick(P.acts) || { id: 'a999' }).id;
+  const all = [
+    () => ({ type: 'draw' }), () => ({ type: 'endTurn' }),
+    () => ({ type: 'attach', iid: pick(mine), cardId: card() }),
+    () => ({ type: 'attach', iid: pick(mine), cardId: 'c999' }),
+    () => ({ type: 'heal', iid: pick(mine), cardId: card() }),
+    () => ({ type: 'heartDraw', cardIds: [card(), card()] }),
+    () => ({ type: 'retreat', to: pick(P.bench), cardIds: P.arena ? P.chars[P.arena].energy.slice(0, Math.floor(rng() * 3)).map(c => c.id) : [] }),
+    () => ({ type: 'teleportIn', iid: pick(mine) }),
+    () => ({ type: 'attack', idx: Math.floor(rng() * 3), mimicIdx: Math.floor(rng() * 2), target: pick(theirs) }),
+    () => ({ type: 'activity', actId: act(), iid: pick(rng() < 0.5 ? mine : theirs), to: pick(P.bench), cardId: card(), cardIds: [card(), card()] }),
+    () => ({ type: 'promote', iid: pick(rng() < 0.5 ? mine : theirs) }),
+    () => ({ type: 'setupPick', iid: pick(mine) }), () => ({ type: 'draftPick', cid: st.draft && pick(st.draft.pool) }),
+    () => ({ type: 'discardDown', cardIds: [card()] }), () => ({ type: 'crystalPick', cardId: card() }), () => ({ type: 'mapPick', cardId: card(), actK: 'potion' }),
+  ];
+  return pick(all)();
+}
+
+// plays one whole game. chaos: share of moves that are made up. reload: save and reopen after every move.
+function playGame(tag, seed, opts, chaos, reload) {
+  const rng = seeded(seed); Math.random = rng;
+  const where = `${tag} game ${seed}`;
+  let st, moves = 0, stuck = 0;
+  try {
+    st = E.newGame(['A', 'B'], rng, opts);
+    while (st.phase !== 'over') {
+      if (++moves > 6000) { fail(where, 'never finished (6,000 moves)'); break; }
+      E.migrate(st);
+      const p = whoMoves(st), wild = rng() < chaos;
+      const a = wild ? randomMove(st, p, rng) : AI.next(st, p);
+      const who = wild && rng() < 0.1 ? 1 - p : p;
+      const before = JSON.stringify(st);
+      const err = E.apply(st, who, a, rng);
+      if (err) {
+        ok(typeof err === 'string', where, 'a refused move gave no reason');
+        // a refused move must leave the game exactly as it was (this is what caught the "card play used up" bug)
+        ok(JSON.stringify(st) === before, where, `refused move still changed the game: ${JSON.stringify(a)} -> "${err}"`);
+        if (!wild) { fail(where, `the computer's own move was refused: ${JSON.stringify(a)} -> "${err}"`); break; }
+        if (++stuck > 400) { fail(where, 'stuck: 400 refused moves in a row'); break; }
+      } else stuck = 0;
+      invariants(st, where);
+      if (reload) st = JSON.parse(JSON.stringify(st)); // same as closing the game and opening the saved copy
+      if (problems.length >= 40) break;
+    }
+    if (st.phase === 'over') ok(st.turnNo <= E.TURN_LIMIT, where, `ran to turn ${st.turnNo}, past the limit of ${E.TURN_LIMIT}`);
+  } catch (e) { fail(where, 'crashed: ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e)); }
+  Math.random = realRandom;
+  return st && st.phase === 'over' ? st.turnNo : null;
+}
+
+const MODES = [['Classic', {}], ['Pick 5', { teams: 'pick' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }]];
+function batch(title, count, chaos, reload) {
+  const t0 = Date.now(); let turns = 0, done = 0, seed = 1;
+  for (const [name, opts] of MODES) for (let i = 0; i < count; i++) { const t = playGame(`${title} / ${name}`, seed++, opts, chaos, reload); if (t != null) { turns += t; done++; } }
+  console.log(`  ${title}: ${done} of ${count * MODES.length} games finished, average ${done ? Math.round(turns / done) : 0} turns, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+
+// ---------- 4. single rules, each on a small set-up position ----------
+function rules() {
+  const start = (seed, opts) => {
+    const rng = seeded(seed); Math.random = rng;
+    const st = E.newGame(['A', 'B'], rng, opts || {});
+    while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
+    return { st, rng, p: st.turn };
+  };
+  // a refused card play does not use up the turn's card play
+  {
+    const { st, rng, p } = start(11); const P = st.players[p];
+    E.apply(st, p, { type: 'draw' }, rng);
+    const bad = E.apply(st, p, { type: 'attach', iid: P.arena, cardId: 'not-a-card' }, rng);
+    ok(!!bad && !st.t.playUsed, 'rule: stale tap', 'a card that is not in hand used up the card play');
+    const good = E.apply(st, p, { type: 'attach', iid: P.arena, cardId: P.hand[0].id }, rng);
+    ok(!good && st.t.playUsed, 'rule: stale tap', 'the real card play was refused afterwards: ' + good);
+    const again = E.apply(st, p, { type: 'attach', iid: P.arena, cardId: P.hand[0].id }, rng);
+    ok(!!again, 'rule: one card play', 'a second card play in one turn was allowed');
+  }
+  // the first player cannot attack on turn 1, and nobody can move out of turn
+  {
+    const { st, rng, p } = start(12);
+    E.apply(st, p, { type: 'draw' }, rng);
+    ok(!!E.apply(st, p, { type: 'attack', idx: 0 }, rng), 'rule: turn 1', 'the first player attacked on turn 1');
+    ok(!!E.apply(st, 1 - p, { type: 'endTurn' }, rng), 'rule: turns', 'a player ended the turn when it was not theirs');
+  }
+  // a player must draw before doing anything else, and only once
+  {
+    const { st, rng, p } = start(13); const P = st.players[p];
+    ok(!!E.apply(st, p, { type: 'attach', iid: P.arena, cardId: P.hand[0].id }, rng), 'rule: draw first', 'a card was played before drawing');
+    E.apply(st, p, { type: 'draw' }, rng);
+    ok(!!E.apply(st, p, { type: 'draw' }, rng), 'rule: draw first', 'a second draw was allowed');
+  }
+  // Booby Trap: hidden from the opponent, seen by its owner, and the card is still counted
+  {
+    const { st, rng, p } = start(14); const P = st.players[p];
+    E.apply(st, p, { type: 'draw' }, rng);
+    P.acts.push(st.actDeck.splice(st.actDeck.findIndex(a => a.k === 'trap') >= 0 ? st.actDeck.findIndex(a => a.k === 'trap') : 0, 1)[0]);
+    const trap = P.acts.find(a => a.k === 'trap');
+    if (ok(!!trap, 'rule: Booby Trap', 'no Booby Trap card left in the pile to test with')) {
+      const before = E.viewFor(st, 1 - p).players[p].actsCount;
+      const err = E.apply(st, p, { type: 'activity', actId: trap.id }, rng);
+      ok(!err, 'rule: Booby Trap', 'could not be played: ' + err);
+      const theirs = E.viewFor(st, 1 - p), mine = E.viewFor(st, p);
+      ok(!theirs.players[p].chars[P.arena].status.trap && theirs.players[p].actsCount === before, 'rule: Booby Trap', 'the opponent can tell a trap was set');
+      ok(!theirs.log.some(l => /rigs|Booby/i.test(l)), 'rule: Booby Trap', 'the opponent\'s log mentions the trap');
+      ok(!!mine.players[p].chars[P.arena].status.trap, 'rule: Booby Trap', 'the owner cannot see their own trap');
+      invariants(st, 'rule: Booby Trap');
+    }
+  }
+  // forfeit ends the game for the other player
+  {
+    const { st, rng, p } = start(15);
+    E.apply(st, p, { type: 'forfeit' }, rng);
+    ok(st.phase === 'over' && st.winner === 1 - p && st.sum && st.sum.forfeit, 'rule: forfeit', 'forfeit did not hand the win to the other player');
+  }
+  // the number shown before an attack is the damage it does (attacks with no coin flip, no dodge, no Dread)
+  {
+    let seen = 0;
+    for (let seed = 500; seed < 500 + (FULL ? 200 : 60); seed++) {
+      const rng = seeded(seed); Math.random = rng;
+      const st = E.newGame(['A', 'B'], rng, {});
+      let moves = 0;
+      while (st.phase !== 'over' && ++moves < 6000) {
+        const p = whoMoves(st), a = AI.next(st, p);
+        let want = null, foe = null;
+        if (a.type === 'attack' && st.phase === 'play' && !st.pending.length) {
+          const P = st.players[p], O = st.players[1 - p], me = P.chars[P.arena]; foe = (a.target && O.chars[a.target]) || O.chars[O.arena]; // some attacks can pick a Bench Player
+          const atk = E.def(me).attacks[a.idx], fd = E.def(foe), md = E.def(me);
+          const plain = atk && !atk.effect && !atk.flipBonus && !atk.discard && !fd.ability && !md.ability && !Object.keys(foe.status).length && !Object.keys(me.status).length && !O.traps && !st.t.rage;
+          if (plain) { const pv = E.preview(st, p, me.iid, atk, foe.iid, false); want = { dmg: typeof pv === 'object' ? pv.dmg : pv, was: foe.dmg, hp: fd.hp }; }
+        }
+        if (E.apply(st, p, a, rng)) break;
+        if (want && typeof want.dmg === 'number') { seen++; ok(Math.min(want.hp, want.was + want.dmg) === Math.min(want.hp, foe.dmg) || foe.dmg === 0, 'rule: damage shown', `seed ${seed}: showed ${want.dmg}, did ${foe.dmg - want.was}`); }
+      }
+    }
+    ok(seen > 50, 'rule: damage shown', 'too few plain attacks were found to check (' + seen + ')');
+  }
+  badges(start);
+  Math.random = realRandom;
+}
+
+// ---------- 5. badges that are earned on the table ----------
+// Each one is set up on a small position, with a "should earn it" and a "should not" case.
+function badges(start) {
+  const heads = () => 0.1, tails = () => 0.9;
+  // a position on turn 5: `mine` attacks `theirs` (card ids), each with the HP left given; the attacker holds plenty of energy
+  const pos = (mine, theirs, myLeft, theirLeft) => {
+    const { st, p } = start(40); const P = st.players[p], O = st.players[1 - p];
+    st.turnNo = 5; st.t.drawn = true;
+    const me = P.chars[P.arena], foe = O.chars[O.arena];
+    me.cid = mine; foe.cid = theirs; me.status = {}; foe.status = {}; me.energy = st.deck.splice(0, 30).concat(st.discard.splice(0));
+    me.dmg = E.def(me).hp - (myLeft || E.def(me).hp); foe.dmg = E.def(foe).hp - (theirLeft || E.def(foe).hp);
+    for (const X of [P, O]) for (const i of X.bench) { X.chars[i].status = {}; X.chars[i].dmg = 0; if (['zombie_cat_herd', 'pixie', 'demi_god', 'street_rat', 'ghost'].includes(X.chars[i].cid)) X.chars[i].cid = 'elf'; }
+    return { st, p, P, O, me, foe, T: st.tally[p], OT: st.tally[1 - p] };
+  };
+  const idx = (c, name) => E.def(c).attacks.findIndex(a => a.name === name);
+  // Tiny But Mighty
+  { const x = pos('pixie', 'minotaur', 0, 40); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Tiny Punch') }, tails); ok(!e && x.T.tm === true, 'badge: Tiny But Mighty', 'not earned for knocking out Minotaur: ' + e); }
+  { const x = pos('pixie', 'elf', 0, 40); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Tiny Punch') }, tails); ok(!x.T.tm, 'badge: Tiny But Mighty', 'earned against an 80 HP Player'); }
+  { const x = pos('pixie', 'minotaur', 0, 130); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Tiny Punch') }, tails); ok(!x.T.tm, 'badge: Tiny But Mighty', 'earned without a knockout'); }
+  // David and Goliath
+  { const x = pos('village_idiot', 'minotaur', 0, 10); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!e && x.T.dg === true, 'badge: David and Goliath', 'not earned: ' + e); }
+  { const x = pos('village_idiot', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!x.T.dg, 'badge: David and Goliath', 'earned against an 80 HP Player'); }
+  // Got 'Em
+  { const x = pos('minotaur', 'elf', 30, 80); x.foe.status.trap = true; const e = E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!e && x.OT.ge === true && x.P.ko.includes(x.me.iid), "badge: Got 'Em", 'not earned when the trap knocked out the attacker: ' + e); }
+  { const x = pos('minotaur', 'elf', 60, 80); x.foe.status.trap = true; E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!x.OT.ge, "badge: Got 'Em", 'earned when the attacker survived the trap'); }
+  // Martyr: The Plague knocks out its target and the rat
+  { const x = pos('street_rat', 'elf', 0, 40); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!e && x.T.mar === true, 'badge: Martyr', 'not earned when The Plague took both down: ' + e); }
+  { const x = pos('street_rat', 'elf', 0, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!x.T.mar && x.P.ko.includes(x.me.iid), 'badge: Martyr', 'earned when only the rat went down'); }
+  // Scorched Earth: Eruption takes the Arena Player and a Bench Player
+  { const x = pos('volcanic_rock', 'elf', 0, 80); const b = x.O.chars[x.O.bench[0]]; b.dmg = E.def(b).hp - 10; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!e && x.T.se === true, 'badge: Scorched Earth', 'not earned for two knockouts: ' + e); }
+  { const x = pos('volcanic_rock', 'elf', 0, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!x.T.se, 'badge: Scorched Earth', 'earned for one knockout'); }
+  // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
+  { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
+  { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a lost flip was counted'); }
+  { const x = pos('village_idiot', 'minotaur'); x.P.loaded = 2; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a Loaded Coin flip was counted'); }
+  for (const [n, want] of [[E.LUCKY_DOG, false], [E.LUCKY_DOG + 1, true]]) { const x = pos('elf', 'elf'); x.T.fw = n; E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].ld === want, 'badge: Lucky Dog', `${n} flips won gave ${x.st.sum.seats[x.p].ld}`); }
+  // Hoarder
+  for (const [n, want] of [[9, true], [8, false]]) { const x = pos('elf', 'elf'); x.P.hand = x.st.deck.splice(0, n); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].hd === want, 'badge: Hoarder', `${n} cards in hand gave ${x.st.sum.seats[x.p].hd}`); }
+}
+
+// ---------- run ----------
+console.log(`Pokermon checks (${FULL ? 'full' : 'quick'} run)`);
+const v = versions();
+console.log(`  Version numbers agree: ${v}`);
+data();
+console.log(`  Card data: ${D.PLAYERS.length} Players, ${D.ACTIVITIES.length} Activity cards`);
+batch('Computer vs computer', N.games, 0, false);
+batch('Computer with made-up moves mixed in', N.chaos, 0.3, false);
+batch('Save and reopen after every move', N.reload, 0.1, true);
+rules();
+console.log(`  Single rule checks done`);
+console.log('');
+if (problems.length) { console.log(`FAILED: ${problems.length}${problems.length >= 40 ? '+' : ''} problem(s) in ${checks.toLocaleString()} checks`); for (const p of problems) console.log('  - ' + p); process.exit(1); }
+console.log(`ALL GOOD: ${checks.toLocaleString()} checks passed`);

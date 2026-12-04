@@ -12,6 +12,7 @@
   const SUIT_SYM = { D: '♦', C: '♣', H: '♥', S: '♠', J: '★' };
   const HAND_LIMIT = 9;
   const CLASS_BONUS = 20; // extra damage when hitting the class you beat
+  const LUCKY_DOG = 5; // Lucky Dog badge: win more than this many coin flips in one game
   const TURN_LIMIT = 120; // the game ends when this turn is over (turns are counted across both players)
 
   // ---------- helpers ----------
@@ -121,6 +122,7 @@
     const loaded = owner != null && st.players[owner].loaded > 0;
     const h = loaded ? true : rng() < 0.5;
     if (st.fl) st.fl.push({ label: loaded ? label + ' (Loaded Coin)' : label, h });
+    if (h && owner != null && !loaded && st.tally) st.tally[owner].fw = (st.tally[owner].fw || 0) + 1; // Lucky Dog badge: flips won honestly (a Loaded Coin and the who-goes-first flip don't count)
     return h;
   }
   function flipNote(st, note) { if (st.fl && st.fl.length) st.fl[st.fl.length - 1].note = note; }
@@ -380,6 +382,8 @@
         hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null,
         flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
         mk: (st.tally && st.tally[p].mk) || 0,
+        mar: !!(st.tally && st.tally[p].mar), tm: !!(st.tally && st.tally[p].tm), dg: !!(st.tally && st.tally[p].dg), se: !!(st.tally && st.tally[p].se), ge: !!(st.tally && st.tally[p].ge),
+        ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT,
         warm: P.bench.filter(i => !P.chars[i].up).length };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: REGULAR.map(d => d.id).sort(), seats }; // Collector is the regular roster only
@@ -472,6 +476,8 @@
       case 'attach': {
         const tgt = P.chars[a.iid];
         if (!tgt || P.ko.includes(a.iid)) return 'Choose one of your Players.';
+        // check the card first, so a stale or doubled tap can't use up the turn's card play
+        if (!P.hand.some(x => x.id === a.cardId)) return 'Card not in hand.';
         if (!T.playUsed) T.playUsed = true; else if (T.extraAttach > 0) T.extraAttach--; else return 'You already made your card play this turn.';
         const cs = takeFromHand(P, [a.cardId]); if (!cs) return 'Card not in hand.';
         tgt.energy.push(cs[0]);
@@ -737,6 +743,7 @@
       if (foe.wasPossessed) return `${shortName(foe)} has already been possessed once.`;
       if (!def(foe).attacks[a.possessIdx]) return 'Choose which attack to switch off.';
     }
+    const koWas = [P.ko.length, O.ko.length]; // for the Martyr and Scorched Earth badges
     // resolve main target
     let target = foe;
     if (atk.target === 'any' && a.target) {
@@ -869,6 +876,10 @@
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
     else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
     if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
+    if (ko && st.tally && def(target).hp >= 100) {
+      if (atk.name === 'Tiny Punch') st.tally[p].tm = true; // Tiny But Mighty badge: Tiny Punch finishes a Player of 100 HP or more
+      if (me.cid === 'village_idiot') st.tally[p].dg = true; // David and Goliath badge: Village Idiot finishes one
+    }
 
     // status effects on target (if it survived)
     if (!ko && !dodged && st.phase === 'play' && st.revivedNow !== target.iid) { // a Player that just used Revival shrugs off the attack's effect
@@ -948,7 +959,8 @@
       if (st.tally && st.phase === 'over' && st.winner === 1 - p && me.cid === 'village_idiot') st.tally[p].dar = true; // Darwin Award badge: Faceplant ended his own team's game
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
-      log(st, `Booby Trap! ${shortName(me)} takes 30.`); damage(st, p, me.iid, 30, rng);
+      log(st, `Booby Trap! ${shortName(me)} takes 30.`);
+      if (damage(st, p, me.iid, 30, rng) && st.tally) st.tally[1 - p].ge = true; // Got 'Em badge: the trap knocks out the attacker
     }
 
     if (st.phase === 'play' && atk.selfKO && !P.ko.includes(me.iid)) { // The Plague takes its carrier with it
@@ -961,6 +973,11 @@
       if (pr) { pr.player = p; pr.of = 1 - p; log(st, `Foresight: ${P.name} chooses who steps into the Arena for ${O.name}.`); }
     }
 
+    if (st.tally) {
+      const theirs = O.ko.length - koWas[1], mine = P.ko.length - koWas[0];
+      if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
+      if (atk.name === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true; // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
+    }
     setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
     st.cap = null; st.hits = null;
     if (st.phase === 'play') endTurn(st, rng);
@@ -1064,7 +1081,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
