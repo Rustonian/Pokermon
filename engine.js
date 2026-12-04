@@ -264,6 +264,19 @@
     if (k.who != null) k.ms[k.who] += Math.max(0, now - k.at);
     k.who = onClock(st); k.at = now;
   }
+  // A device calls this when it takes in a game the other device saved or sent (`was` is the clock this device
+  // held just before, if it had the game open). Two things can be off, because the other device stamped it:
+  // 1. A device on a build from before the clocks moves the game but leaves the clock alone, so it would keep
+  //    charging the player who just moved until this device makes a move. Hand it over here instead.
+  // 2. The start time is on the other device's clock, which can be ahead of or behind this one. A move was just
+  //    made, so restart the running clock from this device's own time.
+  function syncClock(st, now, was) {
+    const k = st && st.clock; if (!k) return;
+    const who = onClock(st);
+    if (k.who !== who) { if (k.who != null) k.ms[k.who] += Math.max(0, now - k.at); k.who = who; k.at = now; }
+    else if (was && was.at !== k.at) k.at = now;
+    else if (k.at > now) k.at = now;
+  }
   // time taken by seat p as of `now`, in ms (0 for a game saved before the clock existed, until its next move)
   function clockMs(st, p, now) {
     const k = st && st.clock; if (!k) return 0;
@@ -911,7 +924,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, abil, attackOff, resting, clockMs, newGame, apply, viewFor, migrate, def, shortName, preview };
+    TEAM_SIZE, abil, attackOff, resting, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
