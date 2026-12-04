@@ -729,7 +729,15 @@
   function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
   function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
-  function dmgText(a) { return a.perOwnEnergy ? a.dmg + '-' + a.maxDmg : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
+  function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.effect === 'warpath'); }
+  function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
+  // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
+  const AFFLICTS = { infect: 'infect', plague: 'infect', poison: 'poison', burn: 'burn' };
+  function affIcon(a) {
+    const s = AFFLICTS[a.effect] && STATUS.find(x => x[0] === AFFLICTS[a.effect]);
+    return s ? `<span class="aff" role="img" aria-label="${esc(s[2])}" title="${esc(s[2])}">${s[1]}</span>` : '';
+  }
   function costText(a, cls) { return !a.total ? 'no energy' : a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
   function clsName(d) { return CL(d.cls).name; }
@@ -761,12 +769,17 @@
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
   function liveDmg(v, owner, iid, a, targetIid, boost) {
-    if (a.effect === 'mimic') return { text: '?', cls: '', why: '' };
+    if (a.effect === 'mimic') return { text: '?', now: '?', cls: '', why: '' };
     const pv = E.preview(v, owner, iid, a, targetIid, boost);
-    if (!pv.printed) return { text: '', cls: '', why: '' };
+    if (!pv.printed) return { text: '', now: '', cls: '', why: '' };
     const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
     const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
-    return { text: pv.flips && pv.low < pv.dmg ? pv.low + '-' + pv.dmg : String(pv.dmg), cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
+    // `now` is for the moment of attacking: only a coin flip can still raise it. `text` is for cards, where more energy, hearts or knockouts could too.
+    const me = v.players[owner].chars[iid], flipUp = !!a.flipBonus && pv.low < pv.dmg;
+    const now = flipUp ? pv.low + '+' : pv.flips && pv.low < pv.dmg ? pv.low + '-' + pv.dmg : String(pv.dmg);
+    const capped = a.perOwnEnergy && a.maxDmg && a.dmg + a.perOwnEnergy * me.energy.length >= a.maxDmg; // Hammer Punch at its 100
+    const text = !flipUp && varies(a) && !boost && !capped && pv.dmg > 0 ? pv.dmg + '+' : now;
+    return { text, now, cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
   }
   // energy toward an attack: "Needs 15 (8♦)" once it is paid for, "13 of 25" style progress until then
   function needText(c, a, cls) {
@@ -874,7 +887,7 @@
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
         ${d.attacks.map((a, i) => { const ld = ko ? { text: dmgText(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a);
-          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
+          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${affIcon(a)}${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
         ${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
@@ -896,8 +909,8 @@
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest, pay = E.canPay(c, a) && !off;
-        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
-        <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : out || !a.total ? '' : ` · so far ${needText(c, a, d.cls).replace('Energy ', '')}`}</div>
+        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${affIcon(a)}${ld.text}</span></div>
+        <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
       ${mine && teleporters(v).includes(iid) ? `<button class="btn" ${son(() => { closeSheet(); doTeleportIn(iid); })}>Teleport into the Arena</button>` : ''}
@@ -1236,7 +1249,7 @@
     return Object.values(P.chars).map(c => { const d = E.BY_ID[c.cid]; return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
   }
   function defStats(d) {
-    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
+    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${affIcon(a)}${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
   }
   // tap a Player during the draft: read its card, and take it if it's your pick and it's still free
   async function showPick(cid) {
@@ -1509,25 +1522,25 @@
     const foe = O.chars[O.arena], fd = E.BY_ID[foe.cid];
     const used = a => a.effect === 'possess' && foe.wasPossessed; // Possession works once on each opposing Player
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a); return {
-      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`,
+      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${affIcon(a)}${ld.now}</b>`,
       sub: rest ? "⏳ Can't be used two turns in a row. Ready again next turn" : off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? `✖ ${esc(fd.short || fd.name)} has already been possessed once` : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
       disabled: blocked || off || rest || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
     let atk = d.attacks[+idx];
     if (atk.effect === 'mimic') {
-      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a), value: String(i) })));
+      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).now : ''}`, sub: E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a), value: String(i) })));
       if (m === null) return;
       action.mimicIdx = +m; atk = fd.attacks[+m];
     }
     if (atk.effect === 'possess') {
-      const k = await choose(`Switch off which of ${fd.short || fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}<b class="admg r">${dmgText(a)}</b>`,
+      const k = await choose(`Switch off which of ${fd.short || fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}<b class="admg r">${affIcon(a)}${dmgText(a)}</b>`,
         sub: `${E.canPay(foe, a) ? 'Ready to use' : 'Not enough energy yet'}${a.text ? ' · ' + esc(a.text) : ''}`, value: String(i) })));
       if (k === null) return;
       action.possessIdx = +k;
     }
     if (atk.target === 'any') {
-      const t = await choose('Hit which Player?', alive(O).map(i => ({ label: `${nameOf(O, i)}<b class="admg r">${liveDmg(v, me, P.arena, atk, i).text}</b>`, sub: hpText(O.chars[i]), value: i })));
+      const t = await choose('Hit which Player?', alive(O).map(i => ({ label: `${nameOf(O, i)}<b class="admg r">${liveDmg(v, me, P.arena, atk, i).now}</b>`, sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target = t;
     }
     if (atk.effect === 'lure' && O.bench.length) {
@@ -1551,8 +1564,8 @@
     if (atk.boostDiscard && foe.dmg > 0 && c.energy.length >= atk.boostDiscard) { // optional extra damage, paid in whole cards
       const n = atk.boostDiscard, cards = `${n} energy card${n === 1 ? '' : 's'}`;
       const pick = await choose(`${atk.name}: pay for the extra damage?`, [
-        { label: `Discard ${cards}<b class="admg r">${liveDmg(v, me, P.arena, atk, null, true).text}</b>`, sub: `${esc(fd.name)} is already damaged`, value: 'y' },
-        { label: `Keep your cards<b class="admg r">${liveDmg(v, me, P.arena, atk).text}</b>`, value: 'n' }]);
+        { label: `Discard ${cards}<b class="admg r">${liveDmg(v, me, P.arena, atk, null, true).now}</b>`, sub: `${esc(fd.name)} is already damaged`, value: 'y' },
+        { label: `Keep your cards<b class="admg r">${liveDmg(v, me, P.arena, atk).now}</b>`, value: 'n' }]);
       if (!pick) return;
       if (pick === 'y') {
         action.boost = true;
@@ -1650,7 +1663,7 @@
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
-      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${dmgText(a)}</strong></div>
+      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const groups = ['magic', 'brute', 'cunning'].map(c => {
       const list = D.PLAYERS.filter(p => p.cls === c);
