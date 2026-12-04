@@ -555,7 +555,7 @@
     return { card: w === 'h' ? cardLabel(c) : `${ACT_BY_ID[c.k].name} (Activity card)`, full: false };
   }
   // Ghost's Apparition: coin flip, heads and the attack does no damage at all.
-  // Rock Solid (Volcanic Rock, `armor` in data.js): every attack that hits it does that much less.
+  // Rock Solid (Volcano, `armor` in data.js): every attack that hits it does that much less.
   function armored(st, target, dmg) {
     const n = target && def(target).armor;
     if (!n || dmg <= 0) return dmg;

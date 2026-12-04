@@ -19,7 +19,7 @@
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (Stressed Mom): her attacks do n more while she has that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
-// `armor: n` (Volcanic Rock's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
+// `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
 // It does not reduce its own recoil, burn, poison, infection or Booby Trap.
 // Effect `stealxmas` (Steal Christmas) takes one energy card from every opposing Player: the highest-value card on each, whatever its suit.
 (function (root) {
@@ -78,7 +78,7 @@
     { id: 'snapping_turtle', icon: '🐢', name: 'Giant Turtle', cls: 'brute', hp: 120, retreat: 2, attacks: [
       { name: 'Shell Up', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
-    { id: 'volcanic_rock', icon: '🌋', name: 'Volcanic Rock', cls: 'brute', hp: 150, retreat: 3, armor: 10,
+    { id: 'volcanic_rock', icon: '🌋', name: 'Volcano', cls: 'brute', hp: 150, retreat: 3, armor: 10,
       ability: 'Rock Solid: takes 10 less damage from every attack', attacks: [
       { name: 'Magma Burn', dmg: 20, total: 8, min: 4, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
       { name: 'Eruption', dmg: 100, total: 30, min: 20, effect: 'benchsplash', ownBench: 10, selfDmg: 30, text: 'Also 10 to every Bench Player on both sides. Deals 30 to itself' } ] },
