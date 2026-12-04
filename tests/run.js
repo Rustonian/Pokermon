@@ -39,6 +39,8 @@ function versions() {
   ok(emo === vs[0], 'versions', `emoji.js V is ${emo}, index.html is ${vs[0]}`);
   let vj = null; try { vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).v; } catch (e) { }
   ok(String(vj) === vs[0], 'versions', `version.json is ${vj}, index.html is ${vs[0]}`);
+  const map = JSON.parse((fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var MAP = (\{.*?\});/) || [0, '{}'])[1]);
+  for (const k of Object.keys(map)) ok(fs.existsSync(path.join(ROOT, 'emoji', map[k] + '.svg')), 'emoji', `${k} points at emoji/${map[k]}.svg, which is missing`);
   for (const m of html.matchAll(/src="([a-z]+\.js)\?v=/g)) ok(fs.existsSync(path.join(ROOT, m[1])), 'versions', m[1] + ' is in index.html but not in the repo');
   return vs[0];
 }
@@ -235,7 +237,48 @@ function rules() {
     }
     ok(seen > 50, 'rule: damage shown', 'too few plain attacks were found to check (' + seen + ')');
   }
+  badges(start);
   Math.random = realRandom;
+}
+
+// ---------- 5. badges that are earned on the table ----------
+// Each one is set up on a small position, with a "should earn it" and a "should not" case.
+function badges(start) {
+  const heads = () => 0.1, tails = () => 0.9;
+  // a position on turn 5: `mine` attacks `theirs` (card ids), each with the HP left given; the attacker holds plenty of energy
+  const pos = (mine, theirs, myLeft, theirLeft) => {
+    const { st, p } = start(40); const P = st.players[p], O = st.players[1 - p];
+    st.turnNo = 5; st.t.drawn = true;
+    const me = P.chars[P.arena], foe = O.chars[O.arena];
+    me.cid = mine; foe.cid = theirs; me.status = {}; foe.status = {}; me.energy = st.deck.splice(0, 30).concat(st.discard.splice(0));
+    me.dmg = E.def(me).hp - (myLeft || E.def(me).hp); foe.dmg = E.def(foe).hp - (theirLeft || E.def(foe).hp);
+    for (const X of [P, O]) for (const i of X.bench) { X.chars[i].status = {}; X.chars[i].dmg = 0; if (['zombie_cat_herd', 'pixie', 'demi_god', 'street_rat', 'ghost'].includes(X.chars[i].cid)) X.chars[i].cid = 'elf'; }
+    return { st, p, P, O, me, foe, T: st.tally[p], OT: st.tally[1 - p] };
+  };
+  const idx = (c, name) => E.def(c).attacks.findIndex(a => a.name === name);
+  // Tiny But Mighty
+  { const x = pos('pixie', 'minotaur', 0, 40); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Tiny Punch') }, tails); ok(!e && x.T.tm === true, 'badge: Tiny But Mighty', 'not earned for knocking out Minotaur: ' + e); }
+  { const x = pos('pixie', 'elf', 0, 40); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Tiny Punch') }, tails); ok(!x.T.tm, 'badge: Tiny But Mighty', 'earned against an 80 HP Player'); }
+  { const x = pos('pixie', 'minotaur', 0, 130); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Tiny Punch') }, tails); ok(!x.T.tm, 'badge: Tiny But Mighty', 'earned without a knockout'); }
+  // David and Goliath
+  { const x = pos('village_idiot', 'minotaur', 0, 10); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!e && x.T.dg === true, 'badge: David and Goliath', 'not earned: ' + e); }
+  { const x = pos('village_idiot', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!x.T.dg, 'badge: David and Goliath', 'earned against an 80 HP Player'); }
+  // Got 'Em
+  { const x = pos('minotaur', 'elf', 30, 80); x.foe.status.trap = true; const e = E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!e && x.OT.ge === true && x.P.ko.includes(x.me.iid), "badge: Got 'Em", 'not earned when the trap knocked out the attacker: ' + e); }
+  { const x = pos('minotaur', 'elf', 60, 80); x.foe.status.trap = true; E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!x.OT.ge, "badge: Got 'Em", 'earned when the attacker survived the trap'); }
+  // Martyr: The Plague knocks out its target and the rat
+  { const x = pos('street_rat', 'elf', 0, 40); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!e && x.T.mar === true, 'badge: Martyr', 'not earned when The Plague took both down: ' + e); }
+  { const x = pos('street_rat', 'elf', 0, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!x.T.mar && x.P.ko.includes(x.me.iid), 'badge: Martyr', 'earned when only the rat went down'); }
+  // Scorched Earth: Eruption takes the Arena Player and a Bench Player
+  { const x = pos('volcanic_rock', 'elf', 0, 80); const b = x.O.chars[x.O.bench[0]]; b.dmg = E.def(b).hp - 10; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!e && x.T.se === true, 'badge: Scorched Earth', 'not earned for two knockouts: ' + e); }
+  { const x = pos('volcanic_rock', 'elf', 0, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!x.T.se, 'badge: Scorched Earth', 'earned for one knockout'); }
+  // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
+  { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
+  { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a lost flip was counted'); }
+  { const x = pos('village_idiot', 'minotaur'); x.P.loaded = 2; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a Loaded Coin flip was counted'); }
+  for (const [n, want] of [[E.LUCKY_DOG, false], [E.LUCKY_DOG + 1, true]]) { const x = pos('elf', 'elf'); x.T.fw = n; E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].ld === want, 'badge: Lucky Dog', `${n} flips won gave ${x.st.sum.seats[x.p].ld}`); }
+  // Hoarder
+  for (const [n, want] of [[9, true], [8, false]]) { const x = pos('elf', 'elf'); x.P.hand = x.st.deck.splice(0, n); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].hd === want, 'badge: Hoarder', `${n} cards in hand gave ${x.st.sum.seats[x.p].hd}`); }
 }
 
 // ---------- run ----------
