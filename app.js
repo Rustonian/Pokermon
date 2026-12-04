@@ -49,7 +49,7 @@
   // choosing their team in the open. Whoever starts the game decides.
   const TEAMS = [['random', 'Classic', 'Each player is dealt 5 Players at random.'],
     ['pick', 'Pick 5', 'Take turns choosing your 5. You see every pick your opponent makes.'],
-    ['pick3', 'Pick 3', 'A shorter game. Take turns choosing just 3 Players each, and start with 4 playing cards and 2 Activity cards.']];
+    ['pick3', 'Pick 3', 'A shorter game. Take turns choosing just 3 Players each, and start with 2 Activity cards instead of 3.']];
   function curTeams() { const t = store.get('pkm-teams'); return TEAMS.some(x => x[0] === t) ? t : 'random'; }
   function teamSize(v) { return v && v.size || 5; }
   function teamsPicker(reg, after) {
@@ -1640,7 +1640,7 @@
   function showRules() {
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game).</p>
-      <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 4 playing cards and 2 Activity cards instead of 5 and 3. In every mode, you each then secretly choose an Arena Player.</p>
+      <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the energy cards attached to your Arena Player, shown on its card. A few attacks, like Eruption, also discard a card after they hit.</p>

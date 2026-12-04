@@ -88,7 +88,7 @@
     });
     const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
-    const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 5, acts: 3 }; // Pick 3 starts with a smaller hand
+    const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 4, acts: 3 }; // everyone starts with 4 playing cards; Pick 3 gets one less Activity card
     for (const p of [0, 1]) { draw(st, p, deal.cards); for (let i = 0; i < deal.acts; i++) drawAct(st, p); }
     if (pick) {
       st.draft = { pool: all, turn: rng() < 0.5 ? 0 : 1, size };
