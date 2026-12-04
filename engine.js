@@ -4,6 +4,9 @@
   const DATA = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.POKERMON_DATA;
   const { CLASSES, PLAYERS, ACTIVITIES } = DATA;
   const BY_ID = Object.fromEntries(PLAYERS.map(p => [p.id, p]));
+  // The regular roster. Event Players (Christmas) join the pool only in a game started with that event switched on.
+  const REGULAR = PLAYERS.filter(p => !p.event);
+  function poolFor(st) { return PLAYERS.filter(p => !p.event || (st && st.xmas && p.event === 'xmas')); }
   const ACT_BY_ID = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
 
   const SUIT_SYM = { D: '♦', C: '♣', H: '♥', S: '♠', J: '★' };
@@ -62,6 +65,7 @@
   // opts.teams is the game mode: 'random' (Classic, each player is dealt 5 Players), 'pick' (Pick 5,
   // players take turns picking their 5 from the whole pool, in the open, before choosing an Arena
   // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
+  // opts.xmas adds the Christmas Players to the pool (Christmas Tournament games and the holiday window); st.xmas records it.
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick: 5, pick3: 3 };
   // Counted as the game goes, for badges: how many Players each side has lost (a Player brought back by
@@ -79,7 +83,7 @@
     let an = 0;
     for (const a of ACTIVITIES) for (let i = 0; i < a.copies; i++) actDeck.push({ id: 'a' + (an++), k: a.id });
     shuffle(actDeck, rng);
-    const all = PLAYERS.map(p => p.id);
+    const all = poolFor({ xmas: !!opts.xmas }).map(p => p.id);
     const pool = shuffle(all.slice(), rng);
     const players = [0, 1].map(p => {
       const chars = {};
@@ -89,6 +93,7 @@
     });
     const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
+    if (opts.xmas) st.xmas = true;
     const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 4, acts: 3 }; // everyone starts with 4 playing cards; Pick 3 gets one less Activity card
     for (const p of [0, 1]) { draw(st, p, deal.cards); for (let i = 0; i < deal.acts; i++) drawAct(st, p); }
     if (pick) {
@@ -177,8 +182,9 @@
       if (st.phase !== 'play') return;
       const a2 = P.arena && P.chars[P.arena];
       if (a2 && a2.status.sleep) {
-        if (flip(st, rng, `${shortName(a2)} is asleep`, p)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and wakes up.`); flipNote(st, 'Heads: it wakes up'); }
-        else { st.t.sleepBlocked = true; st.t.blockWhy = 'asleep'; log(st, `${shortName(a2)} flips tails and stays asleep (can't attack).`); flipNote(st, "Tails: it stays asleep and can't attack"); }
+        const ice = a2.status.sleep === 'frozen'; // Deep Freeze is sleep by another name
+        if (flip(st, rng, `${shortName(a2)} is ${ice ? 'frozen' : 'asleep'}`, p)) { delete a2.status.sleep; log(st, `${shortName(a2)} flips heads and ${ice ? 'thaws out' : 'wakes up'}.`); flipNote(st, ice ? 'Heads: it thaws out' : 'Heads: it wakes up'); }
+        else { st.t.sleepBlocked = true; st.t.blockWhy = ice ? 'frozen' : 'asleep'; log(st, `${shortName(a2)} flips tails and stays ${ice ? 'frozen' : 'asleep'} (can't attack).`); flipNote(st, `Tails: it stays ${ice ? 'frozen' : 'asleep'} and can't attack`); }
       }
       if (a2 && a2.status.dazzle) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'confused'; log(st, `${shortName(a2)} is confused and can't attack this turn.`); }
       if (a2 && a2.status.tired) { st.t.sleepBlocked = true; st.t.blockWhy = st.t.blockWhy || 'recovering'; log(st, `${shortName(a2)} is recovering and can't attack this turn.`); }
@@ -239,7 +245,7 @@
       log(st, `Nine Lives: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
     }
     if (d.revives && !c.revived) { // once per game: Pixie's Revival, Demi God's Immortality
-      c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `${abil(c, 'pixie') ? 'Revival' : 'Immortality'}! ${d.name} comes right back with 10 HP.`); return false;
+      c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `${d.reviveName || (abil(c, 'pixie') ? 'Revival' : 'Immortality')}! ${d.name} comes right back with 10 HP.`); return false;
     }
     st.discard.push(...c.energy); c.energy = []; c.status = {}; c.dmg = d.hp;
     if (P.arena === iid) P.arena = null;
@@ -257,8 +263,9 @@
       }
     }
     log(st, `${shortName(c)} is knocked out!`);
-    const a = drawAct(st, owner);
-    if (a) log(st, `${P.name} draws an Activity card.`);
+    let got = 0;
+    for (let i = 0; i < (d.koActs || 1); i++) if (drawAct(st, owner)) got++; // Presents Underneath: 2 instead of 1
+    if (got) log(st, got > 1 ? `${d.koActs ? 'Presents Underneath: ' : ''}${P.name} draws ${got} Activity cards.` : `${P.name} draws an Activity card.`);
     if (!P.arena && !P.bench.length) {
       st.phase = 'over'; st.winner = 1 - owner; st.pending = [];
       log(st, `${pname(st, 1 - owner)} wins! All of ${P.name}'s Players are knocked out.`);
@@ -284,6 +291,18 @@
   // was used and 2 through its owner's next turn, then it clears. Only that attack rests, the Player's others still
   // work, and it follows the Player to the Bench and back (and a Shapeshifter that copied it).
   function resting(c, atk) { return !!c && !!atk && !!c.status.rest && c.status.rest.a === atk.name; }
+  // A once-per-game attack (Steal Christmas) that this Player has already used. `spent` on the Player lists them by name.
+  function spent(c, atk) { return !!c && !!atk && !!atk.once && !!c.spent && c.spent.includes(atk.name); }
+  // Steal Christmas: what it would take from each opposing Player right now, as [{ from, card }]: the highest-value
+  // energy card on each one, whatever its suit.
+  function stealPlan(st, p, me) {
+    const O = st.players[1 - p], out = [];
+    for (const iid of [O.arena, ...O.bench].filter(Boolean)) {
+      const c = O.chars[iid]; if (!c || !c.energy.length) continue;
+      out.push({ from: c, card: c.energy.reduce((b, x) => cardValue(x) > cardValue(b) ? x : b) });
+    }
+    return out;
+  }
 
   // ---------- clock ----------
   // How long each player has taken on their turns. st.clock = { ms: [a, b], who, at }: time already banked for each
@@ -357,7 +376,7 @@
         mk: (st.tally && st.tally[p].mk) || 0,
         warm: P.bench.filter(i => !P.chars[i].up).length };
     });
-    return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: PLAYERS.map(d => d.id).sort(), seats };
+    return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: REGULAR.map(d => d.id).sort(), seats }; // Collector is the regular roster only
   }
   function applyInner(st, p, a, rng) {
     const P = st.players[p], O = st.players[1 - p];
@@ -694,6 +713,7 @@
       atk = copy;
     }
     if (resting(me, atk)) return `${atk.name} can't be used two turns in a row. ${shortName(me)} can use it again next turn.`;
+    if (spent(me, atk)) return `${atk.name} can only be used once per game.`;
     if (atk.effect === 'possess') { // refused up front, so a wasted Possession never spends the turn
       if (foe.wasPossessed) return `${shortName(foe)} has already been possessed once.`;
       if (!def(foe).attacks[a.possessIdx]) return 'Choose which attack to switch off.';
@@ -766,6 +786,12 @@
       if (r) log(st, r.full ? `It steals ${r.card} from ${O.name}, but ${P.name}'s hand is full so it is discarded.` : `It steals ${r.card} from ${O.name}.`);
     }
     if (atk.effect === 'tarot') { if (draw(st, p, 1)) log(st, `${P.name} draws a card.`); }
+    if (atk.effect === 'stealxmas') { // one energy card from every opposing Player, Arena and Bench
+      const plan = stealPlan(st, p, me);
+      for (const x of plan) { x.from.energy = x.from.energy.filter(c => c !== x.card); me.energy.push(x.card); log(st, `It steals ${cardLabel(x.card)} from ${shortName(x.from)}.`); }
+      if (!plan.length) log(st, 'There is nothing to steal.');
+    }
+    if (atk.once) (me.spent || (me.spent = [])).push(atk.name);
     if (atk.effect === 'nightraid') {
       // steals one energy card from an opposing Bench Player onto the attacker: the chosen card, or the most valuable one when none was named
       let from = a.stealId && raidFrom(a.stealId), c = from && from.energy.find(x => x.id === a.stealId);
@@ -781,7 +807,7 @@
     if (dodged) base = 0;
     if (atk.effect === 'triplesnap' && !dodged) {
       let heads = 0; const flips = [];
-      for (let i = 0; i < 3; i++) { const h = flip(st, rng, 'Triple Snap', p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
+      for (let i = 0; i < 3; i++) { const h = flip(st, rng, atk.name, p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
       base = 30 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'fate' && !dodged) {
@@ -807,6 +833,9 @@
     let dmg = base;
     if (base > 0) {
       dmg += T.rage;
+      if (myDef.lastNerve && myDef.hp - me.dmg <= myDef.nerveAt) { dmg += myDef.lastNerve; log(st, `Last Nerve: +${myDef.lastNerve}.`); }
+      const lit = benchBoost(P, me);
+      if (lit) { dmg += lit; log(st, `Light the Way: +${lit}.`); }
       if (atk.perHeart) { const h = me.energy.filter(isHeart).length; if (h) { dmg += atk.perHeart * h; log(st, `+${atk.perHeart * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
@@ -829,7 +858,7 @@
         log(st, `${shortName(target)} is possessed: it can't use ${def(target).attacks[a.possessIdx].name} while it stays in the Arena.`);
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
-      if (atk.effect === 'sleep') { s.sleep = true; log(st, `${shortName(target)} falls asleep.`); }
+      if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
       if (atk.effect === 'infect' || atk.effect === 'plague') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
@@ -917,6 +946,12 @@
     return null;
   }
 
+  // Rudolph's Light the Way: what the Bench adds to an attack by player P's Arena Player `me` (nothing when `me` is on the Bench itself).
+  function benchBoost(P, me) {
+    if (!P || !me || P.arena !== me.iid) return 0;
+    return P.bench.reduce((n, iid) => n + ((P.chars[iid] && BY_ID[P.chars[iid].cid] && BY_ID[P.chars[iid].cid].benchBoost) || 0), 0);
+  }
+
   // ---------- damage preview ----------
   // What an attack would do right now if player p's Player `iid` used it: the printed damage plus every
   // bonus and reduction that is already known (hearts, class bonus, Rage, Curse, shields). Coin flips
@@ -937,6 +972,8 @@
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their energy cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
     if (st.phase === 'play' && st.turn === p && P.arena === iid) add(st.t.rage || 0, 'Rage Draught');
+    if (def(me).lastNerve && def(me).hp - me.dmg <= def(me).nerveAt) add(def(me).lastNerve, 'Last Nerve');
+    add(benchBoost(P, me), 'Light the Way');
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
     if (target) {
       out.target = target.iid;
@@ -973,7 +1010,7 @@
         if (c.stack) { if (st.discard) st.discard.push(...c.stack); delete c.stack; }
         if (BY_ID[c.cid]) continue;
         const cls = RETIRED_ID[c.cid] || RETIRED_CLS[String(c.cid).slice(-1)];
-        const d = PLAYERS.find(x => x.cls === cls && !used.has(x.id)) || PLAYERS.find(x => !used.has(x.id));
+        const d = REGULAR.find(x => x.cls === cls && !used.has(x.id)) || REGULAR.find(x => !used.has(x.id));
         c.cid = d.id; used.add(d.id);
         c.dmg = (P.ko || []).includes(c.iid) ? d.hp : Math.min(c.dmg, d.hp - 10);
         for (const o of all) if (o.status && o.status.possessed) delete o.status.possessed; // attack numbers no longer line up
@@ -1002,7 +1039,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, abil, attackOff, resting, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
+    TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
