@@ -165,12 +165,37 @@
       <div class="home">
         <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${homeAcctBtn()}
-        ${join ? '' : tourneyBtn()}
       </div>
       ${join ? '' : gamesHtml()}
-      <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
-      <div class="footlinks"><button class="link" ${on(showSkins)}>Cards and table</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
+      <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link" ${on(showLeaderboard)}>Leaderboard</button>` : ''}</div>
+      ${installBtn()}
+      <div class="footlinks"><button class="link" ${on(showSkins)}>Colors</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
+  }
+
+  // ---------- Add to home screen ----------
+  // Android and desktop Chrome/Edge hand us an install prompt to fire from a tap. iPhones never do,
+  // so there the button explains the Share menu. Hidden once the game is running as an installed app.
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!app.mode && !app.page) refreshLobby(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; if (!app.mode && !app.page) refreshLobby(); });
+  function isInstalled() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function installBtn() {
+    if (isInstalled()) return '';
+    const touch = isIOS() || /Android/i.test(navigator.userAgent);
+    if (!installEvt && !touch) return '';
+    return `<div class="install"><button class="btn alt" ${on(doInstall)}>Add to home screen<small>play it like an app</small></button></div>`;
+  }
+  function doInstall() {
+    if (installEvt) { const e = installEvt; installEvt = null; e.prompt(); if (e.userChoice) e.userChoice.then(() => { if (!app.mode && !app.page) refreshLobby(); }); return; }
+    const steps = isIOS()
+      ? ['Tap the <b>Share</b> button (the square with an arrow pointing up). In Safari it is at the bottom of the screen; in Chrome it is at the top right.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. Pokermon is now on your home screen.']
+      : ['Open your browser menu (the three dots).', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.', 'Tap <b>Add</b> or <b>Install</b>. Pokermon is now on your home screen.'];
+    openSheet(`<h3>Add to home screen</h3><p>Put Pokermon on your home screen and it opens full screen, like an app.</p>
+      <ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+      <p class="muted">You will sign in once more the first time you open it from the home screen.</p>
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
 
   // ---------- Play sheet: who you are playing, then the game mode (or a room code), then Play ----------
@@ -253,7 +278,7 @@
   }
   function showSkins() {
     const redo = () => { if (!app.mode && !app.page) refreshLobby(); showSkins(); };
-    openSheet(`<h3>Cards and table</h3><p>Changes how the cards and the table look. You can also switch during a game, from the ☰ menu.</p>
+    openSheet(`<h3>Colors</h3><p>Changes how the cards and the table look. You can also switch during a game, from the ☰ menu.</p>
       ${lookPicker(son, redo)}
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
   }
@@ -653,13 +678,14 @@
     openGame(id);
   }
   function gamesHtml() {
-    if (!signedIn()) return '';
+    if (!signedIn()) { const t = tourneyBtn(); return t ? `<div class="games">${t}</div>` : ''; }
     loadGames();
     const list = (cloud.list || []).filter(g => !isChal(g) || chalOpen(g)); // an expired challenge just drops off
-    if (!list.length) return '';
+    const tb = tourneyBtn();
+    if (!list.length) return tb ? `<div class="games"><h4>Your games</h4>${tb}</div>` : '';
     const rank = g => chalIn(g) ? 0 : myMove(g) ? 1 : g.status === 'active' ? 2 : g.status === 'over' ? 4 : 3;
     const rows = list.slice().sort((a, b) => rank(a) - rank(b));
-    return `<div class="games"><h4>Your games</h4>${rows.map(g => {
+    return `<div class="games"><h4>Your games</h4>${tb}${rows.map(g => {
       const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
       if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
         <small>${modeName(g.teams)} · ${ago(g.created_at)} · ${chalExpires(g)}</small>
@@ -1972,12 +1998,11 @@
   // the two account buttons on the home screen: sign in (or your name once signed in) and the leaderboard
   function homeAcctBtn() {
     if (!ACCT.enabled) return '';
-    const lb = `<button class="btn alt" ${on(showLeaderboard)}>🏆 Leaderboard</button>`;
-    if (!ACCT.ready) return `<button class="btn alt" disabled>Loading account…</button>${lb}`;
-    if (!ACCT.user) return `<button class="btn alt" ${on(() => showAuth('in'))}>Sign in or create account</button>${lb}`;
-    if (!ACCT.profile) return `<button class="btn alt" ${on(showUsername)}>Pick a username<small>one step left</small></button>${lb}`;
+    if (!ACCT.ready) return `<button class="btn alt" disabled>Loading account…</button>`;
+    if (!ACCT.user) return `<button class="btn alt" ${on(() => showAuth('in'))}>Sign in or create account</button>`;
+    if (!ACCT.profile) return `<button class="btn alt" ${on(showUsername)}>Pick a username<small>one step left</small></button>`;
     loadRecord();
-    return `<button class="btn alt" ${on(showAccount)}><span class="crname">${crestOf({ id: ACCT.uid(), username: ACCT.profile.username, crest: ACCT.profile.crest }, 22)}${esc(ACCT.profile.username)}</span><small id="rec">${recText() || 'your account'}</small></button>${lb}`;
+    return `<button class="btn alt" ${on(showAccount)}><span class="crname">${crestOf({ id: ACCT.uid(), username: ACCT.profile.username, crest: ACCT.profile.crest }, 22)}${esc(ACCT.profile.username)}</span><small id="rec">${recText() || 'your account'}</small></button>`;
   }
   function showAccount() { if (signedIn()) showProfile(ACCT.uid()); }
   // ---------- badges, statuses and profiles ----------
