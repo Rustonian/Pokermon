@@ -753,11 +753,13 @@
     }
     if (atk.effect === 'tarot') { if (draw(st, p, 1)) log(st, `${P.name} draws a card.`); }
     if (atk.effect === 'nightraid') {
-      const pool = [...O.hand.map(c => ['h', c]), ...O.acts.map(c => ['a', c])];
-      if (pool.length) {
-        const [w, c] = pool[Math.floor(rng() * pool.length)];
-        if (w === 'h') { O.hand = O.hand.filter(x => x !== c); st.discard.push(c); log(st, `${O.name} discards ${cardLabel(c)}.`); }
-        else { O.acts = O.acts.filter(x => x !== c); st.actDiscard.push(c); log(st, `${O.name} discards ${ACT_BY_ID[c.k].name}.`); }
+      // a random energy card from a random opposing Bench Player (only Players that have energy attached are in the draw)
+      const raid = O.bench.map(iid => O.chars[iid]).filter(c => c && !O.ko.includes(c.iid) && c.energy.length);
+      if (raid.length) {
+        const t = raid[Math.floor(rng() * raid.length)];
+        const c = t.energy[Math.floor(rng() * t.energy.length)];
+        t.energy = t.energy.filter(x => x !== c); st.discard.push(c);
+        log(st, `${shortName(t)} loses ${cardLabel(c)} from the Bench.`);
       }
     }
 
