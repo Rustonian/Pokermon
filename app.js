@@ -509,6 +509,12 @@
         try { saved = await ACCT.gameSave(id, cloud.ver, cloudPatch(app.state)); if (!saved) row = await ACCT.gameGet(id); }
         catch (e) {
           if (cloud.id !== id) return;
+          if (/already have another game going/.test(e.message)) { // a rematch the database refused: put the finished game back
+            toast(e.message); cloud.queue = [];
+            const back = await ACCT.gameGet(id).catch(() => null);
+            if (cloud.id === id && back) { cloudTake(back); render(); }
+            loadGames(true); return;
+          }
           cloud.dirty = true; setStatus("Can't save your move right now. Retrying…"); render(); await sleep(3000); continue;
         }
         if (cloud.id !== id) return;
@@ -598,6 +604,13 @@
   function chalIn(g) { return chalOpen(g) && g.guest === ACCT.uid(); }
   function chalOut(g) { return chalOpen(g) && g.host === ACCT.uid(); }
   function chalWith(id) { return signedIn() && cloud.list ? cloud.list.find(g => chalOpen(g) && (g.host === id || g.guest === id)) : null; }
+  // one game at a time between two players (tournament matches aside): the other game in progress or open
+  // challenge I have with this player, if any. The database enforces the same rule (games_pair_busy).
+  function busyWith(id, skip) {
+    if (!id || !signedIn() || !cloud.list) return null;
+    return cloud.list.find(g => g.id !== skip && !g.tourney && (g.status === 'active' || chalOpen(g)) && (g.host === id || g.guest === id)) || null;
+  }
+  function cloudOpp() { const r = cloud.row; return r ? (r.host === ACCT.uid() ? r.guest : r.host) : null; }
   function chalExpires(g) { const d = Math.ceil(chalLeft(g) / 864e5); return d <= 1 ? 'expires today' : `expires in ${d} days`; }
   function modeName(t) { return (TEAMS.find(x => x[0] === t) || TEAMS[0])[1]; }
   function ago(iso) {
@@ -1198,8 +1211,11 @@
     if (v.phase === 'over') {
       const won = v.winner === me;
       const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || '');
+      const other = app.mode === 'cloud' ? busyWith(cloudOpp(), cloud.id) : null;
       html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${gaveUp ? esc(v.players[1 - v.winner].name) + ' forfeited the game.' : v.limit ? esc(limitText(v)) : esc(v.players[v.winner].name) + ` knocked out all ${teamSize(v)} Players.`}</p>
-        ${v.meta && v.meta.tourney ? '' : app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
+        ${v.meta && v.meta.tourney ? '' : other ? `<p class="muted">You and ${esc(v.players[1 - me].name)} already have ${isChal(other) ? 'an open challenge' : 'another game going'}, so there is no rematch here.</p>
+          <button class="btn" ${on(() => switchGame(other.id))}>${isChal(other) ? (chalIn(other) ? 'Answer the challenge' : 'See your challenge') : 'Go to that game'}</button>`
+          : app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
         ${rankNote(v)}
         <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
       maybeReport(v);
@@ -1859,6 +1875,18 @@
     else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Link copied'));
   }
   function rematch() {
+    // a saved game: check first that the two of us have not started another game or a challenge meanwhile
+    if (app.mode === 'cloud' && !app.rematchOk) {
+      if (app.rematchBusy) return; app.rematchBusy = true;
+      const id = cloud.id;
+      return ACCT.gameList().then(l => { if (cloud.id === id) cloud.list = l; }, () => { }).then(() => {
+        app.rematchBusy = false;
+        if (cloud.id !== id || !app.state || app.state.phase !== 'over') return;
+        const other = busyWith(cloudOpp(), id);
+        if (other) { toast(`You already have ${isChal(other) ? 'an open challenge' : 'another game going'} with ${app.view.players[1 - app.seat].name}.`); return render(); }
+        app.rematchOk = true; try { rematch(); } finally { app.rematchOk = false; }
+      });
+    }
     app.box = null; app.prev = null;
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams); refreshSolo(); return; }
     const old = app.state.meta;
@@ -2201,6 +2229,8 @@
     const g = chalWith(r.id);
     if (g && chalIn(g)) return `<button class="chalb" ${son(() => showChallenge(g))}>Answer</button>`;
     if (g) return '<span class="muted">Challenged</span>';
+    const p = busyWith(r.id); // already playing them: open that game instead of starting a second one
+    if (p) return `<button class="chalb" ${son(() => switchGame(p.id))}>Playing</button>`;
     return `<button class="chalb" ${son(() => showChallengeTo(r))}>Challenge</button>`;
   }
   function showChallengeTo(r) {

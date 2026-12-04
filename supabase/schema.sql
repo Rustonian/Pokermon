@@ -186,6 +186,28 @@ create unique index if not exists games_open_code on public.games (code) where s
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
 
+-- Two players can only have one game going between them at a time (tournament matches aside). True when
+-- they have another game in progress, or an open challenge, besides p_skip. Checked when a challenge is
+-- sent or accepted, when a friend joins by room code, and when a finished game is restarted (rematch).
+create or replace function public.games_pair_busy(p_a uuid, p_b uuid, p_skip uuid default null)
+returns boolean
+language sql stable set search_path = public
+as $$
+  select exists (select 1 from public.games
+    where least(host, guest) = least(p_a, p_b) and greatest(host, guest) = greatest(p_a, p_b)
+      and tourney is null and id is distinct from p_skip
+      and (status = 'active' or (status = 'challenge' and created_at >= now() - interval '7 days')));
+$$;
+revoke all on function public.games_pair_busy(uuid, uuid, uuid) from public, anon;
+grant execute on function public.games_pair_busy(uuid, uuid, uuid) to authenticated;
+-- one at a time per pair of players, so two of those checks can never pass each other
+create or replace function public.games_pair_lock(p_a uuid, p_b uuid)
+returns void
+language sql set search_path = public
+as $$ select pg_advisory_xact_lock(hashtextextended(least(p_a, p_b)::text || greatest(p_a, p_b)::text, 1)); $$;
+revoke all on function public.games_pair_lock(uuid, uuid) from public, anon;
+grant execute on function public.games_pair_lock(uuid, uuid) to authenticated;
+
 -- every save must move the version up by exactly one. An open challenge (section 8) can only
 -- turn into a game, and only the challenged player can make that happen.
 create or replace function public.games_touch() returns trigger
@@ -199,6 +221,14 @@ begin
     if old.created_at < now() - interval '7 days' then raise exception 'That challenge has expired.'; end if;
   elsif new.status = 'challenge' then
     raise exception 'Bad game update.';
+  end if;
+  -- a rematch restarts a finished game: not while the same two players have another game or a challenge open
+  if old.status = 'over' and new.status = 'active' and old.tourney is null and old.guest is not null then
+    perform public.games_pair_lock(old.host, old.guest);
+    if public.games_pair_busy(old.host, old.guest, old.id) then
+      raise exception 'You and % already have another game going. Finish that one first.',
+        case when auth.uid() = old.host then old.guest_name else old.host_name end;
+    end if;
   end if;
   -- tournament matches (section 10): a finished match stays finished (no rematch), and it can only be dealt by a
   -- copy of the game that knows it is a tournament match (Christmas Players in the pool, not ranked)
@@ -243,6 +273,8 @@ declare
   me uuid := auth.uid();
   nm text;
   gid uuid;
+  h uuid;
+  hn text;
 begin
   if me is null then raise exception 'Sign in to join this game.'; end if;
   select username into nm from public.profiles where id = me;
@@ -251,6 +283,13 @@ begin
     where code = upper(p_code) and status in ('waiting', 'active') and me in (host, guest)
     order by created_at desc limit 1;
   if gid is not null then return gid; end if;   -- already in it: just open it
+  select host, host_name into h, hn from public.games
+    where code = upper(p_code) and status = 'waiting' and guest is null and host <> me;
+  if h is null then return null; end if;
+  perform public.games_pair_lock(h, me);
+  if public.games_pair_busy(h, me) then
+    raise exception 'You and % already have a game or a challenge going. Finish that one first.', hn;
+  end if;
   update public.games set guest = me, guest_name = nm, status = 'active', ver = ver + 1
     where code = upper(p_code) and status = 'waiting' and guest is null and host <> me
     returning id into gid;
@@ -272,7 +311,8 @@ grant execute on function public.game_open(text) to anon, authenticated;
 -- `games` with status 'challenge': the challenger is the host, the challenged player is the guest.
 -- The challenged player accepts (it becomes an ordinary saved game) or declines (the row is
 -- deleted). The challenger can withdraw it the same way. Limits: one open challenge between any
--- two players, 5 open challenges per challenger, and a challenge expires after 7 days.
+-- two players, 5 open challenges per challenger, and a challenge expires after 7 days. A challenge
+-- cannot be sent or accepted while the two players have a game in progress (games_pair_busy, section 7).
 alter table public.games drop constraint if exists games_status_check;
 alter table public.games add constraint games_status_check check (status in ('waiting', 'active', 'over', 'challenge'));
 create unique index if not exists games_open_challenge on public.games (least(host, guest), greatest(host, guest)) where status = 'challenge';
@@ -307,6 +347,10 @@ begin
   if exists (select 1 from public.games where status = 'challenge' and host = p_opponent and guest = me) then
     raise exception '% has already challenged you. Answer it under Your games.', them;
   end if;
+  perform public.games_pair_lock(me, p_opponent);
+  if public.games_pair_busy(me, p_opponent) then
+    raise exception 'You and % already have a game going. Finish it before you start another.', them;
+  end if;
   if (select count(*) from public.games where status = 'challenge' and host = me) >= 5 then
     raise exception 'You have 5 open challenges. Wait for an answer or withdraw one first.';
   end if;
@@ -332,8 +376,17 @@ as $$
 declare
   me uuid := auth.uid();
   gid uuid;
+  h uuid;
+  hn text;
 begin
   if me is null then raise exception 'Sign in to accept this challenge.'; end if;
+  select host, host_name into h, hn from public.games where id = p_game and guest = me and status = 'challenge';
+  if h is not null then
+    perform public.games_pair_lock(h, me);
+    if public.games_pair_busy(h, me, p_game) then
+      raise exception 'You and % already have a game going. Finish it, then accept this challenge.', hn;
+    end if;
+  end if;
   update public.games set status = 'active', ver = ver + 1
     where id = p_game and guest = me and status = 'challenge' and created_at >= now() - interval '7 days'
     returning id into gid;
