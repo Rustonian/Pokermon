@@ -71,7 +71,7 @@
     { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 2, attacks: [
       { name: 'Rash', dmg: 20, total: 6, min: 3, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' },
       { name: 'Bramble Slam', dmg: 60, total: 18, min: 10 } ] },
-    { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cats', cls: 'cunning', hp: 90, retreat: 1,
+    { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cats', cls: 'cunning', hp: 70, retreat: 1,
       ability: 'Nine Lives: every time it is knocked out, flip a coin; heads, it survives with 10 HP', attacks: [
       { name: 'Cat Scratch Fever', dmg: 20, total: 6, min: 3 },
       { name: 'Feral Pounce', dmg: 50, total: 15, min: 8 } ] },
