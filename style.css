@@ -512,3 +512,6 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .mrow.won { font-weight: 800; }
 .mrow.lost { opacity: .5; }
 .mrow.me span { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Fluent Emoji images that stand in for device emoji (see emoji.js) */
+img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer-events:none;user-select:none}

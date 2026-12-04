@@ -113,7 +113,7 @@
     return { type: 'attach', cardId: card.id, iid: tgt.iid };
   }
 
-  // Dark Mage's Teleport: a free rescue when the Arena Player is nearly out and no knockout is on offer
+  // Mage's Teleport: a free rescue when the Arena Player is nearly out and no knockout is on offer
   function teleportIn(st, p, atk) {
     const P = st.players[p], me = P.arena && P.chars[P.arena];
     if (!me || st.t.retreated || (atk && atk.ko) || hpLeft(me) > 30) return null;

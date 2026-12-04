@@ -12,7 +12,7 @@
 // `ownBenchPick: n` (Tyranny, on the retired Bad King) also does n to one of the attacker's own Bench Players, chosen by the attacker.
 // `heartsDouble: true` (White Wizard): while he is in his owner's Arena, that player's heart heals are doubled (not the opponent's).
 // `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` infects the opposing Arena Player and every opposing Bench Player.
-// `benchTeleport: true` (Dark Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
+// `benchTeleport: true` (Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 // `event: 'xmas'` marks a Christmas Player: it is only in the pool for Christmas Tournament games and during the holiday
 // window (see XMAS in app.js). It is left out of the regular roster count, the Collector badge and ordinary games.
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
@@ -31,7 +31,7 @@
   // effect keys are implemented in engine.js
   const PLAYERS = [
     // ---- Magic (♦) ----
-    { id: 'witch', icon: '🧙‍♀️', name: 'Dark Mage', cls: 'magic', hp: 80, retreat: 0, benchTeleport: true,
+    { id: 'witch', icon: '🧙‍♀️', name: 'Mage', cls: 'magic', hp: 80, retreat: 0, benchTeleport: true,
       ability: 'Teleport: once per turn, while she is on your Bench, she can swap into the Arena for free. It takes the place of your retreat', attacks: [
       { name: 'Curse Words', dmg: 20, total: 6, min: 3, effect: 'curse', text: "Target's next attack does 20 less" },
       { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
@@ -138,7 +138,7 @@
     { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 1, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
-    { id: 'white_wizard', icon: '🪄', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, heartsDouble: true,
+    { id: 'white_wizard', icon: '🧙‍♂️', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, heartsDouble: true,
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
