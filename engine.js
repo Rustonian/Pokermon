@@ -192,7 +192,7 @@
     }
     if (st.pending.length) { st.endQueued = true; return; }
     st.endQueued = false;
-    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.curse; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; if (s.rest && s.rest.n === 1) s.rest.n = 2; else delete s.rest; }
+    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; if (s.rest && s.rest.n === 1) s.rest.n = 2; else delete s.rest; }
     for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s Loaded Coin wears off.`); }
     startTurn(st, 1 - p, rng);
   }
@@ -243,7 +243,8 @@
 
   // whose Bench a promote prompt fills. Normally the chooser's own; Oracle's Foresight lets the attacker (`player`) choose for the other side (`of`).
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
-  function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'curse', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
+  // A curse is not cleared here or at the end of a turn: it stays on the Player, wherever it goes and however long it waits, until its next attack.
+  function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
   // does this Player have that Player's ability?
   function abil(c, cid) { return !!c && c.cid === cid; }
   // Ghost's Possession switches one attack off for as long as the possessed Player stays in the Arena.
@@ -710,6 +711,16 @@
     }
 
     const dodged = dreads(st, me, target, atk, rng) || dodges(st, target, atk, rng); // either way the whole attack misses
+    if (dodged) {
+      // Nothing about the attack happens: no damage, no effect on either side, nothing stolen, drawn or discarded, no recoil,
+      // no cost paid, no rest, and a Booby Trap on the target stays set. It still counts as the turn's attack (and as a
+      // cursed Player's next attack), so the turn ends.
+      delete me.status.curse;
+      setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
+      st.cap = null; st.hits = null;
+      if (st.phase === 'play') endTurn(st, rng);
+      return null;
+    }
     // pre-damage effects
     if (atk.effect === 'plunder' && foe.energy.length && !dodged) {
       const best = foe.energy.reduce((b, c) => cardValue(c) > cardValue(b) ? c : b);

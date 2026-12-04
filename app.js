@@ -847,6 +847,7 @@
     const P = v.players[v.me], t = v.t;
     if ((!t.playUsed || t.extraAttach > 0) && P.hand.length) return true;
     if (attackReady(v) || canRetreat(v)) return true;
+    if (teleporters(v).length) return true; // Dark Mage can still Teleport in from the Bench
     if (!t.heartDraw && P.hand.filter(E.isHeart).length >= 2) return true;
     if (P.acts.some(a => actUsable(v, a))) return true;
     return false;
