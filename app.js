@@ -13,25 +13,35 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) { } },
   };
 
-  // ---------- skins ----------
-  // Felt table is the default. The skin (and the felt color) can be changed on the home screen
-  // or from the in-game menu. (A fresh storage key, so everyone starts on Felt table.)
-  const THEMES = [['felt', 'Felt table'], ['classic', 'Classic', '#14112a'], ['terminal', 'Terminal', '#0b0d10']];
-  const FELTS = [['green', 'Green', '#1f6b48'], ['purple', 'Purple', '#3d3275'], ['blue', 'Blue', '#1f5282'], ['red', 'Burgundy', '#7c2736']];
-  function curTheme() { const t = store.get('pkm-skin'); return THEMES.some(x => x[0] === t) ? t : 'felt'; }
+  // ---------- look: card style and table ----------
+  // One table (cards sitting on it), two card styles, six table tops. Both can be changed on the
+  // home screen or from the in-game menu.
+  // Colorblind cards: white lettering on dark cards, and every suit has its own color
+  // (diamonds blue, clubs green, spades amber, hearts white).
+  const CARDS = [['classic', 'Classic'], ['cb', 'Colorblind']];
+  const FELTS = [['green', 'Green felt', '#1f6b48'], ['purple', 'Purple felt', '#3d3275'], ['blue', 'Blue felt', '#1f5282'], ['red', 'Burgundy felt', '#7c2736'],
+    ['leather', 'Brown leather', '#3b2416'], ['wood', 'Wood', '#6b4226']];
+  // People who were on the old dark Terminal skin start on Colorblind cards, the closest thing to it.
+  function curCards() { const c = store.get('pkm-cards'); return CARDS.some(x => x[0] === c) ? c : store.get('pkm-skin') === 'terminal' ? 'cb' : 'classic'; }
   function curFelt() { const f = store.get('pkm-felt'); return FELTS.some(x => x[0] === f) ? f : 'green'; }
   function applyTheme() {
-    const t = curTheme(), th = THEMES.find(x => x[0] === t), fl = FELTS.find(x => x[0] === curFelt());
-    document.documentElement.dataset.theme = t;
-    document.documentElement.dataset.felt = fl[0];
-    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === 'felt' ? fl[2] : th[2];
+    const fl = FELTS.find(x => x[0] === curFelt()), de = document.documentElement;
+    de.dataset.theme = 'felt';
+    de.dataset.cards = curCards();
+    de.dataset.felt = fl[0];
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = fl[2];
   }
   applyTheme();
-  function themePicker(reg, after) {
-    return `<div class="themes">${THEMES.map(th => `<button class="opt ${curTheme() === th[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-skin', th[0]); applyTheme(); after(); })}>${th[1]}</button>`).join('')}</div>`;
+  function cardsPicker(reg, after) {
+    return `<div class="themes">${CARDS.map(c => `<button class="opt ${curCards() === c[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-cards', c[0]); applyTheme(); after(); })}>${c[1]}</button>`).join('')}</div>`;
   }
   function feltPicker(reg, after) {
-    return `<div class="felts">${FELTS.map(f => `<button class="fsw ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]} felt" title="${f[1]}" ${reg(() => { store.set('pkm-felt', f[0]); applyTheme(); after(); })}></button>`).join('')}</div>`;
+    return `<div class="felts">${FELTS.map(f => `<button class="fsw ${f[0]} ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]}" title="${f[1]}" ${reg(() => { store.set('pkm-felt', f[0]); applyTheme(); after(); })}></button>`).join('')}</div>
+      <p class="muted" style="margin:6px 0 0">${FELTS.find(f => f[0] === curFelt())[1]}</p>`;
+  }
+  function lookPicker(reg, after) {
+    return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}
+      <p style="margin:14px 0 0">Table</p>${feltPicker(reg, after)}`;
   }
 
   // ---------- teams setting ----------
@@ -140,7 +150,6 @@
     handlers = [];
     const join = (params().get('join') || '').toUpperCase();
     const res = join ? [] : resumables();
-    const skin = THEMES.find(t => t[0] === curTheme())[1];
     const mine = join ? 0 : myTurnCount();
     $('#app').innerHTML = `<div class="lobby">
       <h1 class="logo">Pokermon</h1>
@@ -153,7 +162,7 @@
       </div>
       ${join ? '' : gamesHtml()}
       <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
-      <div class="footlinks"><button class="link" ${on(showSkins)}>Skin: ${skin}</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
+      <div class="footlinks"><button class="link" ${on(showSkins)}>Cards and table</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
   }
 
@@ -220,7 +229,7 @@
     return out;
   }
 
-  // ---------- home screen sheets: quick start, skins, feedback ----------
+  // ---------- home screen sheets: quick start, cards and table, feedback ----------
   function showQuick() {
     const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
     openSheet(`<h3>Pokermon in 60 seconds</h3>
@@ -237,9 +246,8 @@
   }
   function showSkins() {
     const redo = () => { if (!app.mode && !app.page) refreshLobby(); showSkins(); };
-    openSheet(`<h3>Skin</h3><p>Changes how the table and cards look. You can also switch during a game, from the ☰ menu.</p>
-      ${themePicker(son, redo)}
-      ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, redo)}` : ''}
+    openSheet(`<h3>Cards and table</h3><p>Changes how the cards and the table look. You can also switch during a game, from the ☰ menu.</p>
+      ${lookPicker(son, redo)}
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
   }
   // Feedback goes to the game's database when accounts are set up. If that fails for any reason,
@@ -251,7 +259,7 @@
       if (msg.length < 3) throw new Error('Type a quick note first.');
       const v = app.view;
       const ctx = { where: app.mode ? `${app.mode} game${v ? ', ' + v.phase + (v.phase === 'play' ? ' turn ' + v.turnNo : '') : ''}` : 'home screen',
-        skin: curTheme(), screen: window.innerWidth + 'x' + window.innerHeight, ua: navigator.userAgent.slice(0, 200) };
+        skin: curCards() + ' cards, ' + curFelt() + ' table', screen: window.innerWidth + 'x' + window.innerHeight, ua: navigator.userAgent.slice(0, 200) };
       try { await ACCT.feedback(msg, app.name || ($('#nm') || {}).value || '', ctx); }
       catch (err) {
         const text = 'Pokermon feedback: ' + msg;
@@ -1611,8 +1619,7 @@
       <button class="btn alt" ${son(() => showRoster('activities'))}>Activity cards</button>
       <button class="btn alt" ${son(showFeedback)}>Send feedback</button>
       ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
-      <p style="margin:14px 0 0">Skin</p>${themePicker(son, showMenu)}
-      ${curTheme() === 'felt' ? `<p style="margin:14px 0 0">Felt color</p>${feltPicker(son, showMenu)}` : ''}
+      ${lookPicker(son, showMenu)}
       ${app.mode === 'cloud' ? `<p class="muted" style="margin:14px 0 0">This game is saved. Leave whenever you like and pick it up again from the home screen.</p>
         <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to home</button>
         ${app.view && app.view.phase !== 'over' ? `<button class="link one" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
