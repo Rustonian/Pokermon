@@ -1022,7 +1022,7 @@
     const barW = hp > 0 ? Math.max(12, pct) : 0; // never let a living Player's bar look empty
     const et = E.energyTotals(c);
     const pick = canPromote(v, owner, iid) && !app.box;
-    // status and power-up icons sit in the top right corner, beside the ability star
+    // status and power-up icons sit in the top right corner; the ability star sits under the class suit
     const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
     const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="Rage Draught" data-tip="Rage Draught: its attack this turn does ${rage} more">🍺</span>` : '');
     let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
