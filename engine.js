@@ -293,14 +293,13 @@
   function resting(c, atk) { return !!c && !!atk && !!c.status.rest && c.status.rest.a === atk.name; }
   // A once-per-game attack (Steal Christmas) that this Player has already used. `spent` on the Player lists them by name.
   function spent(c, atk) { return !!c && !!atk && !!atk.once && !!c.spent && c.spent.includes(atk.name); }
-  // Steal Christmas: what it would take from each opposing Player right now, as [{ from, card }]. From each one, the highest
-  // card in the thief's class suit (a Joker counts), or its highest card of any suit when it has none of that suit.
+  // Steal Christmas: what it would take from each opposing Player right now, as [{ from, card }]: the highest-value
+  // energy card on each one, whatever its suit.
   function stealPlan(st, p, me) {
-    const O = st.players[1 - p], suit = CLASSES[def(me).cls].suit, out = [];
+    const O = st.players[1 - p], out = [];
     for (const iid of [O.arena, ...O.bench].filter(Boolean)) {
       const c = O.chars[iid]; if (!c || !c.energy.length) continue;
-      const cls = c.energy.filter(x => x.s === suit || x.s === 'J');
-      out.push({ from: c, card: (cls.length ? cls : c.energy).reduce((b, x) => cardValue(x) > cardValue(b) ? x : b) });
+      out.push({ from: c, card: c.energy.reduce((b, x) => cardValue(x) > cardValue(b) ? x : b) });
     }
     return out;
   }

@@ -19,8 +19,7 @@
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (Stressed Mom): her attacks do n more while she has that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
-// Effect `stealxmas` (Steal Christmas) takes one energy card from every opposing Player: the highest card in the attacker's class
-// suit (Jokers count), or the highest card of any suit when that Player has none.
+// Effect `stealxmas` (Steal Christmas) takes one energy card from every opposing Player: the highest-value card on each, whatever its suit.
 (function (root) {
   const CLASSES = {
     magic:   { name: 'Magic',   suit: 'D', beats: 'cunning', color: '#7c4dff' },
@@ -109,7 +108,7 @@
     { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 1, attacks: [
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
-    { id: 'grendel', icon: '👹', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2,
+    { id: 'grendel', icon: '😈', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2,
       ability: 'Dread: the first time each opposing Player attacks him, it flips a coin; tails, it is too scared and the attack fails. After that first try it attacks him as normal', attacks: [
       { name: 'Night Raid', dmg: 20, total: 9, min: 5, effect: 'nightraid', text: "Steal an energy card of your choice from one of the opponent's Bench Players" },
       { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 energy cards' } ] },
@@ -151,7 +150,7 @@
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
       { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
     // ---- Christmas (event: 'xmas'): only in Christmas Tournament games and during the holiday window ----
-    { id: 'kraumpus', icon: '😈', name: 'Kraumpus', cls: 'magic', hp: 120, retreat: 2, event: 'xmas', attacks: [
+    { id: 'kraumpus', icon: '👹', name: 'Kraumpus', cls: 'magic', hp: 120, retreat: 2, event: 'xmas', attacks: [
       { name: 'Birch Slap', dmg: 30, total: 9, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Into the Sack', dmg: 60, total: 20, min: 11, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' } ] },
     { id: 'snowman', icon: '☃️', name: 'Abominable Snowman', short: 'Snowman', cls: 'brute', hp: 140, retreat: 2, event: 'xmas', attacks: [
@@ -160,7 +159,7 @@
     { id: 'grinch', icon: '💚', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, event: 'xmas', revives: true, reviveName: 'Change of Heart',
       ability: 'Change of Heart: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Garlic Breath', dmg: 40, total: 8, min: 4 },
-      { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals 1 energy card from every opposing Player, the highest ♠ on each (or its highest card if it has no ♠), and attaches them to him. Once per game' } ] },
+      { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest energy card from every opposing Player and attaches them to him. Once per game' } ] },
     { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, event: 'xmas', lastNerve: 20, nerveAt: 50,
       ability: 'Last Nerve: her attacks do 20 more while she has 50 HP or less', attacks: [
       { name: 'Hot Cocoa', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
