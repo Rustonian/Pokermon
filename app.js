@@ -659,7 +659,7 @@
       if (g.status !== 'over' || g.winner == null || !m || !m.gid || !m.uids || !m.uids[0] || !m.uids[1] || m.uids[0] === m.uids[1] || m.uids[seat] !== me) continue;
       if (done.includes(m.gid) || app.reports[m.gid]) continue;
       app.reports[m.gid] = { status: 'sending', tries: 0 };
-      ACCT.report(m.gid, m.uids[1 - seat], g.winner === seat, g.turn_no).then(s => { app.reports[m.gid].status = s; markReported(m.gid); if (s === 'recorded') app.recFor = null; },
+      ACCT.report(m.gid, m.uids[1 - seat], g.winner === seat, g.turn_no, statsFor(g.sum, m.uids)).then(s => { app.reports[m.gid].status = s; markReported(m.gid); if (s === 'recorded') app.recFor = null; },
         () => { delete app.reports[m.gid]; });
     }
   }
@@ -1003,9 +1003,9 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}">${clockHtml(v, me)}<b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b>${esc(P.name)}</b><small>${whose === me ? (v.phase === 'draft' ? '▶ Your pick' : '▶ Your turn') : 'You'} · lost ${P.ko.length}/${teamSize(v)}${P.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}">${clockHtml(v, 1 - me)}<b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b>${esc(O.name)}</b><small>${whose === 1 - me ? (v.phase === 'draft' ? '▶ Their pick' : '▶ Their turn') : 'Opponent'} · lost ${O.ko.length}/${teamSize(v)}${O.loaded ? ' · 🪙 Loaded Coin' : ''}</small></div>
       <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
@@ -1750,10 +1750,10 @@
     const r = rankInfo(v);
     if (!r || !r.ranked || app.reports[r.gid]) return;
     const rep = app.reports[r.gid] = { status: 'sending', tries: 0 };
-    const send = () => ACCT.report(r.gid, r.opp, v.winner === v.me, v.turnNo).then(s => {
+    const send = () => ACCT.report(r.gid, r.opp, v.winner === v.me, v.turnNo, statsFor(v.sum, v.meta.uids)).then(s => {
       rep.status = s; rep.tries++;
       if (s === 'pending' && rep.tries < 8) setTimeout(send, 2500);
-      if (s === 'recorded') app.recFor = null;
+      if (s === 'recorded') { app.recFor = null; newBadges(r.gid, rep); }
       markReported(r.gid);
       if (app.mode) render();
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
@@ -1775,16 +1775,17 @@
       error: `Couldn't save the result. ${esc(rep.err || '')}`,
     }[rep.status] || '';
     const retry = rep.status === 'error' ? `<button class="btn alt" ${on(() => { delete app.reports[r.gid]; render(); })}>Try saving again</button>` : '';
-    return `<p class="muted">${txt}</p>${retry}${lb}`;
+    const won = (rep.badges || []).map(b => `<p class="newbdg">New badge: ${badgeLabel(b)}</p>`).join('');
+    return `<p class="muted">${txt}</p>${won}${retry}${lb}`;
   }
 
   function loadRecord() {
     const id = ACCT.uid();
     if (!id || app.recFor === id) return;
     app.recFor = id;
-    ACCT.record(id).then(r => { if (ACCT.uid() !== id) return; app.rec = r; const el = $('#rec'); if (el) el.textContent = recText(); }, () => { app.recFor = null; });
+    ACCT.playerProfile(id).then(r => { if (ACCT.uid() !== id || !r) return; app.rec = r; const el = $('#rec'); if (el) el.textContent = recText(); }, () => { app.recFor = null; });
   }
-  function recText() { return app.rec && app.recFor === ACCT.uid() ? `${app.rec.wins} W · ${app.rec.losses} L` : ''; }
+  function recText() { return app.rec && app.recFor === ACCT.uid() ? `${app.rec.wins} W · ${app.rec.losses} L${statusIcons(app.rec) ? ' · ' + statusIcons(app.rec) : ''}` : ''; }
   // the two account buttons on the home screen: sign in (or your name once signed in) and the leaderboard
   function homeAcctBtn() {
     if (!ACCT.enabled) return '';
@@ -1795,13 +1796,113 @@
     loadRecord();
     return `<button class="btn alt" ${on(showAccount)}>${esc(ACCT.profile.username)}<small id="rec">${recText() || 'your account'}</small></button>${lb}`;
   }
-  function showAccount() {
-    if (!signedIn()) return;
-    openSheet(`<h3>${esc(ACCT.profile.username)}</h3><p>${recText() || 'Signed in. Ranked games count when your opponent is signed in too.'}</p>
-      <button class="btn alt" ${son(showHistory)}>My games</button>
-      <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>
-      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  function showAccount() { if (signedIn()) showProfile(ACCT.uid()); }
+  // ---------- badges, statuses and profiles ----------
+  // Badges are earned in ranked games only and handed out by the database (section 9 of supabase/schema.sql).
+  // The rules live there; this list is how they are shown. BLITZ must match award_badges.
+  const BLITZ = { random: 25, pick: 28, pick3: 17 };
+  const TIER = ['Bronze', 'Silver', 'Gold'];
+  const BADGES = [
+    { id: 'dumb_luck', icon: '🤪', name: 'Dumb Luck', how: 'Win with Village Idiot on your team' },
+    { id: 'patient_zero', icon: '🐀', name: 'Patient Zero', how: "Street Rat's Plague infects a full Arena and Bench" },
+    { id: 'not_today', icon: '💪', name: 'Not Today', how: 'Win with one Player left, at 30 HP or less' },
+    { id: 'flawless', icon: '✨', name: 'Flawless', how: 'Win without losing a single Player' },
+    { id: 'purist_magic', icon: '♦', cls: 'magic', name: 'Magic Purist', how: 'Win with an all Magic team' },
+    { id: 'purist_brute', icon: '♣', cls: 'brute', name: 'Brute Purist', how: 'Win with an all Brute team' },
+    { id: 'purist_cunning', icon: '♠', cls: 'cunning', name: 'Cunning Purist', how: 'Win with an all Cunning team' },
+    { id: 'dragon_slayer', icon: '🐉', name: 'Dragon Slayer', how: 'Beat a top 10 player while ranked outside the top 10' },
+    { id: 'blitz', icon: '⚡', name: 'Blitz', how: `Win in under ${BLITZ.random} turns (${BLITZ.pick} in Pick 5, ${BLITZ.pick3} in Pick 3)` },
+    { id: 'headhunter', icon: '💀', name: 'Headhunter', tiers: [10, 100, 1000], unit: 'knockouts', count: p => p.knockouts || 0 },
+    { id: 'veteran', icon: '🎖️', name: 'Veteran', tiers: [10, 50, 250], unit: 'ranked games', count: p => p.wins + p.losses },
+    { id: 'collector', icon: '🃏', name: 'Collector', how: `Win with all ${D.PLAYERS.length} different Players`, of: D.PLAYERS.length,
+      count: p => D.PLAYERS.filter(d => (p.won_with || []).includes(d.id)).length },
+  ];
+  const num = n => Number(n).toLocaleString('en-US');
+  // a badge id from the database ("flawless", "headhunter_2") as icon and name
+  function badgeLabel(id) {
+    const m = /^(.*)_(\d)$/.exec(id), b = BADGES.find(x => x.id === id) || (m && BADGES.find(x => x.id === m[1] && x.tiers));
+    if (!b) return esc(id);
+    return `${b.icon} ${b.name}${b.tiers && m ? ' (' + TIER[m[2] - 1] + ')' : ''}`;
   }
+  // Statuses come and go with a player's results. `p` needs rank, ranked (players on the board) and streak.
+  function statuses(p) {
+    const out = [];
+    if (p.rank === 1) out.push(['👑', 'Champion', 'Number 1 on the leaderboard']);
+    else if (p.rank && p.rank <= 10 && p.ranked > 10) out.push(['🏅', 'Top 10', 'In the top 10 on the leaderboard']);
+    if (p.streak >= 3) out.push(['🔥' + p.streak, 'On Fire', `Won ${p.streak} in a row`]);
+    if (p.streak <= -3) out.push(['🧊' + -p.streak, 'Cold Streak', `Lost ${-p.streak} in a row`]);
+    return out;
+  }
+  function statusIcons(p) { return statuses(p).map(s => s[0]).join(' '); }
+  // the game summary as the database wants it: one entry per account
+  function statsFor(sum, uids) {
+    if (!sum || !sum.seats || !uids || !uids[0] || !uids[1]) return null;
+    return { v: sum.v, mode: sum.mode, forfeit: sum.forfeit, roster: sum.roster, p: { [uids[0]]: sum.seats[0], [uids[1]]: sum.seats[1] } };
+  }
+  // after a ranked result is saved: did this game earn me anything?
+  function newBadges(gid, rep) {
+    const me = ACCT.uid(); if (!me) return;
+    ACCT.playerProfile(me).then(p => {
+      if (!p || ACCT.uid() !== me) return;
+      rep.badges = Object.keys(p.badges || {}).filter(b => p.badges[b].game === gid);
+      if (rep.badges.length && app.mode) render();
+    }, () => { });
+  }
+  // in a game between two accounts, either name at the top opens that player's profile
+  function whoTap(v, seat) {
+    const u = ACCT.enabled && v.meta && v.meta.uids;
+    return u && u[seat] ? `data-tap="1" ${on(() => showProfile(u[seat]))}` : '';
+  }
+  function badgeTile(b, p) {
+    const has = p.badges || {};
+    if (b.tiers) {
+      const n = b.count(p), t = b.tiers.filter((x, i) => has[b.id + '_' + (i + 1)]).length, next = b.tiers[t];
+      return `<div class="bdg ${t ? 'on t' + t : ''}"><i>${b.icon}</i><b>${b.name}${t ? ' · ' + TIER[t - 1] : ''}</b>
+        <small>${next ? `${num(n)} of ${num(next)} ${b.unit}${t ? '' : ' for ' + TIER[0]}` : `${num(n)} ${b.unit}`}</small></div>`;
+    }
+    const on = !!has[b.id];
+    return `<div class="bdg ${on ? 'on' : ''}"><i${b.cls ? ` style="color:${D.CLASSES[b.cls].color}"` : ''}>${b.icon}</i><b>${b.name}</b>
+      <small>${b.how}${b.of && !on ? ` · ${b.count(p)} of ${b.of}` : ''}</small></div>`;
+  }
+  function profileHtml(p, fromBoard) {
+    const mine = p.id === ACCT.uid(), games = p.wins + p.losses, has = p.badges || {};
+    const st = statuses(p);
+    const earned = BADGES.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length;
+    const g = !mine && signedIn() ? chalWith(p.id) : null;
+    const chal = mine || !signedIn() || app.mode ? ''
+      : g && chalIn(g) ? `<button class="btn" ${son(() => showChallenge(g))}>⚔️ Answer their challenge</button>`
+      : g ? '<p class="muted">You have an open challenge to this player.</p>'
+      : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
+    return `<h3>${esc(p.username)}</h3>
+      ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
+      <div class="pstats">
+        <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
+        <div><b>${p.wins}–${p.losses}</b><small>won–lost</small></div>
+        <div><b>${games ? Math.round(100 * p.wins / games) + '%' : '–'}</b><small>win rate</small></div>
+        <div><b>${num(p.knockouts || 0)}</b><small>knockouts</small></div>
+      </div>
+      ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
+      <p class="step">Badges · ${earned} of ${BADGES.length}</p>
+      <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
+      <p class="muted">Badges are earned in ranked games only.</p>
+      ${chal}
+      ${mine ? `<button class="btn alt" ${son(showHistory)}>My games</button>
+        <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
+      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? 'Back to leaderboard' : 'Close'}</button>`;
+  }
+  function showProfile(id, fromBoard) {
+    if (!ACCT.enabled || !id) return;
+    const shut = `<button class="btn ghost" ${son(closeSheet)}>Close</button>`;
+    openSheet(`<h3>Profile</h3><p>Loading…</p>${shut}`);
+    const tok = sheetTok;
+    ACCT.playerProfile(id).then(p => {
+      if (tok !== sheetTok) return;
+      if (!p) return openSheet(`<h3>Profile</h3><p>That player is no longer here.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+      if (id === ACCT.uid()) { app.rec = p; app.recFor = id; const el = $('#rec'); if (el) el.textContent = recText(); }
+      openSheet(profileHtml(p, fromBoard));
+    }, e => { if (tok === sheetTok) openSheet(`<h3>Profile</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
+  }
+
   function signOut() { ACCT.signOut().then(() => toast('Signed out.')); }
   // run an account action from a sheet form: disable the button, show errors inline
   async function submitForm(btn, fn) {
@@ -1887,9 +1988,9 @@
     const me = ACCT.uid();
     loadSheet('🏆 Leaderboard', ACCT.leaderboard, rows => {
       if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
-      return `<p>Ranked by wins. A game counts when both players are signed in.</p>
+      return `<p>Ranked by wins. A game counts when both players are signed in. Tap a name to see that player's profile and badges.</p>
         <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.username)}</td><td>${r.wins}</td><td>${r.losses}</td>
+        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${statusIcons({ rank: i + 1, ranked: rows.length, streak: r.streak }) ? ` <span class="sti2">${statusIcons({ rank: i + 1, ranked: rows.length, streak: r.streak })}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
           <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r)}</td>` : ''}</tr>`).join('')}</table>
         ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
         ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;

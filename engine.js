@@ -63,6 +63,9 @@
   // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick: 5, pick3: 3 };
+  // Counted as the game goes, for badges: how many Players each side has lost (a Player brought back by
+  // Phoenix Feather still counts), and whether a side landed The Plague on a whole, untouched team.
+  function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
   function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; }
   function newGame(names, rng = Math.random, opts = {}) {
     const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
@@ -84,7 +87,7 @@
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
     const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
-      t: {}, pending: [], winner: null, log: [], seq: 0 };
+      t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
     const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 5, acts: 3 }; // Pick 3 starts with a smaller hand
     for (const p of [0, 1]) { draw(st, p, deal.cards); for (let i = 0; i < deal.acts; i++) drawAct(st, p); }
     if (pick) {
@@ -222,6 +225,7 @@
     if (P.arena === iid) P.arena = null;
     P.bench = P.bench.filter(x => x !== iid);
     P.ko.push(iid);
+    if (st.tally) st.tally[owner].ko++;
     log(st, `${shortName(c)} is knocked out!`);
     const a = drawAct(st, owner);
     if (a) log(st, `${P.name} draws an Activity card.`);
@@ -293,6 +297,7 @@
     const err = applyInner(st, p, a, rng);
     const fl = st.fl; delete st.fl;
     if (!err) {
+      if (st.phase === 'over' && !st.sum) st.sum = summary(st);
       st.seq++;
       tickClock(st, Date.now());
       if (fl.length) { // flips with the same label are shown together, at once
@@ -308,11 +313,22 @@
     return err;
   }
 
+  // The facts about a finished game that badges are worked out from. Both devices send this with their
+  // result, and it only counts when the two copies match.
+  function summary(st) {
+    const seats = st.players.map((P, p) => {
+      const cs = Object.values(P.chars), up = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
+      const cls = [...new Set(cs.map(c => def(c).cls))];
+      return { team: cs.map(c => c.cid).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
+        hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pure: cls.length === 1 && cls[0] !== 'royal' ? cls[0] : null, pz: !!(st.tally && st.tally[p].pz) };
+    });
+    return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: PLAYERS.map(d => d.id).sort(), seats };
+  }
   function applyInner(st, p, a, rng) {
     const P = st.players[p], O = st.players[1 - p];
     if (st.phase === 'over') return 'The game is over.';
     // give up the game at any point; the other player wins
-    if (a.type === 'forfeit') { log(st, `${pname(st, p)} forfeits. ${pname(st, 1 - p)} wins!`); st.phase = 'over'; st.winner = 1 - p; st.pending = []; return null; }
+    if (a.type === 'forfeit') { log(st, `${pname(st, p)} forfeits. ${pname(st, 1 - p)} wins!`); st.phase = 'over'; st.winner = 1 - p; st.forfeit = true; st.pending = []; return null; }
 
     if (st.phase === 'draft') {
       const dr = st.draft;
@@ -785,6 +801,9 @@
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
       for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect) continue; O.chars[iid].status.infect = true; log(st, `${shortName(O.chars[iid])} is infected.`); }
+      // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
+      const up = [O.arena, ...O.bench].filter(Boolean);
+      if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
     }
 
     // self effects
@@ -890,6 +909,7 @@
   const RETIRED_ID = { bad_king: 'cunning' };
   function migrate(st) {
     if (!st || !st.players) return st;
+    if (!st.tally && st.players.every(P => P.ko)) st.tally = newTally(st); // games begun before badges
     const all = st.players.flatMap(P => Object.values(P.chars || {}));
     const used = new Set(all.map(c => c.cid));
     for (const P of st.players) {
@@ -926,7 +946,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, abil, attackOff, resting, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview };
+    TEAM_SIZE, abil, attackOff, resting, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
