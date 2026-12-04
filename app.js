@@ -790,7 +790,7 @@
   function clockHtml(v, p) {
     if (!v.clock) return '';
     const run = v.clock.who === p;
-    return `<span class="clk ${run ? 'run' : ''}" data-clk="${p}" title="Time taken so far">⏱ ${clockText(E.clockMs(v, p, Date.now()))}</span>`;
+    return `<span class="clk ${run ? 'run' : ''}" data-clk="${p}" title="Time taken on their turns, from Draw to ending the turn">⏱ ${clockText(E.clockMs(v, p, Date.now()))}</span>`;
   }
   setInterval(() => {
     const v = app.view; if (!v || !v.clock || v.clock.who == null) return;
