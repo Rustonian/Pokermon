@@ -1026,7 +1026,7 @@
 
     // draw pile + log strip
     html += `<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount + (undealt ? P.hand.length + O.handCount : 0)}</b><span>deck</span></div>
-      <div class="logstrip" ${on(showLog)}>${v.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+      <div class="logstrip" ${on(showLog)}>${v.log.slice(-5).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
 
     // prompts
     html += renderPrompt(v);
