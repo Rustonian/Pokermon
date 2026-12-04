@@ -55,7 +55,13 @@
   function teamsPicker(reg, after) {
     return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
   }
-  function freshGame(names, teams) { return E.newGame(names, Math.random, { teams: teams || curTeams() }); }
+  // ---------- Christmas ----------
+  // Six Christmas Players (event: 'xmas' in data.js) join the pool in Christmas Tournament games, and in every game
+  // started during the holiday window: December 21 through 27, by the clock of the device that deals the game.
+  const XMAS = { slug: 'xmas-2026', from: 20261221, to: 20261227, dates: 'December 21 through 27' };
+  function holiday() { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); return n >= XMAS.from && n <= XMAS.to; }
+  // xmas: true for a tournament game; left out, the holiday window decides
+  function freshGame(names, teams, xmas) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas }); }
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
@@ -158,6 +164,7 @@
       <div class="home">
         <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${homeAcctBtn()}
+        ${join ? '' : tourneyBtn()}
       </div>
       ${join ? '' : gamesHtml()}
       <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button> · <button class="link" ${on(() => openLibrary('characters'))}>Characters</button> · <button class="link" ${on(() => openLibrary('activities'))}>Activity cards</button></div>
@@ -454,12 +461,13 @@
     go(() => { closeSheet(); startGuest(c); });
   }
   function openGame(id) {
-    ACCT.gameGet(id).then(row => { if (row && isChal(row)) { history.replaceState(null, '', location.pathname); if (!app.mode) render(); showChallenge(row); } else if (row) openCloud(row); else { toast('That game is no longer there.'); history.replaceState(null, '', location.pathname); loadGames(true); } },
+    ACCT.gameGet(id).then(row => { if (row && row.tourney && row.status === 'over' && !row.state) { history.replaceState(null, '', location.pathname); toast('That match ended at its deadline before anyone played it.'); openTourney(); }
+      else if (row && isChal(row)) { history.replaceState(null, '', location.pathname); if (!app.mode) render(); showChallenge(row); } else if (row) openCloud(row); else { toast('That game is no longer there.'); history.replaceState(null, '', location.pathname); loadGames(true); } },
       e => toast(e.message));
   }
   function openCloud(row) {
     if (app.mode) leave();
-    app.mode = 'cloud'; app.code = row.code; app.seat = row.host === ACCT.uid() ? 0 : 1;
+    app.mode = 'cloud'; app.code = row.code; app.seat = row.host === ACCT.uid() ? 0 : 1; app.page = null;
     app.prev = null; app.seenEvent = null; app.seenCoin = null; app.logPrev = null; app.cues = []; app.ready = false; app.box = null;
     cloud.id = row.id; cloud.queue = []; cloud.dirty = false;
     history.replaceState(null, '', location.pathname + '?game=' + row.id);
@@ -473,9 +481,11 @@
     app.state = row.state || null;
     if (app.state) E.syncClock(E.migrate(app.state), Date.now(), was); // the other device stamped the clock, or left it alone
     // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
-    if (!app.state && row.guest && !isChal(row)) {
-      app.state = freshGame([row.host_name, row.guest_name], row.teams);
+    if (!app.state && row.guest && !isChal(row) && row.status !== 'over') {
+      app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney ? true : null);
       app.state.meta = { gid: uuid(), uids: [row.host, row.guest] };
+      // a tournament match: Christmas Players in the pool, and it never goes on the leaderboard
+      if (row.tourney) Object.assign(app.state.meta, { unranked: true, tourney: row.tourney, tmatch: row.tmatch });
       cloud.dirty = true; setTimeout(cloudFlush, 0);
     }
     app.view = app.state ? E.viewFor(app.state, app.seat) : null;
@@ -610,8 +620,8 @@
       ${list.length ? `<div class="games switch">${list.map(g => {
         const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
         const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}` : mine ? '▶ Your turn' : g.waiting_on == null ? 'Starting…' : 'Their turn';
-        return `<button class="opt grow ${mine ? 'on' : ''}" ${son(() => switchGame(g.id))}>${opp ? 'vs ' + esc(opp) : 'New game'}
-          <small>${what} · ${modeName(g.teams)} · ${ago(g.updated_at)}</small></button>`;
+        return `<button class="opt grow ${mine ? 'on' : ''}" ${son(() => switchGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+          <small>${what} · ${g.tourney ? 'Tournament' : modeName(g.teams)} · ${ago(g.updated_at)}</small></button>`;
       }).join('')}</div>
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
       : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
@@ -643,9 +653,9 @@
         <small>⚔️ Challenge sent · ${modeName(g.teams)} · ${chalExpires(g)}</small></button>`;
       const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}`
         : g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
-        : mine ? '▶ Your turn' : g.waiting_on == null ? 'Starting…' : 'Their turn';
-      return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${opp ? 'vs ' + esc(opp) : 'New game'}
-        <small>${what} · ${ago(g.updated_at)}</small></button>`;
+        : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
+      return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what} · ${ago(g.updated_at)}</small></button>`;
     }).join('')}</div>`;
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
@@ -655,12 +665,127 @@
     const me = ACCT.uid(), done = store.get('pkm-reported') || [];
     for (const g of list) {
       const m = g.meta, seat = gameSeat(g);
-      if (g.status !== 'over' || g.winner == null || !m || !m.gid || !m.uids || !m.uids[0] || !m.uids[1] || m.uids[0] === m.uids[1] || m.uids[seat] !== me) continue;
+      if (g.status !== 'over' || g.winner == null || !m || m.unranked || !m.gid || !m.uids || !m.uids[0] || !m.uids[1] || m.uids[0] === m.uids[1] || m.uids[seat] !== me) continue;
       if (done.includes(m.gid) || app.reports[m.gid]) continue;
       app.reports[m.gid] = { status: 'sending', tries: 0 };
       ACCT.report(m.gid, m.uids[1 - seat], g.winner === seat, g.turn_no, statsFor(g.sum, m.uids)).then(s => { app.reports[m.gid].status = s; markReported(m.gid); if (s === 'recorded') app.recFor = null; },
         () => { delete app.reports[m.gid]; });
     }
+  }
+
+  // ---------- Christmas Tournament ----------
+  // A 16-player double elimination bracket (section 10 of supabase/schema.sql). The database runs it: it seats every
+  // match as a saved game, moves winners and losers on, and ends matches that run past their deadline. This is the
+  // home screen button and the tournament page (linkable: ?tourney=1).
+  const tour = { data: null, at: 0, busy: false, swept: 0 };
+  function loadTourney(force) {
+    if (!ACCT.enabled || !ACCT.ready || ACCT.offline || !ACCT.tourney || tour.busy || (!force && Date.now() - tour.at < 15000)) return;
+    tour.busy = true; tour.at = Date.now();
+    // every few minutes, ask the database to end any match that is past its deadline (it does nothing otherwise)
+    const sweep = tour.data && tour.data.status === 'live' && Date.now() - tour.swept > 5 * 60000 ? (tour.swept = Date.now(), ACCT.tourneySweep().catch(() => 0)) : Promise.resolve(0);
+    sweep.then(() => ACCT.tourney(XMAS.slug)).then(t => {
+      tour.busy = false;
+      const same = JSON.stringify(Object.assign({}, t, { now: 0 })) === JSON.stringify(Object.assign({}, tour.data, { now: 0 }));
+      tour.data = t;
+      if (t) tour.skew = new Date(t.now).getTime() - Date.now(); // the deadline runs on the database's clock
+      if (!same && !app.mode && (!app.page || app.page === 'tourney')) render();
+    }, () => { tour.busy = false; });
+  }
+  setInterval(() => { if (!app.mode && (!app.page || app.page === 'tourney') && document.visibilityState !== 'hidden') loadTourney(); }, 20000);
+  // "Winners round 2", "Losers final", "Final"
+  function matchName(id) {
+    const m = /^([WLF])(\d+)/.exec(id || ''); if (!m) return 'Match';
+    const size = (tour.data && tour.data.size) || 16, k = Math.round(Math.log2(size)), r = +m[2];
+    if (m[1] === 'F') return r === 1 ? 'Final' : 'Final, deciding game';
+    if (m[1] === 'W') return r === k ? 'Winners final' : 'Winners round ' + r;
+    return r === 2 * (k - 1) ? 'Losers final' : 'Losers round ' + r;
+  }
+  function tourName(t, id) { const e = id && t.entries.find(x => x.id === id); return e ? e.name : ''; }
+  function tourMine(t) { const me = ACCT.uid(); return me && t ? t.matches.filter(m => m.p1 === me || m.p2 === me) : []; }
+  // when a match must be finished by, as "Mon, Dec 8, 3:00 PM"
+  function tourDeadline(t, m) {
+    const d = new Date(new Date(m.ready).getTime() + t.match_hours * 3600e3 - (tour.skew || 0));
+    return d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function tourneyBtn() {
+    if (!ACCT.enabled) return '';
+    loadTourney();
+    const t = tour.data; if (!t) return '';
+    const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
+    const live = tourMine(t).find(m => m.game && !m.w);
+    const sub = t.status === 'open' ? `${t.entries.length} of ${t.size} joined · ${inIt ? 'you are in' : t.entries.length >= t.size ? 'full' : 'tap to join'}`
+      : t.status === 'done' ? `Champion: ${esc(t.champion_name || '')}`
+      : live ? `Your match is ready: ${esc(matchName(live.id).toLowerCase())}` : 'The bracket is live';
+    return `<button class="btn alt xmasbtn" ${on(openTourney)}>🎄 ${esc(t.name)}<small>${sub}</small></button>`;
+  }
+  function setPage(page, push) {
+    const n = $('#nm'); if (n) app.name = n.value;
+    app.page = page;
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (page === 'tourney' ? '?tourney=1' : ''));
+    render(); window.scrollTo(0, 0);
+  }
+  function openTourney() { closeSheet(); tour.at = 0; setPage('tourney', true); }
+  function tourneyJoin(btn) {
+    if (!signedIn()) { app.afterAuth = () => { openTourney(); }; showAuth('up'); toast('Create an account (or sign in) to join the tournament.'); return; }
+    if (btn) btn.disabled = true;
+    ACCT.tourneyJoin(XMAS.slug).then(s => { toast(s === 'live' ? 'You were the last one in. The bracket is live!' : 'You are in!'); loadTourney(true); loadGames(true); },
+      e => { toast(e.message); loadTourney(true); });
+  }
+  async function tourneyLeave() {
+    const ok = await choose('Leave the tournament?', [{ label: 'Yes, take me out', sub: 'You can join again while places are open', value: 1 }]);
+    if (ok) ACCT.tourneyLeave(XMAS.slug).then(() => { toast('You are out of the tournament.'); loadTourney(true); }, e => { toast(e.message); loadTourney(true); });
+  }
+  // one match box in the bracket
+  function matchBox(t, m) {
+    const me = ACCT.uid(), mine = !!me && (m.p1 === me || m.p2 === me), live = !!m.game && !m.w;
+    const row = (id, slot) => {
+      const nm = tourName(t, id), won = m.w && m.w === id, lost = m.w && id && m.w !== id;
+      return `<div class="mrow ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${id && id === me ? 'me' : ''}"><span>${nm ? esc(nm) : '<i>to be decided</i>'}</span>${won ? '<b>✓</b>' : ''}</div>`;
+    };
+    const note = m.w ? (m.ff ? 'ended at the deadline' : '') : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : '';
+    const tap = mine && live ? on(() => { toast('Opening your match…'); openGame(m.game); }) : '';
+    return `<div class="mt ${mine ? 'mine' : ''} ${live ? 'live' : ''} ${m.w ? 'over' : ''}" ${tap}>${row(m.p1, 1)}${row(m.p2, 2)}${note ? `<small>${note}</small>` : ''}</div>`;
+  }
+  function bracketHtml(t) {
+    const col = (b, r) => { const ms = t.matches.filter(m => m.b === b && m.r === r).sort((x, y) => x.s - y.s); return ms.length ? `<div class="rnd"><h5>${esc(matchName(b + r).replace(/^(Winners|Losers) /, '').replace(/^./, c => c.toUpperCase()))}</h5>${ms.map(m => matchBox(t, m)).join('')}</div>` : ''; };
+    const rounds = b => [...new Set(t.matches.filter(m => m.b === b).map(m => m.r))].sort((x, y) => x - y);
+    const f2 = t.matches.find(m => m.id === 'F2'), fin = t.matches.filter(m => m.b === 'F' && (m.id === 'F1' || (f2 && f2.p1)));
+    return `<h4 class="rhead">Winners bracket</h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}</div>
+      <h4 class="rhead">Losers bracket <small>lose here and you are out</small></h4><div class="brk">${rounds('L').map(r => col('L', r)).join('')}</div>
+      <h4 class="rhead">Final <small>the winners bracket champion has to be beaten twice</small></h4><div class="brk">${fin.map(m => `<div class="rnd"><h5>${esc(matchName(m.id))}</h5>${matchBox(t, m)}</div>`).join('')}</div>`;
+  }
+  function renderTourney() {
+    handlers = [];
+    loadTourney();
+    const t = tour.data, me = ACCT.uid();
+    const back = `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
+    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Pokermon</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; return; }
+    const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
+    const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
+      <p><b>Every match is a Classic game</b> with six Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph and Christmas Tree.</p>
+      <p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>
+      <p class="muted">Tournament games don't count on the leaderboard. The champion earns the 🎄 Christmas Champion badge.</p>
+      <button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas Players</button></div>`;
+    let body;
+    if (t.status === 'open') {
+      const left = t.size - t.entries.length;
+      body = `<div class="box"><h3>${t.entries.length} of ${t.size} joined</h3>
+        <p class="muted">${left > 0 ? `The bracket starts by itself the moment the last ${left === 1 ? 'player joins' : left + ' players join'}.` : 'Starting…'}</p>
+        <div class="tents">${t.entries.map(e => `<span class="stchip ${e.id === me ? 'me' : ''}">${esc(e.name)}</span>`).join('')}${Array.from({ length: Math.max(0, left) }, () => '<span class="stchip open">open</span>').join('')}</div>
+        ${inIt ? `<p><b>You are in.</b> Tell your friends: it starts when the bracket is full.</p><button class="link one" ${on(tourneyLeave)}>Leave the tournament</button>`
+          : `<button class="btn" ${on(e => tourneyJoin(e.target.closest('button')))}>${signedIn() ? 'Join the tournament' : 'Sign in to join'}</button>`}</div>${rules}`;
+    } else {
+      const mine = tourMine(t), live = mine.find(m => m.game && !m.w), lost = mine.filter(m => m.w && m.w !== me).length;
+      let you = '';
+      if (t.status === 'done') you = `<div class="box winner"><div class="logo">🎄 ${esc(t.champion_name || '')}</div><p>${t.champion === me ? 'You are the Christmas Champion!' : 'Christmas Champion'}</p></div>`;
+      else if (live) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
+        you = `<div class="box"><h3>Your match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id))}. Finish by <b>${esc(tourDeadline(t, live))}</b>.</p>
+          <button class="btn" ${on(() => { toast('Opening your match…'); openGame(live.game); })}>Play your match</button></div>`; }
+      else if (inIt) you = `<div class="box"><p>${lost >= 2 ? 'You are out of the tournament. Thanks for playing!' : `Waiting for your next opponent.${lost === 1 ? ' You are in the losers bracket: one more loss and you are out.' : ''}`}</p></div>`;
+      body = `${you}<div class="detail">${bracketHtml(t)}</div>${rules}`;
+    }
+    $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Pokermon</h1><div class="tag">🎄 ${esc(t.name)}</div>${body}
+      <button class="btn ghost" ${on(() => setPage(null))}>Back to home</button></div>`;
   }
 
   // ---------- local practice ----------
@@ -763,6 +888,7 @@
   function statusList(c) {
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
       const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
+      if (s[0] === 'sleep' && c.status.sleep === 'frozen') return [s[0], '🧊', 'Frozen: flips a coin each turn, tails it can\u2019t attack'];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
@@ -795,7 +921,7 @@
   function needsDraw(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn === false; }
   function attackReady(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
-    return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i) && !E.resting(c, a));
+    return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i) && !E.resting(c, a) && !E.spent(c, a));
   }
   // ---------- clock ----------
   // Time each player has taken so far, beside their name. The running one ticks every second without a full redraw.
@@ -892,7 +1018,7 @@
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map((a, i) => { const ld = ko ? { text: plainDmg(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a);
+        ${d.attacks.map((a, i) => { const ld = ko ? { text: plainDmg(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a) || E.spent(c, a);
           return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
@@ -914,7 +1040,7 @@
       ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
-      ${d.attacks.map((a, i) => { const ld = out ? { text: plainDmg(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest, pay = E.canPay(c, a) && !off;
+      ${d.attacks.map((a, i) => { const ld = out ? { text: plainDmg(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest || E.spent(c, a), pay = E.canPay(c, a) && !off;
         return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
         <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
@@ -929,7 +1055,7 @@
     if (tipFor && !document.contains(tipFor)) hideTip();
     handlers = [];
     clearTimeout(app.autoTm);
-    if (!app.mode) { renderOverlay(null); return app.page ? renderLibrary() : renderLobby(); }
+    if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
     if (!v) {
@@ -1073,7 +1199,7 @@
       const won = v.winner === me;
       const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || '');
       html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${gaveUp ? esc(v.players[1 - v.winner].name) + ' forfeited the game.' : v.limit ? esc(limitText(v)) : esc(v.players[v.winner].name) + ` knocked out all ${teamSize(v)} Players.`}</p>
-        ${app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
+        ${v.meta && v.meta.tourney ? '' : app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
         ${rankNote(v)}
         <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
       maybeReport(v);
@@ -1097,7 +1223,7 @@
         const who = owner(d.id);
         return `<button class="opt dpick ${d.cls} ${who ? 'taken' : ''}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${who ? who : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
       };
-      const all = D.PLAYERS;
+      const all = E.poolFor(v); // the Christmas Players only in a game that has them
       const groups = ['magic', 'brute', 'cunning'].map(c => [`${suitSym(c)} ${CL(c).name}`, all.filter(d => d.cls === c)]);
       groups.push(['♥ Classless', all.filter(d => d.cls === 'royal')]);
       return `<div class="prompt draft"><h4>${mine ? `Your pick: choose Player ${n + 1} of ${dr.size}` : `Waiting for ${esc(O.name)} to pick…`}</h4>
@@ -1528,15 +1654,15 @@
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
     const foe = O.chars[O.arena], fd = E.BY_ID[foe.cid];
     const used = a => a.effect === 'possess' && foe.wasPossessed; // Possession works once on each opposing Player
-    const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a); return {
+    const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a), gone = E.spent(c, a); return {
       label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`,
-      sub: rest ? "⏳ Can't be used two turns in a row. Ready again next turn" : off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? `✖ ${esc(fd.short || fd.name)} has already been possessed once` : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
-      disabled: blocked || off || rest || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
+      sub: gone ? '✖ Already used. Once per game' : rest ? "⏳ Can't be used two turns in a row. Ready again next turn" : off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? `✖ ${esc(fd.short || fd.name)} has already been possessed once` : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
+      disabled: blocked || off || rest || gone || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
     let atk = d.attacks[+idx];
     if (atk.effect === 'mimic') {
-      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a), value: String(i) })));
+      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: E.spent(c, a) ? '✖ Already used. Once per game' : E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a) || E.spent(c, a), value: String(i) })));
       if (m === null) return;
       action.mimicIdx = +m; atk = fd.attacks[+m];
     }
@@ -1682,12 +1808,15 @@
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const groups = ['magic', 'brute', 'cunning'].map(c => {
-      const list = D.PLAYERS.filter(p => p.cls === c);
+      const list = E.REGULAR.filter(p => p.cls === c);
       return `<h4 class="rhead">${suitSym(c)} ${CL(c).name} (${list.length}) <small>${CL(c).beats ? 'beats ' + CL(CL(c).beats).name : ''}</small></h4>${list.map(row).join('')}`;
     });
-    const free = D.PLAYERS.filter(p => p.cls === 'royal');
+    const free = E.REGULAR.filter(p => p.cls === 'royal');
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
-    return `<p>${D.PLAYERS.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
+    const xmas = D.PLAYERS.filter(p => p.event === 'xmas');
+    if (xmas.length) groups.push(`<h4 class="rhead">🎄 Christmas (${xmas.length}) <small>tournament and holiday games only</small></h4>
+      <p class="muted" style="margin:0 0 8px">These join the pool in Christmas Tournament games, and in every game started ${XMAS.dates}.${holiday() ? ' <b>They are in the pool right now.</b>' : ''}</p>${xmas.map(row).join('')}`);
+    return `<p>${E.REGULAR.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
       ${groups.join('')}`;
   }
   function activitiesHtml() {
@@ -1723,7 +1852,7 @@
       <div class="detail">${libraryHtml(tab, on, t => setLibrary(t))}</div>
       <button class="btn" ${on(() => setLibrary(null))}>Play Pokermon</button></div>`;
   }
-  window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('cards') ? libTab(params().get('cards')) : null; render(); });
+  window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('tourney') ? 'tourney' : params().get('cards') ? libTab(params().get('cards')) : null; render(); });
   function shareLink() {
     const url = shareUrl();
     if (navigator.share) navigator.share({ title: 'Pokermon', text: `Join my Pokermon game (room ${app.code})`, url }).catch(() => { });
@@ -1760,6 +1889,7 @@
   function rankInfo(v) {
     if (!ACCT.enabled || (app.mode !== 'host' && app.mode !== 'guest' && app.mode !== 'cloud')) return null;
     const m = v.meta, u = m && m.uids;
+    if (m && m.unranked) return { ranked: false, tourney: !!m.tourney, tmatch: m.tmatch }; // tournament matches never count on the leaderboard
     if (!m || !m.gid || !u || !u[0] || !u[1] || u[0] === u[1] || ACCT.uid() !== u[v.me]) return { ranked: false };
     return { ranked: true, gid: m.gid, opp: u[1 - v.me] };
   }
@@ -1781,6 +1911,8 @@
     const r = rankInfo(v);
     if (!r) return '';
     const lb = `<button class="btn alt" ${on(showLeaderboard)}>🏆 Leaderboard</button>`;
+    if (r.tourney) { tour.at = 0; return `<p class="muted">Christmas Tournament, ${esc(matchName(r.tmatch).toLowerCase())}. The bracket moves on by itself. Tournament games don't count on the leaderboard.</p>
+      <button class="btn" ${on(() => { leave(); openTourney(); })}>🎄 See the bracket</button>`; }
     if (!r.ranked) return `<p class="muted">Unranked game. It counts on the leaderboard when both players are signed in before the game starts.</p>${lb}`;
     const rep = app.reports[r.gid] || { status: 'sending' };
     const O = v.players[1 - v.me];
@@ -1836,8 +1968,9 @@
     { id: 'marathon', icon: '🐌', name: 'Marathon', how: 'Win a game that runs 60 turns or more' },
     { id: 'headhunter', icon: '💀', name: 'Headhunter', tiers: [10, 100, 1000], unit: 'knockouts', count: p => p.knockouts || 0 },
     { id: 'veteran', icon: '🎖️', name: 'Veteran', tiers: [10, 50, 250], unit: 'ranked games', count: p => p.wins + p.losses },
-    { id: 'collector', icon: '🃏', name: 'Collector', how: `Win with all ${D.PLAYERS.length} different Players`, of: D.PLAYERS.length,
-      count: p => D.PLAYERS.filter(d => (p.won_with || []).includes(d.id)).length },
+    { id: 'collector', icon: '🃏', name: 'Collector', how: `Win with all ${E.REGULAR.length} different Players`, of: E.REGULAR.length,
+      count: p => E.REGULAR.filter(d => (p.won_with || []).includes(d.id)).length },
+    { id: 'xmas_champ', icon: '🎄', name: 'Christmas Champion', how: 'Win the Christmas Tournament' },
   ];
   const num = n => Number(n).toLocaleString('en-US');
   // a badge id from the database ("flawless", "headhunter_2") as icon and name
@@ -1948,7 +2081,7 @@
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
       <p class="step">Badges · ${earned} of ${BADGES.length}</p>
       <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
-      <p class="muted">Badges are earned in ranked games only.</p>
+      <p class="muted">Badges are earned in ranked games only, apart from Christmas Champion.</p>
       ${chal}
       ${mine ? `<button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
@@ -2120,8 +2253,12 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the three lists. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-03';
+  const NEWS_ID = '2026-12-04-xmas';
   const NEWS = {
+    xmas: [
+      [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
+      [null, `<b>Six Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph and Christmas Tree.`, '🎁'],
+    ],
     added: [
       ['village_idiot', "Notoriously awful. Stupid Question is free and, on heads, leaves the other Player too confused to attack. Retreats for free."],
       ['street_rat', "The lowest HP in the game, but every attack aimed at it flips a coin to miss. The Plague infects the whole opposing team, then knocks the rat out."],
@@ -2149,6 +2286,8 @@
     const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
     const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
     openSheet(`<div class="detail news"><h3>What's new in Pokermon</h3>
+      <h4 class="rhead">Christmas</h4>${NEWS.xmas.map(line).join('')}
+      <button class="btn alt" ${son(() => { done(); closeSheet(); openTourney(); })}>🎄 Christmas Tournament</button>
       <h4 class="rhead">New Players</h4>${NEWS.added.map(card).join('')}
       <h4 class="rhead">Roster changes</h4>${NEWS.roster.map(line).join('')}
       <h4 class="rhead">Rule changes</h4>${NEWS.rules.map(line).join('')}
@@ -2168,6 +2307,7 @@
   ACCT.onChange = () => {
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); }
     else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
+    tour.at = 0;
     if (app.mode === 'cloud' && !signedIn()) return leave();
     if (app.mode) return;
     if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); return; }
@@ -2182,7 +2322,8 @@
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
   else {
-    if (params().get('cards')) app.page = libTab(params().get('cards'));
+    if (params().get('tourney')) app.page = 'tourney'; // the tournament page is linkable: ?tourney=1
+    else if (params().get('cards')) app.page = libTab(params().get('cards'));
     if (/^[0-9a-f-]{36}$/i.test(params().get('game') || '')) app.wantGame = params().get('game'); // a saved game: opened once the account has loaded
     render(); if (!app.page && params().get('join')) showPlay('join');
     if (ACCT.ready) ACCT.onChange(); // the account can finish loading before this file runs: don't miss a saved game in the address

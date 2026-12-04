@@ -19,6 +19,8 @@
     if (d <= 0) return 0;
     if (E.abil(target, 'grendel') && !me.faced && !sure) d /= 2; // Dread: the first attack on him is a coin flip
     d += st.t.rage || 0;
+    if (def(me).lastNerve && hpLeft(me) <= def(me).nerveAt) d += def(me).lastNerve; // Stressed Mom's Last Nerve
+    d += E.benchBoost(st.players[me.owner], me); // Rudolph's Light the Way
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
     if (me.status.curse) d -= 20;
@@ -52,6 +54,10 @@
         if (['mend', 'feast', 'rally'].includes(atk.effect) && alive(P).some(c => c.dmg >= 20)) score += 25;
         const self = atk.selfDmg ? atk.selfDmg : atk.effect === 'self20' ? 20 : atk.effect === 'self30' ? 30 : atk.selfPerHeart ? atk.selfPerHeart * me.energy.filter(isHeart).length : 0;
         if (self) score -= self >= hpLeft(me) ? 200 : self / 2;
+        if (atk.effect === 'stealxmas') { // once per game: worth it once it takes at least two decent cards
+          const plan = E.stealPlan(st, p, me), worth = plan.reduce((n, x) => n + cardValue(x.card), 0);
+          score += plan.length >= 2 && worth >= 16 ? 20 + worth : -50;
+        }
         if (atk.effect === 'plague') score += 20 * O.bench.filter(i => !O.chars[i].status.infect).length + (foe.status.infect ? 0 : 12); // poison that keeps ticking on their Bench
         if (atk.selfKO) score -= (d >= hpLeft(t) && !O.bench.length) ? 0 : alive(P).length === 1 ? 500 : 70; // it costs the attacker; never as the last Player unless it wins
         let hurt = null;
@@ -74,8 +80,8 @@
       }
     };
     def(me).attacks.forEach((atk, idx) => {
-      if (!canPay(me, atk) || E.attackOff(me, idx) || E.resting(me, atk)) return;
-      if (atk.effect === 'mimic') def(foe).attacks.forEach((c, mi) => { if (c.effect !== 'mimic' && !E.resting(me, c)) consider({ type: 'attack', idx, mimicIdx: mi }, c); });
+      if (!canPay(me, atk) || E.attackOff(me, idx) || E.resting(me, atk) || E.spent(me, atk)) return;
+      if (atk.effect === 'mimic') def(foe).attacks.forEach((c, mi) => { if (c.effect !== 'mimic' && !E.resting(me, c) && !E.spent(me, c)) consider({ type: 'attack', idx, mimicIdx: mi }, c); });
       else consider({ type: 'attack', idx }, atk);
     });
     return best;

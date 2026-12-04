@@ -176,8 +176,12 @@ create table if not exists public.games (
   winner smallint check (winner in (0, 1)),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  tourney uuid,                                 -- set on a tournament match (section 10); players cannot write these two
+  tmatch text,
   check (guest is null or guest <> host)
 );
+alter table public.games add column if not exists tourney uuid;
+alter table public.games add column if not exists tmatch text;
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
@@ -195,6 +199,14 @@ begin
     if old.created_at < now() - interval '7 days' then raise exception 'That challenge has expired.'; end if;
   elsif new.status = 'challenge' then
     raise exception 'Bad game update.';
+  end if;
+  -- tournament matches (section 10): a finished match stays finished (no rematch), and it can only be dealt by a
+  -- copy of the game that knows it is a tournament match (Christmas Players in the pool, not ranked)
+  if old.tourney is not null then
+    if old.status = 'over' then raise exception 'This tournament match is finished.'; end if;
+    if new.state is not null and ((new.state->>'xmas') is distinct from 'true' or (new.state->'meta'->>'unranked') is distinct from 'true') then
+      raise exception 'Reload the page to play this tournament match.';
+    end if;
   end if;
   new.updated_at := now();
   return new;
@@ -525,3 +537,307 @@ as $$
 $$;
 revoke all on function public.player_profile(uuid) from public;
 grant execute on function public.player_profile(uuid) to anon, authenticated;
+
+-- 10. Tournaments ------------------------------------------------------------------
+-- A double elimination bracket that signed-in players join from the home screen. It starts by itself when the
+-- last place is taken: seeds are drawn at random and every match becomes a saved game (section 7) that is already
+-- seated, like an accepted challenge. Lose once and you drop to the losers bracket, lose twice and you are out.
+-- The winners bracket champion (p1 of the final, F1) has to be beaten twice: if they lose F1, F2 decides it.
+-- Tournament games are Classic games with the Christmas Players in the pool, and they are not ranked: the result
+-- comes from the saved game itself (trigger games_tourney), not from report_match.
+-- A match has match_hours to finish. After that, tourney_sweep() ends it: the player the game is waiting on
+-- forfeits, or the lower seed when it is waiting on both. Any visitor's device calls the sweep now and then.
+-- Match ids: W<round>-<n> winners bracket, L<round>-<n> losers bracket, F1 final, F2 the deciding final.
+create table if not exists public.tourneys (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  name text not null,
+  size int not null check (size in (4, 8, 16, 32)),
+  status text not null default 'open' check (status in ('open', 'live', 'done')),
+  match_hours int not null default 72 check (match_hours between 1 and 720),
+  badge text,                                   -- handed to the champion
+  champion uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  ended_at timestamptz
+);
+create table if not exists public.tourney_entries (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  username text not null,
+  seed int,
+  joined_at timestamptz not null default now(),
+  primary key (tourney, user_id)
+);
+create table if not exists public.tourney_matches (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  id text not null,
+  bracket text not null check (bracket in ('W', 'L', 'F')),
+  round int not null,
+  slot int not null,
+  p1 uuid references public.profiles (id) on delete set null,
+  p2 uuid references public.profiles (id) on delete set null,
+  winner uuid references public.profiles (id) on delete set null,
+  loser uuid references public.profiles (id) on delete set null,
+  forfeit boolean not null default false,       -- ended by the deadline
+  game uuid,
+  ready_at timestamptz,                         -- both players known: the clock for match_hours starts here
+  done_at timestamptz,
+  win_to text, win_slot smallint,               -- where the winner goes next (null: the tournament decides)
+  lose_to text, lose_slot smallint,             -- where the loser drops to (null: out)
+  primary key (tourney, id)
+);
+create index if not exists games_tourney on public.games (tourney) where tourney is not null;
+
+alter table public.tourneys enable row level security;
+alter table public.tourney_entries enable row level security;
+alter table public.tourney_matches enable row level security;
+drop policy if exists "tournaments are public" on public.tourneys;
+create policy "tournaments are public" on public.tourneys for select using (true);
+drop policy if exists "entries are public" on public.tourney_entries;
+create policy "entries are public" on public.tourney_entries for select using (true);
+drop policy if exists "brackets are public" on public.tourney_matches;
+create policy "brackets are public" on public.tourney_matches for select using (true);
+revoke all on public.tourneys, public.tourney_entries, public.tourney_matches from anon, authenticated;
+grant select on public.tourneys, public.tourney_entries, public.tourney_matches to anon, authenticated;
+-- no insert/update/delete policies: only the functions below change a tournament
+
+-- lay out every match of the bracket for a tournament of n players (n a power of two, 4 or more)
+create or replace function public.tourney_build(p_t uuid, n int)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  k int := round(log(2::numeric, n::numeric))::int;
+  r int; q int; i int; m int;
+begin
+  delete from public.tourney_matches where tourney = p_t;
+  for r in 1..k loop                                -- winners bracket
+    m := n / (2 ^ r)::int;
+    for i in 1..m loop
+      insert into public.tourney_matches (tourney, id, bracket, round, slot, win_to, win_slot, lose_to, lose_slot)
+      values (p_t, 'W' || r || '-' || i, 'W', r, i,
+        case when r < k then 'W' || (r + 1) || '-' || ((i + 1) / 2) else 'F1' end,
+        case when r < k then (case when i % 2 = 1 then 1 else 2 end) else 1 end,
+        -- round 1 losers pair up in L1; later losers drop in against a losers bracket winner, from the far side
+        -- of the bracket so nobody meets the player who just beat them
+        case when r = 1 then 'L1-' || ((i + 1) / 2) else 'L' || (2 * r - 2) || '-' || (m + 1 - i) end,
+        case when r = 1 then (case when i % 2 = 1 then 1 else 2 end) else 2 end);
+    end loop;
+  end loop;
+  for q in 1..(2 * (k - 1)) loop                    -- losers bracket
+    m := n / (2 ^ ((q + 1) / 2 + 1))::int;
+    for i in 1..m loop
+      insert into public.tourney_matches (tourney, id, bracket, round, slot, win_to, win_slot)
+      values (p_t, 'L' || q || '-' || i, 'L', q, i,
+        case when q = 2 * (k - 1) then 'F1' when q % 2 = 1 then 'L' || (q + 1) || '-' || i else 'L' || (q + 1) || '-' || ((i + 1) / 2) end,
+        case when q = 2 * (k - 1) then 2 when q % 2 = 1 then 1 else (case when i % 2 = 1 then 1 else 2 end) end);
+    end loop;
+  end loop;
+  insert into public.tourney_matches (tourney, id, bracket, round, slot) values (p_t, 'F1', 'F', 1, 1), (p_t, 'F2', 'F', 2, 1);
+end $$;
+revoke all on function public.tourney_build(uuid, int) from public, anon, authenticated;
+
+-- both players of a match are known: create its saved game, already seated (p1 hosts)
+create or replace function public.tourney_ready(p_t uuid, p_match text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  m public.tourney_matches;
+  gid uuid;
+begin
+  select * into m from public.tourney_matches where tourney = p_t and id = p_match for update;
+  if not found or m.p1 is null or m.p2 is null or m.game is not null or m.winner is not null then return; end if;
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, waiting_on, tourney, tmatch)
+  values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
+          m.p1, m.p2,
+          (select username from public.profiles where id = m.p1), (select username from public.profiles where id = m.p2),
+          'random', 'active', 2, p_t, p_match)
+  returning id into gid;
+  update public.tourney_matches set game = gid, ready_at = now() where tourney = p_t and id = p_match;
+end $$;
+revoke all on function public.tourney_ready(uuid, text) from public, anon, authenticated;
+
+-- a match has a winner: move both players on through the bracket
+create or replace function public.tourney_result(p_t uuid, p_match text, p_winner uuid, p_forfeit boolean default false)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  m public.tourney_matches;
+  t public.tourneys;
+  l uuid;
+begin
+  select * into m from public.tourney_matches where tourney = p_t and id = p_match for update;
+  if not found or m.winner is not null or p_winner is null or p_winner not in (m.p1, m.p2) then return; end if;
+  l := case when p_winner = m.p1 then m.p2 else m.p1 end;
+  update public.tourney_matches set winner = p_winner, loser = l, forfeit = coalesce(p_forfeit, false), done_at = now()
+    where tourney = p_t and id = p_match;
+
+  if p_match = 'F1' and p_winner = m.p2 then          -- the losers bracket winner took the final: one more decides it
+    update public.tourney_matches set p1 = m.p1, p2 = m.p2 where tourney = p_t and id = 'F2';
+    perform public.tourney_ready(p_t, 'F2');
+  elsif p_match in ('F1', 'F2') then
+    update public.tourneys set status = 'done', champion = p_winner, ended_at = now() where id = p_t returning * into t;
+    if t.badge is not null then perform public.badge_give(p_winner, t.badge, m.game); end if;
+  else
+    if m.win_to is not null then
+      update public.tourney_matches set p1 = case when m.win_slot = 1 then p_winner else p1 end, p2 = case when m.win_slot = 2 then p_winner else p2 end
+        where tourney = p_t and id = m.win_to;
+      perform public.tourney_ready(p_t, m.win_to);
+    end if;
+    if m.lose_to is not null then
+      update public.tourney_matches set p1 = case when m.lose_slot = 1 then l else p1 end, p2 = case when m.lose_slot = 2 then l else p2 end
+        where tourney = p_t and id = m.lose_to;
+      perform public.tourney_ready(p_t, m.lose_to);
+    end if;
+  end if;
+end $$;
+revoke all on function public.tourney_result(uuid, text, uuid, boolean) from public, anon, authenticated;
+
+-- the saved game of a tournament match ended (a win, a forfeit or the deadline): record it in the bracket
+create or replace function public.games_tourney() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.tourney is not null and new.status = 'over' and old.status is distinct from 'over' and new.winner is not null then
+    perform public.tourney_result(new.tourney, new.tmatch, case new.winner when 0 then new.host else new.guest end,
+      coalesce((new.state->>'timeout')::boolean, false));
+  end if;
+  return null;
+end $$;
+drop trigger if exists games_tourney on public.games;
+create trigger games_tourney after update on public.games for each row execute function public.games_tourney();
+
+create or replace function public.tourney_start(p_t uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tourneys;
+  m record;
+begin
+  select * into t from public.tourneys where id = p_t for update;
+  if not found or t.status <> 'open' then return; end if;
+  if (select count(*) from public.tourney_entries where tourney = p_t) <> t.size then return; end if;
+  update public.tourney_entries e set seed = s.rn
+    from (select user_id, row_number() over (order by random()) as rn from public.tourney_entries where tourney = p_t) s
+    where e.tourney = p_t and e.user_id = s.user_id;
+  perform public.tourney_build(p_t, t.size);
+  update public.tourney_matches x set
+      p1 = (select user_id from public.tourney_entries where tourney = p_t and seed = 2 * x.slot - 1),
+      p2 = (select user_id from public.tourney_entries where tourney = p_t and seed = 2 * x.slot)
+    where x.tourney = p_t and x.bracket = 'W' and x.round = 1;
+  update public.tourneys set status = 'live', started_at = now() where id = p_t;
+  for m in select id from public.tourney_matches where tourney = p_t and bracket = 'W' and round = 1 order by slot loop
+    perform public.tourney_ready(p_t, m.id);
+  end loop;
+end $$;
+revoke all on function public.tourney_start(uuid) from public, anon, authenticated;
+
+-- join an open tournament; the bracket starts the moment the last place is taken
+create or replace function public.tourney_join(p_slug text)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  t public.tourneys;
+  n int;
+begin
+  if me is null then raise exception 'Sign in to join the tournament.'; end if;
+  select username into nm from public.profiles where id = me;
+  if nm is null then raise exception 'Pick a username first.'; end if;
+  select * into t from public.tourneys where slug = p_slug for update;
+  if not found then raise exception 'That tournament is not here.'; end if;
+  if exists (select 1 from public.tourney_entries where tourney = t.id and user_id = me) then return t.status; end if;
+  if t.status <> 'open' then raise exception 'The tournament has already started.'; end if;
+  select count(*) into n from public.tourney_entries where tourney = t.id;
+  if n >= t.size then raise exception 'The tournament is full.'; end if;
+  insert into public.tourney_entries (tourney, user_id, username) values (t.id, me, nm);
+  if n + 1 >= t.size then perform public.tourney_start(t.id); return 'live'; end if;
+  return 'open';
+end $$;
+revoke all on function public.tourney_join(text) from public, anon;
+grant execute on function public.tourney_join(text) to authenticated;
+
+-- change your mind before it starts
+create or replace function public.tourney_leave(p_slug text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tourneys;
+begin
+  select * into t from public.tourneys where slug = p_slug for update;
+  if not found or auth.uid() is null then return; end if;
+  if t.status <> 'open' then raise exception 'The tournament has started, so you can no longer leave. You can forfeit your match instead.'; end if;
+  delete from public.tourney_entries where tourney = t.id and user_id = auth.uid();
+end $$;
+revoke all on function public.tourney_leave(text) from public, anon;
+grant execute on function public.tourney_leave(text) to authenticated;
+
+-- end every match that has run past its deadline. Returns how many it ended.
+create or replace function public.tourney_sweep()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  x record;
+  g public.games;
+  w smallint;
+  nm text;
+  n int := 0;
+begin
+  if not pg_try_advisory_xact_lock(hashtextextended('tourney_sweep', 0)) then return 0; end if;
+  for x in
+    select m.tourney, m.id, m.game, m.p1, m.p2 from public.tourney_matches m join public.tourneys t on t.id = m.tourney
+    where t.status = 'live' and m.winner is null and m.game is not null and m.ready_at < now() - make_interval(hours => t.match_hours)
+    order by m.ready_at
+  loop
+    select * into g from public.games where id = x.game for update;
+    if not found or g.status = 'over' then continue; end if;
+    -- the player the game is waiting on loses; waiting on both (or on nobody), the lower seed loses
+    w := case g.waiting_on when 0 then 1 when 1 then 0
+         else (case when (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.host)
+                       <= (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.guest) then 0 else 1 end) end;
+    nm := case w when 0 then g.guest_name else g.host_name end;
+    -- recorded here, before the game is closed, so a game nobody ever opened (no state) still counts as a deadline forfeit
+    perform public.tourney_result(x.tourney, x.id, case w when 0 then g.host else g.guest end, true);
+    update public.games set status = 'over', winner = w, waiting_on = null, ver = ver + 1,
+        state = case when state is null then null else
+          state || jsonb_build_object('phase', 'over', 'winner', w, 'forfeit', true, 'timeout', true, 'pending', '[]'::jsonb,
+            'log', coalesce(state->'log', '[]'::jsonb) || to_jsonb(nm || ' ran out of time and forfeits.')) end
+      where id = g.id;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.tourney_sweep() from public;
+grant execute on function public.tourney_sweep() to anon, authenticated;
+
+-- everything the tournament page shows, in one call
+create or replace function public.tourney_state(p_slug text)
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
+    'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
+    'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(),
+    'entries', coalesce((select jsonb_agg(jsonb_build_object('id', e.user_id, 'name', p.username, 'seed', e.seed) order by e.seed nulls last, e.joined_at)
+                         from public.tourney_entries e join public.profiles p on p.id = e.user_id where e.tourney = t.id), '[]'::jsonb),
+    'matches', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'b', m.bracket, 'r', m.round, 's', m.slot, 'p1', m.p1, 'p2', m.p2,
+                           'w', m.winner, 'ff', m.forfeit, 'game', m.game, 'ready', m.ready_at, 'done', m.done_at,
+                           'turn', g.turn_no, 'on', g.waiting_on) order by m.bracket, m.round, m.slot)
+                         from public.tourney_matches m left join public.games g on g.id = m.game where m.tourney = t.id), '[]'::jsonb))
+  from public.tourneys t where t.slug = p_slug;
+$$;
+revoke all on function public.tourney_state(text) from public;
+grant execute on function public.tourney_state(text) to anon, authenticated;
+
+-- The Christmas Tournament: 16 players, 3 days a match, and a badge for the champion.
+insert into public.tourneys (slug, name, size, match_hours, badge)
+values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas_champ')
+on conflict (slug) do nothing;
