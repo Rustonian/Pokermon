@@ -9,6 +9,7 @@
   const SUIT_SYM = { D: '♦', C: '♣', H: '♥', S: '♠', J: '★' };
   const HAND_LIMIT = 9;
   const CLASS_BONUS = 20; // extra damage when hitting the class you beat
+  const TURN_LIMIT = 120; // the game ends when this turn is over (turns are counted across both players)
 
   // ---------- helpers ----------
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'J' ? 11 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
@@ -194,7 +195,26 @@
     st.endQueued = false;
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; if (s.rest && s.rest.n === 1) s.rest.n = 2; else delete s.rest; }
     for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s Loaded Coin wears off.`); }
+    if (st.turnNo >= TURN_LIMIT) return endByLimit(st);
     startTurn(st, 1 - p, rng);
+  }
+
+  // The turn limit: so no game can go on forever, it ends when turn TURN_LIMIT is over. The winner is whoever has more
+  // Players left, then more HP left in total. Still level: whoever has taken less time on their clock, and failing
+  // that the player who went second. There is always a winner (the leaderboard has no draws).
+  // st.limit = { by, n: [a, b] } records what decided it, for the game-over screen.
+  function endByLimit(st) {
+    const up = st.players.map(P => [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]));
+    const left = up.map(cs => cs.length), hp = up.map(cs => cs.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0));
+    const ms = [0, 1].map(p => clockMs(st, p, Date.now()));
+    let w, by, n;
+    if (left[0] !== left[1]) { w = left[0] > left[1] ? 0 : 1; by = 'players'; n = left; }
+    else if (hp[0] !== hp[1]) { w = hp[0] > hp[1] ? 0 : 1; by = 'hp'; n = hp; }
+    else if (ms[0] !== ms[1]) { w = ms[0] < ms[1] ? 0 : 1; by = 'time'; n = ms; }
+    else { w = 1 - st.first; by = 'second'; n = [0, 0]; }
+    st.phase = 'over'; st.winner = w; st.pending = []; st.endQueued = false; st.limit = { by, n };
+    const why = by === 'players' ? `more Players left (${n[w]} to ${n[1 - w]})` : by === 'hp' ? `more HP left (${n[w]} to ${n[1 - w]})` : by === 'time' ? 'the same Players and HP left, and less time on the clock' : 'everything level, and went second';
+    log(st, `Turn ${TURN_LIMIT} is over, so the game ends. ${pname(st, w)} wins with ${why}.`);
   }
 
   function continueAfterPending(st, rng) {
@@ -966,7 +986,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, abil, attackOff, resting, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

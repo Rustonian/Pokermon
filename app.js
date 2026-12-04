@@ -785,6 +785,12 @@
     const et = E.energyTotals(c);
     return `Energy ${Math.min(et.total, a.total)} of ${a.total}` + (a.min ? ` · ${Math.min(et.cls, a.min)} of ${a.min}${suitSym(cls)}` : '');
   }
+  // game-over line for a game that ran to the turn limit
+  function limitText(v) {
+    const L = v.limit, w = v.winner, nm = v.players[w].name;
+    const why = L.by === 'players' ? `had more Players left (${L.n[w]} to ${L.n[1 - w]})` : L.by === 'hp' ? `had more HP left (${L.n[w]} to ${L.n[1 - w]})` : L.by === 'time' ? 'was level on Players and HP, and took less time' : 'was level on everything, and went second';
+    return `Turn ${E.TURN_LIMIT} is over, so the game ended. ${nm} ${why}.`;
+  }
   function mayActNow(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn !== false; }
   function needsDraw(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn === false; }
   function attackReady(v) {
@@ -1064,7 +1070,7 @@
     if (v.phase === 'over') {
       const won = v.winner === me;
       const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || '');
-      html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${gaveUp ? esc(v.players[1 - v.winner].name) + ' forfeited the game.' : esc(v.players[v.winner].name) + ` knocked out all ${teamSize(v)} Players.`}</p>
+      html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${gaveUp ? esc(v.players[1 - v.winner].name) + ' forfeited the game.' : v.limit ? esc(limitText(v)) : esc(v.players[v.winner].name) + ` knocked out all ${teamSize(v)} Players.`}</p>
         ${app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
         ${rankNote(v)}
         <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
@@ -1187,6 +1193,7 @@
         ${(v.t.notes || []).length && (v.t.recap || []).length ? '<div class="evwho" style="margin-top:10px">Start of your turn</div>' : ''}
         ${(v.t.notes || []).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
         ${v.turnNo === 1 ? `<div class="evline">You go first, so you can't attack this turn. Attach a card, then end your turn.</div>` : ''}
+        ${v.turnNo > E.TURN_LIMIT - 10 ? `<div class="evline warn">Turn ${v.turnNo} of ${E.TURN_LIMIT}. The game ends after turn ${E.TURN_LIMIT}: most Players left wins, then most HP.</div>` : ''}
         ${full ? `<div class="evline warn">Your hand is full (${E.HAND_LIMIT}/${E.HAND_LIMIT}), so you don't draw this turn. Play some cards!</div>` : empty ? `<div class="evline">There are no cards left to draw.</div>` : ''}
         <button class="btn bigbtn" data-ov="draw">${full || empty ? 'Start turn' : 'Draw'}</button></div>`;
     }
@@ -1639,7 +1646,7 @@
   }
   function showRules() {
     openSheet(`<h3>How to play</h3>
-      <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game).</p>
+      <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
