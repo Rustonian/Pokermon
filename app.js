@@ -53,8 +53,7 @@
   function curTeams() { const t = store.get('pkm-teams'); return TEAMS.some(x => x[0] === t) ? t : 'random'; }
   function teamSize(v) { return v && v.size || 5; }
   function teamsPicker(reg, after) {
-    return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>
-      <p class="muted" style="margin:10px 0 0">${TEAMS.find(t => t[0] === curTeams())[2]}</p>`;
+    return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
   }
   function freshGame(names, teams) { return E.newGame(names, Math.random, { teams: teams || curTeams() }); }
 
@@ -198,7 +197,7 @@
       ${who === 'join' ? `<p class="step">Room code</p><input id="cd" class="code" maxlength="4" placeholder="CODE" value="${esc(app.joinCode || '')}">
         <p class="muted">Your friend picked the game mode when they created the game.</p>`
         : `<p class="step">Game mode</p>${teamsPicker(son, () => showPlay())}`}
-      ${who !== 'host' || !ACCT.enabled ? '' : signedIn() ? '<p class="muted">Saved to your account. Play it live or a turn at a time, close the page whenever you like, and keep several games going at once. Your friend signs in to join.</p>'
+      ${who !== 'host' || !ACCT.enabled ? '' : signedIn() ? ''
         : '<p class="muted">Sign in first if you want the game saved, so you can leave and come back and keep several going at once. Without an account, you both keep the page open until the game ends.</p>'}
       <button class="btn" ${son(start)}>${who === 'join' ? 'Join game' : who === 'host' ? 'Create game' : 'Play'}</button>
       <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
