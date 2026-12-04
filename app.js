@@ -731,6 +731,9 @@
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
   function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.effect === 'warpath'); }
+  // on the game screen a printed number keeps its old form (ranges, no icon): live cards show the real damage there
+  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + '-' + a.maxDmg : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  // previews (character list, Pick your team): a "+" after the number, and the condition icon beside it
   function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
   // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
   const AFFLICTS = { infect: 'infect', plague: 'infect', poison: 'poison', burn: 'burn' };
@@ -769,17 +772,12 @@
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
   function liveDmg(v, owner, iid, a, targetIid, boost) {
-    if (a.effect === 'mimic') return { text: '?', now: '?', cls: '', why: '' };
+    if (a.effect === 'mimic') return { text: '?', cls: '', why: '' };
     const pv = E.preview(v, owner, iid, a, targetIid, boost);
-    if (!pv.printed) return { text: '', now: '', cls: '', why: '' };
+    if (!pv.printed) return { text: '', cls: '', why: '' };
     const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
     const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
-    // `now` is for the moment of attacking: only a coin flip can still raise it. `text` is for cards, where more energy, hearts or knockouts could too.
-    const me = v.players[owner].chars[iid], flipUp = !!a.flipBonus && pv.low < pv.dmg;
-    const now = flipUp ? pv.low + '+' : pv.flips && pv.low < pv.dmg ? pv.low + '-' + pv.dmg : String(pv.dmg);
-    const capped = a.perOwnEnergy && a.maxDmg && a.dmg + a.perOwnEnergy * me.energy.length >= a.maxDmg; // Hammer Punch at its 100
-    const text = !flipUp && varies(a) && !boost && !capped && pv.dmg > 0 ? pv.dmg + '+' : now;
-    return { text, now, cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
+    return { text: pv.flips && pv.low < pv.dmg ? pv.low + '-' + pv.dmg : String(pv.dmg), cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
   }
   // energy toward an attack: "Needs 15 (8♦)" once it is paid for, "13 of 25" style progress until then
   function needText(c, a, cls) {
@@ -886,8 +884,8 @@
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
         ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map((a, i) => { const ld = ko ? { text: dmgText(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a);
-          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${affIcon(a)}${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
+        ${d.attacks.map((a, i) => { const ld = ko ? { text: plainDmg(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a);
+          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
         ${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
@@ -908,8 +906,8 @@
       ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
-      ${d.attacks.map((a, i) => { const ld = out ? { text: dmgText(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest, pay = E.canPay(c, a) && !off;
-        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${affIcon(a)}${ld.text}</span></div>
+      ${d.attacks.map((a, i) => { const ld = out ? { text: plainDmg(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest, pay = E.canPay(c, a) && !off;
+        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
         <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
@@ -1522,25 +1520,25 @@
     const foe = O.chars[O.arena], fd = E.BY_ID[foe.cid];
     const used = a => a.effect === 'possess' && foe.wasPossessed; // Possession works once on each opposing Player
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a); return {
-      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${affIcon(a)}${ld.now}</b>`,
+      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`,
       sub: rest ? "⏳ Can't be used two turns in a row. Ready again next turn" : off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? `✖ ${esc(fd.short || fd.name)} has already been possessed once` : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
       disabled: blocked || off || rest || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
     let atk = d.attacks[+idx];
     if (atk.effect === 'mimic') {
-      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).now : ''}`, sub: E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a), value: String(i) })));
+      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a), value: String(i) })));
       if (m === null) return;
       action.mimicIdx = +m; atk = fd.attacks[+m];
     }
     if (atk.effect === 'possess') {
-      const k = await choose(`Switch off which of ${fd.short || fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}<b class="admg r">${affIcon(a)}${dmgText(a)}</b>`,
+      const k = await choose(`Switch off which of ${fd.short || fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}<b class="admg r">${plainDmg(a)}</b>`,
         sub: `${E.canPay(foe, a) ? 'Ready to use' : 'Not enough energy yet'}${a.text ? ' · ' + esc(a.text) : ''}`, value: String(i) })));
       if (k === null) return;
       action.possessIdx = +k;
     }
     if (atk.target === 'any') {
-      const t = await choose('Hit which Player?', alive(O).map(i => ({ label: `${nameOf(O, i)}<b class="admg r">${liveDmg(v, me, P.arena, atk, i).now}</b>`, sub: hpText(O.chars[i]), value: i })));
+      const t = await choose('Hit which Player?', alive(O).map(i => ({ label: `${nameOf(O, i)}<b class="admg r">${liveDmg(v, me, P.arena, atk, i).text}</b>`, sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target = t;
     }
     if (atk.effect === 'lure' && O.bench.length) {
@@ -1564,8 +1562,8 @@
     if (atk.boostDiscard && foe.dmg > 0 && c.energy.length >= atk.boostDiscard) { // optional extra damage, paid in whole cards
       const n = atk.boostDiscard, cards = `${n} energy card${n === 1 ? '' : 's'}`;
       const pick = await choose(`${atk.name}: pay for the extra damage?`, [
-        { label: `Discard ${cards}<b class="admg r">${liveDmg(v, me, P.arena, atk, null, true).now}</b>`, sub: `${esc(fd.name)} is already damaged`, value: 'y' },
-        { label: `Keep your cards<b class="admg r">${liveDmg(v, me, P.arena, atk).now}</b>`, value: 'n' }]);
+        { label: `Discard ${cards}<b class="admg r">${liveDmg(v, me, P.arena, atk, null, true).text}</b>`, sub: `${esc(fd.name)} is already damaged`, value: 'y' },
+        { label: `Keep your cards<b class="admg r">${liveDmg(v, me, P.arena, atk).text}</b>`, value: 'n' }]);
       if (!pick) return;
       if (pick === 'y') {
         action.boost = true;
