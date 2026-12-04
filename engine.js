@@ -63,6 +63,9 @@
   // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick: 5, pick3: 3 };
+  // Counted as the game goes, for badges: how many Players each side has lost (a Player brought back by
+  // Phoenix Feather still counts), and whether a side landed The Plague on a whole, untouched team.
+  function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
   function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; }
   function newGame(names, rng = Math.random, opts = {}) {
     const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
@@ -84,7 +87,7 @@
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
     const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
-      t: {}, pending: [], winner: null, log: [], seq: 0 };
+      t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
     const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 5, acts: 3 }; // Pick 3 starts with a smaller hand
     for (const p of [0, 1]) { draw(st, p, deal.cards); for (let i = 0; i < deal.acts; i++) drawAct(st, p); }
     if (pick) {
@@ -222,6 +225,7 @@
     if (P.arena === iid) P.arena = null;
     P.bench = P.bench.filter(x => x !== iid);
     P.ko.push(iid);
+    if (st.tally) st.tally[owner].ko++;
     log(st, `${shortName(c)} is knocked out!`);
     const a = drawAct(st, owner);
     if (a) log(st, `${P.name} draws an Activity card.`);
@@ -294,7 +298,10 @@
     const fl = st.fl; delete st.fl;
     if (!err) {
       st.seq++;
+      // Bench Warmer badge: note every Player that has stood in the Arena (not during setup, where the pick is secret)
+      if (st.phase === 'play' || st.phase === 'over') for (const P of st.players) if (P.arena && P.chars[P.arena]) P.chars[P.arena].up = true;
       tickClock(st, Date.now());
+      if (st.phase === 'over' && !st.sum) st.sum = summary(st); // after the clock, so it holds each player's final time
       if (fl.length) { // flips with the same label are shown together, at once
         const sets = [];
         for (const f of fl) {
@@ -308,11 +315,23 @@
     return err;
   }
 
+  // The facts about a finished game that badges are worked out from. Both devices send this with their
+  // result, and it only counts when the two copies match.
+  function summary(st) {
+    const seats = st.players.map((P, p) => {
+      const cs = Object.values(P.chars), up = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
+      return { team: cs.map(c => c.cid).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
+        hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null,
+        flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
+        warm: P.bench.filter(i => !P.chars[i].up).length };
+    });
+    return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: PLAYERS.map(d => d.id).sort(), seats };
+  }
   function applyInner(st, p, a, rng) {
     const P = st.players[p], O = st.players[1 - p];
     if (st.phase === 'over') return 'The game is over.';
     // give up the game at any point; the other player wins
-    if (a.type === 'forfeit') { log(st, `${pname(st, p)} forfeits. ${pname(st, 1 - p)} wins!`); st.phase = 'over'; st.winner = 1 - p; st.pending = []; return null; }
+    if (a.type === 'forfeit') { log(st, `${pname(st, p)} forfeits. ${pname(st, 1 - p)} wins!`); st.phase = 'over'; st.winner = 1 - p; st.forfeit = true; st.pending = []; return null; }
 
     if (st.phase === 'draft') {
       const dr = st.draft;
@@ -681,6 +700,7 @@
     }
 
     st.cap = []; st.hits = []; st.revivedNow = null;
+    if (st.tally && atk.name === 'Vanity Flex') st.tally[p].flex = (st.tally[p].flex || 0) + 1; // Peacock badge
     log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `Mimic → ${atk.name}` : atk.name}!`);
     if (atk.effect === 'lure' && a.pull) {
       moveToBench(foe);
@@ -750,7 +770,9 @@
     }
     delete me.status.curse;
     let ko = false;
+    const hpLeft = def(target).hp - target.dmg;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
+    if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
     else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
 
     // status effects on target (if it survived)
@@ -785,6 +807,9 @@
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
       for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect) continue; O.chars[iid].status.infect = true; log(st, `${shortName(O.chars[iid])} is infected.`); }
+      // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
+      const up = [O.arena, ...O.bench].filter(Boolean);
+      if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
     }
 
     // self effects
@@ -824,6 +849,7 @@
     if (st.phase === 'play' && !P.ko.includes(me.iid) && (atk.effect === 'self20' || atk.effect === 'self30' || atk.selfDmg)) {
       const n = atk.selfDmg || (atk.effect === 'self20' ? 20 : 30);
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);
+      if (st.tally && st.phase === 'over' && st.winner === 1 - p && me.cid === 'village_idiot') st.tally[p].dar = true; // Darwin Award badge: Faceplant ended his own team's game
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
       log(st, `Booby Trap! ${shortName(me)} takes 30.`); damage(st, p, me.iid, 30, rng);
@@ -890,6 +916,10 @@
   const RETIRED_ID = { bad_king: 'cunning' };
   function migrate(st) {
     if (!st || !st.players) return st;
+    if (!st.tally && st.players.every(P => P.ko)) { // games begun before badges: nobody in them counts as a Bench Warmer
+      st.tally = newTally(st);
+      for (const P of st.players) for (const c of Object.values(P.chars || {})) c.up = true;
+    }
     const all = st.players.flatMap(P => Object.values(P.chars || {}));
     const used = new Set(all.map(c => c.cid));
     for (const P of st.players) {
@@ -926,7 +956,7 @@
   }
 
   const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, cardValue, cardLabel, isHeart, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, abil, attackOff, resting, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview };
+    TEAM_SIZE, abil, attackOff, resting, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

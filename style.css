@@ -455,3 +455,28 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 [data-cards="cb"] .pc .admg.up { color: #8dffb5; } [data-cards="cb"] .pc .admg.down { color: #ff9c9c; }
 [data-cards="cb"] .float { color: #fff; text-shadow: 0 0 6px #c41d24, 0 2px 0 #7a0d12; }
 [data-cards="cb"] .card, [data-cards="cb"] .pc { box-shadow: -2px 3px 6px #000000a6; }
+
+/* ---------- badges, statuses and profiles ---------- */
+.who[data-tap] { cursor: pointer; }
+.pname { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
+.who b { display: flex; align-items: baseline; gap: 5px; }
+.who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.who .wst { flex: none; font-size: 11px; font-weight: 700; opacity: .9; }
+.stchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.stchip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.pstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+.pstats div { padding: 9px 4px; border-radius: 12px; border: 1px solid var(--line); text-align: center; min-width: 0; }
+.pstats b { display: block; font-size: 17px; white-space: nowrap; }
+.pstats small { display: block; color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
+.bdgs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 8px 0 10px; }
+.bdg { padding: 9px 9px 9px 44px; border-radius: 12px; border: 1px solid var(--line); position: relative; min-height: 58px; opacity: .5; }
+.bdg i { position: absolute; left: 9px; top: 10px; width: 28px; text-align: center; font-style: normal; font-size: 22px; line-height: 28px; filter: grayscale(1); }
+.bdg b { display: block; font-size: 13px; }
+.bdg small { display: block; color: var(--dim); font-size: 11px; line-height: 1.3; }
+.bdg.on { opacity: 1; border-color: var(--gold); }
+.bdg.on i { filter: none; }
+.bdg.on b { color: var(--gold); }
+.bdg.t1 { border-color: #c98a55; } .bdg.t1 b { color: #dfa06a; }
+.bdg.t2 { border-color: #c9d1dc; } .bdg.t2 b { color: #dfe5ee; }
+.newbdg, .sheet-panel p.newbdg { color: var(--gold); font-weight: 800; font-size: 15px; margin: 6px 0; }

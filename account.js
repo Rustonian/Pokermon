@@ -82,21 +82,25 @@
   };
 
   // Each player reports the result from their own device; it counts once both agree.
-  A.report = async (gameId, opponentId, won, turns) => {
-    const { data, error } = await sb.rpc('report_match', { p_game: gameId, p_opponent: opponentId, p_won: !!won, p_turns: turns || null });
+  // `stats` is the game summary badges are worked out from (section 9 of schema.sql).
+  A.report = async (gameId, opponentId, won, turns, stats) => {
+    const args = { p_game: gameId, p_opponent: opponentId, p_won: !!won, p_turns: turns || null };
+    if (stats) args.p_stats = stats;
+    const { data, error } = await sb.rpc('report_match', args);
     if (error) fail(error);
     return data; // 'recorded' | 'pending' | 'disputed' | 'unranked'
   };
   A.leaderboard = async () => {
-    const { data, error } = await sb.from('leaderboard').select('id, username, wins, losses')
+    const { data, error } = await sb.from('leaderboard').select('id, username, wins, losses, streak, pace')
       .order('wins', { ascending: false }).order('losses', { ascending: true }).order('username', { ascending: true }).limit(100);
     if (error) fail(error);
     return data || [];
   };
-  A.record = async id => {
-    const { data, error } = await sb.from('leaderboard').select('wins, losses').eq('id', id).maybeSingle();
+  // one player's profile card: record, rank, streak, knockouts, badges, and the viewer's record against them
+  A.playerProfile = async id => {
+    const { data, error } = await sb.rpc('player_profile', { p_user: id });
     if (error) fail(error);
-    return data || { wins: 0, losses: 0 };
+    return data || null;
   };
   A.history = async id => {
     const { data, error } = await sb.from('match_list').select('game_id, played_at, turns, winner, loser, winner_name, loser_name')
@@ -125,7 +129,7 @@
   // my games: everything still going, plus games that finished in the last few days
   A.gameList = async () => {
     const since = new Date(Date.now() - 3 * 864e5).toISOString();
-    const { data, error } = await sb.from('games').select(GAME_LIST + ', meta:state->meta')
+    const { data, error } = await sb.from('games').select(GAME_LIST + ', meta:state->meta, sum:state->sum')
       .or(`status.neq.over,updated_at.gt.${since}`).order('updated_at', { ascending: false }).limit(40);
     if (error) fail(error);
     return data || [];
