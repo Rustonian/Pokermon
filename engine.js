@@ -772,8 +772,8 @@
     let ko = false;
     const hpLeft = def(target).hp - target.dmg;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
-    if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
     else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
+    if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
 
     // status effects on target (if it survived)
     if (!ko && !dodged && st.phase === 'play' && st.revivedNow !== target.iid) { // a Player that just used Revival shrugs off the attack's effect
