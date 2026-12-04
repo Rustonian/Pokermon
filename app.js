@@ -1766,6 +1766,8 @@
   }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
+    // the leaderboard opens over the game; closing it drops you back on the board
+    const lbLink = ACCT.enabled ? `<button class="link one" ${son(showLeaderboard)}>🏆 Leaderboard</button>` : '';
     openSheet(`<h3>Menu</h3>
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       ${switchHtml()}
@@ -1777,8 +1779,9 @@
       ${lookPicker(son, showMenu)}
       ${app.mode === 'cloud' ? `<p class="muted" style="margin:14px 0 0">This game is saved. Leave whenever you like and pick it up again from the home screen.</p>
         <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to home</button>
+        ${lbLink}
         ${app.view && app.view.phase !== 'over' ? `<button class="link one" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
-        : `<button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}`);
+        : `<button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>${lbLink}`}`);
     app.menuOpen = true;
   }
   function showRules() {
