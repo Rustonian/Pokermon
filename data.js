@@ -160,7 +160,7 @@
     { id: 'map', icon: '🗺️', name: 'Treasure Map', copies: 1, text: 'Search the draw pile for any 1 playing card and the Activity pile for any 1 Activity card. Take both, then shuffle both piles' },
     { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip of yours lands heads: attacks, waking up, Nine Lives, Ghost's Apparition and Street Rat's Dodge" },
     { id: 'grave', icon: '⚰️', name: 'Grave Robber', copies: 2, text: 'Take any 1 playing card from the discard pile' },
-    { id: 'trap', icon: '🪤', name: 'Booby Trap', copies: 2, text: "Trap your Arena Player: on your opponent's next turn, a Player that attacks it takes 30" },
+    { id: 'trap', icon: '🪤', name: 'Booby Trap', copies: 2, text: "Secretly trap your Arena Player. Your opponent can't see it: on their next turn, a Player that attacks it takes 30" },
   ];
 
   const data = { CLASSES, PLAYERS, ACTIVITIES };
