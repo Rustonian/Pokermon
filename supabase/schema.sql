@@ -345,7 +345,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   rage_quit          forfeit 5 ranked games
 --   peacock            use Vanity Flex 3 times in one game and win
 --   overkill           knock out a Player that has 10 HP left with an attack doing 100 or more (win or lose)
---   bench_warmer       win with a Player still on your Bench that never stood in the Arena
+--   bench_warmer       win with at least 3 Players still on your Bench that never stood in the Arena
 --   marathon           win a game of 60 turns or more
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
 --   veteran_1/2/3      10 / 50 / 250 ranked games
@@ -472,7 +472,7 @@ begin
 
   if (l->>'dar')::boolean then perform public.badge_give(m.loser, 'darwin_award', p_game); end if;
   if (w->>'flex')::int >= 3 then perform public.badge_give(m.winner, 'peacock', p_game); end if;
-  if (w->>'warm')::int >= 1 then perform public.badge_give(m.winner, 'bench_warmer', p_game); end if;
+  if (w->>'warm')::int >= 3 then perform public.badge_give(m.winner, 'bench_warmer', p_game); end if;
   if m.turns >= 60 then perform public.badge_give(m.winner, 'marathon', p_game); end if;
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
   if (w->>'left')::int = 1 and (w->>'hp')::int <= 30 then perform public.badge_give(m.winner, 'not_today', p_game); end if;
