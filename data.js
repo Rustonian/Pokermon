@@ -168,7 +168,7 @@
       ability: "Light the Way: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
       { name: 'Red Nose Glare', dmg: 20, total: 6, min: 3 },
       { name: 'Reindeer Games', dmg: 0, total: 14, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
-    { id: 'xmas_tree', icon: '🎄', name: 'Christmas Tree', cls: 'brute', hp: 130, retreat: 3, event: 'xmas', koActs: 2,
+    { id: 'xmas_tree', icon: '🎄', name: 'Christmas Tree', cls: 'brute', hp: 110, retreat: 3, event: 'xmas', koActs: 2,
       ability: 'Presents Underneath: when it is knocked out, you draw 2 Activity cards instead of 1', attacks: [
       { name: 'Pine Needles', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Timber!', dmg: 80, total: 24, min: 14, effect: 'self30', text: 'Deals 30 to itself' } ] },

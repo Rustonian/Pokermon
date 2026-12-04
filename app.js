@@ -1802,7 +1802,7 @@
   // and as a sheet during a game so nobody has to leave the table.
   // every Player in the game, grouped by class
   function rosterHtml() {
-    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
+    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
@@ -1822,7 +1822,7 @@
   function activitiesHtml() {
     const total = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
     return `<p>${D.ACTIVITIES.length} different Activity cards, ${total} in the pile. You start with 3 and draw one more each time one of your Players is knocked out. Play as many as you like on your turn.</p>
-      ${D.ACTIVITIES.map(a => `<div class="atkd rost actl"><div class="h"><span class="rname">${a.icon} ${esc(a.name)}</span><span class="rhp">${a.copies} in the pile</span></div>
+      ${D.ACTIVITIES.map(a => `<div class="atkd rost actl"><div class="h"><span class="rname"><span class="rico">${a.icon}</span>${esc(a.name)}</span><span class="rhp">${a.copies} in the pile</span></div>
         <div class="atxt">${esc(a.text)}</div></div>`).join('')}`;
   }
   const libTab = t => t === 'activities' ? 'activities' : 'characters';
@@ -2281,7 +2281,7 @@
   const newsKey = () => 'pkm-news-' + ACCT.user.id;
   function showNews() {
     const P = id => D.PLAYERS.find(p => p.id === id);
-    const card = ([id, txt]) => { const d = P(id); return !d ? '' : `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname">${d.icon} ${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
+    const card = ([id, txt]) => { const d = P(id); return !d ? '' : `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)}</div><div class="atxt">${txt}</div></div>`; };
     const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
     const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
