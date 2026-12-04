@@ -1830,6 +1830,8 @@
     { id: 'rage_quit', icon: '🏳️', name: 'Rage Quit', how: 'Forfeit 5 games', of: 5, count: p => Math.min(5, p.forfeits || 0) },
     { id: 'peacock', icon: '💅', name: 'Peacock', how: 'Use Vanity Flex 3 times in one game and win' },
     { id: 'overkill', icon: '🎯', name: 'Overkill', how: 'Knock out a Player with 10 HP left using an attack that does 100 or more' },
+    { id: 'double_kill', icon: '✌️', name: 'Double Kill', how: "Knock out 2 of your opponent's Players in one turn" },
+    { id: 'triple_kill', icon: '🔱', name: 'Triple Kill', how: "Knock out 3 of your opponent's Players in one turn" },
     { id: 'bench_warmer', icon: '🛋️', name: 'Bench Warmer', how: 'Win with at least 3 Players that never left your bench' },
     { id: 'marathon', icon: '🐌', name: 'Marathon', how: 'Win a game that runs 60 turns or more' },
     { id: 'headhunter', icon: '💀', name: 'Headhunter', tiers: [10, 100, 1000], unit: 'knockouts', count: p => p.knockouts || 0 },
