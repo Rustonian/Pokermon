@@ -96,8 +96,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .pc.small .float { font-size: 18px; top: 30%; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--glow1); } 50% { box-shadow: 0 0 0 7px var(--glow2); } }
 @keyframes pop { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
-/* status and Activity icons: top row of the card, right beside the class suit (and clear of the ability star) */
-.stat { font-size: 12px; line-height: 1; margin: 0 22px 0 24px; min-height: 22px; display: flex; flex-wrap: wrap; align-items: center; }
+/* status and power-up icons: top right corner of the card, right beside the ability star (and clear of the class suit) */
+.stat { font-size: 12px; line-height: 1; margin: 0 22px 0 24px; min-height: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.stat.noab { margin-right: -2px; }
 .sti { display: inline-block; padding: 2px 3px; cursor: help; }
 .pc.big .sti { font-size: 15px; padding: 3px 4px; }
 /* attack damage that differs from the printed number right now (hearts, class bonus, shields) */
@@ -107,6 +108,8 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .pc.small .stat { font-size: 10px; margin: -2px 12px 0 15px; min-height: 15px; }
 .pc.small .sti { padding: 1px; }
 [data-theme="felt"] .pc.small .stat { margin: -3px 10px 0 12px; }
+[data-theme="felt"] .pc.small .stat { margin-right: 16px; } /* clear of the small ability star */
+.pc.small .stat.noab, [data-theme="felt"] .pc.small .stat.noab { margin-right: -2px; }
 .en { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 .chip { font-size: 11px; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: #f3efe6; color: #222; }
 .chip.r { color: #c41d24; } .chip.j { background: var(--gold); }

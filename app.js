@@ -883,8 +883,10 @@
     const barW = hp > 0 ? Math.max(12, pct) : 0; // never let a living Player's bar look empty
     const et = E.energyTotals(c);
     const pick = canPromote(v, owner, iid) && !app.box;
-    const st = statusIcons(c); // status and Activity icons sit in the top row, right beside the class
-    let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
+    // status and power-up icons sit in the top right corner, beside the ability star
+    const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
+    const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="Rage Draught" data-tip="Rage Draught: its attack this turn does ${rage} more">🍺</span>` : '');
+    let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat ${d.ability ? '' : 'noab'}">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
@@ -1794,7 +1796,7 @@
     app.recFor = id;
     ACCT.playerProfile(id).then(r => { if (ACCT.uid() !== id || !r) return; app.rec = r; const el = $('#rec'); if (el) el.textContent = recText(); }, () => { app.recFor = null; });
   }
-  function recText() { return app.rec && app.recFor === ACCT.uid() ? `${app.rec.wins} W · ${app.rec.losses} L${statusIcons(app.rec) ? ' · ' + statusIcons(app.rec) : ''}` : ''; }
+  function recText() { return app.rec && app.recFor === ACCT.uid() ? `${app.rec.wins} W · ${app.rec.losses} L${profIcons(app.rec) ? ' · ' + profIcons(app.rec) : ''}` : ''; }
   // the two account buttons on the home screen: sign in (or your name once signed in) and the leaderboard
   function homeAcctBtn() {
     if (!ACCT.enabled) return '';
@@ -1880,10 +1882,11 @@
   function whoStat(v, seat) {
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
-    const t = [p && p.rank ? '#' + p.rank : '', p ? statusIcons(p, true) : '', coin].filter(Boolean).join(' ');
+    const t = [p && p.rank ? '#' + p.rank : '', p ? profIcons(p, true) : '', coin].filter(Boolean).join(' ');
     return t ? `<span class="wst">${t}</span>` : '';
   }
-  function statusIcons(p, brag) { return statuses(p).filter(s => !brag || (s[1] !== 'Rabbit' && s[1] !== 'Turtle')).map(s => s[0]).join(' '); }
+  // (named apart from statusIcons above: two functions with one name left the cards without their status icons)
+  function profIcons(p, brag) { return statuses(p).filter(s => !brag || (s[1] !== 'Rabbit' && s[1] !== 'Turtle')).map(s => s[0]).join(' '); }
   // the game summary as the database wants it: one entry per account
   function statsFor(sum, uids) {
     if (!sum || !sum.seats || !uids || !uids[0] || !uids[1]) return null;
@@ -2041,7 +2044,7 @@
     loadSheet('🏆 Leaderboard', ACCT.leaderboard, rows => {
       if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
       const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
-      const lbStat = (r, i) => statusIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
+      const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
       return `<p>Ranked by wins. A game counts when both players are signed in. Tap a name to see that player's profile and badges.</p>
         <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
         ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
