@@ -1625,7 +1625,9 @@
   }
 
   function showLog() {
-    openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.slice().reverse().map(l => `<div>${esc(l)}</div>`).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    // same order as the strip on the game screen: oldest at the top, newest at the bottom, opened at the newest
+    openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.map(l => `<div>${esc(l)}</div>`).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    const p = $('#sheet .sheet-panel'); p.scrollTop = p.scrollHeight;
   }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
