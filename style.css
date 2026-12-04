@@ -257,47 +257,10 @@ body.dragging { cursor: grabbing; }
 .rost.magic { --cc: var(--magic); } .rost.brute { --cc: var(--brute); } .rost.cunning { --cc: var(--cunning); } .rost.royal { --cc: var(--royal); }
 .ratk { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 
-/* ---------- skins ----------
-   Classic's values are the base above; Felt table (further down) is the default skin. Terminal only changes colors and fonts: same layout, same emojis.
-   Suits: diamonds blue (Magic), clubs green (Brute), spades amber (Cunning), hearts white (classless). */
-:root[data-theme="terminal"] {
-  --bg: #0b0d10; --bg2: #11151a; --panel: #14181d; --line: #2a313a;
-  --text: #e6edf3; --dim: #8b949e; --gold: #d2a8ff; --red: #f85149; --green: #3fd68a;
-  --magic: #4da3ff; --brute: #3fd68a; --cunning: #f2b84b; --royal: #f5f7fa;
-  --font: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; --display: var(--font);
-  --on-gold: #1b0f2e; --glow1: #d2a8ffcc; --glow2: #d2a8ff33;
-  --card: #14181d; --card-fg: #e6edf3; --card-line: #3a434e;
-  --pc1: #14181d; --pc2: #0f1216; --well: #07090b;
-}
-[data-theme="terminal"] body { font-size: 14px; letter-spacing: -.2px; }
-[data-theme="terminal"] .logo, [data-theme="terminal"] .turnbox .big { background: none; color: var(--gold); letter-spacing: 0; }
-[data-theme="terminal"] .logo { font-size: 38px; }
-[data-theme="terminal"] .winner .logo { font-size: 30px; }
-[data-theme="terminal"] .bigcode { letter-spacing: 8px; }
-[data-theme="terminal"] .btn.alt { background: #21262d; border: 1px solid var(--line); }
-[data-theme="terminal"] .status { background: #1e1a10; border-color: #5c4a1e; color: var(--cunning); }
-[data-theme="terminal"] .who.on { background: #1c1528; border-color: var(--gold); color: var(--gold); box-shadow: none; }
-[data-theme="terminal"] .who.on b { color: var(--text); }
-[data-theme="terminal"] .side.opp { background: #120e10; border-color: #5a2a2e; }
-[data-theme="terminal"] .side.mine { background: #0e1116; border-color: #8b949e; }
-[data-theme="terminal"] .side.opp .tag { background: #5a2a2e; color: #ffc9cc; }
-[data-theme="terminal"] .side.mine .tag { background: #e6edf3; color: #0b0d10; }
-[data-theme="terminal"] .side.opp .bench-label { color: #d99a9e; } [data-theme="terminal"] .side.mine .bench-label { color: var(--dim); }
-[data-theme="terminal"] .side.opp .bench { background: #1a1315; } [data-theme="terminal"] .side.mine .bench { background: #161b21; }
-[data-theme="terminal"] .hpbar.mid { --c: var(--cunning); }
-[data-theme="terminal"] .sD { color: var(--magic); } [data-theme="terminal"] .sC { color: var(--brute); }
-[data-theme="terminal"] .sS { color: var(--cunning); } [data-theme="terminal"] .sH { color: var(--royal); }
-[data-theme="terminal"] .clsb { background: var(--bg); border: 1px solid currentColor; box-shadow: none; }
-[data-theme="terminal"] .chip { background: var(--bg); border: 1px solid var(--line); }
-[data-theme="terminal"] .chip.j, [data-theme="terminal"] .card.j { background: var(--card); color: var(--gold); border-color: var(--gold); }
-[data-theme="terminal"] .card.actc { background: #1b2028; border-color: #4a5562; color: var(--text); }
-[data-theme="terminal"] .deckpile { background: repeating-linear-gradient(45deg, #1b2028, #1b2028 5px, #14181d 5px, #14181d 10px); border-color: #3a434e; box-shadow: 2px 2px 0 #3a434eaa, 4px 4px 0 #3a434e55; }
-[data-theme="terminal"] .actions button { font-size: 12px; }
-[data-theme="terminal"] .pc .nm { font-size: 12px; } [data-theme="terminal"] .pc.small .nm { font-size: 9.5px; }
-
-/* ---------- Felt table skin (the default) ----------
-   Classic's fonts, gold accent and layout. Two changes: the table is felt, and every card
-   (Players included) is a cream card sitting on it. data-felt picks the felt color. */
+/* ---------- the table ----------
+   The base values above are the fallback; the game always runs with data-theme="felt": every card
+   (Players included) is a card sitting on a table. data-felt picks the table top (four felts,
+   brown leather, wood) and data-cards picks the card style (classic cream, or colorblind). */
 :root[data-theme="felt"] {
   --bg: #1f6b48; --bg2: #164d34; --panel: #1b5c3e; --line: #3f8f68;
   --text: #f6f3e8; --dim: #b7d3c2;
@@ -309,6 +272,15 @@ body.dragging { cursor: grabbing; }
 [data-theme="felt"][data-felt="purple"] { --bg: #3d3275; --bg2: #2a2256; --panel: #342a66; --line: #62569e; --dim: #c5bfe2; }
 [data-theme="felt"][data-felt="blue"] { --bg: #1f5282; --bg2: #173c61; --panel: #1b4770; --line: #4b82b4; --dim: #bcd2e6; }
 [data-theme="felt"][data-felt="red"] { --bg: #7c2736; --bg2: #5a1b27; --panel: #6b2130; --line: #ab4f5f; --dim: #e8c6cc; }
+/* leather and wood: the grain is a full-color tile (defined on :root so the picker can show it too) */
+:root {
+  --leather: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeGaussianBlur stdDeviation='.6'/%3E%3CfeDiffuseLighting lighting-color='%234a2c1a' surfaceScale='1.5' diffuseConstant='1.1'%3E%3CfeDistantLight azimuth='225' elevation='58'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23a)'/%3E%3C/svg%3E");
+  --woodgrain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='600'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.09 .004' numOctaves='4' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.5 0 0 0 .17 .34 0 0 0 .09 .2 0 0 0 .05 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='360' height='600' filter='url(%23a)'/%3E%3Cpath d='M120 0v600M240 0v600' stroke='%23000' stroke-opacity='.28' stroke-width='1.5'/%3E%3Cpath d='M121.5 0v600M241.5 0v600' stroke='%23fff' stroke-opacity='.07'/%3E%3C/svg%3E");
+}
+[data-theme="felt"][data-felt="leather"] { --bg: #3b2416; --bg2: #2a180d; --panel: #382113; --line: #7d5637; --dim: #dbc4ad; --fuzz: var(--leather); --nap: none; }
+[data-theme="felt"][data-felt="wood"] { --bg: #6b4226; --bg2: #3d2412; --panel: #4f3019; --line: #a3764c; --dim: #ecd9c2; --fuzz: var(--woodgrain); --nap: none; }
+/* stitching belongs on felt and leather; on wood the zones are inlaid lines */
+[data-theme="felt"][data-felt="wood"] .side { border-style: solid; background: #00000033; }
 
 html[data-theme="felt"] { min-height: 100%; background:
   radial-gradient(130% 70% at 50% 0%, #ffffff1c, transparent 60%),
@@ -358,15 +330,16 @@ html[data-theme="felt"] { min-height: 100%; background:
 [data-theme="felt"] .float { color: #c41d24; text-shadow: 0 0 5px #fff, 0 0 2px #fff; }
 [data-theme="felt"] .card { box-shadow: -2px 3px 5px #00000073; }
 
-/* felt color picker (home screen and in-game menu) */
-.felts { display: flex; gap: 12px; margin-top: 10px; }
+/* table picker (home screen and in-game menu) */
+.felts { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .fsw { width: 44px; height: 44px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid #ffffff66; }
+.fsw.leather { background: var(--leather) center / 160px; }
+.fsw.wood { background: var(--woodgrain) center / 200px; }
 .fsw.on { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
 
-/* skin picker (home screen) */
+/* card style picker (home screen and in-game menu) */
 .themes { display: flex; gap: 8px; margin-top: 10px; }
 .themes .opt { margin-top: 0; text-align: center; font-weight: 800; }
-[data-theme="terminal"] .who small { font-size: 10px; letter-spacing: -.5px; white-space: nowrap; }
 
 /* accounts, leaderboard and game history */
 .sheet-panel input { margin-top: 8px; }
@@ -460,3 +433,23 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .news .nline { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; font-size: 14px; line-height: 1.35; }
 .news .nline > span { flex: none; width: 24px; text-align: center; font-size: 18px; }
 .news .btn { margin-top: 22px; }
+
+/* ---------- colorblind cards ----------
+   White lettering on dark cards, and no two suits share a color: diamonds (Magic) blue, clubs (Brute)
+   green, spades (Cunning) amber, hearts (classless) white. Works on every table. */
+:root[data-cards="cb"] {
+  --card: #171b21; --card-fg: #f5f7fa; --card-line: #56616e; --well: #05070a; --ink2: #aab4bf;
+  --magic: #4da3ff; --brute: #2fd693; --cunning: #f5a623; --royal: #f5f7fa;
+}
+[data-cards="cb"] .sD { color: var(--magic); } [data-cards="cb"] .sC { color: var(--brute); }
+[data-cards="cb"] .sS { color: var(--cunning); } [data-cards="cb"] .sH { color: var(--royal); }
+[data-cards="cb"] .card.j, [data-cards="cb"] .chip.j { color: #2a1d00; }
+[data-cards="cb"] .card.actc { background: #18294a; border-color: #5b8fd9; color: #eaf2ff; }
+[data-cards="cb"] .chip { background: #05070a; border-color: var(--card-line); }
+[data-cards="cb"] .chip.j { background: var(--gold); }
+[data-cards="cb"] .pc { --green: #3fd68a; }
+[data-cards="cb"] .hpbar { border-color: #ffffff30; }
+[data-cards="cb"] .pc .atk { background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff14; }
+[data-cards="cb"] .pc .admg.up { color: #8dffb5; } [data-cards="cb"] .pc .admg.down { color: #ff9c9c; }
+[data-cards="cb"] .float { color: #fff; text-shadow: 0 0 6px #c41d24, 0 2px 0 #7a0d12; }
+[data-cards="cb"] .card, [data-cards="cb"] .pc { box-shadow: -2px 3px 6px #000000a6; }
