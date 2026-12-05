@@ -2200,13 +2200,14 @@
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     return p ? crestOf(p, 20) : '';
   }
-  // The draw pile. In a game that began as a challenge, the deck wears the challenger's crest and main color
-  // (the challenger is the host, seat 0). Every other game keeps the normal deck.
+  // The draw pile. In a game that began as a challenge, the deck back is the challenger's crest pattern in
+  // their two crest colors, without the crest itself (the challenger is the host, seat 0). Every other game
+  // keeps the normal deck.
   function deckPile(v, n) {
     const u = CR && ACCT.enabled && v.meta && v.meta.chal && v.meta.uids, p = u && u[0] ? profOf(u[0]) : null;
     if (!p) return `<div class="deckpile" id="deckpile" title="Draw pile"><b>${n}</b><span>deck</span></div>`;
     const c = CR.clean(p.crest) || CR.defaultFor(p.id);
-    return `<div class="deckpile cr" id="deckpile" title="Draw pile: ${esc(p.username)}'s deck" style="--dc:${CR.hex(c.a)};--dt:${CR.light(c.a) ? '#1c1b1a' : '#f1eada'}">${crestOf(p, 26)}<b>${n}</b></div>`;
+    return `<div class="deckpile cr" id="deckpile" title="Draw pile: ${esc(p.username)}'s deck">${CR.back(c)}<i><b>${n}</b><span>deck</span></i></div>`;
   }
   // the crest builder, opened from your own profile
   function showCrest() {
