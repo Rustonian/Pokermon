@@ -2414,10 +2414,12 @@
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['coal', "Christmas Player. 200 HP, the most in the game, and exactly one attack: Disappoint, for 20."],
-      ['sugar_plum', "Christmas Player. Sweet Dreams puts the target to sleep; Pirouette does 40, or 60 on heads."],
+      ['sugar_plum', "Christmas Player. Sweet Dreams is free and puts the target to sleep; Pirouette does 40, or 60 on heads."],
       ['rat_king', "Christmas Player. Filthy Bite infects; Swarm does 50 and hits every Player on the opposing Bench for 10."],
     ],
-    roster: [],  // renames, class moves, departures; hides itself while empty
+    roster: [    // renames, class moves, departures; hides itself while empty
+      ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> now needs 3 energy and heals 50 on your most damaged Player. Before, it was free and healed 20 on each Bench Player."],
+    ],
     rules: [
       [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
       ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],

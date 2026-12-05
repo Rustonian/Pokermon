@@ -935,7 +935,7 @@
     const mine = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
-    if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const h = heal(st, c, 30); log(st, `${shortName(c)} heals ${h}.`); }
+    if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const h = heal(st, c, atk.mend || 30); log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up: it takes 30 less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));

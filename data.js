@@ -18,6 +18,7 @@
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (Stressed Mom): her attacks do n more while she has that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
+// `mend: n` on a `mend` attack heals n instead of 30 (Hot Cocoa).
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
 // It does not reduce its own recoil, burn, poison, infection or Booby Trap.
@@ -165,7 +166,7 @@
       { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest energy card from every opposing Player and attaches them to him. Once per game' } ] },
     { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, event: 'xmas', lastNerve: 20, nerveAt: 50,
       ability: 'Last Nerve: her attacks do 20 more while she has 50 HP or less', attacks: [
-      { name: 'Hot Cocoa', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
+      { name: 'Hot Cocoa', dmg: 0, total: 3, min: 0, effect: 'mend', mend: 50, text: 'Heal 50 on your most damaged Player' },
       { name: 'Anxiety Attack', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, text: 'Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
     { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, event: 'xmas', benchBoost: 10,
       ability: "Light the Way: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
@@ -177,9 +178,9 @@
       { name: 'Timber!', dmg: 80, total: 24, min: 14, effect: 'self30', text: 'Deals 30 to itself' } ] },
     // A stocking stuffer nobody asked for: the biggest HP in the game and one feeble attack
     { id: 'coal', icon: '⚫', name: 'Lump of Coal', cls: 'brute', hp: 200, retreat: 3, event: 'xmas', attacks: [
-      { name: 'Disappoint', dmg: 20, total: 6, min: 3 } ] },
+      { name: 'Disappoint', dmg: 20, total: 3, min: 3 } ] },
     { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 70, retreat: 0, event: 'xmas', attacks: [
-      { name: 'Sweet Dreams', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
+      { name: 'Sweet Dreams', dmg: 10, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pirouette', dmg: 40, total: 14, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
     { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, event: 'xmas', attacks: [
       { name: 'Filthy Bite', dmg: 20, total: 9, min: 5, effect: 'infect', text: 'Infects the target: 10 damage every turn until it is knocked out. Any heal cures it' },
