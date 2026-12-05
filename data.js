@@ -20,7 +20,7 @@
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
 // `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, Hot Cocoa).
 // `coins: n, per: m` on a `triplesnap` attack flips n coins for m damage per heads instead of 3 coins at 30 (Reindeer Games).
-// Effect `pestilence` (Rat King, Zombie) infects the target. Every infection, The Plague's included, spreads to the team when its carrier goes from the Arena to the Bench: see pestSpread in engine.js.
+// Effect `pestilence` (Rat King, Zombie) infects the target. Every infection an attack gives, The Plague's included, marks its Player `pest` and spreads to the team once, when that Player goes from the Arena to the Bench: see pestSpread in engine.js.
 // `lullaby: 'ability name'` (Sugar Plum Fairy): while she is in the Arena, the opposing Arena Player falls asleep at the start of each of its turns.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.

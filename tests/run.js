@@ -345,7 +345,7 @@ function badges(start) {
   for (const mode of ['retreat', 'stay', 'heal']) {
     const x = pos('zombie_barbarian', 'coal'); const o = 1 - x.p;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undead Infection') }, tails);
-    ok(!e && x.foe.status.infect && x.O.bench.every(i => !x.O.chars[i].status.infect), 'rule: Undead Infection', 'the target was not marked, or the Bench was infected at once: ' + e);
+    ok(!e && x.foe.status.infect && x.foe.status.pest && x.O.bench.every(i => !x.O.chars[i].status.infect), 'rule: Undead Infection', 'the target was not marked, or the Bench was infected at once: ' + e);
     E.apply(x.st, o, { type: 'draw' }, tails);
     if (mode === 'heal') { const h = { id: 'test-heart', r: '5', s: 'H' }; x.O.hand.push(h); const he = E.apply(x.st, o, { type: 'heal', iid: x.foe.iid, cardId: h.id }, tails); ok(!he && !x.foe.status.infect, 'rule: Undead Infection', 'a heart did not cure it: ' + he); }
     if (mode !== 'stay') {
@@ -357,25 +357,26 @@ function badges(start) {
     const want = mode === 'retreat';
     ok(others.length > 0 && others.every(c => !!c.status.infect === want), 'rule: Undead Infection', `${mode}: the rest of the team ${want ? 'was not' : 'was'} infected`);
   }
-  // Every infection is contagious, not only Undead Infection and Pestilence: a plain infection with no carrier mark spreads on a retreat,
-  // a teammate cured after The Plague catches it again, and it spreads every time, not once.
+  // Every infection an attack gives is contagious and spreads once: The Plague's victims carry it too, a Player that caught it from a
+  // teammate does not pass it on, and a carrier that has spread it cannot spread it again.
   {
-    const x = pos('zombie_barbarian', 'coal'); const o = 1 - x.p;
-    x.foe.status.infect = true; // however it was caught
-    E.apply(x.st, x.p, { type: 'endTurn' }, tails); E.apply(x.st, o, { type: 'draw' }, tails);
-    x.foe.energy = x.st.deck.splice(0, E.def(x.foe).retreat);
-    const first = x.O.bench[0];
-    const re = E.apply(x.st, o, { type: 'retreat', to: first, cardIds: x.foe.energy.map(c => c.id) }, tails);
+    const x = pos('street_rat', 'coal'); const o = 1 - x.p;
+    x.me.energy = x.st.deck.filter(c => c.s === 'S').slice(0, 4);
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails);
     const team = () => [x.O.arena, ...x.O.bench].filter(i => !x.O.ko.includes(i)).map(i => x.O.chars[i]);
-    ok(!re && team().length > 1 && team().every(c => c.status.infect), 'rule: contagious infection', 'a plain infection did not spread on a retreat: ' + re);
-    ok(!('pest' in x.foe.status), 'rule: contagious infection', 'the old carrier mark is still being set');
-    // cure everyone but the new Arena Player, then pull it out: it spreads again
-    const now = x.O.chars[x.O.arena]; for (const c of team()) if (c !== now) delete c.status.infect;
-    E.pestSpread(x.st, x.O, now);
-    ok(team().every(c => c.status.infect), 'rule: contagious infection', 'the infection only spread once');
-    // a cured Player carries nothing
-    for (const c of team()) delete c.status.infect; E.pestSpread(x.st, x.O, now);
-    ok(team().every(c => !c.status.infect), 'rule: contagious infection', 'a healthy Player infected its team');
+    ok(!e && team().length > 1 && team().every(c => c.status.infect && c.status.pest), 'rule: contagious infection', 'The Plague did not leave every Player infected and contagious: ' + e);
+    // cure the whole Bench, then the Arena Player (still a carrier) goes to the Bench: they all catch it again, unmarked
+    const carrier = x.O.chars[x.O.arena], rest = () => team().filter(c => c !== carrier);
+    for (const c of rest()) { delete c.status.infect; delete c.status.pest; }
+    E.pestSpread(x.st, x.O, carrier);
+    ok(rest().every(c => c.status.infect && !c.status.pest) && carrier.status.infect && !carrier.status.pest, 'rule: contagious infection', 'a Plague carrier did not spread it, or the mark stayed');
+    // second hand: one of those teammates goes to the Bench with a cured teammate around, and nothing spreads
+    const second = rest()[0], third = rest()[1]; delete third.status.infect;
+    E.pestSpread(x.st, x.O, second);
+    ok(!third.status.infect, 'rule: contagious infection', 'a Player that caught it from a teammate passed it on');
+    // and the original carrier cannot spread it a second time
+    E.pestSpread(x.st, x.O, carrier);
+    ok(!third.status.infect, 'rule: contagious infection', 'a carrier spread it twice');
   }
 }
 
