@@ -178,6 +178,24 @@
     if (error) fail(error);
     loadSeq++; A.profile = data; changed();
   };
+  // Notifications (push.js, section 12 of schema.sql, supabase/functions/turn-push).
+  // the public half of the key this game signs its notifications with; asked for once per device
+  A.pushKey = async () => {
+    let k = ''; try { k = localStorage.getItem('pkm-push-key') || ''; } catch (e) { }
+    if (k) return k;
+    const { data, error } = await sb.functions.invoke('turn-push', { body: { key: true } });
+    if (error || !data || !data.key) fail('Notifications are not switched on for the game yet. Try again later.');
+    try { localStorage.setItem('pkm-push-key', data.key); } catch (e) { }
+    return data.key;
+  };
+  A.pushSave = async sub => {
+    const k = (sub && sub.keys) || {};
+    const { error } = await sb.rpc('push_subscribe', { p_endpoint: sub.endpoint, p_p256dh: k.p256dh, p_auth: k.auth, p_ua: navigator.userAgent });
+    if (error) { try { localStorage.removeItem('pkm-push-key'); } catch (e) { } fail(error); }
+  };
+  A.pushDrop = async endpoint => { const { error } = await sb.rpc('push_unsubscribe', { p_endpoint: endpoint }); if (error) fail(error); };
+  // tell the other player's devices it is their turn. Best effort: the game never waits on it.
+  A.turnPush = id => { try { if (sb && id && A.uid()) sb.functions.invoke('turn-push', { body: { game: id } }).catch(() => { }); } catch (e) { } };
   A.challengeAccept = async id => { const { data, error } = await sb.rpc('accept_challenge', { p_game: id }); if (error) fail(error); return data; };
 
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.
