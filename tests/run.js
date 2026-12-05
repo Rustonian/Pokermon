@@ -178,6 +178,29 @@ function rules() {
     const again = E.apply(st, p, { type: 'attach', iid: P.arena, cardId: P.hand[0].id }, rng);
     ok(!!again, 'rule: one card play', 'a second card play in one turn was allowed');
   }
+  // chat: one message per turn, on your own turn, cleaned up, and it changes nothing but the log
+  {
+    const { st, rng, p } = start(21); const P = st.players[p];
+    ok(!!E.apply(st, 1 - p, { type: 'say', text: 'hi' }, rng), 'rule: chat', 'a message was sent on the other player\'s turn');
+    ok(!!E.apply(st, p, { type: 'say', text: '   ' }, rng) && !st.t.said, 'rule: chat', 'an empty message was sent, or it used up the turn\'s message');
+    ok(!!E.apply(st, p, { type: 'say' }, rng) && !st.t.said, 'rule: chat', 'a message with no text was sent');
+    const snap = s => { const c = JSON.parse(JSON.stringify(s)); delete c.log; delete c.seq; delete c.clock; delete c.turnLog; delete c.t.said; delete c.coins; return JSON.stringify(c); };
+    const before = snap(st), lines = st.log.length;
+    const err = E.apply(st, p, { type: 'say', text: '  nice\n\u0001try   pal ' + 'x'.repeat(300) }, rng);
+    const line = st.log[st.log.length - 1];
+    ok(!err && st.log.length === lines + 1, 'rule: chat', 'a message was refused: ' + err);
+    ok(line.startsWith(E.SAY + ' ' + P.name + ': nice try pal x') && !/[\u0000-\u001f]/.test(line), 'rule: chat', 'the log line is wrong: ' + JSON.stringify(line));
+    ok(Array.from(line).length === Array.from(E.SAY + ' ' + P.name + ': ').length + E.SAY_MAX, 'rule: chat', 'a long message was not cut to ' + E.SAY_MAX);
+    ok(snap(st) === before, 'rule: chat', 'a message changed something besides the log');
+    ok(E.viewFor(st, 1 - p).log.includes(line) && E.viewFor(st, p).log.includes(line), 'rule: chat', 'a player cannot see the message');
+    ok(!!E.apply(st, p, { type: 'say', text: 'again' }, rng), 'rule: chat', 'a second message in one turn was allowed');
+    ok(!E.apply(st, p, { type: 'draw' }, rng) && !E.apply(st, p, { type: 'endTurn' }, rng), 'rule: chat', 'the turn could not go on after a message');
+    ok(st.turn === 1 - p && st.t.recap.includes(line), 'rule: chat', 'the message is missing from the other player\'s recap');
+    ok(!!E.apply(st, p, { type: 'say', text: 'out of turn' }, rng), 'rule: chat', 'a message was sent out of turn');
+    ok(!E.apply(st, 1 - p, { type: 'say', text: 'my go' }, rng), 'rule: chat', 'the other player could not send a message on their turn');
+    st.pending.push({ type: 'discardDown', player: p, n: 1 });
+    ok(!!E.apply(st, p, { type: 'say', text: 'x' }, rng), 'rule: chat', 'a message was sent while a choice was waiting');
+  }
   // the first player cannot attack on turn 1, and nobody can move out of turn
   {
     const { st, rng, p } = start(12);

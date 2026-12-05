@@ -201,6 +201,7 @@
       voice(t, N.C4, 0.75, { vowel: 'oo', gain: 0.1, attack: 0.15, release: 0.3 });
     },
     good(t) { wood(t, N.E4, 0.3, 0.3); wood(t + 0.11, N.A4, 0.4, 0.3); },
+    say(t) { wood(t, N.A4, 0.18, 0.22); wood(t + 0.09, N.E4, 0.22, 0.2); }, // a chat message: two soft knocks
     activity(t) { // a quick run up a marimba
       [N.A3, N.D4, N.E4, N.A4].forEach((f, i) => wood(t + i * 0.06, f, 0.32, 0.26));
       pluck(t + 0.24, N.A3, 0.7, 0.16);
@@ -269,6 +270,7 @@
   // Which sound goes with a line of the game log? Both players get the same log, so both hear it.
   // (Attack damage and coin flips are timed with their animations instead, in app.js.)
   const RULES = [
+    [/^\u{1F4AC}/u, 'say'], // a chat message: checked first, so the words in it can't set off another sound
     [/Nine Lives!|Revival!|Immortality!/, 'revive'],
     [/wakes up/, 'good'],
     [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|Dodge:|Dread: heads|wears off|^New game|Teams are set|revealed/, null],
