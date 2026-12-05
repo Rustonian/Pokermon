@@ -988,9 +988,9 @@
   // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
   function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.effect === 'warpath'); }
   // on the game screen a printed number keeps its old form (ranges, no icon): live cards show the real damage there
-  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   // previews (character list, Pick your team): a "+" after the number, and the condition icon beside it
-  function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
+  function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? '0-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
   // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
   const AFFLICTS = { infect: 'infect', plague: 'infect', pestilence: 'infect', poison: 'poison', burn: 'burn' };
   function affIcon(a) {
@@ -1021,7 +1021,7 @@
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
       const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
       if (s[0] === 'sleep' && c.status.sleep === 'frozen') return [s[0], '🧊', 'Frozen: flips a coin each turn, tails it can\u2019t attack'];
-      if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Pestilence: infected, 10 damage at the start of every turn. If it goes to the Bench, however it gets there, the rest of its team is infected too. Any heal cures it'];
+      if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes to the Bench, however it gets there, the rest of its team is infected too. Any heal cures it'];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
@@ -1430,7 +1430,7 @@
       html = `<div class="coinbox" data-ov="coin">${app.coin.sets.map(s => {
         const h = s.flips.filter(Boolean).length;
         return `<div class="coinset"><div class="evwho">Coin flip · ${esc(s.label)}</div>
-          <div class="coins">${s.flips.map(f => `<div class="coin ${f ? 'h' : 't'}"><div class="cf ch">H</div><div class="cf ct">T</div></div>`).join('')}</div>
+          <div class="coins${s.flips.length > 3 ? ' many' : ''}">${s.flips.map(f => `<div class="coin ${f ? 'h' : 't'}"><div class="cf ch">H</div><div class="cf ct">T</div></div>`).join('')}</div>
           <div class="coinres">${esc(s.note || (s.flips.length === 1 ? (h ? 'Heads' : 'Tails') : `${h} heads, ${s.flips.length - h} tails`))}</div></div>`;
       }).join('')}</div>`;
     } else if (v && app.box) {
@@ -2538,7 +2538,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-nudge';
+  const NEWS_ID = '2026-12-05-card-adjustments';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2551,7 +2551,10 @@
       ['rat_king', "Christmas Player. Bad Dreams puts the target to sleep; Pestilence does 40 and infects, and the infection spreads to the whole team if that Player goes to the Bench."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
-      ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> now needs 3 energy and heals 50 on your most damaged Player. Before, it was free and healed 20 on each Bench Player."],
+      ['zombie_barbarian', "<b>Zombie's Undead Infection</b> now spreads like Pestilence: if the infected Player goes to the Bench, however it gets there, the rest of its team is infected too."],
+      ['white_wizard', "<b>White Wizard's Healing Light</b> heals 30 plus 10 for every heart card attached to him."],
+      ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> heals 30 plus 10 for every heart card attached to her (was a flat 50), and <b>Anxiety Attack</b> does 20 more for every heart card attached to her."],
+      ['rudolph', "<b>Rudolph's Reindeer Games</b> now flips 5 coins for 20 damage per heads, up to 100. Before, it was 3 coins at 30."],
     ],
     rules: [
       [null, "<b>Nudge.</b> Waiting on someone? Tap Nudge under the game on your home screen, or in the game menu, and they get an email. One nudge per turn. Switch emails off in your profile if you would rather not get them.", '🃏'],

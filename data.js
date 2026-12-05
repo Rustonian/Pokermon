@@ -18,8 +18,9 @@
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (Stressed Mom): her attacks do n more while she has that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
-// `mend: n` on a `mend` attack heals n instead of 30 (Hot Cocoa).
-// Effect `pestilence` (Rat King) infects the target and marks it `pest`: see pestSpread in engine.js.
+// `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, Hot Cocoa).
+// `coins: n, per: m` on a `triplesnap` attack flips n coins for m damage per heads instead of 3 coins at 30 (Reindeer Games).
+// Effect `pestilence` (Rat King, Zombie) infects the target and marks it `pest`: see pestSpread in engine.js.
 // `lullaby: 'ability name'` (Sugar Plum Fairy): while she is in the Arena, the opposing Arena Player falls asleep at the start of each of its turns.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
@@ -146,10 +147,10 @@
       { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
     { id: 'white_wizard', icon: '🧙‍♂️', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, heartsDouble: true,
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
-      { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
+      { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to him' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, attacks: [
-      { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'infect', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it' },
+      { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'pestilence', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, attacks: [
@@ -168,12 +169,12 @@
       { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest energy card from every opposing Player and attaches them to him. Once per game' } ] },
     { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, event: 'xmas', lastNerve: 20, nerveAt: 50,
       ability: 'Last Nerve: her attacks do 20 more while she has 50 HP or less', attacks: [
-      { name: 'Hot Cocoa', dmg: 0, total: 3, min: 0, effect: 'mend', mend: 50, text: 'Heal 50 on your most damaged Player' },
-      { name: 'Anxiety Attack', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, text: 'Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
+      { name: 'Hot Cocoa', dmg: 0, total: 3, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to her' },
+      { name: 'Anxiety Attack', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
     { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, event: 'xmas', benchBoost: 10,
       ability: "Light the Way: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
       { name: 'Red Nose Glare', dmg: 20, total: 6, min: 3 },
-      { name: 'Reindeer Games', dmg: 0, total: 14, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
+      { name: 'Reindeer Games', dmg: 0, total: 14, min: 8, effect: 'triplesnap', coins: 5, per: 20, text: 'Flip 5 coins: 20 damage per heads' } ] },
     { id: 'xmas_tree', icon: '🎄', name: 'Christmas Tree', cls: 'brute', hp: 110, retreat: 3, event: 'xmas', koActs: 2,
       ability: 'Presents Underneath: when it is knocked out, you draw 2 Activity cards instead of 1', attacks: [
       { name: 'Pine Needles', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },

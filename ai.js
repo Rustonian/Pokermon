@@ -12,7 +12,7 @@
 
   function estimate(st, atk, me, target, inArena, boost) {
     const sure = st.players[me.owner].loaded > 0; // Loaded Coin: every flip is heads
-    let d = atk.effect === 'triplesnap' ? (sure ? 90 : 45) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg + (atk.flipBonus ? (sure ? atk.flipBonus : atk.flipBonus / 2) : 0);
+    let d = atk.effect === 'triplesnap' ? (sure ? E.snapMax(atk) : E.snapMax(atk) / 2) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg + (atk.flipBonus ? (sure ? atk.flipBonus : atk.flipBonus / 2) : 0);
     if (boost) d += atk.boost;
     if (atk.perOwnEnergy) d += Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - d));
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
@@ -47,7 +47,7 @@
         let possessIdx = null;
         if (atk.effect === 'possess') { // switch off the most dangerous attack the target can pay for
           if (foe.wasPossessed) continue;
-          const threat = x => x.effect === 'triplesnap' ? 45 : x.effect === 'fate' ? 40 : x.dmg + (x.flipBonus || 0) / 2 + (x.effect ? 5 : 0);
+          const threat = x => x.effect === 'triplesnap' ? E.snapMax(x) / 2 : x.effect === 'fate' ? 40 : x.dmg + (x.flipBonus || 0) / 2 + (x.effect ? 5 : 0);
           const fa = def(foe).attacks, ready = fa.map((x, i) => i).filter(i => canPay(foe, fa[i]));
           possessIdx = maxBy(ready.length ? ready : fa.map((x, i) => i), i => threat(fa[i]));
           score += ready.length ? 12 + threat(fa[possessIdx]) / 2 : 6; // a ready big attack is worth more than a small hit

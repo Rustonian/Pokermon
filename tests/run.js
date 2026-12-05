@@ -310,6 +310,44 @@ function badges(start) {
   { const x = turnDraw(0, 5); ok(!x.err && x.T.dk === true && x.st.deck.length === 4 && x.P.hand.length === 1, 'badge: Full Deck', 'a reshuffle of the discard pile did not count: ' + x.err); }
   // Hoarder
   for (const [n, want] of [[9, true], [8, false]]) { const x = pos('elf', 'elf'); x.P.hand = x.st.deck.splice(0, n); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].hd === want, 'badge: Hoarder', `${n} cards in hand gave ${x.st.sum.seats[x.p].hd}`); }
+  // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----
+  // the attacker keeps 8 plain energy cards plus exactly n heart cards
+  const hearts = (x, n) => { const h = x.me.energy.filter(E.isHeart), o = x.me.energy.filter(c => !E.isHeart(c)); ok(h.length >= n, 'rule: hearts set-up', 'not enough hearts to test with'); x.me.energy = o.slice(0, 8).concat(h.slice(0, n)); return x; };
+  for (const [who, atk, base] of [['white_wizard', 'Healing Light', 30], ['stressed_mom', 'Hot Cocoa', 30]]) for (const n of [0, 1, 3]) {
+    const x = hearts(pos(who, 'coal'), n); x.me.dmg = 70;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
+    ok(!e && x.me.dmg === 70 - (base + 10 * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + 10 * n}: ${e}`);
+  }
+  for (const n of [0, 2]) {
+    const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Anxiety Attack') }, tails);
+    ok(!e && x.foe.dmg === 20 + 20 * n && x.me.dmg === 20, 'rule: Anxiety Attack', `${n} hearts did ${x.foe.dmg} (want ${20 + 20 * n}) and ${x.me.dmg} to herself (want 20): ${e}`);
+    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 20), 'rule: Anxiety Attack', 'the Bench damage is no longer a flat 20');
+  }
+  for (const [rng, want] of [[heads, 100], [tails, 0]]) {
+    const x = pos('rudolph', 'kraumpus'); const from = x.st.log.length;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Reindeer Games') }, rng);
+    const line = x.st.log.slice(from).find(l => l.startsWith('Flips:')) || '';
+    ok(!e && x.foe.dmg === want && (line.match(/\b[HT]\b/g) || []).length === 5, 'rule: Reindeer Games', `did ${x.foe.dmg}, want ${want}; log: ${line}; ${e}`);
+  }
+  { const x = pos('rudolph', 'coal'); let n = 0; const rng = () => (n++ % 2 ? 0.9 : 0.1); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Reindeer Games') }, rng); ok(x.foe.dmg > 0 && x.foe.dmg < 100 && x.foe.dmg % 20 === 0, 'rule: Reindeer Games', 'a mixed flip did ' + x.foe.dmg); }
+  { const x = pos('rudolph', 'coal'); ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[idx(x.me, 'Reindeer Games')]).printed === 100 && E.snapMax({}) === 90, 'rule: Reindeer Games', 'the best case shown is not 100, or 3 coin attacks changed'); }
+  // Undead Infection: the target is infected; going to the Bench infects the rest of its team, staying or healing first does not
+  for (const mode of ['retreat', 'stay', 'heal']) {
+    const x = pos('zombie_barbarian', 'coal'); const o = 1 - x.p;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undead Infection') }, tails);
+    ok(!e && x.foe.status.infect && x.foe.status.pest && x.O.bench.every(i => !x.O.chars[i].status.infect), 'rule: Undead Infection', 'the target was not marked, or the Bench was infected at once: ' + e);
+    E.apply(x.st, o, { type: 'draw' }, tails);
+    if (mode === 'heal') { const h = { id: 'test-heart', r: '5', s: 'H' }; x.O.hand.push(h); const he = E.apply(x.st, o, { type: 'heal', iid: x.foe.iid, cardId: h.id }, tails); ok(!he && !x.foe.status.infect, 'rule: Undead Infection', 'a heart did not cure it: ' + he); }
+    if (mode !== 'stay') {
+      x.foe.energy = x.st.deck.splice(0, E.def(x.foe).retreat);
+      const re = E.apply(x.st, o, { type: 'retreat', to: x.O.bench[0], cardIds: x.foe.energy.map(c => c.id) }, tails);
+      ok(!re, 'rule: Undead Infection', 'the retreat was refused: ' + re);
+    }
+    const others = [x.O.arena, ...x.O.bench].filter(i => i !== x.foe.iid && !x.O.ko.includes(i)).map(i => x.O.chars[i]);
+    const want = mode === 'retreat';
+    ok(others.length > 0 && others.every(c => !!c.status.infect === want), 'rule: Undead Infection', `${mode}: the rest of the team ${want ? 'was not' : 'was'} infected`);
+  }
 }
 
 // ---------- run ----------
