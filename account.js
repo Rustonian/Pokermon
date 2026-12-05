@@ -62,6 +62,20 @@
     if (error) fail(error);
     await setUser(data.user);
   };
+  // Google sign-in (switched on with googleSignIn in config.js, once the provider is set up in Supabase).
+  // The player leaves for Google and lands back on the same address, signed in.
+  A.google = enabled && !!cfg.googleSignIn;
+  A.signInGoogle = async () => {
+    if (!sb) fail("Can't reach the server. Check your connection.");
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname + location.search } });
+    if (error) fail(error);
+  };
+  // a username to offer a player who signed in with Google: their first name, if it fits the rules
+  A.suggestName = () => {
+    const m = (A.user && A.user.user_metadata) || {};
+    const n = String(m.given_name || m.full_name || m.name || '').split(/\s+/)[0].replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
+    return A.validName(n) ? n : '';
+  };
   A.signOut = async () => { try { await sb.auth.signOut(); } catch (e) { } A.user = null; A.profile = null; changed(); };
   A.setUsername = async username => {
     username = username.trim();
@@ -147,6 +161,8 @@
   // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
   // Declining or withdrawing a challenge is gameDelete.
   A.challenge = async (opponentId, teams) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams }); if (error) fail(error); return data; };
+  // tell the challenged player by email (supabase/functions/challenge-email). Best effort: a challenge still works without it.
+  A.challengeEmail = id => { try { if (sb && id) sb.functions.invoke('challenge-email', { body: { game: id } }).catch(() => { }); } catch (e) { } };
   A.challengeAccept = async id => { const { data, error } = await sb.rpc('accept_challenge', { p_game: id }); if (error) fail(error); return data; };
 
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.
