@@ -78,6 +78,7 @@
   // players take turns picking their 5 from the whole pool, in the open, before choosing an Arena
   // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
   // opts.xmas adds the Christmas Players to the pool (Christmas Tournament games and the holiday window); st.xmas records it.
+  // opts.gift, with opts.xmas in Classic, guarantees each player one Christmas Player (Christmas Tournament games only).
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick: 5, pick3: 3 };
   // Counted as the game goes, for badges: how many Players each side has lost (a Player brought back by
@@ -97,9 +98,14 @@
     shuffle(actDeck, rng);
     const all = poolFor({ xmas: !!opts.xmas }).map(p => p.id);
     const pool = shuffle(all.slice(), rng);
+    // opts.gift (Christmas Tournament games): each player is dealt one Christmas Player first, then the
+    // other 4 come from what is left of the same shuffled pool, exactly as a normal deal would.
+    const xm = opts.gift && opts.xmas && !pick ? pool.filter(id => BY_ID[id].event === 'xmas') : [];
+    const gifts = xm.length >= 2 ? xm.slice(0, 2) : null;
+    const rest = gifts ? pool.filter(id => !gifts.includes(id)) : pool;
     const players = [0, 1].map(p => {
       const chars = {};
-      const ids = pick ? [] : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
+      const ids = pick ? [] : gifts ? [gifts[p]].concat(rest.slice(p * (TEAM_SIZE - 1), (p + 1) * (TEAM_SIZE - 1))) : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
       for (const cid of ids) { const c = newChar(p, cid); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });

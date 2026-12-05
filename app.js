@@ -62,7 +62,7 @@
   const XMAS = { slug: 'xmas-2026', from: 20261221, to: 20261227, dates: 'December 21 through 27' };
   function holiday() { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); return n >= XMAS.from && n <= XMAS.to; }
   // xmas: true for a tournament game; left out, the holiday window decides
-  function freshGame(names, teams, xmas) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas }); }
+  function freshGame(names, teams, xmas) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas, gift: xmas === true }); } // gift: a tournament game deals each player one Christmas Player first
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
@@ -822,7 +822,7 @@
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Pokermon</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
-      <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King.</p>
+      <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
       <p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>
       <p class="muted">Tournament games don't count on the leaderboard. The champion earns the 🎄 Christmas Champion badge.</p>
       <button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas Players</button></div>`;
@@ -2407,11 +2407,12 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-plum';
+  const NEWS_ID = '2026-12-05-gift';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
-      [null, `<b>Nine Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}. Three are new.`, '🎁'],
+      [null, `<b>Nine Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}.`, '🎁'],
+      [null, "<b>A guaranteed Christmas Player.</b> In every tournament game you are dealt one Christmas Player first. Your other 4 come from the whole pool as usual.", '🎅'],
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['coal', "Christmas Player. 200 HP, the most in the game, and exactly one attack: Disappoint, for 20."],
