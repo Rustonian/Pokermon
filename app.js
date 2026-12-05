@@ -2643,12 +2643,34 @@
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, done);
   }
+  // ---------- welcome (brand new accounts) ----------
+  // A brand new account gets this instead of the news: none of the news is news to someone who just joined.
+  // Shown once, the first time the account lands on the home screen. When the demo exists, point the first button at it.
+  const WELCOME_DAYS = 7; // an older account on a new device is not greeted again
+  const WELCOME_SINCE = Date.parse('2026-12-05T20:00:00Z'); // when the welcome went live: accounts from before it are not greeted
+  const welcomeKey = () => 'pkm-welcome-' + ACCT.user.id;
+  const joinedAt = () => Date.parse((ACCT.profile && ACCT.profile.created_at) || '') || 0;
+  const isNewcomer = () => { const t = joinedAt(); return t >= WELCOME_SINCE && Date.now() - t < WELCOME_DAYS * 864e5; };
+  // the account was made on or after the day this news went out (NEWS_ID starts with that date)
+  const joinedAfterNews = () => { const t = joinedAt(), n = Date.parse(NEWS_ID.slice(0, 10)); return !!t && !!n && t >= n; };
+  function showWelcome() {
+    const done = () => { if (signedIn()) { store.set(welcomeKey(), 1); store.set(newsKey(), NEWS_ID); } };
+    openSheet(`<div class="detail news welcome"><h3>Welcome to Motley52, ${esc(ACCT.profile.username)}!</h3>
+      <p>Thanks for joining our community. You are now part of a motley crew of mages, brutes and scoundrels, and we are glad to have you.</p>
+      <p>New to the game? It takes about a minute to learn.</p>
+      <button class="btn" ${son(() => { done(); closeSheet(); showQuick(); })}>Click here to learn in 60 seconds</button>
+      <button class="btn ghost" ${son(() => { done(); closeSheet(); })}>I'm ready to play</button>
+      <p class="godspeed">Good luck and godspeed.</p></div>`, done);
+  }
   // wait a moment so the sign-in sheet and welcome message are out of the way; never cover another sheet or a game
   function maybeNews() {
     clearTimeout(app.newsTm);
     app.newsTm = setTimeout(() => {
       if (!signedIn() || !ACCT.ready || app.mode || app.page || app.wantGame || app.afterAuth || ACCT.recovery) return;
-      if (!$('#sheet').classList.contains('hidden') || store.get(newsKey()) === NEWS_ID) return;
+      if (!$('#sheet').classList.contains('hidden')) return;
+      if (isNewcomer() && !store.get(welcomeKey())) return showWelcome();
+      if (store.get(newsKey()) === NEWS_ID) return;
+      if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
       showNews();
     }, 700);
   }
