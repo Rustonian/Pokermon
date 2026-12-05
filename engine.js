@@ -413,6 +413,13 @@
     return err;
   }
 
+  // The one class suit a whole team shares, with Classless (hearts) Players counting as wild: 'D', 'C' or 'S'.
+  // '' for a mixed team, and for a team that is all Classless, since it has no suit of its own to match.
+  function teamSuit(cids) {
+    const suits = new Set(cids.map(id => BY_ID[id] && CLASSES[BY_ID[id].cls].suit));
+    suits.delete('H');
+    return cids.length >= 3 && suits.size === 1 && 'DCS'.includes([...suits][0]) ? [...suits][0] : '';
+  }
   // The facts about a finished game that badges are worked out from. Both devices send this with their
   // result, and it only counts when the two copies match.
   function summary(st) {
@@ -423,7 +430,7 @@
         flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
         mk: (st.tally && st.tally[p].mk) || 0,
         mar: !!(st.tally && st.tally[p].mar), tm: !!(st.tally && st.tally[p].tm), dg: !!(st.tally && st.tally[p].dg), se: !!(st.tally && st.tally[p].se), ge: !!(st.tally && st.tally[p].ge),
-        ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT, dk: !!(st.tally && st.tally[p].dk),
+        ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT, dk: !!(st.tally && st.tally[p].dk), fl: teamSuit(cs.map(c => c.cid)),
         warm: P.bench.filter(i => !P.chars[i].up).length };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: REGULAR.map(d => d.id).sort(), seats }; // Collector is the regular roster only
@@ -1138,7 +1145,7 @@
   }
 
   const api = { snapMax, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
+    TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
