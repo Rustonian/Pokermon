@@ -71,7 +71,7 @@
 
   // ---------- click handlers ----------
   let handlers = [];
-  const TIPS = '.abil, .sti'; // anything with a data-tip explanation
+  const TIPS = '.abil, .sti, .tro'; // anything with a data-tip explanation
   const on = fn => { handlers.push(fn); return `data-h="${handlers.length - 1}"`; };
   // sheet buttons use their own registry so a board re-render can't break an open sheet
   let sheetH = [], sheetTok = 0;
@@ -2285,15 +2285,15 @@
     const k = TROPHIES[kind], m = PLACE[place - 1];
     return k && m ? art(k.file + '-' + m.toLowerCase(), `${m} ${k.name}`) : '🏆';
   }
-  function trophyTile(y) {
-    const m = PLACE[y.place - 1] || '', yr = y.at ? new Date(y.at).getFullYear() : '';
-    return `<div class="tro p${y.place}"><i>${trophyIcon(y.kind, y.place)}</i><b>${m}</b><small>${esc(y.name || 'Tournament')}${yr ? ' ' + yr : ''}</small></div>`;
-  }
-  function cabinetHtml(p, mine) {
+  // how a trophy was won, read by tapping or hovering it: "2026 Christmas Tournament champion"
+  const PLACED = ['champion', 'runner-up', 'third place'];
+  function trophyTip(y) { const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim(); }
+  // the cabinet shows only the trophies a player has won, as icons with no words
+  function trophyTile(y) { const tip = esc(trophyTip(y)); return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}">${trophyIcon(y.kind, y.place)}</span>`; }
+  function cabinetHtml(p) {
     const ts = p.trophies || [];
-    return `<p class="step">Trophy Cabinet${ts.length ? ' · ' + ts.length : ''}</p>
-      ${ts.length ? `<div class="tros">${ts.map(trophyTile).join('')}</div>`
-        : `<p class="muted cabempty">${mine ? 'Empty for now.' : 'Nothing here yet.'} Trophies are won in tournaments.</p>`}`;
+    return `<p class="step">Trophy Cabinet</p>
+      ${ts.length ? `<div class="tros">${ts.map(trophyTile).join('')}</div>` : '<p class="muted cabempty">Win a tournament to earn a trophy.</p>'}`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
@@ -2327,7 +2327,7 @@
         <div><b>${p.pace != null ? paceText(p.pace) : '–'}</b><small>avg turn</small></div>
       </div>
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
-      ${cabinetHtml(p, mine)}
+      ${cabinetHtml(p)}
       <p class="step">Badges · ${earned} of ${BADGES.length}</p>
       <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
       <p class="muted">Badges are earned in ranked games only.</p>
