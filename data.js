@@ -18,6 +18,8 @@
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (Stressed Mom): her attacks do n more while she has that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
+// `mend: n` on a `mend` attack heals n instead of 30 (Hot Cocoa).
+// Effect `pestilence` (Rat King) infects the target and marks it `pest`: see pestSpread in engine.js.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
 // It does not reduce its own recoil, burn, poison, infection or Booby Trap.
@@ -165,7 +167,7 @@
       { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest energy card from every opposing Player and attaches them to him. Once per game' } ] },
     { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, event: 'xmas', lastNerve: 20, nerveAt: 50,
       ability: 'Last Nerve: her attacks do 20 more while she has 50 HP or less', attacks: [
-      { name: 'Hot Cocoa', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
+      { name: 'Hot Cocoa', dmg: 0, total: 3, min: 0, effect: 'mend', mend: 50, text: 'Heal 50 on your most damaged Player' },
       { name: 'Anxiety Attack', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, text: 'Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
     { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, event: 'xmas', benchBoost: 10,
       ability: "Light the Way: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
@@ -175,6 +177,15 @@
       ability: 'Presents Underneath: when it is knocked out, you draw 2 Activity cards instead of 1', attacks: [
       { name: 'Pine Needles', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Timber!', dmg: 80, total: 24, min: 14, effect: 'self30', text: 'Deals 30 to itself' } ] },
+    // A stocking stuffer nobody asked for: the biggest HP in the game and one feeble attack
+    { id: 'coal', icon: '⚫', name: 'Lump of Coal', cls: 'brute', hp: 200, retreat: 3, event: 'xmas', attacks: [
+      { name: 'Disappoint', dmg: 20, total: 3, min: 3 } ] },
+    { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 70, retreat: 0, event: 'xmas', attacks: [
+      { name: 'Sweet Dreams', dmg: 10, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
+      { name: 'Pirouette', dmg: 40, total: 14, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
+    { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, event: 'xmas', attacks: [
+      { name: 'Bad Dream', dmg: 20, total: 9, min: 5, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
+      { name: 'Pestilence', dmg: 40, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' } ] },
   ];
 
   const ACTIVITIES = [

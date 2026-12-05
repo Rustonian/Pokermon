@@ -300,6 +300,15 @@
   // whose Bench a promote prompt fills. Normally the chooser's own; Oracle's Foresight lets the attacker (`player`) choose for the other side (`of`).
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
   // A curse is not cleared here or at the end of a turn: it stays on the Player, wherever it goes and however long it waits, until its next attack.
+  // Pestilence (Rat King): an infected Player marked `pest` spreads the infection to every other standing Player on its team
+  // the moment it goes from the Arena to the Bench, however it got there: retreat, Teleport Scroll, Mage's Teleport, Smoke Bomb,
+  // or pulled out by the opponent (Banish Hex, a lure). The mark goes when it spreads or when the infection is cured.
+  function pestSpread(st, P, c) {
+    if (!c.status.pest || !c.status.infect) { delete c.status.pest; return; }
+    delete c.status.pest;
+    log(st, `Pestilence: ${shortName(c)} carries the infection back to its team.`);
+    for (const iid of [P.arena, ...P.bench]) { const o = P.chars[iid]; if (!o || o === c || P.ko.includes(iid) || o.status.infect) continue; o.status.infect = true; log(st, `${shortName(o)} is infected.`); }
+  }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
   // does this Player have that Player's ability?
   function abil(c, cid) { return !!c && c.cid === cid; }
@@ -531,7 +540,7 @@
         arena.energy = arena.energy.filter(c => !ids.includes(c.id)); st.discard.push(...cs);
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
-        log(st, `${shortName(arena)} retreats; ${shortName(P.chars[a.to])} enters the Arena.`);
+        log(st, `${shortName(arena)} retreats; ${shortName(P.chars[a.to])} enters the Arena.`); pestSpread(st, P, arena);
         return null;
       }
       case 'teleportIn': { // Mage's Teleport: from the Bench straight into the Arena, nothing discarded
@@ -540,7 +549,7 @@
         if (T.retreated) return 'You have already retreated this turn.';
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.iid); P.bench.push(arena.iid); P.arena = a.iid; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
-        log(st, `${shortName(m)} teleports into the Arena; ${shortName(arena)} goes to the Bench.`);
+        log(st, `${shortName(m)} teleports into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena);
         return null;
       }
       case 'activity': return playActivity(st, p, a, rng);
@@ -562,7 +571,7 @@
   // Every heal goes through here (hearts and Jokers, Potion, healing attacks, Regrow), and any heal at all cures an infection.
   function heal(st, c, amt) {
     const before = c.dmg; c.dmg = Math.max(0, c.dmg - amt);
-    if (c.status.infect) { delete c.status.infect; log(st, `${shortName(c)}'s infection is cured.`); }
+    if (c.status.infect) { delete c.status.infect; delete c.status.pest; log(st, `${shortName(c)}'s infection is cured.`); }
     return before - c.dmg;
   }
 
@@ -594,7 +603,7 @@
   }
 
   // Street Rat's Dodge: any attack aimed at it flips a coin, and on heads the whole attack misses (damage and effects).
-  const AIMED = ['possess', 'curse', 'sleep', 'infect', 'poison', 'burn', 'noretreat', 'dazzle', 'plunder'];
+  const AIMED = ['possess', 'curse', 'sleep', 'infect', 'pestilence', 'poison', 'burn', 'noretreat', 'dazzle', 'plunder'];
   const aimed = atk => atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || AIMED.includes(atk.effect);
   // Grendel's Dread: each opposing Player flips a coin the first time it attacks him, and on tails the whole attack fails.
   // `faced` on the attacker marks that it has had its first try, whichever way the coin fell. Once per opposing Player, for the whole game.
@@ -617,23 +626,23 @@
     if (!card) return 'Activity card not in hand.';
     const k = card.k, nm = ACT_BY_ID[k].name;
     const arena = P.arena && P.chars[P.arena];
-    let msg = '';
+    let msg = '', pestOf = null;
     switch (k) {
       case 'potion': {
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
-        const cured = t.status.infect; delete t.status.infect;
+        const cured = t.status.infect; delete t.status.infect; delete t.status.pest;
         msg = `fully heals ${shortName(t)} (+${heal(st, t, Infinity)})${cured ? ' and cures its infection' : ''}`; break;
       }
       case 'teleport': {
         if (!P.bench.includes(a.to) || !arena) return 'Choose a Bench Player.';
         moveToBench(arena); P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.sleepBlocked = false; T.blockWhy = '';
-        msg = `swaps in ${shortName(P.chars[a.to])}`; break;
+        pestOf = [P, arena]; msg = `swaps in ${shortName(P.chars[a.to])}`; break;
       }
       case 'banish': {
         if (!O.bench.includes(a.iid) || !O.arena) return 'Choose an opposing Bench Player.';
         const old = O.chars[O.arena]; moveToBench(old);
         O.bench = O.bench.filter(x => x !== a.iid); O.bench.push(old.iid); O.arena = a.iid;
-        msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
+        pestOf = [O, old]; msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
       }
       case 'chest': {
         if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
@@ -726,6 +735,7 @@
     }
     P.acts = P.acts.filter(x => x !== card); st.actDiscard.push(card); T.actUsed = true;
     log(st, `${P.name} plays ${nm}: ${msg}.`);
+    if (pestOf) pestSpread(st, pestOf[0], pestOf[1]);
     setEvent(st, { type: 'activity', by: p, icon: ACT_BY_ID[k].icon, lines: [`${P.name} plays ${nm}: ${msg}.`] });
     return null;
   }
@@ -798,8 +808,9 @@
     if (atk.effect === 'lure' && a.pull) {
       moveToBench(foe);
       O.bench = O.bench.filter(x => x !== a.pull); O.bench.push(foe.iid); O.arena = a.pull;
+      const lured = foe;
       foe = O.chars[a.pull]; target = foe;
-      log(st, `${shortName(foe)} is lured into the Arena.`);
+      log(st, `${shortName(foe)} is lured into the Arena.`); pestSpread(st, O, lured);
     }
 
     const dodged = dreads(st, me, target, atk, rng) || dodges(st, target, atk, rng); // either way the whole attack misses
@@ -902,7 +913,8 @@
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
-      if (atk.effect === 'infect' || atk.effect === 'plague') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
+      if (atk.effect === 'infect' || atk.effect === 'plague' || atk.effect === 'pestilence') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
+      if (atk.effect === 'pestilence') s.pest = true;
       if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
@@ -935,7 +947,7 @@
     const mine = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
-    if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const h = heal(st, c, 30); log(st, `${shortName(c)} heals ${h}.`); }
+    if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const h = heal(st, c, atk.mend || 30); log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up: it takes 30 less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
@@ -954,7 +966,7 @@
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {
       moveToBench(me); P.bench = P.bench.filter(x => x !== a.swapTo); P.bench.push(me.iid); P.arena = a.swapTo;
-      log(st, `${shortName(me)} vanishes in the smoke; ${shortName(P.chars[a.swapTo])} enters the Arena.`);
+      log(st, `${shortName(me)} vanishes in the smoke; ${shortName(P.chars[a.swapTo])} enters the Arena.`); pestSpread(st, P, me);
     }
     if (st.phase === 'play' && atk.selfPerHeart && !P.ko.includes(me.iid)) {
       const n = atk.selfPerHeart * me.energy.filter(isHeart).length;
