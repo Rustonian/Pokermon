@@ -313,15 +313,17 @@
   }
 
   // whose Bench a promote prompt fills. Normally the chooser's own; Oracle's Foresight lets the attacker (`player`) choose for the other side (`of`).
+  // the most a `triplesnap` coin attack can do: every coin heads
+  function snapMax(atk) { return (atk.coins || 3) * (atk.per || 30); }
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
   // A curse is not cleared here or at the end of a turn: it stays on the Player, wherever it goes and however long it waits, until its next attack.
-  // Pestilence (Rat King): an infected Player marked `pest` spreads the infection to every other standing Player on its team
+  // Pestilence (Rat King) and Undead Infection (Zombie): an infected Player marked `pest` spreads the infection to every other standing Player on its team
   // the moment it goes from the Arena to the Bench, however it got there: retreat, Teleport Scroll, Mage's Teleport, Smoke Bomb,
   // or pulled out by the opponent (Banish Hex, a lure). The mark goes when it spreads or when the infection is cured.
   function pestSpread(st, P, c) {
     if (!c.status.pest || !c.status.infect) { delete c.status.pest; return; }
     delete c.status.pest;
-    log(st, `Pestilence: ${shortName(c)} carries the infection back to its team.`);
+    log(st, `${shortName(c)} carries the infection back to its team.`);
     for (const iid of [P.arena, ...P.bench]) { const o = P.chars[iid]; if (!o || o === c || P.ko.includes(iid) || o.status.infect) continue; o.status.infect = true; log(st, `${shortName(o)} is infected.`); }
   }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
@@ -882,8 +884,8 @@
     if (dodged) base = 0;
     if (atk.effect === 'triplesnap' && !dodged) {
       let heads = 0; const flips = [];
-      for (let i = 0; i < 3; i++) { const h = flip(st, rng, atk.name, p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
-      base = 30 * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
+      for (let i = 0; i < (atk.coins || 3); i++) { const h = flip(st, rng, atk.name, p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
+      base = (atk.per || 30) * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'fate' && !dodged) {
       let heads = 0; const flips = [];
@@ -973,7 +975,7 @@
     const mine = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
-    if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const h = heal(st, c, atk.mend || 30); log(st, `${shortName(c)} heals ${h}.`); }
+    if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const h = heal(st, c, (atk.mend || 30) + (atk.mendPerHeart || 0) * hearts); log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up: it takes 30 less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
@@ -1048,7 +1050,7 @@
   function preview(st, p, iid, atk, targetIid, boost) {
     const P = st.players[p], O = st.players[1 - p], me = P.chars[iid];
     const flips = atk.effect === 'triplesnap' || atk.effect === 'fate' || !!atk.flipBonus;
-    const printed = atk.effect === 'triplesnap' ? 90 : atk.effect === 'fate' ? 80 : atk.dmg + (atk.flipBonus || 0);
+    const printed = atk.effect === 'triplesnap' ? snapMax(atk) : atk.effect === 'fate' ? 80 : atk.dmg + (atk.flipBonus || 0);
     const out = { printed, dmg: printed, low: atk.flipBonus ? atk.dmg : 0, flips, notes: [], target: null }; // low: what all tails does
     if (!me || !printed || P.ko.includes(iid)) return out;
     const foe = O.arena ? O.chars[O.arena] : null;
@@ -1131,7 +1133,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { snapMax, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
