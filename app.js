@@ -916,7 +916,7 @@
   // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
   function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.effect === 'warpath'); }
   // on the game screen a printed number keeps its old form (ranges, no icon): live cards show the real damage there
-  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + '-' + a.maxDmg : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   // previews (character list, Pick your team): a "+" after the number, and the condition icon beside it
   function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? '0-90' : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
   // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
@@ -2407,7 +2407,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-xmas3';
+  const NEWS_ID = '2026-12-05-plum';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2415,7 +2415,7 @@
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['coal', "Christmas Player. 200 HP, the most in the game, and exactly one attack: Disappoint, for 20."],
-      ['sugar_plum', "Christmas Player. Sweet Dreams is free and puts the target to sleep; Pirouette does 40, or 60 on heads."],
+      ['sugar_plum', "Christmas Player. Her Lullaby puts the opposing Arena Player to sleep at the start of every turn while she is in the Arena, and Pirouette does 40 plus 10 for every energy card attached to her."],
       ['rat_king', "Christmas Player. Bad Dream puts the target to sleep; Pestilence does 40 and infects, and the infection spreads to the whole team if that Player goes to the Bench."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty

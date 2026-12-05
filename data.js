@@ -20,6 +20,7 @@
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
 // `mend: n` on a `mend` attack heals n instead of 30 (Hot Cocoa).
 // Effect `pestilence` (Rat King) infects the target and marks it `pest`: see pestSpread in engine.js.
+// `lullaby: 'name'` (Sugar Plum Fairy): while she is in the Arena, the opposing Arena Player falls asleep at the start of each of its turns.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
 // It does not reduce its own recoil, burn, poison, infection or Booby Trap.
@@ -180,9 +181,10 @@
     // A stocking stuffer nobody asked for: the biggest HP in the game and one feeble attack
     { id: 'coal', icon: '⚫', name: 'Lump of Coal', cls: 'brute', hp: 200, retreat: 3, event: 'xmas', attacks: [
       { name: 'Disappoint', dmg: 20, total: 3, min: 3 } ] },
-    { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 70, retreat: 0, event: 'xmas', attacks: [
+    { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 70, retreat: 0, event: 'xmas', lullaby: 'Lullaby',
+      ability: 'Lullaby: while she is in the Arena, the opposing Arena Player falls asleep at the start of every turn. It flips a coin: tails, it can\u2019t attack', attacks: [
       { name: 'Sweet Dreams', dmg: 10, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
-      { name: 'Pirouette', dmg: 40, total: 14, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
+      { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every energy card attached to her' } ] },
     { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, event: 'xmas', attacks: [
       { name: 'Bad Dream', dmg: 20, total: 9, min: 5, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pestilence', dmg: 40, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' } ] },
