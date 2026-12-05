@@ -63,6 +63,8 @@ function data() {
 const ACT_TOTAL = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
 function invariants(st, where) {
   const cards = [...st.deck, ...st.discard];
+  if (st.tally && st.phase !== 'draft' && st.phase !== 'setup' && !(st.pending || []).some(x => x.type === 'crystal')) ok(st.deck.length > 0 || st.tally.every(t => t.dk), where, 'the draw pile is empty but the Full Deck badge was not noted');
+  if (st.tally) ok(!!st.tally[0].dk === !!st.tally[1].dk, where, 'the Full Deck badge is noted for one player only');
   const acts = [...st.actDeck, ...st.actDiscard];
   for (const P of st.players) {
     cards.push(...P.hand); acts.push(...P.acts, ...(P.traps || []));
@@ -300,6 +302,12 @@ function badges(start) {
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a lost flip was counted'); }
   { const x = pos('village_idiot', 'minotaur'); x.P.loaded = 2; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a Loaded Coin flip was counted'); }
   for (const [n, want] of [[E.LUCKY_DOG, false], [E.LUCKY_DOG + 1, true]]) { const x = pos('elf', 'elf'); x.T.fw = n; E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].ld === want, 'badge: Lucky Dog', `${n} flips won gave ${x.st.sum.seats[x.p].ld}`); }
+  // Playing With a Full Deck: the shared draw pile is emptied, and both players get it
+  const turnDraw = (deckN, discN) => { const x = pos('elf', 'elf'); const all = x.st.deck.splice(0).concat(x.st.discard.splice(0)); x.st.deck = all.splice(0, deckN); x.st.discard = all.splice(0, discN); x.P.hand = []; x.st.t.drawn = false; x.err = E.apply(x.st, x.p, { type: 'draw' }, tails); return x; };
+  { const x = turnDraw(1, 5); ok(!x.err && x.T.dk === true && x.OT.dk === true, 'badge: Full Deck', 'drawing the last card did not count for both players: ' + x.err);
+    E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[0].dk === true && x.st.sum.seats[1].dk === true, 'badge: Full Deck', 'not in the game summary for both players'); }
+  { const x = turnDraw(2, 5); ok(!x.err && !x.T.dk && !x.OT.dk, 'badge: Full Deck', 'earned with a card still in the draw pile'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[0].dk === false && x.st.sum.seats[1].dk === false, 'badge: Full Deck', 'in the summary without the pile running out'); }
+  { const x = turnDraw(0, 5); ok(!x.err && x.T.dk === true && x.st.deck.length === 4 && x.P.hand.length === 1, 'badge: Full Deck', 'a reshuffle of the discard pile did not count: ' + x.err); }
   // Hoarder
   for (const [n, want] of [[9, true], [8, false]]) { const x = pos('elf', 'elf'); x.P.hand = x.st.deck.splice(0, n); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].hd === want, 'badge: Hoarder', `${n} cards in hand gave ${x.st.sum.seats[x.p].hd}`); }
 }

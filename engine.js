@@ -154,17 +154,20 @@
   function setEvent(st, ev) { st.evn = (st.evn || 0) + 1; st.event = Object.assign({ id: st.evn }, ev); }
   function pname(st, p) { return st.players[p].name; }
 
+  // Full Deck badge: the shared draw pile was emptied, so both players have been through the whole deck.
+  function deckOut(st) { if (st.tally && !st.deck.length) for (const t of st.tally) t.dk = true; }
   // Draws up to k cards. A full hand (HAND_LIMIT) draws nothing. Returns how many were drawn.
   function draw(st, p, k) {
     let got = 0;
     for (let i = 0; i < k; i++) {
       if (st.players[p].hand.length >= HAND_LIMIT) { log(st, `${pname(st, p)}'s hand is full (${HAND_LIMIT}), so no card is drawn.`); break; }
       if (!st.deck.length) {
+        deckOut(st);
         if (!st.discard.length) return got;
         st.deck = shuffle(st.discard, Math.random); st.discard = [];
         log(st, 'The draw pile ran out, so the discard pile was shuffled back in.');
       }
-      st.players[p].hand.push(st.deck.pop()); got++;
+      st.players[p].hand.push(st.deck.pop()); got++; deckOut(st);
     }
     return got;
   }
@@ -418,7 +421,7 @@
         flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
         mk: (st.tally && st.tally[p].mk) || 0,
         mar: !!(st.tally && st.tally[p].mar), tm: !!(st.tally && st.tally[p].tm), dg: !!(st.tally && st.tally[p].dg), se: !!(st.tally && st.tally[p].se), ge: !!(st.tally && st.tally[p].ge),
-        ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT,
+        ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT, dk: !!(st.tally && st.tally[p].dk),
         warm: P.bench.filter(i => !P.chars[i].up).length };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: REGULAR.map(d => d.id).sort(), seats }; // Collector is the regular roster only
@@ -479,6 +482,7 @@
         const i = pd.cards.findIndex(c => c.id === a.cardId); if (i < 0) return 'Pick one of the shown cards.';
         const [c] = pd.cards.splice(i, 1); P.hand.push(c);
         for (let j = pd.cards.length - 1; j >= 0; j--) st.deck.push(pd.cards[j]);
+        deckOut(st); // the pick was the last card of the pile
         log(st, `${P.name} takes a card from the Crystal Ball.`);
       } else if (pd.type === 'map') {
         if (a.type !== 'mapPick') return 'Pick your cards from the Treasure Map.';
@@ -486,7 +490,7 @@
         if (pd.cards.length && !c) return 'Pick a playing card.';
         const ac = pd.acts.length ? st.actDeck.find(x => x.k === a.actK) : null;
         if (pd.acts.length && !ac) return 'Pick an Activity card.';
-        if (c) { st.deck = st.deck.filter(x => x !== c); P.hand.push(c); shuffle(st.deck, rng); }
+        if (c) { st.deck = st.deck.filter(x => x !== c); P.hand.push(c); shuffle(st.deck, rng); deckOut(st); }
         if (ac) { st.actDeck = st.actDeck.filter(x => x !== ac); P.acts.push(ac); shuffle(st.actDeck, rng); }
         log(st, `${P.name} takes ${[c && 'a playing card', ac && 'an Activity card'].filter(Boolean).join(' and ')} and shuffles.`);
       }
@@ -692,7 +696,7 @@
         if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
         const cards = [];
         for (let i = 0; i < 3; i++) {
-          if (!st.deck.length && st.discard.length) { st.deck = shuffle(st.discard, rng); st.discard = []; }
+          if (!st.deck.length && st.discard.length) { deckOut(st); st.deck = shuffle(st.discard, rng); st.discard = []; }
           if (st.deck.length) cards.push(st.deck.pop());
         }
         if (!cards.length) return 'The draw pile is empty.';
@@ -729,7 +733,7 @@
       }
       case 'map': {
         // search both piles: any 1 playing card (if there is room in hand) and any 1 Activity card
-        if (!st.deck.length && st.discard.length) { st.deck = shuffle(st.discard, rng); st.discard = []; }
+        if (!st.deck.length && st.discard.length) { deckOut(st); st.deck = shuffle(st.discard, rng); st.discard = []; }
         if (!st.actDeck.length && st.actDiscard.length) { st.actDeck = shuffle(st.actDiscard, rng); st.actDiscard = []; }
         const room = P.hand.length < HAND_LIMIT;
         const order = 'DCSHJ';

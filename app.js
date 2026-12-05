@@ -870,7 +870,7 @@
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
       <p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>
-      <p class="muted">Tournament games don't count on the leaderboard. The champion earns the 🎄 Christmas Champion badge.</p>
+      <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze Christmas tree for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon('xmas', n)).join(' ')}</p>
       <button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas Players</button></div>`;
     let body;
     if (t.status === 'open') {
@@ -883,7 +883,8 @@
     } else {
       const mine = tourMine(t), live = mine.find(m => m.game && !m.w), lost = mine.filter(m => m.w && m.w !== me).length;
       let you = '';
-      if (t.status === 'done') you = `<div class="box winner"><div class="logo">🎄 ${esc(t.champion_name || '')}</div><p>${t.champion === me ? 'You are the Christmas Champion!' : 'Christmas Champion'}</p></div>`;
+      if (t.status === 'done') you = `<div class="box winner"><div class="logo">${t.trophy ? trophyIcon(t.trophy, 1) : '🎄'} ${esc(t.champion_name || '')}</div><p>${t.champion === me ? 'You are the Christmas Champion!' : 'Christmas Champion'}</p>
+        ${(t.podium || []).length ? `<div class="podium">${t.podium.map(y => `<span class="stchip ${y.id === me ? 'me' : ''}">${trophyIcon(t.trophy, y.place)} ${esc(y.name)}</span>`).join('')}</div>` : ''}</div>`;
       else if (live) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
         you = `<div class="box"><h3>Your match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id))}. Finish by <b>${esc(tourDeadline(t, live))}</b>.</p>
           <button class="btn" ${on(() => { toast('Opening your match…'); openGame(live.game); })}>Play your match</button></div>`; }
@@ -2103,6 +2104,8 @@
   // Badges are earned in ranked games only and handed out by the database (section 9 of supabase/schema.sql).
   // The rules live there; this list is how they are shown. BLITZ must match award_badges.
   const BLITZ = { random: 25, pick: 28, pick3: 17 };
+  // artwork of our own (not an emoji), drawn the same size as an emoji: emoji/<file>.svg
+  const art = (file, alt) => `<img class="emo" alt="${alt}" draggable="false" src="emoji/${file}.svg">`;
   const TIER = ['Bronze', 'Silver', 'Gold'];
   const BADGES = [
     { id: 'dumb_luck', icon: '🤪', name: 'Dumb Luck', how: 'Win with Village Idiot on your team' },
@@ -2125,13 +2128,13 @@
     { id: 'hoarder', icon: '🐿️', name: 'Hoarder', how: `Win holding ${E.HAND_LIMIT} cards` },
     { id: 'nemesis', icon: '🤺', name: 'Nemesis', how: 'Beat the same player 5 times', of: 5, count: p => Math.min(5, p.beat_most || 0) },
     { id: 'punching_bag', icon: '🥊', name: 'Punching Bag', how: 'Lose to the same player 5 times', of: 5, count: p => Math.min(5, p.lost_most || 0) },
+    { id: 'full_deck', icon: art('badge-full-deck', 'Deck of cards'), name: 'Playing With a Full Deck', how: 'Be in a game where the whole draw pile gets used up' },
     { id: 'bench_warmer', icon: '🛋️', name: 'Bench Warmer', how: 'Win with at least 3 Players that never left your bench' },
     { id: 'marathon', icon: '🐌', name: 'Marathon', how: 'Win a game that runs 60 turns or more' },
     { id: 'headhunter', icon: '💀', name: 'Headhunter', tiers: [10, 100, 1000], unit: 'knockouts', count: p => p.knockouts || 0 },
     { id: 'veteran', icon: '🎖️', name: 'Veteran', tiers: [10, 50, 250], unit: 'ranked games', count: p => p.wins + p.losses },
     { id: 'collector', icon: '🃏', name: 'Collector', how: `Win with all ${E.REGULAR.length} different Players`, of: E.REGULAR.length,
       count: p => E.REGULAR.filter(d => (p.won_with || []).includes(d.id)).length },
-    { id: 'xmas_champ', icon: '🎄', name: 'Christmas Champion', how: 'Win the Christmas Tournament' },
   ];
   const num = n => Number(n).toLocaleString('en-US');
   // a badge id from the database ("flawless", "headhunter_2") as icon and name
@@ -2273,6 +2276,25 @@
     const u = ACCT.enabled && v.meta && v.meta.uids;
     return u && u[seat] ? `data-tap="1" ${on(() => showProfile(u[seat]))}` : '';
   }
+  // ---------- the Trophy Cabinet ----------
+  // Trophies are won in tournaments (section 10 of supabase/schema.sql) and are kept apart from badges.
+  // A tournament's `trophy` names its set here; places are 1 gold, 2 silver, 3 bronze.
+  const PLACE = ['Gold', 'Silver', 'Bronze'];
+  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' } };
+  function trophyIcon(kind, place) {
+    const k = TROPHIES[kind], m = PLACE[place - 1];
+    return k && m ? art(k.file + '-' + m.toLowerCase(), `${m} ${k.name}`) : '🏆';
+  }
+  function trophyTile(y) {
+    const m = PLACE[y.place - 1] || '', yr = y.at ? new Date(y.at).getFullYear() : '';
+    return `<div class="tro p${y.place}"><i>${trophyIcon(y.kind, y.place)}</i><b>${m}</b><small>${esc(y.name || 'Tournament')}${yr ? ' ' + yr : ''}</small></div>`;
+  }
+  function cabinetHtml(p, mine) {
+    const ts = p.trophies || [];
+    return `<p class="step">Trophy Cabinet${ts.length ? ' · ' + ts.length : ''}</p>
+      ${ts.length ? `<div class="tros">${ts.map(trophyTile).join('')}</div>`
+        : `<p class="muted cabempty">${mine ? 'Empty for now.' : 'Nothing here yet.'} Trophies are won in tournaments.</p>`}`;
+  }
   function badgeTile(b, p) {
     const has = p.badges || {};
     if (b.tiers) {
@@ -2305,9 +2327,10 @@
         <div><b>${p.pace != null ? paceText(p.pace) : '–'}</b><small>avg turn</small></div>
       </div>
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
+      ${cabinetHtml(p, mine)}
       <p class="step">Badges · ${earned} of ${BADGES.length}</p>
       <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
-      <p class="muted">Badges are earned in ranked games only, apart from Christmas Champion.</p>
+      <p class="muted">Badges are earned in ranked games only.</p>
       ${chal}
       ${mine ? `<button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}

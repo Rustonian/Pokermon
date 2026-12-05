@@ -444,9 +444,10 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
 --   veteran_1/2/3      10 / 50 / 250 ranked games
 --   collector          win with every Player in the roster
+--   full_deck          the shared draw pile runs out during the game (both players, win or lose)
 -- A forfeit counts as a win and toward Veteran and Headhunter. The only other badges a forfeited game can
 -- give are the ones already earned on the table (Patient Zero, Overkill, Double and Triple Kill, Tiny But Mighty, Lucky Dog,
--- Got 'Em, David and Goliath, Scorched Earth), Nemesis and Punching Bag, and Rage Quit.
+-- Got 'Em, David and Goliath, Scorched Earth, Playing With a Full Deck), Nemesis and Punching Bag, and Rage Quit.
 create table if not exists public.badges (
   user_id uuid not null references public.profiles (id) on delete cascade,
   badge text not null,
@@ -494,6 +495,7 @@ begin
       'dg', coalesce((x->>'dg')::boolean, false),
       'se', coalesce((x->>'se')::boolean, false),
       'hd', coalesce((x->>'hd')::boolean, false),
+      'dk', coalesce((x->>'dk')::boolean, false),
       'warm', least(greatest(coalesce((x->>'warm')::int, 0), 0), 9),
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
@@ -574,6 +576,8 @@ begin
   if (l->>'pz')::boolean then perform public.badge_give(m.loser, 'patient_zero', p_game); end if;
   if (w->>'ok')::boolean then perform public.badge_give(m.winner, 'overkill', p_game); end if;
   if (l->>'ok')::boolean then perform public.badge_give(m.loser, 'overkill', p_game); end if;
+  if (w->>'dk')::boolean then perform public.badge_give(m.winner, 'full_deck', p_game); end if;
+  if (l->>'dk')::boolean then perform public.badge_give(m.loser, 'full_deck', p_game); end if;
   if (w->>'mk')::int >= 2 then perform public.badge_give(m.winner, 'double_kill', p_game); end if;
   if (l->>'mk')::int >= 2 then perform public.badge_give(m.loser, 'double_kill', p_game); end if;
   if (w->>'mk')::int >= 3 then perform public.badge_give(m.winner, 'triple_kill', p_game); end if;
@@ -614,37 +618,7 @@ begin
 end $$;
 revoke all on function public.award_badges(uuid) from public, anon, authenticated;
 
--- Everything a profile card shows about one player. "vs" is the viewer's own record against them.
--- pace is the player's usual seconds per turn; pace25 and pace75 are the quartiles across all players
--- with a pace (the game shows a rabbit below pace25 and a turtle above pace75).
-create or replace function public.player_profile(p_user uuid)
-returns jsonb
-language sql stable security definer set search_path = public
-as $$
-  with lb as (
-    select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, username asc) as rank from public.leaderboard
-  )
-  select jsonb_build_object(
-    'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest,
-    'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
-    'pace', lb.pace,
-    'pace25', (select percentile_cont(0.25) within group (order by pace) from lb where pace is not null),
-    'pace75', (select percentile_cont(0.75) within group (order by pace) from lb where pace is not null),
-    'rank', lb.rank, 'ranked', (select count(*) from lb),
-    'knockouts', public.player_knockouts(p.id),
-    'forfeits', (select count(*) from public.matches x where x.loser = p.id and (x.stats->>'forfeit')::boolean),
-    'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id group by x.loser) q), 0),  -- most wins over one player (Nemesis)
-    'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
-    'won_with', to_jsonb(public.player_won_with(p.id)),
-    'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
-    'vs', case when auth.uid() is not null and auth.uid() <> p.id then jsonb_build_object(
-      'wins', (select count(*) from public.matches x where x.winner = auth.uid() and x.loser = p.id),
-      'losses', (select count(*) from public.matches x where x.loser = auth.uid() and x.winner = p.id)) end)
-  from public.profiles p left join lb on lb.id = p.id
-  where p.id = p_user;
-$$;
-revoke all on function public.player_profile(uuid) from public;
-grant execute on function public.player_profile(uuid) to anon, authenticated;
+-- player_profile() is defined in section 10, after the trophies table it reads.
 
 -- 10. Tournaments ------------------------------------------------------------------
 -- A double elimination bracket that signed-in players join from the home screen. It starts by itself when the
@@ -663,7 +637,8 @@ create table if not exists public.tourneys (
   size int not null check (size in (4, 8, 16, 32)),
   status text not null default 'open' check (status in ('open', 'live', 'done')),
   match_hours int not null default 72 check (match_hours between 1 and 720),
-  badge text,                                   -- handed to the champion
+  badge text,                                   -- no longer used: tournaments give trophies, not a badge
+  trophy text,                                  -- the trophy set the top three win ('xmas'); null: no trophies
   champion uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   started_at timestamptz,
@@ -696,6 +671,60 @@ create table if not exists public.tourney_matches (
   primary key (tourney, id)
 );
 create index if not exists games_tourney on public.games (tourney) where tourney is not null;
+alter table public.tourneys add column if not exists trophy text;
+
+-- The Trophy Cabinet: a finished tournament gives gold (1), silver (2) and bronze (3). Trophies are kept apart
+-- from badges and show in their own section of the profile. kind is the tournament's trophy set; the game
+-- draws it (TROPHIES in app.js).
+create table if not exists public.trophies (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  place smallint not null check (place between 1 and 3),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null,
+  earned_at timestamptz not null default now(),
+  primary key (tourney, place)
+);
+create index if not exists trophies_user on public.trophies (user_id);
+alter table public.trophies enable row level security;
+drop policy if exists "trophies are public" on public.trophies;
+create policy "trophies are public" on public.trophies for select using (true);
+revoke all on public.trophies from anon, authenticated;
+grant select on public.trophies to anon, authenticated;
+-- no insert/update/delete policies: only tourney_trophies() can hand out a trophy
+
+-- Everything a profile card shows about one player. "vs" is the viewer's own record against them.
+-- pace is the player's usual seconds per turn; pace25 and pace75 are the quartiles across all players
+-- with a pace (the game shows a rabbit below pace25 and a turtle above pace75).
+create or replace function public.player_profile(p_user uuid)
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  with lb as (
+    select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, username asc) as rank from public.leaderboard
+  )
+  select jsonb_build_object(
+    'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest,
+    'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
+    'pace', lb.pace,
+    'pace25', (select percentile_cont(0.25) within group (order by pace) from lb where pace is not null),
+    'pace75', (select percentile_cont(0.75) within group (order by pace) from lb where pace is not null),
+    'rank', lb.rank, 'ranked', (select count(*) from lb),
+    'knockouts', public.player_knockouts(p.id),
+    'forfeits', (select count(*) from public.matches x where x.loser = p.id and (x.stats->>'forfeit')::boolean),
+    'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id group by x.loser) q), 0),  -- most wins over one player (Nemesis)
+    'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
+    'won_with', to_jsonb(public.player_won_with(p.id)),
+    'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
+    'trophies', coalesce((select jsonb_agg(jsonb_build_object('kind', y.kind, 'place', y.place, 'name', t.name, 'at', y.earned_at) order by y.earned_at desc, y.place)
+                          from public.trophies y join public.tourneys t on t.id = y.tourney where y.user_id = p.id), '[]'::jsonb),  -- the Trophy Cabinet (section 10)
+    'vs', case when auth.uid() is not null and auth.uid() <> p.id then jsonb_build_object(
+      'wins', (select count(*) from public.matches x where x.winner = auth.uid() and x.loser = p.id),
+      'losses', (select count(*) from public.matches x where x.loser = auth.uid() and x.winner = p.id)) end)
+  from public.profiles p left join lb on lb.id = p.id
+  where p.id = p_user;
+$$;
+revoke all on function public.player_profile(uuid) from public;
+grant execute on function public.player_profile(uuid) to anon, authenticated;
 
 alter table public.tourneys enable row level security;
 alter table public.tourney_entries enable row level security;
@@ -767,6 +796,28 @@ begin
 end $$;
 revoke all on function public.tourney_ready(uuid, text) from public, anon, authenticated;
 
+-- A finished tournament hands out its trophies: gold to the champion, silver to the player who lost the
+-- deciding final, bronze to the player who lost the losers bracket final (the last one out before the final).
+-- Safe to run again: a place that is already taken is left alone.
+create or replace function public.tourney_trophies(p_t uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tourneys;
+  f public.tourney_matches;
+  third uuid;
+begin
+  select * into t from public.tourneys where id = p_t;
+  if not found or t.status <> 'done' or t.trophy is null or t.champion is null then return; end if;
+  select * into f from public.tourney_matches where tourney = p_t and bracket = 'F' and winner = t.champion order by round desc limit 1;
+  select loser into third from public.tourney_matches where tourney = p_t and bracket = 'L' and win_to = 'F1';
+  insert into public.trophies (tourney, place, user_id, kind) values (p_t, 1, t.champion, t.trophy) on conflict do nothing;
+  if f.loser is not null then insert into public.trophies (tourney, place, user_id, kind) values (p_t, 2, f.loser, t.trophy) on conflict do nothing; end if;
+  if third is not null then insert into public.trophies (tourney, place, user_id, kind) values (p_t, 3, third, t.trophy) on conflict do nothing; end if;
+end $$;
+revoke all on function public.tourney_trophies(uuid) from public, anon, authenticated;
+
 -- a match has a winner: move both players on through the bracket
 create or replace function public.tourney_result(p_t uuid, p_match text, p_winner uuid, p_forfeit boolean default false)
 returns void
@@ -788,7 +839,7 @@ begin
     perform public.tourney_ready(p_t, 'F2');
   elsif p_match in ('F1', 'F2') then
     update public.tourneys set status = 'done', champion = p_winner, ended_at = now() where id = p_t returning * into t;
-    if t.badge is not null then perform public.badge_give(p_winner, t.badge, m.game); end if;
+    perform public.tourney_trophies(p_t);
   else
     if m.win_to is not null then
       update public.tourney_matches set p1 = case when m.win_slot = 1 then p_winner else p1 end, p2 = case when m.win_slot = 2 then p_winner else p2 end
@@ -933,7 +984,9 @@ as $$
   select jsonb_build_object(
     'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
-    'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(),
+    'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy,
+    'podium', coalesce((select jsonb_agg(jsonb_build_object('place', y.place, 'id', y.user_id, 'name', p.username) order by y.place)
+                        from public.trophies y join public.profiles p on p.id = y.user_id where y.tourney = t.id), '[]'::jsonb),
     'entries', coalesce((select jsonb_agg(jsonb_build_object('id', e.user_id, 'name', p.username, 'seed', e.seed) order by e.seed nulls last, e.joined_at)
                          from public.tourney_entries e join public.profiles p on p.id = e.user_id where e.tourney = t.id), '[]'::jsonb),
     'matches', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'b', m.bracket, 'r', m.round, 's', m.slot, 'p1', m.p1, 'p2', m.p2,
@@ -945,7 +998,13 @@ $$;
 revoke all on function public.tourney_state(text) from public;
 grant execute on function public.tourney_state(text) to anon, authenticated;
 
--- The Christmas Tournament: 16 players, 3 days a match, and a badge for the champion.
-insert into public.tourneys (slug, name, size, match_hours, badge)
-values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas_champ')
+-- The Christmas Tournament: 16 players, 3 days a match, and gold, silver and bronze Christmas tree trophies.
+insert into public.tourneys (slug, name, size, match_hours, trophy)
+values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas')
 on conflict (slug) do nothing;
+-- The Christmas Champion badge was replaced by the trophies (Dec 5, 2026).
+update public.tourneys set trophy = 'xmas', badge = null where slug = 'xmas-2026';
+delete from public.badges where badge = 'xmas_champ';
+do $$ declare r record; begin   -- a tournament that already finished still gets its trophies
+  for r in select id from public.tourneys where status = 'done' loop perform public.tourney_trophies(r.id); end loop;
+end $$;
