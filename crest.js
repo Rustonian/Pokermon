@@ -98,10 +98,19 @@
       `<clipPath id="${id}"><path d="${sh[1]}"/></clipPath><g clip-path="url(#${id})"><rect width="100" height="120" fill="${hex(c.a)}"/>${field}</g>` +
       `<path d="${sh[1]}" fill="none" stroke="${edge(c)}" stroke-width="3" stroke-linejoin="round"/>${mid}</svg>`;
   }
+  // A deck back in a crest's pattern and two field colors: no shape, no letter, no icon. It stretches to fill
+  // whatever box it is put in. Plain gets a frame of the second color inside the edge.
+  function back(crest, name) {
+    const c = clean(crest) || defaultFor(name), pat = PATTERNS[c.p][1];
+    const over = pat ? `<path d="${pat()}" fill="${hex(c.b)}"/>` : `<rect x="13" y="13" width="74" height="94" rx="9" fill="none" stroke="${hex(c.b)}" stroke-width="6"/>`;
+    return `<svg class="dkback" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="120" fill="${hex(c.a)}"/>${over}</svg>`;
+  }
+  // the center color of a crest and the outline that goes around it (the same pair the letter or icon is drawn in)
+  function ink(crest, name) { const c = clean(crest) || defaultFor(name); return { fill: hex(c.k), out: c.k === 'black' ? hex('bone') : DARK }; }
   // is this color light enough to need dark lettering on top of it?
   const light = k => ['gold', 'silver', 'bone', 'orange'].includes(k);
 
-  const api = { COLORS, INKS, SHAPES, PATTERNS, CENTERS, KEYS, clean, defaultFor, random, inksFor, initial, svg, hex, light };
+  const api = { COLORS, INKS, SHAPES, PATTERNS, CENTERS, KEYS, clean, defaultFor, random, inksFor, initial, svg, back, ink, hex, light };
   if (typeof window !== 'undefined') window.POKERMON_CREST = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
