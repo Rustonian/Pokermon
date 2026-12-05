@@ -152,7 +152,7 @@ function playGame(tag, seed, opts, chaos, reload) {
   return st && st.phase === 'over' ? st.turnNo : null;
 }
 
-const MODES = [['Classic', {}], ['Pick 5', { teams: 'pick' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }]];
+const MODES = [['Classic', {}], ['Pick 5', { teams: 'pick' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }]];
 function batch(title, count, chaos, reload) {
   const t0 = Date.now(); let turns = 0, done = 0, seed = 1;
   for (const [name, opts] of MODES) for (let i = 0; i < count; i++) { const t = playGame(`${title} / ${name}`, seed++, opts, chaos, reload); if (t != null) { turns += t; done++; } }
@@ -291,6 +291,24 @@ batch('Computer vs computer', N.games, 0, false);
 batch('Computer with made-up moves mixed in', N.chaos, 0.3, false);
 batch('Save and reopen after every move', N.reload, 0.1, true);
 rules();
+// a Christmas Tournament deal: one Christmas Player each, dealt first, then 4 more with no repeats
+{
+  const isX = id => D.PLAYERS.find(p => p.id === id).event === 'xmas';
+  let extra = 0;
+  for (let s = 1; s <= 500; s++) {
+    const st = E.newGame(['A', 'B'], seeded(s), { xmas: true, gift: true });
+    const teams = st.players.map(P => P.bench.map(i => P.chars[i].cid));
+    ok(teams.every(t => t.length === E.TEAM_SIZE && isX(t[0])), 'rule: tournament deal', `seed ${s}: a player was not dealt a Christmas Player first: ${JSON.stringify(teams)}`);
+    ok(new Set(teams[0].concat(teams[1])).size === 2 * E.TEAM_SIZE, 'rule: tournament deal', `seed ${s}: a Player was dealt twice`);
+    extra += teams.reduce((n, t) => n + t.slice(1).filter(isX).length, 0);
+  }
+  ok(extra > 0, 'rule: tournament deal', 'the other 4 never included a Christmas Player');
+  let none = 0;
+  for (let s = 1; s <= 500; s++) { const st = E.newGame(['A', 'B'], seeded(s), { xmas: true }); if (st.players.some(P => !P.bench.some(i => isX(P.chars[i].cid)))) none++; }
+  ok(none > 0, 'rule: tournament deal', 'the holiday deal (no guarantee) changed');
+  const reg = E.newGame(['A', 'B'], seeded(7), { gift: true });
+  ok(reg.players.every(P => P.bench.every(i => !isX(P.chars[i].cid))), 'rule: tournament deal', 'a regular game was dealt a Christmas Player');
+}
 console.log(`  Single rule checks done`);
 console.log('');
 if (problems.length) { console.log(`FAILED: ${problems.length}${problems.length >= 40 ? '+' : ''} problem(s) in ${checks.toLocaleString()} checks`); for (const p of problems) console.log('  - ' + p); process.exit(1); }
