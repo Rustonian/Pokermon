@@ -931,7 +931,7 @@
   function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${clsName(d)}">${suitSym(d.cls)}</span>`; }
   // every status effect: [key, icon, what it means]. Icons on a card can be tapped (or hovered) to read it.
   const STATUS = [
-    ['infect', '🧟', 'Infected: 10 damage at the start of every turn until it is knocked out. Any heal cures it'],
+    ['infect', '🩸', 'Infected: 10 damage at the start of every turn until it is knocked out. Any heal cures it'],
     ['poison', '☠️', 'Poisoned: 10 damage at the start of its turn until it retreats'],
     ['burn', '🔥', 'Burned: 10 damage at the start of its turn until it retreats'],
     ['sleep', '💤', 'Asleep: flips a coin each turn, tails it can\u2019t attack'],
@@ -939,9 +939,9 @@
     ['tired', '😮‍💨', "Winded: can't attack on its next turn"],
     ['rest', '⏳', "Resting an attack: one of its attacks can't be used on its next turn"],
     ['noRetreat', '🔒', "Locked in: can't retreat this turn"],
-    ['curse', '🩸', 'Cursed: its next attack does 20 less'],
+    ['curse', '🌀', 'Cursed: its next attack does 20 less'],
     ['possessed', '👻', "Possessed: one of its attacks can't be used while it stays in the Arena"],
-    ['shell', '🛡️', 'Shell Up: takes 30 less damage from attacks until its next turn'],
+    ['shell', '🐢', 'Shell Up: takes 30 less damage from attacks until its next turn'],
     ['mirror', '🪞', 'Mirror Shield: takes no damage this turn'],
     ['trap', '🪤', 'Booby Trap (hidden from your opponent): a Player that attacks it in the Arena this turn takes 30'],
   ];
