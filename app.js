@@ -949,7 +949,7 @@
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
       const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
       if (s[0] === 'sleep' && c.status.sleep === 'frozen') return [s[0], '🧊', 'Frozen: flips a coin each turn, tails it can\u2019t attack'];
-      if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Pestilence: infected, 10 damage at the start of every turn. If you take it out of the Arena, the rest of your team is infected too. Any heal cures it'];
+      if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Pestilence: infected, 10 damage at the start of every turn. If it goes to the Bench, however it gets there, the rest of its team is infected too. Any heal cures it'];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
@@ -2416,7 +2416,7 @@
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['coal', "Christmas Player. 200 HP, the most in the game, and exactly one attack: Disappoint, for 20."],
       ['sugar_plum', "Christmas Player. Sweet Dreams is free and puts the target to sleep; Pirouette does 40, or 60 on heads."],
-      ['rat_king', "Christmas Player. Bad Dream puts the target to sleep; Pestilence does 40 and infects, and the infection spreads to the whole team if that Player retreats."],
+      ['rat_king', "Christmas Player. Bad Dream puts the target to sleep; Pestilence does 40 and infects, and the infection spreads to the whole team if that Player goes to the Bench."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
       ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> now needs 3 energy and heals 50 on your most damaged Player. Before, it was free and healed 20 on each Bench Player."],

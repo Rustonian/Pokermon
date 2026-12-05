@@ -301,8 +301,8 @@
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
   // A curse is not cleared here or at the end of a turn: it stays on the Player, wherever it goes and however long it waits, until its next attack.
   // Pestilence (Rat King): an infected Player marked `pest` spreads the infection to every other standing Player on its team
-  // the moment its owner takes it out of the Arena (retreat, Teleport Scroll, Mage's Teleport, Smoke Bomb). Being pulled out by the
-  // opponent (Banish Hex, a lure) does not count. The mark goes when it spreads or when the infection is cured.
+  // the moment it goes from the Arena to the Bench, however it got there: retreat, Teleport Scroll, Mage's Teleport, Smoke Bomb,
+  // or pulled out by the opponent (Banish Hex, a lure). The mark goes when it spreads or when the infection is cured.
   function pestSpread(st, P, c) {
     if (!c.status.pest || !c.status.infect) { delete c.status.pest; return; }
     delete c.status.pest;
@@ -626,7 +626,7 @@
     if (!card) return 'Activity card not in hand.';
     const k = card.k, nm = ACT_BY_ID[k].name;
     const arena = P.arena && P.chars[P.arena];
-    let msg = '';
+    let msg = '', pestOf = null;
     switch (k) {
       case 'potion': {
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
@@ -636,13 +636,13 @@
       case 'teleport': {
         if (!P.bench.includes(a.to) || !arena) return 'Choose a Bench Player.';
         moveToBench(arena); P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.sleepBlocked = false; T.blockWhy = '';
-        pestSpread(st, P, arena); msg = `swaps in ${shortName(P.chars[a.to])}`; break;
+        pestOf = [P, arena]; msg = `swaps in ${shortName(P.chars[a.to])}`; break;
       }
       case 'banish': {
         if (!O.bench.includes(a.iid) || !O.arena) return 'Choose an opposing Bench Player.';
         const old = O.chars[O.arena]; moveToBench(old);
         O.bench = O.bench.filter(x => x !== a.iid); O.bench.push(old.iid); O.arena = a.iid;
-        msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
+        pestOf = [O, old]; msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
       }
       case 'chest': {
         if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
@@ -735,6 +735,7 @@
     }
     P.acts = P.acts.filter(x => x !== card); st.actDiscard.push(card); T.actUsed = true;
     log(st, `${P.name} plays ${nm}: ${msg}.`);
+    if (pestOf) pestSpread(st, pestOf[0], pestOf[1]);
     setEvent(st, { type: 'activity', by: p, icon: ACT_BY_ID[k].icon, lines: [`${P.name} plays ${nm}: ${msg}.`] });
     return null;
   }
@@ -807,8 +808,9 @@
     if (atk.effect === 'lure' && a.pull) {
       moveToBench(foe);
       O.bench = O.bench.filter(x => x !== a.pull); O.bench.push(foe.iid); O.arena = a.pull;
+      const lured = foe;
       foe = O.chars[a.pull]; target = foe;
-      log(st, `${shortName(foe)} is lured into the Arena.`);
+      log(st, `${shortName(foe)} is lured into the Arena.`); pestSpread(st, O, lured);
     }
 
     const dodged = dreads(st, me, target, atk, rng) || dodges(st, target, atk, rng); // either way the whole attack misses
