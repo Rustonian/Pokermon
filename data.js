@@ -1,4 +1,4 @@
-// Pokermon card data. Edit this file to change the roster.
+// Motley52 card data. Edit this file to change the roster.
 // Attack cost: `total` energy attached, at least `min` of it in the Player's class suit.
 // Hearts count toward total only. Jokers count as 10 of any suit (including the class suit).
 // Anything that is paid by discarding is counted in whole cards, never points: `retreat` is the number of

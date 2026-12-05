@@ -1,4 +1,4 @@
-// Pokermon sounds. Everything is made with the Web Audio API, so there is nothing to download.
+// Motley52 sounds. Everything is made with the Web Audio API, so there is nothing to download.
 // To use a recorded clip instead of a generated sound, put the file in sounds/ and list it in
 // CLIPS below (e.g. deal: ['sounds/deal1.mp3', 'sounds/deal2.mp3']). Use mp3 so iPhones can play it.
 (function () {

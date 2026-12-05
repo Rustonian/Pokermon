@@ -1,4 +1,4 @@
--- Pokermon accounts, game history and leaderboard.
+-- Motley52 accounts, game history and leaderboard.
 -- Run this once in the Supabase SQL Editor (safe to run again).
 
 -- 1. Profiles: one public username per account -------------------------------

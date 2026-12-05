@@ -83,7 +83,7 @@ The screens are built. Two settings in Supabase make the emails work:
 The buttons stay hidden until `googleSignIn` is `true` in `config.js`. To turn it on:
 
 1. **Google Cloud Console** (console.cloud.google.com): create a project, then
-   **APIs & Services > OAuth consent screen**: External, app name Pokermon, your email, and publish it.
+   **APIs & Services > OAuth consent screen**: External, app name Motley52, your email, and publish it.
 2. **APIs & Services > Credentials > Create credentials > OAuth client ID**, type **Web application**.
    - Authorized JavaScript origins: `https://poker-mon.com`
    - Authorized redirect URIs: `https://pbjmprzfpukeofqjqpqp.supabase.co/auth/v1/callback`
@@ -103,5 +103,5 @@ leaderboard. The game calls it after every challenge and carries on whether or n
 
 1. Create an API key in Resend that can send from `poker-mon.com`.
 2. **Supabase > Edge Functions > Secrets**: add `RESEND_API_KEY`. Optional: `CHALLENGE_FROM`
-   (default `Pokermon <duel@poker-mon.com>`) and `SITE_URL`.
+   (default `Motley52 <duel@poker-mon.com>`) and `SITE_URL`.
 3. Deploy the function (`supabase functions deploy challenge-email`), leaving JWT verification on.
