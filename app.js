@@ -163,7 +163,7 @@
       <p class="pitch">Build a team of fantasy fighters, power their attacks with traditional playing cards, and knock out your opponent's team before they get yours.</p>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="home">
-        <button class="btn" ${on(() => showPlay())}>${join ? 'Join game ' + esc(join) : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
+        <button class="btn" ${on(() => join ? showInvite() : showPlay())}>${join ? 'Answer the challenge' : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${homeAcctBtn()}
       </div>
       ${join ? '' : gamesHtml()}
@@ -196,6 +196,49 @@
       <ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
       <p class="muted">You will sign in once more the first time you open it from the home screen.</p>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  }
+
+  // ---------- invite link: ?join=CODE&from=Name lands on the challenge itself, one tap from the game ----------
+  function inviteCode() { const c = (params().get('join') || '').toUpperCase(); return /^[A-Z]{4}$/.test(c) ? c : ''; }
+  function inviteFrom() { return (params().get('from') || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16); }
+  // saved: true when the room is a saved game (needs an account), false for a live room, undefined while we ask
+  function showInvite(saved) {
+    const c = inviteCode(); if (!c) return showPlay('join');
+    if (saved === undefined && app.inviteSaved && app.inviteSaved[0] === c) saved = app.inviteSaved[1];
+    const nm = $('#nm'); if (nm) app.name = nm.value;
+    const acct = ACCT.enabled && !ACCT.offline, needAcct = saved && !signedIn();
+    const accept = () => joinCode(c);
+    openSheet(`<div class="invite"><div class="swords">⚔️</div>
+      <h3>${inviteFrom() ? esc(inviteFrom()) + ' hath challenged thee' : 'Thou hast been challenged'}</h3>
+      <p class="olde">to ${DUEL}.<br>What say ye?</p></div>
+      ${signedIn() ? `<p>Playing as <b>${esc(ACCT.profile.username)}</b></p>`
+        : saved === false || !acct ? `<input id="nm" maxlength="16" placeholder="Your name" value="${esc(app.name)}">` : ''}
+      ${needAcct && ACCT.google ? `<button class="btn gbtn" ${son(() => googleGo(c))}>${GLOGO}Accept with Google</button>
+        <button class="btn alt" ${son(accept)}>Accept with email</button>`
+        : `<button class="btn" ${son(accept)}>Accept the duel</button>`}
+      ${needAcct ? '<p class="muted">A free account saves the game, so you can each play your turn whenever you have a minute.</p>' : ''}
+      <button class="btn ghost" ${son(() => { closeSheet(); showQuick(); })}>What is this? Learn in 60 seconds</button>
+      <button class="link one" ${son(closeSheet)}>Not now</button>`);
+    app.inviteTok = sheetTok; // the account finishing loading re-draws this sheet (ACCT.onChange)
+    if (saved === undefined && acct && ACCT.ready && !signedIn()) {
+      const tok = sheetTok;
+      ACCT.gameOpen(c).then(x => x, () => false).then(x => { app.inviteSaved = [c, !!x]; if (tok === sheetTok) showInvite(); });
+    }
+  }
+  // Google sign-in leaves the page and comes back. Remember what the player was doing so we can pick it up.
+  const GLOGO = '<svg class="glogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.500-.8-3.100-.8-4.700s.3-3.200.8-4.700l-7.900-6.100C1 16.500 0 20.100 0 24s1 7.500 2.600 10.800l7.900-6.100z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.800 2.300-8.300 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.100C6.500 42.600 14.600 48 24 48z"/></svg>';
+  function googleGo(join) {
+    store.set('pkm-pending', { join: join || null, at: Date.now() });
+    ACCT.signInGoogle().catch(e => { store.del('pkm-pending'); toast(e.message); });
+  }
+  function resumePending() {
+    const p = store.get('pkm-pending'); if (!p || !ACCT.ready) return;
+    const age = Date.now() - (p.at || 0);
+    if (age > 15 * 60e3) return store.del('pkm-pending');
+    if (!ACCT.user) { if (age > 10e3) store.del('pkm-pending'); return; } // came back without signing in
+    store.del('pkm-pending');
+    const next = p.join ? () => joinCode(p.join) : null;
+    if (ACCT.profile) { if (next) next(); } else { app.afterAuth = next; showUsername(); }
   }
 
   // ---------- Play sheet: who you are playing, then the game mode (or a room code), then Play ----------
@@ -316,7 +359,10 @@
     app.name = n; store.set('pkm-name', n); fn();
   }
   function randomCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
-  function shareUrl() { return location.origin + location.pathname + '?join=' + app.code; }
+  function shareUrl() { return location.origin + location.pathname + '?join=' + app.code + (app.name ? '&from=' + encodeURIComponent(app.name) : ''); }
+  // the invitation, in the voice of the game. Used for the share text, the invite sheet and the link preview.
+  const DUEL = 'a duel of Magic, Cunning and Brute';
+  function duelLine(from) { return (from ? from + ' hath challenged thee' : 'Thou hast been challenged') + ' to ' + DUEL + '. What say ye?'; }
 
   // ---------- host ----------
   function startHost(code, resume) {
@@ -479,8 +525,8 @@
         if (signedIn()) { const id = await ACCT.gameJoin(c); if (id) { app.name = ACCT.profile.username; return openGame(id); } }
         else if (await ACCT.gameOpen(c)) {
           const n = $('#nm'); if (n) app.name = n.value.trim();
-          app.afterAuth = () => joinCode(c);
-          showAuth('up'); toast('Game ' + c + ' is a saved game. Create an account (or sign in) to join.'); return;
+          app.afterAuth = () => joinCode(c); app.authJoin = c;
+          showAuth('up'); toast('Create a free account (or sign in) to accept.'); return;
         }
       } catch (e) { if (signedIn()) return toast(e.message); }
     }
@@ -1923,8 +1969,9 @@
   window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('tourney') ? 'tourney' : params().get('cards') ? libTab(params().get('cards')) : null; render(); });
   function shareLink() {
     const url = shareUrl();
-    if (navigator.share) navigator.share({ title: 'Pokermon', text: `Join my Pokermon game (room ${app.code})`, url }).catch(() => { });
-    else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('Link copied'));
+    const text = duelLine(app.name);
+    if (navigator.share) navigator.share({ title: 'Pokermon', text, url }).catch(() => { });
+    else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invitation copied'));
   }
   function rematch() {
     // a saved game: check first that the two of us have not started another game or a challenge meanwhile
@@ -2271,6 +2318,7 @@
     });
     openSheet(`<h3>${up ? 'Create account' : 'Sign in'}</h3>
       <p>${up ? 'Your username is what other players see on the leaderboard.' : 'Welcome back.'}</p>
+      ${ACCT.google ? `<button class="btn gbtn" ${son(() => googleGo(app.afterAuth ? app.authJoin : null))}>${GLOGO}Continue with Google</button><div class="or"><span>or use email</span></div>` : ''}
       ${up ? `<input id="au" maxlength="16" placeholder="Username" autocapitalize="off" autocomplete="username" value="${esc(ACCT.validName(app.name) ? app.name : '')}">` : ''}
       <input id="ae" type="email" placeholder="Email" autocomplete="email" value="${esc(keepE)}">
       <input id="ap" type="password" placeholder="${up ? 'Password (6 or more characters)' : 'Password'}" autocomplete="${up ? 'new-password' : 'current-password'}" value="${esc(keepP)}">
@@ -2278,10 +2326,10 @@
       <button class="btn" ${son(submit)}>${up ? 'Create account' : 'Sign in'}</button>
       <button class="link" ${son(() => showAuth(up ? 'in' : 'up'))}>${up ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
       ${up ? '' : `<button class="link one" ${son(showForgot)}>Forgot your password?</button>`}
-      <button class="btn ghost" ${son(() => { app.afterAuth = null; closeSheet(); })}>Cancel</button>`);
+      <button class="btn ghost" ${son(() => { app.afterAuth = null; app.authJoin = null; closeSheet(); })}>Cancel</button>`);
   }
   // run whatever the player was in the middle of when they were asked to sign in (joining a saved game)
-  function afterAuth() { const f = app.afterAuth; app.afterAuth = null; if (f) f(); }
+  function afterAuth() { const f = app.afterAuth; app.afterAuth = null; app.authJoin = null; if (f) f(); }
   // forgot password: email a link, which opens the game on a "choose a new password" sheet
   function showForgot() {
     const keep = ($('#ae') || {}).value || '';
@@ -2320,7 +2368,7 @@
       await ACCT.setUsername($('#au').value); closeSheet(); toast('Welcome, ' + ACCT.profile.username + '!'); afterAuth();
     });
     openSheet(`<h3>Pick a username</h3><p>3 to 16 letters, numbers, spaces or underscores. Other players see it on the leaderboard.</p>
-      <input id="au" maxlength="16" placeholder="Username" autocapitalize="off" value="${esc(ACCT.validName(app.name) ? app.name : '')}">
+      <input id="au" maxlength="16" placeholder="Username" autocapitalize="off" value="${esc(ACCT.validName(app.name) ? app.name : ACCT.suggestName())}">
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(submit)}>Save</button>
       <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
@@ -2359,7 +2407,7 @@
   }
   function showChallengeTo(r) {
     const send = btn => submitForm(btn, async () => {
-      await ACCT.challenge(r.id, curTeams());
+      ACCT.challengeEmail(await ACCT.challenge(r.id, curTeams()));
       closeSheet(); toast('Challenge sent to ' + r.username + '.'); loadGames(true);
     });
     openSheet(`<h3>⚔️ Challenge ${esc(r.username)}</h3>
@@ -2461,7 +2509,8 @@
     if (app.mode) return;
     if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); return; }
     render();
-    if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); }    maybeNews();
+    if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); }
+    else { if (app.inviteTok === sheetTok && sheetOpen()) showInvite(); resumePending(); }    maybeNews();
   };
   if (ACCT.linkError) setTimeout(() => toast(ACCT.linkError), 400);
 
@@ -2474,7 +2523,7 @@
     if (params().get('tourney')) app.page = 'tourney'; // the tournament page is linkable: ?tourney=1
     else if (params().get('cards')) app.page = libTab(params().get('cards'));
     if (/^[0-9a-f-]{36}$/i.test(params().get('game') || '')) app.wantGame = params().get('game'); // a saved game: opened once the account has loaded
-    render(); if (!app.page && params().get('join')) showPlay('join');
+    render(); if (!app.page && params().get('join')) showInvite();
     if (ACCT.ready) ACCT.onChange(); // the account can finish loading before this file runs: don't miss a saved game in the address
   }
   if (!window.Peer && !ACCT.enabled) setStatus('Online play could not load. Check your connection and reload.');

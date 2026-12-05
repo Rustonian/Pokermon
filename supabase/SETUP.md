@@ -67,3 +67,41 @@ The screens are built. Two settings in Supabase make the emails work:
 
 - Two people working together could still trade fake wins. Running games on the server
   (the next phase) closes that.
+
+## Invite links
+
+- **Share link** on the waiting screen sends "NAME hath challenged thee to a duel of Magic, Cunning
+  and Brute. What say ye?" with a link like `?join=CODE&from=NAME`.
+- That link opens on the challenge itself (`showInvite` in `app.js`) with one button to accept.
+  A saved game needs an account, so a signed-out friend is offered Google (when it is on) or email.
+- The picture and title a phone shows for the link come from the `og:` tags in `index.html` and
+  `icons/share.png` (1200 x 630). Phones keep a copy for a while, so a changed picture can take
+  days to show for links already sent.
+
+## Sign in with Google
+
+The buttons stay hidden until `googleSignIn` is `true` in `config.js`. To turn it on:
+
+1. **Google Cloud Console** (console.cloud.google.com): create a project, then
+   **APIs & Services > OAuth consent screen**: External, app name Pokermon, your email, and publish it.
+2. **APIs & Services > Credentials > Create credentials > OAuth client ID**, type **Web application**.
+   - Authorized JavaScript origins: `https://poker-mon.com`
+   - Authorized redirect URIs: `https://pbjmprzfpukeofqjqpqp.supabase.co/auth/v1/callback`
+3. Copy the **Client ID** and **Client secret** into **Supabase > Authentication > Sign In / Providers > Google**
+   and switch it on.
+4. **Supabase > Authentication > URL Configuration > Redirect URLs**: add `https://poker-mon.com/**`
+   so a friend comes back to the invite link they opened, not just the home page.
+5. Set `googleSignIn: true` in `config.js` and release.
+
+A player who signs in with Google picks a username on the way in (their first name is offered).
+An email that already has a password account is treated by Supabase as the same account.
+
+## Challenge emails
+
+`supabase/functions/challenge-email` emails the challenged player when a challenge is sent from the
+leaderboard. The game calls it after every challenge and carries on whether or not it is there.
+
+1. Create an API key in Resend that can send from `poker-mon.com`.
+2. **Supabase > Edge Functions > Secrets**: add `RESEND_API_KEY`. Optional: `CHALLENGE_FROM`
+   (default `Pokermon <duel@poker-mon.com>`) and `SITE_URL`.
+3. Deploy the function (`supabase functions deploy challenge-email`), leaving JWT verification on.

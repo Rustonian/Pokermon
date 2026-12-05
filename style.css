@@ -547,3 +547,12 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 /* update.js: shown when this copy of the game is older than the one on the site */
 .updbar { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; max-width: 94vw; white-space: nowrap; padding: 9px 16px; border-radius: 999px;
   border: 1px solid #0006; background: #f2c94c; color: #1b1300; font: 800 13px/1.2 Inter, system-ui, sans-serif; box-shadow: 0 6px 18px #0008; cursor: pointer; }
+/* invite link: the challenge sheet, and the Google button on it and on the sign-in sheet */
+.invite { text-align: center; padding: 4px 0 8px; }
+.invite .swords { font-size: 40px; line-height: 1; }
+.invite h3 { font-family: 'UnifrakturCook', 'Cinzel', serif; font-size: 30px; line-height: 1.1; margin: 8px 0 6px; color: var(--gold); font-weight: 700; overflow-wrap: anywhere; }
+.invite .olde { font-family: 'Cinzel', serif; font-weight: 700; font-size: 16px; line-height: 1.45; margin: 0; }
+.btn.gbtn { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.glogo { width: 18px; height: 18px; flex: none; }
+.or { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; color: var(--dim); font-size: 12px; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
