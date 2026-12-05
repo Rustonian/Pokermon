@@ -2386,10 +2386,8 @@
       <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
       <p class="muted">Badges are earned in ranked games only.</p>
       ${chal}
-      ${mine ? `<button class="btn alt" ${son(showHistory)}>My games</button>
-        <button class="btn alt" ${son(toggleEmails)}>${myEmails() ? 'Emails: on' : 'Emails: off'}</button>
-        <p class="muted" style="margin:6px 0 0">Emails are for challenges and nudges from other players.</p>
-        ${pushRow()}
+      ${mine ? `<div class="sets">${setRow('Emails', 'Challenges and nudges from other players', myEmails(), toggleEmails)}${pushRow()}</div>
+        <button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? 'Back to leaderboard' : 'Close'}</button>`;
   }
@@ -2402,14 +2400,14 @@
   function pushRow() {
     const s = PUSH.state();
     if (s === 'none') return '';
-    const note = s === 'on' ? 'This device gets a notification when it is your turn.'
-      : s === 'install' ? 'On iPhone and iPad, notifications work from the home screen app. Add Motley52 to your home screen, open it from there, and switch them on.'
-      : s === 'blocked' ? "Notifications are blocked for Motley52 on this device. Allow them in your phone or browser settings, then come back."
-      : 'Get a notification on this device when it is your turn.';
-    const btn = s === 'install' ? (installBtn() ? `<button class="btn alt" ${son(() => { closeSheet(); doInstall(); })}>Notifications: add to home screen first</button>` : '')
-      : s === 'blocked' ? `<button class="btn alt" disabled>Notifications: blocked</button>`
-      : `<button class="btn alt" ${son(e => togglePush(e.target.closest('button')))}>${s === 'on' ? 'Notifications: on' : 'Notifications: off'}</button>`;
-    return `${btn}<p class="muted" style="margin:6px 0 0">${note}</p>`;
+    if (s === 'install') return installBtn() ? setRow('Notifications', 'On iPhone and iPad these work from the home screen app. Tap to add Motley52 to your home screen, then switch them on there.', null, () => { closeSheet(); doInstall(); }, 'Set up') : '';
+    if (s === 'blocked') return setRow('Notifications', "Blocked for Motley52 on this device. Allow them in your phone or browser settings, then come back.", null, null, 'Blocked');
+    return setRow('Notifications', s === 'on' ? 'This device is told when it is your turn' : 'Get told on this device when it is your turn', s === 'on', e => togglePush(e.target.closest('button')));
+  }
+  // one line of the profile's settings: a name, a note, and an on/off switch (or a word when there is nothing to switch)
+  function setRow(name, note, isOn, fn, word) {
+    const end = word ? `<span class="setword">${word}</span>` : `<span class="tog${isOn ? ' on' : ''}"><i></i></span><span class="setword">${isOn ? 'On' : 'Off'}</span>`;
+    return `<button type="button" class="setrow" ${word ? '' : `role="switch" aria-checked="${!!isOn}"`} ${fn ? son(fn) : 'disabled'}><span class="settxt"><b>${name}</b><small>${note}</small></span>${end}</button>`;
   }
   function togglePush(btn, after) {
     const want = PUSH.state() !== 'on';

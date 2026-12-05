@@ -591,3 +591,18 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .welcome p { margin-top: 12px; line-height: 1.4; }
 .welcome .btn { margin-top: 14px; }
 .welcome .godspeed { margin-top: 18px; text-align: center; font-style: italic; opacity: .8; }
+/* profile settings: Emails and Notifications as on/off switches */
+.sets { margin: 12px 0 2px; border-radius: 12px; background: #0003; border: 1px solid #fff2; overflow: hidden; }
+.setrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.setrow + .setrow { border-top: 1px solid #fff2; }
+.setrow:disabled { cursor: default; opacity: .75; }
+.settxt { flex: 1; min-width: 0; }
+.settxt b { display: block; font-size: 15px; font-weight: 800; }
+.settxt small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--dim); }
+.tog { flex: none; position: relative; width: 46px; height: 26px; border-radius: 13px; background: #0006; box-shadow: inset 0 0 0 1px #fff3; transition: background .15s; }
+.tog i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #cfcfcf; transition: transform .15s, background .15s; }
+.tog.on { background: var(--gold); box-shadow: none; }
+.tog.on i { transform: translateX(20px); background: #fff; }
+.setword { flex: none; min-width: 24px; font-size: 12px; font-weight: 800; color: var(--dim); text-align: right; }
+.tog.on + .setword { color: var(--gold); }
+
