@@ -42,7 +42,7 @@
         let score = d + (d >= hpLeft(t) ? 100 : 0);
         if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
         if (atk.discard) score -= 4 * atk.discard;
-        if (['infect', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        if (['infect', 'pestilence', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
         if (atk.effect === 'dazzle') score += def(foe).attacks.some(x => canPay(foe, x) && (x.dmg > 0 || x.effect === 'triplesnap' || x.effect === 'fate')) ? 30 : 5; // a coin flip to cost them their attack
         let possessIdx = null;
         if (atk.effect === 'possess') { // switch off the most dangerous attack the target can pay for
