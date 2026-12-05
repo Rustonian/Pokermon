@@ -20,7 +20,8 @@
   // Colorblind cards: white lettering on dark cards, and every suit has its own color
   // (diamonds blue, clubs green, spades amber, hearts white).
   const CARDS = [['classic', 'Classic'], ['cb', 'Colorblind']];
-  const FELTS = [['green', 'Green felt', '#1f6b48'], ['purple', 'Purple felt', '#3d3275'], ['blue', 'Blue felt', '#1f5282'], ['red', 'Burgundy felt', '#7c2736']];
+  const FELTS = [['green', 'Green felt', '#1f6b48'], ['purple', 'Purple felt', '#3d3275'], ['blue', 'Blue felt', '#1f5282'], ['red', 'Burgundy felt', '#7c2736'],
+    ['midnight', 'Midnight felt', '#1b1d22'], ['sage', 'Sage wool', '#a9bfa6'], ['tavern', 'Candlelit tavern', '#3a2010']];
   // People who were on the old dark Terminal skin start on Colorblind cards, the closest thing to it.
   function curCards() { const c = store.get('pkm-cards'); return CARDS.some(x => x[0] === c) ? c : store.get('pkm-skin') === 'terminal' ? 'cb' : 'classic'; }
   function curFelt() { const f = store.get('pkm-felt'); return FELTS.some(x => x[0] === f) ? f : 'green'; }

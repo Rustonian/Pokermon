@@ -265,7 +265,8 @@ body.dragging { cursor: grabbing; }
 
 /* ---------- the table ----------
    The base values above are the fallback; the game always runs with data-theme="felt": every card
-   (Players included) is a card sitting on a table. data-felt picks the table top (four felts) and data-cards picks the card style (classic cream, or colorblind). */
+   (Players included) is a card sitting on a table. data-felt picks the table top (five felts,
+   sage wool, candlelit tavern) and data-cards picks the card style (classic cream, or colorblind). */
 :root[data-theme="felt"] {
   --bg: #1f6b48; --bg2: #164d34; --panel: #1b5c3e; --line: #3f8f68;
   --text: #f6f3e8; --dim: #b7d3c2;
@@ -277,6 +278,27 @@ body.dragging { cursor: grabbing; }
 [data-theme="felt"][data-felt="purple"] { --bg: #3d3275; --bg2: #2a2256; --panel: #342a66; --line: #62569e; --dim: #c5bfe2; }
 [data-theme="felt"][data-felt="blue"] { --bg: #1f5282; --bg2: #173c61; --panel: #1b4770; --line: #4b82b4; --dim: #bcd2e6; }
 [data-theme="felt"][data-felt="red"] { --bg: #7c2736; --bg2: #5a1b27; --panel: #6b2130; --line: #ab4f5f; --dim: #e8c6cc; }
+
+/* midnight felt: charcoal with gold stitching */
+[data-theme="felt"][data-felt="midnight"] { --bg: #1b1d22; --bg2: #121317; --panel: #1d2026; --line: #4a4d57; --dim: #b9bcc6; }
+[data-theme="felt"][data-felt="midnight"] .side, [data-theme="felt"][data-felt="midnight"] .side.opp, [data-theme="felt"][data-felt="midnight"] .side.mine { border-color: #f2c14e8c; }
+/* sage wool: the one light table, so the lettering that sits on the table turns dark */
+[data-theme="felt"][data-felt="sage"] { --bg: #a9bfa6; --bg2: #93ab90; --panel: #c9d8c6; --line: #6f8a6d; --text: #18241a; --dim: #3c4f3e; }
+[data-theme="felt"][data-felt="sage"] .side { border-color: #2f4a3380; }
+[data-theme="felt"][data-felt="sage"] .side.opp { border-color: #8a2a3aa6; }
+[data-theme="felt"][data-felt="sage"] .side.mine { border-color: #1f4f8aa6; }
+[data-theme="felt"][data-felt="sage"] .side.opp .bench-label { color: #7a1f2e; }
+[data-theme="felt"][data-felt="sage"] .side.mine .bench-label { color: #1d4a80; }
+[data-theme="felt"][data-felt="sage"] .who { border-color: #00000040; }
+[data-felt="sage"] .logo, [data-felt="sage"] .turnbox .big { background-image: linear-gradient(180deg, #8a5a0a, #5e3a04); }
+/* candlelit tavern: dark planks drawn as plain seams, lit by a warm pool of light */
+:root { --planks: repeating-linear-gradient(90deg, transparent 0 94px, #00000059 94px 96px, #ffffff0a 96px 97px); }
+[data-theme="felt"][data-felt="tavern"] { --bg: #3a2010; --bg2: #24130a; --panel: #33200f; --line: #8a6238; --dim: #e3c9a4; --text: #f8ecd6; --nap: none; }
+[data-theme="felt"][data-felt="tavern"] .side { border-style: solid; border-color: #e8b96a66; }
+html[data-theme="felt"][data-felt="tavern"] { background:
+  radial-gradient(90% 55% at 50% 42%, #c9772a8c, #8a4f1e40 45%, transparent 75%),
+  radial-gradient(120% 100% at 50% 45%, transparent 45%, #000000a6),
+  var(--planks), var(--fuzz), var(--bg); background-attachment: fixed; }
 
 html[data-theme="felt"] { min-height: 100%; background:
   radial-gradient(130% 70% at 50% 0%, #ffffff1c, transparent 60%),
@@ -330,6 +352,7 @@ html[data-theme="felt"] { min-height: 100%; background:
 /* table picker (home screen and in-game menu) */
 .felts { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .fsw { width: 44px; height: 44px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid #ffffff66; }
+.fsw.tavern { background: radial-gradient(circle at 50% 45%, #c9772a, #3a2010 70%, #170c05); }
 .fsw.on { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
 
 /* card style picker (home screen and in-game menu) */
