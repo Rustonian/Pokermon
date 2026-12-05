@@ -6,9 +6,9 @@
 // challenge is emailed once however many times this is called.
 //
 // Secrets (Supabase > Edge Functions > Secrets):
-//   RESEND_API_KEY   a Resend API key that can send from poker-mon.com
-//   CHALLENGE_FROM   optional, default "Motley52 <duel@poker-mon.com>"
-//   SITE_URL         optional, default "https://poker-mon.com/"
+//   RESEND_API_KEY   a Resend API key that can send from motley52.com
+//   CHALLENGE_FROM   optional, default "Motley52 <duel@motley52.com>"
+//   SITE_URL         optional, default "https://motley52.com/"
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -47,7 +47,7 @@ Deno.serve(async req => {
   const to = guest && guest.user && guest.user.email;
   if (!to) return json({ sent: false, why: 'no email on that account' });
 
-  const site = Deno.env.get('SITE_URL') || 'https://poker-mon.com/';
+  const site = Deno.env.get('SITE_URL') || 'https://motley52.com/';
   const link = site + '?game=' + row.id;
   const name = row.host_name, mode = MODES[row.teams] || 'Classic';
   const line = `${name} hath challenged thee to a duel of Magic, Cunning and Brute. What say ye?`;
@@ -57,13 +57,13 @@ Deno.serve(async req => {
 <p style="font-size:17px;line-height:1.5;margin:0 0 20px">to a duel of Magic, Cunning and Brute.<br>What say ye?</p>
 <p><a href="${link}" style="display:inline-block;background:#f2c94c;color:#1b1300;font-weight:bold;text-decoration:none;padding:13px 26px;border-radius:12px;font-family:Arial,sans-serif">Answer the challenge</a></p>
 <p style="font-size:13px;color:#666;font-family:Arial,sans-serif;margin-top:22px">Game mode: ${mode}. The challenge stays open for 7 days. Accept or decline from Your games on the home screen.</p>
-<p style="font-size:12px;color:#999;font-family:Arial,sans-serif">You got this because you have a Motley52 account at poker-mon.com.</p></div>`;
+<p style="font-size:12px;color:#999;font-family:Arial,sans-serif">You got this because you have a Motley52 account at motley52.com.</p></div>`;
   const text = `${line}\n\nAnswer the challenge: ${link}\n\nGame mode: ${mode}. The challenge stays open for 7 days.`;
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'challenge-' + row.id },
-    body: JSON.stringify({ from: Deno.env.get('CHALLENGE_FROM') || 'Motley52 <duel@poker-mon.com>', to: [to], subject: `${name} hath challenged thee to a duel`, html, text }),
+    body: JSON.stringify({ from: Deno.env.get('CHALLENGE_FROM') || 'Motley52 <duel@motley52.com>', to: [to], subject: `${name} hath challenged thee to a duel`, html, text }),
   });
   if (!res.ok) return json({ sent: false, why: 'the email service said ' + res.status }, 502);
   return json({ sent: true });
