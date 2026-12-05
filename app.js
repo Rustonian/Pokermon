@@ -2032,8 +2032,24 @@
   function shareLink() {
     const url = shareUrl();
     const text = duelLine(app.name);
-    if (navigator.share) navigator.share({ title: 'Motley52', text, url }).catch(() => { });
-    else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invitation copied'));
+    const both = text + ' ' + url;
+    // The phone's share sheet when there is one. Anywhere it is missing or refuses (some desktop browsers,
+    // in-app browsers), copy the invitation instead, so the button never does nothing.
+    if (!navigator.share) return copyInvite(both);
+    let p; try { p = navigator.share({ title: 'Motley52', text, url }); } catch (e) { return copyInvite(both); }
+    Promise.resolve(p).catch(e => { if (!e || e.name !== 'AbortError') copyInvite(both); }); // AbortError: the player closed the share sheet
+  }
+  function copyInvite(text) {
+    const done = () => toast('Invitation copied. Paste it in a text to your friend.');
+    const old = () => {
+      try {
+        const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy'); t.remove(); if (ok) return done();
+      } catch (e) { }
+      toast("Couldn't share from here. Press and hold the link to copy it.");
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, old); else old();
   }
   function rematch() {
     // a saved game: check first that the two of us have not started another game or a challenge meanwhile
