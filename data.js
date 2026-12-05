@@ -175,6 +175,15 @@
       ability: 'Presents Underneath: when it is knocked out, you draw 2 Activity cards instead of 1', attacks: [
       { name: 'Pine Needles', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Timber!', dmg: 80, total: 24, min: 14, effect: 'self30', text: 'Deals 30 to itself' } ] },
+    // A stocking stuffer nobody asked for: the biggest HP in the game and one feeble attack
+    { id: 'coal', icon: '⚫', name: 'Lump of Coal', cls: 'brute', hp: 200, retreat: 3, event: 'xmas', attacks: [
+      { name: 'Disappoint', dmg: 20, total: 6, min: 3 } ] },
+    { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 70, retreat: 0, event: 'xmas', attacks: [
+      { name: 'Sweet Dreams', dmg: 10, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
+      { name: 'Pirouette', dmg: 40, total: 14, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
+    { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, event: 'xmas', attacks: [
+      { name: 'Filthy Bite', dmg: 20, total: 9, min: 5, effect: 'infect', text: 'Infects the target: 10 damage every turn until it is knocked out. Any heal cures it' },
+      { name: 'Swarm', dmg: 50, total: 16, min: 9, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
   ];
 
   const ACTIVITIES = [
