@@ -1,4 +1,4 @@
-// Pokermon app: lobby, online play (PeerJS), and the game board.
+// Motley52 app: lobby, online play (PeerJS), and the game board.
 (function () {
   const E = window.POKERMON, D = E.DATA, AI = window.POKERMON_AI;
   const ACCT = window.POKERMON_ACCT || { enabled: false, uid: () => null };
@@ -158,7 +158,7 @@
     const res = join ? [] : resumables();
     const mine = join ? 0 : myTurnCount();
     $('#app').innerHTML = `<div class="lobby">
-      <h1 class="logo">Pokermon</h1>
+      <h1 class="logo">Motley52</h1>
       <div class="tag">A card battle for two</div>
       <p class="pitch">Build a team of fantasy fighters, power their attacks with traditional playing cards, and knock out your opponent's team before they get yours.</p>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
@@ -190,9 +190,9 @@
   function doInstall() {
     if (installEvt) { const e = installEvt; installEvt = null; e.prompt(); if (e.userChoice) e.userChoice.then(() => { if (!app.mode && !app.page) refreshLobby(); }); return; }
     const steps = isIOS()
-      ? ['Tap the <b>Share</b> button (the square with an arrow pointing up). In Safari it is at the bottom of the screen; in Chrome it is at the top right.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. Pokermon is now on your home screen.']
-      : ['Open your browser menu (the three dots).', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.', 'Tap <b>Add</b> or <b>Install</b>. Pokermon is now on your home screen.'];
-    openSheet(`<h3>Add to home screen</h3><p>Put Pokermon on your home screen and it opens full screen, like an app.</p>
+      ? ['Tap the <b>Share</b> button (the square with an arrow pointing up). In Safari it is at the bottom of the screen; in Chrome it is at the top right.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. Motley52 is now on your home screen.']
+      : ['Open your browser menu (the three dots).', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.', 'Tap <b>Add</b> or <b>Install</b>. Motley52 is now on your home screen.'];
+    openSheet(`<h3>Add to home screen</h3><p>Put Motley52 on your home screen and it opens full screen, like an app.</p>
       <ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
       <p class="muted">You will sign in once more the first time you open it from the home screen.</p>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
@@ -307,7 +307,7 @@
   // ---------- home screen sheets: quick start, cards and table, feedback ----------
   function showQuick() {
     const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
-    openSheet(`<h3>Pokermon in 60 seconds</h3>
+    openSheet(`<h3>Motley52 in 60 seconds</h3>
       ${step(1, 'You each get <b>5 Players</b>. One fights in the <b>Arena</b>; the rest wait on your <b>Bench</b>.')}
       ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>. Attacks unlock when a Player has enough energy.')}
       ${step(3, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Cunning beats Brute, Brute beats Magic, Magic beats Cunning, for +${E.CLASS_BONUS} damage.`)}
@@ -337,9 +337,9 @@
         skin: curCards() + ' cards, ' + curFelt() + ' table', screen: window.innerWidth + 'x' + window.innerHeight, ua: navigator.userAgent.slice(0, 200) };
       try { await ACCT.feedback(msg, app.name || ($('#nm') || {}).value || '', ctx); }
       catch (err) {
-        const text = 'Pokermon feedback: ' + msg;
+        const text = 'Motley52 feedback: ' + msg;
         let shared = false, copied = false;
-        if (navigator.share) { try { await navigator.share({ title: 'Pokermon feedback', text }); shared = true; } catch (e2) { } }
+        if (navigator.share) { try { await navigator.share({ title: 'Motley52 feedback', text }); shared = true; } catch (e2) { } }
         if (shared) { closeSheet(); return; }
         if (navigator.clipboard) { try { await navigator.clipboard.writeText(text); copied = true; } catch (e3) { } }
         throw new Error(copied ? "Couldn't send it from here, so your note was copied. Paste it in a text to whoever invited you." : "Couldn't send it right now. Please try again in a bit.");
@@ -865,7 +865,7 @@
     loadTourney();
     const t = tour.data, me = ACCT.uid();
     const back = `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
-    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Pokermon</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; return; }
+    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
@@ -890,7 +890,7 @@
       else if (inIt) you = `<div class="box"><p>${lost >= 2 ? 'You are out of the tournament. Thanks for playing!' : `Waiting for your next opponent.${lost === 1 ? ' You are in the losers bracket: one more loss and you are out.' : ''}`}</p></div>`;
       body = `${you}<div class="detail">${bracketHtml(t)}</div>${rules}`;
     }
-    $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Pokermon</h1><div class="tag">🎄 ${esc(t.name)}</div>${body}
+    $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">🎄 ${esc(t.name)}</div>${body}
       <button class="btn ghost" ${on(() => setPage(null))}>Back to home</button></div>`;
   }
 
@@ -1169,7 +1169,7 @@
       renderOverlay(null);
       if (app.mode === 'cloud') {
         const r = cloud.row || {}, mine = r.host === ACCT.uid();
-        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
+        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley52</h1>${statusHtml}
           ${r.guest ? `<div class="box"><h3>Starting</h3><p class="muted">Setting up your game with ${esc(mine ? r.guest_name : r.host_name)}…</p></div>`
           : `<div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. They sign in (or create a free account) and the game starts.</p>
@@ -1180,7 +1180,7 @@
           <button class="link" ${on(leave)}>Back to home</button>
           ${!r.guest && mine ? ` · <button class="link" ${on(cancelCloud)}>Cancel this game</button>` : ''}</div>`;
       } else if (app.mode === 'host') {
-        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
+        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley52</h1>${statusHtml}
           <div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. The game starts as soon as they join.</p>
           <p class="muted">Game mode: <b>${TEAMS.find(t => t[0] === curTeams())[1]}</b></p>
@@ -1189,7 +1189,7 @@
           <p class="muted">Keep this page open while you play.</p>
           <button class="link" ${on(leave)}>Back</button></div>`;
       } else {
-        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Pokermon</h1>${statusHtml}
+        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley52</h1>${statusHtml}
           <div class="box"><h3>Room</h3><div class="bigcode">${esc(app.code)}</div><p class="muted">Waiting for the game…</p></div>
           <button class="link" ${on(leave)}>Back</button></div>`;
       }
@@ -1962,15 +1962,15 @@
     const tab = libTab(app.page);
     $('#app').innerHTML = `<div class="lobby library">
       <button class="link back" ${on(() => setLibrary(null))}>← Back to home</button>
-      <h1 class="logo">Pokermon</h1><div class="tag">Every card in the game</div>
+      <h1 class="logo">Motley52</h1><div class="tag">Every card in the game</div>
       <div class="detail">${libraryHtml(tab, on, t => setLibrary(t))}</div>
-      <button class="btn" ${on(() => setLibrary(null))}>Play Pokermon</button></div>`;
+      <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
   }
   window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('tourney') ? 'tourney' : params().get('cards') ? libTab(params().get('cards')) : null; render(); });
   function shareLink() {
     const url = shareUrl();
     const text = duelLine(app.name);
-    if (navigator.share) navigator.share({ title: 'Pokermon', text, url }).catch(() => { });
+    if (navigator.share) navigator.share({ title: 'Motley52', text, url }).catch(() => { });
     else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invitation copied'));
   }
   function rematch() {
@@ -2337,7 +2337,7 @@
       const email = $('#ae').value.trim();
       if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter your email address.');
       await ACCT.resetRequest(email);
-      openSheet(`<h3>Check your email</h3><p>If <b>${esc(email)}</b> has a Pokermon account, a link to choose a new password is on its way. It can take a minute, and it may land in spam.</p>
+      openSheet(`<h3>Check your email</h3><p>If <b>${esc(email)}</b> has a Motley52 account, a link to choose a new password is on its way. It can take a minute, and it may land in spam.</p>
         <p class="muted">Open the link on this device and you will be asked for a new password.</p>
         <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     });
@@ -2455,7 +2455,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-gift';
+  const NEWS_ID = '2026-12-05-motley52';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2471,6 +2471,7 @@
       ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> now needs 3 energy and heals 50 on your most damaged Player. Before, it was free and healed 20 on each Bench Player."],
     ],
     rules: [
+      [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
       [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
       ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],
       [null, "<b>Any heal cures an infection.</b> Hearts, Jokers, Potion and healing attacks all work. Before, only a Potion did.", '❤️‍🩹'],
@@ -2484,7 +2485,7 @@
     const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
     const sec = (title, list, fn) => list.length ? `<h4 class="rhead">${title}</h4>${list.map(fn).join('')}` : '';
     const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
-    openSheet(`<div class="detail news"><h3>What's new in Pokermon</h3>
+    openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>
       <h4 class="rhead">Christmas</h4>${NEWS.xmas.map(line).join('')}
       <button class="btn alt" ${son(() => { done(); closeSheet(); openTourney(); })}>🎄 Christmas Tournament</button>
       ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${sec('Rule changes', NEWS.rules, line)}

@@ -1,4 +1,4 @@
-// Pokermon safety checks. Run before every merge:
+// Motley52 safety checks. Run before every merge:
 //
 //   node tests/run.js         quick run (about a minute)
 //   node tests/run.js full    long run (several minutes)
@@ -282,7 +282,7 @@ function badges(start) {
 }
 
 // ---------- run ----------
-console.log(`Pokermon checks (${FULL ? 'full' : 'quick'} run)`);
+console.log(`Motley52 checks (${FULL ? 'full' : 'quick'} run)`);
 const v = versions();
 console.log(`  Version numbers agree: ${v}`);
 data();

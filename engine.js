@@ -1,4 +1,4 @@
-// Pokermon rules engine. Pure game logic, no UI or network.
+// Motley52 rules engine. Pure game logic, no UI or network.
 // The host runs apply(); guests only send actions.
 (function (root) {
   const DATA = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.POKERMON_DATA;

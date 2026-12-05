@@ -1,4 +1,4 @@
-# Pokermon
+# Motley52
 
 A 2-player online card battle: fantasy creatures powered by a standard deck of playing cards.
 

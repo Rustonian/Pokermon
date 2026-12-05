@@ -1,4 +1,4 @@
-// Pokermon crests: the little coat of arms beside a player's name. Looks only; nothing here touches the rules.
+// Motley52 crests: the little coat of arms beside a player's name. Looks only; nothing here touches the rules.
 // A crest is six picks, saved on the player's profile as { s, p, a, b, c, k }:
 //   s shape, p field pattern, a and b the two field colors, c the center ("letter" or an icon), k the center color.
 // The letter is always the first letter of the username. The center color is gold, silver, bone or black, and

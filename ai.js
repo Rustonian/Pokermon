@@ -1,4 +1,4 @@
-// Pokermon computer opponent. Looks only at what a player could see: its own hand and the board.
+// Motley52 computer opponent. Looks only at what a player could see: its own hand and the board.
 // next(st, p) returns ONE action for player p; the app applies it and asks again.
 (function (root) {
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.POKERMON;

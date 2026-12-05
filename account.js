@@ -1,4 +1,4 @@
-// Pokermon accounts: sign-in, usernames, game history and the leaderboard (Supabase).
+// Motley52 accounts: sign-in, usernames, game history and the leaderboard (Supabase).
 // Everything here is optional. With no settings in config.js, `enabled` is false
 // and the game runs without accounts.
 (function () {
