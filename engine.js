@@ -320,14 +320,17 @@
   function snapMax(atk) { return (atk.coins || 3) * (atk.per || 30); }
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
   // A curse is not cleared here or at the end of a turn: it stays on the Player, wherever it goes and however long it waits, until its next attack.
-  // Pestilence (Rat King) and Undead Infection (Zombie): an infected Player marked `pest` spreads the infection to every other standing Player on its team
-  // the moment it goes from the Arena to the Bench, however it got there: retreat, Teleport Scroll, Mage's Teleport, Smoke Bomb,
-  // or pulled out by the opponent (Banish Hex, a lure). The mark goes when it spreads or when the infection is cured.
+  // Every infection is contagious, whoever caused it (Undead Infection, Pestilence, The Plague, or caught from a teammate): an infected Player
+  // spreads it to every other standing Player on its team the moment it goes from the Arena to the Bench, however it got there: retreat,
+  // Teleport Scroll, Mage's Teleport, Smoke Bomb, or pulled out by the opponent (Banish Hex, a lure). A knockout does not spread it, and a heal first cures it.
+  // (`status.pest` was the old carrier mark from when only some infections spread; saved games may still hold it and it is ignored.)
   function pestSpread(st, P, c) {
-    if (!c.status.pest || !c.status.infect) { delete c.status.pest; return; }
     delete c.status.pest;
+    if (!c.status.infect) return;
+    const catches = [P.arena, ...P.bench].map(iid => P.chars[iid]).filter(o => o && o !== c && !P.ko.includes(o.iid) && !o.status.infect);
+    if (!catches.length) return;
     log(st, `${shortName(c)} carries the infection back to its team.`);
-    for (const iid of [P.arena, ...P.bench]) { const o = P.chars[iid]; if (!o || o === c || P.ko.includes(iid) || o.status.infect) continue; o.status.infect = true; log(st, `${shortName(o)} is infected.`); }
+    for (const o of catches) { o.status.infect = true; log(st, `${shortName(o)} is infected.`); }
   }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
   // does this Player have that Player's ability?
@@ -953,7 +956,6 @@
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
       if (atk.effect === 'infect' || atk.effect === 'plague' || atk.effect === 'pestilence') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
-      if (atk.effect === 'pestilence') s.pest = true;
       if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
@@ -1144,7 +1146,7 @@
     return v;
   }
 
-  const api = { snapMax, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { snapMax, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

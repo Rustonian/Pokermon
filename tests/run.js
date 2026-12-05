@@ -345,7 +345,7 @@ function badges(start) {
   for (const mode of ['retreat', 'stay', 'heal']) {
     const x = pos('zombie_barbarian', 'coal'); const o = 1 - x.p;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undead Infection') }, tails);
-    ok(!e && x.foe.status.infect && x.foe.status.pest && x.O.bench.every(i => !x.O.chars[i].status.infect), 'rule: Undead Infection', 'the target was not marked, or the Bench was infected at once: ' + e);
+    ok(!e && x.foe.status.infect && x.O.bench.every(i => !x.O.chars[i].status.infect), 'rule: Undead Infection', 'the target was not marked, or the Bench was infected at once: ' + e);
     E.apply(x.st, o, { type: 'draw' }, tails);
     if (mode === 'heal') { const h = { id: 'test-heart', r: '5', s: 'H' }; x.O.hand.push(h); const he = E.apply(x.st, o, { type: 'heal', iid: x.foe.iid, cardId: h.id }, tails); ok(!he && !x.foe.status.infect, 'rule: Undead Infection', 'a heart did not cure it: ' + he); }
     if (mode !== 'stay') {
@@ -356,6 +356,26 @@ function badges(start) {
     const others = [x.O.arena, ...x.O.bench].filter(i => i !== x.foe.iid && !x.O.ko.includes(i)).map(i => x.O.chars[i]);
     const want = mode === 'retreat';
     ok(others.length > 0 && others.every(c => !!c.status.infect === want), 'rule: Undead Infection', `${mode}: the rest of the team ${want ? 'was not' : 'was'} infected`);
+  }
+  // Every infection is contagious, not only Undead Infection and Pestilence: a plain infection with no carrier mark spreads on a retreat,
+  // a teammate cured after The Plague catches it again, and it spreads every time, not once.
+  {
+    const x = pos('zombie_barbarian', 'coal'); const o = 1 - x.p;
+    x.foe.status.infect = true; // however it was caught
+    E.apply(x.st, x.p, { type: 'endTurn' }, tails); E.apply(x.st, o, { type: 'draw' }, tails);
+    x.foe.energy = x.st.deck.splice(0, E.def(x.foe).retreat);
+    const first = x.O.bench[0];
+    const re = E.apply(x.st, o, { type: 'retreat', to: first, cardIds: x.foe.energy.map(c => c.id) }, tails);
+    const team = () => [x.O.arena, ...x.O.bench].filter(i => !x.O.ko.includes(i)).map(i => x.O.chars[i]);
+    ok(!re && team().length > 1 && team().every(c => c.status.infect), 'rule: contagious infection', 'a plain infection did not spread on a retreat: ' + re);
+    ok(!('pest' in x.foe.status), 'rule: contagious infection', 'the old carrier mark is still being set');
+    // cure everyone but the new Arena Player, then pull it out: it spreads again
+    const now = x.O.chars[x.O.arena]; for (const c of team()) if (c !== now) delete c.status.infect;
+    E.pestSpread(x.st, x.O, now);
+    ok(team().every(c => c.status.infect), 'rule: contagious infection', 'the infection only spread once');
+    // a cured Player carries nothing
+    for (const c of team()) delete c.status.infect; E.pestSpread(x.st, x.O, now);
+    ok(team().every(c => !c.status.infect), 'rule: contagious infection', 'a healthy Player infected its team');
   }
 }
 
