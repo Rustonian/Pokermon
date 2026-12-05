@@ -320,9 +320,11 @@
   function snapMax(atk) { return (atk.coins || 3) * (atk.per || 30); }
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
   // A curse is not cleared here or at the end of a turn: it stays on the Player, wherever it goes and however long it waits, until its next attack.
-  // Pestilence (Rat King) and Undead Infection (Zombie): an infected Player marked `pest` spreads the infection to every other standing Player on its team
-  // the moment it goes from the Arena to the Bench, however it got there: retreat, Teleport Scroll, Mage's Teleport, Smoke Bomb,
-  // or pulled out by the opponent (Banish Hex, a lure). The mark goes when it spreads or when the infection is cured.
+  // Every infection an attack gives is contagious (Undead Infection, Pestilence, The Plague's Arena and Bench victims alike): the Player is marked
+  // `pest`, and the moment it goes from the Arena to the Bench, however it got there (retreat, Teleport Scroll, Mage's Teleport, Smoke Bomb, or pulled
+  // out by the opponent with Banish Hex or a lure), every other standing Player on its team is infected. It spreads once: the mark goes when it
+  // spreads or when the infection is cured, and a Player that caught it from a teammate is not marked, so it never passes it on.
+  // A knockout does not spread it.
   function pestSpread(st, P, c) {
     if (!c.status.pest || !c.status.infect) { delete c.status.pest; return; }
     delete c.status.pest;
@@ -952,8 +954,7 @@
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
-      if (atk.effect === 'infect' || atk.effect === 'plague' || atk.effect === 'pestilence') { s.infect = true; log(st, `${shortName(target)} is infected.`); }
-      if (atk.effect === 'pestilence') s.pest = true;
+      if (atk.effect === 'infect' || atk.effect === 'plague' || atk.effect === 'pestilence') { s.infect = true; s.pest = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
@@ -976,7 +977,7 @@
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
-      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect) continue; O.chars[iid].status.infect = true; log(st, `${shortName(O.chars[iid])} is infected.`); }
+      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect) continue; O.chars[iid].status.infect = true; O.chars[iid].status.pest = true; log(st, `${shortName(O.chars[iid])} is infected.`); }
       // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
       const up = [O.arena, ...O.bench].filter(Boolean);
       if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
@@ -1144,7 +1145,7 @@
     return v;
   }
 
-  const api = { snapMax, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { snapMax, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

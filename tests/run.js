@@ -357,6 +357,27 @@ function badges(start) {
     const want = mode === 'retreat';
     ok(others.length > 0 && others.every(c => !!c.status.infect === want), 'rule: Undead Infection', `${mode}: the rest of the team ${want ? 'was not' : 'was'} infected`);
   }
+  // Every infection an attack gives is contagious and spreads once: The Plague's victims carry it too, a Player that caught it from a
+  // teammate does not pass it on, and a carrier that has spread it cannot spread it again.
+  {
+    const x = pos('street_rat', 'coal'); const o = 1 - x.p;
+    x.me.energy = x.st.deck.filter(c => c.s === 'S').slice(0, 4);
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails);
+    const team = () => [x.O.arena, ...x.O.bench].filter(i => !x.O.ko.includes(i)).map(i => x.O.chars[i]);
+    ok(!e && team().length > 1 && team().every(c => c.status.infect && c.status.pest), 'rule: contagious infection', 'The Plague did not leave every Player infected and contagious: ' + e);
+    // cure the whole Bench, then the Arena Player (still a carrier) goes to the Bench: they all catch it again, unmarked
+    const carrier = x.O.chars[x.O.arena], rest = () => team().filter(c => c !== carrier);
+    for (const c of rest()) { delete c.status.infect; delete c.status.pest; }
+    E.pestSpread(x.st, x.O, carrier);
+    ok(rest().every(c => c.status.infect && !c.status.pest) && carrier.status.infect && !carrier.status.pest, 'rule: contagious infection', 'a Plague carrier did not spread it, or the mark stayed');
+    // second hand: one of those teammates goes to the Bench with a cured teammate around, and nothing spreads
+    const second = rest()[0], third = rest()[1]; delete third.status.infect;
+    E.pestSpread(x.st, x.O, second);
+    ok(!third.status.infect, 'rule: contagious infection', 'a Player that caught it from a teammate passed it on');
+    // and the original carrier cannot spread it a second time
+    E.pestSpread(x.st, x.O, carrier);
+    ok(!third.status.infect, 'rule: contagious infection', 'a carrier spread it twice');
+  }
 }
 
 // ---------- run ----------

@@ -20,7 +20,7 @@
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
 // `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, Hot Cocoa).
 // `coins: n, per: m` on a `triplesnap` attack flips n coins for m damage per heads instead of 3 coins at 30 (Reindeer Games).
-// Effect `pestilence` (Rat King, Zombie) infects the target and marks it `pest`: see pestSpread in engine.js.
+// Effect `pestilence` (Rat King, Zombie) infects the target. Every infection an attack gives, The Plague's included, marks its Player `pest` and spreads to the team once, when that Player goes from the Arena to the Bench: see pestSpread in engine.js.
 // `lullaby: 'ability name'` (Sugar Plum Fairy): while she is in the Arena, the opposing Arena Player falls asleep at the start of each of its turns.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
@@ -137,7 +137,7 @@
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 20, total: 0, min: 0 },
-      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Infects the opposing Arena Player and every opposing Bench Player: 10 damage every turn until it is knocked out. Any heal cures it. Then Street Rat is knocked out' } ] },
+      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Infects the opposing Arena Player and every opposing Bench Player at once: 10 damage every turn until it is knocked out. Any heal cures it. Then Street Rat is knocked out' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     // Zeus has been Lightning Goddess, Sky Daddy and Demi God; the id stays 'lightning_goddess' so saved games keep working.

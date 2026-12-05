@@ -1030,7 +1030,7 @@
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
       const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
       if (s[0] === 'sleep' && c.status.sleep === 'frozen') return [s[0], '🧊', 'Frozen: flips a coin each turn, tails it can\u2019t attack'];
-      if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes to the Bench, however it gets there, the rest of its team is infected too. Any heal cures it'];
+      if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it'];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
@@ -2602,7 +2602,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-notifications';
+  const NEWS_ID = '2026-12-05-contagious';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2610,17 +2610,14 @@
       [null, "<b>A guaranteed Christmas Player.</b> In every tournament game you are dealt one Christmas Player first. Your other 4 come from the whole pool as usual.", '🎅'],
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
-      ['coal', "Christmas Player. 200 HP, the most in the game, and exactly one attack: Disappoint, for 20."],
-      ['sugar_plum', "Christmas Player. Her Sugar Coma puts the opposing Arena Player to sleep at the start of every turn while she is in the Arena, and Pirouette does 40 plus 10 for every energy card attached to her."],
-      ['rat_king', "Christmas Player. Bad Dreams puts the target to sleep; Pestilence does 40 and infects, and the infection spreads to the whole team if that Player goes to the Bench."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
-      ['zombie_barbarian', "<b>Zombie's Undead Infection</b> now spreads like Pestilence: if the infected Player goes to the Bench, however it gets there, the rest of its team is infected too."],
       ['white_wizard', "<b>White Wizard's Healing Light</b> heals 30 plus 10 for every heart card attached to him."],
       ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> heals 30 plus 10 for every heart card attached to her (was a flat 50), and <b>Anxiety Attack</b> does 20 more for every heart card attached to her."],
       ['rudolph', "<b>Rudolph's Reindeer Games</b> now flips 5 coins for 20 damage per heads, up to 100. Before, it was 3 coins at 30."],
     ],
     rules: [
+      [null, "<b>Every infection is contagious now.</b> If a Player infected by any attack goes from the Arena to the Bench, however it gets there, the rest of its team is infected too. It spreads once: teammates who catch it that way cannot pass it on, and the carrier cannot spread it again. Heal it first and it is safe to move. Street Rat's Plague is still the only attack that infects a whole team at once.", '🩸'],
       [null, "<b>Turn notifications.</b> Get a notification on your phone when it is your turn. Open your profile and switch Notifications on. On iPhone and iPad, add Motley52 to your home screen first and switch them on from there.", '🔔'],
       [null, "<b>Nudge.</b> Waiting on someone? Tap Nudge under the game on your home screen, or in the game menu, and they get an email. One nudge per turn. Switch emails off in your profile if you would rather not get them.", '🃏'],
       [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
