@@ -113,3 +113,18 @@ leaderboard. The game calls it after every challenge and carries on whether or n
 - `profiles.emails` is each player's own switch (Profile > Emails: on / off). When it is off, neither
   nudges nor challenge emails are sent to them.
 - Both functions use the same secrets: `RESEND_API_KEY`, and optionally `CHALLENGE_FROM` and `SITE_URL`.
+
+## Turn notifications
+
+- A player can switch on a "your turn" notification for each phone or computer they play on
+  (Profile > Notifications, or the button on the home screen of the installed app). On iPhone and
+  iPad it only works from the home screen app, iOS 16.4 or newer.
+- `push.js` asks for permission and saves the device to `push_subs` (section 12 of `schema.sql`).
+  `sw.js` is the background worker that shows the notification and opens the game when it is tapped.
+  It never stores the game's files, so updates reach players exactly as before.
+- `supabase/functions/turn-push` sends the notification. The game calls it after a saved move that
+  hands the game to the other player. One notification per turn (table `turn_pushes`).
+- No secrets to set. The function makes its signing keys the first time it runs and keeps them in
+  `push_keys`, which only the function can read. Deploy it with JWT verification on
+  (`supabase functions deploy turn-push`).
+- If `push_keys` is ever emptied, every device has to switch notifications off and on again.

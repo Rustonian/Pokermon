@@ -1029,3 +1029,81 @@ create index if not exists nudges_target on public.nudges (target);
 create index if not exists nudges_sender on public.nudges (sender);
 alter table public.nudges enable row level security;
 revoke all on public.nudges from anon, authenticated;
+
+-- 12. Turn notifications (web push) ----------------------------------------------
+-- A player who has added the game to their home screen (or uses a browser that allows it) can switch
+-- on notifications. Each device that does gets a row in push_subs. When a move hands the game to the
+-- other player, the mover's device calls the turn-push function, which sends "your turn" to every
+-- device that player has switched on. Players never read or write these tables directly:
+-- push_subscribe / push_unsubscribe below are the only way in, and the turn-push function does the rest.
+create table if not exists public.push_subs (
+  endpoint text primary key,                    -- the address the browser's push service gave this device
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  ua text,
+  created_at timestamptz not null default now(),
+  seen_at timestamptz not null default now()
+);
+create index if not exists push_subs_user on public.push_subs (user_id);
+alter table public.push_subs enable row level security;
+revoke all on public.push_subs from anon, authenticated;
+
+-- The signing keys for push (VAPID). The turn-push function makes them the first time it runs and is
+-- the only thing that reads them; the private key never leaves the database and the function.
+create table if not exists public.push_keys (
+  id int primary key check (id = 1),
+  pub text not null,
+  priv text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.push_keys enable row level security;
+revoke all on public.push_keys from anon, authenticated;
+
+-- The last "your turn" sent for each game and player, so one turn is one notification.
+create table if not exists public.turn_pushes (
+  game uuid not null references public.games (id) on delete cascade,
+  target uuid not null references public.profiles (id) on delete cascade,
+  turn_no int not null default 0,
+  ver int not null default 0,
+  sent_at timestamptz not null default now(),
+  primary key (game, target)
+);
+create index if not exists turn_pushes_target on public.turn_pushes (target);
+alter table public.turn_pushes enable row level security;
+revoke all on public.turn_pushes from anon, authenticated;
+
+-- Switch notifications on for this device. A device belongs to whoever switched it on last,
+-- and only the real push services are accepted as addresses.
+create or replace function public.push_subscribe(p_endpoint text, p_p256dh text, p_auth text, p_ua text default null)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'Sign in first.'; end if;
+  if p_endpoint is null or char_length(p_endpoint) > 1000
+     or p_endpoint !~ '^https://([a-z0-9-]+\.)*(googleapis\.com|push\.apple\.com|mozilla\.com|windows\.com|mozaws\.net)/'
+     or coalesce(char_length(p_p256dh), 0) not between 20 and 200 or coalesce(char_length(p_auth), 0) not between 8 and 100 then
+    raise exception 'This device can not get notifications.';
+  end if;
+  insert into public.push_subs (endpoint, user_id, p256dh, auth, ua)
+    values (p_endpoint, me, p_p256dh, p_auth, left(p_ua, 300))
+    on conflict (endpoint) do update set user_id = me, p256dh = excluded.p256dh, auth = excluded.auth, ua = excluded.ua, seen_at = now();
+  -- ten devices is plenty: drop the ones not seen for longest
+  delete from public.push_subs where user_id = me and endpoint not in
+    (select endpoint from public.push_subs where user_id = me order by seen_at desc limit 10);
+end $$;
+revoke all on function public.push_subscribe(text, text, text, text) from public, anon;
+grant execute on function public.push_subscribe(text, text, text, text) to authenticated;
+
+-- Switch notifications off for this device (also called when the player signs out on it).
+create or replace function public.push_unsubscribe(p_endpoint text)
+returns void
+language sql security definer set search_path = public
+as $$
+  delete from public.push_subs where endpoint = p_endpoint and user_id = auth.uid();
+$$;
+revoke all on function public.push_unsubscribe(text) from public, anon;
+grant execute on function public.push_unsubscribe(text) to authenticated;

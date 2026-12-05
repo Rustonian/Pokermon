@@ -564,6 +564,7 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .games .btn.xmasbtn { margin: 0 0 8px; padding: 13px; font-size: 15px; }
 .install { max-width: 340px; margin: 6px auto 10px; }
 .install .btn { margin-top: 0; padding: 11px; font-size: 14px; }
+.install .link { display: block; margin: 6px auto 0; font-size: 13px; }
 .sheet-panel ol.steps { text-align: left; padding-left: 22px; line-height: 1.5; }
 .sheet-panel ol.steps li { margin: 0 0 8px; }
 .lobby .toplinks .link { font-size: 14px; }

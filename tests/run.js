@@ -353,6 +353,18 @@ function badges(start) {
 // ---------- run ----------
 console.log(`Motley52 checks (${FULL ? 'full' : 'quick'} run)`);
 const v = versions();
+// notifications: sw.js must never serve the game's files (no fetch handler), or players could get a stale build
+{
+  const vm = require('vm');
+  for (const f of ['sw.js', 'push.js']) {
+    let src = ''; try { src = fs.readFileSync(path.join(ROOT, f), 'utf8'); } catch (e) { }
+    ok(!!src, 'notifications', f + ' is missing');
+    try { new vm.Script(src, { filename: f }); } catch (e) { ok(false, 'notifications', f + ' does not parse: ' + e.message); }
+  }
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  ok(!/addEventListener\(\s*['"]fetch['"]/.test(sw) && !/caches\./.test(sw), 'notifications', 'sw.js must not handle fetch or use caches');
+  ok(fs.existsSync(path.join(ROOT, 'icons', 'badge-96.png')), 'notifications', 'icons/badge-96.png is missing');
+}
 console.log(`  Version numbers agree: ${v}`);
 data();
 console.log(`  Card data: ${D.PLAYERS.length} Players, ${D.ACTIVITIES.length} Activity cards`);

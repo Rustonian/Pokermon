@@ -8,6 +8,7 @@
   const PEER_OPTS = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const PUSH = window.POKERMON_PUSH || { state: () => 'none', enable: () => Promise.reject(new Error('Notifications could not load. Reload and try again.')), disable: () => Promise.resolve(), signingOut: () => Promise.resolve(), sync() { }, badge() { }, clear() { } };
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
@@ -168,7 +169,7 @@
       </div>
       ${join ? '' : gamesHtml()}
       <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link" ${on(showLeaderboard)}>Leaderboard</button>` : ''}</div>
-      ${installBtn()}
+      ${installBtn()}${pushBtn()}
       <div class="footlinks"><button class="link" ${on(showSkins)}>Colors</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
   }
@@ -548,7 +549,7 @@
     loadGames(); // for the count of other games waiting on me, shown on the menu button
   }
   function cloudTake(row) {
-    cloud.row = row; cloud.ver = row.ver; app.code = row.code;
+    cloud.row = row; cloud.ver = row.ver; app.code = row.code; cloud.wait = row.waiting_on;
     const was = app.state && app.state.clock;
     app.state = row.state || null;
     if (app.state) E.syncClock(E.migrate(app.state), Date.now(), was); // the other device stamped the clock, or left it alone
@@ -580,7 +581,8 @@
       while (cloud.dirty && cloud.id === id) {
         const n = cloud.queue.length; cloud.dirty = false;
         let saved, row;
-        try { saved = await ACCT.gameSave(id, cloud.ver, cloudPatch(app.state)); if (!saved) row = await ACCT.gameGet(id); }
+        const patch = cloudPatch(app.state);
+        try { saved = await ACCT.gameSave(id, cloud.ver, patch); if (!saved) row = await ACCT.gameGet(id); }
         catch (e) {
           if (cloud.id !== id) return;
           if (/already have another game going/.test(e.message)) { // a rematch the database refused: put the finished game back
@@ -593,7 +595,7 @@
         }
         if (cloud.id !== id) return;
         const hadStatus = !!app.status; if (hadStatus) setStatus('');
-        if (saved) { cloud.ver++; cloud.queue.splice(0, n); cloudPing(); if (cloud.row) cloud.row.ver = cloud.ver; if (hadStatus) render(); continue; }
+        if (saved) { cloud.ver++; cloud.queue.splice(0, n); cloudPing(); turnPush(id, patch); if (cloud.row) cloud.row.ver = cloud.ver; if (hadStatus) render(); continue; }
         if (!row) { toast('That game was removed.'); leave(); return; }
         // someone saved first: take their game, then put my unsaved moves back on top of it
         const mine = cloud.queue.splice(0), had = !!row.state;
@@ -630,6 +632,13 @@
     clearInterval(cloud.poll);
     cloud.poll = setInterval(() => { if (document.visibilityState !== 'hidden') cloudPull(); }, 6000);
   }
+  // A saved move that hands the game to the other player sends them a "your turn" notification
+  // (if they switched notifications on). cloud.wait is who the game was waiting on before this save.
+  function theirGo(w) { return w === 1 - app.seat || w === 2; }
+  function turnPush(id, patch) {
+    const was = cloud.wait; cloud.wait = patch.waiting_on;
+    if (patch.status === 'active' && theirGo(patch.waiting_on) && !theirGo(was) && ACCT.turnPush) ACCT.turnPush(id);
+  }
   function cloudPing() { try { if (cloud.ch) cloud.ch.send({ type: 'broadcast', event: 'v', payload: { ver: cloud.ver } }); } catch (e) { } }
   function cloudStop() {
     clearInterval(cloud.poll); cloud.poll = null;
@@ -659,7 +668,7 @@
       if (ACCT.uid() !== uid) return;
       const same = JSON.stringify(list) === JSON.stringify(cloud.list);
       const was = otherTurns();
-      cloud.list = list; reportFinished(list);
+      cloud.list = list; reportFinished(list); PUSH.badge(myTurnCount());
       if (!same && !app.mode && !app.page) renderLobby();
       else if (app.mode && app.view) {
         if (app.menuOpen && sheetOpen()) showMenu(); // the menu's game list is on screen: keep it current
@@ -2377,6 +2386,7 @@
       ${mine ? `<button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(toggleEmails)}>${myEmails() ? 'Emails: on' : 'Emails: off'}</button>
         <p class="muted" style="margin:6px 0 0">Emails are for challenges and nudges from other players.</p>
+        ${pushRow()}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? 'Back to leaderboard' : 'Close'}</button>`;
   }
@@ -2385,6 +2395,43 @@
     const want = !myEmails();
     ACCT.setEmails(want).then(() => { toast(want ? 'Emails switched on.' : 'Emails switched off.'); showProfile(ACCT.uid()); }, e => toast(e.message));
   }
+  // Notifications: a "your turn" notice on this phone or computer (push.js). One switch per device.
+  function pushRow() {
+    const s = PUSH.state();
+    if (s === 'none') return '';
+    const note = s === 'on' ? 'This device gets a notification when it is your turn.'
+      : s === 'install' ? 'On iPhone and iPad, notifications work from the home screen app. Add Motley52 to your home screen, open it from there, and switch them on.'
+      : s === 'blocked' ? "Notifications are blocked for Motley52 on this device. Allow them in your phone or browser settings, then come back."
+      : 'Get a notification on this device when it is your turn.';
+    const btn = s === 'install' ? (installBtn() ? `<button class="btn alt" ${son(() => { closeSheet(); doInstall(); })}>Notifications: add to home screen first</button>` : '')
+      : s === 'blocked' ? `<button class="btn alt" disabled>Notifications: blocked</button>`
+      : `<button class="btn alt" ${son(e => togglePush(e.target.closest('button')))}>${s === 'on' ? 'Notifications: on' : 'Notifications: off'}</button>`;
+    return `${btn}<p class="muted" style="margin:6px 0 0">${note}</p>`;
+  }
+  function togglePush(btn, after) {
+    const want = PUSH.state() !== 'on';
+    if (btn) btn.disabled = true;
+    // no awaiting before enable(): phones only ask for permission straight from the tap
+    (want ? PUSH.enable() : PUSH.disable()).then(() => toast(want ? "Notifications on. You will hear when it is your turn." : 'Notifications off on this device.'), e => toast(e.message))
+      .then(() => { if (after) after(); else if (sheetOpen()) showProfile(ACCT.uid()); });
+  }
+  // home screen, installed app, signed in, not switched on yet: offer it once in plain sight
+  function pushBtn() {
+    if (!signedIn() || !isInstalled() || PUSH.state() !== 'off' || store.get('pkm-push-no') === ACCT.uid()) return '';
+    return `<div class="install"><button class="btn alt" ${on(e => togglePush(e.target.closest('button'), () => { if (!app.mode && !app.page) renderLobby(); }))}>Turn on notifications<small>know when it is your turn</small></button>
+      <button class="link" ${on(() => { store.set('pkm-push-no', ACCT.uid()); renderLobby(); })}>No thanks</button></div>`;
+  }
+  // from sw.js: a notification was tapped ('open'), or one arrived while the game was on screen ('turn')
+  PUSH.onMessage = d => {
+    if (!signedIn() || !/^[0-9a-f-]{36}$/i.test(d.game || '')) return;
+    if (app.mode === 'cloud' && cloud.id === d.game) return cloudPull();
+    if (d.type === 'open' && (!app.mode || app.mode === 'cloud') && !(cloud.queue.length || cloud.saving || cloud.dirty)) { closeSheet(); return openGame(d.game); }
+    loadGames(true);
+    if (!app.mode) return;
+    const g = (cloud.list || []).find(x => x.id === d.game);
+    toast(g ? `Your turn against ${gameSeat(g) ? g.host_name : g.guest_name}.` : 'It is your turn in another game.');
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') { PUSH.clear(); PUSH.badge(myTurnCount()); } });
   function showProfile(id, fromBoard) {
     if (!ACCT.enabled || !id) return;
     const shut = `<button class="btn ghost" ${son(closeSheet)}>Close</button>`;
@@ -2398,7 +2445,7 @@
     }, e => { if (tok === sheetTok) openSheet(`<h3>Profile</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
   }
 
-  function signOut() { ACCT.signOut().then(() => toast('Signed out.')); }
+  function signOut() { PUSH.signingOut().then(() => ACCT.signOut()).then(() => { PUSH.badge(0); toast('Signed out.'); }); }
   // run an account action from a sheet form: disable the button, show errors inline
   async function submitForm(btn, fn) {
     const err = $('#ferr'); if (err) err.textContent = '';
@@ -2554,7 +2601,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-card-adjustments';
+  const NEWS_ID = '2026-12-05-notifications';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2573,6 +2620,7 @@
       ['rudolph', "<b>Rudolph's Reindeer Games</b> now flips 5 coins for 20 damage per heads, up to 100. Before, it was 3 coins at 30."],
     ],
     rules: [
+      [null, "<b>Turn notifications.</b> Get a notification on your phone when it is your turn. Open your profile and switch Notifications on. On iPhone and iPad, add Motley52 to your home screen first and switch them on from there.", '🔔'],
       [null, "<b>Nudge.</b> Waiting on someone? Tap Nudge under the game on your home screen, or in the game menu, and they get an email. One nudge per turn. Switch emails off in your profile if you would rather not get them.", '🃏'],
       [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
       [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
@@ -2606,7 +2654,7 @@
   }
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
   ACCT.onChange = () => {
-    if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); }
+    if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); PUSH.sync(); }
     else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
     tour.at = 0;
     if (app.mode === 'cloud' && !signedIn()) return leave();
