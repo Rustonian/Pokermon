@@ -200,7 +200,7 @@
       }
       if (st.phase !== 'play') return;
       const a2 = P.arena && P.chars[P.arena];
-      // Sugar Plum Fairy's Lullaby: while she is in the other Arena, your Arena Player falls asleep at the start of every turn of yours
+      // Sugar Plum Fairy's Sugar Coma (`lullaby` in data.js): while she is in the other Arena, your Arena Player falls asleep at the start of every turn of yours
       const O2 = st.players[1 - p], singer = O2.arena && O2.chars[O2.arena];
       if (a2 && singer && def(singer).lullaby && !a2.status.sleep) { a2.status.sleep = true; log(st, `${def(singer).lullaby}: ${shortName(a2)} falls asleep.`); }
       if (a2 && a2.status.sleep) {

@@ -2415,8 +2415,8 @@
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['coal', "Christmas Player. 200 HP, the most in the game, and exactly one attack: Disappoint, for 20."],
-      ['sugar_plum', "Christmas Player. Her Lullaby puts the opposing Arena Player to sleep at the start of every turn while she is in the Arena, and Pirouette does 40 plus 10 for every energy card attached to her."],
-      ['rat_king', "Christmas Player. Bad Dream puts the target to sleep; Pestilence does 40 and infects, and the infection spreads to the whole team if that Player goes to the Bench."],
+      ['sugar_plum', "Christmas Player. Her Sugar Coma puts the opposing Arena Player to sleep at the start of every turn while she is in the Arena, and Pirouette does 40 plus 10 for every energy card attached to her."],
+      ['rat_king', "Christmas Player. Bad Dreams puts the target to sleep; Pestilence does 40 and infects, and the infection spreads to the whole team if that Player goes to the Bench."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
       ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> now needs 3 energy and heals 50 on your most damaged Player. Before, it was free and healed 20 on each Bench Player."],
