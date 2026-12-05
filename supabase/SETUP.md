@@ -57,7 +57,7 @@ The game runs without accounts until `config.js` has a Supabase URL and key.
 The screens are built. Two settings in Supabase make the emails work:
 
 1. **Authentication > URL Configuration:** set **Site URL** to the game's address
-   (for example `https://rustonian.github.io/pokermon/`), so the link in the email comes back
+   (for example `https://motley52.com/`), so the link in the email comes back
    to the game.
 2. **Authentication > Emails > SMTP Settings:** add a custom email sender (for example Resend).
    Until then Supabase's built-in sender only delivers to project team members, and only a
@@ -85,11 +85,11 @@ The buttons stay hidden until `googleSignIn` is `true` in `config.js`. To turn i
 1. **Google Cloud Console** (console.cloud.google.com): create a project, then
    **APIs & Services > OAuth consent screen**: External, app name Motley52, your email, and publish it.
 2. **APIs & Services > Credentials > Create credentials > OAuth client ID**, type **Web application**.
-   - Authorized JavaScript origins: `https://poker-mon.com`
+   - Authorized JavaScript origins: `https://motley52.com`
    - Authorized redirect URIs: `https://pbjmprzfpukeofqjqpqp.supabase.co/auth/v1/callback`
 3. Copy the **Client ID** and **Client secret** into **Supabase > Authentication > Sign In / Providers > Google**
    and switch it on.
-4. **Supabase > Authentication > URL Configuration > Redirect URLs**: add `https://poker-mon.com/**`
+4. **Supabase > Authentication > URL Configuration > Redirect URLs**: add `https://motley52.com/**`
    so a friend comes back to the invite link they opened, not just the home page.
 5. Set `googleSignIn: true` in `config.js` and release.
 
@@ -101,7 +101,7 @@ An email that already has a password account is treated by Supabase as the same 
 `supabase/functions/challenge-email` emails the challenged player when a challenge is sent from the
 leaderboard. The game calls it after every challenge and carries on whether or not it is there.
 
-1. Create an API key in Resend that can send from `poker-mon.com`.
+1. Create an API key in Resend that can send from `motley52.com`.
 2. **Supabase > Edge Functions > Secrets**: add `RESEND_API_KEY`. Optional: `CHALLENGE_FROM`
-   (default `Motley52 <duel@poker-mon.com>`) and `SITE_URL`.
+   (default `Motley52 <duel@motley52.com>`) and `SITE_URL`.
 3. Deploy the function (`supabase functions deploy challenge-email`), leaving JWT verification on.
