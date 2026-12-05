@@ -163,6 +163,21 @@
   A.challenge = async (opponentId, teams) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams }); if (error) fail(error); return data; };
   // tell the challenged player by email (supabase/functions/challenge-email). Best effort: a challenge still works without it.
   A.challengeEmail = id => { try { if (sb && id) sb.functions.invoke('challenge-email', { body: { game: id } }).catch(() => { }); } catch (e) { } };
+  // Nudge: email the other player that it is their turn. One per turn; the nudge-email function enforces it.
+  // Answers { sent: true } or { sent: false, why: 'already' | 'off' | 'moved' | 'setup' | 'error' }.
+  A.nudge = async id => {
+    if (!A.uid()) fail('Sign in first.');
+    const { data, error } = await sb.functions.invoke('nudge-email', { body: { game: id } });
+    if (error) fail("Couldn't send the nudge. Try again in a bit.");
+    return data || { sent: false, why: 'error' };
+  };
+  // the player's own switch for emails from the game (challenges and nudges)
+  A.setEmails = async on => {
+    if (!A.uid()) fail('Sign in first.');
+    const { data, error } = await sb.from('profiles').update({ emails: !!on }).eq('id', A.user.id).select().single();
+    if (error) fail(error);
+    loadSeq++; A.profile = data; changed();
+  };
   A.challengeAccept = async id => { const { data, error } = await sb.rpc('accept_challenge', { p_game: id }); if (error) fail(error); return data; };
 
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.

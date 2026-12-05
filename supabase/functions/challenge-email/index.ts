@@ -43,6 +43,9 @@ Deno.serve(async req => {
   if (!row || row.status !== 'challenge' || row.host !== who.user.id || !row.guest) return json({ error: 'not your open challenge' }, 403);
   if (Date.now() - new Date(row.created_at).getTime() > 15 * 60 * 1000) return json({ error: 'too late to email this challenge' }, 409);
 
+  const { data: prof } = await admin.from('profiles').select('emails').eq('id', row.guest).maybeSingle();
+  if (prof && prof.emails === false) return json({ sent: false, why: 'that player has emails switched off' });
+
   const { data: guest } = await admin.auth.admin.getUserById(row.guest);
   const to = guest && guest.user && guest.user.email;
   if (!to) return json({ sent: false, why: 'no email on that account' });
@@ -57,7 +60,7 @@ Deno.serve(async req => {
 <p style="font-size:17px;line-height:1.5;margin:0 0 20px">to a duel of Magic, Cunning and Brute.<br>What say ye?</p>
 <p><a href="${link}" style="display:inline-block;background:#f2c94c;color:#1b1300;font-weight:bold;text-decoration:none;padding:13px 26px;border-radius:12px;font-family:Arial,sans-serif">Answer the challenge</a></p>
 <p style="font-size:13px;color:#666;font-family:Arial,sans-serif;margin-top:22px">Game mode: ${mode}. The challenge stays open for 7 days. Accept or decline from Your games on the home screen.</p>
-<p style="font-size:12px;color:#999;font-family:Arial,sans-serif">You got this because you have a Motley52 account at motley52.com.</p></div>`;
+<p style="font-size:12px;color:#999;font-family:Arial,sans-serif">You got this because you have a Motley52 account at motley52.com. To stop these emails, open your profile in the game and switch Emails off.</p></div>`;
   const text = `${line}\n\nAnswer the challenge: ${link}\n\nGame mode: ${mode}. The challenge stays open for 7 days.`;
 
   const res = await fetch('https://api.resend.com/emails', {

@@ -949,3 +949,24 @@ grant execute on function public.tourney_state(text) to anon, authenticated;
 insert into public.tourneys (slug, name, size, match_hours, badge)
 values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas_champ')
 on conflict (slug) do nothing;
+
+-- 11. Emails and nudges ----------------------------------------------------------
+-- profiles.emails: the player's own switch for emails from the game (challenges and nudges). On by default.
+-- A nudge is an email asking the other player to take their turn: one per turn, sent by the
+-- nudge-email function, which is the only thing that writes this table.
+alter table public.profiles add column if not exists emails boolean not null default true;
+
+create table if not exists public.nudges (
+  gid text not null,                            -- the deal's id (state.meta.gid), so a rematch starts clean
+  turn_no int not null,
+  target uuid not null references public.profiles (id) on delete cascade,
+  sender uuid not null references public.profiles (id) on delete cascade,
+  game uuid not null references public.games (id) on delete cascade,
+  sent_at timestamptz not null default now(),
+  primary key (gid, turn_no, target)
+);
+create index if not exists nudges_game on public.nudges (game);
+create index if not exists nudges_target on public.nudges (target);
+create index if not exists nudges_sender on public.nudges (sender);
+alter table public.nudges enable row level security;
+revoke all on public.nudges from anon, authenticated;

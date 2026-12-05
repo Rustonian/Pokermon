@@ -670,6 +670,31 @@
   setInterval(() => { if ((app.mode ? app.view : !app.page) && document.visibilityState !== 'hidden') loadGames(); }, 20000);
   function gameSeat(g) { return g.host === ACCT.uid() ? 0 : 1; }
   function myMove(g) { return g.status === 'active' && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
+  // Nudge: one email per turn to the player the game is waiting on. The server has the final say;
+  // 'pkm-nudged' only remembers it on this device so the button can show as used.
+  function nudgeKey(g) { return ((g.meta && g.meta.gid) || g.id) + ':' + (g.turn_no || 0); }
+  function canNudge(g) { return !!g && g.status === 'active' && !!g.guest && g.waiting_on === 1 - gameSeat(g); }
+  function wasNudged(g) { return (store.get('pkm-nudged') || {})[g.id] === nudgeKey(g); }
+  async function nudge(g) {
+    if (app.nudging) return; app.nudging = true;
+    const opp = gameSeat(g) ? g.host_name : g.guest_name;
+    const mark = () => { const n = store.get('pkm-nudged') || {}; n[g.id] = nudgeKey(g); store.set('pkm-nudged', n); };
+    try {
+      const r = await ACCT.nudge(g.id);
+      if (r.sent) { mark(); toast(`Nudged ${opp}. One nudge per turn.`); }
+      else if (r.why === 'already') { mark(); toast(`You already nudged ${opp} this turn.`); }
+      else if (r.why === 'off') { mark(); toast(`${opp} has emails switched off.`); }
+      else if (r.why === 'moved') { toast('No need. It is not their turn any more.'); loadGames(true); }
+      else toast("Couldn't send the nudge. Try again in a bit.");
+    } catch (e) { toast(e.message); }
+    app.nudging = false;
+    if (!app.mode && !app.page) renderLobby(); else if (app.menuOpen && sheetOpen()) showMenu();
+  }
+  function nudgeHtml(g, h, cls) {
+    if (!canNudge(g)) return '';
+    const opp = esc(gameSeat(g) ? g.host_name : g.guest_name);
+    return wasNudged(g) ? `<p class="muted nudged">Nudged ${opp} this turn</p>` : `<button class="${cls}" ${h(() => nudge(g))}>Nudge ${opp}</button>`;
+  }
   function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
   // challenges: a saved game that has not started yet, waiting for the challenged player (the guest) to answer
   const CHAL_DAYS = 7, CHAL_MAX = 5;
@@ -744,7 +769,7 @@
         : g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
         : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
       return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what} · ${ago(g.updated_at)}</small></button>`;
+        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what} · ${ago(g.updated_at)}</small></button>` + nudgeHtml(g, on, 'link nudge');
     }).join('')}</div>`;
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
@@ -1915,6 +1940,7 @@
       ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
       ${lookPicker(son, showMenu)}
       ${app.mode === 'cloud' ? `<p class="muted" style="margin:14px 0 0">This game is saved. Leave whenever you like and pick it up again from the home screen.</p>
+        ${nudgeHtml((cloud.list || []).find(x => x.id === cloud.id), son, 'btn alt')}
         <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to home</button>
         ${lbLink}
         ${app.view && app.view.phase !== 'over' ? `<button class="link one" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
@@ -2310,8 +2336,15 @@
       <p class="muted">Badges are earned in ranked games only, apart from Christmas Champion.</p>
       ${chal}
       ${mine ? `<button class="btn alt" ${son(showHistory)}>My games</button>
+        <button class="btn alt" ${son(toggleEmails)}>${myEmails() ? 'Emails: on' : 'Emails: off'}</button>
+        <p class="muted" style="margin:6px 0 0">Emails are for challenges and nudges from other players.</p>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? 'Back to leaderboard' : 'Close'}</button>`;
+  }
+  function myEmails() { return !ACCT.profile || ACCT.profile.emails !== false; }
+  function toggleEmails() {
+    const want = !myEmails();
+    ACCT.setEmails(want).then(() => { toast(want ? 'Emails switched on.' : 'Emails switched off.'); showProfile(ACCT.uid()); }, e => toast(e.message));
   }
   function showProfile(id, fromBoard) {
     if (!ACCT.enabled || !id) return;
@@ -2482,7 +2515,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-motley52';
+  const NEWS_ID = '2026-12-05-nudge';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2498,6 +2531,7 @@
       ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> now needs 3 energy and heals 50 on your most damaged Player. Before, it was free and healed 20 on each Bench Player."],
     ],
     rules: [
+      [null, "<b>Nudge.</b> Waiting on someone? Tap Nudge under the game on your home screen, or in the game menu, and they get an email. One nudge per turn. Switch emails off in your profile if you would rather not get them.", '🃏'],
       [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
       [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
       ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],

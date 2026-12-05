@@ -574,3 +574,8 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 /* chat lines in the log (last in the file so they beat the newest-line colour) */
 .mid .logstrip div.say, .sheet-panel .logfull div.say, .recap .evline.say { color: var(--gold); font-weight: 600; overflow-wrap: anywhere; }
+
+/* Nudge: the link under a game that is waiting on the other player */
+.games .link.nudge, .games .nudged { display: block; margin: 2px 0 10px auto; font-size: 13px; text-align: right; }
+.games .link.nudge { color: var(--gold); font-weight: 700; }
+.nudged { margin: 8px 0 0; font-size: 13px; }

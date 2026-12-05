@@ -105,3 +105,11 @@ leaderboard. The game calls it after every challenge and carries on whether or n
 2. **Supabase > Edge Functions > Secrets**: add `RESEND_API_KEY`. Optional: `CHALLENGE_FROM`
    (default `Motley52 <duel@motley52.com>`) and `SITE_URL`.
 3. Deploy the function (`supabase functions deploy challenge-email`), leaving JWT verification on.
+
+## Nudges and the Emails switch
+
+- `supabase/functions/nudge-email` emails the player a saved game is waiting on. One nudge per turn
+  (table `nudges`, section 11 of `schema.sql`); the function is the only thing that writes that table.
+- `profiles.emails` is each player's own switch (Profile > Emails: on / off). When it is off, neither
+  nudges nor challenge emails are sent to them.
+- Both functions use the same secrets: `RESEND_API_KEY`, and optionally `CHALLENGE_FROM` and `SITE_URL`.
