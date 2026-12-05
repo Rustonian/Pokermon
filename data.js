@@ -183,7 +183,7 @@
       { name: 'Disappoint', dmg: 20, total: 3, min: 3 } ] },
     { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 60, retreat: 0, event: 'xmas', lullaby: 'Sugar Coma',
       ability: 'Sugar Coma: while she is in the Arena, the opposing Arena Player falls asleep at the start of every turn. It flips a coin: tails, it can\u2019t attack', attacks: [
-      { name: 'Sweet Dreams', dmg: 20, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
+      { name: 'Sweet Dreams', dmg: 20, total: 0, min: 0 },   // no sleep of its own: Sugar Coma already does that
       { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every energy card attached to her' } ] },
     { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, event: 'xmas', attacks: [
       { name: 'Bad Dreams', dmg: 20, total: 9, min: 5, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
