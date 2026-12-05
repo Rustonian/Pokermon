@@ -13,6 +13,7 @@
   const HAND_LIMIT = 9;
   const CLASS_BONUS = 20; // extra damage when hitting the class you beat
   const LUCKY_DOG = 5; // Lucky Dog badge: win more than this many coin flips in one game
+  const SAY = '\u{1F4AC}', SAY_MAX = 100; // a chat line in the game log starts with the speech balloon; a message is this long at most
   const TURN_LIMIT = 120; // the game ends when this turn is over (turns are counted across both players)
 
   // ---------- helpers ----------
@@ -131,6 +132,11 @@
     // adds only its headline there: the details were just shown in its own pop-up.
     if (st.turnLog && (!st.cap || !st.cap.length || st.cap === st.t.notes)) st.turnLog.push(msg);
     if (st.cap) st.cap.push(msg);
+  }
+  // what a player typed, made safe for the log: one line, no control characters (the log uses one as a
+  // private-line marker), trimmed to SAY_MAX
+  function sayText(s) {
+    return Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, SAY_MAX).join('').trim();
   }
   // every coin flip goes through here so both players can watch it
   // `owner` is the player the flip belongs to (heads is always the good side for them).
@@ -491,6 +497,17 @@
 
     if (st.turn !== p) return "It's not your turn.";
     const T = st.t;
+
+    // chat: a short message that shows in the game log for both players. One per turn, on your own turn.
+    // It changes nothing else in the game.
+    if (a.type === 'say') {
+      if (T.said) return 'You already sent a message this turn.';
+      const text = sayText(a.text);
+      if (!text) return 'Type a message first.';
+      T.said = true;
+      log(st, `${SAY} ${P.name}: ${text}`);
+      return null;
+    }
     const arena = P.arena && P.chars[P.arena];
 
     if (a.type === 'draw') {
@@ -1114,7 +1131,7 @@
     return v;
   }
 
-  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

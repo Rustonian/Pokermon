@@ -1261,7 +1261,7 @@
 
     // draw pile + log strip
     html += `<div class="mid">${deckPile(v, v.deckCount + (undealt ? P.hand.length + O.handCount : 0))}
-      <div class="logstrip" ${on(showLog)}>${v.log.slice(-5).map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+      <div class="logstrip" ${on(showLog)}>${v.log.slice(-5).map(logLine).join('')}</div>${sayBtn(v)}</div>`;
 
     // prompts
     html += renderPrompt(v);
@@ -1427,7 +1427,7 @@
       const P = v.players[v.me], full = P.hand.length >= E.HAND_LIMIT, empty = !v.deckCount && !v.discard.length;
       key = 'turn' + v.turnNo + ':' + v.me + ':' + v.seq;
       html = `<div class="turnbox"><div class="big">${app.mode === 'local' ? esc(P.name) + "'s turn" : "It's your turn!"}</div>
-        ${(v.t.recap || []).length ? `<div class="recap"><div class="evwho">What ${esc(v.players[1 - v.me].name)} did</div>${v.t.recap.map(l => `<div class="evline">${esc(l)}</div>`).join('')}</div>` : ''}
+        ${(v.t.recap || []).length ? `<div class="recap"><div class="evwho">What ${esc(v.players[1 - v.me].name)} did</div>${v.t.recap.map(l => `<div class="evline${isSay(l) ? ' say' : ''}">${esc(l)}</div>`).join('')}</div>` : ''}
         ${(v.t.notes || []).length && (v.t.recap || []).length ? '<div class="evwho" style="margin-top:10px">Start of your turn</div>' : ''}
         ${(v.t.notes || []).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
         ${v.turnNo === 1 ? `<div class="evline">You go first, so you can't attack this turn. Attach a card, then end your turn.</div>` : ''}
@@ -1872,8 +1872,34 @@
 
   function showLog() {
     // same order as the strip on the game screen: oldest at the top, newest at the bottom, opened at the newest
-    openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.map(l => `<div>${esc(l)}</div>`).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.map(logLine).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     const p = $('#sheet .sheet-panel'); p.scrollTop = p.scrollHeight;
+  }
+  // ---------- chat ----------
+  // One message per turn, on your own turn. It is a line in the game log, so both players see it there
+  // and the other player gets it in their "what they did" recap.
+  const isSay = l => l.startsWith(E.SAY);
+  function logLine(l) { return `<div${isSay(l) ? ' class="say"' : ''}>${esc(l)}</div>`; }
+  function mayChat(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && !v.t.said && !app.wait && !app.dealing; }
+  function sayBtn(v) {
+    if (v.phase !== 'play') return '';
+    const mine = v.turn === v.me, why = v.t.said && mine ? 'You already sent a message this turn' : mine ? 'Send a message' : 'You can send a message on your turn';
+    return `<button class="saybtn" title="${why}" aria-label="${why}" ${mayChat(v) ? on(showChat) : 'disabled'}>${E.SAY}</button>`;
+  }
+  function showChat() {
+    const v = app.view; if (!v || !mayChat(v)) return;
+    const send = () => {
+      const text = ($('#say') || {}).value || '';
+      if (!text.trim()) { const e = $('#ferr'); if (e) e.textContent = 'Type a message first.'; return; }
+      closeSheet(); act({ type: 'say', text });
+    };
+    openSheet(`<h3>Say something</h3><p>${esc(v.players[1 - v.me].name)} sees it in the game log. One message per turn.</p>
+      <input id="say" maxlength="${E.SAY_MAX}" placeholder="Type your message" autocomplete="off" enterkeyhint="send">
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(send)}>Send</button>
+      <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
+    const i = $('#say'); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+    try { i.focus(); } catch (e) { }
   }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
