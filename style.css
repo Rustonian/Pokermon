@@ -588,3 +588,6 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .games .link.nudge, .games .nudged { display: block; margin: 2px 0 10px auto; font-size: 13px; text-align: right; }
 .games .link.nudge { color: var(--gold); font-weight: 700; }
 .nudged { margin: 8px 0 0; font-size: 13px; }
+.welcome p { margin-top: 12px; line-height: 1.4; }
+.welcome .btn { margin-top: 14px; }
+.welcome .godspeed { margin-top: 18px; text-align: center; font-style: italic; opacity: .8; }
