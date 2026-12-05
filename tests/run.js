@@ -308,6 +308,15 @@ function badges(start) {
     E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[0].dk === true && x.st.sum.seats[1].dk === true, 'badge: Full Deck', 'not in the game summary for both players'); }
   { const x = turnDraw(2, 5); ok(!x.err && !x.T.dk && !x.OT.dk, 'badge: Full Deck', 'earned with a card still in the draw pile'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[0].dk === false && x.st.sum.seats[1].dk === false, 'badge: Full Deck', 'in the summary without the pile running out'); }
   { const x = turnDraw(0, 5); ok(!x.err && x.T.dk === true && x.st.deck.length === 4 && x.P.hand.length === 1, 'badge: Full Deck', 'a reshuffle of the discard pile did not count: ' + x.err); }
+  // The three suit badges: a team of one class, with Classless Players as wild
+  for (const [team, want] of [[['elf', 'pixie', 'ghost', 'siren', 'wizard'], 'D'], [['elf', 'pixie', 'white_wizard', 'village_idiot', 'zombie_barbarian'], 'D'],
+    [['goblin', 'grendel', 'lightning_goddess'], 'S'], [['minotaur', 'cyclops', 'orc', 'stressed_mom', 'coal'], 'C'],
+    [['elf', 'pixie', 'ghost', 'siren', 'goblin'], ''], [['minotaur', 'goblin', 'white_wizard'], ''],
+    [['white_wizard', 'village_idiot', 'zombie_barbarian', 'lightning_goddess', 'stressed_mom'], ''], [['elf', 'pixie'], ''], [[], '']])
+    ok(E.teamSuit(team) === want, 'badge: suit team', `${team.join(', ') || 'an empty team'} gave "${E.teamSuit(team)}", not "${want}"`);
+  for (const d of D.PLAYERS) ok(E.teamSuit([d.id, d.id, d.id]) === (d.cls === 'royal' ? '' : D.CLASSES[d.cls].suit), 'badge: suit team', d.name + ' is not counted under its own class');
+  { const x = pos('elf', 'elf'); const ids = ['elf', 'white_wizard', 'pixie', 'village_idiot', 'ghost']; Object.values(x.P.chars).forEach((c, i) => { c.cid = ids[i % ids.length]; }); Object.values(x.O.chars).forEach((c, i) => { c.cid = i ? 'minotaur' : 'goblin'; });
+    E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].fl === 'D' && x.st.sum.seats[1 - x.p].fl === '', 'badge: suit team', `the game summary gave "${x.st.sum.seats[x.p].fl}" and "${x.st.sum.seats[1 - x.p].fl}"`); }
   // Hoarder
   for (const [n, want] of [[9, true], [8, false]]) { const x = pos('elf', 'elf'); x.P.hand = x.st.deck.splice(0, n); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].hd === want, 'badge: Hoarder', `${n} cards in hand gave ${x.st.sum.seats[x.p].hd}`); }
   // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----

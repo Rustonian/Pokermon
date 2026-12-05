@@ -444,6 +444,9 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
 --   veteran_1/2/3      10 / 50 / 250 ranked games
 --   collector          win with every Player in the roster
+--   flush_magic        win with a team that is all Magic (diamonds); Classless (hearts) Players are wild, but the team needs at least one Magic Player
+--   flush_cunning      the same for Cunning (spades)
+--   flush_brute        the same for Brute (clubs)
 --   full_deck          the shared draw pile runs out during the game (both players, win or lose)
 -- A forfeit counts as a win and toward Veteran and Headhunter. The only other badges a forfeited game can
 -- give are the ones already earned on the table (Patient Zero, Overkill, Double and Triple Kill, Tiny But Mighty, Lucky Dog,
@@ -496,6 +499,7 @@ begin
       'se', coalesce((x->>'se')::boolean, false),
       'hd', coalesce((x->>'hd')::boolean, false),
       'dk', coalesce((x->>'dk')::boolean, false),
+      'fl', case when x->>'fl' in ('D', 'C', 'S') then x->>'fl' else '' end,  -- the team's one class suit, hearts wild; worked out by engine.js (teamSuit)
       'warm', least(greatest(coalesce((x->>'warm')::int, 0), 0), 9),
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
@@ -604,6 +608,9 @@ begin
   if (w->>'hd')::boolean then perform public.badge_give(m.winner, 'hoarder', p_game); end if;
   if m.turns >= 60 then perform public.badge_give(m.winner, 'marathon', p_game); end if;
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
+  if w->>'fl' = 'D' then perform public.badge_give(m.winner, 'flush_magic', p_game); end if;
+  if w->>'fl' = 'S' then perform public.badge_give(m.winner, 'flush_cunning', p_game); end if;
+  if w->>'fl' = 'C' then perform public.badge_give(m.winner, 'flush_brute', p_game); end if;
   if (w->>'left')::int = 1 and (w->>'hp')::int <= 30 then perform public.badge_give(m.winner, 'not_today', p_game); end if;
   if (w->>'lost')::int = 0 then perform public.badge_give(m.winner, 'flawless', p_game); end if;
   if m.turns > 0 and m.turns < (case s->>'mode' when 'pick3' then 17 when 'pick' then 28 else 25 end) then
