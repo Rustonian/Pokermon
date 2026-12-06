@@ -140,10 +140,13 @@
   }
   // every coin flip goes through here so both players can watch it
   // `owner` is the player the flip belongs to (heads is always the good side for them).
-  // While their Loaded Coin is active the flip always lands heads.
+  // owner is the player who wants heads. A Loaded Coin makes every flip go its holder's way: their own
+  // flips land heads and their opponent's land tails. The who-goes-first flip has no owner and stays fair.
   function flip(st, rng, label, owner) {
-    const loaded = owner != null && st.players[owner].loaded > 0;
-    const h = loaded ? true : rng() < 0.5;
+    const mine = owner != null && st.players[owner].loaded > 0;
+    const theirs = owner != null && !mine && st.players[1 - owner].loaded > 0;
+    const loaded = mine || theirs;
+    const h = mine ? true : theirs ? false : rng() < 0.5;
     if (st.fl) st.fl.push({ label: loaded ? label + ' (Loaded Coin)' : label, h });
     if (h && owner != null && !loaded && st.tally) st.tally[owner].fw = (st.tally[owner].fw || 0) + 1; // Lucky Dog badge: flips won honestly (a Loaded Coin and the who-goes-first flip don't count)
     return h;
@@ -773,7 +776,7 @@
         setEvent(st, { type: 'activity', by: p, only: p, icon: ACT_BY_ID[k].icon, lines: [line] });
         return null;
       }
-      case 'loaded': P.loaded = 2; msg = 'every coin flip of theirs lands heads this turn and next'; break;
+      case 'loaded': P.loaded = 2; msg = 'every coin flip goes their way this turn and next'; break;
       default: return 'Unknown Activity card.';
     }
     P.acts = P.acts.filter(x => x !== card); st.actDiscard.push(card); T.actUsed = true;

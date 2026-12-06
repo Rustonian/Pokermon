@@ -11,13 +11,15 @@
   const maxBy = (arr, f) => arr.reduce((b, x) => (b === null || f(x) > f(b)) ? x : b, null);
 
   function estimate(st, atk, me, target, inArena, boost) {
-    const sure = st.players[me.owner].loaded > 0; // Loaded Coin: every flip is heads
-    let d = atk.effect === 'triplesnap' ? (sure ? E.snapMax(atk) : E.snapMax(atk) / 2) : atk.effect === 'fate' ? (sure ? 80 : 40) : atk.dmg + (atk.flipBonus ? (sure ? atk.flipBonus : atk.flipBonus / 2) : 0);
+    const sure = st.players[me.owner].loaded > 0; // our Loaded Coin: every flip goes our way
+    const doomed = !sure && st.players[1 - me.owner].loaded > 0; // theirs: every flip of ours lands tails
+    const odds = sure ? 1 : doomed ? 0 : 0.5;
+    let d = atk.effect === 'triplesnap' ? E.snapMax(atk) * odds : atk.effect === 'fate' ? 80 * odds : atk.dmg + (atk.flipBonus ? atk.flipBonus * odds : 0);
     if (boost) d += atk.boost;
     if (atk.perOwnEnergy) d += Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - d));
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
     if (d <= 0) return 0;
-    if (E.abil(target, 'grendel') && !me.faced && !sure) d /= 2; // Dread: the first attack on him is a coin flip
+    if (E.abil(target, 'grendel') && !me.faced && !sure) d *= doomed ? 0 : 0.5; // Dread: the first attack on him is a coin flip
     d += st.t.rage || 0;
     if (def(me).lastNerve && hpLeft(me) <= def(me).nerveAt) d += def(me).lastNerve; // Stressed Mom's Last Nerve
     d += E.benchBoost(st.players[me.owner], me); // Rudolph's Light the Way
