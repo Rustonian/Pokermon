@@ -113,6 +113,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .chip { font-size: 11px; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: #f3efe6; color: #222; }
 .chip.r { color: #c41d24; } .chip.j { background: var(--gold); }
 .entot { font-size: 10px; color: var(--dim); margin-top: 3px; }
+.en.mini { justify-content: center; gap: 2px; margin-top: 3px; flex-wrap: nowrap; }
+.en.mini .chip { font-size: 9px; padding: 0 2px; letter-spacing: -0.3px; }
+.en.mini .chip.more { background: transparent; color: inherit; opacity: .8; box-shadow: none; border-color: transparent; }
 .atk { font-size: 11px; margin-top: 4px; padding: 4px 6px; border-radius: 6px; background: #0e0b1e66; }
 .atop { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
 .admg { font-weight: 900; font-size: 17px; line-height: 1; color: #fff; }
