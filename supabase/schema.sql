@@ -67,6 +67,24 @@ drop policy if exists "matches are public" on public.matches;
 create policy "matches are public" on public.matches for select using (true);
 -- no insert/update/delete policies: only report_match() can add a match
 
+-- Only the first game between two players in a week counts on the leaderboard (wins, losses, rank).
+-- Weeks run Monday to Sunday, Central time. Every game is still saved and still counts for badges,
+-- streaks, pace, game history and the head-to-head record on a profile.
+create or replace function public.rank_week(t timestamptz) returns timestamp
+language sql immutable as $$ select date_trunc('week', t at time zone 'America/Chicago') $$;
+
+create or replace function public.match_ranked(p_game uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select not exists (
+    select 1 from public.matches m join public.matches x
+      on least(x.winner, x.loser) = least(m.winner, m.loser) and greatest(x.winner, x.loser) = greatest(m.winner, m.loser)
+     and public.rank_week(x.played_at) = public.rank_week(m.played_at)
+     and (x.played_at, x.game_id) < (m.played_at, m.game_id)
+    where m.game_id = p_game)
+$$;
+revoke all on function public.match_ranked(uuid) from public, anon, authenticated;
+
 -- p_stats is the game summary from the reporter's device. It is tidied by match_stats_clean and kept
 -- on the match only when both players sent the same one; badges (section 9) are worked out from it.
 drop function if exists public.report_match(uuid, uuid, boolean, int);
@@ -108,6 +126,7 @@ begin
     exception when others then null;                   -- a badge problem must never lose a result
     end;
   end if;
+  if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not their first game together this week
   return 'recorded';
 end $$;
 revoke all on function public.report_match(uuid, uuid, boolean, int, jsonb) from public, anon;
@@ -119,8 +138,8 @@ grant execute on function public.report_match(uuid, uuid, boolean, int, jsonb) t
 -- by their share of the turns; the pace is the middle one of those, so one game left overnight does not swing it.
 create or replace view public.leaderboard with (security_invoker = true) as
 select p.id, p.username,
-       count(*) filter (where m.winner = p.id)::int as wins,
-       count(*) filter (where m.loser = p.id)::int as losses,
+       count(*) filter (where m.winner = p.id and m.ranked)::int as wins,   -- first game per pair per week only
+       count(*) filter (where m.loser = p.id and m.ranked)::int as losses,
        max(m.played_at) as last_played,
        (select (case when bool_or(q.won) filter (where q.rn = 1) then 1 else -1 end
                 * (coalesce(min(q.rn) filter (where q.won <> q.first_won), count(*) + 1) - 1))::int
@@ -133,7 +152,9 @@ select p.id, p.username,
         where p.id in (m3.winner, m3.loser) and m3.turns >= 4 and (m3.stats->'p'->(p.id::text)->>'ms') is not null) as pace,
        p.crest
 from public.profiles p
-join public.matches m on p.id in (m.winner, m.loser)
+join (select m0.*, row_number() over (partition by least(m0.winner, m0.loser), greatest(m0.winner, m0.loser), public.rank_week(m0.played_at)
+                                      order by m0.played_at, m0.game_id) = 1 as ranked
+      from public.matches m0) m on p.id in (m.winner, m.loser)
 group by p.id, p.username, p.crest;
 
 create or replace view public.match_list with (security_invoker = true) as

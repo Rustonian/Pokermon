@@ -111,7 +111,7 @@
     if (stats) args.p_stats = stats;
     const { data, error } = await sb.rpc('report_match', args);
     if (error) fail(error);
-    return data; // 'recorded' | 'pending' | 'disputed' | 'unranked'
+    return data; // 'recorded' | 'repeat' (saved, not their first game together this week) | 'pending' | 'disputed' | 'unranked'
   };
   A.leaderboard = async () => {
     const { data, error } = await sb.from('leaderboard').select() // every column: crest is there once the database has it
