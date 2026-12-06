@@ -2782,7 +2782,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-05-contagious';
+  const NEWS_ID = '2026-12-06-undead-barbarian';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2790,8 +2790,10 @@
       [null, "<b>A guaranteed Christmas Player.</b> In every tournament game you are dealt one Christmas Player first. Your other 4 come from the whole pool as usual.", '🎅'],
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
+      ['undead_barbarian', "Back from the grave with a grudge. <b>Blood Feud</b>: his attacks do 30 more to Barbarian."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
+      ['zombie_barbarian', "<b>Zombie</b> has a new zombie icon. The skull now belongs to Undead Barbarian."],
       ['white_wizard', "<b>White Wizard's Healing Light</b> heals 30 plus 10 for every heart card attached to him."],
       ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> heals 30 plus 10 for every heart card attached to her (was a flat 50), and <b>Anxiety Attack</b> does 20 more for every heart card attached to her."],
       ['rudolph', "<b>Rudolph's Reindeer Games</b> now flips 5 coins for 20 damage per heads, up to 100. Before, it was 3 coins at 30."],

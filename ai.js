@@ -24,6 +24,7 @@
     if (def(me).lastNerve && hpLeft(me) <= def(me).nerveAt) d += def(me).lastNerve; // Stressed Mom's Last Nerve
     d += E.benchBoost(st.players[me.owner], me); // Rudolph's Light the Way
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
+    if (def(me).feud && target.cid === def(me).feud.vs) d += def(me).feud.n; // Undead Barbarian's Blood Feud
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;

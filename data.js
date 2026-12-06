@@ -23,6 +23,7 @@
 // Effect `pestilence` (Rat King, Zombie) infects the target. Every infection an attack gives, The Plague's included, marks its Player `pest` and spreads to the team once, when that Player goes from the Arena to the Bench: see pestSpread in engine.js.
 // `lullaby: 'ability name'` (Sugar Plum Fairy): while she is in the Arena, the opposing Arena Player falls asleep at the start of each of its turns.
 // `once: true` on an attack: it can be used once per game by that Player. `frozen: true` on a sleep attack words it as frozen.
+// `feud: { vs: id, n }` (Undead Barbarian's Blood Feud): his attacks do n more to that Player, Arena or Bench.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
 // It does not reduce its own recoil, burn, poison, infection or Booby Trap.
 // Effect `stealxmas` (Steal Christmas) takes one energy card from every opposing Player: the highest-value card on each, whatever its suit.
@@ -149,9 +150,14 @@
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to him' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
-    { id: 'zombie_barbarian', icon: '💀', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, attacks: [
+    { id: 'zombie_barbarian', icon: '🧟', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'pestilence', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
+    // A new Player, not the old Zombie Barbarian (that id is Zombie's). Blood Feud: `feud: { vs: 'barbarian', n: 30 }`.
+    { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', short: 'Undead Barb', cls: 'royal', hp: 90, retreat: 1, feud: { vs: 'barbarian', n: 30 },
+      ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
+      { name: 'Grave Axe', dmg: 40, total: 12, min: 0 },
+      { name: 'Bone Fury', dmg: 70, total: 20, min: 0 } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, attacks: [
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },

@@ -952,6 +952,7 @@
       const lit = benchBoost(P, me);
       if (lit) { dmg += lit; log(st, `Light the Way: +${lit}.`); }
       if (atk.perHeart) { const h = me.energy.filter(isHeart).length; if (h) { dmg += atk.perHeart * h; log(st, `+${atk.perHeart * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
+      if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `Blood Feud: +${myDef.feud.n}.`); }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
@@ -1104,6 +1105,7 @@
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
     if (target) {
       out.target = target.iid;
+      if (def(me).feud && target.cid === def(me).feud.vs) add(def(me).feud.n, 'Blood Feud');
       if (target === foe && CLASSES[def(me).cls].beats === def(target).cls) add(CLASS_BONUS, 'class bonus');
     }
     if (me.status.curse) add(-Math.min(20, d), 'Cursed');
