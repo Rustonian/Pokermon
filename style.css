@@ -637,3 +637,5 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tour .tnav { display: flex; justify-content: space-between; }
 .tour .tnav .link { margin-top: 10px; }
 .home .link.learn { display: block; margin: 0 auto 6px; font-size: 13px; }
+/* Get the app sheet: the second heading, above the home screen steps */
+.sheet-panel h3.instead { margin: 18px 0 6px; }

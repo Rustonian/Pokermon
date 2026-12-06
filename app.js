@@ -198,6 +198,7 @@
       : ['Open your browser menu (the three dots).', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.', 'Tap <b>Add</b> or <b>Install</b>. Motley52 is now on your home screen.'];
     openSheet(`<h3>'Tis but a jest!</h3>
       <p>There is no app. You will not find Motley52 in any app store, for we are a motley crew, and the mainstream is no place for the likes of us.</p>
+      <h3 class="instead">Add to Homescreen Instead 🤌</h3>
       <p>Fear not, traveler. Your home screen will take us in. Add Motley52 there and it opens full screen, just like a proper app, with no store and no gatekeepers.</p>
       ${installEvt ? `<button class="btn" ${son(prompt)}>Add to home screen</button>` : `<ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>`}
       <p class="muted">You will sign in once more the first time you open it from the home screen.</p>
