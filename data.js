@@ -157,7 +157,7 @@
     { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', short: 'Undead Barb', cls: 'royal', hp: 80, retreat: 1, feud: { vs: 'barbarian', n: 30 },
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
       { name: 'Grave Axe', dmg: 30, total: 12, min: 0, effect: 'pestilence', text: 'Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
-      { name: 'Wreckless Fury', dmg: 90, total: 22, min: 0, selfDmg: 40, text: 'Deals 40 to himself' } ] },
+      { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, text: 'Deals 40 to himself' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, attacks: [
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
