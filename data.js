@@ -168,7 +168,7 @@
       { name: 'Into the Sack', dmg: 60, total: 20, min: 11, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' } ] },
     { id: 'snowman', icon: '☃️', name: 'Abominable Snowman', short: 'Snowman', cls: 'brute', hp: 140, retreat: 2, event: 'xmas', attacks: [
       { name: 'Snowball', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
-      { name: 'Deep Freeze', dmg: 60, total: 22, min: 12, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
+      { name: 'Deep Freeze', dmg: 50, total: 22, min: 12, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
     { id: 'grinch', icon: '👿', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, event: 'xmas', revives: true, reviveName: 'Change of Heart',
       ability: 'Change of Heart: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Garlic Breath', dmg: 40, total: 8, min: 4 },
