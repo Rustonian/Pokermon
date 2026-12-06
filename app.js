@@ -187,15 +187,19 @@
     if (isInstalled()) return '';
     const touch = isIOS() || /Android/i.test(navigator.userAgent);
     if (!installEvt && !touch) return '';
-    return `<div class="install"><button class="btn alt" ${on(doInstall)}>Add to home screen<small>play it like an app</small></button></div>`;
+    return `<div class="install"><button class="btn alt" ${on(doInstall)}>Get the app<small>no app store required</small></button></div>`;
   }
+  // The "Get the app" sheet: a jest first (there is no app store app), then how to add it to the home screen.
+  // Where the browser hands us an install prompt, the sheet's button fires it; elsewhere it lists the steps.
   function doInstall() {
-    if (installEvt) { const e = installEvt; installEvt = null; e.prompt(); if (e.userChoice) e.userChoice.then(() => { if (!app.mode && !app.page) refreshLobby(); }); return; }
+    const prompt = () => { const e = installEvt; installEvt = null; closeSheet(); if (!e) return; e.prompt(); if (e.userChoice) e.userChoice.then(() => { if (!app.mode && !app.page) refreshLobby(); }); };
     const steps = isIOS()
       ? ['Tap the <b>Share</b> button (the square with an arrow pointing up). In Safari it is at the bottom of the screen; in Chrome it is at the top right.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. Motley52 is now on your home screen.']
       : ['Open your browser menu (the three dots).', 'Tap <b>Add to Home screen</b> or <b>Install app</b>.', 'Tap <b>Add</b> or <b>Install</b>. Motley52 is now on your home screen.'];
-    openSheet(`<h3>Add to home screen</h3><p>Put Motley52 on your home screen and it opens full screen, like an app.</p>
-      <ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    openSheet(`<h3>'Tis but a jest!</h3>
+      <p>There is no app. You will not find Motley52 in any app store, for we are a motley crew, and the mainstream is no place for the likes of us.</p>
+      <p>Fear not, traveler. Your home screen will take us in. Add Motley52 there and it opens full screen, just like a proper app, with no store and no gatekeepers.</p>
+      ${installEvt ? `<button class="btn" ${son(prompt)}>Add to home screen</button>` : `<ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>`}
       <p class="muted">You will sign in once more the first time you open it from the home screen.</p>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
