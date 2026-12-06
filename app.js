@@ -72,7 +72,7 @@
 
   // ---------- click handlers ----------
   let handlers = [];
-  const TIPS = '.abil, .sti, .tro'; // anything with a data-tip explanation
+  const TIPS = '.abil, .sti, .tro, .rkd'; // anything with a data-tip explanation
   const on = fn => { handlers.push(fn); return `data-h="${handlers.length - 1}"`; };
   // sheet buttons use their own registry so a board re-render can't break an open sheet
   let sheetH = [], sheetTok = 0;
@@ -848,8 +848,11 @@
       const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}`
         : g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
         : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
+      const oppId = seat ? g.host : g.guest;
+      const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid) : null;
+      const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
       return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what} · ${ago(g.updated_at)}</small></button>` + nudgeHtml(g, on, 'link nudge');
+        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>` + nudgeHtml(g, on, 'link nudge');
     }).join('')}</div>`;
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
@@ -1360,7 +1363,7 @@
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
       <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
-      <div class="vs">${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
+      <div class="vs">${rankBadge(v)}${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
       <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
       <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
@@ -2187,11 +2190,52 @@
     const send = () => ACCT.report(r.gid, r.opp, v.winner === v.me, v.turnNo, statsFor(v.sum, v.meta.uids)).then(s => {
       rep.status = s; rep.tries++;
       if (s === 'pending' && rep.tries < 8) setTimeout(send, 2500);
-      if (saved(s)) { app.recFor = null; newBadges(r.gid, rep); for (const u of v.meta.uids) if (profs[u]) profs[u].at = 0; }
+      if (saved(s)) { app.recFor = null; loadRecent(true); newBadges(r.gid, rep); for (const u of v.meta.uids) if (profs[u]) profs[u].at = 0; }
       markReported(r.gid);
       if (app.mode) render();
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
     send();
+  }
+  // ----- does this game count? Only a pair's first game in a week (Monday to Sunday, Central time) counts on the
+  // leaderboard (match_ranked in schema.sql). The answer comes from my ranked games of the last 9 days.
+  const rk = { rows: null, at: 0, busy: false, uid: null };
+  function loadRecent(force) {
+    const me = ACCT.enabled && ACCT.uid();
+    if (!me || ACCT.offline || rk.busy || (!force && rk.uid === me && Date.now() - rk.at < 60000)) return;
+    rk.busy = true;
+    ACCT.recentMatches(me).then(rows => {
+      rk.busy = false; if (ACCT.uid() !== me) return;
+      const changed = JSON.stringify(rows) !== JSON.stringify(rk.rows);
+      rk.rows = rows; rk.at = Date.now(); rk.uid = me;
+      if (changed) { if (app.mode && app.view) render(); else if (!app.mode && !app.page) renderLobby(); }
+    }, () => { rk.busy = false; rk.at = Date.now() - 45000; });
+  }
+  // the Monday a moment falls in, Central time, as 'YYYY-MM-DD'
+  function rankWeek(t) {
+    const d = new Date(t), f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' });
+    const x = Object.fromEntries(f.formatToParts(d).map(p => [p.type, p.value]));
+    const back = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(x.weekday);
+    return new Date(Date.UTC(+x.year, +x.month - 1, +x.day - back)).toISOString().slice(0, 10);
+  }
+  // true: this game against opp counts on the leaderboard; false: a friendly; null: not known yet
+  function gameCounts(opp, gid) {
+    loadRecent();
+    if (!rk.rows || rk.uid !== ACCT.uid() || !opp) return null;
+    const pair = rk.rows.filter(x => x.winner === opp || x.loser === opp);
+    const self = gid && pair.find(x => x.game_id === gid);
+    const wk = rankWeek(self ? self.played_at : Date.now());
+    return !pair.some(x => x !== self && rankWeek(x.played_at) === wk &&
+      (!self || x.played_at < self.played_at || (x.played_at === self.played_at && x.game_id < self.game_id)));
+  }
+  // the trophy in the middle of the top bar: lit when this game counts, faded when it is a friendly
+  function rankBadge(v) {
+    const r = rankInfo(v);
+    if (!r || !r.ranked) return '';
+    const c = gameCounts(r.opp, r.gid), O = esc(v.players[1 - v.me].name);
+    if (c == null) return '';
+    const tip = c ? `Ranked: your first game against ${O} this week. It counts on the leaderboard.`
+      : `Friendly: only your first game against ${O} each week counts on the leaderboard. Your next ranked game against them can be played from Monday.`;
+    return `<span class="rkd ${c ? '' : 'off'}" role="img" aria-label="${tip}" data-tip="${tip}">🏆</span>`;
   }
   function rankNote(v) {
     const r = rankInfo(v);

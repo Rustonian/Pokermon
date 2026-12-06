@@ -46,7 +46,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .who .clk.run { opacity: 1; }
 .who.on { background: var(--gold); border-color: #fff2c4; color: #4a3500; box-shadow: 0 0 14px #f2c14e88; }
 .who.on b { color: var(--on-gold); }
-.vs { align-self: center; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
+.vs { align-self: center; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); text-align: center; }
+.vs .rkd { display: block; font-size: 16px; line-height: 1; margin-bottom: 2px; cursor: pointer; letter-spacing: 0; }
+.vs .rkd.off { filter: grayscale(1); opacity: .35; }
 .topbar .menu { margin: 0; text-decoration: none; font-size: 20px; padding: 0 4px; position: relative; }
 .topbar .menu .dot { position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--gold); color: #4a3500; font: 800 10px/16px Inter, sans-serif; font-style: normal; text-align: center; }
 .games.switch { max-width: none; margin: 0; }

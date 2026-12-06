@@ -132,6 +132,16 @@
     return data || [];
   };
 
+  // my ranked games from the last 9 days (game id, when, both players): enough to tell which pairs have
+  // already had their one leaderboard game this week
+  A.recentMatches = async id => {
+    const since = new Date(Date.now() - 9 * 864e5).toISOString();
+    const { data, error } = await sb.from('matches').select('game_id, played_at, winner, loser')
+      .or(`winner.eq.${id},loser.eq.${id}`).gte('played_at', since).order('played_at', { ascending: true }).limit(500);
+    if (error) fail(error);
+    return data || [];
+  };
+
   // Saved games: a game between two signed-in players lives in the database (see section 7 of schema.sql).
   const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch';
   A.gameCreate = async (code, name, teams) => {
