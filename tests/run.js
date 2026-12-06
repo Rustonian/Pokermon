@@ -192,6 +192,17 @@ function rules() {
     const tp = E.apply(st, p, { type: 'teleportIn', iid: mage }, rng);
     ok(!!tp, 'rule: one retreat', 'the Mage Teleported in after a Teleport Scroll');
   }
+  // Thieves' Glove takes only playing cards from the opponent's hand, never an Activity card
+  for (let seed = 30; seed < 230; seed++) {
+    const { st, rng, p } = start(seed); const P = st.players[p], O = st.players[1 - p];
+    E.apply(st, p, { type: 'draw' }, rng); st.turnNo = 2;
+    P.acts.push({ id: 'gl1', k: 'glove' });
+    const acts = O.acts.length, hand = O.hand.length;
+    const err = E.apply(st, p, { type: 'activity', actId: 'gl1' }, rng);
+    if (hand) ok(!err && O.acts.length === acts && O.hand.length === hand - 1, "rule: Thieves' Glove", 'the Glove took an Activity card or no playing card: ' + err);
+    else ok(!!err && O.acts.length === acts, "rule: Thieves' Glove", 'the Glove played against an empty hand');
+    if (seed === 30) { O.hand = []; P.acts.push({ id: 'gl2', k: 'glove' }); const e2 = E.apply(st, p, { type: 'activity', actId: 'gl2' }, rng); ok(!!e2 && O.acts.length === acts, "rule: Thieves' Glove", 'the Glove stole from an opponent holding only Activity cards'); }
+  }
   // a refused card play does not use up the turn's card play
   {
     const { st, rng, p } = start(11); const P = st.players[p];

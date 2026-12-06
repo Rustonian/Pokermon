@@ -1190,7 +1190,7 @@
       case 'teleport': return !!P.arena && P.bench.length > 0 && !v.t.retreated;
       case 'banish': return !!O.arena && O.bench.length > 0;
       case 'chest': case 'crystal': return room && (v.deckCount > 0 || v.discard.length > 0);
-      case 'glove': return v.turnNo > 1 && O.handCount + O.actsCount > 0; // no theft on the first turn of the game
+      case 'glove': return v.turnNo > 1 && O.handCount > 0; // playing cards only; no theft on the first turn of the game
       case 'surge': return P.hand.length > 0;
       case 'dispel': return alive(O).some(i => O.chars[i].energy.length);
       case 'rage': return attackReady(v);

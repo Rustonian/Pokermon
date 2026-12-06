@@ -633,12 +633,13 @@
     return before - c.dmg;
   }
 
-  // Takes a random card (playing or Activity) from the opponent. Returns null if they have none, else
+  // Takes a random card from the opponent: playing or Activity card, or only playing cards when handOnly
+  // (Thieves' Glove). Returns null if they have none, else
   // { card: its name, full }. `full`: it was a playing card and the taker's hand was full, so it is discarded.
   // The card is named out loud: the thief now holds it and the victim knows what is missing.
-  function stealRandom(st, p, rng) {
+  function stealRandom(st, p, rng, handOnly) {
     const P = st.players[p], O = st.players[1 - p];
-    const pool = [...O.hand.map(c => ['h', c]), ...O.acts.map(c => ['a', c])];
+    const pool = [...O.hand.map(c => ['h', c]), ...(handOnly ? [] : O.acts.map(c => ['a', c]))];
     if (!pool.length) return null;
     const [w, c] = pool[Math.floor(rng() * pool.length)];
     if (w === 'h') { O.hand = O.hand.filter(x => x !== c); if (P.hand.length < HAND_LIMIT) P.hand.push(c); else { st.discard.push(c); return { card: cardLabel(c), full: true }; } }
@@ -709,8 +710,8 @@
       }
       case 'glove': {
         if (st.turnNo === 1) return "Thieves' Glove can't be played on the first turn of the game.";
-        const r = stealRandom(st, p, rng);
-        if (!r) return 'Your opponent has no cards.';
+        const r = stealRandom(st, p, rng, true); // playing cards only, never an Activity card
+        if (!r) return 'Your opponent has no playing cards in hand.';
         msg = r.full ? `steals ${r.card} from ${O.name}, but their own hand is full so it is discarded` : `steals ${r.card} from ${O.name}`; break;
       }
       case 'surge': T.extraAttach++; msg = 'can attach one extra card this turn'; break;
