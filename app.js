@@ -1099,7 +1099,7 @@
     const hearts = P.hand.filter(E.isHeart).length, room = P.hand.length < E.HAND_LIMIT;
     switch (card.k) {
       case 'potion': return alive(P).some(i => P.chars[i].dmg || P.chars[i].status.infect);
-      case 'teleport': return !!P.arena && P.bench.length > 0;
+      case 'teleport': return !!P.arena && P.bench.length > 0 && !v.t.retreated;
       case 'banish': return !!O.arena && O.bench.length > 0;
       case 'chest': case 'crystal': return room && (v.deckCount > 0 || v.discard.length > 0);
       case 'glove': return v.turnNo > 1 && O.handCount + O.actsCount > 0; // no theft on the first turn of the game
@@ -1961,7 +1961,7 @@
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
-      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the energy cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>

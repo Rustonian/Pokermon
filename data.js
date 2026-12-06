@@ -193,7 +193,7 @@
 
   const ACTIVITIES = [
     { id: 'potion', icon: '🧪', name: 'Potion', copies: 3, text: 'Fully heal any one of your Players and cure its infection' },
-    { id: 'teleport', icon: '📜', name: 'Teleport Scroll', copies: 2, text: 'Swap your Arena Player with a Bench Player for free' },
+    { id: 'teleport', icon: '📜', name: 'Teleport Scroll', copies: 2, text: 'Swap your Arena Player with a Bench Player for free. It counts as your one retreat this turn' },
     { id: 'banish', icon: '🌀', name: 'Banish Hex', copies: 2, text: 'Choose an opposing Bench Player; it swaps into their Arena' },
     { id: 'chest', icon: '💰', name: 'Treasure Chest', copies: 2, text: 'Draw 2 playing cards' },
     { id: 'glove', icon: '🧤', name: "Thieves' Glove", copies: 2, text: "Take a random card from your opponent's hand. Can't be played on the first turn of the game" },

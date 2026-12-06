@@ -169,6 +169,29 @@ function rules() {
     while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
     return { st, rng, p: st.turn };
   };
+  // one retreat per turn: Retreat, the Mage's Teleport and a Teleport Scroll all share it
+  {
+    const { st, rng, p } = start(12); const P = st.players[p];
+    E.apply(st, p, { type: 'draw' }, rng);
+    const mage = P.bench[0], first = P.arena; P.chars[mage].cid = 'witch'; P.chars[first].status = {};
+    P.acts.push({ id: 'ts1', k: 'teleport' }, { id: 'ts2', k: 'teleport' });
+    const tp = E.apply(st, p, { type: 'teleportIn', iid: mage }, rng);
+    ok(!tp && P.arena === mage, 'rule: one retreat', 'the Mage could not Teleport in: ' + tp);
+    const scroll = E.apply(st, p, { type: 'activity', actId: 'ts1', to: first }, rng);
+    ok(!!scroll && P.arena === mage && P.acts.some(x => x.id === 'ts1'), 'rule: one retreat', 'a Teleport Scroll swapped after the Mage had already Teleported in');
+    const re = E.apply(st, p, { type: 'retreat', to: first, cardIds: [] }, rng);
+    ok(!!re && P.arena === mage, 'rule: one retreat', 'the Mage retreated after Teleporting in');
+  }
+  {
+    const { st, rng, p } = start(13); const P = st.players[p];
+    E.apply(st, p, { type: 'draw' }, rng);
+    const mage = P.bench[0]; P.chars[mage].cid = 'witch'; P.chars[P.arena].status = {};
+    P.acts.push({ id: 'ts1', k: 'teleport' });
+    const scroll = E.apply(st, p, { type: 'activity', actId: 'ts1', to: P.bench[1] || mage }, rng);
+    ok(!scroll && st.t.retreated, 'rule: one retreat', 'a Teleport Scroll did not count as the retreat: ' + scroll);
+    const tp = E.apply(st, p, { type: 'teleportIn', iid: mage }, rng);
+    ok(!!tp, 'rule: one retreat', 'the Mage Teleported in after a Teleport Scroll');
+  }
   // a refused card play does not use up the turn's card play
   {
     const { st, rng, p } = start(11); const P = st.players[p];

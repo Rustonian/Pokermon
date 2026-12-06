@@ -676,7 +676,8 @@
       }
       case 'teleport': {
         if (!P.bench.includes(a.to) || !arena) return 'Choose a Bench Player.';
-        moveToBench(arena); P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.sleepBlocked = false; T.blockWhy = '';
+        if (T.retreated) return 'You have already retreated this turn. A Teleport Scroll counts as your retreat.';
+        moveToBench(arena); P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
         pestOf = [P, arena]; msg = `swaps in ${shortName(P.chars[a.to])}`; break;
       }
       case 'banish': {
