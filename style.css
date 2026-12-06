@@ -629,3 +629,4 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tour > .btn { margin-top: 14px; }
 .tour .tnav { display: flex; justify-content: space-between; }
 .tour .tnav .link { margin-top: 10px; }
+.home .link.learn { display: block; margin: 0 auto 6px; font-size: 13px; }

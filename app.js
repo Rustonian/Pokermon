@@ -164,11 +164,12 @@
       <p class="pitch">Build a team of fantasy fighters, power their attacks with traditional playing cards, and knock out your opponent's team before they get yours.</p>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="home">
+        ${join ? '' : `<button class="link learn" ${on(showQuick)}>New? Learn to play</button>`}
         <button class="btn" ${on(() => join ? showInvite() : showPlay())}>${join ? 'Answer the challenge' : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${homeAcctBtn()}
       </div>
       ${join ? '' : gamesHtml()}
-      <div class="toplinks"><button class="link" ${on(showQuick)}>Learn in 60 seconds</button> · <button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link" ${on(showLeaderboard)}>Leaderboard</button>` : ''}</div>
+      <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link" ${on(showLeaderboard)}>Leaderboard</button>` : ''}</div>
       ${installBtn()}${pushBtn()}
       <div class="footlinks"><button class="link" ${on(showSkins)}>Colors</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
     </div>`;
@@ -218,7 +219,7 @@
         <button class="btn alt" ${son(accept)}>Accept with email</button>`
         : `<button class="btn" ${son(accept)}>Accept the duel</button>`}
       ${needAcct ? '<p class="muted">A free account saves the game, so you can each play your turn whenever you have a minute.</p>' : ''}
-      <button class="btn ghost" ${son(() => { closeSheet(); showQuick(); })}>What is this? Learn in 60 seconds</button>
+      <button class="btn ghost" ${son(() => { closeSheet(); showQuick(); })}>What is this? Learn to play</button>
       <button class="link one" ${son(closeSheet)}>Not now</button>`);
     app.inviteTok = sheetTok; // the account finishing loading re-draws this sheet (ACCT.onChange)
     if (saved === undefined && acct && ACCT.ready && !signedIn()) {
@@ -307,7 +308,7 @@
 
   // ---------- home screen sheets: quick start, cards and table, feedback ----------
   // ---------- How to play: a short walkthrough, one screen at a time, each with a "Got it" ----------
-  // Not playable: it just shows real-looking cards and explains them. Opened from "Learn in 60 seconds".
+  // Not playable: it just shows real-looking cards and explains them. Opened from "New? Learn to play" on the home screen.
   // a Player card drawn the way the game draws it, from made-up state (energy cards, damage, statuses)
   function demoCard(id, o) {
     o = o || {};
@@ -2727,7 +2728,7 @@
     openSheet(`<div class="detail news welcome"><h3>Welcome to Motley52, ${esc(ACCT.profile.username)}!</h3>
       <p>Thanks for joining our community. You are now part of a motley crew of mages, brutes and scoundrels, and we are glad to have you.</p>
       <p>New to the game? It takes about a minute to learn.</p>
-      <button class="btn" ${son(() => { done(); closeSheet(); showQuick(); })}>Click here to learn in 60 seconds</button>
+      <button class="btn" ${son(() => { done(); closeSheet(); showQuick(); })}>Learn to play</button>
       <button class="btn ghost" ${son(() => { done(); closeSheet(); })}>I'm ready to play</button>
       <p class="godspeed">Good luck and godspeed.</p></div>`, done);
   }
