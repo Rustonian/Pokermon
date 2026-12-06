@@ -449,8 +449,15 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   rage_quit          forfeit 5 ranked games
 --   peacock            use Vanity Flex 3 times in one game and win
 --   overkill           knock out a Player that has 10 HP left with an attack doing 100 or more (win or lose)
---   double_kill        knock out 2 of the other player's Players in one turn (win or lose)
---   triple_kill        knock out 3 or more of the other player's Players in one turn (win or lose); also gives double_kill
+--   bomb               knock out 2 of the other player's Players in one turn (win or lose)
+--   nuke               knock out 3 or more of the other player's Players in one turn (win or lose); also gives bomb
+--   double_kill        one of your Players knocks out 2 of the other player's Players over the game (win or lose)
+--   triple_kill        the same Player knocks out 3 (win or lose); also gives double_kill
+--   quadruple_kill     the same Player knocks out 4 (win or lose); also gives triple_kill and double_kill
+--   squad_wipe         the same Player knocks out 5, a whole team (win or lose); also gives the three above
+--   A knockout belongs to the attacking Player (its Bench damage too), or for infection, poison and burn to the Player
+--   that put it there. Until Dec 2026 double_kill and triple_kill meant what bomb and nuke mean now; the badges earned
+--   then were renamed to bomb and nuke once, by hand (migration kill_badges_rework), so a fresh database needs nothing.
 --   martyr             win a game in which one of your attacks knocked out an opposing Player and your own attacker with it
 --   tiny_but_mighty    Tiny Punch knocks out a Player of 100 HP or more (win or lose)
 --   lucky_dog          win more than 5 coin flips in one game; Loaded Coin flips don't count (win or lose). The 5 is LUCKY_DOG in engine.js
@@ -470,7 +477,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   flush_brute        the same for Brute (clubs)
 --   full_deck          the shared draw pile runs out during the game (both players, win or lose)
 -- A forfeit counts as a win and toward Veteran and Headhunter. The only other badges a forfeited game can
--- give are the ones already earned on the table (Patient Zero, Overkill, Double and Triple Kill, Tiny But Mighty, Lucky Dog,
+-- give are the ones already earned on the table (Patient Zero, Overkill, Bomb, Nuke, the Kill badges, Squad Wipe, Tiny But Mighty, Lucky Dog,
 -- Got 'Em, David and Goliath, Scorched Earth, Playing With a Full Deck), Nemesis and Punching Bag, and Rage Quit.
 create table if not exists public.badges (
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -512,6 +519,7 @@ begin
       'ok', coalesce((x->>'ok')::boolean, false),
       'dar', coalesce((x->>'dar')::boolean, false),
       'mk', least(greatest(coalesce((x->>'mk')::int, 0), 0), 9),
+      'pk', least(greatest(coalesce((x->>'pk')::int, 0), 0), 9),  -- most opposing Players knocked out by one and the same Player
       'mar', coalesce((x->>'mar')::boolean, false),
       'tm', coalesce((x->>'tm')::boolean, false),
       'ld', coalesce((x->>'ld')::boolean, false),
@@ -603,10 +611,18 @@ begin
   if (l->>'ok')::boolean then perform public.badge_give(m.loser, 'overkill', p_game); end if;
   if (w->>'dk')::boolean then perform public.badge_give(m.winner, 'full_deck', p_game); end if;
   if (l->>'dk')::boolean then perform public.badge_give(m.loser, 'full_deck', p_game); end if;
-  if (w->>'mk')::int >= 2 then perform public.badge_give(m.winner, 'double_kill', p_game); end if;
-  if (l->>'mk')::int >= 2 then perform public.badge_give(m.loser, 'double_kill', p_game); end if;
-  if (w->>'mk')::int >= 3 then perform public.badge_give(m.winner, 'triple_kill', p_game); end if;
-  if (l->>'mk')::int >= 3 then perform public.badge_give(m.loser, 'triple_kill', p_game); end if;
+  if (w->>'mk')::int >= 2 then perform public.badge_give(m.winner, 'bomb', p_game); end if;
+  if (l->>'mk')::int >= 2 then perform public.badge_give(m.loser, 'bomb', p_game); end if;
+  if (w->>'mk')::int >= 3 then perform public.badge_give(m.winner, 'nuke', p_game); end if;
+  if (l->>'mk')::int >= 3 then perform public.badge_give(m.loser, 'nuke', p_game); end if;
+  if coalesce((w->>'pk')::int, 0) >= 2 then perform public.badge_give(m.winner, 'double_kill', p_game); end if;
+  if coalesce((l->>'pk')::int, 0) >= 2 then perform public.badge_give(m.loser, 'double_kill', p_game); end if;
+  if coalesce((w->>'pk')::int, 0) >= 3 then perform public.badge_give(m.winner, 'triple_kill', p_game); end if;
+  if coalesce((l->>'pk')::int, 0) >= 3 then perform public.badge_give(m.loser, 'triple_kill', p_game); end if;
+  if coalesce((w->>'pk')::int, 0) >= 4 then perform public.badge_give(m.winner, 'quadruple_kill', p_game); end if;
+  if coalesce((l->>'pk')::int, 0) >= 4 then perform public.badge_give(m.loser, 'quadruple_kill', p_game); end if;
+  if coalesce((w->>'pk')::int, 0) >= 5 then perform public.badge_give(m.winner, 'squad_wipe', p_game); end if;
+  if coalesce((l->>'pk')::int, 0) >= 5 then perform public.badge_give(m.loser, 'squad_wipe', p_game); end if;
   foreach u in array array[m.winner, m.loser] loop
     w := s->'p'->(u::text);
     if (w->>'tm')::boolean then perform public.badge_give(u, 'tiny_but_mighty', p_game); end if;

@@ -90,7 +90,10 @@ function invariants(st, where) {
     ok(Object.values(o.chars).every(c => !c.status.trap), where, `seat ${1 - p} can see a hidden Booby Trap`);
     ok(v.log.every(l => l[0] !== '\u0001'), where, 'a private log line reached the other player');
   });
-  if (st.phase === 'over') { ok(st.winner === 0 || st.winner === 1, where, 'finished game has no winner'); ok(!!st.sum, where, 'finished game has no summary for badges'); }
+  if (st.phase === 'over') { ok(st.winner === 0 || st.winner === 1, where, 'finished game has no winner'); ok(!!st.sum, where, 'finished game has no summary for badges');
+    // kills by one Player never add up to more than the other side lost (Grave Robber can bring one back to lose again)
+    if (st.tally) for (const p of [0, 1]) { const K = st.tally[p].pk || {}, sum = Object.values(K).reduce((n, v) => n + v, 0);
+      ok(sum <= st.tally[1 - p].ko && Object.keys(K).every(i => i.startsWith('p' + p + '_')), where, `seat ${p} has kills by one Player that do not add up: ${JSON.stringify(K)}`); } }
 }
 
 function whoMoves(st) {
@@ -364,6 +367,28 @@ function badges(start) {
   // Scorched Earth: Eruption takes the Arena Player and a Bench Player
   { const x = pos('volcanic_rock', 'elf', 0, 80); const b = x.O.chars[x.O.bench[0]]; b.dmg = E.def(b).hp - 10; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!e && x.T.se === true, 'badge: Scorched Earth', 'not earned for two knockouts: ' + e); }
   { const x = pos('volcanic_rock', 'elf', 0, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!x.T.se, 'badge: Scorched Earth', 'earned for one knockout'); }
+  // Double, Triple and Quadruple Kill and Squad Wipe: knockouts by one and the same Player, over the whole game
+  const pkOf = (x, c) => (x.T.pk || {})[c.iid] || 0;
+  { const x = pos('volcanic_rock', 'elf', 0, 80); const b = x.O.chars[x.O.bench[0]]; b.dmg = E.def(b).hp - 10; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails);
+    ok(!e && pkOf(x, x.me) === 2 && x.T.mk === 2, 'badge: Double Kill', `Eruption's Arena and Bench knockouts gave ${pkOf(x, x.me)} for the Volcano (Bomb count ${x.T.mk}): ${e}`); }
+  { const x = pos('minotaur', 'elf', 0, 10); x.T.pk = { [x.me.iid]: 4 }; const e = E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails);
+    ok(!e && x.st.sum.seats[x.p].pk === 5, 'badge: Squad Wipe', `a fifth knockout by the same Player gave ${x.st.sum.seats[x.p].pk} in the summary: ${e}`); }
+  { const x = pos('minotaur', 'elf', 0, 10); const other = x.P.bench[0]; x.T.pk = { [other]: 1 }; E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails);
+    ok(x.st.sum.seats[x.p].pk === 1, 'badge: Double Kill', `one knockout each by two different Players gave ${x.st.sum.seats[x.p].pk}, not 1`); }
+  { const x = pos('elf', 'elf'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].pk === 0 && x.st.sum.seats[1 - x.p].pk === 0, 'badge: Double Kill', 'a game with no knockouts has a kill count in the summary'); }
+  // infection, poison and burn knockouts belong to the Player that gave them; the tick happens when the turn passes
+  for (const k of ['infect', 'poison', 'burn']) {
+    const x = pos('demi_god', 'elf'); x.foe.status[k] = true; x.foe.status[k === 'infect' ? 'infectBy' : k + 'By'] = x.me.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+    ok(!e && x.O.ko.includes(x.foe.iid) && pkOf(x, x.me) === 1, 'badge: Double Kill', `a ${k} knockout was not credited to the Player that gave it: ${e}`);
+  }
+  { const x = pos('demi_god', 'elf'); x.foe.status.infect = true; x.foe.dmg = E.def(x.foe).hp - 10; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+    ok(x.O.ko.includes(x.foe.iid) && !x.T.pk && x.T.mk === 1, 'badge: Double Kill', 'an infection from before this change was credited to a Player, or lost its Bomb count'); }
+  { const x = pos('poison_oak', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Rash') }, tails); ok(x.foe.status.poisonBy === x.me.iid, 'badge: Double Kill', 'Rash did not mark who poisoned the target'); }
+  { const x = pos('zombie_barbarian', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undead Infection') }, tails);
+    ok(x.foe.status.infectBy === x.me.iid, 'badge: Double Kill', 'Undead Infection did not mark who infected the target'); }
+  // a Player knocked out by its own side (recoil) is nobody's kill
+  { const x = pos('village_idiot', 'elf', 10, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!x.OT.pk, 'badge: Double Kill', "Faceplant's own knockout was credited to the opponent"); }
   // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a lost flip was counted'); }
