@@ -854,6 +854,8 @@
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
   // board, so finished games are also reported from the home screen list.
+  // 'repeat' is a saved game that doesn't count on the leaderboard (not the pair's first game this week): it still earns badges
+  const saved = s => s === 'recorded' || s === 'repeat';
   function markReported(gid) { const r = store.get('pkm-reported') || []; if (!r.includes(gid)) { r.push(gid); store.set('pkm-reported', r.slice(-60)); } }
   function reportFinished(list) {
     const me = ACCT.uid(), done = store.get('pkm-reported') || [];
@@ -863,7 +865,7 @@
       if (g.status !== 'over' || g.winner == null || !m || m.unranked || !m.gid || !m.uids || !m.uids[0] || !m.uids[1] || m.uids[0] === m.uids[1] || m.uids[seat] !== me) continue;
       if (done.includes(m.gid) || app.reports[m.gid]) continue;
       app.reports[m.gid] = { status: 'sending', tries: 0 };
-      ACCT.report(m.gid, m.uids[1 - seat], g.winner === seat, g.turn_no, statsFor(g.sum, m.uids)).then(s => { app.reports[m.gid].status = s; markReported(m.gid); if (s === 'recorded') app.recFor = null; },
+      ACCT.report(m.gid, m.uids[1 - seat], g.winner === seat, g.turn_no, statsFor(g.sum, m.uids)).then(s => { app.reports[m.gid].status = s; markReported(m.gid); if (saved(s)) app.recFor = null; },
         () => { delete app.reports[m.gid]; });
     }
   }
@@ -880,7 +882,7 @@
     const seat = u[0] === me ? 0 : u[1] === me ? 1 : -1;
     if (seat < 0 || (store.get('pkm-reported') || []).includes(l.gid) || app.reports[l.gid]) return;
     app.reports[l.gid] = { status: 'sending', tries: 0 };
-    ACCT.report(l.gid, u[1 - seat], l.winner === seat, l.turns, statsFor(l.sum, u)).then(s => { app.reports[l.gid].status = s; markReported(l.gid); if (s === 'recorded') { app.recFor = null; for (const x of u) if (profs[x]) profs[x].at = 0; } },
+    ACCT.report(l.gid, u[1 - seat], l.winner === seat, l.turns, statsFor(l.sum, u)).then(s => { app.reports[l.gid].status = s; markReported(l.gid); if (saved(s)) { app.recFor = null; for (const x of u) if (profs[x]) profs[x].at = 0; } },
       () => { delete app.reports[l.gid]; });
   }
 
@@ -2185,7 +2187,7 @@
     const send = () => ACCT.report(r.gid, r.opp, v.winner === v.me, v.turnNo, statsFor(v.sum, v.meta.uids)).then(s => {
       rep.status = s; rep.tries++;
       if (s === 'pending' && rep.tries < 8) setTimeout(send, 2500);
-      if (s === 'recorded') { app.recFor = null; newBadges(r.gid, rep); for (const u of v.meta.uids) if (profs[u]) profs[u].at = 0; }
+      if (saved(s)) { app.recFor = null; newBadges(r.gid, rep); for (const u of v.meta.uids) if (profs[u]) profs[u].at = 0; }
       markReported(r.gid);
       if (app.mode) render();
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
@@ -2202,6 +2204,7 @@
     const O = v.players[1 - v.me];
     const txt = {
       recorded: 'Ranked game saved to the leaderboard.',
+      repeat: `Game saved. Only your first game against ${esc(O.name)} each week counts on the leaderboard, so this one doesn't change the rankings.`,
       sending: 'Saving ranked result…',
       pending: rep.tries >= 8 ? `Waiting for ${esc(O.name)}'s device to confirm the result.` : 'Saving ranked result…',
       disputed: "This result wasn't counted because the two devices disagreed.",
@@ -2613,7 +2616,7 @@
       if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
       const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
       const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
-      return `<p>Ranked by wins. A game counts when both players are signed in. Tap a name to see that player's profile and badges.</p>
+      return `<p>Ranked by wins. A game counts when both players are signed in, and only your first game against each player each week (Monday to Sunday) counts. Tap a name to see that player's profile and badges.</p>
         <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
         ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
           <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r)}</td>` : ''}</tr>`).join('')}</table>
