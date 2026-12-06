@@ -133,6 +133,16 @@
     if (st.turnLog && (!st.cap || !st.cap.length || st.cap === st.t.notes)) st.turnLog.push(msg);
     if (st.cap) st.cap.push(msg);
   }
+  // Turn times in the log: when a turn is handed over, the last line of that turn (the one just before the next
+  // "--- X's turn ---" header, or the last line of a won game) gets LOG_AT + the time in ms on its end.
+  // viewFor() strips it back off into v.logAt, so nothing else ever sees the marker.
+  const LOG_AT = '\u0002';
+  function stampTurn(st, handed, now) {
+    let i = st.log.length - 1;
+    if (handed) { while (i >= 0 && !/^--- /.test(st.log[i])) i--; i--; }
+    while (i >= 0 && st.log[i][0] === '\u0001') i--; // a private line would hide the time from the other player
+    if (i >= 0 && st.log[i].indexOf(LOG_AT) < 0) st.log[i] += LOG_AT + Math.round(now);
+  }
   // what a player typed, made safe for the log: one line, no control characters (the log uses one as a
   // private-line marker), trimmed to SAY_MAX
   function sayText(s) {
@@ -398,10 +408,13 @@
   function apply(st, p, a, rng = Math.random) {
     migrate(st);
     st.fl = [];
+    const turn0 = st.turnNo, phase0 = st.phase;
     const err = applyInner(st, p, a, rng);
     const fl = st.fl; delete st.fl;
     if (!err) {
       st.seq++;
+      // a turn was handed over (or the game was won): stamp the time on its last line for the full game log
+      if (phase0 === 'play' && a.type !== 'forfeit' && (st.turnNo > turn0 || st.phase === 'over')) stampTurn(st, st.turnNo > turn0, Date.now());
       // Bench Warmer badge: note every Player that has stood in the Arena (not during setup, where the pick is secret)
       if (st.phase === 'play' || st.phase === 'over') for (const P of st.players) if (P.arena && P.chars[P.arena]) P.chars[P.arena].up = true;
       tickClock(st, Date.now());
@@ -1142,6 +1155,8 @@
     o.actsCount = o.acts.length + (o.traps || []).length; o.acts = []; delete o.traps;
     for (const iid of Object.keys(o.chars || {})) if (o.chars[iid].status) delete o.chars[iid].status.trap;
     v.log = v.log.filter(l => l[0] !== '\u0001' || +l[1] === p).map(l => l[0] === '\u0001' ? l.slice(2) : l);
+    v.logAt = v.log.map(l => { const k = l.indexOf(LOG_AT); return k < 0 ? 0 : +l.slice(k + 1) || 0; });
+    v.log = v.log.map(l => { const k = l.indexOf(LOG_AT); return k < 0 ? l : l.slice(0, k); });
     if (v.event && v.event.only != null && v.event.only !== p) delete v.event;
     v.deckCount = v.deck.length; v.deck = [];
     v.actDeckCount = v.actDeck.length; v.actDeck = [];

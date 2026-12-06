@@ -1987,7 +1987,7 @@
 
   function showLog() {
     // same order as the strip on the game screen: oldest at the top, newest at the bottom, opened at the newest
-    openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.map(logLine).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.map(logFullLine).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     const p = $('#sheet .sheet-panel'); p.scrollTop = p.scrollHeight;
   }
   // ---------- chat ----------
@@ -1995,6 +1995,18 @@
   // and the other player gets it in their "what they did" recap.
   const isSay = l => l.startsWith(E.SAY);
   function logLine(l) { return `<div${isSay(l) ? ' class="say"' : ''}>${esc(l)}</div>`; }
+  // the full log: a line that ended a turn shows the time it was sent, on the right (the date too if not today)
+  function logTime(ms) {
+    if (!ms) return '';
+    const d = new Date(ms), now = new Date();
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
+  }
+  function logFullLine(l, i) {
+    const t = logTime((app.view.logAt || [])[i]);
+    if (!t) return logLine(l);
+    return `<div class="${isSay(l) ? 'say ' : ''}stamped"><span>${esc(l)}</span><span class="lt">${t}</span></div>`;
+  }
   function mayChat(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && !v.t.said && !app.wait && !app.dealing; }
   function sayBtn(v) {
     if (v.phase !== 'play') return '';
