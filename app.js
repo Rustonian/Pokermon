@@ -2339,8 +2339,8 @@
   function statuses(p) {
     const out = [];
     if (p.rank === 1) out.push(['👑', 'Champion', 'Number 1 on the leaderboard']);
-    if (p.streak >= 3) out.push(['🔥' + p.streak, 'On Fire', `Won ${p.streak} in a row`]);
-    if (p.streak <= -3) out.push(['🧊' + -p.streak, 'Cold Streak', `Lost ${-p.streak} in a row`]);
+    if (p.streak >= 3) out.push(['🔥', 'On Fire', `Won ${p.streak} in a row`]);
+    if (p.streak <= -3) out.push(['🧊', 'Cold Streak', `Lost ${-p.streak} in a row`]);
     // pace is the player's usual time per turn; the quickest quarter of players are rabbits, the slowest quarter turtles
     if (p.pace != null && p.pace25 != null && p.pace < p.pace25) out.push(['🐇', 'Rabbit', 'One of the quickest players: about ' + paceText(p.pace) + ' a turn']);
     if (p.pace != null && p.pace75 != null && p.pace > p.pace75) out.push(['🐢', 'Turtle', 'One of the slowest players: about ' + paceText(p.pace) + ' a turn']);
@@ -2375,7 +2375,7 @@
     }
     return c.p;
   }
-  // under a name at the top of a game: "#2 👑 🔥3", the things worth bragging about. The pace icons (rabbit, turtle)
+  // under a name at the top of a game: "#2 👑 🔥", the things worth bragging about. The pace icons (rabbit, turtle)
   // stay on the profile only. A Loaded Coin in play shows here too, as a coin.
   function whoStat(v, seat) {
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
