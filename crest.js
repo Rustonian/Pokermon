@@ -92,7 +92,7 @@
   // symbols that come with a badge instead of coins. A tiered badge (headhunter_1, _2, _3) gives it at any tier.
   // The same list is in the database (crest_owned in supabase/schema.sql).
   const SYMBOL_BADGE = {
-    spade: 'flush_cunning', club: 'flush_brute', diamond: 'flush_magic', bomb: 'double_kill', nuke: 'triple_kill',
+    spade: 'flush_cunning', club: 'flush_brute', diamond: 'flush_magic', bomb: 'bomb', nuke: 'nuke',
     skull: 'headhunter', bolt: 'blitz', tomb: 'darwin_award', flag: 'rage_quit', target: 'overkill', flame: 'scorched_earth',
     horseshoe: 'lucky_dog', acorn: 'hoarder', swords: 'nemesis', medal: 'veteran', feather: 'peacock', gem: 'flawless',
   };

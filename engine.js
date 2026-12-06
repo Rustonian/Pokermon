@@ -216,7 +216,7 @@
     }
     for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
       const c = iid && P.chars[iid];
-      if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { const n = infectDmg(c); log(st, `${shortName(c)} takes ${n} from ${n > 10 ? 'the plague' : 'infection'}.`); damage(st, p, iid, n, rng); }
+      if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { const n = infectDmg(c); log(st, `${shortName(c)} takes ${n} from ${n > 10 ? 'the plague' : 'infection'}.`); st.by = c.status.infectBy; damage(st, p, iid, n, rng); delete st.by; }
     }
     if (st.phase !== 'play') return;
     if (a) {
@@ -224,7 +224,7 @@
         if (a.status[k] && st.phase === 'play' && P.arena === a.iid) {
           const n = k === 'poison' ? 20 : 10; // poison 20 a turn, burn 10
           log(st, `${shortName(a)} takes ${n} from ${k}.`);
-          damage(st, p, a.iid, n, rng);
+          st.by = a.status[k + 'By']; damage(st, p, a.iid, n, rng); delete st.by;
         }
       }
       if (st.phase !== 'play') return;
@@ -304,13 +304,17 @@
     P.ko.push(iid);
     if (st.tally) {
       st.tally[owner].ko++;
-      // Double Kill and Triple Kill badges: the other side's Players knocked out within one turn. A turn's kills are the ones
+      // Bomb and Nuke badges: the other side's Players knocked out within one turn. A turn's kills are the ones
       // on your own turn, or the ones your infection, poison or burn finishes at the start of theirs. A Player knocked out
       // by its own side on its own turn (recoil, its own Bench damage) is nobody's kill.
       if (st.turn !== owner || st.sfx) {
         const T = st.tally[1 - owner];
         if (T.kt !== st.turnNo) { T.kt = st.turnNo; T.kn = 0; }
         T.kn++; if (T.kn > (T.mk || 0)) T.mk = T.kn;
+        // Double, Triple and Quadruple Kill and Squad Wipe badges: knockouts by one and the same Player over the whole game.
+        // st.by is the Player doing the damage: the attacker for its whole attack (Bench damage included), or for infection,
+        // poison and burn the Player that put it there.
+        if (st.by && st.by.startsWith('p' + (1 - owner) + '_')) { const K = T.pk || (T.pk = {}); K[st.by] = (K[st.by] || 0) + 1; }
       }
     }
     log(st, `${shortName(c)} is knocked out!`);
@@ -343,7 +347,7 @@
     if (!c.status.pest || !c.status.infect) { delete c.status.pest; return; }
     delete c.status.pest;
     log(st, `${shortName(c)} carries the infection back to its team.`);
-    for (const iid of [P.arena, ...P.bench]) { const o = P.chars[iid]; if (!o || o === c || P.ko.includes(iid) || o.status.infect) continue; o.status.infect = true; log(st, `${shortName(o)} is infected.`); }
+    for (const iid of [P.arena, ...P.bench]) { const o = P.chars[iid]; if (!o || o === c || P.ko.includes(iid) || o.status.infect) continue; o.status.infect = true; if (c.status.infectBy) o.status.infectBy = c.status.infectBy; log(st, `${shortName(o)} is infected.`); }
   }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
   // does this Player have that Player's ability?
@@ -451,7 +455,7 @@
       return { team: cs.map(c => c.cid).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
         hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null,
         flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
-        mk: (st.tally && st.tally[p].mk) || 0,
+        mk: (st.tally && st.tally[p].mk) || 0, pk: st.tally && st.tally[p].pk ? Math.max(0, ...Object.values(st.tally[p].pk)) : 0,
         mar: !!(st.tally && st.tally[p].mar), tm: !!(st.tally && st.tally[p].tm), dg: !!(st.tally && st.tally[p].dg), se: !!(st.tally && st.tally[p].se), ge: !!(st.tally && st.tally[p].ge),
         ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT, dk: !!(st.tally && st.tally[p].dk), fl: teamSuit(cs.map(c => c.cid)),
         warm: P.bench.filter(i => !P.chars[i].up).length };
@@ -919,6 +923,7 @@
     }
 
     // main damage
+    st.by = me.iid; // knockouts from here on are this attacker's (see knockOut)
     let base = atk.dmg;
     if (dodged) base = 0;
     if (atk.effect === 'triplesnap' && !dodged) {
@@ -981,10 +986,10 @@
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
-      if (atk.effect === 'plague') { s.infect = 2; s.pest = true; log(st, `${shortName(target)} catches the plague.`); }
-      else if (atk.effect === 'infect' || atk.effect === 'pestilence') { if (s.infect !== 2) s.infect = true; s.pest = true; log(st, `${shortName(target)} is infected.`); }
-      if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
-      if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
+      if (atk.effect === 'plague') { s.infect = 2; s.pest = true; s.infectBy = me.iid; log(st, `${shortName(target)} catches the plague.`); }
+      else if (atk.effect === 'infect' || atk.effect === 'pestilence') { if (s.infect !== 2) { s.infect = true; s.infectBy = me.iid; } s.pest = true; log(st, `${shortName(target)} is infected.`); }
+      if (atk.effect === 'poison') { s.poison = true; s.poisonBy = me.iid; log(st, `${shortName(target)} is poisoned.`); }
+      if (atk.effect === 'burn') { s.burn = true; s.burnBy = me.iid; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
       if (atk.effect === 'dazzle') {
         if (flip(st, rng, atk.name, p)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is confused and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
@@ -1005,7 +1010,7 @@
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
-      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; log(st, `${shortName(O.chars[iid])} catches the plague.`); }
+      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; O.chars[iid].status.infectBy = me.iid; log(st, `${shortName(O.chars[iid])} catches the plague.`); }
       // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
       const up = [O.arena, ...O.bench].filter(Boolean);
       if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
@@ -1070,6 +1075,7 @@
       if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
       if (atk.name === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true; // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
     }
+    delete st.by;
     setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
     st.cap = null; st.hits = null;
     if (st.phase === 'play') endTurn(st, rng);
