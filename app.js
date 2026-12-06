@@ -2068,7 +2068,8 @@
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams); refreshSolo(); return; }
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
-    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest] }; if (old ? old.chal : cloud.row.chal) app.state.meta.chal = true; if (last) app.state.meta.last = last; cloud.queue = []; app.ready = false; return cloudChanged(); }
+    // a rematch is a challenge from whoever clicked Rematch first (the first save wins), so the deck wears their crest
+    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid() }; if (last) app.state.meta.last = last; cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
@@ -2257,11 +2258,11 @@
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     return p ? crestOf(p, 20) : '';
   }
-  // The draw pile. In a game that began as a challenge, the deck back is the challenger's crest pattern in
-  // their two crest colors, without the crest itself (the challenger is the host, seat 0). The count is in
+  // The draw pile. In a game that began as a challenge, or a rematch, the deck back is the challenger's crest pattern in
+  // their two crest colors, without the crest itself (the challenger is `meta.by`, who clicked Rematch first, else the host, seat 0). The count is in
   // their crest's center color with the same outline as their letter or icon. Every other game keeps the normal deck.
   function deckPile(v, n) {
-    const u = CR && ACCT.enabled && v.meta && v.meta.chal && v.meta.uids, p = u && u[0] ? profOf(u[0]) : null;
+    const u = CR && ACCT.enabled && v.meta && v.meta.chal && v.meta.uids, who = u && (u.includes(v.meta.by) ? v.meta.by : u[0]), p = who ? profOf(who) : null;
     if (!p) return `<div class="deckpile" id="deckpile" title="Draw pile"><b>${n}</b><span>deck</span></div>`;
     const c = CR.clean(p.crest) || CR.defaultFor(p.id);
     return `<div class="deckpile cr" id="deckpile" title="Draw pile: ${esc(p.username)}'s deck" style="--dk:${CR.ink(c).fill};--do:${CR.ink(c).out}">${CR.back(c)}<i><b>${n}</b><span>deck</span></i></div>`;
