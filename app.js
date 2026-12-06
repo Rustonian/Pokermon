@@ -1064,6 +1064,13 @@
   function alive(P) { return [P.arena, ...P.bench].filter(Boolean); }
   function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
   function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
+  // a small Bench card shows its 2 highest attached cards, and "+N" for the rest (3 chips don't fit)
+  function benchChips(c) {
+    if (!c.energy.length) return '';
+    const best = c.energy.slice().sort((a, b) => E.cardValue(b) - E.cardValue(a));
+    const shown = best.slice(0, 2), more = best.length - shown.length;
+    return `<div class="en mini">${shown.map(chip).join('')}${more ? `<span class="chip more">+${more}</span>` : ''}</div>`;
+  }
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
   function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.effect === 'warpath'); }
@@ -1235,7 +1242,7 @@
           return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
-        ${c.energy.length ? `<div class="entot" style="text-align:center">⚡${et.total}</div>` : ''}`;
+        ${benchChips(c)}`;
     }
     const click = on(() => showDetail(owner, iid)); // a glowing Bench Player opens its stats first, with Send to Arena there
     return `<div class="pc ${size} ${d.cls} ${ko ? 'ko' : ''} ${pick ? 'pick' : ''}" data-drop="pc:${owner}:${iid}" ${click}>${inner}</div>`;
