@@ -365,6 +365,13 @@
         <div><b>∞</b><span>Play <b>as many as you like</b> on your turn, on top of your one card play. Drag them onto their target, or onto the board.</span></div>
       </div>
       <p class="muted">Tap one in your hand to read it. The full list is under ☰ Menu, Activity cards.</p>` },
+    { t: 'Extra plays', h: () => `
+      <div class="tpts">
+        <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
+        <div><b>🂠</b><span><b>Draw</b>: discard 3 cards of the same suit to draw a new card. Hearts are wild, so ${chip(pcd('7', 'S'))} ${chip(pcd('4', 'S'))} ${chip(pcd('9', 'H'))} counts. Once per turn. The Draw button lights up when you can.</span></div>
+        <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
+      </div>
+      <p class="muted">Retreat and Draw don't end your turn. Only attacking or End turn does.</p>` },
     { t: 'Statuses', h: () => `
       <div class="tdemo">${demoCard('ghost', { size: 'small', dmg: 20, status: ['infect', 'curse'] })}</div>
       <p>Some attacks leave a lasting effect. It shows as an icon in the <b>top right</b> of the Player. Tap the icon in a game to read it.</p>
@@ -377,13 +384,6 @@
         <div><b>${E.BY_ID.ghost.icon}</b><span class="abline">${esc(E.BY_ID.ghost.ability)}</span></div>
       </div>
       <p class="muted">Tap the ✦ on any Player to read its Ability.</p>` },
-    { t: 'Extra plays', h: () => `
-      <div class="tpts">
-        <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
-        <div><b>🂠</b><span><b>Draw</b>: discard 3 cards of the same suit to draw a new card. Hearts are wild, so ${chip(pcd('7', 'S'))} ${chip(pcd('4', 'S'))} ${chip(pcd('9', 'H'))} counts. Once per turn. The Draw button lights up when you can.</span></div>
-        <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
-      </div>
-      <p class="muted">Retreat and Draw don't end your turn. Only attacking or End turn does.</p>` },
   ];
   function showQuick(step) {
     step = Math.max(0, Math.min(TOUR.length - 1, step | 0));
