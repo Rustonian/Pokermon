@@ -333,7 +333,7 @@
       <p class="tlead">Be the last one standing.</p>
       <div class="tdemo"><div class="tteam"><small>Their team</small>${['orc', 'ghost', 'pixie', 'wizard', 'witch'].map((id, i) => demoCard(id, { size: 'small', ko: i > 0 })).join('')}</div>
         <div class="tteam"><small>Your team</small>${['wizard', 'orc', 'ghost', 'pixie', 'witch'].map((id, i) => demoCard(id, { size: 'small', dmg: i === 0 ? 40 : 0 })).join('')}</div></div>
-      <p>You each get a team of <b>5 Players</b>. One fights in the <b>Arena</b> (outlined in gold). The others wait on your <b>Bench</b> to take its place.</p>
+      <p>You each get a team of <b>5 Players</b>. One fights in the <b>Arena</b>. The others wait on your <b>Bench</b> to take its place.</p>
       <p>Knock out every one of your opponent's Players and you win.</p>` },
     { t: 'Meet a Player', h: () => `
       <div class="tdemo">${demoCard('wizard', { energy: [pcd('9', 'D'), pcd('6', 'C')] })}</div>
@@ -341,14 +341,14 @@
         <div><b>♦</b><span>The suit in the corner is its <b>class</b>: ♦ Magic, ♣ Brute, ♠ Cunning, or ♥ Classless.</span></div>
         <div><b>HP</b><span>Its health. At 0 it is knocked out.</span></div>
         <div><b>50</b><span>Each <b>attack</b> shows its damage in bold, with what it needs underneath.</span></div>
-        <div><b>15</b><span>Attacks unlock with <b>pips</b>: every playing card you attach adds its value. <i>Needs 15 (8♦)</i> means 15 pips in total, at least 8 of them diamonds. Fireball is ready (green). Black Magic Beam is at 15 of 22 pips.</span></div>
+        <div><b>15</b><span>Attacks unlock with <b>pips</b>: every playing card you attach adds its value. <i>Needs 15 (8♦)</i> means 15 pips in total, at least 8 of them diamonds. Fireball is ready. Black Magic Beam is at 15 of 22 pips.</span></div>
         <div><b>+${E.CLASS_BONUS}</b><span>♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hit the class you beat for +${E.CLASS_BONUS} damage.</span></div>
       </div>
       <p class="muted">Card values: 2 to 10 as printed, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit.</p>` },
     { t: 'Your turn', h: () => `
       <div class="tdemo trow"><div class="cards">${[pcd('9', 'D'), pcd('K', 'S'), pcd('4', 'C'), pcd('7', 'H')].map(c => cardFace(c, c.r === '9' ? 'sel' : '')).join('')}</div><span class="tarrow">➜</span>${demoCard('wizard', { size: 'small' })}</div>
       <div class="qs"><b>1</b><span>Tap <b>Draw</b> to draw a card.</span></div>
-      <div class="qs"><b>2</b><span>Make <b>one card play</b>: drag a playing card onto any of your Players. It stays attached, and its pips count toward that Player's attacks. A <b>heart</b> can heal a Player instead (5× its value, an Ace heals fully).</span></div>
+      <div class="qs"><b>2</b><span>Make <b>one card play</b>: drag a playing card onto any of your Players. It stays attached, and its pips count toward that Player's attacks. A <b>heart</b> can heal a Player instead.</span></div>
       <div class="qs"><b>3</b><span><b>Attack</b> with your Arena Player once an attack is ready. <b>Attacking ends your turn.</b> Not ready yet? Tap End turn.</span></div>
       <p class="muted">You can hold up to ${E.HAND_LIMIT} playing cards. With a full hand you don't draw, so keep playing them.</p>` },
     { t: 'Activity cards', h: () => `
@@ -373,11 +373,11 @@
       <p class="muted">Tap the ✦ on any Player to read its Ability.</p>` },
     { t: 'Extra plays', h: () => `
       <div class="tpts">
-        <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many (some are free). Once per turn.</span></div>
+        <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
         <div><b>🂠</b><span><b>Draw</b>: discard 3 cards of the same suit to draw a new card. Hearts are wild, so ${chip(pcd('7', 'S'))} ${chip(pcd('4', 'S'))} ${chip(pcd('9', 'H'))} counts. Once per turn. The Draw button lights up when you can.</span></div>
         <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
       </div>
-      <p class="muted">Retreat and Draw don't end your turn. Only attacking (or End turn) does.</p>` },
+      <p class="muted">Retreat and Draw don't end your turn. Only attacking or End turn does.</p>` },
   ];
   function showQuick(step) {
     step = Math.max(0, Math.min(TOUR.length - 1, step | 0));
