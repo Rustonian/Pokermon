@@ -73,7 +73,7 @@
       { name: 'Axe Swing', dmg: 40, total: 12, min: 6 },
       { name: 'Berserk', dmg: 70, total: 20, min: 12, effect: 'self20', text: 'Deals 20 to itself' } ] },
     { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 2, attacks: [
-      { name: 'Rash', dmg: 20, total: 6, min: 3, effect: 'poison', text: 'Poison: 10 damage each turn until it retreats' },
+      { name: 'Rash', dmg: 20, total: 6, min: 3, effect: 'poison', text: 'Poison: 20 damage each turn until it retreats' },
       { name: 'Bramble Slam', dmg: 60, total: 18, min: 10 } ] },
     { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cats', cls: 'cunning', hp: 70, retreat: 1,
       ability: 'Nine Lives: every time it is knocked out, flip a coin; heads, it survives with 10 HP', attacks: [
@@ -103,7 +103,7 @@
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Vanity Flex', dmg: 0, total: 0, min: 0, text: 'Does nothing' },
-      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, text: 'Does 10 more for every energy card attached to him, up to 100' } ] },
+      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, discard: 2, text: 'Does 10 more for every energy card attached to him, up to 100. Then discard 2 energy cards' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
@@ -193,7 +193,7 @@
 
   const ACTIVITIES = [
     { id: 'potion', icon: '🧪', name: 'Potion', copies: 3, text: 'Fully heal any one of your Players and cure its infection' },
-    { id: 'teleport', icon: '📜', name: 'Teleport Scroll', copies: 2, text: 'Swap your Arena Player with a Bench Player for free' },
+    { id: 'teleport', icon: '📜', name: 'Teleport Scroll', copies: 2, text: 'Swap your Arena Player with a Bench Player for free. It counts as your one retreat this turn' },
     { id: 'banish', icon: '🌀', name: 'Banish Hex', copies: 2, text: 'Choose an opposing Bench Player; it swaps into their Arena' },
     { id: 'chest', icon: '💰', name: 'Treasure Chest', copies: 2, text: 'Draw 2 playing cards' },
     { id: 'glove', icon: '🧤', name: "Thieves' Glove", copies: 2, text: "Take a random card from your opponent's hand. Can't be played on the first turn of the game" },

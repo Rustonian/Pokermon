@@ -1013,7 +1013,7 @@
   // every status effect: [key, icon, what it means]. Icons on a card can be tapped (or hovered) to read it.
   const STATUS = [
     ['infect', '🩸', 'Infected: 10 damage at the start of every turn until it is knocked out. Any heal cures it'],
-    ['poison', '☠️', 'Poisoned: 10 damage at the start of its turn until it retreats'],
+    ['poison', '☠️', 'Poisoned: 20 damage at the start of its turn until it retreats'],
     ['burn', '🔥', 'Burned: 10 damage at the start of its turn until it retreats'],
     ['sleep', '💤', 'Asleep: flips a coin each turn, tails it can\u2019t attack'],
     ['dazzle', '😵‍💫', "Confused: can't attack on its next turn"],
@@ -1099,7 +1099,7 @@
     const hearts = P.hand.filter(E.isHeart).length, room = P.hand.length < E.HAND_LIMIT;
     switch (card.k) {
       case 'potion': return alive(P).some(i => P.chars[i].dmg || P.chars[i].status.infect);
-      case 'teleport': return !!P.arena && P.bench.length > 0;
+      case 'teleport': return !!P.arena && P.bench.length > 0 && !v.t.retreated;
       case 'banish': return !!O.arena && O.bench.length > 0;
       case 'chest': case 'crystal': return room && (v.deckCount > 0 || v.discard.length > 0);
       case 'glove': return v.turnNo > 1 && O.handCount + O.actsCount > 0; // no theft on the first turn of the game
@@ -1961,7 +1961,7 @@
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
-      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like. Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the energy cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
@@ -2068,7 +2068,8 @@
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams); refreshSolo(); return; }
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
-    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest] }; if (old ? old.chal : cloud.row.chal) app.state.meta.chal = true; if (last) app.state.meta.last = last; cloud.queue = []; app.ready = false; return cloudChanged(); }
+    // a rematch is a challenge from whoever clicked Rematch first (the first save wins), so the deck wears their crest
+    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid() }; if (last) app.state.meta.last = last; cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
@@ -2257,11 +2258,11 @@
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     return p ? crestOf(p, 20) : '';
   }
-  // The draw pile. In a game that began as a challenge, the deck back is the challenger's crest pattern in
-  // their two crest colors, without the crest itself (the challenger is the host, seat 0). The count is in
+  // The draw pile. In a game that began as a challenge, or a rematch, the deck back is the challenger's crest pattern in
+  // their two crest colors, without the crest itself (the challenger is `meta.by`, who clicked Rematch first, else the host, seat 0). The count is in
   // their crest's center color with the same outline as their letter or icon. Every other game keeps the normal deck.
   function deckPile(v, n) {
-    const u = CR && ACCT.enabled && v.meta && v.meta.chal && v.meta.uids, p = u && u[0] ? profOf(u[0]) : null;
+    const u = CR && ACCT.enabled && v.meta && v.meta.chal && v.meta.uids, who = u && (u.includes(v.meta.by) ? v.meta.by : u[0]), p = who ? profOf(who) : null;
     if (!p) return `<div class="deckpile" id="deckpile" title="Draw pile"><b>${n}</b><span>deck</span></div>`;
     const c = CR.clean(p.crest) || CR.defaultFor(p.id);
     return `<div class="deckpile cr" id="deckpile" title="Draw pile: ${esc(p.username)}'s deck" style="--dk:${CR.ink(c).fill};--do:${CR.ink(c).out}">${CR.back(c)}<i><b>${n}</b><span>deck</span></i></div>`;

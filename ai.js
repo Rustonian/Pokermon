@@ -146,7 +146,7 @@
         case 'dispel': if (foe && foe.energy.length) return { ...base, iid: foe.iid, cardId: maxBy(foe.energy, cardValue).id }; break;
         case 'rage': if (atk && atk.dmg > 0 && !atk.ko) return base; break;
         case 'teleport': {
-          if (!me || hpLeft(me) > 30) break;
+          if (!me || hpLeft(me) > 30 || T.retreated) break;
           const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => hpLeft(c) >= 60), c => energyTotals(c).total * 2 + hpLeft(c));
           if (t) return { ...base, to: t.iid }; break;
         }
