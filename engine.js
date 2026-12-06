@@ -209,8 +209,9 @@
     if (a) {
       for (const k of ['poison', 'burn']) {
         if (a.status[k] && st.phase === 'play' && P.arena === a.iid) {
-          log(st, `${shortName(a)} takes 10 from ${k}.`);
-          damage(st, p, a.iid, 10, rng);
+          const n = k === 'poison' ? 20 : 10; // poison 20 a turn, burn 10
+          log(st, `${shortName(a)} takes ${n} from ${k}.`);
+          damage(st, p, a.iid, n, rng);
         }
       }
       if (st.phase !== 'play') return;
