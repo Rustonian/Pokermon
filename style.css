@@ -606,3 +606,27 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .setword { flex: none; min-width: 24px; font-size: 12px; font-weight: 800; color: var(--dim); text-align: right; }
 .tog.on + .setword { color: var(--gold); }
 
+
+/* How to play walkthrough */
+.tour .tdots { display: flex; justify-content: center; gap: 6px; margin: 0 0 10px; }
+.tour .tdots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.tour .tdots i.done { background: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.tour .tdots i.on { background: var(--gold); width: 20px; border-radius: 4px; }
+.tour h3 { text-align: center; }
+.tour .tlead { text-align: center; font-size: 16px; font-weight: 700; color: var(--text); margin: 0 0 10px; }
+.tour .tdemo { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+.tour .tdemo .pc { cursor: default; }
+.tour .tteam { display: flex; gap: 4px; justify-content: center; width: 100%; flex-wrap: nowrap; }
+.tour .tteam > small { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); text-align: center; }
+.tour .tteam .pc.small { width: 58px; min-height: 76px; }
+.tour .tteam .pc.small:nth-of-type(1) { box-shadow: 0 0 0 2px var(--gold); }
+.tour .trow .cards { padding: 0; }
+.tour .trow .card.sel { transform: translateY(-8px); }
+.tour .tarrow { font-size: 22px; color: var(--gold); }
+.tour .tpts > div { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.35; }
+.tour .tpts > div > b { flex: none; min-width: 34px; text-align: center; font-size: 16px; font-weight: 900; color: var(--gold); }
+.tour .abstar { color: var(--gold); }
+.tour > .btn { margin-top: 14px; }
+.tour .tnav { display: flex; justify-content: space-between; }
+.tour .tnav .link { margin-top: 10px; }
+.home .link.learn { display: block; margin: 0 auto 6px; font-size: 13px; }
