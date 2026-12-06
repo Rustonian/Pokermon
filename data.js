@@ -103,12 +103,12 @@
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Vanity Flex', dmg: 0, total: 0, min: 0, text: 'Does nothing' },
-      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, discard: 2, text: 'Does 10 more for every energy card attached to him, up to 100. Then discard 2 energy cards' } ] },
+      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, discard: 2, text: 'Does 10 more for every card attached to him, up to 100. Then discard 2 attached cards' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
-      { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, rest: true, text: "Move 1 energy card from the opposing Arena Player to this one. Deals 20 to itself. Can't be used again on your next turn" },
-      { name: 'Cannonball', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every energy card attached to the target' } ] },
+      { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, rest: true, text: "Move 1 attached card from the opposing Arena Player to this one. Deals 20 to itself. Can't be used again on your next turn" },
+      { name: 'Cannonball', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Ambush', dmg: 50, total: 15, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
@@ -117,12 +117,12 @@
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
     { id: 'grendel', icon: '😈', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2,
       ability: 'Dread: the first time each opposing Player attacks him, it flips a coin; tails, it is too scared and the attack fails. After that first try it attacks him as normal', attacks: [
-      { name: 'Night Raid', dmg: 20, total: 9, min: 5, effect: 'nightraid', text: "Steal an energy card of your choice from one of the opponent's Bench Players" },
-      { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 energy cards' } ] },
+      { name: 'Night Raid', dmg: 20, total: 9, min: 5, effect: 'nightraid', text: "Steal an attached card of your choice from one of the opponent's Bench Players" },
+      { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 attached cards' } ] },
 
     { id: 'rogue', icon: '🗡️', name: 'Cloaked Stranger', cls: 'cunning', hp: 90, retreat: 1, attacks: [
       { name: 'Smoke Bomb', dmg: 20, total: 8, min: 4, effect: 'smokebomb', text: 'Then you may swap with one of your Bench Players for free' },
-      { name: 'Backstab', dmg: 30, total: 12, min: 10, effect: 'backstab', boost: 30, boostDiscard: 1, text: 'If the target is already damaged, you may discard 1 energy card to do 30 more' } ] },
+      { name: 'Backstab', dmg: 30, total: 12, min: 10, effect: 'backstab', boost: 30, boostDiscard: 1, text: 'If the target is already damaged, you may discard 1 attached card to do 30 more' } ] },
     { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1,
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
@@ -166,7 +166,7 @@
     { id: 'grinch', icon: '👿', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, event: 'xmas', revives: true, reviveName: 'Change of Heart',
       ability: 'Change of Heart: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Garlic Breath', dmg: 40, total: 8, min: 4 },
-      { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest energy card from every opposing Player and attaches them to him. Once per game' } ] },
+      { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest attached card from every opposing Player and attaches them to him. Once per game' } ] },
     { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, event: 'xmas', lastNerve: 20, nerveAt: 50,
       ability: 'Last Nerve: her attacks do 20 more while she has 50 HP or less', attacks: [
       { name: 'Hot Cocoa', dmg: 0, total: 3, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to her' },
@@ -185,7 +185,7 @@
     { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 60, retreat: 0, event: 'xmas', lullaby: 'Sugar Coma',
       ability: 'Sugar Coma: while she is in the Arena, the opposing Arena Player falls asleep at the start of every turn. It flips a coin: tails, it can\u2019t attack', attacks: [
       { name: 'Sweet Dreams', dmg: 20, total: 0, min: 0 },   // no sleep of its own: Sugar Coma already does that
-      { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every energy card attached to her' } ] },
+      { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every card attached to her' } ] },
     { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, event: 'xmas', attacks: [
       { name: 'Bad Dreams', dmg: 20, total: 9, min: 5, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pestilence', dmg: 40, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' } ] },
@@ -198,10 +198,10 @@
     { id: 'chest', icon: '💰', name: 'Treasure Chest', copies: 2, text: 'Draw 2 playing cards' },
     { id: 'glove', icon: '🧤', name: "Thieves' Glove", copies: 2, text: "Take a random card from your opponent's hand. Can't be played on the first turn of the game" },
     { id: 'surge', icon: '✨', name: 'Mana Surge', copies: 2, text: 'Attach one extra card this turn' },
-    { id: 'dispel', icon: '🚫', name: 'Dispel', copies: 2, text: 'Discard 1 energy card from any opposing Player' },
+    { id: 'dispel', icon: '🚫', name: 'Dispel', copies: 2, text: 'Discard 1 attached card from any opposing Player' },
     { id: 'rage', icon: '🍺', name: 'Rage Draught', copies: 2, text: 'Your attack this turn does 20 more damage' },
     { id: 'crystal', icon: '🔮', name: 'Crystal Ball', copies: 1, text: 'Look at the top 3 cards of the draw pile; take 1' },
-    { id: 'soullink', icon: '🔗', name: 'Soul Link', copies: 1, text: 'Move energy cards between your own Players' },
+    { id: 'soullink', icon: '🔗', name: 'Soul Link', copies: 1, text: 'Move attached cards between your own Players' },
     { id: 'mirror', icon: '🪞', name: 'Mirror Shield', copies: 2, text: "Discard any card from your hand: prevent all damage to your Arena Player on your opponent's next turn" },
     { id: 'phoenix', icon: '🪶', name: 'Phoenix Feather', copies: 1, text: 'Discard 2 hearts: return one knocked-out Player to your Bench with 30 HP' },
     { id: 'map', icon: '🗺️', name: 'Treasure Map', copies: 1, text: 'Search the draw pile for any 1 playing card and the Activity pile for any 1 Activity card. Take both, then shuffle both piles' },

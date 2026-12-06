@@ -576,9 +576,9 @@
         if (!P.bench.includes(a.to)) return 'Choose a Bench Player.';
         const ids = a.cardIds || [];
         const cs = ids.map(id => arena.energy.find(c => c.id === id));
-        if (cs.some(c => !c) || new Set(ids).size !== ids.length) return 'Choose energy attached to your Arena Player.';
+        if (cs.some(c => !c) || new Set(ids).size !== ids.length) return 'Choose cards attached to your Arena Player.';
         const cost = def(arena).retreat;
-        if (cs.length !== cost) return `Retreat costs ${cost} energy card${cost === 1 ? '' : 's'}.`;
+        if (cs.length !== cost) return `Retreat costs ${cost} attached card${cost === 1 ? '' : 's'}.`;
         arena.energy = arena.energy.filter(c => !ids.includes(c.id)); st.discard.push(...cs);
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
@@ -700,7 +700,7 @@
       case 'surge': T.extraAttach++; msg = 'can attach one extra card this turn'; break;
       case 'dispel': {
         const t = O.chars[a.iid]; if (!t || O.ko.includes(a.iid)) return 'Choose an opposing Player.';
-        const c = t.energy.find(x => x.id === a.cardId); if (!c) return 'Choose an energy card on that Player.';
+        const c = t.energy.find(x => x.id === a.cardId); if (!c) return 'Choose an attached card on that Player.';
         t.energy = t.energy.filter(x => x !== c); st.discard.push(c);
         msg = `discards ${cardLabel(c)} from ${shortName(t)}`; break;
       }
@@ -718,16 +718,16 @@
       }
       case 'soullink': {
         const to = P.chars[a.to]; if (!to || P.ko.includes(a.to)) return 'Choose one of your Players.';
-        const ids = a.cardIds || []; if (!ids.length) return 'Choose energy to move.';
+        const ids = a.cardIds || []; if (!ids.length) return 'Choose cards to move.';
         for (const id of ids) {
           const from = Object.values(P.chars).find(c => !P.ko.includes(c.iid) && c.energy.some(e => e.id === id));
-          if (!from) return 'Energy not found.';
+          if (!from) return 'Card not found.';
         }
         for (const id of ids) {
           const from = Object.values(P.chars).find(c => c.energy.some(e => e.id === id));
           const e = from.energy.find(x => x.id === id); from.energy = from.energy.filter(x => x !== e); to.energy.push(e);
         }
-        msg = `moves ${ids.length} energy to ${shortName(to)}`; break;
+        msg = `moves ${ids.length} card${ids.length === 1 ? "" : "s"} to ${shortName(to)}`; break;
       }
       case 'mirror': {
         if (!arena) return 'No Arena Player.';
@@ -793,7 +793,7 @@
     const own = myDef.attacks[a.idx];
     if (!own) return 'Choose an attack.';
     if (attackOff(me, a.idx)) return `${own.name} is switched off by Possession until ${shortName(me)} leaves the Arena.`;
-    if (!canPay(me, own)) return 'Not enough energy for that attack.';
+    if (!canPay(me, own)) return 'Not enough pips for that attack.';
     let foe = O.arena && O.chars[O.arena];
     if (!foe) return 'No opposing Arena Player.';
     let atk = own;
@@ -828,21 +828,21 @@
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
     // Night Raid: the attacker picks which energy card to steal from the opposing Bench (the best one when none is named)
     const raidFrom = id => O.bench.map(iid => O.chars[iid]).find(c => c && c.energy.some(x => x.id === id));
-    if (atk.effect === 'nightraid' && a.stealId && !raidFrom(a.stealId)) return "Choose an energy card on one of the opponent's Bench Players.";
+    if (atk.effect === 'nightraid' && a.stealId && !raidFrom(a.stealId)) return "Choose an attached card on one of the opponent's Bench Players.";
     if (atk.ownBenchPick && P.bench.length && !P.bench.includes(a.hurt)) return `Choose one of your Bench Players to take ${atk.ownBenchPick}.`;
     // discard cost: whole cards, chosen by the player (or the cheapest ones when none are named)
     let payIds = [];
     // optional boost (Backstab): only when asked for, the target is already damaged and a card is there to pay with
     const boostAtk = atk.boostDiscard ? { discard: atk.boostDiscard } : null;
     const boosted = !!(boostAtk && a.boost && target.dmg > 0 && payCount(me, boostAtk) === atk.boostDiscard);
-    if (boostAtk && a.boost && !boosted) return target.dmg > 0 ? 'Not enough energy cards attached for the extra damage.' : 'The extra damage only works on a damaged target.';
+    if (boostAtk && a.boost && !boosted) return target.dmg > 0 ? 'Not enough cards attached for the extra damage.' : 'The extra damage only works on a damaged target.';
     if (boosted) {
       payIds = a.payIds ? a.payIds : autoPay(me, boostAtk);
-      if (!payOk(me, boostAtk, payIds)) return `Choose ${atk.boostDiscard} energy card${atk.boostDiscard === 1 ? '' : 's'} to discard.`;
+      if (!payOk(me, boostAtk, payIds)) return `Choose ${atk.boostDiscard} attached card${atk.boostDiscard === 1 ? '' : 's'} to discard.`;
     }
     if (atk.discard) {
       payIds = a.payIds ? a.payIds : autoPay(me, atk);
-      if (!payOk(me, atk, payIds)) { const n = payCount(me, atk); return `Choose ${n} ${atk.discardClass ? 'class ' : ''}energy card${n === 1 ? '' : 's'} to discard.`; }
+      if (!payOk(me, atk, payIds)) { const n = payCount(me, atk); return `Choose ${n} ${atk.discardClass ? 'class ' : ''}attached card${n === 1 ? '' : 's'} to discard.`; }
     }
 
     st.cap = []; st.hits = []; st.revivedNow = null;
@@ -913,9 +913,9 @@
     }
     if (atk.perOwnEnergy && me.energy.length && !dodged) { // Hammer Punch: grows with his own energy cards, up to maxDmg
       const n = Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - base));
-      if (n) { base += n; log(st, `${atk.name}: +${n} for ${me.energy.length} energy card${me.energy.length > 1 ? 's' : ''} on ${shortName(me)}.`); }
+      if (n) { base += n; log(st, `${atk.name}: +${n} for ${me.energy.length} attached card${me.energy.length > 1 ? 's' : ''} on ${shortName(me)}.`); }
     }
-    if (atk.perFoeEnergy && target.energy.length && !dodged) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} energy card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
+    if (atk.perFoeEnergy && target.energy.length && !dodged) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} attached card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
     if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
@@ -1072,8 +1072,8 @@
     let d = printed;
     const add = (n, why) => { if (n) { d += n; out.notes.push((n > 0 ? '+' : '\u2212') + Math.abs(n) + ' ' + why); } };
     if (atk.effect === 'warpath') add(10 * P.ko.length, 'knocked-out allies');
-    if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his energy cards');
-    if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their energy cards');
+    if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his attached cards');
+    if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their attached cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
     if (st.phase === 'play' && st.turn === p && P.arena === iid) add(st.t.rage || 0, 'Rage Draught');
     if (def(me).lastNerve && def(me).hp - me.dmg <= def(me).nerveAt) add(def(me).lastNerve, 'Last Nerve');

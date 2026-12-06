@@ -310,9 +310,9 @@
     const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
     openSheet(`<h3>Motley52 in 60 seconds</h3>
       ${step(1, 'You each get <b>5 Players</b>. One fights in the <b>Arena</b>; the rest wait on your <b>Bench</b>.')}
-      ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there as <b>energy</b>. Attacks unlock when a Player has enough energy.')}
+      ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there, and its <b>pips</b> count toward attacks. Attacks unlock when a Player has enough pips.')}
       ${step(3, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Cunning beats Brute, Brute beats Magic, Magic beats Cunning, for +${E.CLASS_BONUS} damage.`)}
-      ${step(4, '<b>Hearts</b> can be played two ways: drag one onto a Player as <b>energy</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
+      ${step(4, '<b>Hearts</b> can be played two ways: drag one onto a Player for its <b>pips</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
       ${step(5, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like during your turn.')}
       ${step(6, 'Attacking ends your turn. <b>Knock out all</b> of your opponent\'s Players to win.')}
       <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
@@ -1006,7 +1006,7 @@
     const s = AFFLICTS[a.effect] && STATUS.find(x => x[0] === AFFLICTS[a.effect]);
     return s ? `<span class="aff" role="img" aria-label="${esc(s[2])}" title="${esc(s[2])}">${s[1]}</span>` : '';
   }
-  function costText(a, cls) { return !a.total ? 'no energy' : a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
+  function costText(a, cls) { return !a.total ? 'no pips' : a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
   function clsName(d) { return CL(d.cls).name; }
   function clsBadge(d) { return `<span class="clsb s${CL(d.cls).suit} ${d.cls === 'magic' || d.cls === 'royal' ? 'r' : ''}" title="${clsName(d)}">${suitSym(d.cls)}</span>`; }
@@ -1048,10 +1048,10 @@
   }
   // energy toward an attack: "Needs 15 (8♦)" once it is paid for, "13 of 25" style progress until then
   function needText(c, a, cls) {
-    if (!a.total) return 'No energy needed';
+    if (!a.total) return 'No pips needed';
     if (E.canPay(c, a)) return `Needs ${costText(a, cls)}`;
     const et = E.energyTotals(c);
-    return `Energy ${Math.min(et.total, a.total)} of ${a.total}` + (a.min ? ` · ${Math.min(et.cls, a.min)} of ${a.min}${suitSym(cls)}` : '');
+    return `Pips ${Math.min(et.total, a.total)} of ${a.total}` + (a.min ? ` · ${Math.min(et.cls, a.min)} of ${a.min}${suitSym(cls)}` : '');
   }
   // game-over line for a game that ran to the turn limit
   function limitText(v) {
@@ -1158,8 +1158,8 @@
     if (size === 'big') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
-        <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No energy</span>'}</div>
-        ${c.energy.length ? `<div class="entot">Energy ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
+        <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No pips</span>'}</div>
+        ${c.energy.length ? `<div class="entot">Pips ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
         ${d.attacks.map((a, i) => { const ld = ko ? { text: plainDmg(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a) || E.spent(c, a);
           return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
     } else {
@@ -1181,10 +1181,10 @@
       <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + CL(CL(d.cls).beats).name : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${retreatText(d.retreat)}</p>
       ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
-      <p>Energy: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
+      <p>Pips: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => { const ld = out ? { text: plainDmg(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest || E.spent(c, a), pay = E.canPay(c, a) && !off;
         return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
-        <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no energy' : `Needs ${a.total} energy${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : ''}</div>
+        <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no pips' : `Needs ${a.total} pips${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
       ${mine && teleporters(v).includes(iid) ? `<button class="btn" ${son(() => { closeSheet(); doTeleportIn(iid); })}>Teleport into the Arena</button>` : ''}
@@ -1573,15 +1573,15 @@
     alive(P).forEach(iid => items.push(...cardOptions(v, c, iid)));
     const why = !mayAct ? 'You can play this on your turn.'
       : !items.length ? "You've used your card play this turn."
-      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach as energy or be discarded to heal (either one uses your card play).' : '');
+      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach for their pips or be discarded to heal (either one uses your card play).' : '');
     const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why);
     if (a) runCardAction(a);
   }
   function energyNote(ch, c) {
     const d = E.BY_ID[ch.cid], et = E.energyTotals(ch);
     const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
-    if (d.cls === 'royal') return `♥ ${clsName(d)}: energy ${et.total} → ${et.total + add}`;
-    return `${suitSym(d.cls)} ${CL(d.cls).name}: energy ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
+    if (d.cls === 'royal') return `♥ ${clsName(d)}: pips ${et.total} → ${et.total + add}`;
+    return `${suitSym(d.cls)} ${CL(d.cls).name}: pips ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }
   async function dropCard(c, iid) {
     const v = app.view, P = v.players[v.me];
@@ -1601,8 +1601,8 @@
       case 'potion': return { keys: mine(alive(P).filter(i => P.chars[i].dmg || P.chars[i].status.infect)), hint: 'one of your damaged or infected Players' };
       case 'teleport': return { keys: mine(P.arena ? P.bench : []), hint: 'one of your Bench Players' };
       case 'banish': return { keys: theirs(O.arena ? O.bench : []), hint: 'an opposing Bench Player' };
-      case 'dispel': return { keys: theirs(alive(O).filter(i => O.chars[i].energy.length)), hint: 'an opposing Player with energy' };
-      case 'soullink': return { keys: mine(alive(P).filter(i => alive(P).some(j => j !== i && P.chars[j].energy.length))), hint: 'the Player who should receive the energy' };
+      case 'dispel': return { keys: theirs(alive(O).filter(i => O.chars[i].energy.length)), hint: 'an opposing Player with attached cards' };
+      case 'soullink': return { keys: mine(alive(P).filter(i => alive(P).some(j => j !== i && P.chars[j].energy.length))), hint: 'the Player who should receive the cards' };
       case 'mirror': return { keys: mine(P.arena && P.hand.length ? [P.arena] : []), hint: 'your Arena Player' };
       case 'phoenix': return { keys: mine(P.ko), hint: 'one of your knocked-out Players' };
       case 'trap': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
@@ -1618,14 +1618,14 @@
       case 'dispel': {
         const en = O.chars[iid].energy;
         if (en.length === 1) return act({ ...base, iid, cardId: en[0].id });
-        const cardId = await choose(`Discard which energy from ${E.BY_ID[O.chars[iid].cid].name}?`, en.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
+        const cardId = await choose(`Discard which card from ${E.BY_ID[O.chars[iid].cid].name}?`, en.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
         if (cardId) act({ ...base, iid, cardId });
         return;
       }
       case 'soullink': {
         const items = [];
         alive(P).filter(i => i !== iid).forEach(i => P.chars[i].energy.forEach(c => items.push({ label: `${E.cardLabel(c)} on ${nameOf(P, i)}`, value: c.id })));
-        const ids = await chooseMulti(`Move which energy to ${E.BY_ID[P.chars[iid].cid].name}?`, items, s => ({ ok: s.length > 0 }));
+        const ids = await chooseMulti(`Move which cards to ${E.BY_ID[P.chars[iid].cid].name}?`, items, s => ({ ok: s.length > 0 }));
         if (ids) act({ ...base, cardIds: ids, to: iid });
         return;
       }
@@ -1813,7 +1813,7 @@
     }
     if (atk.effect === 'possess') {
       const k = await choose(`Switch off which of ${fd.short || fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}<b class="admg r">${plainDmg(a)}</b>`,
-        sub: `${E.canPay(foe, a) ? 'Ready to use' : 'Not enough energy yet'}${a.text ? ' · ' + esc(a.text) : ''}`, value: String(i) })));
+        sub: `${E.canPay(foe, a) ? 'Ready to use' : 'Not enough pips yet'}${a.text ? ' · ' + esc(a.text) : ''}`, value: String(i) })));
       if (k === null) return;
       action.possessIdx = +k;
     }
@@ -1829,7 +1829,7 @@
     if (atk.effect === 'nightraid') { // pick the energy card to steal from the opposing Bench
       const loot = O.bench.flatMap(i => O.chars[i].energy.map(x => ({ label: E.cardLabel(x), sub: `on ${nameOf(O, i)}`, value: x.id })));
       if (loot.length) {
-        const t = await choose(`${atk.name}: steal which energy card?`, loot, 'It moves onto your Arena Player.');
+        const t = await choose(`${atk.name}: steal which attached card?`, loot, 'It moves onto your Arena Player.');
         if (!t) return; action.stealId = t;
       }
     }
@@ -1847,7 +1847,7 @@
       if (!t) return; action.target2 = t;
     }
     if (atk.boostDiscard && foe.dmg > 0 && c.energy.length >= atk.boostDiscard) { // optional extra damage, paid in whole cards
-      const n = atk.boostDiscard, cards = `${n} energy card${n === 1 ? '' : 's'}`;
+      const n = atk.boostDiscard, cards = `${n} attached card${n === 1 ? '' : 's'}`;
       const pick = await choose(`${atk.name}: pay for the extra damage?`, [
         { label: `Discard ${cards}<b class="admg r">${liveDmg(v, me, P.arena, atk, null, true).text}</b>`, sub: `${esc(fd.name)} is already damaged`, value: 'y' },
         { label: `Keep your cards<b class="admg r">${liveDmg(v, me, P.arena, atk).text}</b>`, value: 'n' }]);
@@ -1863,7 +1863,7 @@
     if (atk.discard) { // discard cost: pick whole cards, never points
       const n = E.payCount(c, atk), pool = E.payable(c, atk);
       if (pool.length > n) {
-        const ids = await chooseMulti(`${atk.name}: discard ${n} ${atk.discardClass ? suitSym(d.cls) + ' ' : ''}energy card${n === 1 ? '' : 's'}`,
+        const ids = await chooseMulti(`${atk.name}: discard ${n} ${atk.discardClass ? suitSym(d.cls) + ' ' : ''}attached card${n === 1 ? '' : 's'}`,
           pool.map(x => ({ label: E.cardLabel(x), value: x.id })), s => ({ ok: s.length === n, note: `Selected ${s.length} of ${n}` }));
         if (!ids) return; action.payIds = ids;
       }
@@ -1879,7 +1879,7 @@
     let ids = [];
     if (d.retreat > 0) {
       const n = d.retreat;
-      if (c.energy.length < n) return toast(`Not enough energy cards attached to retreat (need ${n}).`);
+      if (c.energy.length < n) return toast(`Not enough cards attached to retreat (need ${n}).`);
       if (c.energy.length === n) ids = c.energy.map(x => x.id);
       else ids = await chooseMulti(`Discard ${retreatText(n)} to retreat`, c.energy.map(x => ({ label: E.cardLabel(x), value: x.id })),
         s => ({ ok: s.length === n, note: `Selected ${s.length} of ${n}` }));
@@ -1961,9 +1961,9 @@
     openSheet(`<h3>How to play</h3>
       <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
-      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it as energy, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
-      <p><b>Energy:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total energy on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
-      <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the energy cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
+      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
+      <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 3 cards of the same suit to draw a card (once per turn). Hearts are wild here, so 2♠ and a ♥ counts.</p>
