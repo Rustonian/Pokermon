@@ -306,19 +306,89 @@
   }
 
   // ---------- home screen sheets: quick start, cards and table, feedback ----------
-  function showQuick() {
-    const step = (n, t) => `<div class="qs"><b>${n}</b><span>${t}</span></div>`;
-    openSheet(`<h3>Motley52 in 60 seconds</h3>
-      ${step(1, 'You each get <b>5 Players</b>. One fights in the <b>Arena</b>; the rest wait on your <b>Bench</b>.')}
-      ${step(2, 'On your turn, <b>draw a card</b>, then <b>drag one playing card</b> onto a Player. It stays there, and its <b>pips</b> count toward attacks. Attacks unlock when a Player has enough pips.')}
-      ${step(3, `Suits are classes: <b>♦ Magic</b>, <b>♣ Brute</b>, <b>♠ Cunning</b>. Cunning beats Brute, Brute beats Magic, Magic beats Cunning, for +${E.CLASS_BONUS} damage.`)}
-      ${step(4, '<b>Hearts</b> can be played two ways: drag one onto a Player for its <b>pips</b>, or use it to <b>heal</b> a Player instead (the higher the card, the bigger the heal). Either way it is your one card play for the turn.')}
-      ${step(5, '<b>Activity cards</b> (the blue ones) are one-off tricks, and you can play as many as you like during your turn.')}
-      ${step(6, 'Attacking ends your turn. <b>Knock out all</b> of your opponent\'s Players to win.')}
-      <p style="margin-top:12px">Tap any card during a game to see what it does.</p>
-      ${app.mode ? '' : `<button class="btn" ${son(() => showPlay('cpu'))}>Try it vs the computer</button>`}
-      <button class="btn alt" ${son(showRules)}>Full rules</button>
-      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  // ---------- How to play: a short walkthrough, one screen at a time, each with a "Got it" ----------
+  // Not playable: it just shows real-looking cards and explains them. Opened from "Learn in 60 seconds".
+  // a Player card drawn the way the game draws it, from made-up state (energy cards, damage, statuses)
+  function demoCard(id, o) {
+    o = o || {};
+    const d = E.BY_ID[id], energy = o.energy || [], c = { cid: id, energy, status: {} };
+    const hp = Math.max(0, d.hp - (o.dmg || 0)), pct = hp / d.hp * 100, bar = pct > 50 ? '' : pct > 25 ? 'mid' : 'low';
+    const st = (o.status || []).map(k => STATUS.find(s => s[0] === k)).map(s => `<span class="sti" role="img" aria-label="${esc(s[2])}" data-tip="${esc(s[2])}">${s[1]}</span>`).join('');
+    let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon}</div><div class="nm">${esc(d.short || d.name)}</div>`;
+    if (o.size === 'small') {
+      inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${o.ko ? 0 : Math.max(12, pct).toFixed(1)}%"></div><div class="hptxt">${o.ko ? 'KO' : hp + ' HP'}</div>`;
+      return `<div class="pc small ${d.cls} ${o.ko ? 'ko' : ''}">${inner}</div>`;
+    }
+    const et = E.energyTotals(c);
+    inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
+      <div class="hpbar ${bar}" style="--w:${Math.max(12, pct).toFixed(1)}%"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
+      <div class="en">${energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No pips</span>'}</div>
+      ${energy.length ? `<div class="entot">Pips ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
+      ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${plainDmg(a)}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`).join('')}`;
+    return `<div class="pc big ${d.cls}">${inner}</div>`;
+  }
+  const pcd = (r, s) => ({ r, s, id: 'demo' + r + s });
+  const TOUR = [
+    { t: 'The goal', h: () => `
+      <p class="tlead">Be the last one standing.</p>
+      <div class="tdemo"><div class="tteam"><small>Their team</small>${['orc', 'ghost', 'pixie', 'wizard', 'witch'].map((id, i) => demoCard(id, { size: 'small', ko: i > 0 })).join('')}</div>
+        <div class="tteam"><small>Your team</small>${['wizard', 'orc', 'ghost', 'pixie', 'witch'].map((id, i) => demoCard(id, { size: 'small', dmg: i === 0 ? 40 : 0 })).join('')}</div></div>
+      <p>You each get a team of <b>5 Players</b>. One fights in the <b>Arena</b> (outlined in gold). The others wait on your <b>Bench</b> to take its place.</p>
+      <p>Knock out every one of your opponent's Players and you win.</p>` },
+    { t: 'Meet a Player', h: () => `
+      <div class="tdemo">${demoCard('wizard', { energy: [pcd('9', 'D'), pcd('6', 'C')] })}</div>
+      <div class="tpts">
+        <div><b>♦</b><span>The suit in the corner is its <b>class</b>: ♦ Magic, ♣ Brute, ♠ Cunning, or ♥ Classless.</span></div>
+        <div><b>HP</b><span>Its health. At 0 it is knocked out.</span></div>
+        <div><b>50</b><span>Each <b>attack</b> shows its damage in bold, with what it needs underneath.</span></div>
+        <div><b>15</b><span>Attacks unlock with <b>pips</b>: every playing card you attach adds its value. <i>Needs 15 (8♦)</i> means 15 pips in total, at least 8 of them diamonds. Fireball is ready (green). Black Magic Beam is at 15 of 22 pips.</span></div>
+        <div><b>+${E.CLASS_BONUS}</b><span>♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hit the class you beat for +${E.CLASS_BONUS} damage.</span></div>
+      </div>
+      <p class="muted">Card values: 2 to 10 as printed, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit.</p>` },
+    { t: 'Your turn', h: () => `
+      <div class="tdemo trow"><div class="cards">${[pcd('9', 'D'), pcd('K', 'S'), pcd('4', 'C'), pcd('7', 'H')].map(c => cardFace(c, c.r === '9' ? 'sel' : '')).join('')}</div><span class="tarrow">➜</span>${demoCard('wizard', { size: 'small' })}</div>
+      <div class="qs"><b>1</b><span>Tap <b>Draw</b> to draw a card.</span></div>
+      <div class="qs"><b>2</b><span>Make <b>one card play</b>: drag a playing card onto any of your Players. It stays attached, and its pips count toward that Player's attacks. A <b>heart</b> can heal a Player instead (5× its value, an Ace heals fully).</span></div>
+      <div class="qs"><b>3</b><span><b>Attack</b> with your Arena Player once an attack is ready. <b>Attacking ends your turn.</b> Not ready yet? Tap End turn.</span></div>
+      <p class="muted">You can hold up to ${E.HAND_LIMIT} playing cards. With a full hand you don't draw, so keep playing them.</p>` },
+    { t: 'Activity cards', h: () => `
+      <div class="tdemo trow"><div class="cards">${['potion', 'glove', 'rage'].map(k => actFace({ k, id: 'demo-' + k })).join('')}</div></div>
+      <p>The <b>blue cards</b> are one-off tricks: heal a Player, steal a card, hit harder, swap Players and more.</p>
+      <div class="tpts">
+        <div><b>3</b><span>You start with 3, and draw another every time one of your Players is knocked out.</span></div>
+        <div><b>∞</b><span>Play <b>as many as you like</b> on your turn, on top of your one card play. Drag them onto their target, or onto the board.</span></div>
+      </div>
+      <p class="muted">Tap one in your hand to read it. The full list is under ☰ Menu, Activity cards.</p>` },
+    { t: 'Statuses', h: () => `
+      <div class="tdemo">${demoCard('ghost', { size: 'small', dmg: 20, status: ['infect', 'curse'] })}</div>
+      <p>Some attacks leave a lasting effect. It shows as an icon in the <b>top right</b> of the Player. Tap the icon in a game to read it.</p>
+      <div class="tpts">${['infect', 'poison', 'sleep', 'curse', 'dazzle', 'possessed'].map(k => STATUS.find(s => s[0] === k)).map(s => `<div><b>${s[1]}</b><span>${esc(s[2])}</span></div>`).join('')}</div>` },
+    { t: 'Abilities', h: () => `
+      <div class="tdemo">${demoCard('pixie', { size: 'small' })}${demoCard('ghost', { size: 'small' })}</div>
+      <p>A <b class="abstar">✦</b> under the class suit means that Player has an <b>Ability</b>: a power that is always on. It needs no pips and no card play.</p>
+      <div class="tpts">
+        <div><b>${E.BY_ID.pixie.icon}</b><span class="abline">${esc(E.BY_ID.pixie.ability)}</span></div>
+        <div><b>${E.BY_ID.ghost.icon}</b><span class="abline">${esc(E.BY_ID.ghost.ability)}</span></div>
+      </div>
+      <p class="muted">Tap the ✦ on any Player to read its Ability.</p>` },
+    { t: 'Extra plays', h: () => `
+      <div class="tpts">
+        <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many (some are free). Once per turn.</span></div>
+        <div><b>🂠</b><span><b>Draw</b>: discard 3 cards of the same suit to draw a new card. Hearts are wild, so ${chip(pcd('7', 'S'))} ${chip(pcd('4', 'S'))} ${chip(pcd('9', 'H'))} counts. Once per turn. The Draw button lights up when you can.</span></div>
+        <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
+      </div>
+      <p class="muted">Retreat and Draw don't end your turn. Only attacking (or End turn) does.</p>` },
+  ];
+  function showQuick(step) {
+    step = Math.max(0, Math.min(TOUR.length - 1, step | 0));
+    const s = TOUR[step], last = step === TOUR.length - 1;
+    const finish = () => { closeSheet(); if (!app.mode) showPlay('cpu'); };
+    openSheet(`<div class="tour"><div class="tdots">${TOUR.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>
+      <h3>${esc(s.t)}</h3>${s.h()}
+      <button class="btn" ${son(last ? finish : () => showQuick(step + 1))}>${last ? (app.mode ? 'Got it, back to the game' : 'Got it, let’s play') : 'Got it'}</button>
+      <div class="tnav">${step ? `<button class="link" ${son(() => showQuick(step - 1))}>← Back</button>` : '<span></span>'}
+        ${last ? `<button class="link" ${son(showRules)}>Full rules</button>` : `<button class="link" ${son(closeSheet)}>Skip</button>`}</div></div>`);
+    $('#sheet .sheet-panel').scrollTop = 0;
   }
   function showSkins() {
     const redo = () => { if (!app.mode && !app.page) refreshLobby(); showSkins(); };
