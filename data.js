@@ -115,7 +115,7 @@
     { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 1, attacks: [
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
-    { id: 'grendel', icon: '😈', name: 'Grendel', cls: 'cunning', hp: 120, retreat: 2,
+    { id: 'grendel', icon: '😈', name: 'Grendel', cls: 'cunning', hp: 90, retreat: 2,
       ability: 'Dread: the first time each opposing Player attacks him, it flips a coin; tails, it is too scared and the attack fails. After that first try it attacks him as normal', attacks: [
       { name: 'Night Raid', dmg: 20, total: 9, min: 5, effect: 'nightraid', text: "Steal an attached card of your choice from one of the opponent's Bench Players" },
       { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 attached cards' } ] },
