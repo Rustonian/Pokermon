@@ -67,7 +67,7 @@
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
-    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, order: {}, logPrev: null, cues: [], overSnd: false, autoTm: null, ready: false, wait: false, dealing: false, dealNow: false, dealTm: null,
+    seenEvent: null, box: null, boxTm: null, seenCoin: null, coin: null, coinTm: null, seenPick: null, pick: null, pickTm: null, cpuTm: null, ovKey: '', prev: null, fresh: new Set(), hits: null, order: {}, logPrev: null, cues: [], overSnd: false, autoTm: null, ready: false, wait: false, dealing: false, dealNow: false, dealTm: null,
     reports: {}, rec: null, recFor: null };
 
   // ---------- click handlers ----------
@@ -129,6 +129,15 @@
       const ids = items.map(it => son(() => { closeSheet(); res(it.value); }));
       openSheet(`<h3>${esc(title)}</h3>${sub ? `<p>${sub}</p>` : ''}${items.map((it, i) =>
         `<button class="opt" ${it.disabled ? 'disabled' : ids[i]}>${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</button>`).join('')}
+        <button class="btn ghost" ${son(() => { closeSheet(); res(null); })}>Cancel</button>`, () => res(null));
+    });
+  }
+  // pick one of n face-down cards, like taking a card from someone's fanned hand. Resolves to its position, or null.
+  // The order means nothing: the engine shuffles the hand again when the pick lands.
+  function chooseFaceDown(title, n, sub) {
+    return new Promise(res => {
+      const ids = Array.from({ length: n }, (_, i) => son(() => { closeSheet(); res(i); }));
+      openSheet(`<h3>${esc(title)}</h3>${sub ? `<p>${sub}</p>` : ''}<div class="fan pickfan">${ids.map(a => `<button class="fcard" ${a} aria-label="Face-down card"><div class="ff fback"></div></button>`).join('')}</div>
         <button class="btn ghost" ${son(() => { closeSheet(); res(null); })}>Cancel</button>`, () => res(null));
     });
   }
@@ -294,7 +303,7 @@
     if (!app.state || app.state.phase === 'over') store.del('pkm-solo'); else store.set('pkm-solo', { mode: app.mode, state: app.state });
   }
   function resumeSolo(s) {
-    app.mode = s.mode; app.state = s.state; app.seat = 0; app.prev = null; app.seenEvent = null; app.seenCoin = null; app.logPrev = null; app.cues = [];
+    app.mode = s.mode; app.state = s.state; app.seat = 0; app.prev = null; app.seenEvent = null; app.seenCoin = null; app.seenPick = null; app.logPrev = null; app.cues = [];
     refreshSolo();
   }
   function resumables() {
@@ -617,7 +626,7 @@
   function openCloud(row) {
     if (app.mode) leave();
     app.mode = 'cloud'; app.code = row.code; app.seat = row.host === ACCT.uid() ? 0 : 1; app.page = null;
-    app.prev = null; app.seenEvent = null; app.seenCoin = null; app.logPrev = null; app.cues = []; app.ready = false; app.box = null;
+    app.prev = null; app.seenEvent = null; app.seenCoin = null; app.seenPick = null; app.logPrev = null; app.cues = []; app.ready = false; app.box = null;
     cloud.id = row.id; cloud.queue = []; cloud.dirty = false;
     history.replaceState(null, '', location.pathname + '?game=' + row.id);
     closeSheet(); setStatus('');
@@ -1337,6 +1346,15 @@
       SFX.play('coin', { n: cn.sets.reduce((n, s) => n + s.flips.length, 0) });
       app.coinTm = setTimeout(() => { if (app.coin === cn) { app.coin = null; render(); } }, 3600);
     }
+    // a card taken from a face-down hand (Thieves' Glove, Pickpocket): both players see the fan with that card turned over
+    const pk = v.pick;
+    if (!pk) app.seenPick = 0;
+    else if (app.seenPick === null) app.seenPick = pk.id;
+    else if (pk.id !== app.seenPick) {
+      app.seenPick = pk.id; app.pick = pk; clearTimeout(app.pickTm);
+      SFX.play('deal');
+      app.pickTm = setTimeout(() => { if (app.pick === pk) { app.pick = null; render(); } }, 4200);
+    }
 
     // sounds: every new line in the log gets its sound (both players see the same log, so both hear it)
     if (!app.logPrev) app.overSnd = v.phase === 'over'; // first view after a reload: stay quiet about old news
@@ -1510,6 +1528,7 @@
   }
   function overlayClick(k) {
     if (k === 'coin') { clearTimeout(app.coinTm); app.coin = null; render(); }
+    else if (k === 'pick') { clearTimeout(app.pickTm); app.pick = null; render(); }
     else if (k === 'dismiss') { clearTimeout(app.boxTm); app.box = null; render(); }
     else if (k === 'draw') act({ type: 'draw' });
     else if (k === 'ready') {
@@ -1530,6 +1549,14 @@
           <div class="coins${s.flips.length > 3 ? ' many' : ''}">${s.flips.map(f => `<div class="coin ${f ? 'h' : 't'}"><div class="cf ch">H</div><div class="cf ct">T</div></div>`).join('')}</div>
           <div class="coinres">${esc(s.note || (s.flips.length === 1 ? (h ? 'Heads' : 'Tails') : `${h} heads, ${s.flips.length - h} tails`))}</div></div>`;
       }).join('')}</div>`;
+    } else if (v && app.pick) {
+      const pk = app.pick, mine = pk.by === v.me, who = esc(v.players[pk.by].name), from = esc(v.players[1 - pk.by].name);
+      key = 'pick' + pk.id; cls += ' light';
+      html = `<div class="coinbox pickbox" data-ov="pick"><div class="evwho">${app.mode === 'local' ? `${who} takes a card from ${from}` : mine ? `You take a card from ${from}` : `${who} takes one of your cards`}</div>
+        <div class="fan${pk.n > 6 ? ' many' : ''}">${Array.from({ length: pk.n }, (_, i) => i === pk.slot
+          ? `<div class="fcard picked" style="--i:${i};--mid:${(pk.n - 1) / 2}"><div class="ff fback"></div><div class="ff ffront">${cardFace(pk.card)}</div></div>`
+          : `<div class="fcard" style="--i:${i};--mid:${(pk.n - 1) / 2}"><div class="ff fback"></div></div>`).join('')}</div>
+        <div class="coinres">${esc(E.cardLabel(pk.card))}</div></div>`;
     } else if (v && app.box) {
       const ev = app.box, who = v.players[ev.by].name;
       key = 'box' + ev.id; cls += ' light';
@@ -1730,6 +1757,12 @@
         if (ids) act({ ...base, iid, cardIds: ids });
         return;
       }
+      case 'glove': {
+        if (!O.handCount) return toast('Your opponent has no playing cards in hand.');
+        const slot = O.handCount === 1 ? 0 : await chooseFaceDown(`Thieves' Glove: take a card from ${O.name}`, O.handCount, "Their hand, shuffled face down. Tap one to take it.");
+        if (slot !== null) act({ ...base, slot });
+        return;
+      }
       case 'grave': {
         if (P.hand.length >= E.HAND_LIMIT) return toast(`Your hand is full (${E.HAND_LIMIT}).`);
         if (!v.discard.length) return toast('The discard pile is empty.');
@@ -1920,6 +1953,10 @@
         const t = await choose(`${atk.name}: steal which attached card?`, loot, 'It moves onto your Arena Player.');
         if (!t) return; action.stealId = t;
       }
+    }
+    if (atk.effect === 'pickpocket' && O.handCount > 1) { // take a card from the opponent's hand, face down
+      const slot = await chooseFaceDown(`${atk.name}: take a card from ${O.name}`, O.handCount, "Their hand, shuffled face down. Tap one to take it.");
+      if (slot === null) return; action.slot = slot;
     }
     if (atk.effect === 'smokebomb' && P.bench.length) {
       const t = await choose('Swap out after the attack?', [{ label: `Stay in the Arena`, value: '-' },
@@ -2177,7 +2214,7 @@
     relayStop(); clearTimeout(app.retry); app.pending = null;
     cloudStop();
     clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
-    app.coin = null; app.seenCoin = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
+    app.coin = null; app.seenCoin = null; app.pick = null; app.seenPick = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
     history.replaceState(null, '', location.pathname); closeSheet(); render();

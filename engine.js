@@ -410,7 +410,7 @@
     st.fl = [];
     const turn0 = st.turnNo, phase0 = st.phase;
     const err = applyInner(st, p, a, rng);
-    const fl = st.fl; delete st.fl;
+    const fl = st.fl, pk = st.pk; delete st.fl; delete st.pk;
     if (!err) {
       st.seq++;
       // a turn was handed over (or the game was won): stamp the time on its last line for the full game log
@@ -428,6 +428,8 @@
         }
         st.coinN = (st.coinN || 0) + 1; st.coins = { id: st.coinN, sets };
       }
+      if (pk) { st.pickN = (st.pickN || 0) + 1; st.pick = Object.assign({ id: st.pickN }, pk); } // a face-down pick to show both players
+
     }
     return err;
   }
@@ -633,18 +635,22 @@
     return before - c.dmg;
   }
 
-  // Takes a random card from the opponent: playing or Activity card, or only playing cards when handOnly
-  // (Thieves' Glove). Returns null if they have none, else
-  // { card: its name, full }. `full`: it was a playing card and the taker's hand was full, so it is discarded.
+  // Takes a playing card from the opponent's hand, never an Activity card (Thieves' Glove, Goblin's Pickpocket).
+  // It works like a real table: the opponent fans their hand face down in a fresh shuffled order and the thief
+  // taps one. `slot` is the position tapped; with none (the computer, an old client) it is a random position.
+  // Either way the shuffle makes it a fair random pick. Returns null if their hand is empty, else
+  // { card: its name, full }. `full`: the taker's hand was full, so it is discarded.
   // The card is named out loud: the thief now holds it and the victim knows what is missing.
-  function stealRandom(st, p, rng, handOnly) {
+  function stealRandom(st, p, rng, slot) {
     const P = st.players[p], O = st.players[1 - p];
-    const pool = [...O.hand.map(c => ['h', c]), ...(handOnly ? [] : O.acts.map(c => ['a', c]))];
-    if (!pool.length) return null;
-    const [w, c] = pool[Math.floor(rng() * pool.length)];
-    if (w === 'h') { O.hand = O.hand.filter(x => x !== c); if (P.hand.length < HAND_LIMIT) P.hand.push(c); else { st.discard.push(c); return { card: cardLabel(c), full: true }; } }
-    else { O.acts = O.acts.filter(x => x !== c); P.acts.push(c); }
-    return { card: w === 'h' ? cardLabel(c) : `${ACT_BY_ID[c.k].name} (Activity card)`, full: false };
+    if (!O.hand.length) return null;
+    const fan = shuffle(O.hand.slice(), rng);
+    const i = Number.isInteger(slot) && slot >= 0 && slot < fan.length ? slot : Math.floor(rng() * fan.length);
+    const c = fan[i];
+    O.hand = O.hand.filter(x => x !== c);
+    st.pk = { by: p, n: fan.length, slot: i, card: c }; // shown to both players as the fan with that card turned over
+    if (P.hand.length < HAND_LIMIT) { P.hand.push(c); return { card: cardLabel(c), full: false }; }
+    st.discard.push(c); return { card: cardLabel(c), full: true };
   }
   // Ghost's Apparition: coin flip, heads and the attack does no damage at all.
   // Rock Solid (Volcano, `armor` in data.js): every attack that hits it does that much less.
@@ -710,7 +716,7 @@
       }
       case 'glove': {
         if (st.turnNo === 1) return "Thieves' Glove can't be played on the first turn of the game.";
-        const r = stealRandom(st, p, rng, true); // playing cards only, never an Activity card
+        const r = stealRandom(st, p, rng, a.slot);
         if (!r) return 'Your opponent has no playing cards in hand.';
         msg = r.full ? `steals ${r.card} from ${O.name}, but their own hand is full so it is discarded` : `steals ${r.card} from ${O.name}`; break;
       }
@@ -891,7 +897,7 @@
       log(st, `It steals ${cardLabel(best)} from ${shortName(foe)}.`);
     }
     if (atk.effect === 'pickpocket') {
-      const r = stealRandom(st, p, rng);
+      const r = stealRandom(st, p, rng, a.slot);
       if (r) log(st, r.full ? `It steals ${r.card} from ${O.name}, but ${P.name}'s hand is full so it is discarded.` : `It steals ${r.card} from ${O.name}.`);
     }
     if (atk.effect === 'tarot') { if (draw(st, p, 1)) log(st, `${P.name} draws a card.`); }

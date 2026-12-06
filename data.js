@@ -132,7 +132,7 @@
       { name: 'Royal Feast', dmg: 0, total: 14, min: 7, effect: 'feast', text: 'Heal 30 on each of your Players' },
       { name: 'Righteous Hand', dmg: 60, total: 22, min: 12 } ] },
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, attacks: [
-      { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random card from your opponent's hand. Can't be used again on your next turn" },
+      { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be used again on your next turn" },
       { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [

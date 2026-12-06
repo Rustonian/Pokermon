@@ -203,6 +203,39 @@ function rules() {
     else ok(!!err && O.acts.length === acts, "rule: Thieves' Glove", 'the Glove played against an empty hand');
     if (seed === 30) { O.hand = []; P.acts.push({ id: 'gl2', k: 'glove' }); const e2 = E.apply(st, p, { type: 'activity', actId: 'gl2' }, rng); ok(!!e2 && O.acts.length === acts, "rule: Thieves' Glove", 'the Glove stole from an opponent holding only Activity cards'); }
   }
+  // face-down picks: the tapped position is fair (the hand is reshuffled first), a bad position falls back to random,
+  // and both players are shown the pick with the card taken
+  {
+    const hits = [0, 0, 0];
+    for (let seed = 300; seed < 2300; seed++) {
+      const { st, rng, p } = start(seed); const P = st.players[p], O = st.players[1 - p];
+      E.apply(st, p, { type: 'draw' }, rng); st.turnNo = 2;
+      O.hand = O.hand.slice(0, 3); if (O.hand.length < 3) continue;
+      const order = O.hand.slice(), slot = [0, 2, 99, -1, 'x'][seed % 5];
+      P.acts.push({ id: 'gp', k: 'glove' }); const before = st.pickN || 0;
+      const err = E.apply(st, p, { type: 'activity', actId: 'gp', slot }, rng);
+      const took = order.find(c => !O.hand.includes(c));
+      ok(!err && took && st.pick && st.pick.id === before + 1 && st.pick.card.id === took.id && st.pick.n === 3 && st.pick.by === p, 'rule: face-down pick', 'the pick was not recorded right: ' + err);
+      ok(st.pick && Number.isInteger(st.pick.slot) && st.pick.slot >= 0 && st.pick.slot < 3, 'rule: face-down pick', 'a bad slot was not turned into a fair one');
+      ok(E.viewFor(st, 1 - p).pick && E.viewFor(st, 1 - p).pick.card.id === took.id, 'rule: face-down pick', 'the victim was not shown the card taken');
+      if (slot === 0 && took) hits[order.indexOf(took)]++;
+    }
+    const n = hits.reduce((a, b) => a + b, 0);
+    ok(n > 300 && hits.every(h => h > n * 0.25 && h < n * 0.42), 'rule: face-down pick', 'always tapping the first card is not fair: ' + hits.join(','));
+  }
+  // Pickpocket takes only playing cards, never an Activity card, and uses the tapped position
+  for (let seed = 2400; seed < 2600; seed++) {
+    const { st, rng, p } = start(seed); const P = st.players[p], O = st.players[1 - p];
+    E.apply(st, p, { type: 'draw' }, rng); st.turnNo = 3;
+    const me = P.chars[P.arena]; me.cid = 'goblin'; me.status = {}; me.dmg = 0;
+    me.energy = Array.from({ length: 6 }, (_, i) => ({ id: 'pp' + i, r: '10', s: 'S' }));
+    const foe = O.chars[O.arena]; foe.cid = 'orc'; foe.status = {}; foe.dmg = 0;
+    const acts = O.acts.length, hand = O.hand.length;
+    const idx = E.BY_ID.goblin.attacks.findIndex(x => x.effect === 'pickpocket');
+    const err = E.apply(st, p, { type: 'attack', idx, slot: 0 }, rng);
+    ok(!err, 'rule: Pickpocket', 'Pickpocket was refused: ' + err);
+    ok(O.acts.length === acts && O.hand.length === Math.max(0, hand - 1), 'rule: Pickpocket', 'Pickpocket took an Activity card or no playing card');
+  }
   // a refused card play does not use up the turn's card play
   {
     const { st, rng, p } = start(11); const P = st.players[p];
