@@ -1262,7 +1262,7 @@
     if (tipFor && !document.contains(tipFor)) hideTip();
     handlers = [];
     clearTimeout(app.autoTm);
-    if ((app.mode || app.page !== 'tavern') && tav.feed) tavernStop();
+    if ((app.mode ? !tav.sheet : app.page !== 'tavern') && tav.feed) tavernStop();
     if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
@@ -2187,12 +2187,12 @@
     document.querySelectorAll('.tavcount').forEach(el => { el.textContent = hereText(n); });
     document.querySelectorAll('.tavsub').forEach(el => { el.textContent = n ? `${n} here now` : 'Pull up a stool'; el.classList.toggle('on', !!n); });
   }
-  function tavernBtn() {
+  function tavernBtn(reg, fn) {
     if (!ACCT.enabled) return '';
     tavernRoom();
     if (!signedIn()) return '';
     const n = hereCount();
-    return `<button class="btn alt tavbtn" ${on(openTavern)}>🍺 The Tavern<small class="tavsub${n ? ' on' : ''}">${n ? `${n} here now` : 'Pull up a stool'}</small></button>`;
+    return `<button class="btn alt tavbtn" ${(reg || on)(fn || openTavern)}>🍺 The Tavern<small class="tavsub${n ? ' on' : ''}">${n ? `${n} here now` : 'Pull up a stool'}</small></button>`;
   }
   function openTavern() {
     closeSheet();
@@ -2209,7 +2209,10 @@
     if (tav.busy) return; tav.busy = true;
     ACCT.tavern().then(rows => { tav.busy = false; tav.err = ''; tav.list = null; tavernAdd(rows); tavernDraw(true); },
       e => { tav.busy = false; tav.err = e.message; tavernDraw(); });
-    ACCT.tavernMe().then(m => { const was = JSON.stringify(tav.me); tav.me = m; if (app.page === 'tavern' && !app.mode && was !== JSON.stringify(m)) renderTavern(); }, () => { });
+    ACCT.tavernMe().then(m => { const was = JSON.stringify(tav.me); tav.me = m; if (was === JSON.stringify(m)) return;
+      if (app.page === 'tavern' && !app.mode) renderTavern();
+      else if (tav.sheet && app.mode && $('#sheet .tsheet') && !!m.banned === !!$('#sheet .tsheet #tavin')) openTavernSheet(); // the box shows, or not, to match
+    }, () => { });
   }
   // crests for the names on screen, fetched once each
   function tavernCrests() {
@@ -2279,18 +2282,35 @@
     if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
     if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'b' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
     const pick = await choose(name, items);
+    if (pick !== 'p' && pick !== 'b' && tav.sheet) tavBack();
     if (pick === 'p') showProfile(id);
     else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); }
     else if (pick === 'd') ACCT.tavernDelete(lineId).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lineId); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
     else if (pick === 'b') {
       const sure = await choose(`Ban ${name}?`, [{ label: 'Yes, ban them', sub: 'Their Tavern messages are deleted', value: 1 }]);
+      if (tav.sheet) tavBack();
       if (sure) ACCT.tavernBan(id, true).then(() => { tav.list = (tav.list || []).filter(r => !(r.kind === 'say' && r.user_id === id)); tavernDraw(); toast(`${name} is banned from the Tavern.`); }, e => toast(e.message));
     } else if (pick === 'u') ACCT.tavernBan(id, false).then(() => toast(`${name} can post in the Tavern again.`), e => toast(e.message));
   }
   function showHere() {
     const seen = new Set(), list = tav.here.filter(h => !seen.has(h.id) && seen.add(h.id));
     openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
-      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+      <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Close'}</button>`);
+  }
+  // the Tavern's room, list and box; reg is on (the page) or son (a panel over a game)
+  function tavBodyHtml(reg) {
+    const banned = tav.me && tav.me.banned;
+    return `<button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
+      <div id="tavlist" class="tavlist"></div>
+      ${banned ? '<p class="muted">You can read the Tavern, but you can no longer post here.</p>'
+        : `<div class="chatin"><input id="tavin" maxlength="200" placeholder="Say something to the Tavern" autocomplete="off" enterkeyhint="send"><button class="btn" ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
+      <p class="muted tnote">Ranked wins and new badges show up here. Tap a name for their profile${tav.sheet ? '' : ', to challenge them,'} or to mute them.</p>`;
+  }
+  function tavWire(typed) {
+    const box = $('#tavlist');
+    box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
+    tavernDraw(true);
+    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; }
   }
   function renderTavern() {
     handlers = [];
@@ -2300,20 +2320,26 @@
         <p class="muted">${ACCT.enabled && !ACCT.ready ? 'One moment…' : 'Sign in to pull up a stool.'}</p>${ACCT.ready ? `<button class="btn" ${on(openTavern)}>Sign in</button>` : ''}</div>`;
       return;
     }
+    tav.sheet = false;
     if (!tav.feed) tavernStart(); else tavernRoom();
-    const banned = tav.me && tav.me.banned;
     const typed = ($('#tavin') || {}).value || '';
-    $('#app').innerHTML = `<div class="lobby library tavern">${back}<h1 class="logo">Motley52</h1><div class="tag">🍺 The Tavern</div>
-      <button class="tavhere" ${on(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
-      <div id="tavlist" class="tavlist"></div>
-      ${banned ? '<p class="muted">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="chatin"><input id="tavin" maxlength="200" placeholder="Say something to the Tavern" autocomplete="off" enterkeyhint="send"><button class="btn" ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
-      <p class="muted tnote">Ranked wins and new badges show up here. Tap a name for their profile, to challenge them, or to mute them.</p></div>`;
-    const box = $('#tavlist');
-    box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
-    tavernDraw(true);
-    const i = $('#tavin'); if (i) { i.value = typed; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; }
+    $('#app').innerHTML = `<div class="lobby library tavern">${back}<h1 class="logo">Motley52</h1><div class="tag">🍺 The Tavern</div>${tavBodyHtml(on)}</div>`;
+    tavWire(typed);
   }
+  // the Tavern over a game, from the in-game menu: the game keeps going underneath, and closing drops you back on the board
+  function openTavernSheet() {
+    if (!signedIn() || !app.mode) return;
+    const typed = ($('#sheet .tsheet #tavin') || {}).value || '';
+    tav.sheet = true;
+    if (!tav.feed) tavernStart(); else { tavernRoom(); tavernTrack(true); }
+    openSheet(`<div class="tavern tsheet"><h3>🍺 The Tavern</h3>${tavBodyHtml(son)}<button class="btn ghost" ${son(closeSheet)}>Back to the game</button></div>`);
+    tavWire(typed);
+    // gone once no panel is open any more (a profile or a choice opened from here keeps it going), or the game is left
+    clearInterval(tav.sheetTm);
+    tav.sheetTm = setInterval(() => { if (!sheetOpen() || !app.mode) { clearInterval(tav.sheetTm); tav.sheet = false; tavernStop(); } }, 700);
+  }
+  // after a choice made from the Tavern panel, come back to it
+  function tavBack() { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
     // the leaderboard opens over the game; closing it drops you back on the board
@@ -2321,6 +2347,7 @@
     openSheet(`<h3>Menu</h3>
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       ${switchHtml()}
+      ${tavernBtn(son, openTavernSheet)}
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showFeedback)}>Send feedback</button>
       ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
