@@ -604,10 +604,6 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 /* chat lines in the log (last in the file so they beat the newest-line colour) */
 .mid .logstrip div.say, .sheet-panel .logfull div.say, .recap .evline.say { color: var(--gold); font-weight: 600; overflow-wrap: anywhere; }
 
-/* Nudge: the link under a game that is waiting on the other player */
-.games .link.nudge, .games .nudged { display: block; margin: 2px 0 10px auto; font-size: 13px; text-align: right; }
-.games .link.nudge { color: var(--gold); font-weight: 700; }
-.nudged { margin: 8px 0 0; font-size: 13px; }
 .welcome p { margin-top: 12px; line-height: 1.4; }
 .welcome .btn { margin-top: 14px; }
 .welcome .godspeed { margin-top: 18px; text-align: center; font-style: italic; opacity: .8; }
@@ -654,3 +650,8 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .sheet-panel h3.instead { margin: 18px 0 6px; }
 .footlinks.legal { margin-top: 4px; font-size: 12px; }
 .footlinks.legal a { color: var(--dim); text-decoration: none; }
+/* Leaderboard links: a touch bigger than their neighbours, with the plain trophy beside them */
+.lbi { width: 1.05em; height: 1.05em; margin-right: .3em; vertical-align: -.16em; flex: none; }
+.lobby .toplinks .link.lbl { font-size: 16px; font-weight: 600; }
+.sheet-panel .link.one.lbl { font-size: 15px; font-weight: 600; }
+.btn.lbl { font-size: 1.08em; }
