@@ -181,6 +181,7 @@
       <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link" ${on(showLeaderboard)}>Leaderboard</button>` : ''}</div>
       ${installBtn()}${pushBtn()}
       <div class="footlinks"><button class="link" ${on(showSkins)}>Colors</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
+      <div class="footlinks legal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></div>
     </div>`;
   }
 
