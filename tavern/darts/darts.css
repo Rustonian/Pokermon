@@ -1,0 +1,43 @@
+/* Tavern darts. Colors follow the card game's "tavern" felt, copied here so this page stands alone. */
+:root {
+  --bg: #24130a; --bg2: #3a2010; --panel: #33200f; --line: #8a6238;
+  --text: #f8ecd6; --dim: #e3c9a4; --gold: #f2c14e; --on-gold: #2a1d00;
+  --you: #c9a227; --cpu: #2a9aa6;
+  --font: Inter, system-ui, sans-serif; --display: Cinzel, serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 var(--font); }
+body { min-height: 100dvh; overscroll-behavior: none; }
+.hidden { display: none !important; }
+
+#darts { max-width: 460px; margin: 0 auto; padding: 10px 12px calc(16px + env(safe-area-inset-bottom)); text-align: center; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
+  background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.round { color: var(--dim); font-weight: 600; }
+
+.board-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.side { background: var(--panel); border: 2px solid #00000055; border-radius: 10px; padding: 6px 8px; text-align: left; min-height: 74px; }
+.side.on { border-color: var(--gold); }
+.side .who { font-weight: 800; font-size: 13px; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
+.side.you .who::before, .side.cpu .who::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: var(--you); border: 1px solid #000; }
+.side.cpu .who::before { background: var(--cpu); }
+.side .total { font-family: var(--display); font-weight: 900; font-size: 30px; line-height: 1.05; }
+.side .throws { font-size: 12px; color: var(--dim); min-height: 16px; }
+
+.stage { position: relative; display: flex; justify-content: center; }
+#board { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; cursor: crosshair; }
+.call { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: #120904e6; border: 2px solid var(--gold); border-radius: 8px;
+  padding: 4px 12px; font-family: var(--display); font-weight: 900; font-size: 20px; color: var(--gold); white-space: nowrap; pointer-events: none; }
+
+.prompt { margin: 10px 0 8px; min-height: 20px; font-weight: 600; }
+.big { width: 100%; padding: 16px; font: 900 20px var(--display); letter-spacing: 1px; color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d);
+  border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
+.big:disabled { filter: grayscale(.7) brightness(.7); cursor: default; }
+
+.how { margin: 14px 0 6px; text-align: left; background: var(--panel); border-radius: 10px; padding: 8px 12px; color: var(--dim); }
+.how summary { cursor: pointer; font-weight: 800; color: var(--text); }
+.how ol { margin: 8px 0; padding-left: 20px; }
+.how p { margin: 6px 0 2px; }
+.back { display: inline-block; margin-top: 8px; color: var(--dim); }

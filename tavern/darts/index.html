@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#24130a">
+<meta name="robots" content="noindex">
+<title>Tavern Darts · Motley52</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="darts.css?v=1">
+</head>
+<body>
+<main id="darts">
+  <header>
+    <h1>Tavern Darts</h1>
+    <div class="round" id="round">Round 1 of 3</div>
+  </header>
+
+  <section class="board-row">
+    <div class="side you on" id="sideYou">
+      <div class="who">You</div>
+      <div class="total" id="totalYou">0</div>
+      <div class="throws" id="throwsYou"></div>
+    </div>
+    <div class="side cpu" id="sideCpu">
+      <div class="who">Rival</div>
+      <div class="total" id="totalCpu">0</div>
+      <div class="throws" id="throwsCpu"></div>
+    </div>
+  </section>
+
+  <div class="stage">
+    <canvas id="board" width="200" height="236" aria-label="Dartboard"></canvas>
+    <div class="call hidden" id="call"></div>
+  </div>
+
+  <p class="prompt" id="prompt">Drag on the board to pick your spot.</p>
+  <button class="big" id="go" type="button">Lock aim</button>
+
+  <details class="how">
+    <summary>How to play</summary>
+    <ol>
+      <li>Drag on the board to pick the spot you want to hit, then lock your aim.</li>
+      <li>A line swings left and right across your aim. Tap to stop it.</li>
+      <li>A second line swings up and down. Tap to stop it.</li>
+      <li>Where the two lines cross is where you throw. The dart lands somewhere inside the circle around it.</li>
+    </ol>
+    <p>Three darts a turn, three turns each. Highest total wins. Outer ring doubles, middle ring triples, the bull is 50.</p>
+  </details>
+  <a class="back" href="../../">Back to the card table</a>
+</main>
+<script src="logic.js?v=1"></script>
+<script src="darts.js?v=1"></script>
+</body>
+</html>
