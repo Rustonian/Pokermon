@@ -38,7 +38,7 @@ ok(goblin.id === 'goblin' && goblin.sd === 0.1 && !goblin.wild, 'the Goblin is t
 ok(L.RIVALS.every((r, i) => r.level === i + 1 && r.name && r.says && /^#[0-9a-f]{6}$/.test(r.color)), 'a rival is missing a name, a line, a level or a color');
 const av = L.RIVALS.map((r, i) => avg(r, 11 + i));
 ok(av[0] < av[1] - 60, 'the Village Idiot should be much easier than the Goblin');
-ok(av[2] > av[1] + 8 && av[2] < av[1] + 40, 'the Cloaked Stranger should be slightly better than the Goblin, not far better');
+ok(av[2] > av[1] + 50, 'the Cloaked Stranger should be quite a bit better than the Goblin');
 ok(av[1] > 270 && av[1] < 300, 'the Goblin averages ' + av[1].toFixed(0) + ', he has drifted');
 L.RIVALS.forEach((r, i) => console.log(`${r.name}: averages ${av[i].toFixed(0)} over ${T.darts * T.rounds} darts; a sharp player beats them ${beats(sharp, r, 30 + i).toFixed(0)}% of games`));
 console.log(`Cloaked Stranger beats Goblin ${beats(stranger, goblin, 40).toFixed(0)}%; Goblin beats Village Idiot ${beats(goblin, idiot, 41).toFixed(0)}%`);

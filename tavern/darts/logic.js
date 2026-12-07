@@ -66,18 +66,21 @@
   // The three rivals, easiest first. All three are Players from the Classic deck (same ids as data.js).
   //   sd:   how far off their taps are, in seconds (bigger is worse)
   //   wild: how often they aim at some random spot on the board instead of a good one
+  //   sharp: always goes for the triple 20, the best spot on the board
   // The Goblin is the first rival ever built (Dec 6). His numbers are the yardstick: do not change them.
   const RIVALS = [
     { id: 'village_idiot', name: 'Village Idiot', level: 1, sd: 0.2, wild: 0.6, color: '#d9731f', says: 'Throws with his eyes shut. Mostly.' },
     { id: 'goblin', name: 'Goblin', level: 2, sd: 0.1, wild: 0, color: '#5c9a3a', says: 'Quick hands. Bad manners.' },
-    { id: 'rogue', name: 'Cloaked Stranger', level: 3, sd: 0.085, wild: 0, color: '#8b5cf6', says: 'Says nothing. Rarely misses.' },
+    { id: 'rogue', name: 'Cloaked Stranger', level: 3, sd: 0.03, wild: 0, sharp: true, color: '#8b5cf6', says: 'Says nothing. Rarely misses.' },
   ];
   const rival = id => RIVALS.find(r => r.id === id) || RIVALS[1];
 
   // where a rival aims: mostly the triple 20, sometimes the bull or the triple 19. A wild rival sometimes just points anywhere.
   function cpuAim(rnd, who) {
     if (who && who.wild && rnd() < who.wild) { const r = 0.95 * Math.sqrt(rnd()), a = 2 * Math.PI * rnd(); return { x: r * Math.cos(a), y: r * Math.sin(a) }; }
-    const n = rnd(), mid = (RINGS.tripleIn + RINGS.tripleOut) / 2;
+    const mid = (RINGS.tripleIn + RINGS.tripleOut) / 2;
+    if (who && who.sharp) return spot(20, mid);
+    const n = rnd();
     if (n < 0.6) return spot(20, mid);
     if (n < 0.8) return { x: 0, y: 0 };
     return spot(19, mid);
