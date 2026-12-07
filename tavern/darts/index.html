@@ -9,35 +9,53 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="darts.css?v=1">
+<link rel="stylesheet" href="darts.css?v=2">
 </head>
 <body>
 <main id="darts">
   <header>
     <h1>Tavern Darts</h1>
-    <div class="round" id="round">Round 1 of 3</div>
+    <button class="chip" id="sound" type="button" aria-pressed="true">Sound on</button>
   </header>
 
-  <section class="board-row">
-    <div class="side you on" id="sideYou">
-      <div class="who">You</div>
-      <div class="total" id="totalYou">0</div>
-      <div class="throws" id="throwsYou"></div>
-    </div>
-    <div class="side cpu" id="sideCpu">
-      <div class="who">Rival</div>
-      <div class="total" id="totalCpu">0</div>
-      <div class="throws" id="throwsCpu"></div>
-    </div>
+  <!-- screen 1: pick who to throw against -->
+  <section id="pick">
+    <p class="lead">Three regulars are at the board tonight. Who will you throw against?</p>
+    <div id="rivals"></div>
   </section>
 
-  <div class="stage">
-    <canvas id="board" width="200" height="236" aria-label="Dartboard"></canvas>
-    <div class="call hidden" id="call"></div>
-  </div>
+  <!-- screen 2: the game -->
+  <section id="game" class="hidden">
+    <div class="board-row">
+      <div class="side you on" id="sideYou">
+        <div class="who">You</div>
+        <div class="total" id="totalYou">0</div>
+        <div class="throws" id="throwsYou"></div>
+      </div>
+      <div class="side cpu" id="sideCpu">
+        <canvas class="face" id="faceCpu" width="16" height="16"></canvas>
+        <div class="who" id="nameCpu">Rival</div>
+        <div class="total" id="totalCpu">0</div>
+        <div class="throws" id="throwsCpu"></div>
+      </div>
+    </div>
+    <div class="round" id="round">Round 1 of 3</div>
 
-  <p class="prompt" id="prompt">Drag on the board to pick your spot.</p>
-  <button class="big" id="go" type="button">Lock aim</button>
+    <div class="stage">
+      <canvas id="board" width="200" height="236" aria-label="Dartboard"></canvas>
+      <div class="call hidden" id="call"></div>
+      <div class="result hidden" id="result">
+        <canvas class="face big" id="faceEnd" width="16" height="16"></canvas>
+        <div class="verdict" id="verdict"></div>
+        <div class="final" id="final"></div>
+        <div class="quote" id="quote"></div>
+      </div>
+    </div>
+
+    <p class="prompt" id="prompt"></p>
+    <button class="big" id="go" type="button">Lock aim</button>
+    <button class="link" id="leave" type="button">Pick another rival</button>
+  </section>
 
   <details class="how">
     <summary>How to play</summary>
@@ -51,7 +69,8 @@
   </details>
   <a class="back" href="../../">Back to the card table</a>
 </main>
-<script src="logic.js?v=1"></script>
-<script src="darts.js?v=1"></script>
+<script src="logic.js?v=2"></script>
+<script src="art.js?v=2"></script>
+<script src="darts.js?v=2"></script>
 </body>
 </html>

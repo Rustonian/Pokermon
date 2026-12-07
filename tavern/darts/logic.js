@@ -17,7 +17,6 @@
     periodV: 1.1,    // seconds for the up-down line to go there and back
     darts: 3,        // darts per turn
     rounds: 3,       // turns each
-    cpuSd: 0.1,      // how far off the computer's taps are, in seconds (bigger is worse)
   };
 
   // what a dart at (x, y) is worth
@@ -62,25 +61,38 @@
     const f = ((phase % 1) + 1) % 1;
     let wait = ((f < 0.25 ? 0.25 : f < 0.75 ? 0.75 : 1.25) - f) * period; // next time the line crosses the middle
     while (wait < 0.45) wait += period / 2; // let the player see the line move first
-    return Math.max(0.15, wait + bell(rnd) * (sd == null ? TUNE.cpuSd : sd));
+    return Math.max(0.15, wait + bell(rnd) * (sd == null ? 0.1 : sd));
   }
-  // where the computer aims: mostly the triple 20, sometimes the bull or the triple 19
-  function cpuAim(rnd) {
+  // The three rivals, easiest first. All three are Players from the Classic deck (same ids as data.js).
+  //   sd:   how far off their taps are, in seconds (bigger is worse)
+  //   wild: how often they aim at some random spot on the board instead of a good one
+  // The Goblin is the first rival ever built (Dec 6). His numbers are the yardstick: do not change them.
+  const RIVALS = [
+    { id: 'village_idiot', name: 'Village Idiot', level: 1, sd: 0.2, wild: 0.6, color: '#d9731f', says: 'Throws with his eyes shut. Mostly.' },
+    { id: 'goblin', name: 'Goblin', level: 2, sd: 0.1, wild: 0, color: '#5c9a3a', says: 'Quick hands. Bad manners.' },
+    { id: 'rogue', name: 'Cloaked Stranger', level: 3, sd: 0.085, wild: 0, color: '#8b5cf6', says: 'Says nothing. Rarely misses.' },
+  ];
+  const rival = id => RIVALS.find(r => r.id === id) || RIVALS[1];
+
+  // where a rival aims: mostly the triple 20, sometimes the bull or the triple 19. A wild rival sometimes just points anywhere.
+  function cpuAim(rnd, who) {
+    if (who && who.wild && rnd() < who.wild) { const r = 0.95 * Math.sqrt(rnd()), a = 2 * Math.PI * rnd(); return { x: r * Math.cos(a), y: r * Math.sin(a) }; }
     const n = rnd(), mid = (RINGS.tripleIn + RINGS.tripleOut) / 2;
     if (n < 0.6) return spot(20, mid);
     if (n < 0.8) return { x: 0, y: 0 };
     return spot(19, mid);
   }
-  // one whole computer dart, with no animation (used by the tests)
-  function cpuThrow(rnd, sd) {
-    const aim = cpuAim(rnd), ph = rnd(), pv = rnd();
-    const x = aim.x + TUNE.band * swing(ph, cpuTap(ph, TUNE.periodH, rnd, sd), TUNE.periodH);
-    const y = aim.y + TUNE.band * swing(pv, cpuTap(pv, TUNE.periodV, rnd, sd), TUNE.periodV);
+  // one whole rival dart, with no animation (used by the tests)
+  function cpuThrow(rnd, who) {
+    who = who || RIVALS[1];
+    const aim = cpuAim(rnd, who), ph = rnd(), pv = rnd();
+    const x = aim.x + TUNE.band * swing(ph, cpuTap(ph, TUNE.periodH, rnd, who.sd), TUNE.periodH);
+    const y = aim.y + TUNE.band * swing(pv, cpuTap(pv, TUNE.periodV, rnd, who.sd), TUNE.periodV);
     const hit = land(x, y, rnd);
     return Object.assign({ aim, target: { x, y } }, hit, score(hit.x, hit.y));
   }
 
-  const api = { ORDER, RINGS, TUNE, score, spot, swing, land, bell, cpuTap, cpuAim, cpuThrow };
+  const api = { ORDER, RINGS, TUNE, RIVALS, rival, score, spot, swing, land, bell, cpuTap, cpuAim, cpuThrow };
   if (typeof window !== 'undefined') window.TAVERN_DARTS = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

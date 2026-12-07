@@ -7,10 +7,11 @@
 // Nothing in this file is loaded by the card game.
 (function () {
   'use strict';
-  const L = window.TAVERN_DARTS, T = L.TUNE;
+  const L = window.TAVERN_DARTS, T = L.TUNE, ART = window.TAVERN_ART;
   const W = 200, H = 236, CX = 100, CY = 118, R = 78; // R: screen pixels per board unit
   const RIM = 1.2;                                     // the number ring ends here
-  const COL = { you: '#c9a227', cpu: '#2a9aa6', gold: '#f2c14e', dark: '#120904', bone: '#f1eada', steel: '#d8dde3' };
+  const COL = { you: '#c9a227', cpu: '#5c9a3a', // cpu takes the rival's color when one is picked
+    gold: '#f2c14e', dark: '#120904', bone: '#f1eada', steel: '#d8dde3' };
   const $ = id => document.getElementById(id);
   const cv = $('board'), ctx = cv.getContext('2d');
   const now = () => performance.now() / 1000;
@@ -57,7 +58,7 @@
   let Z = 1;
   function fit() {
     const dpr = window.devicePixelRatio || 1;
-    const wide = Math.min(window.innerWidth - 30, 430), tall = Math.max(200, window.innerHeight - 290) * W / H;
+    const wide = Math.min(window.innerWidth - 30, 430), tall = Math.max(200, window.innerHeight - 330) * W / H;
     Z = Math.max(1, Math.floor(Math.min(wide, tall) * dpr / W));
     cv.width = W * Z; cv.height = H * Z;
     cv.style.width = (W * Z / dpr) + 'px'; cv.style.height = (H * Z / dpr) + 'px';
@@ -86,14 +87,71 @@
   }
 
   // ---------- the game ----------
-  let st, run = 0; // `run` goes up with every new game so old timers stop mattering
-  function fresh() {
+  let st = null, run = 0; // `st` is null on the pick screen. `run` goes up with every new game so old timers stop mattering
+  function fresh(rival) {
     run++;
-    st = { phase: 'aim', who: 'you', round: 1, dart: 0, totals: { you: 0, cpu: 0 }, throws: { you: [], cpu: [] }, stuck: [],
+    st = { rival, phase: 'aim', who: 'you', round: 1, dart: 0, totals: { you: 0, cpu: 0 }, throws: { you: [], cpu: [] }, stuck: [],
       aim: { x: 0, y: 0 }, hx: 0, vy: 0, p0: 0, t0: 0, tapAt: null, target: null, hit: null, last: null };
-    $('call').classList.add('hidden');
-    ui();
+    COL.cpu = rival.color; document.documentElement.style.setProperty('--cpu', rival.color);
+    $('nameCpu').textContent = rival.name; ART.paint($('faceCpu'), rival.id); ART.paint($('faceEnd'), rival.id);
+    $('pick').classList.add('hidden'); $('game').classList.remove('hidden');
+    $('call').classList.add('hidden'); $('result').classList.add('hidden');
+    fit(); ui();
   }
+
+  // ---------- the pick screen, and remembering who you have beaten (on this device only) ----------
+  const WINS = 'tavern-darts-wins';
+  function wins() { try { return JSON.parse(localStorage.getItem(WINS)) || {}; } catch (e) { return {}; } }
+  function addWin(id) { try { const w = wins(); w[id] = (w[id] || 0) + 1; localStorage.setItem(WINS, JSON.stringify(w)); } catch (e) { } }
+  function showPick() {
+    run++; st = null;
+    const w = wins(), box = $('rivals'); box.textContent = '';
+    L.RIVALS.forEach(r => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'rival'; b.style.setProperty('--c', r.color);
+      const face = document.createElement('canvas'); face.className = 'face'; ART.paint(face, r.id);
+      const txt = document.createElement('div'), n = w[r.id] || 0;
+      txt.innerHTML = '<div class="name"></div><div class="says"></div><div class="meta"><span class="pips">' +
+        [1, 2, 3].map(i => '<i' + (i <= r.level ? ' class="on"' : '') + '></i>').join('') + '</span><span class="won"></span></div>';
+      txt.querySelector('.name').textContent = r.name; txt.querySelector('.says').textContent = r.says;
+      txt.querySelector('.won').textContent = n ? 'Beaten ' + (n === 1 ? 'once' : n + ' times') : '';
+      b.setAttribute('aria-label', r.name + ', level ' + r.level + ' of 3');
+      b.append(face, txt); b.addEventListener('click', () => { sfx('tap'); fresh(r); });
+      box.append(b);
+    });
+    $('game').classList.add('hidden'); $('pick').classList.remove('hidden');
+  }
+  // what each rival says when the game ends: [you won, they won, a draw]
+  const QUOTES = {
+    village_idiot: ['"I was aiming for the window."', '"Did I win? Which one is me?"', '"Same! We are the same!"'],
+    goblin: ['"Cheat! Cheat! ...Again."', '"Hee hee. Pay up."', '"Nobody wins? Boo."'],
+    rogue: ['"...Well thrown."', 'The stranger only nods.', 'The stranger tips his hood.'],
+  };
+
+  // ---------- little sounds, made on the spot (no sound files) ----------
+  let ac = null, soundOn = true;
+  try { soundOn = localStorage.getItem('tavern-darts-sound') !== 'off'; } catch (e) { }
+  function tone(freq, at, len, type, vol) {
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+    o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol || 0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + len + 0.02);
+  }
+  function sfx(name) {
+    if (!soundOn) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      if (name === 'tap') tone(660, 0, 0.05);
+      else if (name === 'thunk') { tone(140, 0, 0.12, 'triangle', 0.25); tone(90, 0.01, 0.1, 'sine', 0.2); }
+      else if (name === 'great') { tone(140, 0, 0.12, 'triangle', 0.25); tone(880, 0.05, 0.09); tone(1320, 0.13, 0.14); }
+      else if (name === 'miss') tone(110, 0, 0.18, 'sawtooth', 0.05);
+      else if (name === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.16));
+      else if (name === 'lose') [392, 330, 262].forEach((f, i) => tone(f, i * 0.16, 0.2, 'triangle', 0.12));
+    } catch (e) { }
+  }
+  function soundUi() { const b = $('sound'); b.textContent = soundOn ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', soundOn); }
+  $('sound').addEventListener('click', () => { soundOn = !soundOn; try { localStorage.setItem('tavern-darts-sound', soundOn ? 'on' : 'off'); } catch (e) { } soundUi(); sfx('tap'); });
+
   const later = (fn, ms) => { const mine = run; setTimeout(() => { if (mine === run) fn(); }, ms); };
   const period = () => (st.phase === 'h' ? T.periodH : T.periodV);
   const linePos = t => T.band * L.swing(st.p0, t, period());
@@ -105,11 +163,12 @@
   }
   function startLine(phase) {
     st.phase = phase; st.p0 = Math.random(); st.t0 = now();
-    st.tapAt = st.who === 'cpu' ? L.cpuTap(st.p0, period(), Math.random) : null;
+    st.tapAt = st.who === 'cpu' ? L.cpuTap(st.p0, period(), Math.random, st.rival.sd) : null;
     ui();
   }
   function stop(at) {
     const t = at == null ? now() - st.t0 : at;
+    sfx('tap');
     if (st.phase === 'h') { st.hx = st.aim.x + linePos(t); startLine('v'); }
     else if (st.phase === 'v') {
       st.vy = st.aim.y + linePos(t);
@@ -121,7 +180,9 @@
     const res = L.score(st.hit.x, st.hit.y);
     st.last = { x: st.hit.x, y: st.hit.y, who: st.who }; st.stuck.push(st.last);
     st.totals[st.who] += res.points; st.throws[st.who].push(res.points);
-    const call = $('call'); call.textContent = res.ring === 'single' || !res.points ? res.label : res.label + ' · ' + res.points; call.classList.remove('hidden');
+    const call = $('call'); call.textContent = res.ring === 'single' || !res.points ? res.label : res.label + ' · ' + res.points; call.classList.toggle('great', res.points >= 50); call.classList.remove('hidden');
+    sfx(res.points >= 50 ? 'great' : res.points ? 'thunk' : 'miss');
+    if (st.who === 'you' && navigator.vibrate) { try { navigator.vibrate(res.points >= 50 ? [15, 40, 25] : 12); } catch (e) { } }
     st.phase = 'rest'; ui();
     later(next, 950);
   }
@@ -129,18 +190,29 @@
     st.dart++;
     if (st.dart < T.darts) { if (st.who === 'you') { st.phase = 'aim'; $('call').classList.add('hidden'); ui(); } else cpuDart(); return; }
     if (st.who === 'you') { st.phase = 'wait'; ui(); later(() => startTurn('cpu'), 500); return; }
-    if (st.round >= T.rounds) { st.phase = 'over'; ui(); return; }
+    if (st.round >= T.rounds) { later(gameOver, 400); st.phase = 'wait'; ui(); return; }
     st.round++; startTurn('you');
   }
+  function gameOver() {
+    const a = st.totals.you, b = st.totals.cpu, k = a > b ? 0 : a < b ? 1 : 2;
+    st.phase = 'over'; st.stuck = []; $('call').classList.add('hidden');
+    if (k === 0) addWin(st.rival.id);
+    $('verdict').textContent = ['Victory!', 'Defeated', 'A draw'][k];
+    $('final').textContent = 'You ' + a + '  ·  ' + st.rival.name + ' ' + b;
+    $('quote').textContent = (QUOTES[st.rival.id] || ['', '', ''])[k];
+    $('result').classList.toggle('lost', k === 1); $('result').classList.remove('hidden');
+    sfx(k === 0 ? 'win' : k === 1 ? 'lose' : 'tap'); ui();
+  }
   function cpuDart() {
-    st.aim = L.cpuAim(Math.random); st.phase = 'cpuaim'; $('call').classList.add('hidden'); ui();
+    st.aim = L.cpuAim(Math.random, st.rival); st.phase = 'cpuaim'; $('call').classList.add('hidden'); ui();
     later(() => startLine('h'), 550);
   }
   // the one thing the player does: lock the aim, stop a line, or start again
   function act() {
-    if (st.phase === 'over') { fresh(); return; }
+    if (!st) return;
+    if (st.phase === 'over') { sfx('tap'); fresh(st.rival); return; }
     if (st.who !== 'you') return;
-    if (st.phase === 'aim') startLine('h');
+    if (st.phase === 'aim') { sfx('tap'); startLine('h'); }
     else if ((st.phase === 'h' || st.phase === 'v') && now() - st.t0 > 0.15) stop();
   }
 
@@ -153,15 +225,13 @@
     $('throwsYou').textContent = list(st.throws.you); $('throwsCpu').textContent = list(st.throws.cpu);
     $('sideYou').classList.toggle('on', you && p !== 'over'); $('sideCpu').classList.toggle('on', !you && p !== 'over');
     let label = 'Stop!', off = false, say = '';
-    if (p === 'over') {
-      const a = st.totals.you, b = st.totals.cpu;
-      say = a > b ? 'You win, ' + a + ' to ' + b + '.' : a < b ? 'The rival wins, ' + b + ' to ' + a + '.' : 'A draw at ' + a + ' each.';
-      label = 'Play again';
-    } else if (!you) { say = 'The rival is throwing.'; label = 'Wait'; off = true; }
+    const name = st.rival.name, the = 'The ' + name;
+    if (p === 'over') { say = ' '; label = 'Rematch'; }
+    else if (!you) { say = p === 'wait' ? ' ' : the + ' is throwing.'; label = 'Wait'; off = true; }
     else if (p === 'aim') { say = 'Dart ' + (st.dart + 1) + ' of ' + T.darts + '. Drag on the board to pick your spot.'; label = 'Lock aim'; }
     else if (p === 'h') say = 'Tap to stop the line.';
     else if (p === 'v') say = 'Now the other one.';
-    else { say = p === 'wait' ? 'The rival steps up.' : ' '; label = 'Wait'; off = true; }
+    else { say = p === 'wait' ? the + ' steps up.' : ' '; label = 'Wait'; off = true; }
     $('prompt').textContent = say; go.textContent = label; go.disabled = off;
   }
 
@@ -175,16 +245,19 @@
   }
   cv.addEventListener('pointerdown', e => {
     e.preventDefault();
-    if (st.who !== 'you') return;
+    if (!st || st.who !== 'you') return;
     if (st.phase === 'aim') { dragging = true; try { cv.setPointerCapture(e.pointerId); } catch (err) { } aimAt(e); } else act();
   });
-  cv.addEventListener('pointermove', e => { if (dragging && st.phase === 'aim' && st.who === 'you') aimAt(e); });
+  cv.addEventListener('pointermove', e => { if (dragging && st && st.phase === 'aim' && st.who === 'you') aimAt(e); });
   ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { dragging = false; }));
   $('go').addEventListener('click', act);
-  document.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); act(); } });
+  $('leave').addEventListener('click', () => { sfx('tap'); showPick(); });
+  document.addEventListener('keydown', e => { if (st && (e.key === ' ' || e.key === 'Enter') && !e.repeat && (e.target === document.body || e.target === $('go'))) { e.preventDefault(); act(); } });
 
   // ---------- drawing every frame ----------
   function frame() {
+    requestAnimationFrame(frame);
+    if (!st) return;
     const p = st.phase, t = now() - st.t0;
     if ((p === 'h' || p === 'v') && st.tapAt != null && t >= st.tapAt) stop(st.tapAt);
     if (st.phase === 'fly' && now() - st.t0 >= 0.32) landed();
@@ -216,9 +289,8 @@
     }
     // darts still in hand, bottom corner
     if (q !== 'over') for (let i = 0; i < T.darts - st.dart - (q === 'fly' || q === 'rest' ? 1 : 0); i++) dart(6 + i * 9, H - 4, st.who, false);
-    requestAnimationFrame(frame);
   }
 
-  fit(); fresh(); requestAnimationFrame(frame);
-  window.__tavernDarts = { state: () => st, act, logic: L }; // for checks from the console
+  soundUi(); showPick(); requestAnimationFrame(frame);
+  window.__tavernDarts = { state: () => st, act, pick: id => fresh(L.rival(id)), logic: L }; // for checks from the console
 })();

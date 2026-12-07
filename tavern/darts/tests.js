@@ -29,14 +29,24 @@ ok(Math.abs(L.swing(0.25, 0, 1)) < 1e-9 && Math.abs(L.swing(0, 0, 1) - 1) < 1e-9
   ok(far === 0, 'a dart landed outside the luck circle'); ok(Math.abs(sum / 20000 - T.luck * 2 / 3) < 0.003, 'darts are not spread evenly inside the luck circle'); }
 { const rnd = seeded(3); for (let i = 0; i < 5000; i++) { const w = L.cpuTap(rnd(), T.periodH, rnd); ok(w >= 0.15 && w < 3, 'the computer waited ' + w + ' seconds'); } }
 
-// 3. how good is the computer? and a stand-in for a person with steady hands (taps within about 1/25 of a second)
-function game(rnd, sd) { let s = 0; for (let i = 0; i < T.darts * T.rounds; i++) s += L.cpuThrow(rnd, sd).points; return s; }
-function avg(sd, seed) { const rnd = seeded(seed); let s = 0; const N = 20000; for (let i = 0; i < N; i++) s += game(rnd, sd); return s / N; }
-const cpu = avg(T.cpuSd, 11), sharp = avg(0.04, 12), loose = avg(0.13, 13);
-ok(cpu > 150 && cpu < 330, 'the computer averages ' + cpu.toFixed(0) + ' a game, outside the fair range');
-ok(sharp > cpu && cpu > loose, 'better timing should score more');
-{ const rnd = seeded(21); let w = 0, N = 20000; for (let i = 0; i < N; i++) { const a = game(rnd, 0.04), b = game(rnd, T.cpuSd); if (a > b) w++; } console.log('sharp player beats the computer ' + (100 * w / N).toFixed(0) + '% of games'); }
-console.log(`average game (${T.darts * T.rounds} darts): computer ${cpu.toFixed(0)}, sharp player ${sharp.toFixed(0)}, loose player ${loose.toFixed(0)}`);
+// 3. how good are the rivals? Each one should clearly out-score the one below, and the Goblin must stay as he was on Dec 6.
+function game(rnd, who) { let s = 0; for (let i = 0; i < T.darts * T.rounds; i++) s += L.cpuThrow(rnd, who).points; return s; }
+function avg(who, seed) { const rnd = seeded(seed); let s = 0; const N = 20000; for (let i = 0; i < N; i++) s += game(rnd, who); return s / N; }
+function beats(a, b, seed) { const rnd = seeded(seed); let w = 0, d = 0; const N = 20000; for (let i = 0; i < N; i++) { const x = game(rnd, a), y = game(rnd, b); if (x > y) w++; else if (x === y) d++; } return 100 * (w + d / 2) / N; }
+const [idiot, goblin, stranger] = L.RIVALS, sharp = { sd: 0.04, wild: 0 };
+ok(goblin.id === 'goblin' && goblin.sd === 0.1 && !goblin.wild, 'the Goblin is the yardstick: his numbers should not change');
+ok(L.RIVALS.every((r, i) => r.level === i + 1 && r.name && r.says && /^#[0-9a-f]{6}$/.test(r.color)), 'a rival is missing a name, a line, a level or a color');
+const av = L.RIVALS.map((r, i) => avg(r, 11 + i));
+ok(av[0] < av[1] - 60, 'the Village Idiot should be much easier than the Goblin');
+ok(av[2] > av[1] + 8 && av[2] < av[1] + 40, 'the Cloaked Stranger should be slightly better than the Goblin, not far better');
+ok(av[1] > 270 && av[1] < 300, 'the Goblin averages ' + av[1].toFixed(0) + ', he has drifted');
+L.RIVALS.forEach((r, i) => console.log(`${r.name}: averages ${av[i].toFixed(0)} over ${T.darts * T.rounds} darts; a sharp player beats them ${beats(sharp, r, 30 + i).toFixed(0)}% of games`));
+console.log(`Cloaked Stranger beats Goblin ${beats(stranger, goblin, 40).toFixed(0)}%; Goblin beats Village Idiot ${beats(goblin, idiot, 41).toFixed(0)}%`);
+
+// 4. the pixel art: every picture is 16 x 16, uses only its own colors, and every rival has one
+{ const A = require('./art.js');
+  L.RIVALS.forEach(r => ok(!!A.SPRITES[r.id], r.name + ' has no picture'));
+  for (const [n, s] of Object.entries(A.SPRITES)) { ok(s.rows.length === 16 && s.rows.every(r => r.length === 16), n + ' is not 16 x 16'); ok(s.rows.every(r => [...r].every(ch => ch === '.' || s.pal[ch])), n + ' uses a color it does not have'); } }
 
 if (problems.length) { console.log('PROBLEMS:\n' + [...new Set(problems)].slice(0, 30).join('\n')); process.exit(1); }
 console.log('darts: all ' + checks + ' checks passed');
