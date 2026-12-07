@@ -1138,7 +1138,7 @@ grant execute on function public.push_unsubscribe(text) to authenticated;
 create or replace function public.chat_tidy(s text, n int) returns text
 language sql immutable set search_path = public
 as $$
-  select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(s, ''), '[[:cntrl:]  ]', ' ', 'g'), '\s+', ' ', 'g')), n));
+  select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(s, ''), '[[:cntrl:]\u2028\u2029]', ' ', 'g'), '\s+', ' ', 'g')), n));
 $$;
 
 create table if not exists public.game_chat (
