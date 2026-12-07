@@ -1127,6 +1127,7 @@
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
       const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
       if (s[0] === 'sleep' && c.status.sleep === 'frozen') return [s[0], '🧊', 'Frozen: flips a coin each turn, tails it can\u2019t attack'];
+      if (s[0] === 'infect' && c.status.infect === 2) return [s[0], s[1], c.status.pest ? 'The plague: a double infection, 20 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it' : 'The plague: a double infection, 20 damage at the start of every turn until it is knocked out. Any heal cures it'];
       if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it'];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
@@ -2789,6 +2790,7 @@
       ['undead_barbarian', "Back from the grave with a grudge. <b>Blood Feud</b>: his attacks do 30 more to Barbarian."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
+      ['street_rat', "<b>Street Rat's Plague</b> is a double infection now: everyone it hits takes 20 every turn instead of 10."],
       ['zombie_barbarian', "<b>Zombie</b> has a new zombie icon. The skull now belongs to Undead Barbarian."],
       ['white_wizard', "<b>White Wizard's Healing Light</b> heals 30 plus 10 for every heart card attached to him."],
       ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> heals 30 plus 10 for every heart card attached to her (was a flat 50), and <b>Anxiety Attack</b> does 20 more for every heart card attached to her."],

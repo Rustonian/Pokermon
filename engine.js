@@ -216,7 +216,7 @@
     }
     for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
       const c = iid && P.chars[iid];
-      if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { log(st, `${shortName(c)} takes 10 from infection.`); damage(st, p, iid, 10, rng); }
+      if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { const n = infectDmg(c); log(st, `${shortName(c)} takes ${n} from ${n > 10 ? 'the plague' : 'infection'}.`); damage(st, p, iid, n, rng); }
     }
     if (st.phase !== 'play') return;
     if (a) {
@@ -347,6 +347,8 @@
   }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
   // does this Player have that Player's ability?
+  // The Plague gives a double infection (status.infect === 2): 20 a turn. Every other infection is `true`: 10 a turn.
+  function infectDmg(c) { return c.status.infect === 2 ? 20 : 10; }
   function abil(c, cid) { return !!c && c.cid === cid; }
   // Ghost's Possession switches one attack off for as long as the possessed Player stays in the Arena.
   // status.possessed holds that attack's number + 1; `wasPossessed` on the Player marks the once-per-Player use.
@@ -979,7 +981,8 @@
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
-      if (atk.effect === 'infect' || atk.effect === 'plague' || atk.effect === 'pestilence') { s.infect = true; s.pest = true; log(st, `${shortName(target)} is infected.`); }
+      if (atk.effect === 'plague') { s.infect = 2; s.pest = true; log(st, `${shortName(target)} catches the plague.`); }
+      else if (atk.effect === 'infect' || atk.effect === 'pestilence') { if (s.infect !== 2) s.infect = true; s.pest = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison') { s.poison = true; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
@@ -1002,7 +1005,7 @@
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
-      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect) continue; O.chars[iid].status.infect = true; O.chars[iid].status.pest = true; log(st, `${shortName(O.chars[iid])} is infected.`); }
+      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; log(st, `${shortName(O.chars[iid])} catches the plague.`); }
       // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
       const up = [O.arena, ...O.bench].filter(Boolean);
       if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
@@ -1173,7 +1176,7 @@
     return v;
   }
 
-  const api = { snapMax, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
