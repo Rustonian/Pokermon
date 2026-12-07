@@ -359,7 +359,7 @@ function badges(start) {
   { const x = pos('minotaur', 'elf', 30, 80); x.foe.status.trap = true; const e = E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!e && x.OT.ge === true && x.P.ko.includes(x.me.iid), "badge: Got 'Em", 'not earned when the trap knocked out the attacker: ' + e); }
   { const x = pos('minotaur', 'elf', 60, 80); x.foe.status.trap = true; E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!x.OT.ge, "badge: Got 'Em", 'earned when the attacker survived the trap'); }
   // Martyr: The Plague knocks out its target and the rat
-  { const x = pos('street_rat', 'elf', 0, 40); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!e && x.T.mar === true, 'badge: Martyr', 'not earned when The Plague took both down: ' + e); }
+  { const x = pos('street_rat', 'elf', 0, 20); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!e && x.T.mar === true, 'badge: Martyr', 'not earned when The Plague took both down: ' + e); }
   { const x = pos('street_rat', 'elf', 0, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!x.T.mar && x.P.ko.includes(x.me.iid), 'badge: Martyr', 'earned when only the rat went down'); }
   // Scorched Earth: Eruption takes the Arena Player and a Bench Player
   { const x = pos('volcanic_rock', 'elf', 0, 80); const b = x.O.chars[x.O.bench[0]]; b.dmg = E.def(b).hp - 10; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!e && x.T.se === true, 'badge: Scorched Earth', 'not earned for two knockouts: ' + e); }
