@@ -48,7 +48,7 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .round { color: var(--dim); font-weight: 600; font-size: 13px; margin-bottom: 6px; }
 
 .stage { position: relative; display: inline-block; vertical-align: top; }
-#board { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; cursor: crosshair; }
+#board { display: block; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; cursor: crosshair; }
 .call { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: #120904e6; border: 2px solid var(--gold); border-radius: 8px;
   padding: 4px 12px; font-family: var(--display); font-weight: 900; font-size: 20px; color: var(--gold); white-space: nowrap; pointer-events: none; animation: pop .18s ease-out; }
 .call.great { font-size: 26px; border-color: #fff3c4; box-shadow: 0 0 16px #f2c14eaa; }

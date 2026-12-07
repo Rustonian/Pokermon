@@ -1,15 +1,15 @@
 // Tavern darts: the screen. The rules and numbers live in logic.js.
 //
-// The board is painted once, pixel by pixel, on a small 200 x 300 picture and then blown up in whole
-// steps so the pixels stay square. Each pixel asks logic.js what it is worth, so what you see is
-// exactly what scores.
+// Everything is drawn with smooth shapes on a picture measured as 200 x 300, scaled up to the screen's full
+// sharpness. The board is painted once per screen size; each slice asks logic.js for its rings, so what you
+// see is exactly what scores.
 //
 // Nothing in this file is loaded by the card game.
 (function () {
   'use strict';
   const L = window.TAVERN_DARTS, T = L.TUNE, ART = window.TAVERN_ART;
   const W = 200, H = 300, CX = 100, CY = 118, R = 78; // R: screen pixels per board unit
-  const FLY = 0.2, MUZZLE = 204; // (the bolt tip also lands near 204 after the close-up zoom)
+  const FLY = 0.2, MUZZLE = 200; // seconds a bolt is in the air; how far down the screen the loaded bolt's tip sits
                         // seconds a bolt is in the air; where the bolt leaves the crossbow
   const RIM = 1.2;                                     // the number ring ends here
   const COL = { you: '#c9a227', cpu: '#5c9a3a', // cpu takes the rival's color when one is picked
@@ -18,122 +18,128 @@
   const cv = $('board'), ctx = cv.getContext('2d');
   const now = () => performance.now() / 1000;
 
-  // ---------- painting the wall and the board (once) ----------
-  const DIGITS = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
-    5: '111100111001111', 6: '111100111101111', 7: '111001001001001', 8: '111101111101111', 9: '111101111001111' };
-  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  // ---------- painting the wall and the board ----------
+  // Painted once per screen size onto a spare picture at the screen's full sharpness, then stamped down every
+  // frame. The slices and rings come straight from logic.js, so what you see is exactly what scores.
   const grain = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177 | 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
-  function paintBoard() {
-    const off = document.createElement('canvas'); off.width = W; off.height = H;
-    const o = off.getContext('2d'), img = o.createImageData(W, H), d = img.data;
-    const C = { wall: hex('#4a2c16'), seam: hex('#2a170b'), rim: hex('#6b4423'), ring: hex('#1c1b1a'), light: hex('#e9dfc6'), dim: hex('#2b2622'),
-      red: hex('#9b1b30'), green: hex('#1f5c3a'), bull: hex('#c9a227'), shade: hex('#1a0d05') };
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const bx = (x + 0.5 - CX) / R, by = (y + 0.5 - CY) / R, r = Math.hypot(bx, by);
-      let c, tex = 10;
-      if (r > RIM) {
-        // the wall: upright planks, with the board's shadow falling down and to the right
-        c = x % 25 === 0 ? C.seam : C.wall; tex = 14;
-        if (Math.hypot(bx - 0.05, by - 0.07) <= RIM) c = C.shade;
-      } else if (r > RIM - 0.04) c = C.rim;
-      else if (r > 1) { c = C.ring; tex = 6; }
-      else {
-        const s = L.score(bx, by), odd = L.ORDER.indexOf(s.num) % 2 === 1;
-        c = s.ring === 'bull' ? C.bull : s.ring === 'outer' ? C.red : s.ring === 'single' ? (odd ? C.dim : C.light) : (odd ? C.green : C.red);
-      }
-      const g = (grain(x, y) - 0.5) * tex, lit = r <= RIM ? (by < 0 ? 4 : -4) : 0, i = (y * W + x) * 4;
-      d[i] = c[0] + g + lit; d[i + 1] = c[1] + g + lit; d[i + 2] = c[2] + g + lit; d[i + 3] = 255;
-    }
-    o.putImageData(img, 0, 0);
-    // the numbers around the edge
-    o.fillStyle = COL.bone;
-    L.ORDER.forEach(n => {
-      const p = L.spot(n, 1.085), s = String(n), w = s.length * 4 - 1;
-      let x0 = Math.round(CX + p.x * R - w / 2), y0 = Math.round(CY + p.y * R - 2.5);
-      for (const ch of s) { const bits = DIGITS[ch]; for (let k = 0; k < 15; k++) if (bits[k] === '1') o.fillRect(x0 + k % 3, y0 + Math.floor(k / 3), 1, 1); x0 += 4; }
+  let BOARD = null;
+  function paintBoard(z) {
+    const off = document.createElement('canvas'); off.width = Math.round(W * z); off.height = Math.round(H * z);
+    const o = off.getContext('2d'), G = L.RINGS; o.scale(z, z);
+    const circle = (r, c) => { o.beginPath(); o.arc(CX, CY, r * R, 0, 2 * Math.PI); o.fillStyle = c; o.fill(); };
+    // the wall: upright planks, lit from above the board
+    const wall = o.createLinearGradient(0, 0, 0, H); wall.addColorStop(0, '#5a371c'); wall.addColorStop(1, '#3c2312');
+    o.fillStyle = wall; o.fillRect(0, 0, W, H);
+    for (let i = 0; i < 90; i++) { o.fillStyle = i % 2 ? '#00000016' : '#ffffff0b'; o.fillRect(grain(i, 7) * W, grain(i, 13) * H, 0.5, 12 + grain(i, 3) * 46); }
+    for (let x = 0; x <= W; x += 25) { o.fillStyle = '#0000005c'; o.fillRect(x - 0.4, 0, 0.9, H); o.fillStyle = '#ffffff12'; o.fillRect(x + 0.5, 0, 0.5, H); }
+    const glow = o.createRadialGradient(CX, CY - 30, 20, CX, CY, 190); glow.addColorStop(0, '#ffdc9438'); glow.addColorStop(0.6, '#00000000'); glow.addColorStop(1, '#00000066');
+    o.fillStyle = glow; o.fillRect(0, 0, W, H);
+    // the board's shadow on the wall, then its wooden rim and the dark number ring
+    o.save(); o.shadowColor = '#000000b0'; o.shadowBlur = 9 * z; o.shadowOffsetX = 3 * z; o.shadowOffsetY = 6 * z; circle(RIM, '#6b4423'); o.restore();
+    const rim = o.createLinearGradient(0, CY - RIM * R, 0, CY + RIM * R); rim.addColorStop(0, '#9a6a3a'); rim.addColorStop(1, '#4f3018');
+    circle(RIM, rim); circle(RIM - 0.045, '#1c1b1a');
+    // the slices
+    const step = Math.PI / 10, band = (a0, a1, rOut, rIn, c) => { o.beginPath(); o.arc(CX, CY, rOut * R, a0, a1); o.arc(CX, CY, rIn * R, a1, a0, true); o.closePath(); o.fillStyle = c; o.fill(); };
+    L.ORDER.forEach((n, i) => {
+      const a0 = -Math.PI / 2 + (i - 0.5) * step - 0.002, a1 = a0 + step + 0.004, odd = i % 2 === 1, flat = odd ? '#2a2623' : '#ece2c9', hot = odd ? '#1f6b43' : '#a81f36';
+      band(a0, a1, G.doubleOut, G.doubleIn, hot); band(a0, a1, G.doubleIn, G.tripleOut, flat); band(a0, a1, G.tripleOut, G.tripleIn, hot); band(a0, a1, G.tripleIn, G.outer, flat);
     });
+    circle(G.outer, '#a81f36'); circle(G.bull, '#d4ab2c');
+    // the wires
+    o.strokeStyle = '#d8dde3b0'; o.lineWidth = 0.4;
+    [G.doubleOut, G.doubleIn, G.tripleOut, G.tripleIn, G.outer, G.bull].forEach(r => { o.beginPath(); o.arc(CX, CY, r * R, 0, 2 * Math.PI); o.stroke(); });
+    for (let i = 0; i < 20; i++) { const a = -Math.PI / 2 + (i - 0.5) * step; o.beginPath(); o.moveTo(CX + G.outer * R * Math.cos(a), CY + G.outer * R * Math.sin(a)); o.lineTo(CX + R * Math.cos(a), CY + R * Math.sin(a)); o.stroke(); }
+    // a soft light across the face
+    const face = o.createRadialGradient(CX - 25, CY - 35, 5, CX, CY, RIM * R); face.addColorStop(0, '#ffffff22'); face.addColorStop(0.5, '#ffffff00'); face.addColorStop(1, '#00000038');
+    circle(RIM, face);
+    // the numbers
+    o.fillStyle = COL.bone; o.font = '700 9.5px Cinzel, Georgia, serif'; o.textAlign = 'center'; o.textBaseline = 'middle';
+    L.ORDER.forEach(n => { const p = L.spot(n, 1.092); o.fillText(String(n), CX + p.x * R, CY + p.y * R + 0.6); });
     return off;
   }
-  const BOARD = paintBoard();
 
-  // ---------- sizing: whole-number zoom so pixels stay square ----------
+  // ---------- sizing: as sharp as the screen allows ----------
   let Z = 1;
   function fit() {
     const dpr = window.devicePixelRatio || 1;
     const wide = Math.min(window.innerWidth - 30, 430), tall = Math.max(200, window.innerHeight - 330) * W / H;
-    Z = Math.max(1, Math.floor(Math.min(wide, tall) * dpr / W));
-    cv.width = W * Z; cv.height = H * Z;
-    cv.style.width = (W * Z / dpr) + 'px'; cv.style.height = (H * Z / dpr) + 'px';
+    const css = Math.floor(Math.min(wide, tall));
+    cv.width = Math.round(css * dpr); Z = cv.width / W; cv.height = Math.round(H * Z);
+    cv.style.width = css + 'px'; cv.style.height = (cv.height / dpr) + 'px';
+    BOARD = paintBoard(Z);
   }
   window.addEventListener('resize', fit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (BOARD) BOARD = paintBoard(Z); }); // repaint the numbers once the lettering has loaded
 
-  // ---------- small drawing helpers (all in board-picture pixels) ----------
-  let pen = ctx; // what the helpers below draw on
-  const dot = (x, y, c, w, h) => { pen.fillStyle = c; pen.fillRect(Math.round(x), Math.round(y), w || 1, h || 1); };
+  // ---------- small drawing helpers (all measured on a 200 x 300 picture, whatever the real size) ----------
+  const dot = (x, y, c, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w || 1, h || 1); };
+  const line = (x0, y0, x1, y1, c, w) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.strokeStyle = c; ctx.lineWidth = w || 1; ctx.lineCap = 'round'; ctx.stroke(); };
+  const disc = (x, y, r, c) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = c; ctx.fill(); };
+  const poly = (pts, c, edge) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 0.5; ctx.lineJoin = 'round'; ctx.stroke(); } };
+  const pill = (x, y, w, h, r, c, edge) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 0.7; ctx.stroke(); } };
   const sx = b => CX + b * R, sy = b => CY + b * R;
   // a mini arrow stuck in the board: the point is at (px, py), the tail hangs down and to the right
   function dart(px, py, who, fresh) {
-    px = Math.round(px); py = Math.round(py);
-    if (fresh) { dot(px - 2, py, COL.bone); dot(px + 2, py, COL.bone); dot(px, py - 2, COL.bone); dot(px, py + 2, COL.bone); }
-    for (let i = 1; i <= 6; i++) dot(px + i + 1, py + i + 1, '#00000055');       // shadow
-    for (let i = 1; i <= 6; i++) dot(px + i, py + i, i === 6 ? COL.dark : COL.shaft); // the shaft, with a dark nock on the end
-    dot(px + 5, py + 3, COL[who]); dot(px + 6, py + 4, COL[who]); dot(px + 3, py + 5, COL[who]); dot(px + 4, py + 6, COL[who]); // feathers
-    dot(px, py, COL.dark); dot(px + 1, py + 1, COL.steel);                         // the point
+    if (fresh) { ctx.beginPath(); ctx.arc(px, py, 3.6, 0, 2 * Math.PI); ctx.strokeStyle = '#f1eadacc'; ctx.lineWidth = 0.6; ctx.stroke(); }
+    line(px + 1.6, py + 2.2, px + 8.4, py + 9, '#00000050', 1.3);                  // shadow
+    line(px, py, px + 7, py + 7, COL.shaft, 1.1);                                   // the shaft
+    poly([[px + 4.2, py + 4.2], [px + 6.6, py + 3.6], [px + 7.6, py + 5.6], [px + 6.6, py + 6.6]], COL[who], '#00000060'); // feathers
+    poly([[px + 4.2, py + 4.2], [px + 3.6, py + 6.6], [px + 5.6, py + 7.6], [px + 6.6, py + 6.6]], COL[who], '#00000060');
+    disc(px + 7.2, py + 7.2, 0.7, COL.dark);                                        // the nock
+    line(px, py, px + 1.5, py + 1.5, COL.steel, 1.7); disc(px, py, 0.6, COL.dark); // the point
   }
-  // an upright mini arrow, point up at (px, py): on the crossbow, in the quiver, and in the air
+  // an upright mini arrow, point up at (px, py): in the quiver
   function bolt(px, py, who, len) {
-    px = Math.round(px); py = Math.round(py); len = len || 14;
-    dot(px, py, COL.steel); dot(px - 1, py + 1, COL.steel, 3, 1);
-    dot(px, py + 2, COL.shaft, 1, len - 2);
-    dot(px - 1, py + len - 4, COL[who], 1, 3); dot(px + 1, py + len - 4, COL[who], 1, 3);
+    len = len || 14;
+    line(px, py + 2, px, py + len, COL.shaft, 1);
+    poly([[px, py - 1], [px - 1.4, py + 2.6], [px + 1.4, py + 2.6]], COL.steel, '#00000060');
+    poly([[px, py + len - 6], [px - 2, py + len - 4], [px - 2, py + len], [px, py + len - 1.5]], COL[who], '#00000050');
+    poly([[px, py + len - 6], [px + 2, py + len - 4], [px + 2, py + len], [px, py + len - 1.5]], COL[who], '#00000050');
   }
-  // First person: your arm reaches in from the bottom of the screen, holding a pistol crossbow that points
+  // First person: your hand reaches in from the bottom of the screen, holding a pistol crossbow that points
   // up at the board. It is drawn big because it is close to you and the board is across the room.
   // `cx` is the middle of the crossbow, `dy` pushes the whole thing down (recoil, breathing).
   // `loaded`: the string is pulled back and a bolt sits on the rail.
-  const NEAR = document.createElement('canvas'); NEAR.width = 120; NEAR.height = 110;
-  const HAND = { you: ['#f0b890', '#d8946c'], village_idiot: ['#f0b890', '#d8946c'], goblin: ['#5c9a3a', '#3d6e26'], rogue: ['#4a3570', '#2e2148'] };
+  const HAND = { you: ['#f2be98', '#cf8f68'], village_idiot: ['#f2be98', '#cf8f68'], goblin: ['#6aa845', '#3f7228'], rogue: ['#54407c', '#2e2148'] };
   function crossbow(cx, dy, who, loaded) {
-    cx = Math.round(cx); dy = Math.round(dy);
-    const y = v => v + dy, C = COL[who], skin = who === 'you' ? HAND.you : HAND[st.rival.id] || HAND.you;
+    const C = COL[who], skin = who === 'you' ? HAND.you : HAND[st.rival.id] || HAND.you;
+    ctx.save(); ctx.translate(cx, H + dy); ctx.scale(1.5, 1.5); // from here on, (0, 0) is the bottom middle and up is minus
+    ctx.shadowColor = '#00000070'; ctx.shadowBlur = 5 * Z; ctx.shadowOffsetY = 3 * Z;
     // the bow across the front, its ends bending back toward you
-    const limb = dx => Math.round(dx * dx / 85), tipY = y(216) + limb(26);
-    for (let dx = -26; dx <= 26; dx++) dot(cx + dx, y(213) + limb(dx), COL.dark, 1, 5);
-    for (let dx = -26; dx <= 26; dx++) { dot(cx + dx, y(214) + limb(dx), '#8a6238', 1, 2); dot(cx + dx, y(216) + limb(dx), '#5a3a1c'); }
-    dot(cx - 28, tipY - 3, COL.dark, 4, 7); dot(cx + 25, tipY - 3, COL.dark, 4, 7); dot(cx - 27, tipY - 2, C, 2, 5); dot(cx + 26, tipY - 2, C, 2, 5);
+    const bow = (w, c) => { ctx.beginPath(); ctx.moveTo(-27, -45); ctx.quadraticCurveTo(0, -61, 27, -45); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke(); };
+    bow(4.2, COL.dark); ctx.shadowColor = 'transparent'; bow(3, '#7a5230'); ctx.save(); ctx.translate(0, -0.7); bow(0.9, '#b98a52'); ctx.restore();
+    disc(-27, -45, 2.3, COL.dark); disc(27, -45, 2.3, COL.dark); disc(-27, -45, 1.6, C); disc(27, -45, 1.6, C);
     // the string
-    const nut = loaded ? y(246) : tipY;
-    for (let i = 0; i <= 25; i++) { const yy = Math.round(tipY + (nut - tipY) * i / 25); dot(cx - 25 + i, yy, COL.bone); dot(cx + 25 - i, yy, COL.bone); }
+    if (loaded) { line(-26.5, -44.5, 0, -21, COL.bone, 0.55); line(26.5, -44.5, 0, -21, COL.bone, 0.55); } else line(-26.5, -44.5, 26.5, -44.5, COL.bone, 0.55);
     // the stock: narrow at the far end, wide where you hold it
-    for (let v = 209; v <= 262; v++) {
-      const half = 3 + Math.round((v - 209) * 4 / 53);
-      dot(cx - half - 1, y(v), COL.dark, 2 * half + 3, 1); dot(cx - half, y(v), '#6b4423', 2 * half + 1, 1); dot(cx - half, y(v), '#8a6238'); dot(cx + half, y(v), '#4a2c16');
-      if (v < 246) dot(cx, y(v), '#33200f');
-    }
-    dot(cx - 3, y(245), COL.dark, 7, 4); dot(cx - 2, y(246), COL.steel, 5, 2);
+    const wood = ctx.createLinearGradient(-7.5, 0, 7.5, 0); wood.addColorStop(0, '#9a6c3c'); wood.addColorStop(0.45, '#6b4423'); wood.addColorStop(1, '#3f2511');
+    poly([[-3, -58], [3, -58], [7.5, -4], [-7.5, -4]], wood, COL.dark);
+    line(0, -57, 0, -23, '#2a170b', 0.9);
+    pill(-3, -22.5, 6, 3, 1, COL.steel, COL.dark);
     // the bolt on the rail
     if (loaded) {
-      dot(cx, y(MUZZLE - 2), COL.steel); dot(cx - 1, y(MUZZLE - 1), COL.steel, 3, 2); dot(cx, y(MUZZLE + 1), COL.shaft, 1, 40);
-      dot(cx - 2, y(237), C, 1, 6); dot(cx - 1, y(238), C, 1, 6); dot(cx + 2, y(237), C, 1, 6); dot(cx + 1, y(238), C, 1, 6);
+      line(0, -63, 0, -24, COL.shaft, 1.1);
+      poly([[0, -67], [-1.7, -62.5], [1.7, -62.5]], COL.steel, '#00000070');
+      poly([[0, -32], [-2.4, -30], [-2.4, -24.5], [0, -26]], C, '#00000060'); poly([[0, -32], [2.4, -30], [2.4, -24.5], [0, -26]], C, '#00000060');
     }
     // the hand: trigger finger up the left side, thumb up the right, fist round the grip
-    dot(cx - 14, y(249), COL.dark, 5, 12); dot(cx - 13, y(250), skin[0], 3, 10);
-    dot(cx + 10, y(251), COL.dark, 6, 12); dot(cx + 11, y(252), skin[0], 4, 10);
-    dot(cx - 13, y(258), COL.dark, 27, 27); dot(cx - 12, y(259), skin[0], 25, 25);
-    dot(cx - 12, y(259), '#ffffff30', 25, 2);
-    [265, 271, 277].forEach(v => dot(cx - 12, y(v), skin[1], 17, 1));
-    dot(cx + 5, y(259), skin[1], 1, 25);
-    // the sleeve, in the shooter's color
-    dot(cx - 16, y(283), COL.dark, 33, 40); dot(cx - 15, y(284), C, 31, 40); dot(cx - 15, y(284), '#00000040', 31, 3); dot(cx + 12, y(287), '#00000030', 4, 40);
+    const flesh = ctx.createLinearGradient(-13, 0, 13, 0); flesh.addColorStop(0, skin[0]); flesh.addColorStop(1, skin[1]);
+    pill(-13.5, -19, 4.6, 14, 2.3, flesh, COL.dark);
+    pill(9.5, -17, 5, 13, 2.5, flesh, COL.dark);
+    pill(-13, -10, 26, 24, 5, flesh, COL.dark);
+    [-4.5, 0.5].forEach(v => line(-11, v, 4, v + 0.4, skin[1], 0.7));
+    line(-10, -8.6, 9, -8.6, '#ffffff40', 0.8);
+    ctx.restore();
   }
   function cross(px, py, c) {
-    px = Math.round(px); py = Math.round(py);
-    [[-5, 0, 3, 1], [3, 0, 3, 1], [0, -5, 1, 3], [0, 3, 1, 3]].forEach(a => { dot(px + a[0] - 1, py + a[1] - 1, COL.dark, a[2] + 2, a[3] + 2); });
-    [[-5, 0, 3, 1], [3, 0, 3, 1], [0, -5, 1, 3], [0, 3, 1, 3]].forEach(a => { dot(px + a[0], py + a[1], c, a[2], a[3]); });
+    const arms = [[-6, 0, -2.5, 0], [2.5, 0, 6, 0], [0, -6, 0, -2.5], [0, 2.5, 0, 6]];
+    arms.forEach(a => line(px + a[0], py + a[1], px + a[2], py + a[3], COL.dark, 2.4));
+    arms.forEach(a => line(px + a[0], py + a[1], px + a[2], py + a[3], c, 1.2));
+    disc(px, py, 0.7, c);
   }
   function ring(px, py, r, c) {
-    const n = Math.max(12, Math.round(r * 5));
-    for (let i = 0; i < n; i++) if (i % 2 === 0) { const a = 2 * Math.PI * i / n; dot(px + r * Math.cos(a), py + r * Math.sin(a), c); }
+    ctx.save(); ctx.setLineDash([1.6, 1.6]); ctx.beginPath(); ctx.arc(px, py, r, 0, 2 * Math.PI); ctx.strokeStyle = c; ctx.lineWidth = 0.7; ctx.stroke(); ctx.restore();
+    disc(px, py, 0.7, c);
   }
 
   // ---------- the game ----------
@@ -313,47 +319,41 @@
     if ((p === 'h' || p === 'v') && st.tapAt != null && t >= st.tapAt) stop(st.tapAt);
     if (st.phase === 'fly' && now() - st.t0 >= FLY) landed();
 
-    ctx.setTransform(Z, 0, 0, Z, 0, 0); ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(BOARD, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(BOARD, 0, 0);
+    ctx.setTransform(Z, 0, 0, Z, 0, 0);
     st.stuck.forEach(d => dart(sx(d.x), sy(d.y), d.who, d === st.last && st.phase === 'rest'));
 
     const q = st.phase, c = COL[st.who], ax = sx(st.aim.x), ay = sy(st.aim.y), b = T.band * R;
     if (q === 'aim' || q === 'cpuaim') cross(ax, ay, c);
     if (q === 'h' || q === 'v') {
       // the box the lines swing inside
-      ctx.fillStyle = '#00000040'; ctx.fillRect(Math.round(ax - b), Math.round(ay - b), Math.round(2 * b), Math.round(2 * b));
-      dot(ax - b, ay, '#ffffff55', 2 * b, 1); dot(ax, ay - b, '#ffffff55', 1, 2 * b);
+      dot(ax - b, ay - b, '#00000040', 2 * b, 2 * b);
+      dot(ax - b, ay - 0.3, '#ffffff55', 2 * b, 0.6); dot(ax - 0.3, ay - b, '#ffffff55', 0.6, 2 * b);
       const tt = now() - st.t0;
-      if (q === 'h') { const x = ax + linePos(tt) * R; dot(x - 1, ay - b, COL.dark, 3, 2 * b); dot(x, ay - b, c, 1, 2 * b); }
+      if (q === 'h') { const x = ax + linePos(tt) * R; dot(x - 1.2, ay - b, COL.dark, 2.4, 2 * b); dot(x - 0.6, ay - b, c, 1.2, 2 * b); }
       else {
         const x = sx(st.hx), y = ay + linePos(tt) * R;
-        dot(x - 1, ay - b, COL.dark, 3, 2 * b); dot(x, ay - b, COL.bone, 1, 2 * b);
-        dot(ax - b, y - 1, COL.dark, 2 * b, 3); dot(ax - b, y, c, 2 * b, 1);
+        dot(x - 1.2, ay - b, COL.dark, 2.4, 2 * b); dot(x - 0.6, ay - b, COL.bone, 1.2, 2 * b);
+        dot(ax - b, y - 1.2, COL.dark, 2 * b, 2.4); dot(ax - b, y - 0.6, c, 2 * b, 1.2);
       }
     }
-    if (q === 'fly' || q === 'rest') {
-      if (st.target) { ring(sx(st.target.x), sy(st.target.y), T.luck * R, COL.bone); dot(sx(st.target.x), sy(st.target.y), COL.bone); }
-    }
+    if ((q === 'fly' || q === 'rest') && st.target) ring(sx(st.target.x), sy(st.target.y), T.luck * R, COL.bone);
     // the crossbow leans toward where it is pointing, and the hand is never quite still
     const loaded = q === 'aim' || q === 'cpuaim' || q === 'h' || q === 'v';
     const aimX = loaded ? st.aim.x : st.target ? st.target.x : 0, bowX = CX + Math.max(-1, Math.min(1, aimX)) * R * 0.45;
     if (q === 'fly') {
       // the bolt in the air: a short streak from the crossbow to the board
-      const k = Math.min(1, (now() - st.t0) / FLY), x0 = bowX, y0 = MUZZLE, x1 = sx(st.hit.x), y1 = sy(st.hit.y);
-      for (let i = 0; i < 9; i++) { const kk = Math.max(0, k - i * 0.03); dot(x0 + (x1 - x0) * kk, y0 + (y1 - y0) * kk, i === 0 ? COL.steel : i > 6 ? COL[st.who] : COL.shaft); }
+      const k = Math.min(1, (now() - st.t0) / FLY), k0 = Math.max(0, k - 0.22), x1 = sx(st.hit.x), y1 = sy(st.hit.y), at = kk => [bowX + (x1 - bowX) * kk, MUZZLE + (y1 - MUZZLE) * kk];
+      const head = at(k), tail = at(k0);
+      line(tail[0], tail[1], head[0], head[1], COL.shaft, 1.2); disc(tail[0], tail[1], 1.2, COL[st.who]); disc(head[0], head[1], 0.9, COL.steel);
     }
     if (q !== 'over') {
       const since = now() - st.t0, kick = q === 'fly' ? 6 : q === 'rest' ? Math.max(0, 6 - since * 12) : 0; // recoil, then settle
-      const breathe = loaded ? Math.sin(now() * 2.2) * 1.2 : 0;
-      // drawn small on a scrap picture, then blown up 1.5 times so it sits close to you; the fist runs off the bottom of the screen
-      pen = NEAR.getContext('2d'); pen.clearRect(0, 0, 120, 110); pen.setTransform(1, 0, 0, 1, 0, -196);
-      crossbow(60, 0, st.who, loaded);
-      pen.setTransform(1, 0, 0, 1, 0, 0); pen = ctx;
-      const nx = Math.round(bowX + (loaded ? Math.sin(now() * 1.3) * 0.8 : 0) - 90), ny = Math.round(H - 71 * 1.5 + kick + breathe);
-      ctx.drawImage(NEAR, nx, ny, 180, 165);
+      const breathe = loaded ? Math.sin(now() * 2.2) * 1.2 : 0, sway = loaded ? Math.sin(now() * 1.3) * 0.8 : 0;
+      crossbow(bowX + sway, kick + breathe, st.who, loaded);
       // bolts still in the quiver, bottom corner (the one on the crossbow is not counted)
       const left = T.darts - st.dart - 1;
-      for (let i = 0; i < left; i++) bolt(8 + i * 7, H - 22, st.who, 18);
+      for (let i = 0; i < left; i++) bolt(9 + i * 7, H - 22, st.who, 18);
     }
   }
 
