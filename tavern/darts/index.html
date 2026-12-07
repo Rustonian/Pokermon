@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="darts.css?v=2">
+<link rel="stylesheet" href="darts.css?v=3">
 </head>
 <body>
 <main id="darts">
@@ -18,9 +18,9 @@
     <button class="chip" id="sound" type="button" aria-pressed="true">Sound on</button>
   </header>
 
-  <!-- screen 1: pick who to throw against -->
+  <!-- screen 1: pick who to shoot against -->
   <section id="pick">
-    <p class="lead">Three regulars are at the board tonight. Who will you throw against?</p>
+    <p class="lead">Three regulars are at the board tonight. Who will you shoot against?</p>
     <div id="rivals"></div>
   </section>
 
@@ -42,7 +42,7 @@
     <div class="round" id="round">Round 1 of 3</div>
 
     <div class="stage">
-      <canvas id="board" width="200" height="236" aria-label="Dartboard"></canvas>
+      <canvas id="board" width="200" height="256" aria-label="Dartboard"></canvas>
       <div class="call hidden" id="call"></div>
       <div class="result hidden" id="result">
         <canvas class="face big" id="faceEnd" width="16" height="16"></canvas>
@@ -63,14 +63,14 @@
       <li>Drag on the board to pick the spot you want to hit, then lock your aim.</li>
       <li>A line swings left and right across your aim. Tap to stop it.</li>
       <li>A second line swings up and down. Tap to stop it.</li>
-      <li>Where the two lines cross is where you throw. The dart lands somewhere inside the circle around it.</li>
+      <li>Where the two lines cross is where your crossbow shoots. The dart lands somewhere inside the circle around it.</li>
     </ol>
-    <p>Three darts a turn, three turns each. Highest total wins. Outer ring doubles, middle ring triples, the bull is 50.</p>
+    <p>Three shots a turn, three turns each. Highest total wins. Outer ring doubles, middle ring triples, the bull is 50.</p>
   </details>
   <a class="back" href="../../">Back to the card table</a>
 </main>
-<script src="logic.js?v=2"></script>
-<script src="art.js?v=2"></script>
-<script src="darts.js?v=2"></script>
+<script src="logic.js?v=3"></script>
+<script src="art.js?v=3"></script>
+<script src="darts.js?v=3"></script>
 </body>
 </html>
