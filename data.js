@@ -83,10 +83,10 @@
     { id: 'snapping_turtle', icon: '🐢', name: 'Giant Turtle', cls: 'brute', hp: 120, retreat: 2, attacks: [
       { name: 'Shell Up', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
-    { id: 'volcanic_rock', icon: '🌋', name: 'Volcano', cls: 'brute', hp: 150, retreat: 3, armor: 10,
+    { id: 'volcanic_rock', icon: '🌋', name: 'Volcano', cls: 'brute', hp: 130, retreat: 3, armor: 10,
       ability: 'Rock Solid: takes 10 less damage from every attack', attacks: [
       { name: 'Magma Burn', dmg: 20, total: 8, min: 4, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
-      { name: 'Eruption', dmg: 100, total: 30, min: 20, effect: 'benchsplash', ownBench: 10, selfDmg: 30, text: 'Also 10 to every Bench Player on both sides. Deals 30 to itself' } ] },
+      { name: 'Eruption', dmg: 100, total: 30, min: 20, effect: 'benchsplash', ownBench: 10, selfDmg: 30, discard: 1, text: 'Also 10 to every Bench Player on both sides. Deals 30 to itself. Then discard 1 attached card' } ] },
     { id: 'cyclops', icon: '👁️', name: 'Cyclops', cls: 'brute', hp: 110, retreat: 2, attacks: [
       { name: 'Boulder Toss', dmg: 40, total: 12, min: 6, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Crushing Grip', dmg: 70, total: 22, min: 12 } ] },
