@@ -1204,7 +1204,7 @@
       case 'dispel': return alive(O).some(i => O.chars[i].energy.length);
       case 'rage': return attackReady(v);
       case 'soullink': return alive(P).length > 1 && alive(P).some(i => P.chars[i].energy.length);
-      case 'mirror': return !!P.arena && P.hand.length > 0;
+      case 'mirror': return !!P.arena;
       case 'phoenix': return P.ko.length > 0 && hearts >= 2;
       case 'map': return (room && (v.deckCount > 0 || v.discard.length > 0)) || v.actDeckCount > 0 || v.actDiscard.length > 0;
       case 'grave': return room && v.discard.length > 0;
@@ -1718,7 +1718,7 @@
       case 'banish': return { keys: theirs(O.arena ? O.bench : []), hint: 'an opposing Bench Player' };
       case 'dispel': return { keys: theirs(alive(O).filter(i => O.chars[i].energy.length)), hint: 'an opposing Player with attached cards' };
       case 'soullink': return { keys: mine(alive(P).filter(i => alive(P).some(j => j !== i && P.chars[j].energy.length))), hint: 'the Player who should receive the cards' };
-      case 'mirror': return { keys: mine(P.arena && P.hand.length ? [P.arena] : []), hint: 'your Arena Player' };
+      case 'mirror': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
       case 'phoenix': return { keys: mine(P.ko), hint: 'one of your knocked-out Players' };
       case 'trap': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
     }
@@ -1744,11 +1744,7 @@
         if (ids) act({ ...base, cardIds: ids, to: iid });
         return;
       }
-      case 'mirror': {
-        const cardId = await choose('Discard which card for the Mirror Shield?', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })));
-        if (cardId) act({ ...base, cardId });
-        return;
-      }
+      case 'mirror': return act(base);
       case 'phoenix': {
         const hearts = P.hand.filter(E.isHeart);
         if (hearts.length < 2) return toast('You need 2 hearts in hand.');

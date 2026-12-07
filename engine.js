@@ -754,8 +754,7 @@
       }
       case 'mirror': {
         if (!arena) return 'No Arena Player.';
-        const cs = takeFromHand(P, [a.cardId]); if (!cs) return 'Choose a card to discard.';
-        st.discard.push(cs[0]); arena.status.mirror = true;
+        arena.status.mirror = true; // free: no card from the hand
         msg = `shields ${shortName(arena)} until next turn`; break;
       }
       case 'phoenix': {

@@ -208,7 +208,7 @@
     { id: 'rage', icon: '🍺', name: 'Rage Draught', copies: 2, text: 'Your attack this turn does 20 more damage' },
     { id: 'crystal', icon: '🔮', name: 'Crystal Ball', copies: 1, text: 'Look at the top 3 cards of the draw pile; take 1' },
     { id: 'soullink', icon: '🔗', name: 'Soul Link', copies: 1, text: 'Move attached cards between your own Players' },
-    { id: 'mirror', icon: '🪞', name: 'Mirror Shield', copies: 2, text: "Discard any card from your hand: prevent all damage to your Arena Player on your opponent's next turn" },
+    { id: 'mirror', icon: '🪞', name: 'Mirror Shield', copies: 2, text: "Prevent all damage to your Arena Player on your opponent's next turn" },
     { id: 'phoenix', icon: '🪶', name: 'Phoenix Feather', copies: 1, text: 'Discard 2 hearts: return one knocked-out Player to your Bench with 30 HP' },
     { id: 'map', icon: '🗺️', name: 'Treasure Map', copies: 1, text: 'Search the draw pile for any 1 playing card and the Activity pile for any 1 Activity card. Take both, then shuffle both piles' },
     { id: 'loaded', icon: '🪙', name: 'Loaded Coin', copies: 1, text: "For 2 turns (this one and your opponent's next), every coin flip goes your way: yours land heads and your opponent's land tails. Attacks, waking up, Nine Lives, Apparition, Dodge and Dread all count" },

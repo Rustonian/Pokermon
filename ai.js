@@ -159,7 +159,7 @@
           const t = O.bench.map(i => O.chars[i]).find(c => hpLeft(c) <= raw);
           if (t) return { ...base, iid: t.iid }; break;
         }
-        case 'mirror': if (me && hpLeft(me) <= 50 && P.hand.length >= 2) return { ...base, cardId: maxBy(P.hand, c => -cardValue(c)).id }; break;
+        case 'mirror': if (me && hpLeft(me) <= 50) return base; break;
         case 'map': if ((P.hand.length < HAND_LIMIT && (st.deck.length || st.discard.length)) || st.actDeck.length || st.actDiscard.length) return base; break;
         case 'grave': {
           if (P.hand.length >= HAND_LIMIT || !me) break;
