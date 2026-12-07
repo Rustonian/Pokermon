@@ -125,6 +125,10 @@ leaderboard. The game calls it after every challenge and carries on whether or n
   `push_keys`, which only the function can read. Deploy it with JWT verification on
   (`supabase functions deploy turn-push`).
 - If `push_keys` is ever emptied, every device has to switch notifications off and on again.
+- `supabase/functions/tomato-push` sends "X hurled a tomato at thee!" when a player throws a tomato in a
+  saved game. At most one an hour from one thrower to one target (table `tomato_pushes`, section 14 of
+  `schema.sql`). Uses the same keys as turn-push. Deploy it with JWT verification on
+  (`supabase functions deploy tomato-push`).
 
 ## Chat and the Tavern
 - Section 13 of `schema.sql`. Nothing else to set up: the Tavern's live updates are switched on by the

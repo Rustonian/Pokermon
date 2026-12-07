@@ -198,6 +198,9 @@
   A.pushDrop = async endpoint => { const { error } = await sb.rpc('push_unsubscribe', { p_endpoint: endpoint }); if (error) fail(error); };
   // tell the other player's devices it is their turn. Best effort: the game never waits on it.
   A.turnPush = id => { try { if (sb && id && A.uid()) sb.functions.invoke('turn-push', { body: { game: id } }).catch(() => { }); } catch (e) { } };
+  // a tomato thrown in a saved game: notify the other player, at most once an hour (supabase/functions/tomato-push).
+  // Resolves to { sent, why }; never throws.
+  A.tomatoPush = id => { try { if (sb && id && A.uid()) return sb.functions.invoke('tomato-push', { body: { game: id } }).then(r => (r && r.data) || {}, () => ({})); } catch (e) { } return Promise.resolve({}); };
   A.challengeAccept = async id => { const { data, error } = await sb.rpc('accept_challenge', { p_game: id }); if (error) fail(error); return data; };
 
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.
