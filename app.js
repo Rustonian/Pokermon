@@ -178,7 +178,7 @@
         ${homeAcctBtn()}
       </div>
       ${join ? '' : gamesHtml()}
-      <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link" ${on(showLeaderboard)}>Leaderboard</button>` : ''}</div>
+      <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link lbl" ${on(showLeaderboard)}>${trophyIco()}Leaderboard</button>` : ''}</div>
       ${installBtn()}${pushBtn()}
       <div class="footlinks"><button class="link" ${on(showSkins)}>Colors</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
       <div class="footlinks legal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></div>
@@ -374,7 +374,7 @@
         <div><b>3</b><span>You start with 3, and draw another every time one of your Players is knocked out.</span></div>
         <div><b>∞</b><span>Play <b>as many as you like</b> on your turn, on top of your one card play. Drag them onto their target, or onto the board.</span></div>
       </div>
-      <p class="muted">Tap one in your hand to read it. The full list is under ☰ Menu, Activity cards.</p>` },
+      <p class="muted">Tap one in your hand to read it. The full list is under ☰ Menu, Rules.</p>` },
     { t: 'Extra plays', h: () => `
       <div class="tpts">
         <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
@@ -765,31 +765,6 @@
   setInterval(() => { if ((app.mode ? app.view : !app.page) && document.visibilityState !== 'hidden') loadGames(); }, 20000);
   function gameSeat(g) { return g.host === ACCT.uid() ? 0 : 1; }
   function myMove(g) { return g.status === 'active' && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
-  // Nudge: one email per turn to the player the game is waiting on. The server has the final say;
-  // 'pkm-nudged' only remembers it on this device so the button can show as used.
-  function nudgeKey(g) { return ((g.meta && g.meta.gid) || g.id) + ':' + (g.turn_no || 0); }
-  function canNudge(g) { return !!g && g.status === 'active' && !!g.guest && g.waiting_on === 1 - gameSeat(g); }
-  function wasNudged(g) { return (store.get('pkm-nudged') || {})[g.id] === nudgeKey(g); }
-  async function nudge(g) {
-    if (app.nudging) return; app.nudging = true;
-    const opp = gameSeat(g) ? g.host_name : g.guest_name;
-    const mark = () => { const n = store.get('pkm-nudged') || {}; n[g.id] = nudgeKey(g); store.set('pkm-nudged', n); };
-    try {
-      const r = await ACCT.nudge(g.id);
-      if (r.sent) { mark(); toast(`Nudged ${opp}. One nudge per turn.`); }
-      else if (r.why === 'already') { mark(); toast(`You already nudged ${opp} this turn.`); }
-      else if (r.why === 'off') { mark(); toast(`${opp} has emails switched off.`); }
-      else if (r.why === 'moved') { toast('No need. It is not their turn any more.'); loadGames(true); }
-      else toast("Couldn't send the nudge. Try again in a bit.");
-    } catch (e) { toast(e.message); }
-    app.nudging = false;
-    if (!app.mode && !app.page) renderLobby(); else if (app.menuOpen && sheetOpen()) showMenu();
-  }
-  function nudgeHtml(g, h, cls) {
-    if (!canNudge(g)) return '';
-    const opp = esc(gameSeat(g) ? g.host_name : g.guest_name);
-    return wasNudged(g) ? `<p class="muted nudged">Nudged ${opp} this turn</p>` : `<button class="${cls}" ${h(() => nudge(g))}>Nudge ${opp}</button>`;
-  }
   function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
   // challenges: a saved game that has not started yet, waiting for the challenged player (the guest) to answer
   const CHAL_DAYS = 7, CHAL_MAX = 5;
@@ -867,7 +842,7 @@
       const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid) : null;
       const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
       return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>` + nudgeHtml(g, on, 'link nudge');
+        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`;
     }).join('')}</div>`;
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
@@ -1164,22 +1139,6 @@
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
     return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i) && !E.resting(c, a) && !E.spent(c, a));
   }
-  // ---------- clock ----------
-  // Time each player has taken so far, beside their name. The running one ticks every second without a full redraw.
-  function clockText(ms) {
-    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), pad = n => String(n).padStart(2, '0');
-    return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
-  }
-  function clockHtml(v, p) {
-    if (!v.clock) return '';
-    const run = v.clock.who === p;
-    return `<span class="clk ${run ? 'run' : ''}" data-clk="${p}" title="Time taken on their turns, from Draw to ending the turn">${clockText(E.clockMs(v, p, Date.now()))}</span>`;
-  }
-  setInterval(() => {
-    const v = app.view; if (!v || !v.clock || v.clock.who == null) return;
-    const el = document.querySelector(`[data-clk="${v.clock.who}"]`);
-    if (el) el.textContent = clockText(E.clockMs(v, v.clock.who, Date.now()));
-  }, 1000);
   function retreatText(n) { return n ? `${n} card${n === 1 ? '' : 's'}` : 'free'; }
   function canRetreat(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
@@ -1387,10 +1346,10 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
+      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
       <div class="vs">${rankBadge(v)}${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
-      <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
+      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
+      <button class="link menu" aria-label="Menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
@@ -2074,18 +2033,15 @@
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
     // the leaderboard opens over the game; closing it drops you back on the board
-    const lbLink = ACCT.enabled ? `<button class="link one" ${son(showLeaderboard)}>🏆 Leaderboard</button>` : '';
+    const lbLink = ACCT.enabled ? `<button class="link one lbl" ${son(showLeaderboard)}>${trophyIco()}Leaderboard</button>` : '';
     openSheet(`<h3>Menu</h3>
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       ${switchHtml()}
       <button class="btn alt" ${son(showRules)}>Rules</button>
-      <button class="btn alt" ${son(showRoster)}>Characters</button>
-      <button class="btn alt" ${son(() => showRoster('activities'))}>Activity cards</button>
       <button class="btn alt" ${son(showFeedback)}>Send feedback</button>
       ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
       ${lookPicker(son, showMenu)}
       ${app.mode === 'cloud' ? `<p class="muted" style="margin:14px 0 0">This game is saved. Leave whenever you like and pick it up again from the home screen.</p>
-        ${nudgeHtml((cloud.list || []).find(x => x.id === cloud.id), son, 'btn alt')}
         <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to home</button>
         ${lbLink}
         ${app.view && app.view.phase !== 'over' ? `<button class="link one" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
@@ -2292,7 +2248,7 @@
   function rankNote(v) {
     const r = rankInfo(v);
     if (!r) return '';
-    const lb = `<button class="btn alt" ${on(showLeaderboard)}>🏆 Leaderboard</button>`;
+    const lb = `<button class="btn alt lbl" ${on(showLeaderboard)}>${trophyIco()}Leaderboard</button>`;
     if (r.tourney) { tour.at = 0; return `<p class="muted">Christmas Tournament, ${esc(matchName(r.tmatch).toLowerCase())}. The bracket moves on by itself. Tournament games don't count on the leaderboard.</p>
       <button class="btn" ${on(() => { leave(); openTourney(); })}>🎄 See the bracket</button>`; }
     if (!r.ranked) return `<p class="muted">Unranked game. It counts on the leaderboard when both players are signed in before the game starts.</p>${lb}`;
@@ -2564,10 +2520,10 @@
       <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
       <p class="muted">Badges are earned in ranked games only.</p>
       ${chal}
-      ${mine ? `<div class="sets">${setRow('Emails', 'Challenges and nudges from other players', myEmails(), toggleEmails)}${pushRow()}</div>
+      ${mine ? `<div class="sets">${setRow('Emails', 'Challenges from other players', myEmails(), toggleEmails)}${pushRow()}</div>
         <button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
-      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? 'Back to leaderboard' : 'Close'}</button>`;
+      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`;
   }
   function myEmails() { return !ACCT.profile || ACCT.profile.emails !== false; }
   function toggleEmails() {
@@ -2706,9 +2662,13 @@
     load().then(d => { if (tok === sheetTok) { openSheet(`<h3>${title}</h3>${body(d)}<button class="btn ghost" ${son(closeSheet)}>Close</button>`); } },
       e => { if (tok === sheetTok) { openSheet(`<h3>${title}</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); } });
   }
+  // the plain, one-color trophy that sits beside every Leaderboard link (it takes the color of the text around it)
+  function trophyIco() {
+    return `<svg class="lbi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 3h10v2h3a1 1 0 0 1 1 1v2a4 4 0 0 1-4.2 4A5 5 0 0 1 13 14.9V18h3a1 1 0 0 1 1 1v2H7v-2a1 1 0 0 1 1-1h3v-3.1A5 5 0 0 1 7.2 12 4 4 0 0 1 3 8V6a1 1 0 0 1 1-1h3V3Zm0 4H5v1a2 2 0 0 0 2 2V7Zm10 3a2 2 0 0 0 2-2V7h-2v3Z"/></svg>`;
+  }
   function showLeaderboard() {
     const me = ACCT.uid();
-    loadSheet('🏆 Leaderboard', ACCT.leaderboard, rows => {
+    loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, ACCT.leaderboard, rows => {
       if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
       const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
       const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
@@ -2800,7 +2760,6 @@
     rules: [
       [null, "<b>Every infection is contagious now.</b> If a Player infected by any attack goes from the Arena to the Bench, however it gets there, the rest of its team is infected too. It spreads once: teammates who catch it that way cannot pass it on, and the carrier cannot spread it again. Heal it first and it is safe to move. Street Rat's Plague is still the only attack that infects a whole team at once.", '🩸'],
       [null, "<b>Turn notifications.</b> Get a notification on your phone when it is your turn. Open your profile and switch Notifications on. On iPhone and iPad, add Motley52 to your home screen first and switch them on from there.", '🔔'],
-      [null, "<b>Nudge.</b> Waiting on someone? Tap Nudge under the game on your home screen, or in the game menu, and they get an email. One nudge per turn. Switch emails off in your profile if you would rather not get them.", '🃏'],
       [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
       [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
       ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],

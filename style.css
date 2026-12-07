@@ -42,15 +42,15 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: stretch; gap: 6px; padding: 6px 0 8px; background: var(--bg); }
 .who { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 12px; background: var(--panel); border: 2px solid var(--line); color: var(--dim); }
 .who b { display: block; font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.who .clk { float: right; margin-left: 6px; font: 700 12px/20px 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .75; }
-.who .clk.run { opacity: 1; }
 .who.on { background: var(--gold); border-color: #fff2c4; color: #4a3500; box-shadow: 0 0 14px #f2c14e88; }
 .who.on b { color: var(--on-gold); }
 .vs { align-self: center; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); text-align: center; }
 .vs .rkd { display: block; font-size: 16px; line-height: 1; margin-bottom: 2px; cursor: pointer; letter-spacing: 0; }
 .vs .rkd.off { filter: grayscale(1); opacity: .35; }
-.topbar .menu { margin: 0; text-decoration: none; font-size: 20px; padding: 0 4px; position: relative; }
-.topbar .menu .dot { position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--gold); color: #4a3500; font: 800 10px/16px Inter, sans-serif; font-style: normal; text-align: center; }
+/* the menu button: a full-size box like the name boxes, big enough to hit with a thumb */
+.topbar .menu { flex: 0 0 48px; min-height: 46px; margin: 0; padding: 0; text-decoration: none; font-size: 26px; line-height: 1; font-weight: 700; color: var(--text); background: var(--panel); border: 2px solid var(--line); border-radius: 12px; position: relative; touch-action: manipulation; }
+.topbar .menu:active { transform: scale(.94); border-color: var(--gold); }
+.topbar .menu .dot { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--gold); color: #4a3500; font: 800 10px/16px Inter, sans-serif; font-style: normal; text-align: center; }
 .games.switch { max-width: none; margin: 0; }
 .side { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
 .side.opp { margin-bottom: 8px; background: #2a1626; border-color: #8a3a4c; }
@@ -313,7 +313,7 @@ body.dragging { cursor: grabbing; }
 [data-theme="felt"][data-felt="sage"] .side.mine { border-color: #1f4f8aa6; }
 [data-theme="felt"][data-felt="sage"] .side.opp .bench-label { color: #7a1f2e; }
 [data-theme="felt"][data-felt="sage"] .side.mine .bench-label { color: #1d4a80; }
-[data-theme="felt"][data-felt="sage"] .who { border-color: #00000040; }
+[data-theme="felt"][data-felt="sage"] .who, [data-theme="felt"][data-felt="sage"] .topbar .menu { border-color: #00000040; }
 [data-felt="sage"] .logo, [data-felt="sage"] .turnbox .big { background-image: linear-gradient(180deg, #8a5a0a, #5e3a04); }
 /* candlelit tavern: dark planks drawn as plain seams, lit by a warm pool of light */
 :root { --planks: repeating-linear-gradient(90deg, transparent 0 94px, #00000059 94px 96px, #ffffff0a 96px 97px); }
@@ -332,7 +332,7 @@ html[data-theme="felt"] { min-height: 100%; background:
 [data-theme="felt"] .topbar { background: linear-gradient(#ffffff17, #ffffff12), var(--fuzz), var(--bg); margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
 
 /* table zones: stitched outlines on the felt instead of colored panels */
-[data-theme="felt"] .who { background: #0000003d; border-color: #ffffff33; }
+[data-theme="felt"] .who, [data-theme="felt"] .topbar .menu { background: #0000003d; border-color: #ffffff33; }
 [data-theme="felt"] .who.on { background: var(--gold); border-color: #fff2c4; }
 [data-theme="felt"] .side { background: #0000001f; border: 1.5px dashed #ffffff59; box-shadow: inset 0 2px 10px #00000033; }
 [data-theme="felt"] .side.opp { border-color: #ffb9c4a6; }
@@ -502,11 +502,10 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
 .who b { display: flex; align-items: baseline; gap: 5px; }
 .who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* the name box: name, then the time on the right; rank and bragging icons get their own line underneath */
+/* the name box: name; rank and bragging icons get their own line underneath */
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .who b { flex: 1; min-width: 0; }
 .who .wst { order: 3; flex: 0 0 100%; font-size: 13px; line-height: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; }
-.who .clk { order: 2; float: none; margin-left: 0; }
 .stchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .stchip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .pstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
@@ -605,10 +604,6 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 /* chat lines in the log (last in the file so they beat the newest-line colour) */
 .mid .logstrip div.say, .sheet-panel .logfull div.say, .recap .evline.say { color: var(--gold); font-weight: 600; overflow-wrap: anywhere; }
 
-/* Nudge: the link under a game that is waiting on the other player */
-.games .link.nudge, .games .nudged { display: block; margin: 2px 0 10px auto; font-size: 13px; text-align: right; }
-.games .link.nudge { color: var(--gold); font-weight: 700; }
-.nudged { margin: 8px 0 0; font-size: 13px; }
 .welcome p { margin-top: 12px; line-height: 1.4; }
 .welcome .btn { margin-top: 14px; }
 .welcome .godspeed { margin-top: 18px; text-align: center; font-style: italic; opacity: .8; }
@@ -655,3 +650,8 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .sheet-panel h3.instead { margin: 18px 0 6px; }
 .footlinks.legal { margin-top: 4px; font-size: 12px; }
 .footlinks.legal a { color: var(--dim); text-decoration: none; }
+/* Leaderboard links: a touch bigger than their neighbours, with the plain trophy beside them */
+.lbi { width: 1.05em; height: 1.05em; margin-right: .3em; vertical-align: -.16em; flex: none; }
+.lobby .toplinks .link.lbl { font-size: 16px; font-weight: 600; }
+.sheet-panel .link.one.lbl { font-size: 15px; font-weight: 600; }
+.btn.lbl { font-size: 1.08em; }
