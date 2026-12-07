@@ -125,3 +125,18 @@ leaderboard. The game calls it after every challenge and carries on whether or n
   `push_keys`, which only the function can read. Deploy it with JWT verification on
   (`supabase functions deploy turn-push`).
 - If `push_keys` is ever emptied, every device has to switch notifications off and on again.
+
+## Chat and the Tavern
+- Section 13 of `schema.sql`. Nothing else to set up: the Tavern's live updates are switched on by the
+  same section (it adds the `tavern` table to the `supabase_realtime` publication).
+- **Game chat:** in a saved game, messages go in `game_chat` through `game_say()`; only the two players
+  can read them, and the newest 200 per game are kept. Live rooms (not saved) send chat straight between
+  the two devices. Chat never goes inside the saved game.
+- **The Tavern:** one room for every signed-in player, in `tavern`, written only by `tavern_say()` and by
+  two triggers that post ranked wins (`matches`) and new badges (`badges`). The newest 500 lines are kept.
+- **Admins** can delete a Tavern message and ban or unban a player (a ban also takes their messages down).
+  Make someone an admin in the SQL Editor:
+  `insert into public.chat_admins (user_id) select id from public.profiles where username = 'NAME';`
+- **Word filter:** `chat_words` (Table Editor). Lower case letters only; the word and its -s, -ed, -ing,
+  -er, -y and -ty forms are starred out of Tavern messages. Game chat between two players is not filtered.
+- Mute is per device and per account, kept in the browser.

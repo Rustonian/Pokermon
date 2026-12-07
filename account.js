@@ -215,6 +215,54 @@
     if (error) fail(error);
   };
 
+  // Chat (section 13 of schema.sql). Game chat: the two players of a saved game. The Tavern: every signed-in player.
+  const CHAT_COLS = 'id, user_id, name, body, created_at';
+  A.gameChat = async id => {
+    const { data, error } = await sb.from('game_chat').select(CHAT_COLS).eq('game', id).order('id', { ascending: false }).limit(100);
+    if (error) fail(error);
+    return (data || []).reverse();
+  };
+  A.gameSay = async (id, text) => { const { data, error } = await sb.rpc('game_say', { p_game: id, p_text: text }); if (error) fail(error); return data; };
+  A.tavern = async () => {
+    const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').order('id', { ascending: false }).limit(100);
+    if (error) fail(error);
+    return (data || []).reverse();
+  };
+  A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
+  A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
+  A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
+  A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
+  // crests for the names in the Tavern
+  A.crests = async ids => {
+    if (!ids.length) return [];
+    const { data, error } = await sb.from('profiles').select().in('id', ids); // every column: crest is there once the database has it
+    if (error) fail(error);
+    return data || [];
+  };
+  // new and removed Tavern lines, as they happen
+  A.tavernFeed = (onAdd, onDrop) => {
+    if (!sb) return null;
+    const ch = sb.channel('tavern-feed-' + Math.random().toString(36).slice(2, 8))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern' }, p => onAdd(p.new))
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'tavern' }, p => onDrop(p.old && p.old.id));
+    ch.subscribe();
+    return ch;
+  };
+  // who is in the Tavern right now. Everyone signed in listens (the home screen shows the count);
+  // only players on the Tavern page are counted. onSync gets the list of { id, name } in the room;
+  // onReady runs once the room is joined (only then can a player be counted in).
+  A.tavernRoom = (onSync, onReady) => {
+    if (!sb) return null;
+    const ch = sb.channel('motley-tavern', { config: { presence: { key: (A.user && A.user.id) || 'x' + Math.random() } } });
+    ch.on('presence', { event: 'sync' }, () => {
+      const st = ch.presenceState(), list = [];
+      for (const k of Object.keys(st)) { const m = st[k] && st[k][0]; if (m && m.id) list.push({ id: m.id, name: m.name }); }
+      onSync(list);
+    });
+    ch.subscribe(st => { if (st === 'SUBSCRIBED' && onReady) onReady(); });
+    return ch;
+  };
+
   // Realtime room used as the backup route for online play (see the relay section in app.js).
   A.channel = name => (sb ? sb.channel(name, { config: { broadcast: { self: false } } }) : null);
   A.dropChannel = ch => { if (sb && ch) sb.removeChannel(ch); };

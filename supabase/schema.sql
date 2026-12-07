@@ -1120,3 +1120,239 @@ as $$
 $$;
 revoke all on function public.push_unsubscribe(text) from public, anon;
 grant execute on function public.push_unsubscribe(text) to authenticated;
+
+-- 13. Chat ----------------------------------------------------------------------
+-- Two kinds of chat, both live:
+--   Game chat: the two players of a saved game talk while they play, on either turn. Messages live
+--     beside the game (never inside the saved game), so chatting can't clash with a move. Only the two
+--     players can read them. The newest 200 per game are kept. Live rooms (games that are not saved)
+--     send their chat straight between the two devices and never touch the database.
+--   The Tavern: one room for every signed-in player. The newest 500 lines are kept and the game shows
+--     the last 100. Besides what players say, the database posts a line when a ranked game is recorded
+--     and when someone earns a badge.
+-- Players never write either table directly: game_say() and tavern_say() are the only way in.
+-- Moderation: chat_words is the word filter for the Tavern (edit it in the Table Editor), chat_admins
+-- lists who can delete Tavern messages and ban players, chat_bans lists who can't post there.
+
+-- a message tidied: control characters out, runs of spaces squeezed, trimmed, cut to n characters
+create or replace function public.chat_tidy(s text, n int) returns text
+language sql immutable set search_path = public
+as $$
+  select btrim(left(btrim(regexp_replace(regexp_replace(coalesce(s, ''), '[[:cntrl:]\u2028\u2029]', ' ', 'g'), '\s+', ' ', 'g')), n));
+$$;
+
+create table if not exists public.game_chat (
+  id bigint generated always as identity primary key,
+  game uuid not null references public.games (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  name text not null,
+  body text not null check (char_length(body) between 1 and 200),
+  created_at timestamptz not null default now()
+);
+create index if not exists game_chat_game on public.game_chat (game, id);
+create index if not exists game_chat_user on public.game_chat (user_id);
+alter table public.game_chat enable row level security;
+revoke all on public.game_chat from anon, authenticated;
+grant select on public.game_chat to authenticated;
+drop policy if exists "players read their game chat" on public.game_chat;
+create policy "players read their game chat" on public.game_chat for select to authenticated
+  using (exists (select 1 from public.games g where g.id = game_chat.game and (select auth.uid()) in (g.host, g.guest)));
+
+-- say something in a saved game; returns the new message's id
+create or replace function public.game_say(p_game uuid, p_text text)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  g public.games;
+  t text := public.chat_tidy(p_text, 200);
+  nm text;
+  nid bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into g from public.games where id = p_game;
+  if not found or g.guest is null or me not in (g.host, g.guest) then raise exception 'You are not in that game.'; end if;
+  if t = '' then raise exception 'Type a message first.'; end if;
+  if (select count(*) from public.game_chat where game = p_game and user_id = me and created_at > now() - interval '1 minute') >= 30 then
+    raise exception 'Slow down a moment.';
+  end if;
+  select username into nm from public.profiles where id = me;
+  insert into public.game_chat (game, user_id, name, body) values (p_game, me, coalesce(nm, 'Player'), t) returning id into nid;
+  delete from public.game_chat where game = p_game
+    and id < (select id from public.game_chat where game = p_game order by id desc offset 199 limit 1);
+  return nid;
+end $$;
+revoke all on function public.game_say(uuid, text) from public, anon;
+grant execute on function public.game_say(uuid, text) to authenticated;
+
+create table if not exists public.tavern (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('say', 'win', 'badge')),
+  user_id uuid references public.profiles (id) on delete cascade,
+  name text,
+  body text check (body is null or char_length(body) between 1 and 200),
+  data jsonb,                                   -- win: loser, loser_name, turns. badge: badge
+  created_at timestamptz not null default now()
+);
+create index if not exists tavern_user on public.tavern (user_id);
+alter table public.tavern enable row level security;
+revoke all on public.tavern from anon, authenticated;
+grant select on public.tavern to authenticated;
+drop policy if exists "signed-in players read the tavern" on public.tavern;
+create policy "signed-in players read the tavern" on public.tavern for select to authenticated using (true);
+-- the game hears new lines (and deleted ones) as they happen
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tavern') then
+    alter publication supabase_realtime add table public.tavern;
+  end if;
+end $$;
+
+create table if not exists public.chat_admins (
+  user_id uuid primary key references public.profiles (id) on delete cascade
+);
+alter table public.chat_admins enable row level security;
+revoke all on public.chat_admins from anon, authenticated;
+
+create table if not exists public.chat_bans (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  banned_by uuid references public.profiles (id) on delete set null,
+  banned_at timestamptz not null default now()
+);
+alter table public.chat_bans enable row level security;
+revoke all on public.chat_bans from anon, authenticated;
+
+-- whole words (and their -s, -ed, -ing, -er, -y, -ty forms) starred out of Tavern messages. Lower case letters only.
+create table if not exists public.chat_words (
+  word text primary key check (word ~ '^[a-z]{2,30}$')
+);
+alter table public.chat_words enable row level security;
+revoke all on public.chat_words from anon, authenticated;
+insert into public.chat_words (word) values
+  ('fuck'), ('fucker'), ('fucking'), ('motherfucker'), ('shit'), ('bullshit'), ('cunt'), ('bitch'), ('asshole'), ('dick'),
+  ('cock'), ('pussy'), ('whore'), ('slut'), ('bastard'), ('nigger'), ('nigga'), ('faggot'), ('fag'), ('retard'),
+  ('spic'), ('chink'), ('kike'), ('wetback'), ('tranny'), ('dyke')
+on conflict do nothing;
+
+create or replace function public.chat_filter(s text) returns text
+language plpgsql stable set search_path = public
+as $$
+declare w text;
+begin
+  for w in select word from public.chat_words loop
+    s := regexp_replace(s, '\m' || w || '(s|es|ed|ing|er|ers|y|ty)?\M', '****', 'gi');
+  end loop;
+  return s;
+end $$;
+revoke all on function public.chat_filter(text) from public, anon, authenticated;
+
+-- keep the newest 500 lines
+create or replace function public.tavern_prune() returns void
+language sql security definer set search_path = public
+as $$
+  delete from public.tavern where id < (select id from public.tavern order by id desc offset 499 limit 1);
+$$;
+revoke all on function public.tavern_prune() from public, anon, authenticated;
+
+-- say something in the Tavern; returns the new line's id
+create or replace function public.tavern_say(p_text text)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  t text := public.chat_tidy(p_text, 200);
+  nm text;
+  nid bigint;
+begin
+  select username into nm from public.profiles where id = me;
+  if me is null or nm is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t post in the Tavern.'; end if;
+  if t = '' then raise exception 'Type a message first.'; end if;
+  if exists (select 1 from public.tavern where user_id = me and kind = 'say' and created_at > now() - interval '3 seconds') then
+    raise exception 'Easy there. One message every few seconds.';
+  end if;
+  insert into public.tavern (kind, user_id, name, body) values ('say', me, nm, public.chat_filter(t)) returning id into nid;
+  perform public.tavern_prune();
+  return nid;
+end $$;
+revoke all on function public.tavern_say(text) from public, anon;
+grant execute on function public.tavern_say(text) to authenticated;
+
+-- what the Tavern needs to know about the player: can they post, can they moderate
+create or replace function public.tavern_me()
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'admin', exists (select 1 from public.chat_admins where user_id = auth.uid()),
+    'banned', exists (select 1 from public.chat_bans where user_id = auth.uid()));
+$$;
+revoke all on function public.tavern_me() from public, anon;
+grant execute on function public.tavern_me() to authenticated;
+
+-- admins: take a line down
+create or replace function public.tavern_delete(p_id bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.chat_admins where user_id = auth.uid()) then raise exception 'Only an admin can do that.'; end if;
+  delete from public.tavern where id = p_id;
+end $$;
+revoke all on function public.tavern_delete(bigint) from public, anon;
+grant execute on function public.tavern_delete(bigint) to authenticated;
+
+-- admins: ban a player from posting (their messages come down too), or lift the ban
+create or replace function public.tavern_ban(p_user uuid, p_on boolean)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid();
+begin
+  if not exists (select 1 from public.chat_admins where user_id = me) then raise exception 'Only an admin can do that.'; end if;
+  if p_user = me then raise exception 'You can''t ban yourself.'; end if;
+  if p_on then
+    insert into public.chat_bans (user_id, banned_by) values (p_user, me) on conflict do nothing;
+    delete from public.tavern where user_id = p_user and kind = 'say';
+  else
+    delete from public.chat_bans where user_id = p_user;
+  end if;
+end $$;
+revoke all on function public.tavern_ban(uuid, boolean) from public, anon;
+grant execute on function public.tavern_ban(uuid, boolean) to authenticated;
+
+-- news for the Tavern: a ranked game recorded, a badge earned. A problem here never stops the result or the badge.
+create or replace function public.tavern_on_match() returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  begin
+    insert into public.tavern (kind, user_id, name, data)
+      select 'win', new.winner, w.username, jsonb_build_object('loser', new.loser, 'loser_name', l.username, 'turns', new.turns)
+      from public.profiles w, public.profiles l where w.id = new.winner and l.id = new.loser;
+    perform public.tavern_prune();
+  exception when others then null;
+  end;
+  return new;
+end $$;
+revoke all on function public.tavern_on_match() from public, anon, authenticated;
+drop trigger if exists tavern_on_match on public.matches;
+create trigger tavern_on_match after insert on public.matches for each row execute function public.tavern_on_match();
+
+create or replace function public.tavern_on_badge() returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  begin
+    insert into public.tavern (kind, user_id, name, data)
+      select 'badge', new.user_id, p.username, jsonb_build_object('badge', new.badge) from public.profiles p where p.id = new.user_id;
+    perform public.tavern_prune();
+  exception when others then null;
+  end;
+  return new;
+end $$;
+revoke all on function public.tavern_on_badge() from public, anon, authenticated;
+drop trigger if exists tavern_on_badge on public.badges;
+create trigger tavern_on_badge after insert on public.badges for each row execute function public.tavern_on_badge();

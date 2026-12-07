@@ -176,6 +176,7 @@
         ${join ? '' : `<button class="link learn" ${on(showQuick)}>New? Learn to play</button>`}
         <button class="btn" ${on(() => join ? showInvite() : showPlay())}>${join ? 'Answer the challenge' : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${homeAcctBtn()}
+        ${join ? '' : tavernBtn()}
       </div>
       ${join ? '' : gamesHtml()}
       <div class="toplinks"><button class="link" ${on(showRules)}>Game rules</button>${ACCT.enabled ? ` · <button class="link lbl" ${on(showLeaderboard)}>${trophyIco()}Leaderboard</button>` : ''}</div>
@@ -492,6 +493,9 @@
         if (m && app.state.phase !== 'over' && !m.uids[1]) m.uids[1] = gu;
       }
       hostChanged();
+      chatSync(); if (gchat.list.length) try { conn.send({ t: 'chatlog', list: gchat.list }); } catch (e) { }
+    } else if (msg.t === 'chat') {
+      chatFromRoom(msg, 1);
     } else if (msg.t === 'action' && app.state) {
       const err = E.apply(app.state, 1, msg.a);
       if (err) conn.send({ t: 'err', msg: err }); else hostChanged();
@@ -542,6 +546,8 @@
       app.view = v; render();
     }
     else if (msg.t === 'err') toast(msg.msg);
+    else if (msg.t === 'chat') chatFromRoom(msg, 0);
+    else if (msg.t === 'chatlog') chatLogFromHost(msg.list);
   }
 
   // ---------- relay ----------
@@ -714,9 +720,10 @@
   }
   function cloudListen() {
     const id = cloud.id, ch = ACCT.channel && ACCT.channel('pkm-game-' + id);
-    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, () => { if (cloud.id === id) cloudPull(); }); ch.subscribe(); }
+    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, () => { if (cloud.id === id) cloudPull(); }); ch.on('broadcast', { event: 'c' }, () => { if (cloud.id === id) chatLoad(true); }); ch.subscribe(); }
     clearInterval(cloud.poll);
-    cloud.poll = setInterval(() => { if (document.visibilityState !== 'hidden') cloudPull(); }, 6000);
+    let tick = 0; // chat is checked every 30 seconds too, in case a live message was missed
+    cloud.poll = setInterval(() => { if (document.visibilityState !== 'hidden') { cloudPull(); if (++tick % 5 === 0) chatLoad(true); } }, 6000);
   }
   // A saved move that hands the game to the other player sends them a "your turn" notification
   // (if they switched notifications on). cloud.wait is who the game was waiting on before this save.
@@ -733,7 +740,7 @@
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') return;
-    if (app.mode === 'cloud') cloudPull(); else if (!app.mode) loadGames();
+    if (app.mode === 'cloud') { cloudPull(); chatLoad(true); } else if (!app.mode) loadGames();
   });
   function cancelCloud() {
     const id = cloud.id;
@@ -927,7 +934,7 @@
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
     app.page = page;
-    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (page === 'tourney' ? '?tourney=1' : ''));
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (page === 'tourney' ? '?tourney=1' : page === 'tavern' ? '?tavern=1' : ''));
     render(); window.scrollTo(0, 0);
   }
   function openTourney() { closeSheet(); tour.at = 0; setPage('tourney', true); }
@@ -1255,7 +1262,8 @@
     if (tipFor && !document.contains(tipFor)) hideTip();
     handlers = [];
     clearTimeout(app.autoTm);
-    if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page ? renderLibrary() : renderLobby(); }
+    if ((app.mode || app.page !== 'tavern') && tav.feed) tavernStop();
+    if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
     if (!v) {
@@ -2009,26 +2017,302 @@
     if (!t) return logLine(l);
     return `<div class="${isSay(l) ? 'say ' : ''}stamped"><span>${esc(l)}</span><span class="lt">${t}</span></div>`;
   }
-  function mayChat(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && !v.t.said && !app.wait && !app.dealing; }
+  // ---------- live chat in a game ----------
+  // Either player can talk at any time, on either turn. Chat lives beside the game, never inside it, so a
+  // message can't clash with a move. A saved game keeps its chat in the database (game_say, section 13 of
+  // schema.sql); a live room sends it straight between the two devices. Not in games against the computer.
+  // (The old one-line-per-turn chat still shows in the log of games that used it.)
+  const CHAT_MAX = 200;
+  const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, sending: false };
+  function chatKey() { return app.mode === 'cloud' && cloud.id ? 'c:' + cloud.id : (app.mode === 'host' || app.mode === 'guest') && app.code ? 'r:' + app.code : null; }
+  const chatSeenKey = k => 'pkm-chatseen-' + k;
+  const chatRoomKey = k => 'pkm-chat-' + k;
+  function chatTidy(t) { return Array.from(String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, CHAT_MAX).join('').trim(); }
+  // the chat for the game on screen: switches over (and loads) when the game changes
+  function chatSync() {
+    const k = chatKey();
+    if (k === gchat.key) return;
+    gchat.key = k; gchat.list = []; gchat.unread = 0; gchat.open = false; gchat.loaded = false;
+    if (!k) return;
+    if (k[0] === 'r') { gchat.list = store.get(chatRoomKey(k)) || []; chatCount(); }
+    else chatLoad();
+  }
+  // unread: messages from the other player newer than the last one seen on this device
+  function chatCount() {
+    const seen = store.get(chatSeenKey(gchat.key)) || 0;
+    gchat.unread = gchat.open ? 0 : gchat.list.filter(m => !chatMine(m) && m.n > seen).length;
+  }
+  function chatMarkSeen() { const last = gchat.list[gchat.list.length - 1]; if (last && gchat.key) store.set(chatSeenKey(gchat.key), last.n); gchat.unread = 0; }
+  function chatMine(m) { return m.c ? m.u === ACCT.uid() : m.s === app.seat; }
+  // a saved game's chat from the database. quiet: a refresh, so news from the other player gets a toast
+  function chatLoad(quiet) {
+    const k = gchat.key, id = cloud.id;
+    if (!k || k[0] !== 'c') return;
+    if (gchat.busy) { gchat.again = true; return; }
+    gchat.busy = true;
+    ACCT.gameChat(id).then(rows => {
+      gchat.busy = false;
+      if (gchat.key !== k) return;
+      const before = gchat.list.length ? gchat.list[gchat.list.length - 1].n : 0, first = !gchat.loaded;
+      gchat.loaded = true;
+      gchat.list = rows.map(r => ({ c: 1, n: r.id, u: r.user_id, name: r.name, body: r.body, at: Date.parse(r.created_at) }));
+      const fresh = gchat.list.filter(m => m.n > before && !chatMine(m));
+      chatArrived(quiet && !first ? fresh : []);
+      if (gchat.again) { gchat.again = false; chatLoad(quiet); }
+    }, () => { gchat.busy = false; if (gchat.again) { gchat.again = false; chatLoad(quiet); } });
+  }
+  // the list changed: redraw what shows it, and tell the player about new messages from the other side
+  function chatArrived(fresh) {
+    if (gchat.open) chatMarkSeen(); else chatCount();
+    if (gchat.key && gchat.key[0] === 'r') store.set(chatRoomKey(gchat.key), gchat.list.slice(-100));
+    chatDraw();
+    const m = fresh[fresh.length - 1];
+    if (m && !gchat.open) { toast(`💬 ${m.name}: ${m.body}`); SFX.play('say'); }
+    else if (m) SFX.play('say');
+  }
+  // live rooms: a message from the other device, or the host's whole chat when a guest (re)joins
+  function chatFromRoom(m, seat) {
+    chatSync();
+    const body = chatTidy(m && m.body);
+    if (!body || !gchat.key) return;
+    const n = Math.max(Date.now(), (gchat.list.length ? gchat.list[gchat.list.length - 1].n : 0) + 1);
+    const nm = app.view && app.view.players[seat] ? app.view.players[seat].name : 'Friend';
+    const msg = { n, s: seat, name: String(nm).slice(0, 16), body, at: Date.now() };
+    gchat.list.push(msg); gchat.list = gchat.list.slice(-100);
+    chatArrived(seat === app.seat ? [] : [msg]);
+  }
+  function chatLogFromHost(list) {
+    chatSync();
+    if (!Array.isArray(list) || !gchat.key) return;
+    const before = gchat.list.length ? gchat.list[gchat.list.length - 1].n : 0;
+    gchat.list = list.slice(-100).filter(m => m && typeof m.n === 'number' && (m.s === 0 || m.s === 1)).map(m => ({ n: m.n, s: m.s, name: String(m.name || '').slice(0, 16), body: chatTidy(m.body), at: m.at || m.n }));
+    chatArrived(gchat.list.filter(m => m.n > before && !chatMine(m)));
+  }
+  function chatSend(text) {
+    const body = chatTidy(text);
+    if (!body) return Promise.reject(new Error('Type a message first.'));
+    if (app.mode === 'cloud') {
+      const id = cloud.id;
+      return ACCT.gameSay(id, body).then(() => {
+        try { if (cloud.ch && cloud.id === id) cloud.ch.send({ type: 'broadcast', event: 'c', payload: {} }); } catch (e) { }
+        chatLoad();
+      });
+    }
+    if (!(app.conn && app.conn.open)) return Promise.reject(new Error('Not connected right now. Try again in a moment.'));
+    app.conn.send({ t: 'chat', body });
+    chatFromRoom({ body }, app.seat);
+    return Promise.resolve();
+  }
+  function chatOn(v) { return !!(v && chatKey()); }
   function sayBtn(v) {
-    if (v.phase !== 'play') return '';
-    const mine = v.turn === v.me, why = v.t.said && mine ? 'You already sent a message this turn' : mine ? 'Send a message' : 'You can send a message on your turn';
-    return `<button class="saybtn" title="${why}" aria-label="${why}" ${mayChat(v) ? on(showChat) : 'disabled'}>${E.SAY}</button>`;
+    chatSync();
+    if (!chatOn(v)) return '';
+    const n = gchat.unread;
+    return `<button class="saybtn${n ? ' unread' : ''}" title="Chat" aria-label="Chat${n ? `, ${n} new` : ''}" ${on(showChat)}>${E.SAY}${n ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : ''}</button>`;
+  }
+  function chatTime(ms) { return logTime(ms); }
+  function chatHtml() {
+    if (!gchat.list.length) return `<p class="muted cempty">No messages yet. Say hello to ${esc(app.view ? app.view.players[1 - app.view.me].name : 'your opponent')}.</p>`;
+    let last = '';
+    return gchat.list.map(m => {
+      const mine = chatMine(m), t = chatTime(m.at), head = (mine ? 'You' : m.name) + ' · ' + t, show = head !== last; last = head; // a new sender or a new minute
+      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}">${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb">${esc(m.body)}</div></div>`;
+    }).join('');
+  }
+  // redraw the open chat panel and the button's unread number, without touching what is being typed
+  function chatDraw() {
+    const box = $('#chatlist');
+    if (gchat.open && box) { const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60; box.innerHTML = chatHtml(); if (atEnd) box.scrollTop = box.scrollHeight; }
+    const b = document.querySelector('#app .saybtn');
+    if (b) {
+      const n = gchat.unread; b.classList.toggle('unread', !!n);
+      let d = b.querySelector('.cdot'); if (n) { if (!d) { d = document.createElement('b'); d.className = 'cdot'; b.appendChild(d); } d.textContent = n > 9 ? '9+' : n; } else if (d) d.remove();
+    }
   }
   function showChat() {
-    const v = app.view; if (!v || !mayChat(v)) return;
+    const v = app.view; if (!chatOn(v)) return;
+    chatSync(); gchat.open = true; chatMarkSeen();
+    const tok = () => sheetTok;
+    const shut = () => { gchat.open = false; chatMarkSeen(); chatDraw(); };
     const send = () => {
-      const text = ($('#say') || {}).value || '';
-      if (!text.trim()) { const e = $('#ferr'); if (e) e.textContent = 'Type a message first.'; return; }
-      closeSheet(); act({ type: 'say', text });
+      const i = $('#say'), e = $('#ferr'); if (!i || gchat.sending) return;
+      const text = i.value;
+      if (!chatTidy(text)) { if (e) e.textContent = 'Type a message first.'; return; }
+      gchat.sending = true; if (e) e.textContent = '';
+      chatSend(text).then(() => { gchat.sending = false; const j = $('#say'); if (j) { j.value = ''; j.focus(); } const box = $('#chatlist'); if (box) box.scrollTop = box.scrollHeight; },
+        err => { gchat.sending = false; const f = $('#ferr'); if (f) f.textContent = err.message; });
     };
-    openSheet(`<h3>Say something</h3><p>${esc(v.players[1 - v.me].name)} sees it in the game log. One message per turn.</p>
-      <input id="say" maxlength="${E.SAY_MAX}" placeholder="Type your message" autocomplete="off" enterkeyhint="send">
+    openSheet(`<h3>Chat with ${esc(v.players[1 - v.me].name)}</h3>
+      <div id="chatlist" class="chatlist">${chatHtml()}</div>
+      <div class="chatin"><input id="say" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button class="btn" ${son(send)}>Send</button></div>
       <div id="ferr" class="ferr"></div>
-      <button class="btn" ${son(send)}>Send</button>
-      <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
+      <button class="btn ghost" ${son(() => { shut(); closeSheet(); })}>Close</button>`, shut);
+    const t0 = tok();
+    const box = $('#chatlist'); box.scrollTop = box.scrollHeight;
     const i = $('#say'); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+    // the sheet was replaced by something else (a choice popping up, a menu): the chat is no longer open
+    const watch = setInterval(() => { if (tok() !== t0 || !sheetOpen()) { clearInterval(watch); if (gchat.open && tok() !== t0) shut(); } }, 500);
+    if (app.mode === 'cloud') chatLoad();
     try { i.focus(); } catch (e) { }
+  }
+  // ---------- the Tavern: one chat room for every signed-in player ----------
+  // The last 100 lines, live. Besides what players say, the database posts a line when a ranked game is
+  // recorded and when someone earns a badge (section 13 of schema.sql). The count of who is here is live too:
+  // everyone signed in listens (the home screen shows it), and only players on the Tavern page are counted.
+  // Mute is per device. Admins (chat_admins in the database) can take a line down or ban a player.
+  const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '' };
+  const muteKey = () => 'pkm-mutes-' + (ACCT.uid() || '');
+  function muted() { return store.get(muteKey()) || []; }
+  function setMuted(id, on) { const m = muted().filter(x => x !== id); if (on) m.push(id); store.set(muteKey(), m.slice(-200)); }
+  // keep listening to the room's count while signed in; rejoin under the new account when it changes
+  function tavernRoom() {
+    const me = signedIn() ? ACCT.uid() : null;
+    if (tav.roomFor === me) return;
+    if (tav.room) { try { ACCT.dropChannel(tav.room); } catch (e) { } }
+    tav.room = null; tav.roomFor = me; tav.here = []; tav.joined = false;
+    if (!me || !ACCT.tavernRoom) return;
+    const room = ACCT.tavernRoom(list => { tav.here = list; tavernCount(); }, () => { if (tav.room !== room) return; tav.joined = true; if (tav.tracked) tavernTrack(true); });
+    tav.room = room;
+  }
+  // count me in while I am on the Tavern page
+  function tavernTrack(on) {
+    tav.tracked = on;
+    if (!tav.room || !tav.joined) return; // counted once the room is joined
+    try { if (on) tav.room.track({ id: ACCT.uid(), name: ACCT.profile.username }); else tav.room.untrack(); } catch (e) { }
+  }
+  function hereCount() { return new Set(tav.here.map(h => h.id)).size; }
+  function hereText(n) { return n ? `${n} here now` : 'Nobody here yet'; }
+  function tavernCount() {
+    const n = hereCount();
+    document.querySelectorAll('.tavcount').forEach(el => { el.textContent = hereText(n); });
+    document.querySelectorAll('.tavsub').forEach(el => { el.textContent = n ? `${n} here now` : 'Pull up a stool'; el.classList.toggle('on', !!n); });
+  }
+  function tavernBtn() {
+    if (!ACCT.enabled) return '';
+    tavernRoom();
+    if (!signedIn()) return '';
+    const n = hereCount();
+    return `<button class="btn alt tavbtn" ${on(openTavern)}>🍺 The Tavern<small class="tavsub${n ? ' on' : ''}">${n ? `${n} here now` : 'Pull up a stool'}</small></button>`;
+  }
+  function openTavern() {
+    closeSheet();
+    if (!signedIn()) { app.afterAuth = openTavern; showAuth('up'); toast('Create an account (or sign in) to enter the Tavern.'); return; }
+    setPage('tavern', true);
+  }
+  function tavernAdd(rows) {
+    const byId = new Map((tav.list || []).map(r => [r.id, r]));
+    for (const r of rows) if (r && r.id != null) byId.set(r.id, r);
+    tav.list = [...byId.values()].sort((a, b) => a.id - b.id).slice(-100);
+    tavernCrests();
+  }
+  function tavernLoad() {
+    if (tav.busy) return; tav.busy = true;
+    ACCT.tavern().then(rows => { tav.busy = false; tav.err = ''; tav.list = null; tavernAdd(rows); tavernDraw(true); },
+      e => { tav.busy = false; tav.err = e.message; tavernDraw(); });
+    ACCT.tavernMe().then(m => { const was = JSON.stringify(tav.me); tav.me = m; if (app.page === 'tavern' && !app.mode && was !== JSON.stringify(m)) renderTavern(); }, () => { });
+  }
+  // crests for the names on screen, fetched once each
+  function tavernCrests() {
+    const ids = [...new Set((tav.list || []).map(r => r.user_id).filter(id => id && !tav.crest[id] && !tav.crestAsk.has(id)))];
+    if (!ids.length) return;
+    ids.forEach(id => tav.crestAsk.add(id));
+    ACCT.crests(ids).then(ps => { ps.forEach(p => { tav.crest[p.id] = p; }); tavernDraw(); }, () => { });
+  }
+  function tavernStart() {
+    tavernRoom(); tavernTrack(true);
+    if (!tav.feed && ACCT.tavernFeed) {
+      tav.feed = ACCT.tavernFeed(r => {
+        const mine = r.user_id === ACCT.uid(), seen = (tav.list || []).some(x => x.id === r.id);
+        tavernAdd([r]); tavernDraw(mine);
+        if (!seen && !mine && r.kind === 'say' && !muted().includes(r.user_id)) SFX.play('say');
+      }, id => { if (id != null && tav.list) { tav.list = tav.list.filter(r => r.id !== id); tavernDraw(); } });
+    }
+    tavernLoad();
+  }
+  function tavernStop() {
+    tavernTrack(false);
+    if (tav.feed) { try { ACCT.dropChannel(tav.feed); } catch (e) { } tav.feed = null; }
+  }
+  function tavCrest(id, name) { const p = tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
+  function tavLine(r) {
+    const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
+    if (r.kind === 'win') {
+      const d = r.data || {}, l = `<b class="tname" data-u="${esc(d.loser || '')}" data-n="${esc(d.loser_name || '')}">${esc(d.loser_name || 'someone')}</b>`;
+      return `<div class="tev" data-id="${r.id}">⚔️ ${nm} beat ${l} in a ranked game${d.turns ? ` · ${num(d.turns)} turns` : ''}</div>`;
+    }
+    if (r.kind === 'badge') return `<div class="tev" data-id="${r.id}">🏅 ${nm} earned <span class="tbadge">${badgeLabel((r.data || {}).badge || '')}</span></div>`;
+    const mine = r.user_id === ACCT.uid();
+    return `<div class="tmsg ${mine ? 'mine' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
+      <div class="tbody"><div class="thead">${nm}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
+  }
+  function tavListHtml() {
+    if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
+    if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
+    const mute = muted(), rows = tav.list.filter(r => r.kind !== 'say' || !mute.includes(r.user_id));
+    if (!rows.length) return '<p class="muted tempty">The Tavern is quiet. Say something and get it going.</p>';
+    return rows.map(tavLine).join('');
+  }
+  // redraw the list only, keeping what is being typed. toEnd: scroll to the newest line
+  function tavernDraw(toEnd) {
+    const box = $('#tavlist'); if (!box) return;
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    box.innerHTML = tavListHtml();
+    if (toEnd || atEnd) box.scrollTop = box.scrollHeight;
+  }
+  function tavernSend() {
+    const i = $('#tavin'), e = $('#taverr'); if (!i || tav.sending) return;
+    const text = i.value.trim();
+    if (!text) { if (e) e.textContent = 'Type a message first.'; return; }
+    tav.sending = true; if (e) e.textContent = '';
+    ACCT.tavernSay(text).then(() => {
+      tav.sending = false; const j = $('#tavin'); if (j) { j.value = ''; j.focus(); }
+      setTimeout(() => { if (app.page === 'tavern') ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(true); }, () => { }); }, 1500); // in case the live feed missed it
+    }, err => { tav.sending = false; const f = $('#taverr'); if (f) f.textContent = err.message; });
+  }
+  // tapping a name or a crest
+  async function tavernWho(id, name, lineId) {
+    if (!id) return;
+    const me = ACCT.uid(), admin = !!(tav.me && tav.me.admin), isMuted = muted().includes(id);
+    const line = lineId && (tav.list || []).find(r => r.id === lineId);
+    const items = [{ label: '👤 See profile', sub: id === me ? 'Your record and badges' : 'Record, badges, and a Challenge button', value: 'p' }];
+    if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
+    if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
+    if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'b' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
+    const pick = await choose(name, items);
+    if (pick === 'p') showProfile(id);
+    else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); }
+    else if (pick === 'd') ACCT.tavernDelete(lineId).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lineId); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
+    else if (pick === 'b') {
+      const sure = await choose(`Ban ${name}?`, [{ label: 'Yes, ban them', sub: 'Their Tavern messages are deleted', value: 1 }]);
+      if (sure) ACCT.tavernBan(id, true).then(() => { tav.list = (tav.list || []).filter(r => !(r.kind === 'say' && r.user_id === id)); tavernDraw(); toast(`${name} is banned from the Tavern.`); }, e => toast(e.message));
+    } else if (pick === 'u') ACCT.tavernBan(id, false).then(() => toast(`${name} can post in the Tavern again.`), e => toast(e.message));
+  }
+  function showHere() {
+    const seen = new Set(), list = tav.here.filter(h => !seen.has(h.id) && seen.add(h.id));
+    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  }
+  function renderTavern() {
+    handlers = [];
+    const back = `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
+    if (!signedIn()) {
+      $('#app').innerHTML = `<div class="lobby library tavern">${back}<h1 class="logo">Motley52</h1><div class="tag">🍺 The Tavern</div>
+        <p class="muted">${ACCT.enabled && !ACCT.ready ? 'One moment…' : 'Sign in to pull up a stool.'}</p>${ACCT.ready ? `<button class="btn" ${on(openTavern)}>Sign in</button>` : ''}</div>`;
+      return;
+    }
+    if (!tav.feed) tavernStart(); else tavernRoom();
+    const banned = tav.me && tav.me.banned;
+    const typed = ($('#tavin') || {}).value || '';
+    $('#app').innerHTML = `<div class="lobby library tavern">${back}<h1 class="logo">Motley52</h1><div class="tag">🍺 The Tavern</div>
+      <button class="tavhere" ${on(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
+      <div id="tavlist" class="tavlist"></div>
+      ${banned ? '<p class="muted">You can read the Tavern, but you can no longer post here.</p>'
+        : `<div class="chatin"><input id="tavin" maxlength="200" placeholder="Say something to the Tavern" autocomplete="off" enterkeyhint="send"><button class="btn" ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
+      <p class="muted tnote">Ranked wins and new badges show up here. Tap a name for their profile, to challenge them, or to mute them.</p></div>`;
+    const box = $('#tavlist');
+    box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
+    tavernDraw(true);
+    const i = $('#tavin'); if (i) { i.value = typed; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; }
   }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
@@ -2119,7 +2403,7 @@
       <div class="detail">${libraryHtml(tab, on, t => setLibrary(t))}</div>
       <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
   }
-  window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('tourney') ? 'tourney' : params().get('cards') ? libTab(params().get('cards')) : null; render(); });
+  window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('tourney') ? 'tourney' : params().get('tavern') ? 'tavern' : params().get('cards') ? libTab(params().get('cards')) : null; render(); });
   function shareLink() {
     const url = shareUrl();
     const text = duelLine(app.name);
@@ -2170,6 +2454,7 @@
     clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
     app.coin = null; app.seenCoin = null; app.pick = null; app.seenPick = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
+    chatSync();
     app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
     history.replaceState(null, '', location.pathname); closeSheet(); render();
   }
@@ -2740,7 +3025,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-06-undead-barbarian';
+  const NEWS_ID = '2026-12-07-chat-tavern';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -2758,6 +3043,8 @@
       ['rudolph', "<b>Rudolph's Reindeer Games</b> now flips 5 coins for 20 damage per heads, up to 100. Before, it was 3 coins at 30."],
     ],
     rules: [
+      [null, "<b>Live chat in your games.</b> Tap the speech balloon beside the game log to talk with the other player any time, on either turn. A gold number shows when you have new messages.", '💬'],
+      [null, "<b>The Tavern is open.</b> One chat room for everyone, on the home screen. See who is in right now, watch ranked wins and new badges roll in, and tap a name to see a profile or challenge them.", '🍺'],
       [null, "<b>Every infection is contagious now.</b> If a Player infected by any attack goes from the Arena to the Bench, however it gets there, the rest of its team is infected too. It spreads once: teammates who catch it that way cannot pass it on, and the carrier cannot spread it again. Heal it first and it is safe to move. Street Rat's Plague is still the only attack that infects a whole team at once.", '🩸'],
       [null, "<b>Turn notifications.</b> Get a notification on your phone when it is your turn. Open your profile and switch Notifications on. On iPhone and iPad, add Motley52 to your home screen first and switch them on from there.", '🔔'],
       [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
@@ -2833,6 +3120,7 @@
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
   else {
     if (params().get('tourney')) app.page = 'tourney'; // the tournament page is linkable: ?tourney=1
+    else if (params().get('tavern')) app.page = 'tavern'; // so is the Tavern: ?tavern=1
     else if (params().get('cards')) app.page = libTab(params().get('cards'));
     if (/^[0-9a-f-]{36}$/i.test(params().get('game') || '')) app.wantGame = params().get('game'); // a saved game: opened once the account has loaded
     render(); if (!app.page && params().get('join')) showInvite();

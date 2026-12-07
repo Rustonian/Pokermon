@@ -9,6 +9,7 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - `tests/run.js` — safety checks to run before every merge: `node tests/run.js` (quick) or `node tests/run.js full`
 - `push.js`, `sw.js`, `supabase/functions/turn-push` — "your turn" notifications for players who switch them on (see `supabase/SETUP.md`)
 - `crest.js` — player crests: the picks and how a crest is drawn (looks only)
+- Live chat in games and the Tavern chat room: the chat sections of `app.js`, section 13 of `supabase/schema.sql` (see `supabase/SETUP.md`)
 - `account.js`, `config.js`, `supabase/schema.sql` — optional accounts, game history and leaderboard (see `supabase/SETUP.md`)
 
 Play: open the site, tap **Create game**, and send your friend the link, or tap **Play vs computer** to try it alone. Add `?local=1` to practice on one device.
