@@ -1,6 +1,6 @@
 // Tavern darts: the screen. The rules and numbers live in logic.js.
 //
-// The board is painted once, pixel by pixel, on a small 200 x 256 picture and then blown up in whole
+// The board is painted once, pixel by pixel, on a small 200 x 300 picture and then blown up in whole
 // steps so the pixels stay square. Each pixel asks logic.js what it is worth, so what you see is
 // exactly what scores.
 //
@@ -8,8 +8,9 @@
 (function () {
   'use strict';
   const L = window.TAVERN_DARTS, T = L.TUNE, ART = window.TAVERN_ART;
-  const W = 200, H = 256, CX = 100, CY = 118, R = 78; // R: screen pixels per board unit
-  const FLY = 0.2, BOWY = 222;                         // seconds a bolt is in the air; where the crossbow sits
+  const W = 200, H = 300, CX = 100, CY = 118, R = 78; // R: screen pixels per board unit
+  const FLY = 0.2, MUZZLE = 204; // (the bolt tip also lands near 204 after the close-up zoom)
+                        // seconds a bolt is in the air; where the bolt leaves the crossbow
   const RIM = 1.2;                                     // the number ring ends here
   const COL = { you: '#c9a227', cpu: '#5c9a3a', // cpu takes the rival's color when one is picked
     gold: '#f2c14e', dark: '#120904', bone: '#f1eada', steel: '#d8dde3', shaft: '#d9b47a' };
@@ -67,7 +68,8 @@
   window.addEventListener('resize', fit);
 
   // ---------- small drawing helpers (all in board-picture pixels) ----------
-  const dot = (x, y, c, w, h) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w || 1, h || 1); };
+  let pen = ctx; // what the helpers below draw on
+  const dot = (x, y, c, w, h) => { pen.fillStyle = c; pen.fillRect(Math.round(x), Math.round(y), w || 1, h || 1); };
   const sx = b => CX + b * R, sy = b => CY + b * R;
   // a mini arrow stuck in the board: the point is at (px, py), the tail hangs down and to the right
   function dart(px, py, who, fresh) {
@@ -85,21 +87,44 @@
     dot(px, py + 2, COL.shaft, 1, len - 2);
     dot(px - 1, py + len - 4, COL[who], 1, 3); dot(px + 1, py + len - 4, COL[who], 1, 3);
   }
-  // The pistol crossbow, seen from behind, pointing up the screen. (cx, y) is the middle of the bow.
+  // First person: your arm reaches in from the bottom of the screen, holding a pistol crossbow that points
+  // up at the board. It is drawn big because it is close to you and the board is across the room.
+  // `cx` is the middle of the crossbow, `dy` pushes the whole thing down (recoil, breathing).
   // `loaded`: the string is pulled back and a bolt sits on the rail.
-  function crossbow(cx, y, who, loaded) {
-    cx = Math.round(cx); y = Math.round(y);
-    const limb = dx => Math.round(dx * dx / 44), tipY = y + limb(17);
-    for (let dx = -17; dx <= 17; dx++) { dot(cx + dx, y + limb(dx) + 1, COL.dark, 1, 3); }
-    for (let dx = -17; dx <= 17; dx++) { dot(cx + dx, y + limb(dx), '#8a6238', 1, 2); dot(cx + dx, y + limb(dx) + 2, '#5a3a1c'); }
-    dot(cx - 18, tipY - 1, COL[who], 2, 4); dot(cx + 17, tipY - 1, COL[who], 2, 4);      // the limb tips wear the shooter's color
+  const NEAR = document.createElement('canvas'); NEAR.width = 120; NEAR.height = 110;
+  const HAND = { you: ['#f0b890', '#d8946c'], village_idiot: ['#f0b890', '#d8946c'], goblin: ['#5c9a3a', '#3d6e26'], rogue: ['#4a3570', '#2e2148'] };
+  function crossbow(cx, dy, who, loaded) {
+    cx = Math.round(cx); dy = Math.round(dy);
+    const y = v => v + dy, C = COL[who], skin = who === 'you' ? HAND.you : HAND[st.rival.id] || HAND.you;
+    // the bow across the front, its ends bending back toward you
+    const limb = dx => Math.round(dx * dx / 85), tipY = y(216) + limb(26);
+    for (let dx = -26; dx <= 26; dx++) dot(cx + dx, y(213) + limb(dx), COL.dark, 1, 5);
+    for (let dx = -26; dx <= 26; dx++) { dot(cx + dx, y(214) + limb(dx), '#8a6238', 1, 2); dot(cx + dx, y(216) + limb(dx), '#5a3a1c'); }
+    dot(cx - 28, tipY - 3, COL.dark, 4, 7); dot(cx + 25, tipY - 3, COL.dark, 4, 7); dot(cx - 27, tipY - 2, C, 2, 5); dot(cx + 26, tipY - 2, C, 2, 5);
     // the string
-    const nut = loaded ? y + 15 : tipY + 1;
-    for (let i = 0; i <= 16; i++) { const yy = Math.round(tipY + 1 + (nut - tipY - 1) * i / 16); dot(cx - 16 + i, yy, COL.bone); dot(cx + 16 - i, yy, COL.bone); }
-    // the stock and grip
-    dot(cx - 3, y - 3, COL.dark, 7, 34); dot(cx - 2, y - 2, '#6b4423', 5, 32); dot(cx, y - 2, '#4a2c16', 1, 18);
-    dot(cx - 2, y + 20, '#4a2c16', 5, 2); dot(cx - 1, y + 16, COL.steel, 3, 2);            // the trigger nut
-    if (loaded) bolt(cx, y - 6, who, 21);
+    const nut = loaded ? y(246) : tipY;
+    for (let i = 0; i <= 25; i++) { const yy = Math.round(tipY + (nut - tipY) * i / 25); dot(cx - 25 + i, yy, COL.bone); dot(cx + 25 - i, yy, COL.bone); }
+    // the stock: narrow at the far end, wide where you hold it
+    for (let v = 209; v <= 262; v++) {
+      const half = 3 + Math.round((v - 209) * 4 / 53);
+      dot(cx - half - 1, y(v), COL.dark, 2 * half + 3, 1); dot(cx - half, y(v), '#6b4423', 2 * half + 1, 1); dot(cx - half, y(v), '#8a6238'); dot(cx + half, y(v), '#4a2c16');
+      if (v < 246) dot(cx, y(v), '#33200f');
+    }
+    dot(cx - 3, y(245), COL.dark, 7, 4); dot(cx - 2, y(246), COL.steel, 5, 2);
+    // the bolt on the rail
+    if (loaded) {
+      dot(cx, y(MUZZLE - 2), COL.steel); dot(cx - 1, y(MUZZLE - 1), COL.steel, 3, 2); dot(cx, y(MUZZLE + 1), COL.shaft, 1, 40);
+      dot(cx - 2, y(237), C, 1, 6); dot(cx - 1, y(238), C, 1, 6); dot(cx + 2, y(237), C, 1, 6); dot(cx + 1, y(238), C, 1, 6);
+    }
+    // the hand: trigger finger up the left side, thumb up the right, fist round the grip
+    dot(cx - 14, y(249), COL.dark, 5, 12); dot(cx - 13, y(250), skin[0], 3, 10);
+    dot(cx + 10, y(251), COL.dark, 6, 12); dot(cx + 11, y(252), skin[0], 4, 10);
+    dot(cx - 13, y(258), COL.dark, 27, 27); dot(cx - 12, y(259), skin[0], 25, 25);
+    dot(cx - 12, y(259), '#ffffff30', 25, 2);
+    [265, 271, 277].forEach(v => dot(cx - 12, y(v), skin[1], 17, 1));
+    dot(cx + 5, y(259), skin[1], 1, 25);
+    // the sleeve, in the shooter's color
+    dot(cx - 16, y(283), COL.dark, 33, 40); dot(cx - 15, y(284), C, 31, 40); dot(cx - 15, y(284), '#00000040', 31, 3); dot(cx + 12, y(287), '#00000030', 4, 40);
   }
   function cross(px, py, c) {
     px = Math.round(px); py = Math.round(py);
@@ -309,20 +334,26 @@
     if (q === 'fly' || q === 'rest') {
       if (st.target) { ring(sx(st.target.x), sy(st.target.y), T.luck * R, COL.bone); dot(sx(st.target.x), sy(st.target.y), COL.bone); }
     }
-    // the crossbow slides a little toward where it is pointing
+    // the crossbow leans toward where it is pointing, and the hand is never quite still
     const loaded = q === 'aim' || q === 'cpuaim' || q === 'h' || q === 'v';
-    const aimX = loaded ? st.aim.x : st.target ? st.target.x : 0, bowX = CX + Math.max(-1, Math.min(1, aimX)) * R * 0.3;
+    const aimX = loaded ? st.aim.x : st.target ? st.target.x : 0, bowX = CX + Math.max(-1, Math.min(1, aimX)) * R * 0.45;
     if (q === 'fly') {
       // the bolt in the air: a short streak from the crossbow to the board
-      const k = Math.min(1, (now() - st.t0) / FLY), x0 = bowX, y0 = BOWY - 6, x1 = sx(st.hit.x), y1 = sy(st.hit.y);
-      for (let i = 0; i < 7; i++) { const kk = Math.max(0, k - i * 0.03); dot(x0 + (x1 - x0) * kk, y0 + (y1 - y0) * kk, i === 0 ? COL.steel : i > 4 ? COL[st.who] : COL.shaft); }
+      const k = Math.min(1, (now() - st.t0) / FLY), x0 = bowX, y0 = MUZZLE, x1 = sx(st.hit.x), y1 = sy(st.hit.y);
+      for (let i = 0; i < 9; i++) { const kk = Math.max(0, k - i * 0.03); dot(x0 + (x1 - x0) * kk, y0 + (y1 - y0) * kk, i === 0 ? COL.steel : i > 6 ? COL[st.who] : COL.shaft); }
     }
     if (q !== 'over') {
-      const kick = q === 'fly' ? 3 : 0; // recoil
-      crossbow(bowX, BOWY + kick, st.who, loaded);
+      const since = now() - st.t0, kick = q === 'fly' ? 6 : q === 'rest' ? Math.max(0, 6 - since * 12) : 0; // recoil, then settle
+      const breathe = loaded ? Math.sin(now() * 2.2) * 1.2 : 0;
+      // drawn small on a scrap picture, then blown up 1.5 times so it sits close to you; the fist runs off the bottom of the screen
+      pen = NEAR.getContext('2d'); pen.clearRect(0, 0, 120, 110); pen.setTransform(1, 0, 0, 1, 0, -196);
+      crossbow(60, 0, st.who, loaded);
+      pen.setTransform(1, 0, 0, 1, 0, 0); pen = ctx;
+      const nx = Math.round(bowX + (loaded ? Math.sin(now() * 1.3) * 0.8 : 0) - 90), ny = Math.round(H - 71 * 1.5 + kick + breathe);
+      ctx.drawImage(NEAR, nx, ny, 180, 165);
       // bolts still in the quiver, bottom corner (the one on the crossbow is not counted)
       const left = T.darts - st.dart - 1;
-      for (let i = 0; i < left; i++) bolt(8 + i * 7, H - 20, st.who, 16);
+      for (let i = 0; i < left; i++) bolt(8 + i * 7, H - 22, st.who, 18);
     }
   }
 
