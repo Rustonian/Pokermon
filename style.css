@@ -672,7 +672,7 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .chatin input, .sheet-panel .chatin input { margin: 0; flex: 1; min-width: 0; }
 .chatin .btn { width: auto; flex: none; margin: 0; padding: 12px 16px; }
 /* the Tavern */
-.lobby .tavbtn small.tavsub.on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 6px; vertical-align: 1px; }
+.tavbtn small.tavsub.on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 6px; vertical-align: 1px; }
 .tavern .tavhere { display: inline-flex; align-items: center; gap: 8px; margin: 0 auto 10px; padding: 6px 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 600 13px Inter, sans-serif; cursor: pointer; }
 .tavern .tavhere .live { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 #46c37b88; animation: livepulse 2s infinite; }
 @keyframes livepulse { 0% { box-shadow: 0 0 0 0 #46c37b88; } 70% { box-shadow: 0 0 0 8px #46c37b00; } 100% { box-shadow: 0 0 0 0 #46c37b00; } }
@@ -692,3 +692,8 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tavern .tev .tbadge { color: var(--gold); font-weight: 700; }
 .tavern p.tempty { text-align: center; }
 .tavern .tnote { font-size: 12px; margin-top: 10px; }
+/* the Tavern as a panel over a game */
+.tsheet { text-align: center; }
+.tsheet h3 { text-align: left; }
+.tsheet .tavhere { margin-top: 8px; }
+.tavern.tsheet .tavlist { height: 44dvh; }
