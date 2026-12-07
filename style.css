@@ -697,3 +697,23 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tsheet h3 { text-align: left; }
 .tsheet .tavhere { margin-top: 8px; }
 .tavern.tsheet .tavlist { height: 44dvh; }
+/* the Tavern room (Dec 7): a dark chat room in front of the candlelit planks, which glow behind it whatever table is picked */
+html:has(.lobby.tavern), .sheet-panel:has(> .tsheet) {
+  --text: #f8ecd6; --dim: #d9bf98; --line: #8a623866; --glow: #f0a24a;
+  background:
+    radial-gradient(70% 45% at 50% 30%, #ffb25ccc, #e0832e66 35%, transparent 70%),
+    radial-gradient(60% 40% at 50% 85%, #c9772a66, transparent 70%),
+    radial-gradient(130% 100% at 50% 40%, transparent 50%, #000000c0),
+    var(--planks), var(--fuzz), #3a2010;
+  background-attachment: fixed; color: var(--text); }
+.sheet-panel:has(> .tsheet) { background-attachment: scroll; border-top-color: #f0a24a88; box-shadow: 0 -6px 40px #f0a24a40; }
+.lobby.tavern .logo { text-shadow: 0 0 18px #f0a24a99, 0 2px 0 #0008; }
+.lobby.tavern .tavlist, .tavern.tsheet .tavlist {
+  background: #0d0906eb; border: 1px solid #f0a24a59; border-radius: 16px;
+  box-shadow: 0 0 0 1px #0009, 0 0 28px #f0a24a4d, 0 10px 40px #000c, inset 0 0 30px #00000080; }
+.lobby.tavern .tavhere, .tavern.tsheet .tavhere { background: #0d0906d9; border-color: #f0a24a59; box-shadow: 0 0 14px #f0a24a33; }
+.lobby.tavern .tmsg.mine .tname, .tavern.tsheet .tmsg.mine .tname { color: #fff4e0; }
+.lobby.tavern .tev, .tavern.tsheet .tev { border-color: #f0a24a2e; }
+.lobby.tavern .chatin input, .tavern.tsheet .chatin input { background: #0d0906eb; border-color: #f0a24a59; color: var(--text); }
+.lobby.tavern .chatin input:focus, .tavern.tsheet .chatin input:focus { outline: none; border-color: var(--glow); box-shadow: 0 0 12px #f0a24a66; }
+.lobby.tavern .tnote, .lobby.tavern .muted { color: var(--dim); text-shadow: 0 1px 2px #000c; }
