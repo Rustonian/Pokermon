@@ -38,7 +38,7 @@
   // effect keys are implemented in engine.js
   const PLAYERS = [
     // ---- Magic (♦) ----
-    { id: 'witch', icon: '🧙‍♀️', name: 'Mage', cls: 'magic', hp: 80, retreat: 0, benchTeleport: true,
+    { id: 'witch', icon: '🧙‍♀️', name: 'Red Mage', cls: 'magic', hp: 80, retreat: 0, benchTeleport: true,
       ability: 'Teleport: once per turn, while she is on your Bench, she can swap into the Arena for free. It takes the place of your retreat', attacks: [
       { name: 'Curse Words', dmg: 20, total: 6, min: 3, effect: 'curse', text: "Target's next attack does 20 less" },
       { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
