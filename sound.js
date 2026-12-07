@@ -171,6 +171,15 @@
       }
     },
     // battle
+    // tomatoes (looks only, see app.js)
+    toss(t) { noise(t, 0.24, { f: 700, to: 2600, q: 1.3, gain: 0.22, attack: 0.09 }); },
+    splat(t) { // a wet smack, a squelch, then a slow slide down the card
+      noise(t, 0.26, { filter: 'lowpass', f: 1400, to: 220, q: 0.7, gain: 0.55, attack: 0.002 });
+      tone(t, 170, 0.18, { to: 52, gain: 0.32, attack: 0.002 });
+      [0.03, 0.07, 0.11, 0.16].forEach(d => noise(t + d + rnd(0, 0.02), 0.04, { f: rnd(1300, 2600), q: 5, gain: rnd(0.08, 0.15), attack: 0.003 }));
+      noise(t + 0.9, 1.2, { f: 420, to: 230, q: 2.2, gain: 0.07, attack: 0.4 });
+      tone(t + 1.5, 900, 0.05, { to: 1500, gain: 0.05, attack: 0.003 }); // a drip
+    },
     whoosh(t) { noise(t, 0.3, { f: 500, to: 3200, q: 1.1, gain: 0.3, attack: 0.16 }); },
     hit(t) {
       tone(t, 150, 0.2, { to: 48, gain: 0.5, attack: 0.002 });
@@ -250,7 +259,7 @@
   };
 
   // volume of each sound, balanced so the card sounds sit under the hits and chimes
-  const TRIM = { deal: 1.7, slide: 3, whoosh: 2.5, coin: 1.5, revive: 1.4, heal: 1.2, poison: 2.6, burn: 1.6, infect: 2.6, curse: 1.3, sleep: 3.2, dazzle: 1.4, lose: 1.5 };
+  const TRIM = { toss: 2, splat: 1.6, deal: 1.7, slide: 3, whoosh: 2.5, coin: 1.5, revive: 1.4, heal: 1.2, poison: 2.6, burn: 1.6, infect: 2.6, curse: 1.3, sleep: 3.2, dazzle: 1.4, lose: 1.5 };
   function play(name, o) {
     if (muted) return;
     init();

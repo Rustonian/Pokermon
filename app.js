@@ -496,6 +496,8 @@
       chatSync(); if (gchat.list.length) try { conn.send({ t: 'chatlog', list: gchat.list }); } catch (e) { }
     } else if (msg.t === 'chat') {
       chatFromRoom(msg, 1);
+    } else if (msg.t === 'tomato') {
+      tomatoIn(app.state && app.state.players[1].name);
     } else if (msg.t === 'action' && app.state) {
       const err = E.apply(app.state, 1, msg.a);
       if (err) conn.send({ t: 'err', msg: err }); else hostChanged();
@@ -547,6 +549,7 @@
     }
     else if (msg.t === 'err') toast(msg.msg);
     else if (msg.t === 'chat') chatFromRoom(msg, 0);
+    else if (msg.t === 'tomato') tomatoIn(app.view && app.view.players[0].name);
     else if (msg.t === 'chatlog') chatLogFromHost(msg.list);
   }
 
@@ -720,7 +723,7 @@
   }
   function cloudListen() {
     const id = cloud.id, ch = ACCT.channel && ACCT.channel('pkm-game-' + id);
-    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, () => { if (cloud.id === id) cloudPull(); }); ch.on('broadcast', { event: 'c' }, () => { if (cloud.id === id) chatLoad(true); }); ch.subscribe(); }
+    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, () => { if (cloud.id === id) cloudPull(); }); ch.on('broadcast', { event: 'c' }, () => { if (cloud.id === id) chatLoad(true); }); ch.on('broadcast', { event: 't' }, m => { if (cloud.id === id) tomatoIn(m && m.payload && m.payload.n); }); ch.subscribe(); }
     clearInterval(cloud.poll);
     let tick = 0; // chat is checked every 30 seconds too, in case a live message was missed
     cloud.poll = setInterval(() => { if (document.visibilityState !== 'hidden') { cloudPull(); if (++tick % 5 === 0) chatLoad(true); } }, 6000);
@@ -1371,7 +1374,7 @@
 
     // draw pile + log strip
     html += `<div class="mid">${deckPile(v, v.deckCount + (undealt ? P.hand.length + O.handCount : 0))}
-      <div class="logstrip" ${on(showLog)}>${v.log.slice(-5).map(logLine).join('')}</div>${sayBtn(v)}</div>`;
+      <div class="logstrip" ${on(showLog)}>${v.log.slice(-5).map(logLine).join('')}</div>${midBtns(v)}</div>`;
 
     // prompts
     html += renderPrompt(v);
@@ -2155,6 +2158,125 @@
     if (app.mode === 'cloud') chatLoad();
     try { i.focus(); } catch (e) { }
   }
+  // ---------- tomatoes ----------
+  // Tap the tomato under the chat balloon to pelt the other player's Arena Player. Looks only: it never
+  // touches the game. Both screens see it (a live room sends it over the connection, a saved game over its
+  // channel), and in a saved game the other player also gets a notification, at most once an hour per
+  // thrower (supabase/functions/tomato-push). Against the computer it just splats.
+  // Splats live in a layer on top of the page, outside #app, and follow their card every frame, so a
+  // board redraw or a scroll mid-splat doesn't knock them off.
+  const tom = { last: 0, inLast: 0, live: [], raf: 0, said: 0 };
+  const TOM_GAP = 700; // ms between your own throws
+  function tomOn(v) { return !!(v && v.phase === 'play' && v.players[1 - v.me].arena != null); }
+  function tomBtn(v) { return tomOn(v) ? `<button class="tombtn" title="Throw a tomato" aria-label="Throw a tomato at ${esc(v.players[1 - v.me].name)}'s Arena Player" ${on(e => throwTomato(e && e.target && e.target.closest('button')))}>🍅</button>` : ''; }
+  function midBtns(v) { const a = sayBtn(v), b = tomBtn(v); return a || b ? `<div class="midbtns">${a}${b}</div>` : ''; }
+  const tomCard = side => document.querySelector(`#app .side.${side} .pc.big`);
+  function tomLayer() {
+    let l = document.getElementById('tomlayer');
+    if (!l) { l = document.createElement('div'); l.id = 'tomlayer'; l.setAttribute('aria-hidden', 'true'); document.body.appendChild(l); }
+    return l;
+  }
+  const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  function throwTomato(btn) {
+    const v = app.view; if (!tomOn(v)) return;
+    const now = Date.now(); if (now - tom.last < TOM_GAP) return;
+    tom.last = now;
+    if (btn) { btn.classList.remove('wind'); void btn.offsetWidth; btn.classList.add('wind'); }
+    const r = btn && btn.getBoundingClientRect();
+    tomFly('opp', r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null);
+    // tell the other side
+    if (app.mode === 'cloud' && cloud.id) {
+      const id = cloud.id, nm = v.players[v.me].name;
+      try { if (cloud.ch) cloud.ch.send({ type: 'broadcast', event: 't', payload: { n: String(nm).slice(0, 16) } }); } catch (e) { }
+      if (ACCT.tomatoPush && now - tom.said > 5000) ACCT.tomatoPush(id).then(res => { if (res && res.sent && cloud.id === id) { tom.said = Date.now(); toast(`🍅 Splat! Word of it reached ${v.players[1 - v.me].name}.`); } });
+    } else if ((app.mode === 'host' || app.mode === 'guest') && app.conn && app.conn.open) {
+      try { app.conn.send({ t: 'tomato' }); } catch (e) { }
+    }
+  }
+  // the other player threw one at me
+  function tomatoIn(name) {
+    const v = app.view; if (!v || v.phase !== 'play' || v.players[v.me].arena == null) return;
+    const now = Date.now(); if (now - tom.inLast < 350) return; // a flood of them: let some drop
+    tom.inLast = now;
+    const nm = String(name || (v.players[1 - v.me] || {}).name || 'Thy foe').slice(0, 16);
+    if (!sheetOpen()) toast(`🍅 ${nm} hurled a tomato at thee!`);
+    // it comes from the other player's side of the table: the top of the screen
+    const c = tomCard('mine'), r = c && c.getBoundingClientRect();
+    const x = r ? r.left + r.width * (0.3 + Math.random() * 0.4) : innerWidth / 2;
+    tomFly('mine', { x: x + (Math.random() - 0.5) * 160, y: -40 });
+  }
+  // one tomato: arcs from `from` (screen point) to a spot on the side's Arena card, then splats there
+  function tomFly(side, from) {
+    const card = tomCard(side); if (!card) return;
+    if (tom.live.length > 8) { const old = tom.live.shift(); old.el.remove(); } // keep it light
+    const spot = { fx: 0.28 + Math.random() * 0.44, fy: 0.16 + Math.random() * 0.3, rot: Math.random() * 360, size: 0.5 + Math.random() * 0.14 };
+    SFX.play('toss');
+    if (calm() || !from) { tomSplat(side, spot); return; }
+    const t = document.createElement('img');
+    t.src = 'emoji/1f345.svg'; t.alt = ''; t.className = 'tomfly';
+    tomLayer().appendChild(t);
+    const dur = side === 'opp' ? 520 : 600, t0 = performance.now(), spin = (Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 300);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      const c = tomCard(side);
+      if (!c) { t.remove(); return; }
+      const r = c.getBoundingClientRect(), tx = r.left + r.width * spot.fx, ty = r.top + r.height * spot.fy;
+      const arc = Math.min(160, Math.hypot(tx - from.x, ty - from.y) * 0.45);
+      const x = from.x + (tx - from.x) * k, y = from.y + (ty - from.y) * k - arc * 4 * k * (1 - k);
+      const s = side === 'opp' ? 1.15 - 0.35 * k : 0.85 + 0.5 * k; // shrinks flying away from you, grows flying at you
+      t.style.transform = `translate(${x - 18}px, ${y - 18}px) rotate(${spin * k}deg) scale(${s})`;
+      if (k < 1) requestAnimationFrame(step); else { t.remove(); tomSplat(side, spot); }
+    };
+    requestAnimationFrame(step);
+  }
+  // the splat: a pop, a little shake of the card, droplets, then a slow slide down the card and away
+  const SPLAT_SVG = (id, rot) => `<svg viewBox="-60 -60 120 150" class="splatsvg"><defs><radialGradient id="tg${id}" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ff6b4a"/><stop offset=".55" stop-color="#e5322b"/><stop offset="1" stop-color="#a8151b"/></radialGradient></defs>
+    <g class="drips" fill="url(#tg${id})"><path d="M-22 8 q4 0 5 10 l1 22 q0 8 -6 8 q-6 0 -5 -8 l1 -22 q1 -10 4 -10z"/><path d="M6 12 q4 0 4 9 l1 34 q0 8 -6 8 q-6 0 -5 -8 l1 -34 q1 -9 5 -9z"/><path d="M27 2 q3 0 4 7 l1 14 q0 6 -5 6 q-5 0 -4 -6 l1 -14 q1 -7 3 -7z"/></g>
+    <g transform="rotate(${rot.toFixed(0)})"><path fill="url(#tg${id})" d="M0 -38 C12 -40 14 -28 24 -30 C38 -33 44 -20 36 -10 C30 -3 46 2 40 14 C34 26 20 18 12 26 C4 34 -8 32 -12 22 C-16 12 -32 22 -38 10 C-44 -2 -30 -6 -34 -16 C-38 -28 -24 -34 -16 -28 C-10 -24 -10 -37 0 -38Z"/>
+    <circle cx="44" cy="-26" r="6" fill="#e5322b"/><circle cx="-46" cy="-22" r="4.5" fill="#e5322b"/><circle cx="-40" cy="30" r="5" fill="#d42a25"/><circle cx="50" cy="20" r="3.5" fill="#d42a25"/><circle cx="18" cy="-48" r="3.5" fill="#e5322b"/>
+    <g fill="#ffe9a8" opacity=".9"><ellipse cx="-12" cy="-8" rx="3" ry="1.8" transform="rotate(30 -12 -8)"/><ellipse cx="6" cy="2" rx="3" ry="1.8" transform="rotate(-20 6 2)"/><ellipse cx="14" cy="-14" rx="3" ry="1.8" transform="rotate(60 14 -14)"/><ellipse cx="-4" cy="12" rx="3" ry="1.8"/><ellipse cx="-22" cy="-2" rx="2.6" ry="1.6" transform="rotate(-40 -22 -2)"/></g>
+    <ellipse cx="-10" cy="-20" rx="9" ry="5" fill="#fff" opacity=".35" transform="rotate(-25 -10 -20)"/>
+    <path d="M-4 -12 l4 -7 l3 7 l7 -2 l-5 6 l6 4 l-8 0 l-2 7 l-3 -7 l-7 2 l5 -6 l-6 -4z" fill="#5fae2e" opacity=".95"/></g></svg>`;
+  let splatN = 0;
+  function tomSplat(side, spot) {
+    const card = tomCard(side); if (!card) return;
+    SFX.play('splat');
+    card.classList.remove('tomhit'); void card.offsetWidth; card.classList.add('tomhit');
+    const box = document.createElement('div'); box.className = 'tombox';
+    const sp = document.createElement('div'); sp.className = 'splat'; sp.innerHTML = SPLAT_SVG(++splatN, spot.rot);
+    box.appendChild(sp);
+    for (let i = 0; i < 7; i++) { // droplets flying off
+      const d = document.createElement('i'); d.className = 'tomdrop';
+      const a = Math.random() * Math.PI * 2, dist = 26 + Math.random() * 34;
+      d.style.setProperty('--dx', Math.cos(a) * dist + 'px'); d.style.setProperty('--dy', Math.sin(a) * dist - 8 + 'px');
+      d.style.setProperty('--ds', (0.5 + Math.random() * 0.8).toFixed(2));
+      sp.appendChild(d);
+    }
+    tomLayer().appendChild(box);
+    tom.live.push({ el: box, sp, side, spot, t0: performance.now() });
+    if (!tom.raf) tom.raf = requestAnimationFrame(tomTick);
+  }
+  // timeline of a splat, in ms: pop 0-180, cling 180-900, slide 900-3600 (fading out over the last 900)
+  function tomTick(now) {
+    tom.live = tom.live.filter(s => {
+      const age = now - s.t0, card = tomCard(s.side);
+      if (age > 3600 || !card) { s.el.remove(); return false; }
+      const r = card.getBoundingClientRect(), cs = getComputedStyle(card);
+      Object.assign(s.el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: cs.borderRadius });
+      const w = r.width * s.spot.size;
+      const pop = age < 180 ? 0.3 + 0.95 * (age / 180) : age < 280 ? 1.25 - 0.25 * ((age - 180) / 100) : 1;
+      const sk = Math.max(0, Math.min(1, (age - 900) / 2700)), ease = sk * sk; // slow at first, then it lets go
+      const slide = ease * (r.height * 0.75 + w * 0.3);
+      const drip = 0.35 + Math.min(1, Math.max(0, (age - 250) / 1400)) * 0.9 + ease * 0.6; // the drips run longer as it hangs there
+      const fade = age > 2700 ? Math.max(0, 1 - (age - 2700) / 900) : 1;
+      Object.assign(s.sp.style, { width: w + 'px', left: (r.width * s.spot.fx - w / 2) + 'px', top: (r.height * s.spot.fy - w / 2 + slide) + 'px',
+        transform: `scale(${pop * (1 + ease * 0.08)}, ${pop * (1 - ease * 0.06)})`, opacity: fade });
+      const dr = s.sp.querySelector('.drips'); if (dr) dr.style.transform = `scaleY(${drip})`;
+      return true;
+    });
+    tom.raf = tom.live.length ? requestAnimationFrame(tomTick) : 0;
+  }
+
   // ---------- the Tavern: one chat room for every signed-in player ----------
   // The last 100 lines, live. Besides what players say, the database posts a line when a ranked game is
   // recorded and when someone earns a badge (section 13 of schema.sql). The count of who is here is live too:
@@ -2871,6 +2993,10 @@
   // from sw.js: a notification was tapped ('open'), or one arrived while the game was on screen ('turn')
   PUSH.onMessage = d => {
     if (!signedIn() || !/^[0-9a-f-]{36}$/i.test(d.game || '')) return;
+    if (d.type === 'tomato') { // the game on screen already saw it fly in; from another game, just say so
+      if (!(app.mode === 'cloud' && cloud.id === d.game)) { toast(`🍅 ${d.from || 'Someone'} hurled a tomato at thee in another game.`); SFX.play('splat'); }
+      return;
+    }
     if (app.mode === 'cloud' && cloud.id === d.game) return cloudPull();
     if (d.type === 'open' && (!app.mode || app.mode === 'cloud') && !(cloud.queue.length || cloud.saving || cloud.dirty)) { closeSheet(); return openGame(d.game); }
     loadGames(true);
@@ -3052,7 +3178,7 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-07-chat-tavern';
+  const NEWS_ID = '2026-12-07-tomatoes';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
@@ -3070,6 +3196,7 @@
       ['rudolph', "<b>Rudolph's Reindeer Games</b> now flips 5 coins for 20 damage per heads, up to 100. Before, it was 3 coins at 30."],
     ],
     rules: [
+      [null, "<b>Tomatoes.</b> Tap the tomato under the chat balloon to pelt your opponent's Arena Player. They see it splat on their screen too, and in a saved game they get a notification, at most once an hour.", '🍅'],
       [null, "<b>Live chat in your games.</b> Tap the speech balloon beside the game log to talk with the other player any time, on either turn. A gold number shows when you have new messages.", '💬'],
       [null, "<b>The Tavern is open.</b> One chat room for everyone, on the home screen. See who is in right now, watch ranked wins and new badges roll in, and tap a name to see a profile or challenge them.", '🍺'],
       [null, "<b>Every infection is contagious now.</b> If a Player infected by any attack goes from the Arena to the Bench, however it gets there, the rest of its team is infected too. It spreads once: teammates who catch it that way cannot pass it on, and the carrier cannot spread it again. Heal it first and it is safe to move. Street Rat's Plague is still the only attack that infects a whole team at once.", '🩸'],

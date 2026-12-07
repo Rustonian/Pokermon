@@ -1356,3 +1356,17 @@ end $$;
 revoke all on function public.tavern_on_badge() from public, anon, authenticated;
 drop trigger if exists tavern_on_badge on public.badges;
 create trigger tavern_on_badge after insert on public.badges for each row execute function public.tavern_on_badge();
+
+-- 14. Tomatoes ----------------------------------------------------------------------
+-- Throwing a tomato in a game is looks only and never touches the database. In a saved game the
+-- tomato-push function also sends the other player a notification, at most once an hour from one
+-- thrower to one target. This table remembers the last one. Only the function reads or writes it.
+create table if not exists public.tomato_pushes (
+  thrower uuid not null references public.profiles (id) on delete cascade,
+  target uuid not null references public.profiles (id) on delete cascade,
+  game uuid references public.games (id) on delete set null,
+  sent_at timestamptz not null default now(),
+  primary key (thrower, target)
+);
+alter table public.tomato_pushes enable row level security;
+revoke all on public.tomato_pushes from anon, authenticated;

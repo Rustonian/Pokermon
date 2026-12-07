@@ -2,7 +2,7 @@
 //
 // This file runs in the background on a phone or computer where the player switched notifications on
 // (push.js registers it; nobody else ever loads it). It does two things: shows "your turn" when the
-// server sends one, and opens that game when the notification is tapped.
+// server sends one (or "X hurled a tomato at thee!"), and opens that game when the notification is tapped.
 //
 // It never stores or serves the game's files, on purpose: there is no "fetch" handler here, so the game
 // always loads fresh from the site and update.js keeps working exactly as before.
@@ -20,7 +20,8 @@ function windows() { return self.clients.matchAll({ type: 'window', includeUncon
 self.addEventListener('push', function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { }
-  var tag = d.g ? 'game-' + d.g : 'motley52';
+  var tomato = d.k === 'tomato'; // someone threw a tomato (tomato-push): its own notification, and the app icon number stays as it is
+  var tag = (tomato ? 'tomato-' : 'game-') + (d.g || 'motley52');
   var scope = self.registration.scope;
   var opts = {
     body: d.b || "'Tis thy turn.", tag: tag, renotify: true,
@@ -28,11 +29,11 @@ self.addEventListener('push', function (e) {
     data: { url: scope + (d.g ? '?game=' + d.g : ''), game: d.g || null },
   };
   e.waitUntil(self.registration.showNotification(d.t || 'Motley52', opts).then(function () {
-    return Promise.all([setBadge(+d.n || 0), windows().then(function (list) {
+    return Promise.all([tomato ? null : setBadge(+d.n || 0), windows().then(function (list) {
       // the game is on screen right now: tell it, and take the notification straight back down
       var open = list.filter(function (c) { return c.visibilityState === 'visible'; });
       if (!open.length) return;
-      open.forEach(function (c) { c.postMessage({ type: 'turn', game: d.g || null }); });
+      open.forEach(function (c) { c.postMessage({ type: tomato ? 'tomato' : 'turn', game: d.g || null, from: d.f || null }); });
       return self.registration.getNotifications({ tag: tag }).then(function (ns) { ns.forEach(function (n) { n.close(); }); });
     })]);
   }));
