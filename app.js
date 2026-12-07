@@ -1164,22 +1164,6 @@
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
     return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i) && !E.resting(c, a) && !E.spent(c, a));
   }
-  // ---------- clock ----------
-  // Time each player has taken so far, beside their name. The running one ticks every second without a full redraw.
-  function clockText(ms) {
-    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), pad = n => String(n).padStart(2, '0');
-    return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
-  }
-  function clockHtml(v, p) {
-    if (!v.clock) return '';
-    const run = v.clock.who === p;
-    return `<span class="clk ${run ? 'run' : ''}" data-clk="${p}" title="Time taken on their turns, from Draw to ending the turn">${clockText(E.clockMs(v, p, Date.now()))}</span>`;
-  }
-  setInterval(() => {
-    const v = app.view; if (!v || !v.clock || v.clock.who == null) return;
-    const el = document.querySelector(`[data-clk="${v.clock.who}"]`);
-    if (el) el.textContent = clockText(E.clockMs(v, v.clock.who, Date.now()));
-  }, 1000);
   function retreatText(n) { return n ? `${n} card${n === 1 ? '' : 's'}` : 'free'; }
   function canRetreat(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
@@ -1387,10 +1371,10 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}>${clockHtml(v, me)}<b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
+      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
       <div class="vs">${rankBadge(v)}${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}>${clockHtml(v, 1 - me)}<b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
-      <button class="link menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
+      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
+      <button class="link menu" aria-label="Menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
