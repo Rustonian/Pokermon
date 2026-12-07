@@ -157,7 +157,7 @@
     { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', short: 'Undead Barb', cls: 'royal', hp: 80, retreat: 1, feud: { vs: 'barbarian', n: 30 },
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
       { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, text: 'Does 20 more for every heart card attached to him' },
-      { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, text: 'Deals 40 to himself' } ] },
+      { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, attacks: [
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
