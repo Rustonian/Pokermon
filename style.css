@@ -76,7 +76,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .pc .ic { font-size: 30px; text-align: center; line-height: 1.1; margin: 2px 0 0; white-space: nowrap; letter-spacing: -2px; } /* nowrap + tight spacing: Twin Poppies shows two icons */
 .pc.small .ic { font-size: 22px; }
 .pc .nm { font-weight: 800; font-size: 13px; line-height: 1.1; }
-.pc.small .nm { font-size: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc.small .nm { font-size: 10px; text-align: center; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } /* long names (Undead Barbarian, Cloaked Stranger) wrap to two lines instead of being cut off */
 .pc .meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin: 2px 0 3px; }
 /* drawn as one gradient on the bar itself, so nothing inside it can fail to render */
 .hpbar { --c: var(--green); height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--c) 0, var(--c) var(--w, 0%), var(--well) var(--w, 0%), var(--well) 100%); border: 1px solid #ffffff22; }
