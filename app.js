@@ -2451,7 +2451,7 @@
   }
   function tavInfo() {
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
-      <p>The gauntlet beside the message box throws down a ranked duel for whoever takes it up. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
+      <p>The gauntlet button above the chat throws down a ranked duel for whoever takes it up. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
       <p>Tap a name to challenge them, buy them a beer, see their profile, or mute them.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
@@ -2465,8 +2465,7 @@
       <div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="tavdock"><button class="tavgl${myDuel() ? ' down' : ''}" aria-label="Throw down the gauntlet" ${reg(gauntletTap)}><img class="gaunt" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></button>
-          <button class="tavmug" aria-label="Your beer" ${reg(() => beerHeld(ACCT.uid()).length ? showProfile(ACCT.uid()) : beerBar(ACCT.uid(), ACCT.profile.username))}>${myMugHtml()}</button>
+        : `<div class="tavdock">          <button class="tavmug" aria-label="Your beer" ${reg(() => beerHeld(ACCT.uid()).length ? showProfile(ACCT.uid()) : beerBar(ACCT.uid(), ACCT.profile.username))}>${myMugHtml()}</button>
           <input id="tavin" maxlength="200" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button id="tavsend" class="btn" disabled ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
   }
   function tavWire(typed) {
@@ -2527,15 +2526,7 @@
     if (tav.sheet && app.mode) { loadWallet().then(w => toast(`You have 🪙 ${num(w.coins)}. Coins come from ranked wins and tournaments.`), e => toast(e.message)); return; }
     showMerchant();
   }
-  // the gauntlet beside the message box: throw one down, or see yours while it's down
-  function gauntletTap() {
-    const mine = myDuel();
-    if (!mine) return duelThrowSheet();
-    openSheet(`<h3>Your gauntlet is down</h3><p>${esc(modeName(mine.teams))} · ranked · ${Math.max(1, Math.ceil(duelLeft(mine) / 6e4))} min left. Anyone in the Tavern can take it up.</p>
-      ${mine.taker ? `<button class="btn" ${son(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button>` : ''}
-      <button class="btn alt" ${son(() => { duelWithdraw(mine); tavBack(); })}>Pick it up</button>
-      <button class="btn ghost" ${son(tavBack)}>Leave it down</button>`);
-  }
+
 
   // ---------- beers (section 17 of schema.sql) ----------
   const VER = ((document.querySelector('script[src*="app.js?v="]') || {}).src || '').split('v=')[1] || '0'; // this build's number, for the mug files
@@ -2767,6 +2758,7 @@
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(modeName(d.teams))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }
+    if (!own && !(tav.me && tav.me.banned)) own = `<button class="gauntbtn" ${reg(duelThrowSheet)}><span>Throw down the gauntlet<small>A ranked duel with whoever takes it up</small></span><img class="gaunt" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></button>`;
     return h + own;
   }
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
@@ -2778,7 +2770,6 @@
     const box = $('#duelbox'), sig = duelSig();
     if (box && (force || box.dataset.sig !== sig || !box.innerHTML)) { box.innerHTML = duelBoxHtml(); box.dataset.sig = sig; }
     tavernCount(); // the Tavern button glows, or stops
-    document.querySelectorAll('.tavgl').forEach(el => el.classList.toggle('down', !!myDuel())); // the gauntlet beside the message box glows while yours is down
     tavernCrests();
   }
   function showMenu() {
