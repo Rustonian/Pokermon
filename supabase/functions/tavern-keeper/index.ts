@@ -7,9 +7,9 @@
 //   { game: id } or { duel: id }  by a signed-in player's device right after they move against a Regular or take up
 //                   a Regular's gauntlet, so the Regular answers in seconds. Only duels and games run, for about 25s.
 //
-// The Regulars play with the very same rules and computer player as the site: rules.ts loads data.js, engine.js
-// and ai.js from motley52.com at deploy time (`node tools/sync-keeper.js` writes it; the tests fail if it is out of
-// date). If the live site's rules differ from the deployed ones (the site was updated but this function was not redeployed), the
+// The Regulars play with the very same rules and computer player as the site: rules.ts brings in data.js, engine.js
+// and ai.js from the GitHub commit that last changed them, baked in at deploy (`node tools/sync-keeper.js` writes it;
+// the tests fail if it is out of date). If the live site's rules differ from the deployed ones (the site was updated but this function was not redeployed), the
 // Regulars stop moving in games until it is redeployed, so an old copy can never spoil a game. Everything else
 // carries on.
 //

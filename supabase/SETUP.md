@@ -168,9 +168,9 @@ leaderboard. The game calls it after every challenge and carries on whether or n
      `supabase functions deploy tavern-keeper --no-verify-jwt`
   3. Switch on the `pg_cron` extension (`pg_net` is already on), then run section 19 of `schema.sql` again:
      it schedules the job `tavern-keeper` every minute.
-- **Whenever data.js, engine.js or ai.js change:** merge, wait for the site to show the new build, then run
-  `node tools/sync-keeper.js` and redeploy tavern-keeper (it loads the rules from the site when deployed).
-  `node tests/run.js` fails until then. If the live site's rules differ from the deployed
-  ones, the Regulars stop moving in games (everything else carries on) until the redeploy.
+- **Whenever data.js, engine.js or ai.js change:** merge and push, then run `node tools/sync-keeper.js` (it points
+  `rules.ts` at that commit's files on GitHub, through cdn.jsdelivr.net) and redeploy tavern-keeper; the deploy bakes
+  the rules in. `node tests/run.js` fails until `rules.ts` is updated. If the live site's rules differ from the
+  deployed ones, the Regulars stop moving in games (everything else carries on) until the redeploy.
 - **Pause them:** `select cron.unschedule('tavern-keeper');` (run section 19 again to restart).
 - **Retire one:** delete its row from `regulars` and its line from `regulars.ts`; its account can stay.
