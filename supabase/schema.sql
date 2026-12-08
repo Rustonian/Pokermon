@@ -1370,3 +1370,210 @@ create table if not exists public.tomato_pushes (
 );
 alter table public.tomato_pushes enable row level security;
 revoke all on public.tomato_pushes from anon, authenticated;
+
+-- 15. Tavern duels --------------------------------------------------------------------
+-- Matchmaking in the Tavern. A signed-in player throws down the gauntlet: an open duel anyone in the Tavern
+-- can see. Another player takes it up, the challenger says yes or no, and on yes it becomes an ordinary saved
+-- game (section 7) between the two, already seated, with the deck wearing the challenger's crest like a challenge.
+-- Duels are always ranked: two players who already have a ranked result together this week (Monday to Sunday,
+-- Central, the same week rank_week uses) can't duel again until next week, and two players with a game or a
+-- challenge going can't start another (games_pair_busy, section 7).
+-- Limits: one open gauntlet per player; it comes down after 15 minutes. A player waits on one answer at a time;
+-- a challenger who has not answered in 60 seconds can be asked by someone else instead. A player who is told no
+-- can't ask for that same gauntlet again. Banned players (chat_bans) can't throw one down.
+-- Players never write the table: duel_throw, duel_withdraw, duel_ask, duel_unask and duel_answer are the only
+-- way in, and duel_board is what the Tavern shows. The game hears changes live.
+create table if not exists public.duels (
+  id bigint generated always as identity primary key,
+  host uuid not null references public.profiles (id) on delete cascade,
+  host_name text not null,
+  teams text not null default 'random' check (teams in ('random', 'pick', 'pick3')),
+  taker uuid references public.profiles (id) on delete set null,   -- the player waiting on the challenger's answer
+  taker_name text,
+  asked_at timestamptz,
+  refused uuid[] not null default '{}',                             -- told no for this gauntlet
+  game uuid references public.games (id) on delete cascade,         -- set once the challenger says yes
+  created_at timestamptz not null default now(),
+  check (taker is null or taker <> host)
+);
+create unique index if not exists duels_one_open on public.duels (host) where game is null;
+create index if not exists duels_taker on public.duels (taker);
+alter table public.duels enable row level security;
+revoke all on public.duels from anon, authenticated;
+grant select on public.duels to authenticated;
+drop policy if exists "signed-in players see the duels" on public.duels;
+create policy "signed-in players see the duels" on public.duels for select to authenticated using (true);
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'duels') then
+    alter publication supabase_realtime add table public.duels;
+  end if;
+end $$;
+
+-- the Tavern posts a line when a gauntlet goes down. Old copies of the game show it as a message.
+alter table public.tavern drop constraint if exists tavern_kind_check;
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel'));
+
+-- gauntlets past 15 minutes come down; finished duels are kept an hour so both devices hear the answer
+create or replace function public.duel_sweep() returns void
+language sql security definer set search_path = public
+as $$
+  delete from public.duels where (game is null and created_at < now() - interval '15 minutes') or created_at < now() - interval '1 hour';
+$$;
+revoke all on function public.duel_sweep() from public, anon, authenticated;
+
+-- why two players can't duel right now: null when they can
+create or replace function public.duel_block(p_a uuid, p_b uuid) returns text
+language sql stable security definer set search_path = public
+as $$
+  select case
+    when exists (select 1 from public.matches m
+                 where least(m.winner, m.loser) = least(p_a, p_b) and greatest(m.winner, m.loser) = greatest(p_a, p_b)
+                   and public.rank_week(m.played_at) = public.rank_week(now())) then 'week'
+    when public.games_pair_busy(p_a, p_b) then 'busy'
+  end;
+$$;
+revoke all on function public.duel_block(uuid, uuid) from public, anon, authenticated;
+
+-- what the Tavern shows: open gauntlets, newest first, plus the player's own duels that were just answered.
+-- block is why the player can't take one up: 'week' (already played this week), 'busy' (a game going), 'refused'.
+create or replace function public.duel_board()
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then return '[]'::jsonb; end if;
+  perform public.duel_sweep();
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'id', d.id, 'host', d.host, 'host_name', d.host_name, 'teams', d.teams, 'created_at', d.created_at,
+      'taker', d.taker, 'taker_name', d.taker_name, 'asked_at', d.asked_at,
+      'game', case when me in (d.host, d.taker) then d.game end,
+      'block', case when d.game is not null or d.host = me then null
+                    when me = any (d.refused) then 'refused'
+                    else public.duel_block(d.host, me) end)
+    order by d.id desc)
+    from public.duels d where d.game is null or me in (d.host, d.taker)), '[]'::jsonb);
+end $$;
+revoke all on function public.duel_board() from public, anon;
+grant execute on function public.duel_board() to authenticated;
+
+-- throw down the gauntlet; returns the duel's id
+create or replace function public.duel_throw(p_teams text default 'random')
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  did bigint;
+begin
+  select username into nm from public.profiles where id = me;
+  if me is null or nm is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t throw down a gauntlet in the Tavern.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
+  perform public.duel_sweep();
+  if exists (select 1 from public.duels where host = me and game is null) then raise exception 'Your gauntlet is already down.'; end if;
+  insert into public.duels (host, host_name, teams) values (me, nm, p_teams) returning id into did;
+  begin
+    insert into public.tavern (kind, user_id, name, body, data)
+      values ('duel', me, nm, '⚔️ throws down the gauntlet! Who will take it up?', jsonb_build_object('duel', did, 'teams', p_teams));
+    perform public.tavern_prune();
+  exception when others then null;                      -- the Tavern line is a nicety; the duel stands without it
+  end;
+  return did;
+end $$;
+revoke all on function public.duel_throw(text) from public, anon;
+grant execute on function public.duel_throw(text) to authenticated;
+
+-- pick the gauntlet back up
+create or replace function public.duel_withdraw(p_id bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  delete from public.duels where id = p_id and host = auth.uid() and game is null;
+end $$;
+revoke all on function public.duel_withdraw(bigint) from public, anon;
+grant execute on function public.duel_withdraw(bigint) to authenticated;
+
+-- take up someone's gauntlet: the challenger is asked. Asking for one drops any other ask the player had waiting.
+create or replace function public.duel_ask(p_id bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  d public.duels;
+  why text;
+begin
+  select username into nm from public.profiles where id = me;
+  if me is null or nm is null then raise exception 'Sign in first.'; end if;
+  perform public.duel_sweep();
+  select * into d from public.duels where id = p_id and game is null for update;
+  if not found then raise exception 'That gauntlet has been picked back up.'; end if;
+  if d.host = me then raise exception 'That is your own gauntlet.'; end if;
+  if me = any (d.refused) then raise exception '% turned you down for this one.', d.host_name; end if;
+  if d.taker is not null and d.taker <> me and d.asked_at > now() - interval '60 seconds' then
+    raise exception '% is already taking it up. Wait a moment.', d.taker_name;
+  end if;
+  why := public.duel_block(d.host, me);
+  if why = 'week' then raise exception 'You and % already had your ranked game this week. Duel again next week.', d.host_name; end if;
+  if why = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
+  update public.duels set taker = null, taker_name = null, asked_at = null where taker = me and id <> p_id and game is null;
+  update public.duels set taker = me, taker_name = nm, asked_at = now() where id = p_id;
+end $$;
+revoke all on function public.duel_ask(bigint) from public, anon;
+grant execute on function public.duel_ask(bigint) to authenticated;
+
+-- stop waiting on an answer
+create or replace function public.duel_unask(p_id bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  update public.duels set taker = null, taker_name = null, asked_at = null where id = p_id and taker = auth.uid() and game is null;
+end $$;
+revoke all on function public.duel_unask(bigint) from public, anon;
+grant execute on function public.duel_unask(bigint) to authenticated;
+
+-- the challenger answers. Yes: the saved game is made and its id returned (both players open it). No: null,
+-- and that player can't ask for this gauntlet again; it stays down for everyone else.
+create or replace function public.duel_answer(p_id bigint, p_yes boolean)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  d public.duels;
+  why text;
+  gid uuid;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into d from public.duels where id = p_id and host = me and game is null for update;
+  if not found then raise exception 'That gauntlet is no longer down.'; end if;
+  if d.taker is null then raise exception 'Nobody is waiting on you for this one any more.'; end if;
+  if not p_yes then
+    update public.duels set refused = array_append(refused, d.taker), taker = null, taker_name = null, asked_at = null where id = p_id;
+    return null;
+  end if;
+  if d.created_at < now() - interval '15 minutes' then raise exception 'Your gauntlet came down before you answered.'; end if;
+  perform public.games_pair_lock(me, d.taker);
+  why := public.duel_block(me, d.taker);
+  if why is not null then                               -- they became busy after asking: the challenger can still say no
+    raise exception '%', case when why = 'week' then 'You and ' || d.taker_name || ' already had your ranked game this week.'
+                              else 'You and ' || d.taker_name || ' already have a game going.' end;
+  end if;
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
+  values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
+          me, d.taker, d.host_name, d.taker_name, d.teams, 'active', true)
+  returning id into gid;
+  update public.duels set game = gid where id = p_id;
+  -- both players are seated now: any other gauntlet either of them was waiting on is let go
+  update public.duels set taker = null, taker_name = null, asked_at = null where taker in (me, d.taker) and game is null;
+  return gid;
+end $$;
+revoke all on function public.duel_answer(bigint, boolean) from public, anon;
+grant execute on function public.duel_answer(bigint, boolean) to authenticated;

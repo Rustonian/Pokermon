@@ -144,3 +144,13 @@ leaderboard. The game calls it after every challenge and carries on whether or n
 - **Word filter:** `chat_words` (Table Editor). Lower case letters only; the word and its -s, -ed, -ing,
   -er, -y and -ty forms are starred out of Tavern messages. Game chat between two players is not filtered.
 - Mute is per device and per account, kept in the browser.
+
+## Duels in the Tavern
+- Section 15 of `schema.sql`. Nothing else to set up: it adds `duels` to the `supabase_realtime` publication.
+- A player throws down the gauntlet (`duel_throw`), another takes it up (`duel_ask`), the challenger answers
+  (`duel_answer`). Yes makes a saved game already seated, like an accepted challenge. Players never write
+  `duels` directly; `duel_board()` is what the Tavern shows.
+- Ranked only. Two players who already have a ranked result together this week, or a game or challenge
+  going, can't duel. One open gauntlet per player; it comes down after 15 minutes. An unanswered ask can be
+  taken over by someone else after 60 seconds. A refused player can't ask for that gauntlet again.
+- The Tavern posts a `duel` line when a gauntlet goes down. Banned players can't throw one down.
