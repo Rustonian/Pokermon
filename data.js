@@ -138,7 +138,7 @@
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 20, total: 0, min: 0 },
-      { name: 'The Plague', dmg: 40, total: 15, min: 8, effect: 'plague', selfKO: true, text: 'Double infection on the opposing Arena Player and every opposing Bench Player at once: 20 damage every turn until it is knocked out. Any heal cures it. Then Street Rat is knocked out' } ] },
+      { name: 'The Plague', dmg: 40, total: 14, min: 8, effect: 'plague', selfKO: true, text: 'Double infection on the opposing Arena Player and every opposing Bench Player at once: 20 damage every turn until it is knocked out. Any heal cures it. Then Street Rat is knocked out' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     // Zeus has been Lightning Goddess, Sky Daddy and Demi God; the id stays 'lightning_goddess' so saved games keep working.
