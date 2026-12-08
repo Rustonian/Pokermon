@@ -2673,10 +2673,10 @@
   // Shown two ways: as its own page from the home screen (linkable: ?cards=characters or ?cards=activities),
   // and as a sheet during a game so nobody has to leave the table.
   // every Player in the game, grouped by class
-  function rosterHtml() {
-    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
+  function rosterHtml(ranks) {
+    ranks = ranks && ACCT.enabled;
+    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && d.paper != null ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
-      ${ACCT.enabled && d.paper != null ? `<div class="rrank" data-c="${d.id}">${rankLine(d.id)}</div>` : ''}
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
@@ -2689,15 +2689,15 @@
     const xmas = D.PLAYERS.filter(p => p.event === 'xmas');
     if (xmas.length) groups.push(`<h4 class="rhead">🎄 Christmas (${xmas.length}) <small>tournament and holiday games only</small></h4>
       <p class="muted" style="margin:0 0 8px">These join the pool in Christmas Tournament games, and in every game started ${XMAS.dates}.${holiday() ? ' <b>They are in the pool right now.</b>' : ''}</p>${xmas.map(row).join('')}`);
-    loadCardRanks();
+    if (ranks) loadCardRanks();
     return `<p>${E.REGULAR.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
-      ${ACCT.enabled ? `<div id="rankbox" class="rankbox">${rankBoxHtml()}</div>` : ''}
       ${groups.join('')}`;
   }
   // ---------- card rankings on the character list ----------
   // Each card's ranked record comes from the database (card_rankings) and is blended with its on-paper score
-  // (paper in data.js) by E.cardRanks. Fetched when the list opens, at most once a minute, so every new ranked
-  // game shows up the next time anyone looks. The list draws at once and the rankings fill in when they arrive.
+  // (paper in data.js) by E.cardRanks. Shown only on the character list page (not the sheet opened during a game),
+  // as a small "#4" beside each ranked card's HP. Fetched when the page opens, at most once a minute, so every
+  // new ranked game shows up the next time anyone looks. The list draws at once and the numbers fill in after.
   const crank = { data: null, at: 0, busy: false };
   function loadCardRanks() {
     if (!ACCT.enabled || crank.busy || Date.now() - crank.at < 60e3) return;
@@ -2707,27 +2707,12 @@
       .then(() => { crank.busy = false; paintRanks(); });
   }
   function paintRanks() {
-    const box = $('#rankbox'); if (box) box.innerHTML = rankBoxHtml();
-    document.querySelectorAll('.rrank[data-c]').forEach(el => { el.innerHTML = rankLine(el.dataset.c); });
+    document.querySelectorAll('.rrank[data-c]').forEach(el => { el.innerHTML = rankTag(el.dataset.c); });
   }
-  const tierChip = t => `<span class="tier t${t || 'u'}">${t || 'Unranked'}</span>`;
-  const record = r => `${r.wins}-${r.games - r.wins}`;
-  function rankLine(id) {
+  // a ranked card shows its place, as "#4"; an unranked one shows nothing
+  function rankTag(id) {
     const r = crank.data && crank.data.byId[id];
-    if (!r) return '';
-    if (r.ranked) return `${tierChip(r.tier)}<b>#${r.rank}</b> of ${crank.data.count} · Score ${r.score} · ${record(r)} in ranked games`;
-    return `${tierChip(null)}${r.games ? `${r.games} of ${E.RANK_MIN} ranked games · ${record(r)}` : 'No ranked games yet'}`;
-  }
-  function rankBoxHtml() {
-    const how = `<p class="muted">A card is ranked once it has been in ${E.RANK_MIN} ranked Classic games. Its score blends how strong it looks on paper with how often its team wins, and it updates after every ranked game.</p>`;
-    if (!crank.data) return `<h4 class="rhead">🏆 Card rankings</h4><p class="muted">Loading the rankings…</p>`;
-    const list = crank.data.ranked;
-    const rows = list.map(r => { const d = E.BY_ID[r.id];
-      return `<div class="rkrow"><span class="rkn">${r.rank}</span>${tierChip(r.tier)}<span class="rkname">${d.icon} ${esc(d.short || d.name)}</span><span class="rks">${r.score}</span></div>`; }).join('');
-    const close = Object.values(crank.data.byId).filter(r => !r.ranked && r.games >= E.RANK_MIN - 2).length;
-    return `<h4 class="rhead">🏆 Card rankings <small>${list.length} ranked</small></h4>${how}
-      ${list.length ? `<div class="rklist">${rows}</div>` : `<p class="muted">No card has ${E.RANK_MIN} ranked games yet.</p>`}
-      ${close ? `<p class="muted rkclose">${close} more ${close === 1 ? 'card is' : 'cards are'} within 2 games of a rank.</p>` : ''}`;
+    return r && r.ranked ? `#${r.rank}` : '';
   }
   function activitiesHtml() {
     const total = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
@@ -2736,10 +2721,10 @@
         <div class="atxt">${esc(a.text)}</div></div>`).join('')}`;
   }
   const libTab = t => t === 'activities' ? 'activities' : 'characters';
-  function libraryHtml(tab, reg, setTab) {
+  function libraryHtml(tab, reg, setTab, ranks) {
     return `<div class="themes libtabs"><button class="opt ${tab === 'characters' ? 'on' : ''}" ${reg(() => setTab('characters'))}>Characters</button>
       <button class="opt ${tab === 'activities' ? 'on' : ''}" ${reg(() => setTab('activities'))}>Activity cards</button></div>
-      ${tab === 'activities' ? activitiesHtml() : rosterHtml()}`;
+      ${tab === 'activities' ? activitiesHtml() : rosterHtml(ranks)}`;
   }
   function showRoster(tab) {
     tab = libTab(tab);
@@ -2759,7 +2744,7 @@
     $('#app').innerHTML = `<div class="lobby library">
       <button class="link back" ${on(() => setLibrary(null))}>← Back to home</button>
       <h1 class="logo">Motley52</h1><div class="tag">Every card in the game</div>
-      <div class="detail">${libraryHtml(tab, on, t => setLibrary(t))}</div>
+      <div class="detail">${libraryHtml(tab, on, t => setLibrary(t), true)}</div>
       <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
   }
   window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('tourney') ? 'tourney' : params().get('tavern') ? 'tavern' : params().get('cards') ? libTab(params().get('cards')) : null; render(); });
