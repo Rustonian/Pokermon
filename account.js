@@ -235,6 +235,21 @@
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
   A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
+  // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up, answer yes or no
+  A.duels = async () => { const { data, error } = await sb.rpc('duel_board'); if (error) fail(error); return data || []; };
+  A.duelThrow = async teams => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams }); if (error) fail(error); return data; };
+  A.duelWithdraw = async id => { const { error } = await sb.rpc('duel_withdraw', { p_id: id }); if (error) fail(error); };
+  A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
+  A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };
+  A.duelAnswer = async (id, yes) => { const { data, error } = await sb.rpc('duel_answer', { p_id: id, p_yes: !!yes }); if (error) fail(error); return data || null; };
+  // any change to the duels, as it happens (the board is fetched again on each one)
+  A.duelFeed = onChange => {
+    if (!sb) return null;
+    const ch = sb.channel('duel-feed-' + Math.random().toString(36).slice(2, 8))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'duels' }, () => onChange());
+    ch.subscribe();
+    return ch;
+  };
   // crests for the names in the Tavern
   A.crests = async ids => {
     if (!ids.length) return [];
