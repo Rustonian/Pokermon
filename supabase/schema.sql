@@ -1578,7 +1578,7 @@ end $$;
 revoke all on function public.duel_answer(bigint, boolean) from public, anon;
 grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 
--- 16. Card rankings ---------------------------------------------------------------------
+-- 18. Card rankings ---------------------------------------------------------------------
 -- Every Player card's ranked record: how many ranked Classic games it was on a team for, and how many of those
 -- its team won. Forfeits and Pick 5 / Pick 3 games are left out; tournament games never reach matches.
 -- The character list blends this with each card's on-paper score (paper in data.js, cardRanks in engine.js).
