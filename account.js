@@ -241,9 +241,23 @@
   };
   A.gameSay = async (id, text) => { const { data, error } = await sb.rpc('game_say', { p_game: id, p_text: text }); if (error) fail(error); return data; };
   A.tavern = async () => {
-    const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').order('id', { ascending: false }).limit(100);
+    // messages and beer orders only (Dec 8); older win, badge and gauntlet lines are left out
+    const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', ['say', 'beer']).order('id', { ascending: false }).limit(100);
     if (error) fail(error);
     return (data || []).reverse();
+  };
+  // beers (section 17 of schema.sql): every beer poured in the last 30 minutes, with the buyer's name
+  A.beers = async () => {
+    const { data, error } = await sb.from('beers').select('id, holder, beer, bought_by, created_at, buyer:profiles!beers_bought_by_fkey(username)')
+      .gt('created_at', new Date(Date.now() - 30 * 60000).toISOString()).order('id');
+    if (error) fail(error);
+    return (data || []).map(b => ({ id: b.id, holder: b.holder, beer: b.beer, bought_by: b.bought_by, by_name: b.buyer && b.buyer.username, created_at: b.created_at }));
+  };
+  // buy a beer for a player (yourself included): 1 coin. Returns { coins, beer }
+  A.buyBeer = async (holder, beer) => {
+    const { data, error } = await sb.rpc('buy_beer', { p_for: holder, p_beer: beer });
+    if (error) fail(/buy_beer/i.test(error.message || '') ? 'The bar is not open yet. Try again later.' : error);
+    return data || {};
   };
   A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };

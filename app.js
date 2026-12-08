@@ -2279,20 +2279,13 @@
   }
 
   // ---------- the Tavern: one chat room for every signed-in player ----------
-  // The last 100 lines, live. Besides what players say, the database posts a line when a ranked game is
-  // recorded and when someone earns a badge (section 13 of schema.sql). The count of who is here is live too:
+  // The last 100 lines, live: what players say, and beer orders (section 17 of schema.sql). Since Dec 8 nothing
+  // else is posted (ranked wins, badges and gauntlets used to be); old lines of those kinds stay hidden. The count of who is here is live too:
   // everyone signed in listens (the home screen shows it), and only players on the Tavern page are counted.
   // Mute is per device. Admins (chat_admins in the database) can take a line down or ban a player.
   const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '' };
   const muteKey = () => 'pkm-mutes-' + (ACCT.uid() || '');
   function muted() { return store.get(muteKey()) || []; }
-  // what the feed shows besides chat (Dec 7): ranked wins and new badges, each can be hidden. Per device, both on to start
-  function tavShow() { const v = store.get('pkm-tavshow') || {}; return { win: v.win !== false, badge: v.badge !== false }; }
-  function tavToggle(k) {
-    const v = tavShow(); v[k] = !v[k]; store.set('pkm-tavshow', v);
-    document.querySelectorAll('.tavflt[data-k]').forEach(b => { const o = v[b.dataset.k]; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); });
-    tavernDraw(true);
-  }
   function setMuted(id, on) { const m = muted().filter(x => x !== id); if (on) m.push(id); store.set(muteKey(), m.slice(-200)); }
   // keep listening to the room's count while signed in; rejoin under the new account when it changes
   function tavernRoom() {
@@ -2361,7 +2354,7 @@
     if (!tav.feed && ACCT.tavernFeed) {
       tav.feed = ACCT.tavernFeed(r => {
         const mine = r.user_id === ACCT.uid(), seen = (tav.list || []).some(x => x.id === r.id);
-        tavernAdd([r]); tavernDraw(mine);
+        tavernAdd([r]); if (r.kind === 'beer') beerLoad(true); tavernDraw(mine);
         if (!seen && !mine && r.kind === 'say' && !muted().includes(r.user_id)) SFX.play('say');
       }, id => { if (id != null && tav.list) { tav.list = tav.list.filter(r => r.id !== id); tavernDraw(); } });
     }
@@ -2372,58 +2365,80 @@
     if (tav.feed) { try { ACCT.dropChannel(tav.feed); } catch (e) { } tav.feed = null; }
   }
   function tavCrest(id, name) { const p = tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
-  function tavLine(r) {
+  // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
+  const tavShown = r => r.kind === 'say' || r.kind === 'beer';
+  function tavLine(r, prev) {
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
-    if (r.kind === 'win') {
-      const d = r.data || {}, l = `<b class="tname" data-u="${esc(d.loser || '')}" data-n="${esc(d.loser_name || '')}">${esc(d.loser_name || 'someone')}</b>`;
-      return `<div class="tev" data-id="${r.id}">⚔️ ${nm} beat ${l} in a ranked game${d.turns ? ` · ${num(d.turns)} turns` : ''}</div>`;
+    if (r.kind === 'beer') {
+      const d = r.data || {}, b = beerOf(d.beer), forMe = !d.for || d.for === r.user_id;
+      const what = `${b && b.id === 'elven' ? 'an' : 'a'} <span class="tbadge">${esc(b ? b.name : 'beer')}</span>`;
+      const to = `<b class="tname" data-u="${esc(d.for || '')}" data-n="${esc(d.for_name || '')}">${esc(d.for_name || 'someone')}</b>`;
+      return `<div class="tev tbeer" data-id="${r.id}">🍺 ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
     }
-    if (r.kind === 'duel') return `<div class="tev tduel" data-id="${r.id}">🧤 ${nm} throws down the gauntlet${(r.data || {}).teams ? ` · ${esc(modeName(r.data.teams))}` : ''}</div>`;
-    if (r.kind === 'badge') return `<div class="tev" data-id="${r.id}">🏅 ${nm} earned <span class="tbadge">${badgeLabel((r.data || {}).badge || '')}</span></div>`;
-    const mine = r.user_id === ACCT.uid();
-    return `<div class="tmsg ${mine ? 'mine' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
+    const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
+    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
+      <div class="tbody"><div class="thead">${nm}${beerChip(r.user_id, 20)}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
   }
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
-    const mute = muted(), show = tavShow();
-    const rows = tav.list.filter(r => r.kind === 'win' ? show.win : r.kind === 'badge' ? show.badge : !mute.includes(r.user_id)); // duel lines follow mute, like chat
-    if (!rows.length) return `<p class="muted tempty">${tav.list.some(r => r.kind === 'say') || (show.win && show.badge) ? 'The Tavern is quiet. Say something and get it going.' : 'Nothing to show. Turn wins or badges back on above.'}</p>`;
-    return rows.map(tavLine).join('');
+    const mute = muted();
+    const rows = tav.list.filter(r => tavShown(r) && !mute.includes(r.user_id));
+    if (!rows.length) return '<p class="muted tempty">The Tavern is quiet. Say something and get it going.</p>';
+    return rows.map((r, i) => tavLine(r, rows[i - 1])).join('');
   }
-  // redraw the list only, keeping what is being typed. toEnd: scroll to the newest line
+  // redraw the list only, keeping what is being typed. toEnd: scroll to the newest line. Scrolled up when
+  // something new comes in: a "New messages" tag shows instead of jumping
   function tavernDraw(toEnd) {
     const box = $('#tavlist'); if (!box) return;
-    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80, before = box.querySelectorAll('[data-id]').length;
     box.innerHTML = tavListHtml();
-    if (toEnd || atEnd) box.scrollTop = box.scrollHeight;
+    const tag = $('#tavnew');
+    if (toEnd || atEnd) { box.scrollTop = box.scrollHeight; if (tag) tag.classList.add('hidden'); }
+    else if (tag && box.querySelectorAll('[data-id]').length > before) tag.classList.remove('hidden');
   }
   function tavernSend() {
     const i = $('#tavin'), e = $('#taverr'); if (!i || tav.sending) return;
     const text = i.value.trim();
-    if (!text) { if (e) e.textContent = 'Type a message first.'; return; }
+    if (!text) return;
     tav.sending = true; if (e) e.textContent = '';
     ACCT.tavernSay(text).then(() => {
-      tav.sending = false; const j = $('#tavin'); if (j) { j.value = ''; j.focus(); }
-      setTimeout(() => { if (app.page === 'tavern') ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(true); }, () => { }); }, 1500); // in case the live feed missed it
+      tav.sending = false; const j = $('#tavin'); if (j) { j.value = ''; j.focus(); } tavSendState();
+      setTimeout(() => { if (app.page === 'tavern' || tav.sheet) ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(true); }, () => { }); }, 1500); // in case the live feed missed it
     }, err => { tav.sending = false; const f = $('#taverr'); if (f) f.textContent = err.message; });
   }
-  // tapping a name or a crest
+  // Send is greyed out until there is something to send
+  function tavSendState() { const i = $('#tavin'), b = $('#tavsend'); if (i && b) b.disabled = !i.value.trim(); }
+  // tapping a name or a crest: challenge them (one tap, no detour through the profile), their profile, a beer, mute
   async function tavernWho(id, name, lineId) {
     if (!id) return;
     const me = ACCT.uid(), admin = !!(tav.me && tav.me.admin), isMuted = muted().includes(id);
     const line = lineId && (tav.list || []).find(r => r.id === lineId);
-    const items = [{ label: '👤 See profile', sub: id === me ? 'Your record and badges' : 'Record, badges, and a Challenge button', value: 'p' }];
+    const items = [];
+    if (id !== me && !app.mode) {
+      const g = chalWith(id), p = busyWith(id);
+      if (g && chalIn(g)) items.push({ label: '⚔️ Answer their challenge', sub: `${esc(name)} challenged thee`, value: 'ca' });
+      else if (g) items.push({ label: '⚔️ Challenge sent', sub: 'Waiting on their answer', value: 'cw' });
+      else if (p) items.push({ label: '⚔️ Back to your game', sub: `You already have a game going with ${esc(name)}`, value: 'cg' });
+      else items.push({ label: `⚔️ Challenge ${esc(name)}`, sub: 'Ask them to a game', value: 'c' });
+    }
+    items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and beers' : 'Record, badges and beers', value: 'p' });
+    items.push({ label: id === me ? '🍺 Order yourself a beer' : `🍺 Buy ${esc(name)} a beer`, sub: `${esc(beerHolding(id))} · 🪙 1`, value: 'b' });
     if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
     if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
-    if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'b' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
+    if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'u0' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
     const pick = await choose(name, items);
-    if (pick !== 'p' && pick !== 'b' && tav.sheet) tavBack();
-    if (pick === 'p') showProfile(id);
+    if (!pick && tav.sheet) return tavBack();
+    if (pick === 'c') return showChallengeTo({ id, username: name });
+    if (pick === 'ca') return showChallenge(chalWith(id));
+    if (pick === 'cg') { const p = busyWith(id); if (p) { closeSheet(); switchGame(p.id); } return; }
+    if (pick === 'p') return showProfile(id);
+    if (pick === 'b') return beerBar(id, name);
+    if (pick !== 'u0' && tav.sheet) tavBack();
+    if (pick === 'cw') toast(`Your challenge to ${name} is waiting on their answer.`);
     else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); duelPaint(); }
     else if (pick === 'd') ACCT.tavernDelete(lineId).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lineId); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
-    else if (pick === 'b') {
+    else if (pick === 'u0') {
       const sure = await choose(`Ban ${name}?`, [{ label: 'Yes, ban them', sub: 'Their Tavern messages are deleted', value: 1 }]);
       if (tav.sheet) tavBack();
       if (sure) ACCT.tavernBan(id, true).then(() => { tav.list = (tav.list || []).filter(r => !(r.kind === 'say' && r.user_id === id)); tavernDraw(); toast(`${name} is banned from the Tavern.`); }, e => toast(e.message));
@@ -2431,41 +2446,67 @@
   }
   function showHere() {
     const seen = new Set(), list = tav.here.filter(h => !seen.has(h.id) && seen.add(h.id));
-    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
+    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${beerChip(h.id, 18)}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Close'}</button>`);
   }
-  // the Tavern's room, list and box; reg is on (the page) or son (a panel over a game)
+  function tavInfo() {
+    openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
+      <p>The gauntlet beside the message box throws down a ranked duel for whoever takes it up. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
+      <p>Tap a name to challenge them, buy them a beer, see their profile, or mute them.</p>
+      <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
+  }
+  // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
+  // gauntlet, your beer, the message box and Send. reg is on (the page) or son (a panel over a game)
   function tavBodyHtml(reg) {
     const banned = tav.me && tav.me.banned;
-    const show = tavShow(), flt = (k, label) => `<button class="tavflt${show[k] ? ' on' : ''}" data-k="${k}" aria-pressed="${show[k]}" ${reg(() => tavToggle(k))}>${label}</button>`;
+    const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '';
     return `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
-      ${flt('win', '⚔️ Wins')}${flt('badge', '🏅 Badges')}</div>
+        <button class="tavflt on tavcoins" ${reg(showMerchantFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button></div>
       <div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>
-      <div id="tavlist" class="tavlist"></div>
-      ${banned ? '<p class="muted">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="chatin"><input id="tavin" maxlength="200" placeholder="Say something to the Tavern" autocomplete="off" enterkeyhint="send"><button class="btn" ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
-      <p class="muted tnote">Throw down the gauntlet for a ranked duel with whoever takes it up. Ranked wins and new badges show up here. Tap a name for their profile${tav.sheet ? '' : ', to challenge them,'} or to mute them.</p>`;
+      <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
+      ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
+        : `<div class="tavdock"><button class="tavgl${myDuel() ? ' down' : ''}" aria-label="Throw down the gauntlet" ${reg(gauntletTap)}><img class="gaunt" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></button>
+          <button class="tavmug" aria-label="Your beer" ${reg(() => beerHeld(ACCT.uid()).length ? showProfile(ACCT.uid()) : beerBar(ACCT.uid(), ACCT.profile.username))}>${myMugHtml()}</button>
+          <input id="tavin" maxlength="200" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button id="tavsend" class="btn" disabled ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
   }
   function tavWire(typed) {
     const box = $('#tavlist');
     box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
+    box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = $('#tavnew'); if (n) n.classList.add('hidden'); } };
+    const nw = $('#tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
     const db = $('#duelbox'); if (db) db.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u) tavernWho(t.dataset.u, t.dataset.n, null); };
     tavernDraw(true);
-    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; }
+    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; i.oninput = tavSendState; tavSendState(); }
+    if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
+    beerLoad();
   }
+  // On the page the room fills the screen: a bar at the top (Home, the name, who's here), the chat in the middle,
+  // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const back = `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
+    const top = n => `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
-      $('#app').innerHTML = `<div class="lobby library tavern">${back}<h1 class="logo">Motley52</h1><div class="tag">🍺 The Tavern</div>
+      $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
         <p class="muted">${ACCT.enabled && !ACCT.ready ? 'One moment…' : 'Sign in to pull up a stool.'}</p>${ACCT.ready ? `<button class="btn" ${on(openTavern)}>Sign in</button>` : ''}</div>`;
       return;
     }
     tav.sheet = false;
     if (!tav.feed) tavernStart(); else tavernRoom();
     const typed = ($('#tavin') || {}).value || '';
-    $('#app').innerHTML = `<div class="lobby library tavern">${back}<h1 class="logo">Motley52</h1><div class="tag">🍺 The Tavern</div>${tavBodyHtml(on)}</div>`;
+    $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     tavWire(typed);
+    tavFit();
+  }
+  // keep the page exactly as tall as what's visible, so the message bar sits right above the keyboard
+  function tavFit() {
+    const vv = window.visualViewport;
+    const fit = () => {
+      if (app.page !== 'tavern' || app.mode || !$('.tavroom')) { if (vv) vv.removeEventListener('resize', fit); document.documentElement.style.removeProperty('--tavh'); return; }
+      if (vv) { document.documentElement.style.setProperty('--tavh', Math.round(vv.height) + 'px'); if (window.scrollY) window.scrollTo(0, 0); }
+      const box = $('#tavlist'); if (box && document.activeElement === $('#tavin')) box.scrollTop = box.scrollHeight;
+    };
+    if (vv && !tav.fitOn) { tav.fitOn = true; vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    fit();
   }
   // the Tavern over a game, from the in-game menu: the game keeps going underneath, and closing drops you back on the board
   function openTavernSheet() {
@@ -2473,7 +2514,7 @@
     const typed = ($('#sheet .tsheet #tavin') || {}).value || '';
     tav.sheet = true;
     if (!tav.feed) tavernStart(); else { tavernRoom(); tavernTrack(true); }
-    openSheet(`<div class="tavern tsheet"><h3>🍺 The Tavern</h3>${tavBodyHtml(son)}<button class="btn ghost" ${son(closeSheet)}>Back to the game</button></div>`);
+    openSheet(`<div class="tavern tsheet"><div class="tshead"><h3>🍺 The Tavern</h3><button class="tsx" aria-label="Back to the game" ${son(closeSheet)}>✕</button></div>${tavBodyHtml(son)}</div>`);
     tavWire(typed);
     // gone once no panel is open any more (a profile or a choice opened from here keeps it going), or the game is left
     clearInterval(tav.sheetTm);
@@ -2481,6 +2522,111 @@
   }
   // after a choice made from the Tavern panel, come back to it
   function tavBack() { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); }
+  // the coin count in the Tavern opens the merchant (from the page; over a game it's just the count)
+  function showMerchantFromTavern() {
+    if (tav.sheet && app.mode) { loadWallet().then(w => toast(`You have 🪙 ${num(w.coins)}. Coins come from ranked wins and tournaments.`), e => toast(e.message)); return; }
+    showMerchant();
+  }
+  // the gauntlet beside the message box: throw one down, or see yours while it's down
+  function gauntletTap() {
+    const mine = myDuel();
+    if (!mine) return duelThrowSheet();
+    openSheet(`<h3>Your gauntlet is down</h3><p>${esc(modeName(mine.teams))} · ranked · ${Math.max(1, Math.ceil(duelLeft(mine) / 6e4))} min left. Anyone in the Tavern can take it up.</p>
+      ${mine.taker ? `<button class="btn" ${son(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button>` : ''}
+      <button class="btn alt" ${son(() => { duelWithdraw(mine); tavBack(); })}>Pick it up</button>
+      <button class="btn ghost" ${son(tavBack)}>Leave it down</button>`);
+  }
+
+  // ---------- beers (section 17 of schema.sql) ----------
+  const VER = ((document.querySelector('script[src*="app.js?v="]') || {}).src || '').split('v=')[1] || '0'; // this build's number, for the mug files
+  // A beer costs 1 coin, for yourself or anyone. It drains over 30 minutes and shows beside the drinker's name in
+  // the Tavern, on their profile and at the top of a game. Two at once at most ("double fisting"). The mugs are
+  // the game's own 🍺 (Fluent Emoji) in layers, with the beer recolored for each one (emoji/beer/): the mug, the
+  // beer (cut off at its level), and the head of foam, which fades with the first sips.
+  const BEERS = [
+    { id: 'stout', name: 'Nottingham Stout', note: 'Black as the sheriff’s heart' },
+    { id: 'red', name: 'Sherwood Red', note: 'Copper red, a little sweet' },
+    { id: 'ipa', name: 'Shire IPA', note: 'Golden and hoppy, second breakfast approved' },
+    { id: 'elven', name: 'Elven Ale', note: 'Pale gold and light as a leaf' },
+    { id: 'witch', name: 'Witch’s Brew', note: 'It glows. Nobody knows what’s in it' },
+  ];
+  const BEER_MS = 30 * 6e4;
+  const beerOf = id => BEERS.find(b => b.id === id);
+  const beers = { list: [], at: 0, busy: null, tm: 0 };
+  // every beer still in someone's hand (anyone signed in can see them), fetched at most once a minute unless forced
+  function beerLoad(force) {
+    if (!signedIn() || !ACCT.beers) return Promise.resolve(beers.list);
+    if (!force && Date.now() - beers.at < 6e4) return Promise.resolve(beers.list);
+    if (beers.busy) return beers.busy;
+    return (beers.busy = ACCT.beers().then(list => {
+      beers.busy = null; beers.at = Date.now();
+      const was = JSON.stringify(beers.list); beers.list = list || [];
+      if (was !== JSON.stringify(beers.list)) beerPaint(true);
+      return beers.list;
+    }, () => { beers.busy = null; beers.at = Date.now(); return beers.list; }));
+  }
+  const beerLevel = b => Math.max(0, 1 - (Date.now() - Date.parse(b.created_at)) / BEER_MS);
+  function beerHeld(uid) { return beers.list.filter(b => b.holder === uid && beerLevel(b) > 0).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-2); }
+  const beerMins = b => Math.max(1, Math.ceil((BEER_MS - (Date.now() - Date.parse(b.created_at))) / 6e4));
+  function beerHolding(uid) { const h = beerHeld(uid); return !h.length ? 'Nothing in hand' : h.length === 2 ? 'Double fisting' : 'Drinking ' + (h[0].beer === 'elven' ? 'an ' : 'a ') + beerOf(h[0].beer).name; }
+  function mugHtml(beer, l, h) {
+    const y = 9 + (1 - l) * 19, f = Math.max(0, Math.min(1, (l - .82) / .18)).toFixed(2), src = n => `emoji/beer/${n}.svg?v=${VER}`;
+    const band = l > .03 && f < 1 ? `<i class="mband${beer === 'witch' ? ' w' : ''}" style="top:${((y - .3) / 32 * 100).toFixed(1)}%"></i>` : '';
+    return `<span class="mug${beer === 'witch' && l > 0 ? ' glow' : ''}" style="width:${h}px;height:${h}px"><img src="${src('foam-back')}" style="opacity:${f}" alt=""><img src="${src('glass')}" alt="">`
+      + (l > 0 ? `<img src="${src('beer-' + beer)}" style="clip-path:inset(${(y / 32 * 100).toFixed(1)}% 0 0 0)" alt="">` : '')
+      + `${band}<img src="${src('foam-top')}" style="opacity:${f}" alt=""><img src="${src('shine')}" alt=""></span>`;
+  }
+  // the mugs in a player's hands, beside their name; empty when they hold none
+  function beerChip(uid, h) {
+    const held = uid ? beerHeld(uid) : [];
+    if (!held.length) return '';
+    return `<span class="bmugs" data-bu="${esc(uid)}" data-bh="${h}" title="${esc(held.map(b => beerOf(b.beer).name).join(' and '))}">${held.map(b => mugHtml(b.beer, beerLevel(b), h)).join('')}</span>`;
+  }
+  // your beer button in the Tavern: what's in your hands, or an empty mug with a + to order
+  function myMugHtml() {
+    const held = beerHeld(ACCT.uid());
+    return held.length ? held.map(b => mugHtml(b.beer, beerLevel(b), held.length === 2 ? 26 : 32)).join('') + (held.length < 2 ? '<i class="mplus">+</i>' : '')
+      : mugHtml('ipa', 0, 32) + '<i class="mplus">+</i>';
+  }
+  // the beers drain on screen: every few seconds the mugs showing are redrawn (nothing else moves)
+  function beerPaint(all) {
+    document.querySelectorAll('.bmugs[data-bu]').forEach(el => { const t = document.createElement('span'); t.innerHTML = beerChip(el.dataset.bu, +el.dataset.bh); el.replaceWith(t.firstChild || document.createTextNode('')); });
+    document.querySelectorAll('.tavmug').forEach(el => { el.innerHTML = myMugHtml(); });
+    if (all) { tavernDraw(); if (app.mode && !sheetOpen()) render(); }
+  }
+  setInterval(() => { if (document.visibilityState !== 'hidden' && document.querySelector('.bmugs, .tavmug')) beerPaint(); }, 10000);
+  // the bar: pick a beer for yourself or for another player, 1 coin each
+  function beerBar(uid, name) {
+    if (!signedIn()) return;
+    const me = uid === ACCT.uid(), back = () => tavBack();
+    const draw = (w, err) => {
+      const full = beerHeld(uid).length >= 2, coins = w ? w.coins : null, broke = coins != null && coins < 1;
+      const why = full ? (me ? 'Both hands are full. Finish one first.' : `${esc(name)}'s hands are full. Try again when they finish one.`)
+        : broke ? 'Not enough coins. Win a ranked game to earn more.'
+        : me ? 'Pick your pour. It drains over 30 minutes and shows on your profile.' : `Buy ${esc(name)} a round. It shows on their profile, and the Tavern sees who bought it.`;
+      openSheet(`<h3>🍺 The Bar</h3><p>${why}</p><p class="barcoins">${coins == null ? '🪙 …' : coinTxt(coins) + (coins === 1 ? ' coin' : ' coins')}</p>
+        ${BEERS.map(b => `<button class="opt beerrow" ${full || broke ? 'disabled' : ''} ${son(e => buyBeer(uid, name, b, e.target.closest('button')))}>${mugHtml(b.id, 1, 40)}<span class="bn"><b>${esc(b.name)}</b><small>${esc(b.note)}</small></span><span class="bprice">🪙 1</span></button>`).join('')}
+        <div id="ferr" class="ferr">${err ? esc(err) : ''}</div>
+        <button class="btn ghost" ${son(back)}>Not now</button>`);
+    };
+    draw(shop.w && shop.uid === ACCT.uid() ? shop.w : null);
+    const tok = sheetTok;
+    Promise.all([loadWallet(true), beerLoad(true)]).then(([w]) => { if (tok === sheetTok) draw(w); }, e => { if (tok === sheetTok) draw(null, e.message); });
+  }
+  function buyBeer(uid, name, b, btn) {
+    if (beers.buying) return; beers.buying = true;
+    if (btn) btn.disabled = true;
+    ACCT.buyBeer(uid, b.id).then(res => {
+      beers.buying = false;
+      if (shop.w && shop.uid === ACCT.uid()) shop.w.coins = res.coins;
+      document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(res.coins); });
+      SFX.play('good');
+      const two = beerHeld(uid).length === 1;
+      toast(uid === ACCT.uid() ? (two ? `Double fisting! ${b.name} in the other hand.` : `Cheers! ${b.id === 'elven' ? 'An' : 'A'} ${b.name} for thee.`) : `You bought ${name} ${b.id === 'elven' ? 'an' : 'a'} ${b.name}.`);
+      tavBack();
+      beerLoad(true);
+    }, e => { beers.buying = false; if (btn) btn.disabled = false; const f = $('#ferr'); if (f) f.textContent = e.message; else toast(e.message); });
+  }
 
   // ---------- Tavern duels: matchmaking ----------
   // A player throws down the gauntlet: an open ranked duel that anyone in the Tavern can take up. The challenger
@@ -2609,11 +2755,10 @@
     reg = reg || (tav.sheet && app.mode ? son : on);
     const me = ACCT.uid(), m = muted(), mine = myDuel();
     const left = d => `${Math.max(1, Math.ceil(duelLeft(d) / 6e4))} min left`;
-    let h = '';
-    if (mine) h += `<div class="drow mine"><span class="dtxt"><b>Your gauntlet is down</b><small>${esc(modeName(mine.teams))} · ranked · ${left(mine)}</small></span><span class="dact">${mine.taker
+    let h = '', own = '';
+    if (mine) own = `<div class="drow mine"><span class="dtxt"><b>Your gauntlet is down</b><small>${esc(modeName(mine.teams))} · ranked · ${left(mine)}</small></span><span class="dact">${mine.taker
       ? `<button class="dbtn go" ${reg(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button>`
       : `<button class="dbtn" ${reg(() => duelWithdraw(mine))}>Pick it up</button>`}</span></div>`;
-    else if (!(tav.me && tav.me.banned)) h += `<button class="btn gauntlet" ${reg(duelThrowSheet)}>🧤 Throw down the gauntlet<small>A ranked duel with whoever takes it up</small></button>`;
     for (const d of duel.list.filter(x => duelOpen(x) && x.host !== me && !m.includes(x.host))) {
       const act = d.taker === me ? `<span class="dwait">Waiting…</span><button class="dbtn" ${reg(() => duelCancel(d))}>Cancel</button>`
         : d.block ? `<button class="dbtn" disabled>${d.block === 'week' ? 'Played this week' : d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
@@ -2622,7 +2767,7 @@
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(modeName(d.teams))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }
-    return h;
+    return h + own;
   }
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
   function duelSig() {
@@ -2633,6 +2778,7 @@
     const box = $('#duelbox'), sig = duelSig();
     if (box && (force || box.dataset.sig !== sig || !box.innerHTML)) { box.innerHTML = duelBoxHtml(); box.dataset.sig = sig; }
     tavernCount(); // the Tavern button glows, or stops
+    document.querySelectorAll('.tavgl').forEach(el => el.classList.toggle('down', !!myDuel())); // the gauntlet beside the message box glows while yours is down
     tavernCrests();
   }
   function showMenu() {
@@ -2983,7 +3129,8 @@
   function whoStat(v, seat) {
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
-    const t = [p && p.rank ? '#' + p.rank : '', p ? profIcons(p, true) : '', coin].filter(Boolean).join(' ');
+    if (u && u[seat]) beerLoad();
+    const t = [p && p.rank ? '#' + p.rank : '', p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], 16) : '', coin].filter(Boolean).join(' ');
     return t ? `<span class="wst">${t}</span>` : '';
   }
   // (named apart from statusIcons above: two functions with one name left the cards without their status icons)
@@ -3217,8 +3364,9 @@
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Change your crest</button>` : ''}</div></div>
       ${mine ? `<button class="purse slim" ${son(showMerchant)}><b id="pcoins">${shop.w && shop.uid === p.id ? coinTxt(shop.w.coins) : '🪙'}</b><small>💰 Visit the merchant</small></button>` : ''}
-      ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
+      ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
       ${chal}
+      ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
       <div class="pstats">
         <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
         <div><b>${p.wins}–${p.losses}</b><small>won–lost</small></div>
@@ -3236,6 +3384,13 @@
         <button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`;
+  }
+  function beerStat(p) {
+    const held = beerHeld(p.id);
+    if (!held.length) return '';
+    const two = held.length === 2, by = b => b.bought_by && b.bought_by !== p.id ? ' · from ' + esc(b.by_name || 'a friend') : '';
+    return `<span class="stchip beerst">${beerChip(p.id, 22)} ${two ? 'Double Fisting' : esc(beerOf(held[0].beer).name)}
+      <small>${held.map(b => `${two ? esc(beerOf(b.beer).name) + ': ' : ''}${beerMins(b)} min left${by(b)}`).join('<br>')}</small></span>`;
   }
   function myEmails() { return !ACCT.profile || ACCT.profile.emails !== false; }
   function toggleEmails() {
@@ -3288,7 +3443,7 @@
     const shut = `<button class="btn ghost" ${son(closeSheet)}>Close</button>`;
     openSheet(`<h3>Profile</h3><p>Loading…</p>${shut}`);
     const tok = sheetTok;
-    ACCT.playerProfile(id).then(p => {
+    Promise.all([ACCT.playerProfile(id), beerLoad(true)]).then(([p]) => {
       if (tok !== sheetTok) return;
       if (!p) return openSheet(`<h3>Profile</h3><p>That player is no longer here.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
       if (id === ACCT.uid()) { app.rec = p; app.recFor = id; const el = $('#rec'); if (el) el.textContent = recText(); }

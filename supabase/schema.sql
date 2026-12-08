@@ -1149,8 +1149,8 @@ grant execute on function public.push_unsubscribe(text) to authenticated;
 --     players can read them. The newest 200 per game are kept. Live rooms (games that are not saved)
 --     send their chat straight between the two devices and never touch the database.
 --   The Tavern: one room for every signed-in player. The newest 500 lines are kept and the game shows
---     the last 100. Besides what players say, the database posts a line when a ranked game is recorded
---     and when someone earns a badge.
+--     the last 100. Besides what players say, a line is posted when someone orders a beer (section 17).
+--     It used to post ranked wins, badges and gauntlets too; since Dec 8 the Tavern is messages only.
 -- Players never write either table directly: game_say() and tavern_say() are the only way in.
 -- Moderation: chat_words is the word filter for the Tavern (edit it in the Table Editor), chat_admins
 -- lists who can delete Tavern messages and ban players, chat_bans lists who can't post there.
@@ -1344,7 +1344,8 @@ end $$;
 revoke all on function public.tavern_ban(uuid, boolean) from public, anon;
 grant execute on function public.tavern_ban(uuid, boolean) to authenticated;
 
--- news for the Tavern: a ranked game recorded, a badge earned. A problem here never stops the result or the badge.
+-- news for the Tavern: a ranked game recorded, a badge earned. Not posted any more (the triggers are dropped below);
+-- the functions are kept so nothing that refers to them breaks.
 create or replace function public.tavern_on_match() returns trigger
 language plpgsql security definer set search_path = public
 as $$
@@ -1359,8 +1360,7 @@ begin
   return new;
 end $$;
 revoke all on function public.tavern_on_match() from public, anon, authenticated;
-drop trigger if exists tavern_on_match on public.matches;
-create trigger tavern_on_match after insert on public.matches for each row execute function public.tavern_on_match();
+drop trigger if exists tavern_on_match on public.matches;   -- no longer posts (Dec 8: the Tavern is messages only)
 
 create or replace function public.tavern_on_badge() returns trigger
 language plpgsql security definer set search_path = public
@@ -1375,8 +1375,7 @@ begin
   return new;
 end $$;
 revoke all on function public.tavern_on_badge() from public, anon, authenticated;
-drop trigger if exists tavern_on_badge on public.badges;
-create trigger tavern_on_badge after insert on public.badges for each row execute function public.tavern_on_badge();
+drop trigger if exists tavern_on_badge on public.badges;    -- no longer posts (Dec 8: the Tavern is messages only)
 
 -- 14. Tomatoes ----------------------------------------------------------------------
 -- Throwing a tomato in a game is looks only and never touches the database. In a saved game the
@@ -1431,9 +1430,9 @@ do $$ begin
   end if;
 end $$;
 
--- the Tavern posts a line when a gauntlet goes down. Old copies of the game show it as a message.
+-- the Tavern used to post a line when a gauntlet went down (kind 'duel'); old lines of that kind may still be there.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel'));
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer')); -- beer: section 17
 
 -- gauntlets past 15 minutes come down; finished duels are kept an hour so both devices hear the answer
 create or replace function public.duel_sweep() returns void
@@ -1497,12 +1496,7 @@ begin
   perform public.duel_sweep();
   if exists (select 1 from public.duels where host = me and game is null) then raise exception 'Your gauntlet is already down.'; end if;
   insert into public.duels (host, host_name, teams) values (me, nm, p_teams) returning id into did;
-  begin
-    insert into public.tavern (kind, user_id, name, body, data)
-      values ('duel', me, nm, '⚔️ throws down the gauntlet! Who will take it up?', jsonb_build_object('duel', did, 'teams', p_teams));
-    perform public.tavern_prune();
-  exception when others then null;                      -- the Tavern line is a nicety; the duel stands without it
-  end;
+  -- (no Tavern line any more: the Tavern is messages only; the open gauntlet shows on the duel board)
   return did;
 end $$;
 revoke all on function public.duel_throw(text) from public, anon;
@@ -1805,3 +1799,74 @@ on conflict do nothing;
 do $$ declare r record; begin   -- a tournament that already finished still pays its prizes
   for r in select id from public.tourneys where status = 'done' loop perform public.tourney_prizes(r.id); end loop;
 end $$;
+
+-- 17. Tavern beers ----------------------------------------------------------------------
+-- A player buys a beer for themselves or for anyone else, for 1 coin (section 16). A beer drains over
+-- 30 minutes and shows beside the drinker's name: in the Tavern, on their profile, at the top of a game.
+-- A player can hold two at once ("double fisting"); a third waits until one is finished. Every order is
+-- posted in the Tavern (kind 'beer'). Looks only: beers never touch the rules.
+-- Beers: stout (Nottingham Stout), red (Sherwood Red), ipa (Shire IPA), elven (Elven Ale), witch (Witch's Brew).
+-- Players never write the table: buy_beer() is the only way in. Everyone signed in can read it.
+create table if not exists public.beers (
+  id bigint generated always as identity primary key,
+  holder uuid not null references public.profiles (id) on delete cascade,
+  beer text not null check (beer in ('stout', 'red', 'ipa', 'elven', 'witch')),
+  bought_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists beers_holder on public.beers (holder, created_at);
+alter table public.beers enable row level security;
+revoke all on public.beers from anon, authenticated;
+grant select on public.beers to authenticated;
+drop policy if exists "signed-in players see the beers" on public.beers;
+create policy "signed-in players see the beers" on public.beers for select to authenticated using (true);
+
+-- a coin spent on a beer is a coin line of its own
+alter table public.coins drop constraint if exists coins_reason_check;
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'host', 'place', 'buy', 'gift', 'beer'));
+
+-- the Tavern posts beer orders. Its old line kinds stay allowed so old lines keep their place.
+alter table public.tavern drop constraint if exists tavern_kind_check;
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer'));
+
+-- buy a beer for p_for (yourself or anyone); returns the buyer's coins left
+create or replace function public.buy_beer(p_for uuid, p_beer text) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  for_nm text;
+  held int;
+  bid bigint;
+  names jsonb := '{"stout": "Nottingham Stout", "red": "Sherwood Red", "ipa": "Shire IPA", "elven": "Elven Ale", "witch": "Witch''s Brew"}';
+begin
+  select username into nm from public.profiles where id = me;
+  if me is null or nm is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
+  if p_beer is null or not names ? p_beer then raise exception 'The barkeep has no such beer.'; end if;
+  select username into for_nm from public.profiles where id = p_for;
+  if for_nm is null then raise exception 'That player is no longer here.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));     -- one purchase at a time per buyer
+  perform pg_advisory_xact_lock(hashtextextended('beers:' || p_for::text, 0));  -- and one pour at a time per drinker
+  select count(*) into held from public.beers where holder = p_for and created_at > now() - interval '30 minutes';
+  if held >= 2 then
+    raise exception '%', case when p_for = me then 'Both hands are full. Finish one first.' else for_nm || '''s hands are full. Try again when they finish one.' end;
+  end if;
+  if public.coin_balance(me) < 1 then raise exception 'Not enough coins. Win a ranked game to earn more.'; end if;
+  insert into public.beers (holder, beer, bought_by) values (p_for, p_beer, me) returning id into bid;
+  insert into public.coins (user_id, amount, reason, ref) values (me, -1, 'beer', bid::text);
+  begin
+    insert into public.tavern (kind, user_id, name, body, data)
+      values ('beer', me, nm,
+        case when p_for = me then '🍺 ordered ' else '🍺 bought ' || for_nm || ' ' end || case when p_beer = 'elven' then 'an ' else 'a ' end || (names->>p_beer) || case when held = 1 then ', now double fisting' else '' end,
+        jsonb_build_object('beer', p_beer, 'for', p_for, 'for_name', for_nm, 'two', held = 1));
+    perform public.tavern_prune();
+  exception when others then null;                      -- the Tavern line is a nicety; the beer stands without it
+  end;
+  -- finished beers are kept a day, then cleared away
+  delete from public.beers where created_at < now() - interval '1 day';
+  return jsonb_build_object('coins', public.coin_balance(me), 'beer', bid);
+end $$;
+revoke all on function public.buy_beer(uuid, text) from public, anon;
+grant execute on function public.buy_beer(uuid, text) to authenticated;
