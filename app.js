@@ -3112,6 +3112,7 @@
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Change your crest</button>` : ''}</div></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
+      ${chal}
       <div class="pstats">
         <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
         <div><b>${p.wins}–${p.losses}</b><small>won–lost</small></div>
@@ -3125,7 +3126,6 @@
       <p class="step">Badges · ${earned} of ${BADGES.length}</p>
       <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
       <p class="muted">Badges are earned in ranked games only.</p>
-      ${chal}
       ${mine ? `<div class="sets">${setRow('Emails', 'Challenges from other players', myEmails(), toggleEmails)}${pushRow()}</div>
         <button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
