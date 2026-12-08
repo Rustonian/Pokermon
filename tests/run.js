@@ -466,6 +466,13 @@ const v = versions();
   ok(fs.existsSync(path.join(ROOT, 'icons', 'badge-96.png')), 'notifications', 'icons/badge-96.png is missing');
 }
 console.log(`  Version numbers agree: ${v}`);
+// the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
+{
+  const K = require(path.join(ROOT, 'tools', 'sync-keeper.js'));
+  let h = ''; try { h = (fs.readFileSync(K.OUT, 'utf8').match(/'([0-9a-f]{64})'/) || [])[1]; } catch (e) { }
+  ok(h === K.hash(), 'tavern keeper', 'data.js, engine.js or ai.js changed: after the merge, run node tools/sync-keeper.js and redeploy tavern-keeper');
+  console.log('  Tavern Regulars have the current rules');
+}
 data();
 console.log(`  Card data: ${D.PLAYERS.length} Players, ${D.ACTIVITIES.length} Activity cards`);
 batch('Computer vs computer', N.games, 0, false);

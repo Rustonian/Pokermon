@@ -515,6 +515,9 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .who .wst { order: 3; flex: 0 0 100%; font-size: 13px; line-height: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; }
 .stchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .stchip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.regular { margin: 10px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: rgba(255, 190, 80, .08); display: flex; flex-direction: column; gap: 4px; }
+.regular b { color: var(--gold); }
+.regular small { opacity: .75; font-size: 12px; }
 .pstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
 .pstats div { padding: 9px 4px; border-radius: 12px; border: 1px solid var(--line); text-align: center; min-width: 0; }
 .pstats b { display: block; font-size: 17px; white-space: nowrap; }
