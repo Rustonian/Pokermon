@@ -2285,6 +2285,13 @@
   const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '' };
   const muteKey = () => 'pkm-mutes-' + (ACCT.uid() || '');
   function muted() { return store.get(muteKey()) || []; }
+  // what the feed shows besides chat (Dec 7): ranked wins and new badges, each can be hidden. Per device, both on to start
+  function tavShow() { const v = store.get('pkm-tavshow') || {}; return { win: v.win !== false, badge: v.badge !== false }; }
+  function tavToggle(k) {
+    const v = tavShow(); v[k] = !v[k]; store.set('pkm-tavshow', v);
+    document.querySelectorAll('.tavflt[data-k]').forEach(b => { const o = v[b.dataset.k]; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); });
+    tavernDraw(true);
+  }
   function setMuted(id, on) { const m = muted().filter(x => x !== id); if (on) m.push(id); store.set(muteKey(), m.slice(-200)); }
   // keep listening to the room's count while signed in; rejoin under the new account when it changes
   function tavernRoom() {
@@ -2373,8 +2380,9 @@
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
-    const mute = muted(), rows = tav.list.filter(r => r.kind !== 'say' || !mute.includes(r.user_id));
-    if (!rows.length) return '<p class="muted tempty">The Tavern is quiet. Say something and get it going.</p>';
+    const mute = muted(), show = tavShow();
+    const rows = tav.list.filter(r => r.kind === 'win' ? show.win : r.kind === 'badge' ? show.badge : !mute.includes(r.user_id));
+    if (!rows.length) return `<p class="muted tempty">${tav.list.some(r => r.kind === 'say') || (show.win && show.badge) ? 'The Tavern is quiet. Say something and get it going.' : 'Nothing to show. Turn wins or badges back on above.'}</p>`;
     return rows.map(tavLine).join('');
   }
   // redraw the list only, keeping what is being typed. toEnd: scroll to the newest line
@@ -2422,7 +2430,9 @@
   // the Tavern's room, list and box; reg is on (the page) or son (a panel over a game)
   function tavBodyHtml(reg) {
     const banned = tav.me && tav.me.banned;
-    return `<button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
+    const show = tavShow(), flt = (k, label) => `<button class="tavflt${show[k] ? ' on' : ''}" data-k="${k}" aria-pressed="${show[k]}" ${reg(() => tavToggle(k))}>${label}</button>`;
+    return `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
+      ${flt('win', '⚔️ Wins')}${flt('badge', '🏅 Badges')}</div>
       <div id="tavlist" class="tavlist"></div>
       ${banned ? '<p class="muted">You can read the Tavern, but you can no longer post here.</p>'
         : `<div class="chatin"><input id="tavin" maxlength="200" placeholder="Say something to the Tavern" autocomplete="off" enterkeyhint="send"><button class="btn" ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
