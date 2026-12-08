@@ -857,7 +857,7 @@
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
   // board, so finished games are also reported from the home screen list.
-  // 'repeat' is a saved game that doesn't count on the leaderboard (not the pair's first game this week): it still earns badges
+  // 'repeat' is a saved game that doesn't count on the leaderboard (not the pair's first game today): it still earns badges
   const saved = s => s === 'recorded' || s === 'repeat';
   function markReported(gid) { const r = store.get('pkm-reported') || []; if (!r.includes(gid)) { r.push(gid); store.set('pkm-reported', r.slice(-60)); } }
   function reportFinished(list) {
@@ -2485,7 +2485,7 @@
   // A player throws down the gauntlet: an open ranked duel that anyone in the Tavern can take up. The challenger
   // says yes or no, and yes makes a saved game for the two of them (section 15 of schema.sql). Everyone signed in
   // hears the duels live, so the Tavern button glows from the home screen and an answer arrives wherever you are.
-  // Duels are ranked only: the board says when two players already had their ranked game this week.
+  // Duels are ranked only: the board says when two players already had their ranked game today.
   const DUEL_MIN = 15, DUEL_ASK = 60; // a gauntlet stays down 15 minutes; after 60 seconds unanswered, someone else can ask
   const duel = { list: [], feed: null, feedFor: null, busy: false, again: false, tm: 0, tick: 0, prompt: null, promptName: '', mine: null, sending: false };
   const duelSeenKey = () => 'pkm-duelseen-' + (ACCT.uid() || '');
@@ -2615,7 +2615,7 @@
     else if (!(tav.me && tav.me.banned)) h += `<button class="btn gauntlet" ${reg(duelThrowSheet)}>🧤 Throw down the gauntlet<small>A ranked duel with whoever takes it up</small></button>`;
     for (const d of duel.list.filter(x => duelOpen(x) && x.host !== me && !m.includes(x.host))) {
       const act = d.taker === me ? `<span class="dwait">Waiting…</span><button class="dbtn" ${reg(() => duelCancel(d))}>Cancel</button>`
-        : d.block ? `<button class="dbtn" disabled>${d.block === 'week' ? 'Played this week' : d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
+        : d.block ? `<button class="dbtn" disabled>${d.block === 'week' ? 'Played today' : d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
         : askFresh(d) ? `<button class="dbtn" disabled>${esc(d.taker_name)} is up</button>`
         : `<button class="dbtn go" ${reg(() => duelTake(d))}>Take it up</button>`;
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
@@ -2833,8 +2833,9 @@
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
     send();
   }
-  // ----- does this game count? Only a pair's first game in a week (Monday to Sunday, Central time) counts on the
-  // leaderboard (match_ranked in schema.sql). The answer comes from my ranked games of the last 9 days.
+  // ----- does this game count? Only a pair's first game in a day (midnight to midnight, Central time) counts on the
+  // leaderboard (match_ranked in schema.sql; before Dec 8 2026 it was one a week). The answer comes from my ranked
+  // games of the last 9 days.
   const rk = { rows: null, at: 0, busy: false, uid: null };
   function loadRecent(force) {
     const me = ACCT.enabled && ACCT.uid();
@@ -2847,11 +2848,13 @@
       if (changed) { if (app.mode && app.view) render(); else if (!app.mode && !app.page) renderLobby(); }
     }, () => { rk.busy = false; rk.at = Date.now() - 45000; });
   }
-  // the Monday a moment falls in, Central time, as 'YYYY-MM-DD'
+  // the ranking period a moment falls in, as 'YYYY-MM-DD': its day, Central time, from Dec 8 2026 (midnight
+  // Central = 06:00 UTC); the Monday of its week before then. Matches rank_week in schema.sql.
+  const DAILY_FROM = Date.UTC(2026, 11, 8, 6);
   function rankWeek(t) {
-    const d = new Date(t), f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' });
+    const d = new Date(t), daily = d.getTime() >= DAILY_FROM, f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' });
     const x = Object.fromEntries(f.formatToParts(d).map(p => [p.type, p.value]));
-    const back = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(x.weekday);
+    const back = daily ? 0 : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(x.weekday);
     return new Date(Date.UTC(+x.year, +x.month - 1, +x.day - back)).toISOString().slice(0, 10);
   }
   // true: this game against opp counts on the leaderboard; false: a friendly; null: not known yet
@@ -2870,8 +2873,8 @@
     if (!r || !r.ranked) return '';
     const c = gameCounts(r.opp, r.gid), O = esc(v.players[1 - v.me].name);
     if (c == null) return '';
-    const tip = c ? `Ranked: your first game against ${O} this week. It counts on the leaderboard.`
-      : `Friendly: only your first game against ${O} each week counts on the leaderboard. Your next ranked game against them can be played from Monday.`;
+    const tip = c ? `Ranked: your first game against ${O} today. It counts on the leaderboard.`
+      : `Friendly: only your first game against ${O} each day counts on the leaderboard. Your next ranked game against them can be played tomorrow (from midnight Central).`;
     return `<span class="rkd ${c ? '' : 'off'}" role="img" aria-label="${tip}" data-tip="${tip}">🏆</span>`;
   }
   function rankNote(v) {
@@ -2885,7 +2888,7 @@
     const O = v.players[1 - v.me];
     const txt = {
       recorded: 'Ranked game saved to the leaderboard.',
-      repeat: `Game saved. Only your first game against ${esc(O.name)} each week counts on the leaderboard, so this one doesn't change the rankings.`,
+      repeat: `Game saved. Only your first game against ${esc(O.name)} each day counts on the leaderboard, so this one doesn't change the rankings.`,
       sending: 'Saving ranked result…',
       pending: rep.tries >= 8 ? `Waiting for ${esc(O.name)}'s device to confirm the result.` : 'Saving ranked result…',
       disputed: "This result wasn't counted because the two devices disagreed.",
@@ -3305,7 +3308,7 @@
       if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
       const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
       const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
-      return `<p>Ranked by wins. A game counts when both players are signed in, and only your first game against each player each week (Monday to Sunday) counts. Tap a name to see that player's profile and badges.</p>
+      return `<p>Ranked by wins. A game counts when both players are signed in, and only your first game against each player each day counts (a new day starts at midnight Central). Tap a name to see that player's profile and badges.</p>
         <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
         ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
           <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r)}</td>` : ''}</tr>`).join('')}</table>

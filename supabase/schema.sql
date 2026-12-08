@@ -67,11 +67,17 @@ drop policy if exists "matches are public" on public.matches;
 create policy "matches are public" on public.matches for select using (true);
 -- no insert/update/delete policies: only report_match() can add a match
 
--- Only the first game between two players in a week counts on the leaderboard (wins, losses, rank).
--- Weeks run Monday to Sunday, Central time. Every game is still saved and still counts for badges,
--- streaks, pace, game history and the head-to-head record on a profile.
+-- Only the first game between two players in a day counts on the leaderboard (wins, losses, rank).
+-- Days run midnight to midnight, Central time. Before Dec 8 2026 the limit was one per week (Monday to
+-- Sunday), and those weeks keep counting that way so old standings don't change. Every game is still saved
+-- and still counts for badges, streaks, pace, game history and the head-to-head record on a profile.
+-- (The name says week for the views and functions that already call it; it returns the ranking period.)
 create or replace function public.rank_week(t timestamptz) returns timestamp
-language sql immutable as $$ select date_trunc('week', t at time zone 'America/Chicago') $$;
+language sql immutable as $$
+  select case when t >= timestamptz '2026-12-08 00:00:00 America/Chicago'
+              then date_trunc('day', t at time zone 'America/Chicago')
+              else date_trunc('week', t at time zone 'America/Chicago') end
+$$;
 
 create or replace function public.match_ranked(p_game uuid) returns boolean
 language sql stable security definer set search_path = public
@@ -126,7 +132,7 @@ begin
     exception when others then null;                   -- a badge problem must never lose a result
     end;
   end if;
-  if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not their first game together this week
+  if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not their first game together today
   return 'recorded';
 end $$;
 revoke all on function public.report_match(uuid, uuid, boolean, int, jsonb) from public, anon;
@@ -138,7 +144,7 @@ grant execute on function public.report_match(uuid, uuid, boolean, int, jsonb) t
 -- by their share of the turns; the pace is the middle one of those, so one game left overnight does not swing it.
 create or replace view public.leaderboard with (security_invoker = true) as
 select p.id, p.username,
-       count(*) filter (where m.winner = p.id and m.ranked)::int as wins,   -- first game per pair per week only
+       count(*) filter (where m.winner = p.id and m.ranked)::int as wins,   -- first game per pair per day only
        count(*) filter (where m.loser = p.id and m.ranked)::int as losses,
        max(m.played_at) as last_played,
        (select (case when bool_or(q.won) filter (where q.rn = 1) then 1 else -1 end
@@ -1375,8 +1381,8 @@ revoke all on public.tomato_pushes from anon, authenticated;
 -- Matchmaking in the Tavern. A signed-in player throws down the gauntlet: an open duel anyone in the Tavern
 -- can see. Another player takes it up, the challenger says yes or no, and on yes it becomes an ordinary saved
 -- game (section 7) between the two, already seated, with the deck wearing the challenger's crest like a challenge.
--- Duels are always ranked: two players who already have a ranked result together this week (Monday to Sunday,
--- Central, the same week rank_week uses) can't duel again until next week, and two players with a game or a
+-- Duels are always ranked: two players who already have a ranked result together today (midnight to midnight
+-- Central, the same day rank_week uses) can't duel again until tomorrow, and two players with a game or a
 -- challenge going can't start another (games_pair_busy, section 7).
 -- Limits: one open gauntlet per player; it comes down after 15 minutes. A player waits on one answer at a time;
 -- a challenger who has not answered in 60 seconds can be asked by someone else instead. A player who is told no
@@ -1436,7 +1442,7 @@ $$;
 revoke all on function public.duel_block(uuid, uuid) from public, anon, authenticated;
 
 -- what the Tavern shows: open gauntlets, newest first, plus the player's own duels that were just answered.
--- block is why the player can't take one up: 'week' (already played this week), 'busy' (a game going), 'refused'.
+-- block is why the player can't take one up: 'week' (already played today; the code keeps its old name), 'busy' (a game going), 'refused'.
 create or replace function public.duel_board()
 returns jsonb
 language plpgsql security definer set search_path = public
@@ -1520,7 +1526,7 @@ begin
     raise exception '% is already taking it up. Wait a moment.', d.taker_name;
   end if;
   why := public.duel_block(d.host, me);
-  if why = 'week' then raise exception 'You and % already had your ranked game this week. Duel again next week.', d.host_name; end if;
+  if why = 'week' then raise exception 'You and % already had your ranked game today. Duel again tomorrow.', d.host_name; end if;
   if why = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
   update public.duels set taker = null, taker_name = null, asked_at = null where taker = me and id <> p_id and game is null;
   update public.duels set taker = me, taker_name = nm, asked_at = now() where id = p_id;
@@ -1563,7 +1569,7 @@ begin
   perform public.games_pair_lock(me, d.taker);
   why := public.duel_block(me, d.taker);
   if why is not null then                               -- they became busy after asking: the challenger can still say no
-    raise exception '%', case when why = 'week' then 'You and ' || d.taker_name || ' already had your ranked game this week.'
+    raise exception '%', case when why = 'week' then 'You and ' || d.taker_name || ' already had your ranked game today.'
                               else 'You and ' || d.taker_name || ' already have a game going.' end;
   end if;
   insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)

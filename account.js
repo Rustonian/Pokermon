@@ -111,7 +111,7 @@
     if (stats) args.p_stats = stats;
     const { data, error } = await sb.rpc('report_match', args);
     if (error) fail(error);
-    return data; // 'recorded' | 'repeat' (saved, not their first game together this week) | 'pending' | 'disputed' | 'unranked'
+    return data; // 'recorded' | 'repeat' (saved, not their first game together today) | 'pending' | 'disputed' | 'unranked'
   };
   A.leaderboard = async () => {
     const { data, error } = await sb.from('leaderboard').select() // every column: crest is there once the database has it
@@ -135,7 +135,7 @@
   };
 
   // my ranked games from the last 9 days (game id, when, both players): enough to tell which pairs have
-  // already had their one leaderboard game this week
+  // already had their one leaderboard game today
   A.recentMatches = async id => {
     const since = new Date(Date.now() - 9 * 864e5).toISOString();
     const { data, error } = await sb.from('matches').select('game_id, played_at, winner, loser')
