@@ -119,6 +119,8 @@
     if (error) fail(error);
     return data || [];
   };
+  // every Player card's ranked record (games and team wins), for the rankings on the character list
+  A.cardRankings = async () => { const { data, error } = await sb.rpc('card_rankings'); if (error) fail(error); return data || []; };
   // one player's profile card: record, rank, streak, knockouts, badges, and the viewer's record against them
   A.playerProfile = async id => {
     const { data, error } = await sb.rpc('player_profile', { p_user: id });
