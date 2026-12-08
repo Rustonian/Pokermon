@@ -10,8 +10,9 @@ create table if not exists public.profiles (
 );
 create unique index if not exists profiles_username_lower on public.profiles (lower(username));
 -- The player's crest: six picks (shape, pattern, two field colors, center, center color). Looks only.
--- The lists match crest.js. The center color can't be one of the two field colors. Null means the
--- player has not picked yet, and the game draws one worked out from the account id.
+-- The lists match crest.js. The two field colors differ. Null means the player has not saved one yet, and
+-- the game draws the starter crest. Players save a crest only through set_crest() (section 16), which also
+-- checks they own every piece of it.
 alter table public.profiles add column if not exists crest jsonb;
 alter table public.profiles drop constraint if exists profiles_crest_check;
 alter table public.profiles add constraint profiles_crest_check check (crest is null or (
@@ -21,9 +22,10 @@ alter table public.profiles add constraint profiles_crest_check check (crest is 
   and coalesce(crest->>'p' in ('split', 'diagonal', 'chevron', 'quarters', 'checkers', 'stripes', 'argyle', 'plain'), false)
   and coalesce(crest->>'a' in ('crimson', 'royal', 'forest', 'purple', 'teal', 'orange', 'black', 'gold', 'silver', 'bone'), false)
   and coalesce(crest->>'b' in ('crimson', 'royal', 'forest', 'purple', 'teal', 'orange', 'black', 'gold', 'silver', 'bone'), false)
-  and coalesce(crest->>'c' in ('letter', 'crown', 'sword', 'star', 'spade', 'heart', 'club', 'diamond'), false)
+  and coalesce(crest->>'c' in ('letter', 'crown', 'sword', 'star', 'spade', 'heart', 'club', 'diamond', 'bomb', 'nuke', 'skull', 'bolt',
+    'tomb', 'flag', 'target', 'flame', 'horseshoe', 'acorn', 'swords', 'medal', 'feather', 'gem'), false)
   and coalesce(crest->>'k' in ('gold', 'silver', 'bone', 'black'), false)
-  and crest->>'a' <> crest->>'b' and crest->>'k' <> crest->>'a' and crest->>'k' <> crest->>'b'));
+  and crest->>'a' <> crest->>'b'));
 
 alter table public.profiles enable row level security;
 drop policy if exists "profiles are public" on public.profiles;
@@ -124,6 +126,12 @@ begin
     begin
       perform public.award_badges(p_game);
     exception when others then null;                   -- a badge problem must never lose a result
+    end;
+    begin                                              -- a ranked win (the pair's first game this week) earns a coin (section 16)
+      if public.match_ranked(p_game) then
+        perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
+      end if;
+    exception when others then null;                   -- nor a coin problem
     end;
   end if;
   if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not their first game together this week
@@ -700,6 +708,14 @@ create table if not exists public.tourney_matches (
 );
 create index if not exists games_tourney on public.games (tourney) where tourney is not null;
 alter table public.tourneys add column if not exists trophy text;
+-- host: the player who hosts it, paid 5 coins when it fills. prizes: coins by place, like {"1": 25, "2": 15, "3": 10}.
+alter table public.tourneys add column if not exists host uuid references public.profiles (id) on delete set null;
+alter table public.tourneys add column if not exists prizes jsonb not null default '{}'::jsonb;
+alter table public.tourneys drop constraint if exists tourneys_prizes_check;
+alter table public.tourneys add constraint tourneys_prizes_check check (
+  jsonb_typeof(prizes) = 'object' and prizes - array['1', '2', '3'] = '{}'::jsonb
+  and coalesce((prizes->>'1')::int, 0) between 0 and 1000 and coalesce((prizes->>'2')::int, 0) between 0 and 1000
+  and coalesce((prizes->>'3')::int, 0) between 0 and 1000);
 
 -- The Trophy Cabinet: a finished tournament gives gold (1), silver (2) and bronze (3). Trophies are kept apart
 -- from badges and show in their own section of the profile. kind is the tournament's trophy set; the game
@@ -868,6 +884,7 @@ begin
   elsif p_match in ('F1', 'F2') then
     update public.tourneys set status = 'done', champion = p_winner, ended_at = now() where id = p_t returning * into t;
     perform public.tourney_trophies(p_t);
+    begin perform public.tourney_prizes(p_t); exception when others then null; end; -- coins by place (section 16)
   else
     if m.win_to is not null then
       update public.tourney_matches set p1 = case when m.win_slot = 1 then p_winner else p1 end, p2 = case when m.win_slot = 2 then p_winner else p2 end
@@ -916,6 +933,9 @@ begin
       p2 = (select user_id from public.tourney_entries where tourney = p_t and seed = 2 * x.slot)
     where x.tourney = p_t and x.bracket = 'W' and x.round = 1;
   update public.tourneys set status = 'live', started_at = now() where id = p_t;
+  if t.host is not null then                            -- the host filled it: 5 coins (section 16)
+    begin perform public.coin_give(t.host, 5, 'host', p_t::text); exception when others then null; end;
+  end if;
   for m in select id from public.tourney_matches where tourney = p_t and bracket = 'W' and round = 1 order by slot loop
     perform public.tourney_ready(p_t, m.id);
   end loop;
@@ -1012,7 +1032,8 @@ as $$
   select jsonb_build_object(
     'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
-    'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy,
+    'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes,
+    'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
     'podium', coalesce((select jsonb_agg(jsonb_build_object('place', y.place, 'id', y.user_id, 'name', p.username) order by y.place)
                         from public.trophies y join public.profiles p on p.id = y.user_id where y.tourney = t.id), '[]'::jsonb),
     'entries', coalesce((select jsonb_agg(jsonb_build_object('id', e.user_id, 'name', p.username, 'seed', e.seed) order by e.seed nulls last, e.joined_at)
@@ -1577,3 +1598,210 @@ begin
 end $$;
 revoke all on function public.duel_answer(bigint, boolean) from public, anon;
 grant execute on function public.duel_answer(bigint, boolean) to authenticated;
+
+-- 16. Coins and the merchant ------------------------------------------------------------
+-- Coins buy crest pieces from the merchant. Looks only: nothing here touches the rules.
+-- Earning (each one paid once, so running anything twice never pays twice):
+--   win    1 coin for a ranked win: the pair's first game of the week (match_ranked), forfeits included (report_match)
+--   host   5 coins to a tournament's host when it fills (tourney_start)
+--   place  a tournament's prizes by place, set per tournament in tourneys.prizes (tourney_prizes)
+--   gift   anything handed out by hand in the SQL editor
+-- Spending: buy, one row per item bought (shop_buy).
+-- Everyone starts with the starter crest pieces (price 0). Other pieces have a price in coins, or are symbols
+-- earned with a badge (badge set, price null). Change prices in the Table Editor (shop_items); running this
+-- file again adds new items but leaves prices alone. The item lists match crest.js.
+create table if not exists public.coins (
+  id bigserial primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  amount int not null check (amount <> 0),
+  reason text not null check (reason in ('win', 'host', 'place', 'buy', 'gift')),
+  ref text not null,                            -- the game, tournament or item it was for
+  created_at timestamptz not null default now(),
+  unique (user_id, reason, ref)
+);
+create index if not exists coins_user on public.coins (user_id);
+alter table public.coins enable row level security;
+drop policy if exists "own coins" on public.coins;
+create policy "own coins" on public.coins for select to authenticated using (auth.uid() = user_id);
+revoke all on public.coins from anon, authenticated;
+grant select on public.coins to authenticated;
+
+create table if not exists public.shop_items (
+  id text primary key check (id ~ '^(paint|shape|pattern|symbol):[a-z]+$'),
+  price int check (price is null or price between 0 and 10000), -- 0: everyone has it; null: not sold (a badge symbol)
+  badge text,                                   -- a symbol that comes with this badge (any tier) instead of coins
+  sort int not null default 0
+);
+alter table public.shop_items enable row level security;
+drop policy if exists "shop is public" on public.shop_items;
+create policy "shop is public" on public.shop_items for select using (true);
+revoke all on public.shop_items from anon, authenticated;
+grant select on public.shop_items to anon, authenticated;
+insert into public.shop_items (id, price, badge, sort) values
+  ('paint:black', 0, null, 1), ('paint:bone', 0, null, 2), ('paint:crimson', 3, null, 3), ('paint:royal', 3, null, 4),
+  ('paint:forest', 3, null, 5), ('paint:purple', 3, null, 6), ('paint:teal', 3, null, 7), ('paint:orange', 3, null, 8),
+  ('paint:silver', 6, null, 9), ('paint:gold', 6, null, 10),
+  ('pattern:split', 0, null, 20), ('pattern:diagonal', 4, null, 21), ('pattern:quarters', 4, null, 22), ('pattern:stripes', 4, null, 23),
+  ('pattern:chevron', 5, null, 24), ('pattern:checkers', 5, null, 25), ('pattern:argyle', 5, null, 26), ('pattern:plain', 5, null, 27),
+  ('shape:shield', 0, null, 40), ('shape:point', 6, null, 41), ('shape:banner', 6, null, 42), ('shape:round', 6, null, 43),
+  ('shape:kite', 6, null, 44), ('shape:hex', 6, null, 45), ('shape:diamond', 6, null, 46), ('shape:seal', 10, null, 47),
+  ('symbol:letter', 0, null, 60), ('symbol:sword', 5, null, 61), ('symbol:star', 5, null, 62), ('symbol:heart', 5, null, 63),
+  ('symbol:crown', 8, null, 64),
+  ('symbol:spade', null, 'flush_cunning', 70), ('symbol:club', null, 'flush_brute', 71), ('symbol:diamond', null, 'flush_magic', 72),
+  ('symbol:bomb', null, 'double_kill', 73), ('symbol:nuke', null, 'triple_kill', 74), ('symbol:skull', null, 'headhunter', 75),
+  ('symbol:bolt', null, 'blitz', 76), ('symbol:tomb', null, 'darwin_award', 77), ('symbol:flag', null, 'rage_quit', 78),
+  ('symbol:target', null, 'overkill', 79), ('symbol:flame', null, 'scorched_earth', 80), ('symbol:horseshoe', null, 'lucky_dog', 81),
+  ('symbol:acorn', null, 'hoarder', 82), ('symbol:swords', null, 'nemesis', 83), ('symbol:medal', null, 'veteran', 84),
+  ('symbol:feather', null, 'peacock', 85), ('symbol:gem', null, 'flawless', 86)
+on conflict (id) do update set badge = excluded.badge, sort = excluded.sort;
+
+-- pieces a player bought (or was given by hand)
+create table if not exists public.crest_items (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  item text not null references public.shop_items (id) on delete cascade,
+  how text not null default 'buy' check (how in ('buy', 'gift')),
+  got_at timestamptz not null default now(),
+  primary key (user_id, item)
+);
+alter table public.crest_items enable row level security;
+drop policy if exists "own crest items" on public.crest_items;
+create policy "own crest items" on public.crest_items for select to authenticated using (auth.uid() = user_id);
+revoke all on public.crest_items from anon, authenticated;
+grant select on public.crest_items to authenticated;
+
+create or replace function public.coin_balance(p_user uuid) returns int
+language sql stable security definer set search_path = public
+as $$ select coalesce(sum(amount), 0)::int from public.coins where user_id = p_user $$;
+revoke all on function public.coin_balance(uuid) from public, anon, authenticated;
+
+-- pay a player once for one thing; a second call for the same thing pays nothing
+create or replace function public.coin_give(p_user uuid, p_amount int, p_reason text, p_ref text) returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if p_user is null or coalesce(p_amount, 0) <= 0 then return; end if;
+  insert into public.coins (user_id, amount, reason, ref) values (p_user, p_amount, p_reason, p_ref) on conflict do nothing;
+end $$;
+revoke all on function public.coin_give(uuid, int, text, text) from public, anon, authenticated;
+
+-- every crest piece a player can use: the free ones, the ones bought or given, and the symbols of the badges they hold
+create or replace function public.crest_owned(p_user uuid) returns text[]
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(array_agg(distinct x.id order by x.id), '{}') from (
+    select id from public.shop_items where price = 0
+    union select item from public.crest_items where user_id = p_user
+    union select s.id from public.shop_items s where s.badge is not null and exists (
+      select 1 from public.badges b where b.user_id = p_user and (b.badge = s.badge or b.badge ~ ('^' || s.badge || '_[0-9]$')))
+  ) x
+$$;
+revoke all on function public.crest_owned(uuid) from public, anon, authenticated;
+
+-- the signed-in player's purse: coins, the pieces they own, the shop's price list, and their latest coin lines
+create or replace function public.my_wallet() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select case when auth.uid() is null then null else jsonb_build_object(
+    'coins', public.coin_balance(auth.uid()),
+    'owned', to_jsonb(public.crest_owned(auth.uid())),
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'price', price, 'badge', badge) order by sort, id) from public.shop_items), '[]'::jsonb),
+    'log', coalesce((select jsonb_agg(jsonb_build_object('amount', amount, 'reason', reason, 'ref', ref, 'at', created_at) order by created_at desc)
+                     from (select * from public.coins where user_id = auth.uid() order by created_at desc, id desc limit 20) c), '[]'::jsonb)) end
+$$;
+revoke all on function public.my_wallet() from public, anon;
+grant execute on function public.my_wallet() to authenticated;
+
+-- buy one piece from the merchant
+create or replace function public.shop_buy(p_item text) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  it public.shop_items;
+begin
+  if me is null then raise exception 'Sign in to visit the merchant.'; end if;
+  if not exists (select 1 from public.profiles where id = me) then raise exception 'Pick a username first.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0)); -- one purchase at a time per player
+  select * into it from public.shop_items where id = p_item;
+  if not found then raise exception 'The merchant has no such thing.'; end if;
+  if p_item = any (public.crest_owned(me)) then raise exception 'You already own that.'; end if;
+  if it.price is null then raise exception 'That one cannot be bought. It comes with a badge.'; end if;
+  if public.coin_balance(me) < it.price then raise exception 'Not enough coins for that.'; end if;
+  insert into public.crest_items (user_id, item, how) values (me, p_item, 'buy');
+  insert into public.coins (user_id, amount, reason, ref) values (me, -it.price, 'buy', p_item);
+  return public.my_wallet();
+end $$;
+revoke all on function public.shop_buy(text) from public, anon;
+grant execute on function public.shop_buy(text) to authenticated;
+
+-- save the player's crest (null puts the starter crest back); every piece of it must be theirs
+create or replace function public.set_crest(p_crest jsonb) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  missing text;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_crest is not null and jsonb_typeof(p_crest) = 'object' then
+    select string_agg(n, ', ') into missing from unnest(array['shape:' || (p_crest->>'s'), 'pattern:' || (p_crest->>'p'), 'paint:' || (p_crest->>'a'),
+      'paint:' || (p_crest->>'b'), 'paint:' || (p_crest->>'k'), 'symbol:' || (p_crest->>'c')]) n
+      where n is null or not n = any (public.crest_owned(me));
+    if missing is not null then raise exception 'You don''t own every piece of that crest yet: %', missing; end if;
+  end if;
+  update public.profiles set crest = p_crest where id = me;
+  if not found then raise exception 'Pick a username first.'; end if;
+  return p_crest;
+end $$;
+revoke all on function public.set_crest(jsonb) from public, anon;
+grant execute on function public.set_crest(jsonb) to authenticated;
+
+-- players change their crest through set_crest() only (it runs as the database owner, so it passes)
+create or replace function public.profiles_crest_guard() returns trigger
+language plpgsql as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and ((tg_op = 'INSERT' and new.crest is not null) or (tg_op = 'UPDATE' and new.crest is distinct from old.crest)) then
+    raise exception 'Save your crest from the crest builder.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_crest_guard on public.profiles;
+create trigger profiles_crest_guard before insert or update on public.profiles for each row execute function public.profiles_crest_guard();
+
+-- a finished tournament pays its prizes by place, the same places as its trophies (tourney_trophies)
+create or replace function public.tourney_prizes(p_t uuid) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tourneys;
+  second uuid;
+  third uuid;
+begin
+  select * into t from public.tourneys where id = p_t;
+  if not found or t.status <> 'done' or t.champion is null or t.prizes = '{}'::jsonb then return; end if;
+  select loser into second from public.tourney_matches where tourney = p_t and bracket = 'F' and winner = t.champion order by round desc limit 1;
+  select loser into third from public.tourney_matches where tourney = p_t and bracket = 'L' and win_to = 'F1';
+  perform public.coin_give(t.champion, (t.prizes->>'1')::int, 'place', p_t::text || ':1');
+  perform public.coin_give(second, (t.prizes->>'2')::int, 'place', p_t::text || ':2');
+  perform public.coin_give(third, (t.prizes->>'3')::int, 'place', p_t::text || ':3');
+end $$;
+revoke all on function public.tourney_prizes(uuid) from public, anon, authenticated;
+
+-- The Christmas Tournament's prizes (only if none are set yet)
+update public.tourneys set prizes = '{"1": 25, "2": 15, "3": 10}'::jsonb where slug = 'xmas-2026' and prizes = '{}'::jsonb;
+
+-- Going live (safe to run again): a coin for every ranked win so far, and the pieces of any crest already
+-- saved are given to its owner, so nobody loses the crest they picked before there was a merchant.
+insert into public.coins (user_id, amount, reason, ref)
+  select m.winner, 1, 'win', m.game_id::text from public.matches m where public.match_ranked(m.game_id)
+on conflict do nothing;
+insert into public.crest_items (user_id, item, how)
+  select p.id, n, 'gift' from public.profiles p,
+    unnest(array['shape:' || (p.crest->>'s'), 'pattern:' || (p.crest->>'p'), 'paint:' || (p.crest->>'a'), 'paint:' || (p.crest->>'b'),
+                 'paint:' || (p.crest->>'k'), 'symbol:' || (p.crest->>'c')]) n
+  where p.crest is not null and exists (select 1 from public.shop_items s where s.id = n and s.price is distinct from 0)
+on conflict do nothing;
+do $$ declare r record; begin   -- a tournament that already finished still pays its prizes
+  for r in select id from public.tourneys where status = 'done' loop perform public.tourney_prizes(r.id); end loop;
+end $$;

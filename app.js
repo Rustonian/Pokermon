@@ -981,6 +981,7 @@
       <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
       <p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>
       <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze Christmas tree for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon('xmas', n)).join(' ')}</p>
+      ${prizeLine(t)}
       <button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas Players</button></div>`;
     let body;
     if (t.status === 'open') {
@@ -2804,7 +2805,7 @@
     const send = () => ACCT.report(r.gid, r.opp, v.winner === v.me, v.turnNo, statsFor(v.sum, v.meta.uids)).then(s => {
       rep.status = s; rep.tries++;
       if (s === 'pending' && rep.tries < 8) setTimeout(send, 2500);
-      if (saved(s)) { app.recFor = null; loadRecent(true); newBadges(r.gid, rep); for (const u of v.meta.uids) if (profs[u]) profs[u].at = 0; }
+      if (saved(s)) { app.recFor = null; shop.w = null; loadRecent(true); newBadges(r.gid, rep); for (const u of v.meta.uids) if (profs[u]) profs[u].at = 0; }
       markReported(r.gid);
       if (app.mode) render();
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
@@ -2861,7 +2862,7 @@
     const rep = app.reports[r.gid] || { status: 'sending' };
     const O = v.players[1 - v.me];
     const txt = {
-      recorded: 'Ranked game saved to the leaderboard.',
+      recorded: `Ranked game saved to the leaderboard.${v.winner === v.me ? ' 🪙 +1 coin.' : ''}`,
       repeat: `Game saved. Only your first game against ${esc(O.name)} each week counts on the leaderboard, so this one doesn't change the rankings.`,
       sending: 'Saving ranked result…',
       pending: rep.tries >= 8 ? `Waiting for ${esc(O.name)}'s device to confirm the result.` : 'Saving ranked result…',
@@ -3006,21 +3007,124 @@
     const c = CR.clean(p.crest) || CR.defaultFor(p.id);
     return `<div class="deckpile cr" id="deckpile" title="Draw pile: ${esc(p.username)}'s deck" style="--dk:${CR.ink(c).fill};--do:${CR.ink(c).out}">${CR.back(c)}<i><b>${n}</b><span>deck</span></i></div>`;
   }
-  // the crest builder, opened from your own profile
+  // a tournament's coin prizes, for its page: "Coins for the top three: 🪙 25 · 15 · 10"
+  function prizeLine(t) {
+    const z = t.prizes || {}, n = ['1', '2', '3'].map(k => +z[k] || 0);
+    const host = t.host_name ? ` Hosted by ${esc(t.host_name)}.` : '';
+    return n.some(x => x) || host ? `<p class="muted">${n.some(x => x) ? `Coins for the top three: ${coinTxt(n[0])} · ${num(n[1])} · ${num(n[2])}.` : ''}${host}</p>` : '';
+  }
+  // ---------- coins and the merchant ----------
+  // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 1 for a ranked win (their first game
+  // against that player this week), 5 for hosting a tournament that fills, and a tournament's prizes by place.
+  // Everyone starts with the starter crest pieces; badge symbols come with their badge (CR.SYMBOL_BADGE).
+  const shop = { w: null, uid: null, busy: null };
+  function loadWallet(force) {
+    const me = ACCT.uid(); if (!me) return Promise.reject(new Error('Sign in first.'));
+    if (!force && shop.w && shop.uid === me) return Promise.resolve(shop.w);
+    if (shop.busy && shop.uid === me) return shop.busy;
+    shop.uid = me;
+    return (shop.busy = ACCT.wallet().then(w => { shop.busy = null; if (ACCT.uid() === me) shop.w = w; return w; }, e => { shop.busy = null; throw e; }));
+  }
+  const coinTxt = n => `🪙 ${num(n)}`;
+  const shopItem = id => shop.w && (shop.w.items || []).find(x => x.id === id);
+  const owns = id => CR.FREE.includes(id) || !!(shop.w && (shop.w.owned || []).includes(id));
+  const badgeName = id => { const b = BADGES.find(x => x.id === id); return b ? b.name : id; };
+  // why a piece is locked: its price, or the badge it comes with
+  function lockTxt(id) {
+    const it = shopItem(id);
+    if (!it) return 'Not sold';
+    return it.badge ? `Earn ${badgeName(it.badge)}` : coinTxt(it.price);
+  }
+  // a little picture of one piece, drawn on the player's own crest so they can see what it would look like
+  function itemPic(id, base, name, size) {
+    const [kind, k] = id.split(':');
+    if (kind === 'paint') return `<span class="pswatch" style="--c:${CR.hex(k)}"></span>`;
+    const c = Object.assign({}, base, { shape: { s: k }, pattern: { p: k }, symbol: { c: k } }[kind]);
+    return CR.svg(c, name, size || 40);
+  }
+  // tapping a piece you don't own: buy it, or hear which badge it comes with. Resolves true when bought.
+  function offerItem(id, back) {
+    const it = shopItem(id), w = shop.w, nm = esc(CR.itemName(id)), me = ACCT.uid();
+    const base = CR.clean(ACCT.profile.crest) || CR.defaultFor(me), pic = itemPic(id, base, ACCT.profile.username, 80);
+    if (!it || !w) return;
+    if (it.badge) {
+      const b = BADGES.find(x => x.id === it.badge);
+      openSheet(`<h3>${nm}</h3><div class="crbig">${pic}</div>
+        <p style="text-align:center">The merchant can't sell this one. It comes with the <b>${b ? b.icon + ' ' + esc(b.name) : esc(it.badge)}</b> badge.</p>
+        ${b && b.how ? `<p class="muted" style="text-align:center">${b.how}</p>` : ''}
+        <button class="btn ghost" ${son(back)}>Back</button>`, back);
+      return;
+    }
+    let busy = false, err = '';
+    const buy = async () => {
+      if (busy) return; busy = true; draw();
+      try {
+        shop.w = await ACCT.buy(id); SFX.play('good');
+        toast(`${CR.itemName(id)} is yours.`); back(id);
+      } catch (e) { busy = false; err = e.message; draw(); }
+    };
+    function draw() {
+      sheetH = [];
+      const short = it.price > w.coins;
+      openSheet(`<h3>${nm}</h3><div class="crbig">${pic}</div>
+        <p style="text-align:center">${coinTxt(it.price)} · you have ${coinTxt(w.coins)}</p>
+        ${short ? `<p class="muted" style="text-align:center">You need ${num(it.price - w.coins)} more. Win ranked games to earn coins.</p>` : ''}
+        ${err ? `<p class="status">${esc(err)}</p>` : ''}
+        <button class="btn" ${busy || short ? 'disabled' : ''} ${son(buy)}>${busy ? 'Buying…' : `Buy for ${coinTxt(it.price)}`}</button>
+        <button class="btn ghost" ${son(back)}>Not now</button>`, back);
+    }
+    draw();
+  }
+  const SHOP_KINDS = [['paint', 'Paints'], ['shape', 'Shields'], ['pattern', 'Patterns'], ['symbol', 'Symbols']];
+  // the merchant: every crest piece, what it costs, and what you own
+  function showMerchant() {
+    const me = ACCT.uid(); if (!me || !CR) return;
+    sheetH = [];
+    openSheet(`<h3>💰 The Merchant</h3><p class="muted">Opening the stall…</p>`);
+    loadWallet(true).then(draw, e => { sheetH = []; openSheet(`<h3>💰 The Merchant</h3><p class="status">${esc(e.message)}</p><button class="btn ghost" ${son(() => showProfile(me))}>Back</button>`); });
+    function draw() {
+      const w = shop.w, name = ACCT.profile.username, base = CR.clean(ACCT.profile.crest) || CR.defaultFor(me);
+      const pan = $('#sheet .sheet-panel'), top = sheetOpen() && pan ? pan.scrollTop : 0;
+      sheetH = [];
+      const tile = id => {
+        const own = owns(id), it = shopItem(id);
+        if (!it && !own) return '';
+        return `<button class="mitem ${own ? 'own' : ''}" ${own ? '' : son(() => offerItem(id, () => draw()))}>
+          <span class="mpic">${itemPic(id, base, name, 40)}</span><b>${esc(CR.ITEMS.includes(id) ? CR.itemName(id).replace(/ (paint|shape|pattern|symbol)$/, '') : id)}</b>
+          <small>${own ? '✔ Yours' : (it.badge ? '🔒 ' : '') + lockTxt(id)}</small></button>`;
+      };
+      openSheet(`<h3>💰 The Merchant</h3>
+        <div class="purse"><span class="crbig">${crestOf({ id: me, username: name, crest: ACCT.profile.crest }, 44)}</span><div><b>${coinTxt(w.coins)}</b><small>your coins</small></div></div>
+        <p class="muted">Paints, shields and patterns for your crest. Symbols come with badges.</p>
+        ${SHOP_KINDS.map(([k, label]) => `<p class="step">${label}</p><div class="mgrid">${CR.ITEMS.filter(id => id.startsWith(k + ':')).map(tile).join('')}</div>`).join('')}
+        <p class="step">Earning coins</p>
+        <ul class="earn"><li>🪙 1 for every ranked win (your first game against that player each week)</li>
+          <li>🪙 5 for hosting a tournament that fills up</li><li>🪙 Prizes for placing in tournaments</li></ul>
+        <button class="btn" ${son(showCrest)}>Change your crest</button>
+        <button class="btn ghost" ${son(() => showProfile(me))}>Back to profile</button>`);
+      const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = top;
+    }
+  }
+  // the crest builder, opened from your own profile. Pieces you don't own show locked; tap one to buy it.
   function showCrest() {
     const me = ACCT.uid(); if (!me || !CR) return;
     const name = ACCT.profile.username;
     let c = CR.clean(ACCT.profile.crest) || CR.defaultFor(me), busy = false, err = '';
-    // keep the picks legal: two different field colors, and a center color that is neither of them
+    sheetH = [];
+    if (!shop.w) openSheet(`<h3>Your crest</h3><div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div><p class="muted" style="text-align:center">Loading your pieces…</p>`);
+    loadWallet().then(() => draw(), e => { err = e.message; draw(); });
+    // keep the two field colors apart
     const fix = (key, val) => {
       const n = Object.assign({}, c, { [key]: val });
       if (key === 'a' && n.a === n.b) n.b = c.a;
       if (key === 'b' && n.a === n.b) n.a = c.b;
-      if (n.k === n.a || n.k === n.b) n.k = CR.inksFor(n.a, n.b)[0];
       c = n; draw();
     };
-    const thumbs = (key, list) => `<div class="crpick">${Object.keys(list).map(k => `<button class="crb ${c[key] === k ? 'on' : ''}" aria-label="${list[k][0]}" title="${list[k][0]}" aria-pressed="${c[key] === k}" ${son(() => fix(key, k))}>${CR.svg(Object.assign({}, c, { [key]: k }), name, 34)}</button>`).join('')}</div>`;
-    const swatches = (key, keys, off) => `<div class="felts">${keys.map(k => `<button class="fsw ${c[key] === k ? 'on' : ''}" style="--c:${CR.hex(k)}" aria-label="${CR.COLORS[k][0]}" title="${CR.COLORS[k][0]}" aria-pressed="${c[key] === k}" ${off(k) ? 'disabled' : ''} ${son(() => fix(key, k))}></button>`).join('')}</div>`;
+    // a piece: pick it when it's yours, otherwise offer it
+    const tap = (key, kind, k) => son(() => owns(kind + ':' + k) ? fix(key, k) : offerItem(kind + ':' + k, () => draw()));
+    const lockTag = id => owns(id) ? '' : `<i class="lk">🔒</i>`;
+    const thumbs = (key, kind, list) => `<div class="crpick">${Object.keys(list).map(k => `<button class="crb ${c[key] === k ? 'on' : ''} ${owns(kind + ':' + k) ? '' : 'lock'}" aria-label="${list[k][0]}${owns(kind + ':' + k) ? '' : ', locked'}" title="${list[k][0]}" aria-pressed="${c[key] === k}" ${tap(key, kind, k)}>${CR.svg(Object.assign({}, c, { [key]: k }), name, 34)}${lockTag(kind + ':' + k)}</button>`).join('')}</div>`;
+    const swatches = (key, keys) => `<div class="felts">${keys.map(k => `<button class="fsw ${c[key] === k ? 'on' : ''} ${owns('paint:' + k) ? '' : 'lock'}" style="--c:${CR.hex(k)}" aria-label="${CR.COLORS[k][0]}${owns('paint:' + k) ? '' : ', locked'}" title="${CR.COLORS[k][0]}" aria-pressed="${c[key] === k}" ${tap(key, 'paint', k)}>${lockTag('paint:' + k)}</button>`).join('')}</div>`;
     const save = async () => {
       if (busy) return; busy = true; err = ''; draw();
       try {
@@ -3032,24 +3136,25 @@
     };
     function draw() {
       const pan = $('#sheet .sheet-panel'), top = sheetOpen() && pan ? pan.scrollTop : 0;
+      const ready = !!shop.w, owned = ready ? [...CR.FREE, ...(shop.w.owned || [])] : CR.FREE;
       sheetH = [];
       openSheet(`<h3>Your crest</h3>
         <div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div>
         <p class="muted" style="text-align:center">It shows beside your name. It changes nothing about how the game plays.</p>
-        <p class="step">Shape</p>${thumbs('s', CR.SHAPES)}
-        <p class="step">Pattern</p>${thumbs('p', CR.PATTERNS)}
-        <p class="step">First color · ${CR.COLORS[c.a][0]}</p>${swatches('a', Object.keys(CR.COLORS), () => false)}
-        <p class="step">Second color · ${CR.COLORS[c.b][0]}</p>${swatches('b', Object.keys(CR.COLORS), () => false)}
-        <p class="step">Center</p>${thumbs('c', CR.CENTERS)}
-        <p class="step">Center color · ${CR.COLORS[c.k][0]}</p>${swatches('k', CR.INKS, k => k === c.a || k === c.b)}
-        <p class="muted" style="margin-top:12px">The letter is always the first letter of your username. The center can't be the same color as the field behind it.</p>
+        ${ready ? `<button class="purse slim" ${son(showMerchant)}><b>${coinTxt(shop.w.coins)}</b><small>Visit the merchant for more pieces</small></button>` : ''}
+        <p class="step">Shape</p>${thumbs('s', 'shape', CR.SHAPES)}
+        <p class="step">Pattern</p>${thumbs('p', 'pattern', CR.PATTERNS)}
+        <p class="step">First color · ${CR.COLORS[c.a][0]}</p>${swatches('a', Object.keys(CR.COLORS))}
+        <p class="step">Second color · ${CR.COLORS[c.b][0]}</p>${swatches('b', Object.keys(CR.COLORS))}
+        <p class="step">Center</p>${thumbs('c', 'symbol', CR.CENTERS)}
+        <p class="step">Center color · ${CR.COLORS[c.k][0]}</p>${swatches('k', CR.INKS)}
+        <p class="muted" style="margin-top:12px">The letter is always the first letter of your username. 🔒 pieces come from the merchant, or with a badge.</p>
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
-        <button class="btn" ${busy ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
-        <button class="btn alt" ${son(() => { c = CR.random(); draw(); })}>Surprise me</button>
+        <button class="btn" ${busy || !ready || !CR.needs(c).every(owns) ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
+        <button class="btn alt" ${son(() => { c = CR.random(owned); draw(); })}>Surprise me</button>
         <button class="btn ghost" ${son(() => showProfile(me))}>Cancel</button>`);
-      if (pan) pan.scrollTop = top;
+      const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = top;
     }
-    draw();
   }
   // the game summary as the database wants it: one entry per account
   function statsFor(sum, uids) {
@@ -3111,6 +3216,7 @@
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Change your crest</button>` : ''}</div></div>
+      ${mine ? `<button class="purse slim" ${son(showMerchant)}><b id="pcoins">${shop.w && shop.uid === p.id ? coinTxt(shop.w.coins) : '🪙'}</b><small>💰 Visit the merchant</small></button>` : ''}
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       ${chal}
       <div class="pstats">
@@ -3187,6 +3293,7 @@
       if (!p) return openSheet(`<h3>Profile</h3><p>That player is no longer here.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
       if (id === ACCT.uid()) { app.rec = p; app.recFor = id; const el = $('#rec'); if (el) el.textContent = recText(); }
       openSheet(profileHtml(p, fromBoard));
+      if (id === ACCT.uid() && CR) loadWallet(true).then(w => { const el = $('#pcoins'); if (el) el.textContent = coinTxt(w.coins); }, () => { });
     }, e => { if (tok === sheetTok) openSheet(`<h3>Profile</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
   }
 

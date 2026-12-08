@@ -85,12 +85,26 @@
     if (error) fail(error);
     loadSeq++; A.profile = data; changed();
   };
-  // the player's crest (crest.js): looks only. The database checks the picks (profiles_crest_check).
+  // the player's crest (crest.js): looks only. The database checks the picks (profiles_crest_check) and that
+  // the player owns every piece (set_crest, section 16 of schema.sql).
+  const CRX = () => window.POKERMON_CREST;
+  const itemNames = m => m.replace(/\b(paint|shape|pattern|symbol):[a-z]+\b/g, id => (CRX() ? CRX().itemName(id) : id));
   A.setCrest = async crest => {
     if (!A.uid()) fail('Sign in first.');
-    const { data, error } = await sb.from('profiles').update({ crest }).eq('id', A.user.id).select().single();
-    if (error) fail(/crest/i.test(error.message || '') && !/check/i.test(error.message || '') ? 'Crests are not switched on yet. Try again later.' : error);
-    loadSeq++; A.profile = data; changed();
+    const { data, error } = await sb.rpc('set_crest', { p_crest: crest });
+    if (error) fail(/set_crest/i.test(error.message || '') ? 'The merchant is not open yet. Try again later.' : itemNames(error.message || ''));
+    loadSeq++; A.profile = Object.assign({}, A.profile, { crest: data }); changed();
+  };
+  // coins and the merchant: { coins, owned: [item ids], items: [{ id, price, badge }], log: [...] }
+  A.wallet = async () => {
+    const { data, error } = await sb.rpc('my_wallet');
+    if (error) fail(/my_wallet/i.test(error.message || '') ? 'The merchant is not open yet. Try again later.' : error);
+    return data;
+  };
+  A.buy = async item => {
+    const { data, error } = await sb.rpc('shop_buy', { p_item: item });
+    if (error) fail(error);
+    return data;
   };
 
   // Forgot password: email a link that brings the player back here to choose a new one.
