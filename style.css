@@ -868,3 +868,32 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow) {
 .tavern .gauntbtn small { display: block; font: 600 12px Inter, sans-serif; color: #f2d69a; margin-top: 2px; }
 .tavern .gauntbtn .gaunt { flex: none; width: 42px; height: 42px; filter: drop-shadow(0 2px 3px #0009); }
 .tavern .gauntbtn:active { transform: scale(.98); }
+
+/* ---------- phone lock screen: phones play from the home screen (renderLock in app.js) ---------- */
+.lock { max-width: 420px; margin: 0 auto; min-height: calc(100dvh - 24px); padding: 28px 10px 8px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
+.lktop { display: flex; align-items: center; gap: 14px; }
+.lkicon { width: 56px; height: 56px; flex-shrink: 0; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+  font-family: 'UnifrakturCook', serif; font-size: 38px; color: var(--gold); }
+.lkname { font-family: var(--display); font-weight: 900; font-size: 28px; letter-spacing: 1px; color: var(--gold); }
+.lktag { font-size: 13px; color: var(--dim); }
+.lkh { margin: 4px 0 0; font-family: 'UnifrakturCook', serif; font-weight: 700; font-size: 30px; line-height: 1.1; color: var(--gold); }
+.lkp { margin: 0; font-size: 15px; line-height: 1.45; }
+.lock .bigcode { margin: 0; }
+.lkduel { display: flex; align-items: center; gap: 12px; background: var(--bg2); border: 1px solid var(--gold); border-radius: 16px; padding: 12px 14px; }
+.lkduel b { display: block; font-size: 16px; } .lkduel small { color: var(--dim); font-size: 13px; }
+.lkswords { font-size: 26px; }
+.lkbox { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; font-size: 15px; line-height: 1.45; }
+.lkhead { font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); margin-bottom: 12px; }
+.lksteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.lksteps li { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; }
+.lknum { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; background: var(--gold); color: var(--on-gold); font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+.lkico { width: 16px; height: 16px; vertical-align: -2px; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lkinstall { margin-top: 0; min-height: 52px; font-size: 17px; }
+.lksmall { margin: 0; font-size: 13px; line-height: 1.45; color: var(--dim); }
+.lksmall a { color: var(--gold); }
+.lkc { text-align: center; }
+.lkarrow { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--gold); font-size: 13px; font-weight: 600; }
+.lkarrow svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: lkbob 1.4s ease-in-out infinite; }
+@keyframes lkbob { 50% { transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .lkarrow svg { animation: none; } }
+.lock .footlinks { text-align: center; }
