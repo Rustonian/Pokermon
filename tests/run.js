@@ -466,13 +466,11 @@ const v = versions();
   ok(fs.existsSync(path.join(ROOT, 'icons', 'badge-96.png')), 'notifications', 'icons/badge-96.png is missing');
 }
 console.log(`  Version numbers agree: ${v}`);
-// the Tavern Regulars play with copies of the rules (supabase/functions/tavern-keeper/rules): they must match
+// the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {
   const K = require(path.join(ROOT, 'tools', 'sync-keeper.js'));
-  let same = true;
-  for (const f of K.FILES) { let a = null; try { a = fs.readFileSync(path.join(K.OUT, f), 'utf8'); } catch (e) { } if (a !== fs.readFileSync(path.join(ROOT, f), 'utf8')) same = false; }
-  let h = ''; try { h = (fs.readFileSync(path.join(K.OUT, 'hash.ts'), 'utf8').match(/'([0-9a-f]{64})'/) || [])[1]; } catch (e) { }
-  ok(same && h === K.hash(), 'tavern keeper', 'the Regulars\' copy of the rules is out of date: run node tools/sync-keeper.js (and redeploy tavern-keeper after the merge)');
+  let h = ''; try { h = (fs.readFileSync(K.OUT, 'utf8').match(/'([0-9a-f]{64})'/) || [])[1]; } catch (e) { }
+  ok(h === K.hash(), 'tavern keeper', 'data.js, engine.js or ai.js changed: after the merge, run node tools/sync-keeper.js and redeploy tavern-keeper');
   console.log('  Tavern Regulars have the current rules');
 }
 data();

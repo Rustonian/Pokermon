@@ -1,22 +1,23 @@
 // The tavern keeper: plays the ten Tavern Regulars (section 19 of schema.sql, personas in regulars.ts).
 //
 // Called two ways:
-//   { tick: true }  every minute by pg_cron, with the header x-keeper-key (the secret KEEPER_KEY). A tick runs for
+//   { tick: true }  every minute by pg_cron, with the header x-keeper-key (the Vault secret keeper_key). A tick runs for
 //                   about 50 seconds: Regulars come and go, order beers, say a line now and then, answer and take up
 //                   gauntlets, throw their own, accept challenges, and play their games one move at a time.
 //   { game: id } or { duel: id }  by a signed-in player's device right after they move against a Regular or take up
 //                   a Regular's gauntlet, so the Regular answers in seconds. Only duels and games run, for about 25s.
 //
-// The Regulars play with the very same rules and computer player as the site: rules/ holds copies of data.js,
-// engine.js and ai.js, made by `node tools/sync-keeper.js` (the tests fail if the copies are out of date). If the
-// live site's rules differ from the copies (the site was updated but this function was not redeployed), the
+// The Regulars play with the very same rules and computer player as the site: rules.ts loads data.js, engine.js
+// and ai.js from motley52.com at deploy time (`node tools/sync-keeper.js` writes it; the tests fail if it is out of
+// date). If the live site's rules differ from the deployed ones (the site was updated but this function was not redeployed), the
 // Regulars stop moving in games until it is redeployed, so an old copy can never spoil a game. Everything else
 // carries on.
 //
-// Secrets: KEEPER_KEY (any long random text, the same as the Vault secret 'keeper_key'). Optional: SITE_URL
+// The minute knock carries the Vault secret 'keeper_key' (made once in the SQL editor), which keeper_key_ok checks.
+// No function secrets to set. Optional: SITE_URL
 // (default https://motley52.com/). SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY come from Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { RULES_HASH } from './rules/hash.ts';
+import { RULES_HASH } from './rules.ts';
 import { PERSONAS, SHARED, type Persona } from './regulars.ts';
 import { E, holiday, patchOf, due, choose } from './play.ts';
 
@@ -316,9 +317,9 @@ Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   let body: Any = {};
   try { body = await req.json(); } catch { /* empty */ }
-  const key = Deno.env.get('KEEPER_KEY');
-  if (body.tick) {
-    if (!key || req.headers.get('x-keeper-key') !== key) return json({ error: 'not the keeper' }, 401);
+  if (body.tick) { // the key is checked against the Vault secret 'keeper_key' (keeper_key_ok, section 19)
+    const { data: ok } = await admin.rpc('keeper_key_ok', { p_key: req.headers.get('x-keeper-key') || '' });
+    if (ok !== true) return json({ error: 'not the keeper' }, 401);
     return json(await run(50000));
   }
   // a poke from a player: they must be in that game, or have taken up that gauntlet, against a Regular

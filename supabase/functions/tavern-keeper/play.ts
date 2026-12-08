@@ -1,7 +1,5 @@
 // The Regulars' moves: pure game logic, no database (tested by test.ts).
-import './rules/data.js';
-import './rules/engine.js';
-import './rules/ai.js';
+import './rules.ts';
 // deno-lint-ignore no-explicit-any
 const G = globalThis as any;
 export const E = G.POKERMON, AI = G.POKERMON_AI;

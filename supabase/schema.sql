@@ -1994,8 +1994,16 @@ end $$;
 revoke all on function public.regular_do(uuid, text, jsonb) from public, anon, authenticated;
 grant execute on function public.regular_do(uuid, text, jsonb) to service_role;
 
--- Every minute the database knocks on the keeper's door. The key it shows is kept in the Vault as 'keeper_key'
--- and set on the function as the secret KEEPER_KEY (see supabase/SETUP.md). Needs the pg_cron and pg_net extensions.
+-- Every minute the database knocks on the keeper's door, showing the key kept in the Vault as 'keeper_key'
+-- (see supabase/SETUP.md). The keeper checks it with keeper_key_ok. Needs the pg_cron and pg_net extensions.
+create or replace function public.keeper_key_ok(p_key text) returns boolean
+language plpgsql stable security definer set search_path = public
+as $$ begin
+  return coalesce(length(p_key) >= 32 and p_key = (select decrypted_secret from vault.decrypted_secrets where name = 'keeper_key'), false);
+end $$;
+revoke all on function public.keeper_key_ok(text) from public, anon, authenticated;
+grant execute on function public.keeper_key_ok(text) to service_role;
+
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'tavern-keeper';
