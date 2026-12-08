@@ -1936,7 +1936,7 @@
       if (!t) return; action.hurt = t;
     }
     if (atk.effect === 'twinbite' && O.bench.length) {
-      const t = await choose('Second bite (20) on…', O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
+      const t = await choose('Second bite (30) on…', O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target2 = t;
     }
     if (atk.boostDiscard && foe.dmg > 0 && c.energy.length >= atk.boostDiscard) { // optional extra damage, paid in whole cards
