@@ -992,7 +992,7 @@
       }
     }
     if (st.phase === 'play' && second && O.chars[second.iid] && !O.ko.includes(second.iid)) {
-      let d2 = 20; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell);
+      let d2 = 30; if (second.status.shell) d2 = Math.max(0, d2 - second.status.shell);
       d2 = armored(st, second, d2);
       d2 = ghostly(st, second, d2, rng);
       if (d2 > 0 && dodges(st, second, { dmg: d2 }, rng)) d2 = 0;
