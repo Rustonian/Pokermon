@@ -38,104 +38,104 @@
   // effect keys are implemented in engine.js
   const PLAYERS = [
     // ---- Magic (♦) ----
-    { id: 'witch', icon: '🧙‍♀️', name: 'Red Mage', cls: 'magic', hp: 80, retreat: 0, benchTeleport: true,
+    { id: 'witch', icon: '🧙‍♀️', name: 'Red Mage', cls: 'magic', hp: 80, retreat: 0, paper: 53, benchTeleport: true,
       ability: 'Teleport: once per turn, while she is on your Bench, she can swap into the Arena for free. It takes the place of your retreat', attacks: [
       { name: 'Curse Words', dmg: 20, total: 6, min: 3, effect: 'curse', text: "Target's next attack does 20 less" },
       { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 1, attacks: [
+    { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 1, paper: 41, attacks: [
       { name: 'Fireball', dmg: 40, total: 15, min: 8, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
       { name: 'Black Magic Beam', dmg: 70, total: 22, min: 12 } ] },
-    { id: 'twin_poppies', icon: '🌺🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 1, attacks: [
+    { id: 'twin_poppies', icon: '🌺🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 1, paper: 48, attacks: [
       { name: 'Lullaby', dmg: 20, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 30 to any other opposing Player' } ] },
 
-    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 60, retreat: 0, revives: true,
+    { id: 'pixie', icon: '🧚', name: 'Pixie', cls: 'magic', hp: 60, retreat: 0, paper: 72, revives: true,
       ability: 'Revival: once per game, when she is knocked out, she comes right back with 10 HP', attacks: [
       { name: 'Pixie Dust', dmg: 0, total: 0, min: 0, effect: 'rally', text: 'Heal 20 on each of your Bench Players' },
       { name: 'Tiny Punch', dmg: 40, total: 5, min: 5 } ] },
-    { id: 'ghost', icon: '👻', name: 'Ghost', cls: 'magic', hp: 70, retreat: 1,
+    { id: 'ghost', icon: '👻', name: 'Ghost', cls: 'magic', hp: 70, retreat: 1, paper: 76,
       ability: 'Apparition: when attacked, flip a coin; heads, the attack does no damage', attacks: [
       { name: 'Haunt', dmg: 30, total: 9, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Possession', dmg: 0, total: 0, min: 0, effect: 'possess', text: "Choose one of the opposing Arena Player's attacks: it can't be used while that Player stays in the Arena. Works once on each opposing Player" } ] },
-    { id: 'siren', icon: '🧜‍♀️', name: 'Siren', cls: 'magic', hp: 90, retreat: 1, attacks: [
+    { id: 'siren', icon: '🧜‍♀️', name: 'Siren', cls: 'magic', hp: 90, retreat: 1, paper: 47, attacks: [
       { name: 'Siren Song', dmg: 20, total: 9, min: 5, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Drowning Wave', dmg: 60, total: 18, min: 10 } ] },
-    { id: 'elf', icon: '🧝', name: 'Elf', cls: 'magic', hp: 80, retreat: 1, attacks: [
+    { id: 'elf', icon: '🧝', name: 'Elf', cls: 'magic', hp: 80, retreat: 1, paper: 43, attacks: [
       { name: 'Elven Song', dmg: 0, total: 8, min: 4, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'Moonlit Arrow', dmg: 40, total: 14, min: 8, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
     // Oracle was called Gypsy; the id stays 'gypsy' so saved games keep working
-    { id: 'gypsy', icon: '🔮', name: 'Oracle', cls: 'magic', hp: 80, retreat: 1,
+    { id: 'gypsy', icon: '🔮', name: 'Oracle', cls: 'magic', hp: 80, retreat: 1, paper: 43,
       ability: 'Foresight: when she knocks out the opposing Arena Player, you choose which of their Bench Players steps into the Arena', attacks: [
       { name: 'Tarot Reading', dmg: 20, total: 6, min: 3, effect: 'tarot', text: 'Draw a card' },
       { name: 'Twist of Fate', dmg: 0, total: 15, min: 8, effect: 'fate', text: 'Flip 2 coins: 40 damage per heads' } ] },
 
     // ---- Brute (♣) ----
-    { id: 'barbarian', icon: '🪓', name: 'Barbarian', cls: 'brute', hp: 100, retreat: 1, attacks: [
+    { id: 'barbarian', icon: '🪓', name: 'Barbarian', cls: 'brute', hp: 100, retreat: 1, paper: 39, attacks: [
       { name: 'Axe Swing', dmg: 40, total: 12, min: 6 },
       { name: 'Berserk', dmg: 70, total: 20, min: 12, effect: 'self20', text: 'Deals 20 to itself' } ] },
-    { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 2, attacks: [
+    { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 2, paper: 55, attacks: [
       { name: 'Rash', dmg: 10, total: 6, min: 3, effect: 'poison', text: 'Poison: 20 damage each turn until it retreats' },
       { name: 'Bramble Slam', dmg: 60, total: 18, min: 10 } ] },
-    { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cats', cls: 'cunning', hp: 70, retreat: 1,
+    { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cats', cls: 'cunning', hp: 70, retreat: 1, paper: 40,
       ability: 'Nine Lives: every time it is knocked out, flip a coin; heads, it survives with 10 HP', attacks: [
       { name: 'Cat Scratch Fever', dmg: 20, total: 6, min: 3 },
       { name: 'Feral Pounce', dmg: 50, total: 15, min: 8 } ] },
-    { id: 'snapping_turtle', icon: '🐢', name: 'Giant Turtle', cls: 'brute', hp: 120, retreat: 2, attacks: [
+    { id: 'snapping_turtle', icon: '🐢', name: 'Giant Turtle', cls: 'brute', hp: 120, retreat: 2, paper: 50, attacks: [
       { name: 'Shell Up', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
-    { id: 'volcanic_rock', icon: '🌋', name: 'Volcano', cls: 'brute', hp: 130, retreat: 3, armor: 10,
+    { id: 'volcanic_rock', icon: '🌋', name: 'Volcano', cls: 'brute', hp: 130, retreat: 3, paper: 70, armor: 10,
       ability: 'Rock Solid: takes 10 less damage from every attack', attacks: [
       { name: 'Magma Burn', dmg: 20, total: 8, min: 4, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
       { name: 'Eruption', dmg: 100, total: 30, min: 20, effect: 'benchsplash', ownBench: 10, selfDmg: 30, discard: 1, text: 'Also 10 to every Bench Player on both sides. Deals 30 to itself. Then discard 1 attached card' } ] },
-    { id: 'cyclops', icon: '👁️', name: 'Cyclops', cls: 'brute', hp: 110, retreat: 2, attacks: [
+    { id: 'cyclops', icon: '👁️', name: 'Cyclops', cls: 'brute', hp: 110, retreat: 2, paper: 50, attacks: [
       { name: 'Boulder Toss', dmg: 40, total: 12, min: 6, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Crushing Grip', dmg: 70, total: 22, min: 12 } ] },
 
-    { id: 'orc', icon: '🐗', name: 'War Orc', cls: 'brute', hp: 110, retreat: 2, attacks: [
+    { id: 'orc', icon: '🐗', name: 'War Orc', cls: 'brute', hp: 110, retreat: 2, paper: 45, attacks: [
       { name: 'Club Smash', dmg: 40, total: 12, min: 6 },
       { name: 'Warpath', dmg: 50, total: 16, min: 8, effect: 'warpath', text: 'Does 10 more for each of your knocked-out Players' } ] },
-    { id: 'minotaur', icon: '🐂', name: 'Minotaur', cls: 'brute', hp: 130, retreat: 2, attacks: [
+    { id: 'minotaur', icon: '🐂', name: 'Minotaur', cls: 'brute', hp: 130, retreat: 2, paper: 50, attacks: [
       { name: 'Labyrinth', dmg: 20, total: 8, min: 4, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Bull Rush', dmg: 80, total: 24, min: 14, effect: 'recharge', text: "Minotaur can't attack on his next turn" } ] },
-    { id: 'frogzilla', icon: '🐸', name: 'Frogzilla', cls: 'brute', hp: 110, retreat: 2, attacks: [
+    { id: 'frogzilla', icon: '🐸', name: 'Frogzilla', cls: 'brute', hp: 110, retreat: 2, paper: 55, attacks: [
       { name: 'Sticky Tongue', dmg: 20, total: 8, min: 4, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'City Stomp', dmg: 60, total: 26, min: 20, effect: 'benchsplash', splash: 20, rest: true, text: "Also 20 to each opposing Bench Player. Can't be used again on your next turn" } ] },
     // Hercules: half god, all muscle
-    { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, revives: true,
+    { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, paper: 61, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Vanity Flex', dmg: 0, total: 0, min: 0, text: 'Does nothing' },
       { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, discard: 2, text: 'Does 10 more for every card attached to him, up to 100. Then discard 2 attached cards' } ] },
 
     // ---- Cunning (♠) ----
-    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, attacks: [
+    { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, paper: 54, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, rest: true, text: "Move 1 attached card from the opposing Arena Player to this one. Deals 20 to itself. Can't be used again on your next turn" },
       { name: 'Cannonball', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
-    { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, attacks: [
+    { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, paper: 39, attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Ambush', dmg: 50, total: 15, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
-    { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 1, attacks: [
+    { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 1, paper: 45, attacks: [
       { name: 'Claw', dmg: 30, total: 8, min: 4 },
       { name: 'Mimic', dmg: 0, total: 12, min: 6, effect: 'mimic', text: "Use any one of the opposing Arena Player's attacks" } ] },
-    { id: 'grendel', icon: '😈', name: 'Grendel', cls: 'cunning', hp: 90, retreat: 2,
+    { id: 'grendel', icon: '😈', name: 'Grendel', cls: 'cunning', hp: 90, retreat: 2, paper: 58,
       ability: 'Dread: the first time each opposing Player attacks him, it flips a coin; tails, it is too scared and the attack fails. After that first try it attacks him as normal', attacks: [
       { name: 'Night Raid', dmg: 20, total: 9, min: 5, effect: 'nightraid', rest: true, text: "Steal an attached card of your choice from one of the opponent's Bench Players. Can't be used again on your next turn" },
       { name: 'Rend', dmg: 80, total: 24, min: 14, discard: 2, text: 'Then discard 2 attached cards' } ] },
 
-    { id: 'rogue', icon: '🗡️', name: 'Cloaked Stranger', cls: 'cunning', hp: 90, retreat: 1, attacks: [
+    { id: 'rogue', icon: '🗡️', name: 'Cloaked Stranger', cls: 'cunning', hp: 90, retreat: 1, paper: 43, attacks: [
       { name: 'Smoke Bomb', dmg: 20, total: 8, min: 4, effect: 'smokebomb', text: 'Then you may swap with one of your Bench Players for free' },
       { name: 'Backstab', dmg: 30, total: 12, min: 10, effect: 'backstab', boost: 30, boostDiscard: 1, text: 'If the target is already damaged, you may discard 1 attached card to do 30 more' } ] },
-    { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1,
+    { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1, paper: 64,
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
       { name: 'Zeitgeist Hypnosis', dmg: 50, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
     // Jolly King was called Good King; the id stays 'good_king' so saved games keep working
-    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'cunning', hp: 110, retreat: 2, attacks: [
+    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'cunning', hp: 110, retreat: 2, paper: 56, attacks: [
       { name: 'Royal Feast', dmg: 0, total: 14, min: 7, effect: 'feast', text: 'Heal 30 on each of your Players' },
       { name: 'Righteous Hand', dmg: 60, total: 22, min: 12 } ] },
-    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, attacks: [
+    { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, paper: 33, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be used again on your next turn" },
       { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
-    { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1,
+    { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1, paper: 72,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 20, total: 0, min: 0 },
       { name: 'The Plague', dmg: 40, total: 14, min: 8, effect: 'plague', selfKO: true, text: 'Double infection on the opposing Arena Player and every opposing Bench Player at once: 20 damage every turn until it is knocked out. Any heal cures it. Then Street Rat is knocked out' } ] },
@@ -143,56 +143,56 @@
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
     // Zeus has been Lightning Goddess, Sky Daddy and Demi God; the id stays 'lightning_goddess' so saved games keep working.
     // (Demi God is now a separate Brute Player, id 'demi_god'.)
-    { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 1, attacks: [
+    { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 1, paper: 44, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
-    { id: 'white_wizard', icon: '🧙‍♂️', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, heartsDouble: true,
+    { id: 'white_wizard', icon: '🧙‍♂️', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, paper: 50, heartsDouble: true,
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to him' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
-    { id: 'zombie_barbarian', icon: '🧟', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, attacks: [
+    { id: 'zombie_barbarian', icon: '🧟', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, paper: 48, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'pestilence', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
     // A new Player, not the old Zombie Barbarian (that id is Zombie's). Blood Feud: `feud: { vs: 'barbarian', n: 30 }`.
-    { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', cls: 'royal', hp: 80, retreat: 1, feud: { vs: 'barbarian', n: 30 },
+    { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', cls: 'royal', hp: 80, retreat: 1, paper: 33, feud: { vs: 'barbarian', n: 30 },
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
       { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, text: 'Does 20 more for every heart card attached to him' },
       { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
-    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, attacks: [
+    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, paper: 22, attacks: [
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
       { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
     // ---- Christmas (event: 'xmas'): only in Christmas Tournament games and during the holiday window ----
-    { id: 'kraumpus', icon: '👹', name: 'Kraumpus', cls: 'magic', hp: 120, retreat: 2, event: 'xmas', attacks: [
+    { id: 'kraumpus', icon: '👹', name: 'Kraumpus', cls: 'magic', hp: 120, retreat: 2, paper: 59, event: 'xmas', attacks: [
       { name: 'Birch Slap', dmg: 30, total: 9, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Into the Sack', dmg: 60, total: 20, min: 11, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' } ] },
-    { id: 'snowman', icon: '☃️', name: 'Abominable Snowman', short: 'Snowman', cls: 'brute', hp: 140, retreat: 2, event: 'xmas', attacks: [
+    { id: 'snowman', icon: '☃️', name: 'Abominable Snowman', short: 'Snowman', cls: 'brute', hp: 140, retreat: 2, paper: 65, event: 'xmas', attacks: [
       { name: 'Snowball', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Deep Freeze', dmg: 50, total: 22, min: 12, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
-    { id: 'grinch', icon: '👿', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, event: 'xmas', revives: true, reviveName: 'Change of Heart',
+    { id: 'grinch', icon: '👿', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, paper: 69, event: 'xmas', revives: true, reviveName: 'Change of Heart',
       ability: 'Change of Heart: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Garlic Breath', dmg: 40, total: 8, min: 4 },
       { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest attached card from every opposing Player and attaches them to him. Once per game' } ] },
-    { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, event: 'xmas', lastNerve: 20, nerveAt: 50,
+    { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, paper: 39, event: 'xmas', lastNerve: 20, nerveAt: 50,
       ability: 'Last Nerve: her attacks do 20 more while she has 50 HP or less', attacks: [
       { name: 'Hot Cocoa', dmg: 0, total: 3, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to her' },
       { name: 'Anxiety Attack', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
-    { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, event: 'xmas', benchBoost: 10,
+    { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, paper: 47, event: 'xmas', benchBoost: 10,
       ability: "Light the Way: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
       { name: 'Red Nose Glare', dmg: 20, total: 6, min: 3 },
       { name: 'Reindeer Games', dmg: 0, total: 14, min: 8, effect: 'triplesnap', coins: 5, per: 20, text: 'Flip 5 coins: 20 damage per heads' } ] },
-    { id: 'xmas_tree', icon: '🎄', name: 'Christmas Tree', cls: 'brute', hp: 110, retreat: 3, event: 'xmas', koActs: 2,
+    { id: 'xmas_tree', icon: '🎄', name: 'Christmas Tree', cls: 'brute', hp: 110, retreat: 3, paper: 48, event: 'xmas', koActs: 2,
       ability: 'Presents Underneath: when it is knocked out, you draw 2 Activity cards instead of 1', attacks: [
       { name: 'Pine Needles', dmg: 20, total: 8, min: 4, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Timber!', dmg: 80, total: 24, min: 14, effect: 'self30', text: 'Deals 30 to itself' } ] },
     // A stocking stuffer nobody asked for: the biggest HP in the game and one feeble attack
-    { id: 'coal', icon: '⚫', name: 'Lump of Coal', cls: 'brute', hp: 200, retreat: 3, event: 'xmas', attacks: [
+    { id: 'coal', icon: '⚫', name: 'Lump of Coal', cls: 'brute', hp: 200, retreat: 3, paper: 56, event: 'xmas', attacks: [
       { name: 'Disappoint', dmg: 20, total: 3, min: 3 } ] },
-    { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 60, retreat: 0, event: 'xmas', lullaby: 'Sugar Coma',
+    { id: 'sugar_plum', icon: '🧚‍♀️', name: 'Sugar Plum Fairy', cls: 'magic', hp: 60, retreat: 0, paper: 66, event: 'xmas', lullaby: 'Sugar Coma',
       ability: 'Sugar Coma: while she is in the Arena, the opposing Arena Player falls asleep at the start of every turn. It flips a coin: tails, it can\u2019t attack', attacks: [
       { name: 'Sweet Dreams', dmg: 20, total: 0, min: 0 },   // no sleep of its own: Sugar Coma already does that
       { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every card attached to her' } ] },
-    { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, event: 'xmas', attacks: [
+    { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, paper: 67, event: 'xmas', attacks: [
       { name: 'Bad Dreams', dmg: 20, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pestilence', dmg: 50, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target' } ] },
   ];

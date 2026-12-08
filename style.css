@@ -767,3 +767,20 @@ html:has(.lobby.tavern), .sheet-panel:has(> .tsheet) {
 .tavern .tev.tduel { color: var(--gold); }
 .duelask { text-align: center; }
 .duelask .dcrest { line-height: 0; margin: 6px 0 4px; }
+
+/* card rankings on the character list */
+.rankbox .rhead { margin-top: 18px; }
+.rankbox .muted { margin: 4px 0 8px; font-size: 13px; }
+.rklist { background: var(--panel); border-radius: 12px; padding: 6px 10px; }
+.rkrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.rkrow:first-child { border-top: 0; }
+.rkn { width: 22px; text-align: right; font-weight: 800; color: var(--dim); }
+.rkname { flex: 1; font-weight: 600; }
+.rks { font-weight: 800; }
+.rrank { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--dim); margin: 4px 0 2px; }
+.rrank:empty { display: none; }
+.rrank b { color: var(--text); }
+.tier { display: inline-block; min-width: 22px; padding: 1px 7px; border-radius: 6px; text-align: center; font-size: 12px; font-weight: 800; color: #1a1300; }
+.tier.tS { background: #f2c14e; } .tier.tA { background: #46c37b; } .tier.tB { background: #5aa8f0; }
+.tier.tC { background: #b9a6f5; } .tier.tD { background: #e88a6a; }
+.tier.tu { background: transparent; color: var(--dim); border: 1px solid var(--line); font-weight: 600; }

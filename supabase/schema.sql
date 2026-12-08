@@ -1577,3 +1577,21 @@ begin
 end $$;
 revoke all on function public.duel_answer(bigint, boolean) from public, anon;
 grant execute on function public.duel_answer(bigint, boolean) to authenticated;
+
+-- 16. Card rankings ---------------------------------------------------------------------
+-- Every Player card's ranked record: how many ranked Classic games it was on a team for, and how many of those
+-- its team won. Forfeits and Pick 5 / Pick 3 games are left out; tournament games never reach matches.
+-- The character list blends this with each card's on-paper score (paper in data.js, cardRanks in engine.js).
+-- Public and read-only: it shows no player's name, only card totals.
+create or replace function public.card_rankings() returns table (card text, games int, wins int)
+language sql stable security definer set search_path = public
+as $$
+  select c.card, count(*)::int, count(*) filter (where s.key = m.winner::text)::int
+  from public.matches m
+  cross join lateral jsonb_each(case when jsonb_typeof(m.stats->'p') = 'object' then m.stats->'p' else '{}'::jsonb end) s
+  cross join lateral jsonb_array_elements_text(case when jsonb_typeof(s.value->'team') = 'array' then s.value->'team' else '[]'::jsonb end) c(card)
+  where m.stats->>'mode' = 'random' and not coalesce((m.stats->>'forfeit')::boolean, false)
+  group by c.card
+$$;
+revoke all on function public.card_rankings() from public;
+grant execute on function public.card_rankings() to anon, authenticated;

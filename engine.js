@@ -1176,8 +1176,34 @@
     return v;
   }
 
+
+  // ---------- card rankings ----------
+  // rows: [{ card, games, wins }] from the database (card_rankings). Every Player with a paper score gets an entry.
+  // A card needs RANK_MIN ranked games to be ranked. Then its score blends its on-paper score with its win rate:
+  // (paper x RANK_MIN + win% x games) / (games + RANK_MIN), so real results count half at 10 games, 3/4 at 30.
+  const RANK_MIN = 10;
+  const RANK_TIERS = [[68, 'S'], [60, 'A'], [52, 'B'], [44, 'C'], [-Infinity, 'D']];
+  function cardRanks(rows) {
+    const got = {};
+    for (const r of rows || []) if (r && BY_ID[r.card]) got[r.card] = { games: r.games | 0, wins: r.wins | 0 };
+    const out = {};
+    for (const d of DATA.PLAYERS) {
+      if (d.paper == null) continue;
+      const g = got[d.id] || { games: 0, wins: 0 };
+      const win = g.games ? g.wins / g.games : null;
+      const ranked = g.games >= RANK_MIN;
+      const score = ranked ? Math.round((d.paper * RANK_MIN + win * 100 * g.games) / (g.games + RANK_MIN)) : null;
+      out[d.id] = { id: d.id, paper: d.paper, games: g.games, wins: g.wins, win, ranked, score,
+        tier: ranked ? RANK_TIERS.find(t => score >= t[0])[1] : null, rank: null };
+    }
+    // best score first; a tie goes to the better win rate, then more games. Equal on all three share a rank.
+    const list = Object.values(out).filter(r => r.ranked).sort((a, b) => b.score - a.score || b.win - a.win || b.games - a.games);
+    list.forEach((r, i) => { const p = list[i - 1]; r.rank = p && p.score === r.score && p.win === r.win && p.games === r.games ? p.rank : i + 1; });
+    return { byId: out, ranked: list, count: list.length };
+  }
+
   const api = { snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit };
+    TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
