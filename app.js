@@ -161,13 +161,15 @@
   // ---------- lobby ----------
   function params() { return new URLSearchParams(location.search); }
   function refreshLobby() { renderLobby(); }
-  // Home screen: the title, three buttons, and a few text links. Everything about starting a game lives in the Play sheet.
+  // Home screen: your name and crest at the top (tap for your profile), the title, two buttons (Play and the Tavern),
+  // then your games (the tournament first) and a few text links. Everything about starting a game lives in the Play sheet.
   function renderLobby() {
     handlers = [];
     const join = (params().get('join') || '').toUpperCase();
     const res = join ? [] : resumables();
     const mine = join ? 0 : myTurnCount();
     $('#app').innerHTML = `<div class="lobby">
+      ${join ? '' : homeTop()}
       <h1 class="logo">Motley52</h1>
       <div class="tag">A card battle for two</div>
       <p class="pitch">Build a team of fantasy fighters, power their attacks with traditional playing cards, and knock out your opponent's team before they get yours.</p>
@@ -175,7 +177,6 @@
       <div class="home">
         ${join ? '' : `<button class="link learn" ${on(showQuick)}>New? Learn to play</button>`}
         <button class="btn" ${on(() => join ? showInvite() : showPlay())}>${join ? 'Answer the challenge' : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
-        ${homeAcctBtn()}
         ${join ? '' : tavernBtn()}
       </div>
       ${join ? '' : gamesHtml()}
@@ -831,14 +832,14 @@
     openGame(id);
   }
   function gamesHtml() {
-    if (!signedIn()) { const t = tourneyBtn(); return t ? `<div class="games">${t}</div>` : ''; }
+    if (!signedIn()) { const t = tourneyBtn(); return t ? `<div class="games"><h4>Games</h4>${t}</div>` : ''; }
     loadGames();
     const list = (cloud.list || []).filter(g => !isChal(g) || chalOpen(g)); // an expired challenge just drops off
     const tb = tourneyBtn();
-    if (!list.length) return tb ? `<div class="games"><h4>Your games</h4>${tb}</div>` : '';
+    if (!list.length) return tb ? `<div class="games"><h4>Games</h4>${tb}</div>` : '';
     const rank = g => chalIn(g) ? 0 : myMove(g) ? 1 : g.status === 'active' ? 2 : g.status === 'over' ? 4 : 3;
     const rows = list.slice().sort((a, b) => rank(a) - rank(b));
-    return `<div class="games"><h4>Your games</h4>${tb}${rows.map(g => {
+    return `<div class="games"><h4>Games</h4>${tb}${rows.map(g => {
       const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
       if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
         <small>${modeName(g.teams)} · ${ago(g.created_at)} · ${chalExpires(g)}</small>
@@ -2461,7 +2462,7 @@
     const banned = tav.me && tav.me.banned;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '';
     return `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
-        <button class="tavflt on tavcoins" ${reg(showMerchantFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button></div>
+        <button class="tavflt on tavcoins" ${reg(showCrestFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button></div>
       <div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
@@ -2521,10 +2522,10 @@
   }
   // after a choice made from the Tavern panel, come back to it
   function tavBack() { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); }
-  // the coin count in the Tavern opens the merchant (from the page; over a game it's just the count)
-  function showMerchantFromTavern() {
+  // the coin count in the Tavern opens your crest, where coins are spent (from the page; over a game it's just the count)
+  function showCrestFromTavern() {
     if (tav.sheet && app.mode) { loadWallet().then(w => toast(`You have 🪙 ${num(w.coins)}. Coins come from ranked wins and tournaments.`), e => toast(e.message)); return; }
-    showMerchant();
+    showCrest();
   }
 
 
@@ -3045,14 +3046,15 @@
     ACCT.playerProfile(id).then(r => { if (ACCT.uid() !== id || !r) return; app.rec = r; const el = $('#rec'); if (el) el.textContent = recText(); }, () => { app.recFor = null; });
   }
   function recText() { return app.rec && app.recFor === ACCT.uid() ? `${app.rec.wins} W · ${app.rec.losses} L${profIcons(app.rec) ? ' · ' + profIcons(app.rec) : ''}` : ''; }
-  // the two account buttons on the home screen: sign in (or your name once signed in) and the leaderboard
-  function homeAcctBtn() {
+  // the top of the home screen: your crest and name (tap for your profile), or sign in
+  function homeTop() {
     if (!ACCT.enabled) return '';
-    if (!ACCT.ready) return `<button class="btn alt" disabled>Loading account…</button>`;
-    if (!ACCT.user) return `<button class="btn alt" ${on(() => showAuth('in'))}>Sign in or create account</button>`;
-    if (!ACCT.profile) return `<button class="btn alt" ${on(showUsername)}>Pick a username<small>one step left</small></button>`;
+    const bar = x => `<div class="hometop">${x}</div>`;
+    if (!ACCT.ready) return bar('<span class="hmme muted">Loading…</span>');
+    if (!ACCT.user) return bar(`<button class="hmme" ${on(() => showAuth('in'))}><b>Sign in</b><small>or create an account</small></button>`);
+    if (!ACCT.profile) return bar(`<button class="hmme" ${on(showUsername)}><b>Pick a username</b><small>one step left</small></button>`);
     loadRecord();
-    return `<button class="btn alt" ${on(showAccount)}><span class="crname">${crestOf({ id: ACCT.uid(), username: ACCT.profile.username, crest: ACCT.profile.crest }, 22)}${esc(ACCT.profile.username)}</span><small id="rec">${recText() || 'your account'}</small></button>`;
+    return bar(`<button class="hmme" aria-label="Your profile" ${on(showAccount)}>${crestOf({ id: ACCT.uid(), username: ACCT.profile.username, crest: ACCT.profile.crest }, 34)}<span><b>${esc(ACCT.profile.username)}</b><small id="rec">${recText() || 'your profile'}</small></span></button>`);
   }
   function showAccount() { if (signedIn()) showProfile(ACCT.uid()); }
   // ---------- badges, statuses and profiles ----------
@@ -3177,10 +3179,11 @@
     const host = t.host_name ? ` Hosted by ${esc(t.host_name)}.` : '';
     return n.some(x => x) || host ? `<p class="muted">${n.some(x => x) ? `Coins for the top three: ${coinTxt(n[0])} · ${num(n[1])} · ${num(n[2])}.` : ''}${host}</p>` : '';
   }
-  // ---------- coins and the merchant ----------
+  // ---------- coins and crest pieces ----------
   // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 1 for a ranked win (their first game
   // against that player today), 5 for hosting a tournament that fills, and a tournament's prizes by place.
   // Everyone starts with the starter crest pieces; badge symbols come with their badge (CR.SYMBOL_BADGE).
+  // There is no separate shop: locked pieces are bought by tapping them on the crest page (showCrest).
   const shop = { w: null, uid: null, busy: null };
   function loadWallet(force) {
     const me = ACCT.uid(); if (!me) return Promise.reject(new Error('Sign in first.'));
@@ -3214,7 +3217,7 @@
     if (it.badge) {
       const b = BADGES.find(x => x.id === it.badge);
       openSheet(`<h3>${nm}</h3><div class="crbig">${pic}</div>
-        <p style="text-align:center">The merchant can't sell this one. It comes with the <b>${b ? b.icon + ' ' + esc(b.name) : esc(it.badge)}</b> badge.</p>
+        <p style="text-align:center">This one can't be bought. It comes with the <b>${b ? b.icon + ' ' + esc(b.name) : esc(it.badge)}</b> badge.</p>
         ${b && b.how ? `<p class="muted" style="text-align:center">${b.how}</p>` : ''}
         <button class="btn ghost" ${son(back)}>Back</button>`, back);
       return;
@@ -3238,36 +3241,6 @@
         <button class="btn ghost" ${son(back)}>Not now</button>`, back);
     }
     draw();
-  }
-  const SHOP_KINDS = [['paint', 'Paints'], ['shape', 'Shields'], ['pattern', 'Patterns'], ['symbol', 'Symbols']];
-  // the merchant: every crest piece, what it costs, and what you own
-  function showMerchant() {
-    const me = ACCT.uid(); if (!me || !CR) return;
-    sheetH = [];
-    openSheet(`<h3>💰 The Merchant</h3><p class="muted">Opening the stall…</p>`);
-    loadWallet(true).then(draw, e => { sheetH = []; openSheet(`<h3>💰 The Merchant</h3><p class="status">${esc(e.message)}</p><button class="btn ghost" ${son(() => showProfile(me))}>Back</button>`); });
-    function draw() {
-      const w = shop.w, name = ACCT.profile.username, base = CR.clean(ACCT.profile.crest) || CR.defaultFor(me);
-      const pan = $('#sheet .sheet-panel'), top = sheetOpen() && pan ? pan.scrollTop : 0;
-      sheetH = [];
-      const tile = id => {
-        const own = owns(id), it = shopItem(id);
-        if (!it && !own) return '';
-        return `<button class="mitem ${own ? 'own' : ''}" ${own ? '' : son(() => offerItem(id, () => draw()))}>
-          <span class="mpic">${itemPic(id, base, name, 40)}</span><b>${esc(CR.ITEMS.includes(id) ? CR.itemName(id).replace(/ (paint|shape|pattern|symbol)$/, '') : id)}</b>
-          <small>${own ? '✔ Yours' : (it.badge ? '🔒 ' : '') + lockTxt(id)}</small></button>`;
-      };
-      openSheet(`<h3>💰 The Merchant</h3>
-        <div class="purse"><span class="crbig">${crestOf({ id: me, username: name, crest: ACCT.profile.crest }, 44)}</span><div><b>${coinTxt(w.coins)}</b><small>your coins</small></div></div>
-        <p class="muted">Paints, shields and patterns for your crest. Symbols come with badges.</p>
-        ${SHOP_KINDS.map(([k, label]) => `<p class="step">${label}</p><div class="mgrid">${CR.ITEMS.filter(id => id.startsWith(k + ':')).map(tile).join('')}</div>`).join('')}
-        <p class="step">Earning coins</p>
-        <ul class="earn"><li>🪙 1 for every ranked win (your first game against that player each day)</li>
-          <li>🪙 5 for hosting a tournament that fills up</li><li>🪙 Prizes for placing in tournaments</li></ul>
-        <button class="btn" ${son(showCrest)}>Change your crest</button>
-        <button class="btn ghost" ${son(() => showProfile(me))}>Back to profile</button>`);
-      const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = top;
-    }
   }
   // the crest builder, opened from your own profile. Pieces you don't own show locked; tap one to buy it.
   function showCrest() {
@@ -3305,14 +3278,17 @@
       openSheet(`<h3>Your crest</h3>
         <div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div>
         <p class="muted" style="text-align:center">It shows beside your name. It changes nothing about how the game plays.</p>
-        ${ready ? `<button class="purse slim" ${son(showMerchant)}><b>${coinTxt(shop.w.coins)}</b><small>Visit the merchant for more pieces</small></button>` : ''}
+        ${ready ? `<div class="purse slim"><b>${coinTxt(shop.w.coins)}</b><small>your coins · tap a 🔒 piece to buy it</small></div>` : ''}
         <p class="step">Shape</p>${thumbs('s', 'shape', CR.SHAPES)}
         <p class="step">Pattern</p>${thumbs('p', 'pattern', CR.PATTERNS)}
         <p class="step">First color · ${CR.COLORS[c.a][0]}</p>${swatches('a', Object.keys(CR.COLORS))}
         <p class="step">Second color · ${CR.COLORS[c.b][0]}</p>${swatches('b', Object.keys(CR.COLORS))}
         <p class="step">Center</p>${thumbs('c', 'symbol', CR.CENTERS)}
         <p class="step">Center color · ${CR.COLORS[c.k][0]}</p>${swatches('k', CR.INKS)}
-        <p class="muted" style="margin-top:12px">The letter is always the first letter of your username. 🔒 pieces come from the merchant, or with a badge.</p>
+        <p class="muted" style="margin-top:12px">The letter is always the first letter of your username. 🔒 pieces cost coins, except symbols, which come with badges.</p>
+        <p class="step">Earning coins</p>
+        <ul class="earn"><li>🪙 1 for every ranked win (your first game against that player each day)</li>
+          <li>🪙 5 for hosting a tournament that fills up</li><li>🪙 Prizes for placing in tournaments</li></ul>
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
         <button class="btn" ${busy || !ready || !CR.needs(c).every(owns) ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
         <button class="btn alt" ${son(() => { c = CR.random(owned); draw(); })}>Surprise me</button>
@@ -3380,7 +3356,7 @@
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Change your crest</button>` : ''}</div></div>
-      ${mine ? `<button class="purse slim" ${son(showMerchant)}><b id="pcoins">${shop.w && shop.uid === p.id ? coinTxt(shop.w.coins) : '🪙'}</b><small>💰 Visit the merchant</small></button>` : ''}
+      ${mine ? `<button class="purse slim" ${son(showCrest)}><b id="pcoins">${shop.w && shop.uid === p.id ? coinTxt(shop.w.coins) : '🪙'}</b><small>Spend them on your crest</small></button>` : ''}
       ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
       ${chal}
       ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}

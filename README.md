@@ -9,7 +9,7 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - `tests/run.js` — safety checks to run before every merge: `node tests/run.js` (quick) or `node tests/run.js full`
 - `push.js`, `sw.js`, `supabase/functions/turn-push` — "your turn" notifications for players who switch them on (see `supabase/SETUP.md`)
 - Tomatoes (looks only): the tomatoes section of `app.js`; `supabase/functions/tomato-push` sends the once-an-hour notification
-- `crest.js` — player crests: the picks and how a crest is drawn (looks only). Coins and the merchant: the coins section of `app.js`, section 16 of `supabase/schema.sql` (prices are in the `shop_items` table)
+- `crest.js` — player crests: the picks and how a crest is drawn (looks only). Coins: the coins section of `app.js` (locked pieces are bought on the crest page; there is no separate merchant), section 16 of `supabase/schema.sql` (prices are in the `shop_items` table)
 - Live chat in games and the Tavern chat room: the chat sections of `app.js`, section 13 of `supabase/schema.sql` (see `supabase/SETUP.md`)
 - Tavern beers (looks only, 1 coin each): the beers section of `app.js`, section 17 of `supabase/schema.sql`; the mugs in `emoji/beer/` are built from the game's 🍺 by `tools/make-beers.py`
 - `account.js`, `config.js`, `supabase/schema.sql` — optional accounts, game history and leaderboard (see `supabase/SETUP.md`)
