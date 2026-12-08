@@ -737,3 +737,12 @@ html:has(.lobby.tavern), .sheet-panel:has(> .tsheet) {
 .pc.tomhit { animation: tomhit .32s ease-out; }
 @keyframes tomhit { 0% { transform: none; } 20% { transform: translate(-3px, 2px) rotate(-1.2deg); } 45% { transform: translate(3px, -1px) rotate(1deg); } 70% { transform: translate(-1px, 1px) rotate(-.4deg); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .pc.tomhit, .tombtn.wind { animation: none; } }
+
+/* Tavern feed filters (Dec 7): show or hide ranked wins and badges beside the "here now" pill */
+.tavern .tavbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 0 auto 10px; }
+.tavern .tavbar .tavhere { margin: 0; }
+.tavern .tavflt { padding: 6px 11px; border-radius: 20px; border: 1px solid var(--line); background: transparent; color: var(--dim); font: 600 13px Inter, sans-serif; cursor: pointer; opacity: .7; text-decoration: line-through; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tavern .tavflt.on { background: var(--panel); color: var(--text); opacity: 1; text-decoration: none; }
+.lobby.tavern .tavflt.on, .tavern.tsheet .tavflt.on { background: #0d0906d9; border-color: #f0a24a59; box-shadow: 0 0 14px #f0a24a33; }
+.lobby.tavern .tavflt, .tavern.tsheet .tavflt { border-color: #f0a24a2e; }
+.tsheet .tavbar { margin-top: 8px; }
