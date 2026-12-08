@@ -154,7 +154,7 @@
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'pestilence', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
       { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
     // A new Player, not the old Zombie Barbarian (that id is Zombie's). Blood Feud: `feud: { vs: 'barbarian', n: 30 }`.
-    { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', short: 'Undead Barb', cls: 'royal', hp: 80, retreat: 1, feud: { vs: 'barbarian', n: 30 },
+    { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', cls: 'royal', hp: 80, retreat: 1, feud: { vs: 'barbarian', n: 30 },
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
       { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, text: 'Does 20 more for every heart card attached to him' },
       { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
