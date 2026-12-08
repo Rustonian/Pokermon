@@ -160,7 +160,7 @@
 
   // ---------- lobby ----------
   function params() { return new URLSearchParams(location.search); }
-  function refreshLobby() { renderLobby(); }
+  function refreshLobby() { render(); }
   // Home screen: your name and crest at the top (tap for your profile), the title, two buttons (Play and the Tavern),
   // then your games (the tournament first) and a few text links. Everything about starting a game lives in the Play sheet.
   function renderLobby() {
@@ -176,7 +176,7 @@
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="home">
         ${join ? '' : `<button class="link learn" ${on(showQuick)}>New? Learn to play</button>`}
-        <button class="btn" ${on(() => join ? showInvite() : showPlay())}>${join ? 'Answer the challenge' : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
+        <button class="btn" ${on(() => join ? showInvite() : needAcct(() => showPlay(), 'play'))}>${join ? 'Answer the challenge' : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${join ? '' : tavernBtn()}
       </div>
       ${join ? '' : gamesHtml()}
@@ -217,6 +217,69 @@
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
 
+  // ---------- phones play from the home screen ----------
+  // On a phone or tablet, the game only runs as the installed app (home screen). In a phone browser every page
+  // shows the lock screen instead: how to add it, plus the room code when the link was an invite.
+  // Computers play in the browser as before. ?web=1 lets a tester through on this device.
+  function isPhone() { return isIOS() || /Android/i.test(navigator.userAgent); }
+  function webOk() { if (params().get('web') === '1') store.set('pkm-web', 1); return store.get('pkm-web') === 1; }
+  function phoneLocked() { return isPhone() && !isInstalled() && !webOk(); }
+  function inAppBrowser() { return /FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly|Snapchat|LinkedInApp/i.test(navigator.userAgent); }
+  const SHARE_ICO = '<svg class="lkico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 11v9h14v-9"/></svg>';
+  function renderLock() {
+    const ios = isIOS(), ua = navigator.userAgent, safari = ios && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) && !inAppBrowser();
+    const code = inviteCode(), from = inviteFrom(), game = /^[0-9a-f-]{36}$/i.test(params().get('game') || '');
+    const step = (n, t) => `<li><span class="lknum">${n}</span><span>${t}</span></li>`;
+    let how;
+    if (app.lockAdded) how = '<div class="lkbox"><b>Added!</b> Open Motley52 from your home screen to play.</div>';
+    else if (inAppBrowser()) how = `<div class="lkbox">You opened this inside another app, which can't add Motley52 to your home screen.
+      Tap its menu (<b>•••</b> or <b>⋮</b>) and choose <b>Open in browser</b>${ios ? ' or <b>Open in Safari</b>' : ''}, then follow the steps there.</div>`;
+    else if (!ios && installEvt) how = `<button class="btn lkinstall" ${on(lockInstall)}>Install Motley52</button>
+      <p class="lksmall lkc">One tap. It opens as its own app.</p>`;
+    else if (ios) how = `<div class="lkbox"><div class="lkhead">Add it in 3 taps</div><ol class="lksteps">
+      ${step(1, safari ? `Tap <b>Share</b> ${SHARE_ICO} at the bottom of Safari. On newer iPhones, tap <b>•••</b> first.`
+        : /CriOS/.test(ua) ? `Tap <b>Share</b> ${SHARE_ICO} at the top right of Chrome.` : `Open your browser's <b>Share</b> menu ${SHARE_ICO}.`)}
+      ${step(2, 'Scroll down and tap <b>Add to Home Screen</b>.')}
+      ${step(3, 'Tap <b>Add</b>, then open Motley52 from your home screen.')}</ol></div>`;
+    else how = `<div class="lkbox"><div class="lkhead">Add it in 3 taps</div><ol class="lksteps">
+      ${step(1, 'Open your browser menu (the three dots <b>⋮</b>).')}
+      ${step(2, 'Tap <b>Add to Home screen</b> or <b>Install app</b>.')}
+      ${step(3, 'Tap <b>Add</b> or <b>Install</b>, then open Motley52 from your home screen.')}</ol></div>`;
+    const card = code || game ? `<div class="lkduel"><span class="lkswords" aria-hidden="true">⚔️</span><div>
+      <b>${code ? esc(from || 'A friend') + ' threw down the gauntlet' : 'A game is waiting for you'}</b>
+      <small>${code ? 'Room code ' + esc(code) : 'It is saved to your account'}</small></div></div>` : '';
+    const lead = code ? `Add Motley52 to your home screen, open it and sign in. Then tap <b>Play</b>, <b>Join a friend</b> and enter this room code:</p>
+        <div class="bigcode">${esc(code)}</div><p class="lkp">`
+      : game ? 'Add Motley52 to your home screen, open it and sign in. Your game is waiting in Your games.'
+      : 'On phones, Motley52 is played from your home screen, not the browser. Add it once and your games, challenges and turn alerts are one tap away.';
+    $('#app').innerHTML = `<div class="lock">
+      <div class="lktop"><div class="lkicon">M</div><div><div class="lkname">Motley52</div><div class="lktag">A battle card game of olde</div></div></div>
+      ${card}
+      <h1 class="lkh">${code || game ? 'Thy duel awaits in the app' : 'Played from thy home screen'}</h1>
+      <p class="lkp">${lead}</p>
+      ${how}
+      <p class="lksmall">Already added it? Open Motley52 from your home screen.${code ? ' Then enter the room code above.' : game ? ' Your game is there.' : ''}</p>
+      <p class="lksmall">On a computer? Play right in your browser at <a href="https://motley52.com/">motley52.com</a>.</p>
+      ${safari && !app.lockAdded ? '<div class="lkarrow" aria-hidden="true">Share is down here<svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>' : ''}
+      <div class="footlinks legal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></div>
+    </div>`;
+  }
+  function lockInstall() {
+    const e = installEvt; installEvt = null; if (!e) return render();
+    e.prompt();
+    if (e.userChoice) e.userChoice.then(r => { if (r && r.outcome === 'accepted') app.lockAdded = true; render(); }, () => render());
+  }
+  window.addEventListener('appinstalled', () => { app.lockAdded = true; if (phoneLocked()) render(); });
+
+  // ---------- accounts only: every game is played from an account, so it is never lost with a browser tab ----------
+  function needAcct(next, why) {
+    if (!ACCT.enabled || signedIn()) return next();
+    if (!ACCT.ready) return toast('One moment, loading your account…');
+    if (ACCT.offline) return toast("Accounts can't load right now. Check your connection and reload.");
+    app.afterAuth = next; showAuth('up');
+    toast(why === 'play' ? 'Create a free account (or sign in) to play.' : 'Create a free account (or sign in) to accept.');
+  }
+
   // ---------- invite link: ?join=CODE&from=Name lands on the challenge itself, one tap from the game ----------
   function inviteCode() { const c = (params().get('join') || '').toUpperCase(); return /^[A-Z]{4}$/.test(c) ? c : ''; }
   function inviteFrom() { return (params().get('from') || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 16); }
@@ -225,13 +288,13 @@
     const c = inviteCode(); if (!c) return showPlay('join');
     if (saved === undefined && app.inviteSaved && app.inviteSaved[0] === c) saved = app.inviteSaved[1];
     const nm = $('#nm'); if (nm) app.name = nm.value;
-    const acct = ACCT.enabled && !ACCT.offline, needAcct = saved && !signedIn();
+    const acct = ACCT.enabled && !ACCT.offline, needAcct = acct && !signedIn();
     const accept = () => joinCode(c);
     openSheet(`<div class="invite"><div class="swords">⚔️</div>
       <h3>${inviteFrom() ? esc(inviteFrom()) + ' hath challenged thee' : 'Thou hast been challenged'}</h3>
       <p class="olde">to ${DUEL}.<br>What say ye?</p></div>
       ${signedIn() ? `<p>Playing as <b>${esc(ACCT.profile.username)}</b></p>`
-        : saved === false || !acct ? `<input id="nm" maxlength="16" placeholder="Your name" value="${esc(app.name)}">` : ''}
+        : !acct ? `<input id="nm" maxlength="16" placeholder="Your name" value="${esc(app.name)}">` : ''}
       ${needAcct && ACCT.google ? `<button class="btn gbtn" ${son(() => googleGo(c))}>${GLOGO}Accept with Google</button>
         <button class="btn alt" ${son(accept)}>Accept with email</button>`
         : `<button class="btn" ${son(accept)}>Accept the duel</button>`}
@@ -239,10 +302,6 @@
       <button class="btn ghost" ${son(() => { closeSheet(); showQuick(); })}>What is this? Learn to play</button>
       <button class="link one" ${son(closeSheet)}>Not now</button>`);
     app.inviteTok = sheetTok; // the account finishing loading re-draws this sheet (ACCT.onChange)
-    if (saved === undefined && acct && ACCT.ready && !signedIn()) {
-      const tok = sheetTok;
-      ACCT.gameOpen(c).then(x => x, () => false).then(x => { app.inviteSaved = [c, !!x]; if (tok === sheetTok) showInvite(); });
-    }
   }
   // Google sign-in leaves the page and comes back. Remember what the player was doing so we can pick it up.
   const GLOGO = '<svg class="glogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.500-.8-3.100-.8-4.700s.3-3.200.8-4.700l-7.900-6.100C1 16.500 0 20.100 0 24s1 7.500 2.600 10.800l7.900-6.100z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.800 2.300-8.300 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.100C6.500 42.600 14.600 48 24 48z"/></svg>';
@@ -280,20 +339,19 @@
         if (c.length !== 4) return toast('Enter the 4-letter room code.');
         return joinCode(c);
       }
+      if (ACCT.enabled && !signedIn()) { closeSheet(); return needAcct(() => showPlay(who), 'play'); }
       go(() => { closeSheet(); who === 'cpu' ? startCpu() : who === 'local' ? startLocal() : signedIn() ? createCloud() : startHost(randomCode(), false); });
     };
     openSheet(`<h3>Play</h3>
       ${res.length ? `<div class="resume"><p>Game in progress</p>
         ${res.map(r => `<button class="btn" ${son(() => { closeSheet(); r.run(); })}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}
         <button class="link" ${son(() => { store.del('pkm-solo'); store.del('pkm-last'); renderLobby(); showPlay(); })}>Forget ${res.length > 1 ? 'these games' : 'this game'}</button></div>` : ''}
-      ${signedIn() ? `<p>Playing as <b>${esc(ACCT.profile.username)}</b></p>` : `<input id="nm" maxlength="16" placeholder="Your name" value="${esc(app.name)}">`}
+      ${signedIn() ? `<p>Playing as <b>${esc(ACCT.profile.username)}</b></p>` : ACCT.enabled ? '' : `<input id="nm" maxlength="16" placeholder="Your name" value="${esc(app.name)}">`}
       ${WHO.map(w => `<button class="opt ${who === w[0] ? 'on' : ''}" ${pick(w[0])}>${w[1]}<small>${w[2]}</small></button>`).join('')}
       <button class="link one ${who === 'local' ? 'on' : ''}" ${pick('local')}>${who === 'local' ? '✔ ' : ''}Two players on one device</button>
       ${who === 'join' ? `<p class="step">Room code</p><input id="cd" class="code" maxlength="4" placeholder="CODE" value="${esc(app.joinCode || '')}">
         <p class="muted">Your friend picked the game mode when they created the game.</p>`
         : `<p class="step">Game mode</p>${teamsPicker(son, () => showPlay())}`}
-      ${who !== 'host' || !ACCT.enabled ? '' : signedIn() ? ''
-        : '<p class="muted">Sign in first if you want the game saved, so you can leave and come back and keep several going at once. Without an account, you both keep the page open until the game ends.</p>'}
       <button class="btn" ${son(start)}>${who === 'join' ? 'Join game' : who === 'host' ? 'Create game' : 'Play'}</button>
       <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
   }
@@ -620,13 +678,13 @@
     if (ACCT.enabled && !ACCT.offline) {
       try {
         if (signedIn()) { const id = await ACCT.gameJoin(c); if (id) { app.name = ACCT.profile.username; return openGame(id); } }
-        else if (await ACCT.gameOpen(c)) {
+        else {
           const n = $('#nm'); if (n) app.name = n.value.trim();
-          app.afterAuth = () => joinCode(c); app.authJoin = c;
-          showAuth('up'); toast('Create a free account (or sign in) to accept.'); return;
+          closeSheet(); app.authJoin = c; return needAcct(() => joinCode(c));
         }
       } catch (e) { if (signedIn()) return toast(e.message); }
     }
+    if (ACCT.enabled && !signedIn()) return needAcct(() => joinCode(c)); // accounts only: no guest seats
     go(() => { closeSheet(); startGuest(c); });
   }
   function openGame(id) {
@@ -1273,6 +1331,7 @@
   function render() {
     if (tipFor && !document.contains(tipFor)) hideTip();
     handlers = [];
+    if (phoneLocked()) { renderOverlay(null); return renderLock(); }
     clearTimeout(app.autoTm);
     if ((app.mode ? !tav.sheet : app.page !== 'tavern') && tav.feed) tavernStop();
     if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page ? renderLibrary() : renderLobby(); }
@@ -3540,7 +3599,7 @@
       if (pw.length < 6) throw new Error('Passwords need at least 6 characters.');
       if (pw !== $('#ap2').value) throw new Error('Those two passwords do not match.');
       await ACCT.setPassword(pw);
-      closeSheet(); toast('Password changed. You are signed in.');
+      closeSheet(); toast(phoneLocked() ? 'Password changed. Open Motley52 from your home screen and sign in.' : 'Password changed. You are signed in.');
     });
     openSheet(`<h3>Choose a new password</h3><p>${ACCT.user && ACCT.user.email ? 'For ' + esc(ACCT.user.email) + '.' : ''} At least 6 characters.</p>
       <input id="ap" type="password" placeholder="New password" autocomplete="new-password">
@@ -3713,7 +3772,7 @@
   function maybeNews() {
     clearTimeout(app.newsTm);
     app.newsTm = setTimeout(() => {
-      if (!signedIn() || !ACCT.ready || app.mode || app.page || app.wantGame || app.afterAuth || ACCT.recovery) return;
+      if (phoneLocked() || !signedIn() || !ACCT.ready || app.mode || app.page || app.wantGame || app.afterAuth || ACCT.recovery) return;
       if (!$('#sheet').classList.contains('hidden')) return;
       if (isNewcomer() && !store.get(welcomeKey())) return showWelcome();
       if (store.get(newsKey()) === NEWS_ID) return;
@@ -3726,6 +3785,7 @@
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); PUSH.sync(); }
     else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
     tour.at = 0;
+    if (phoneLocked()) { render(); if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); } return; }
     if (app.mode === 'cloud' && !signedIn()) return leave();
     if (app.mode) return;
     if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); return; }
@@ -3737,7 +3797,8 @@
 
   // ---------- boot ----------
   const hostCode = (params().get('host') || '').toUpperCase();
-  if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
+  if (phoneLocked()) { render(); if (ACCT.ready) ACCT.onChange(); }
+  else if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
   else {
