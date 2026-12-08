@@ -1,5 +1,5 @@
 // deno run --import-map <map> test.ts (the map points the motley52.com rules in rules.ts at this repo's files): plays Regulars against
-// the player's side making the computer's moves) and checks every game finishes. Not deployed with the function.
+// the computer the way the keeper does (a JSON save after every move, the player's side making the computer's moves) and checks every game finishes. Not deployed with the function.
 import { E, AI, patchOf, due, choose } from './play.ts';
 let done = 0, turns = 0, stuck = 0;
 const N = 300;
