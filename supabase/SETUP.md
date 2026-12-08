@@ -154,3 +154,22 @@ leaderboard. The game calls it after every challenge and carries on whether or n
   with a game or challenge going can't duel. One open gauntlet per player; it comes down after 15 minutes. An unanswered ask can be
   taken over by someone else after 60 seconds. A refused player can't ask for that gauntlet again.
 - The Tavern posts a `duel` line when a gauntlet goes down. Banned players can't throw one down.
+
+## The Tavern Regulars
+- Section 19 of `schema.sql` (the `regulars` table itself is in section 1) and `supabase/functions/tavern-keeper`.
+  Ten house players, listed in `tavern-keeper/regulars.ts`, made automatically on the keeper's first run
+  (accounts `regular-<key>@motley52.com`, emails switched off). They come and go, order beers, take up and throw
+  down gauntlets, accept challenges and play, always as friendlies (report_match refuses their games). Their
+  profiles say "Tavern Regular" and the Tavern's ⓘ explains them.
+- **Setup, once:**
+  1. Make a long random key. Save it as the function secret `KEEPER_KEY` and in the Vault:
+     `select vault.create_secret('THE-KEY', 'keeper_key');`
+  2. Deploy with JWT verification **off** (it checks the key and the player's sign-in itself):
+     `supabase functions deploy tavern-keeper --no-verify-jwt`
+  3. Switch on the `pg_cron` extension (`pg_net` is already on), then run section 19 of `schema.sql` again:
+     it schedules the job `tavern-keeper` every minute.
+- **Whenever data.js, engine.js or ai.js change:** `node tools/sync-keeper.js`, then redeploy tavern-keeper.
+  `node tests/run.js` fails until the copies are synced. If the live site's rules differ from the deployed
+  copies, the Regulars stop moving in games (everything else carries on) until the redeploy.
+- **Pause them:** `select cron.unschedule('tavern-keeper');` (run section 19 again to restart).
+- **Retire one:** delete its row from `regulars` and its line from `regulars.ts`; its account can stay.

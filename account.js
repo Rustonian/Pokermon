@@ -272,6 +272,12 @@
   A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
   A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };
   A.duelAnswer = async (id, yes) => { const { data, error } = await sb.rpc('duel_answer', { p_id: id, p_yes: !!yes }); if (error) fail(error); return data || null; };
+  // The Tavern Regulars (section 19 of schema.sql): who they are and which of them are in the Tavern now
+  A.regulars = async () => { const { data, error } = await sb.rpc('regulars_list'); if (error) fail(error); return data || []; };
+  // on the Tavern page: say so every minute, so the Regulars know someone is about. Best effort.
+  A.tavernSeen = () => { try { if (sb && A.uid()) sb.rpc('tavern_seen').then(() => { }, () => { }); } catch (e) { } };
+  // after a move against a Regular, or taking up a Regular's gauntlet: wake the tavern keeper so they answer now
+  A.keeperPoke = body => { try { if (sb && A.uid()) sb.functions.invoke('tavern-keeper', { body }).catch(() => { }); } catch (e) { } };
   // any change to the duels, as it happens (the board is fetched again on each one)
   A.duelFeed = onChange => {
     if (!sb) return null;

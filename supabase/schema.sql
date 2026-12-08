@@ -35,6 +35,27 @@ create policy "create own profile" on public.profiles for insert to authenticate
 drop policy if exists "rename own profile" on public.profiles;
 create policy "rename own profile" on public.profiles for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
+-- The Tavern Regulars (section 19): ten house players the tavern-keeper function plays. Defined here, early,
+-- because report_match and duel_block (below) look them up. Players can read this table; only the keeper writes it.
+create table if not exists public.regulars (
+  id uuid primary key references public.profiles (id) on delete cascade,
+  key text not null unique,                     -- the persona in supabase/functions/tavern-keeper/regulars.ts
+  lore text,                                    -- one line shown on their profile
+  here_until timestamptz,                       -- in the Tavern until then
+  next_visit timestamptz,                       -- not back before then
+  data jsonb not null default '{}'::jsonb       -- the keeper's own notes (games it said good game in, and so on)
+);
+alter table public.regulars enable row level security;
+revoke all on public.regulars from anon, authenticated;
+grant select (id, key, lore, here_until) on public.regulars to authenticated;
+drop policy if exists "regulars are public" on public.regulars;
+create policy "regulars are public" on public.regulars for select to authenticated using (true);
+create or replace function public.is_regular(p uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$ select exists (select 1 from public.regulars where id = p) $$;
+revoke all on function public.is_regular(uuid) from public, anon;
+grant execute on function public.is_regular(uuid) to authenticated;
+
 -- 2. Reports: each player reports the result of a game from their own device --
 create table if not exists public.match_reports (
   game_id uuid not null,
@@ -110,6 +131,8 @@ begin
   if p_game is null or p_opponent is null or p_won is null or me = p_opponent then raise exception 'Bad game report.'; end if;
   if not exists (select 1 from public.profiles where id = me) then raise exception 'Pick a username first.'; end if;
   if not exists (select 1 from public.profiles where id = p_opponent) then return 'unranked'; end if;
+  -- games against a Tavern Regular (section 19) are friendlies: no leaderboard, badges or coins
+  if public.is_regular(me) or public.is_regular(p_opponent) then return 'unranked'; end if;
 
   insert into public.match_reports (game_id, reporter, opponent, won, turns, stats)
   values (p_game, me, p_opponent, p_won, least(greatest(coalesce(p_turns, 0), 0), 9999), public.match_stats_clean(p_stats, me, p_opponent))
@@ -754,6 +777,8 @@ as $$
   )
   select jsonb_build_object(
     'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest,
+    'regular', exists (select 1 from public.regulars r where r.id = p.id),                     -- a Tavern Regular (section 19)
+    'lore', (select r.lore from public.regulars r where r.id = p.id),
     'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
     'pace', lb.pace,
     'pace25', (select percentile_cont(0.25) within group (order by pace) from lb where pace is not null),
@@ -1454,6 +1479,8 @@ create or replace function public.duel_block(p_a uuid, p_b uuid) returns text
 language sql stable security definer set search_path = public
 as $$
   select case
+    when public.is_regular(p_a) or public.is_regular(p_b)               -- a Tavern Regular (section 19): always a friendly
+      then case when public.games_pair_busy(p_a, p_b) then 'busy' else 'week' end
     when exists (select 1 from public.matches m
                  where least(m.winner, m.loser) = least(p_a, p_b) and greatest(m.winner, m.loser) = greatest(p_a, p_b)
                    and public.rank_week(m.played_at) = public.rank_week(now())) then 'week'
@@ -1893,3 +1920,92 @@ as $$
 $$;
 revoke all on function public.card_rankings() from public;
 grant execute on function public.card_rankings() to anon, authenticated;
+
+-- 19. The Tavern Regulars -----------------------------------------------------------------
+-- Ten house players who keep the Tavern from ever feeling empty. They drop in and out on their own hours, order
+-- beers (and now and then buy a newcomer one), take up gauntlets, throw their own down, accept challenges and
+-- play whole games, at a person's pace. They speak only in short stock lines; they never hold a conversation.
+-- They are not hidden: each profile says "Tavern Regular" with a lantern, and the Tavern's ⓘ says who they are.
+-- Every game against a Regular is a friendly: report_match (section 3) refuses it, so no leaderboard, badges or
+-- coins come from it, and a Regular never enters a tournament. duel_block (section 15) calls their duels friendlies.
+-- The table itself is made in section 1. Who they are and how they behave: supabase/functions/tavern-keeper.
+-- That function runs every minute (pg_cron, at the bottom) and acts for them through regular_do() below, which
+-- calls the very same functions a player's device calls, so every rule (one gauntlet at a time, busy pairs,
+-- the word filter) applies to them too. The game also pokes the function right after a move against a Regular,
+-- so they answer in seconds rather than at the next minute.
+
+-- players signed in and on the Tavern page say so every minute (tavern_seen), so the Regulars know someone is there
+create table if not exists public.tavern_seen (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  at timestamptz not null default now()
+);
+alter table public.tavern_seen enable row level security;
+revoke all on public.tavern_seen from anon, authenticated;
+
+create or replace function public.tavern_seen() returns void
+language sql security definer set search_path = public
+as $$
+  insert into public.tavern_seen (user_id, at) select auth.uid(), now() where auth.uid() is not null
+    and exists (select 1 from public.profiles where id = auth.uid())
+  on conflict (user_id) do update set at = now();
+$$;
+revoke all on function public.tavern_seen() from public, anon;
+grant execute on function public.tavern_seen() to authenticated;
+
+-- the Regulars and who of them is in the Tavern now (the game adds those to the "here now" count)
+create or replace function public.regulars_list() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'username', p.username, 'here', coalesce(r.here_until > now(), false)) order by p.username), '[]'::jsonb)
+  from public.regulars r join public.profiles p on p.id = r.id;
+$$;
+revoke all on function public.regulars_list() from public, anon;
+grant execute on function public.regulars_list() to authenticated;
+
+-- the keeper acts as one Regular: p_what is say, beer, throw, withdraw, ask, unask, answer, accept or game_say.
+-- It signs in as that Regular for this one call (auth.uid() reads these settings) and calls the player's function.
+create or replace function public.regular_do(p_bot uuid, p_what text, p_args jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare r jsonb;
+begin
+  if not public.is_regular(p_bot) then raise exception 'Not a Tavern Regular.'; end if;
+  perform set_config('request.jwt.claim.sub', p_bot::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_bot, 'role', 'authenticated')::text, true);
+  case p_what
+    when 'say' then r := to_jsonb(public.tavern_say(p_args->>'text'));
+    when 'beer' then
+      if public.coin_balance(p_bot) < 2 then          -- Regulars drink on the house: their coins are topped up by hand
+        insert into public.coins (user_id, amount, reason, ref) values (p_bot, 20, 'gift', 'regular:' || gen_random_uuid());
+      end if;
+      r := public.buy_beer(coalesce((p_args->>'for')::uuid, p_bot), p_args->>'beer');
+    when 'throw' then r := to_jsonb(public.duel_throw(coalesce(p_args->>'teams', 'random')));
+    when 'withdraw' then perform public.duel_withdraw((p_args->>'id')::bigint);
+    when 'ask' then perform public.duel_ask((p_args->>'id')::bigint);
+    when 'unask' then perform public.duel_unask((p_args->>'id')::bigint);
+    when 'answer' then r := to_jsonb(public.duel_answer((p_args->>'id')::bigint, coalesce((p_args->>'yes')::boolean, true)));
+    when 'accept' then r := to_jsonb(public.accept_challenge((p_args->>'game')::uuid));
+    when 'game_say' then r := to_jsonb(public.game_say((p_args->>'game')::uuid, p_args->>'text'));
+    else raise exception 'Unknown action %.', p_what;
+  end case;
+  return coalesce(r, 'null'::jsonb);
+end $$;
+revoke all on function public.regular_do(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.regular_do(uuid, text, jsonb) to service_role;
+
+-- Every minute the database knocks on the keeper's door. The key it shows is kept in the Vault as 'keeper_key'
+-- and set on the function as the secret KEEPER_KEY (see supabase/SETUP.md). Needs the pg_cron and pg_net extensions.
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tavern-keeper';
+    perform cron.schedule('tavern-keeper', '* * * * *', $job$
+      select net.http_post(
+        url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/tavern-keeper',
+        headers := jsonb_build_object('Content-Type', 'application/json',
+          'x-keeper-key', (select decrypted_secret from vault.decrypted_secrets where name = 'keeper_key')),
+        body := '{"tick": true}'::jsonb,
+        timeout_milliseconds := 60000);
+    $job$);
+  end if;
+end $$;

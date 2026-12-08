@@ -654,6 +654,7 @@
       app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney ? true : null);
       app.state.meta = { gid: uuid(), uids: [row.host, row.guest] };
       if (row.chal) app.state.meta.chal = true; // began as a challenge: the deck wears the challenger's crest
+      if (isReg(row.host) || isReg(row.guest)) Object.assign(app.state.meta, { unranked: true, regular: true }); // a Tavern Regular: always a friendly
       // a tournament match: Christmas Players in the pool, and it never goes on the leaderboard
       if (row.tourney) Object.assign(app.state.meta, { unranked: true, tourney: row.tourney, tmatch: row.tmatch });
       cloud.dirty = true; setTimeout(cloudFlush, 0);
@@ -691,7 +692,7 @@
         }
         if (cloud.id !== id) return;
         const hadStatus = !!app.status; if (hadStatus) setStatus('');
-        if (saved) { cloud.ver++; cloud.queue.splice(0, n); cloudPing(); turnPush(id, patch); if (cloud.row) cloud.row.ver = cloud.ver; if (hadStatus) render(); continue; }
+        if (saved) { cloud.ver++; cloud.queue.splice(0, n); cloudPing(); keeperPoke(id, patch); turnPush(id, patch); if (cloud.row) cloud.row.ver = cloud.ver; if (hadStatus) render(); continue; }
         if (!row) { toast('That game was removed.'); leave(); return; }
         // someone saved first: take their game, then put my unsaved moves back on top of it
         const mine = cloud.queue.splice(0), had = !!row.state;
@@ -732,6 +733,12 @@
   // A saved move that hands the game to the other player sends them a "your turn" notification
   // (if they switched notifications on). cloud.wait is who the game was waiting on before this save.
   function theirGo(w) { return w === 1 - app.seat || w === 2; }
+  // against a Tavern Regular: wake the keeper so they move now (at most every few seconds)
+  let pokeAt = 0;
+  function keeperPoke(id, patch) {
+    if (!isReg(cloudOpp()) || patch.status !== 'active' || !theirGo(patch.waiting_on) || !ACCT.keeperPoke || Date.now() - pokeAt < 4000) return;
+    pokeAt = Date.now(); ACCT.keeperPoke({ game: id });
+  }
   function turnPush(id, patch) {
     const was = cloud.wait; cloud.wait = patch.waiting_on;
     if (patch.status === 'active' && theirGo(patch.waiting_on) && !theirGo(was) && ACCT.turnPush) ACCT.turnPush(id);
@@ -2285,12 +2292,29 @@
   // everyone signed in listens (the home screen shows it), and only players on the Tavern page are counted.
   // Mute is per device. Admins (chat_admins in the database) can take a line down or ban a player.
   const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '' };
+  // The Tavern Regulars (section 19 of schema.sql): ten house players run by the tavern-keeper function. They come and
+  // go, order beers, take up and throw down gauntlets and play whole games, always as friendlies. Their profiles say so.
+  const regs = { list: [], at: 0, busy: false, uid: null };
+  function regLoad(force) {
+    if (!signedIn() || !ACCT.regulars || regs.busy || (!force && regs.uid === ACCT.uid() && Date.now() - regs.at < 55000)) return;
+    regs.busy = true; const uid = ACCT.uid();
+    ACCT.regulars().then(l => { regs.busy = false; if (ACCT.uid() !== uid) return; const was = JSON.stringify(regs.list); regs.list = Array.isArray(l) ? l : []; regs.at = Date.now(); regs.uid = uid;
+      if (was !== JSON.stringify(regs.list)) tavernCount(); }, () => { regs.busy = false; regs.at = Date.now(); });
+  }
+  setInterval(() => { if (document.visibilityState !== 'hidden') regLoad(); }, 60000);
+  function isReg(id) { return !!id && regs.list.some(r => r.id === id); }
+  // who is in the Tavern: the players on the page, plus the Regulars who are in
+  function hereList() {
+    const seen = new Set(), out = [];
+    for (const h of tav.here.concat(regs.list.filter(r => r.here).map(r => ({ id: r.id, name: r.username })))) if (h.id && !seen.has(h.id)) { seen.add(h.id); out.push(h); }
+    return out;
+  }
   const muteKey = () => 'pkm-mutes-' + (ACCT.uid() || '');
   function muted() { return store.get(muteKey()) || []; }
   function setMuted(id, on) { const m = muted().filter(x => x !== id); if (on) m.push(id); store.set(muteKey(), m.slice(-200)); }
   // keep listening to the room's count while signed in; rejoin under the new account when it changes
   function tavernRoom() {
-    duelWatch();
+    duelWatch(); regLoad();
     const me = signedIn() ? ACCT.uid() : null;
     if (tav.roomFor === me) return;
     if (tav.room) { try { ACCT.dropChannel(tav.room); } catch (e) { } }
@@ -2302,10 +2326,12 @@
   // count me in while I am on the Tavern page
   function tavernTrack(on) {
     tav.tracked = on;
+    clearInterval(tav.seenTm); tav.seenTm = null;
+    if (on && ACCT.tavernSeen) { ACCT.tavernSeen(); tav.seenTm = setInterval(ACCT.tavernSeen, 60000); }
     if (!tav.room || !tav.joined) return; // counted once the room is joined
     try { if (on) tav.room.track({ id: ACCT.uid(), name: ACCT.profile.username }); else tav.room.untrack(); } catch (e) { }
   }
-  function hereCount() { return new Set(tav.here.map(h => h.id)).size; }
+  function hereCount() { return hereList().length; }
   function hereText(n) { return n ? `${n} here now` : 'Nobody here yet'; }
   function tavernCount() {
     const n = hereCount();
@@ -2446,7 +2472,7 @@
     } else if (pick === 'u') ACCT.tavernBan(id, false).then(() => toast(`${name} can post in the Tavern again.`), e => toast(e.message));
   }
   function showHere() {
-    const seen = new Set(), list = tav.here.filter(h => !seen.has(h.id) && seen.add(h.id));
+    const list = hereList();
     openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${beerChip(h.id, 18)}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Close'}</button>`);
   }
@@ -2454,6 +2480,7 @@
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
       <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
       <p>Tap a name to challenge them, buy them a beer, see their profile, or mute them.</p>
+      <p>🏮 <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
@@ -2698,7 +2725,7 @@
     const p = tav.crest[d.taker] || { id: d.taker, username: d.taker_name };
     openSheet(`<div class="duelask"><h3>⚔️ ${esc(d.taker_name)} takes up thy gauntlet!</h3>
       <div class="dcrest">${crestOf(p, 64)}</div>
-      <p>${esc(modeName(d.teams))}, ${gameCounts(d.taker) === false ? `a friendly (you already had your ranked game against ${esc(d.taker_name)} today)` : 'ranked'}. Say yes and the game starts for you both.</p>
+      <p>${esc(modeName(d.teams))}, ${isReg(d.taker) ? 'a friendly (Tavern Regulars play for fun, never ranked)' : gameCounts(d.taker) === false ? `a friendly (you already had your ranked game against ${esc(d.taker_name)} today)` : 'ranked'}. Say yes and the game starts for you both.</p>
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(e => duelYes(d, e.target.closest('button')))}>⚔️ To arms!</button>
       <button class="btn ghost" ${son(() => duelNo(d))}>Refuse</button></div>`);
@@ -2736,7 +2763,7 @@
   }
   function duelTake(d) {
     if (duel.sending) return; duel.sending = true;
-    ACCT.duelAsk(d.id).then(() => { duel.sending = false; duel.mine = { id: d.id, host_name: d.host_name }; toast(`${d.host_name} has been asked. Hold fast.`); duelLoad(); },
+    ACCT.duelAsk(d.id).then(() => { duel.sending = false; duel.mine = { id: d.id, host_name: d.host_name }; if (isReg(d.host) && ACCT.keeperPoke) ACCT.keeperPoke({ duel: d.id }); toast(`${d.host_name} has been asked. Hold fast.`); duelLoad(); },
       e => { duel.sending = false; toast(e.message); duelLoad(); });
   }
   function duelCancel(d) { duel.mine = null; ACCT.duelUnask(d.id).then(() => duelLoad(), e => { toast(e.message); duelLoad(); }); }
@@ -2938,7 +2965,7 @@
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
     // a rematch is a challenge from whoever clicked Rematch first (the first save wins), so the deck wears their crest
-    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid() }; if (last) app.state.meta.last = last; cloud.queue = []; app.ready = false; return cloudChanged(); }
+    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid() }; if (last) app.state.meta.last = last; if (isReg(cloudOpp())) Object.assign(app.state.meta, { unranked: true, regular: true }); cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
@@ -3009,6 +3036,7 @@
   }
   // true: this game against opp counts on the leaderboard; false: a friendly; null: not known yet
   function gameCounts(opp, gid) {
+    if (isReg(opp)) return false; // a Tavern Regular: always a friendly
     loadRecent();
     if (!rk.rows || rk.uid !== ACCT.uid() || !opp) return null;
     const pair = rk.rows.filter(x => x.winner === opp || x.loser === opp);
@@ -3370,6 +3398,8 @@
       ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
       ${chal}
       ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
+      ${p.regular ? `<div class="regular"><b>🏮 Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
+      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>Close</button>` : `
       <div class="pstats">
         <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
         <div><b>${p.wins}–${p.losses}</b><small>won–lost</small></div>
@@ -3386,7 +3416,7 @@
       ${mine ? `<div class="sets">${setRow('Emails', 'Challenges from other players', myEmails(), toggleEmails)}${pushRow()}</div>
         <button class="btn alt" ${son(showHistory)}>My games</button>
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
-      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`;
+      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`}`;
   }
   function beerStat(p) {
     const held = beerHeld(p.id);
