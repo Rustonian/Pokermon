@@ -458,6 +458,13 @@ textarea { width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 12px
 .home { margin-bottom: 18px; }
 
 /* Your games: saved games on the home screen */
+/* the top of the home screen: your crest and name, tap for your profile */
+.hometop { display: flex; justify-content: flex-end; max-width: 520px; margin: calc(8px - 6vh) auto 3vh; min-height: 44px; }
+.hmme { display: inline-flex; align-items: center; gap: 9px; padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.hmme > svg, .hmme > img { flex: none; }
+.hmme b { display: block; font-size: 15px; line-height: 1.15; }
+.hmme small { display: block; font-size: 11px; color: var(--dim); line-height: 1.2; }
+span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .games { max-width: 340px; margin: 0 auto 18px; text-align: left; }
 .games h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); text-align: center; font-weight: 600; }
 .games .opt { font-weight: 600; }
@@ -773,20 +780,13 @@ html:has(.lobby.tavern), .sheet-panel:has(> .tsheet) {
 .rrank { color: var(--dim); font-size: 13px; font-weight: 800; letter-spacing: .3px; }
 .rrank:empty { display: none; }
 
-/* coins and the merchant */
+/* coins (spent on the crest page) */
 .purse { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
 .purse .crbig { margin: 0; }
 .purse b { display: block; font-size: 22px; }
 .purse small { display: block; color: var(--dim); font-size: 12px; }
-button.purse.slim { width: 100%; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; text-align: left; gap: 10px; }
-button.purse.slim b { font-size: 16px; }
-.mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-.mitem { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel); color: inherit; }
-.mitem b { font-size: 12px; line-height: 1.2; }
-.mitem small { font-size: 11px; color: var(--gold); }
-.mitem.own { opacity: .7; }
-.mitem.own small { color: var(--dim); }
-.mpic { display: grid; place-items: center; height: 48px; }
+.purse.slim { width: 100%; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; text-align: left; gap: 10px; }
+.purse.slim b { font-size: 16px; }
 .pswatch { display: inline-block; width: 36px; height: 36px; border-radius: 50%; background: var(--c); border: 2px solid #ffffff66; }
 .crb.lock, .fsw.lock { position: relative; }
 .crb.lock svg, .fsw.lock { opacity: .45; }
