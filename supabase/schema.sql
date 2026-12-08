@@ -1401,8 +1401,8 @@ revoke all on public.tomato_pushes from anon, authenticated;
 -- Matchmaking in the Tavern. A signed-in player throws down the gauntlet: an open duel anyone in the Tavern
 -- can see. Another player takes it up, the challenger says yes or no, and on yes it becomes an ordinary saved
 -- game (section 7) between the two, already seated, with the deck wearing the challenger's crest like a challenge.
--- Duels are always ranked: two players who already have a ranked result together today (midnight to midnight
--- Central, the same day rank_week uses) can't duel again until tomorrow, and two players with a game or a
+-- A duel is an ordinary game, so it is ranked when it is the pair's first game together today (midnight to
+-- midnight Central, the same day rank_week uses) and a friendly otherwise. Two players with a game or a
 -- challenge going can't start another (games_pair_busy, section 7).
 -- Limits: one open gauntlet per player; it comes down after 15 minutes. A player waits on one answer at a time;
 -- a challenger who has not answered in 60 seconds can be asked by someone else instead. A player who is told no
@@ -1448,7 +1448,8 @@ as $$
 $$;
 revoke all on function public.duel_sweep() from public, anon, authenticated;
 
--- why two players can't duel right now: null when they can
+-- 'busy' when two players can't duel right now; 'week' when they can, but it will be a friendly (they already
+-- had their ranked game today: the code keeps its old name); null when it will be ranked
 create or replace function public.duel_block(p_a uuid, p_b uuid) returns text
 language sql stable security definer set search_path = public
 as $$
@@ -1462,7 +1463,7 @@ $$;
 revoke all on function public.duel_block(uuid, uuid) from public, anon, authenticated;
 
 -- what the Tavern shows: open gauntlets, newest first, plus the player's own duels that were just answered.
--- block is why the player can't take one up: 'week' (already played today; the code keeps its old name), 'busy' (a game going), 'refused'.
+-- block is why the player can't take one up: 'week' (only a friendly today, and they can still take it up), 'busy' (a game going), 'refused'.
 create or replace function public.duel_board()
 returns jsonb
 language plpgsql security definer set search_path = public
@@ -1541,7 +1542,6 @@ begin
     raise exception '% is already taking it up. Wait a moment.', d.taker_name;
   end if;
   why := public.duel_block(d.host, me);
-  if why = 'week' then raise exception 'You and % already had your ranked game today. Duel again tomorrow.', d.host_name; end if;
   if why = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
   update public.duels set taker = null, taker_name = null, asked_at = null where taker = me and id <> p_id and game is null;
   update public.duels set taker = me, taker_name = nm, asked_at = now() where id = p_id;
@@ -1583,9 +1583,8 @@ begin
   if d.created_at < now() - interval '15 minutes' then raise exception 'Your gauntlet came down before you answered.'; end if;
   perform public.games_pair_lock(me, d.taker);
   why := public.duel_block(me, d.taker);
-  if why is not null then                               -- they became busy after asking: the challenger can still say no
-    raise exception '%', case when why = 'week' then 'You and ' || d.taker_name || ' already had your ranked game today.'
-                              else 'You and ' || d.taker_name || ' already have a game going.' end;
+  if why = 'busy' then                                  -- they became busy after asking: the challenger can still say no
+    raise exception 'You and % already have a game going.', d.taker_name;
   end if;
   insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
   values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
