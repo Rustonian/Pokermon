@@ -2451,7 +2451,7 @@
   }
   function tavInfo() {
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
-      <p>The gauntlet button above the chat throws down a ranked duel for whoever takes it up. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
+      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
       <p>Tap a name to challenge them, buy them a beer, see their profile, or mute them.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
@@ -2620,10 +2620,10 @@
   }
 
   // ---------- Tavern duels: matchmaking ----------
-  // A player throws down the gauntlet: an open ranked duel that anyone in the Tavern can take up. The challenger
+  // A player throws down the gauntlet: an open duel that anyone in the Tavern can take up. The challenger
   // says yes or no, and yes makes a saved game for the two of them (section 15 of schema.sql). Everyone signed in
   // hears the duels live, so the Tavern button glows from the home screen and an answer arrives wherever you are.
-  // Duels are ranked only: the board says when two players already had their ranked game today.
+  // A duel is ranked when it is the pair's first game today and a friendly otherwise: the board says which.
   const DUEL_MIN = 15, DUEL_ASK = 60; // a gauntlet stays down 15 minutes; after 60 seconds unanswered, someone else can ask
   const duel = { list: [], feed: null, feedFor: null, busy: false, again: false, tm: 0, tick: 0, prompt: null, promptName: '', mine: null, sending: false };
   const duelSeenKey = () => 'pkm-duelseen-' + (ACCT.uid() || '');
@@ -2697,7 +2697,7 @@
     const p = tav.crest[d.taker] || { id: d.taker, username: d.taker_name };
     openSheet(`<div class="duelask"><h3>⚔️ ${esc(d.taker_name)} takes up thy gauntlet!</h3>
       <div class="dcrest">${crestOf(p, 64)}</div>
-      <p>${esc(modeName(d.teams))}, ranked. Say yes and the game starts for you both.</p>
+      <p>${esc(modeName(d.teams))}, ${gameCounts(d.taker) === false ? `a friendly (you already had your ranked game against ${esc(d.taker_name)} today)` : 'ranked'}. Say yes and the game starts for you both.</p>
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(e => duelYes(d, e.target.closest('button')))}>⚔️ To arms!</button>
       <button class="btn ghost" ${son(() => duelNo(d))}>Refuse</button></div>`);
@@ -2718,7 +2718,7 @@
     SFX.play('good');
     duel.mine = null; loadGames(true);
     if (app.mode && !(tav.sheet && sheetOpen())) {
-      openSheet(`<h3>⚔️ ${esc(d.host_name)} accepts!</h3><p>Your ranked duel is ready. It's waiting under Your games too.</p>
+      openSheet(`<h3>⚔️ ${esc(d.host_name)} accepts!</h3><p>Your duel is ready. It's waiting under Your games too.</p>
         <button class="btn" ${son(() => { closeSheet(); openGame(d.game); })}>To the duel</button>
         <button class="btn ghost" ${son(closeSheet)}>Later</button>`);
     } else { toast(`${d.host_name} accepts! To arms!`); closeSheet(); app.name = ACCT.profile.username; openGame(d.game); }
@@ -2727,7 +2727,7 @@
     const back = () => { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); };
     const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams()); toast('Your gauntlet is down. Stay close.'); back(); duelLoad(); });
     openSheet(`<h3>🧤 Throw down the gauntlet</h3>
-      <p>Anyone in the Tavern can take it up, and you say yes or no before the game starts. Duels are ranked. Your gauntlet comes down after ${DUEL_MIN} minutes.</p>
+      <p>Anyone in the Tavern can take it up, and you say yes or no before the game starts. A duel is ranked if it's your first game against that player today, and a friendly if not. Your gauntlet comes down after ${DUEL_MIN} minutes.</p>
       <p class="step">Game mode</p>${teamsPicker(son, duelThrowSheet)}
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(e => go(e.target.closest('button')))}>Throw it down</button>
@@ -2747,18 +2747,18 @@
     const me = ACCT.uid(), m = muted(), mine = myDuel();
     const left = d => `${Math.max(1, Math.ceil(duelLeft(d) / 6e4))} min left`;
     let h = '', own = '';
-    if (mine) own = `<div class="drow mine"><span class="dtxt"><b>Your gauntlet is down</b><small>${esc(modeName(mine.teams))} · ranked · ${left(mine)}</small></span><span class="dact">${mine.taker
+    if (mine) own = `<div class="drow mine"><span class="dtxt"><b>Your gauntlet is down</b><small>${esc(modeName(mine.teams))} · ${left(mine)}</small></span><span class="dact">${mine.taker
       ? `<button class="dbtn go" ${reg(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button>`
       : `<button class="dbtn" ${reg(() => duelWithdraw(mine))}>Pick it up</button>`}</span></div>`;
     for (const d of duel.list.filter(x => duelOpen(x) && x.host !== me && !m.includes(x.host))) {
       const act = d.taker === me ? `<span class="dwait">Waiting…</span><button class="dbtn" ${reg(() => duelCancel(d))}>Cancel</button>`
-        : d.block ? `<button class="dbtn" disabled>${d.block === 'week' ? 'Played today' : d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
+        : d.block && d.block !== 'week' ? `<button class="dbtn" disabled>${d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
         : askFresh(d) ? `<button class="dbtn" disabled>${esc(d.taker_name)} is up</button>`
-        : `<button class="dbtn go" ${reg(() => duelTake(d))}>Take it up</button>`;
+        : `<button class="dbtn go" ${reg(() => duelTake(d))}>${d.block === 'week' ? 'Friendly duel' : 'Take it up'}</button>`;
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(modeName(d.teams))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }
-    if (!own && !(tav.me && tav.me.banned)) own = `<button class="gauntbtn" ${reg(duelThrowSheet)}><span>Throw down the gauntlet<small>A ranked duel with whoever takes it up</small></span><img class="gaunt" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></button>`;
+    if (!own && !(tav.me && tav.me.banned)) own = `<button class="gauntbtn" ${reg(duelThrowSheet)}><span>Throw down the gauntlet<small>A duel with whoever takes it up</small></span><img class="gaunt" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></button>`;
     return h + own;
   }
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
