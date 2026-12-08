@@ -2773,14 +2773,25 @@
     tavernCount(); // the Tavern button glows, or stops
     tavernCrests();
   }
+  // the beer button at the top of the in-game menu: a round for your opponent when they have an account, else one for you
+  function menuBeerBtn() {
+    if (!signedIn()) return '';
+    const v = app.view, u = v && v.meta && v.meta.uids, opp = u && u[1 - app.seat], me = ACCT.uid();
+    if (opp && opp !== me) {
+      const name = (v.players && v.players[1 - app.seat] && v.players[1 - app.seat].name) || 'them';
+      return `<button class="btn alt beerbtn" ${son(() => beerBar(opp, name))}>🍺 Buy ${esc(name)} a beer <small>🪙 1</small></button>`;
+    }
+    return `<button class="btn alt beerbtn" ${son(() => beerBar(me, ACCT.profile.username))}>🍺 Order a beer <small>🪙 1</small></button>`;
+  }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
     // the leaderboard opens over the game; closing it drops you back on the board
     const lbLink = ACCT.enabled ? `<button class="link one lbl" ${son(showLeaderboard)}>${trophyIco()}Leaderboard</button>` : '';
     openSheet(`<h3>Menu</h3>
-      ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
-      ${switchHtml()}
+      ${menuBeerBtn()}
       ${tavernBtn(son, openTavernSheet)}
+      ${switchHtml()}
+      ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <button class="btn alt" ${son(showRules)}>Rules</button>
       <button class="btn alt" ${son(showFeedback)}>Send feedback</button>
       ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
@@ -3356,7 +3367,6 @@
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Change your crest</button>` : ''}</div></div>
-      ${mine ? `<button class="purse slim" ${son(showCrest)}><b id="pcoins">${shop.w && shop.uid === p.id ? coinTxt(shop.w.coins) : '🪙'}</b><small>Spend them on your crest</small></button>` : ''}
       ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
       ${chal}
       ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
