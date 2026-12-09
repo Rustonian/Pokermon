@@ -1578,3 +1578,10 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 
 /* Tavern chat (Dec 9): activity lines like draught orders sit on the right; everyone's messages stay on the left */
 .tavern .tev, .tavern .tev.tduel { text-align: right; padding-right: 10px; }
+
+/* ---------- Dec 9: phone Tavern: (Matchmaking Lobby) under the title, Buy a Draught under the gauntlet ---------- */
+.tavttl .tavsub { display: block; margin-top: 2px; font: 700 12px Inter, sans-serif; letter-spacing: .4px; color: var(--dim, #d9bf98); text-shadow: none; }
+.tshead .tavsub { font: 700 12px Inter, sans-serif; color: var(--dim, #d9bf98); }
+.tavern .tavbuym { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 6px 14px; border-radius: 14px;
+  background: linear-gradient(#f0c24a, #d9a12e); border: 1.5px solid #f6d79a; color: #3b2304; font: 800 16px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
+.tavern .tavbuym:active { transform: scale(.98); }
