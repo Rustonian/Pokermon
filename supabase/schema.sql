@@ -315,6 +315,15 @@ begin
     if new.state is not null and ((new.state->>'xmas') is distinct from 'true' or (new.state->'meta'->>'unranked') is distinct from 'true') then
       raise exception 'Reload the page to play this tournament match.';
     end if;
+    -- a daily tournament match (section 10) plays from 8 AM to midnight on its own day; the sweep closes it after
+    if coalesce(current_setting('motley.sweep', true), '') <> '1' then
+      if exists (select 1 from public.tourney_matches m where m.tourney = old.tourney and m.id = old.tmatch and m.opens_at > now()) then
+        raise exception 'This tournament match starts at 8 AM on its day.';
+      end if;
+      if exists (select 1 from public.tourney_matches m where m.tourney = old.tourney and m.id = old.tmatch and m.due_at < now()) then
+        raise exception 'This tournament match ended at midnight. Reload to see the result.';
+      end if;
+    end if;
   end if;
   new.updated_at := now();
   return new;
@@ -695,7 +704,15 @@ revoke all on function public.award_badges(uuid) from public, anon, authenticate
 -- Tournament games are Classic games with the Christmas Players in the pool, and they are not ranked: the result
 -- comes from the saved game itself (trigger games_tourney), not from report_match.
 -- A match has match_hours to finish. After that, tourney_sweep() ends it: the player the game is waiting on
--- forfeits, or the lower seed when it is waiting on both. Any visitor's device calls the sweep now and then.
+-- forfeits, or the lower seed when it is waiting on both. Any visitor's device calls the sweep now and then,
+-- and so does the database itself every 5 minutes (pg_cron, at the end of this section).
+-- A daily tournament (daily = true) runs on a fixed schedule instead: every match has its own day, and plays from
+-- open_hour (8 AM) to midnight in the tournament's time zone (Central). Day 1 is the day after the bracket fills.
+-- Day of each match: winners round r on day r, losers round q on day q + 1, the final on day 2k and the deciding
+-- final on day 2k + 1 (k = rounds in the winners bracket), so nobody plays twice in one day. 16 players: 8 days,
+-- 9 if the final needs its deciding game. A match can't be dealt before its 8 AM. At midnight an unfinished match
+-- ends: a player the game has been waiting on for 10 minutes or more loses (so stalling never pays); otherwise
+-- whoever has less time on their turn clock wins; still level, or nobody started, the higher seed advances.
 -- Match ids: W<round>-<n> winners bracket, L<round>-<n> losers bracket, F1 final, F2 the deciding final.
 create table if not exists public.tourneys (
   id uuid primary key default gen_random_uuid(),
@@ -739,6 +756,14 @@ create table if not exists public.tourney_matches (
 );
 create index if not exists games_tourney on public.games (tourney) where tourney is not null;
 alter table public.tourneys add column if not exists trophy text;
+-- the daily schedule (see the top of this section)
+alter table public.tourneys add column if not exists daily boolean not null default false;
+alter table public.tourneys add column if not exists tz text not null default 'America/Chicago';
+alter table public.tourneys add column if not exists open_hour int not null default 8;
+alter table public.tourneys add column if not exists day1 date;
+alter table public.tourney_matches add column if not exists day int;               -- 1 = the first day of the bracket
+alter table public.tourney_matches add column if not exists opens_at timestamptz;  -- daily: 8 AM on its day
+alter table public.tourney_matches add column if not exists due_at timestamptz;    -- daily: midnight at the end of its day
 -- host: the player who hosts it, paid 5 coins when it fills. prizes: coins by place, like {"1": 25, "2": 15, "3": 10}.
 alter table public.tourneys add column if not exists host uuid references public.profiles (id) on delete set null;
 alter table public.tourneys add column if not exists prizes jsonb not null default '{}'::jsonb;
@@ -829,8 +854,8 @@ begin
   for r in 1..k loop                                -- winners bracket
     m := n / (2 ^ r)::int;
     for i in 1..m loop
-      insert into public.tourney_matches (tourney, id, bracket, round, slot, win_to, win_slot, lose_to, lose_slot)
-      values (p_t, 'W' || r || '-' || i, 'W', r, i,
+      insert into public.tourney_matches (tourney, id, bracket, round, slot, day, win_to, win_slot, lose_to, lose_slot)
+      values (p_t, 'W' || r || '-' || i, 'W', r, i, r,
         case when r < k then 'W' || (r + 1) || '-' || ((i + 1) / 2) else 'F1' end,
         case when r < k then (case when i % 2 = 1 then 1 else 2 end) else 1 end,
         -- round 1 losers pair up in L1; later losers drop in against a losers bracket winner, from the far side
@@ -842,13 +867,13 @@ begin
   for q in 1..(2 * (k - 1)) loop                    -- losers bracket
     m := n / (2 ^ ((q + 1) / 2 + 1))::int;
     for i in 1..m loop
-      insert into public.tourney_matches (tourney, id, bracket, round, slot, win_to, win_slot)
-      values (p_t, 'L' || q || '-' || i, 'L', q, i,
+      insert into public.tourney_matches (tourney, id, bracket, round, slot, day, win_to, win_slot)
+      values (p_t, 'L' || q || '-' || i, 'L', q, i, q + 1,
         case when q = 2 * (k - 1) then 'F1' when q % 2 = 1 then 'L' || (q + 1) || '-' || i else 'L' || (q + 1) || '-' || ((i + 1) / 2) end,
         case when q = 2 * (k - 1) then 2 when q % 2 = 1 then 1 else (case when i % 2 = 1 then 1 else 2 end) end);
     end loop;
   end loop;
-  insert into public.tourney_matches (tourney, id, bracket, round, slot) values (p_t, 'F1', 'F', 1, 1), (p_t, 'F2', 'F', 2, 1);
+  insert into public.tourney_matches (tourney, id, bracket, round, slot, day) values (p_t, 'F1', 'F', 1, 1, 2 * k), (p_t, 'F2', 'F', 2, 1, 2 * k + 1);
 end $$;
 revoke all on function public.tourney_build(uuid, int) from public, anon, authenticated;
 
@@ -965,7 +990,14 @@ begin
       p1 = (select user_id from public.tourney_entries where tourney = p_t and seed = 2 * x.slot - 1),
       p2 = (select user_id from public.tourney_entries where tourney = p_t and seed = 2 * x.slot)
     where x.tourney = p_t and x.bracket = 'W' and x.round = 1;
-  update public.tourneys set status = 'live', started_at = now() where id = p_t;
+  update public.tourneys set status = 'live', started_at = now(),
+      day1 = case when t.daily then (now() at time zone t.tz)::date + 1 end where id = p_t;
+  if t.daily then
+    update public.tourney_matches x set
+        opens_at = (((now() at time zone t.tz)::date + x.day)::timestamp + make_interval(hours => t.open_hour)) at time zone t.tz,
+        due_at = (((now() at time zone t.tz)::date + x.day + 1)::timestamp) at time zone t.tz
+      where x.tourney = p_t;
+  end if;
   if t.host is not null then                            -- the host filled it: 5 coins (section 16)
     begin perform public.coin_give(t.host, 5, 'host', p_t::text); exception when others then null; end;
   end if;
@@ -1018,7 +1050,9 @@ end $$;
 revoke all on function public.tourney_leave(text) from public, anon;
 grant execute on function public.tourney_leave(text) to authenticated;
 
--- end every match that has run past its deadline. Returns how many it ended.
+-- end every match that has run past its deadline. Returns how many it ended. Ending one can make the next match
+-- ready, and on a daily tournament that runs late (nobody looked for a day) that one can be past its midnight
+-- already, so it keeps going until a pass ends nothing.
 create or replace function public.tourney_sweep()
 returns int
 language plpgsql security definer set search_path = public
@@ -1028,29 +1062,70 @@ declare
   g public.games;
   w smallint;
   nm text;
-  n int := 0;
+  msg text;
+  why jsonb;
+  s0 int; s1 int;
+  ms0 float8; ms1 float8; cut float8; clk jsonb;
+  n int := 0; pass int;
 begin
   if not pg_try_advisory_xact_lock(hashtextextended('tourney_sweep', 0)) then return 0; end if;
-  for x in
-    select m.tourney, m.id, m.game, m.p1, m.p2 from public.tourney_matches m join public.tourneys t on t.id = m.tourney
-    where t.status = 'live' and m.winner is null and m.game is not null and m.ready_at < now() - make_interval(hours => t.match_hours)
-    order by m.ready_at
+  perform set_config('motley.sweep', '1', true);      -- lets games_touch close a match after its midnight
   loop
-    select * into g from public.games where id = x.game for update;
-    if not found or g.status = 'over' then continue; end if;
-    -- the player the game is waiting on loses; waiting on both (or on nobody), the lower seed loses
-    w := case g.waiting_on when 0 then 1 when 1 then 0
-         else (case when (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.host)
-                       <= (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.guest) then 0 else 1 end) end;
-    nm := case w when 0 then g.guest_name else g.host_name end;
-    -- recorded here, before the game is closed, so a game nobody ever opened (no state) still counts as a deadline forfeit
-    perform public.tourney_result(x.tourney, x.id, case w when 0 then g.host else g.guest end, true);
-    update public.games set status = 'over', winner = w, waiting_on = null, ver = ver + 1,
-        state = case when state is null then null else
-          state || jsonb_build_object('phase', 'over', 'winner', w, 'forfeit', true, 'timeout', true, 'pending', '[]'::jsonb,
-            'log', coalesce(state->'log', '[]'::jsonb) || to_jsonb(nm || ' ran out of time and forfeits.')) end
-      where id = g.id;
-    n := n + 1;
+    pass := 0;
+    for x in
+      select m.tourney, m.id, m.game, m.p1, m.p2, m.due_at, t.daily from public.tourney_matches m join public.tourneys t on t.id = m.tourney
+      where t.status = 'live' and m.winner is null and m.game is not null
+        and coalesce(m.due_at, m.ready_at + make_interval(hours => t.match_hours)) < now()
+      order by coalesce(m.due_at, m.ready_at), m.id
+    loop
+      select * into g from public.games where id = x.game for update;
+      if not found or g.status = 'over' then continue; end if;
+      s0 := (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.host);
+      s1 := (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.guest);
+      why := null;
+      if x.daily then
+        -- midnight on a daily tournament
+        clk := g.state->'clock';
+        if g.state is not null and g.waiting_on in (0, 1) and g.updated_at < x.due_at - interval '10 minutes' then
+          w := 1 - g.waiting_on;
+          why := jsonb_build_object('by', 'stall');
+          msg := 'Midnight: the game was waiting on ' || case w when 0 then g.guest_name else g.host_name end || ', who loses.';
+        else
+          ms0 := 0; ms1 := 0;
+          if clk is not null and jsonb_typeof(clk->'ms') = 'array' then
+            cut := extract(epoch from x.due_at) * 1000;           -- a running clock counts up to midnight, no further
+            ms0 := coalesce((clk->'ms'->>0)::float8, 0); ms1 := coalesce((clk->'ms'->>1)::float8, 0);
+            if (clk->>'who') = '0' then ms0 := ms0 + greatest(0, cut - coalesce((clk->>'at')::float8, cut)); end if;
+            if (clk->>'who') = '1' then ms1 := ms1 + greatest(0, cut - coalesce((clk->>'at')::float8, cut)); end if;
+          end if;
+          if g.state is not null and round(ms0 / 1000) <> round(ms1 / 1000) then
+            w := case when ms0 < ms1 then 0 else 1 end;
+            why := jsonb_build_object('by', 'clock', 'n', jsonb_build_array(round(ms0), round(ms1)));
+            msg := 'Midnight: ' || case w when 0 then g.host_name else g.guest_name end || ' wins with less time on the clock.';
+          else
+            w := case when coalesce(s0, 99) <= coalesce(s1, 99) then 0 else 1 end;
+            why := jsonb_build_object('by', 'seed');
+            msg := 'Midnight: ' || case w when 0 then g.host_name else g.guest_name end || ' advances as the higher seed.';
+          end if;
+        end if;
+      else
+        -- the player the game is waiting on loses; waiting on both (or on nobody), the lower seed loses
+        w := case g.waiting_on when 0 then 1 when 1 then 0
+             else (case when s0 <= s1 then 0 else 1 end) end;
+        nm := case w when 0 then g.guest_name else g.host_name end;
+        msg := nm || ' ran out of time and forfeits.';
+      end if;
+      -- recorded here, before the game is closed, so a game nobody ever opened (no state) still counts as a deadline forfeit
+      perform public.tourney_result(x.tourney, x.id, case w when 0 then g.host else g.guest end, true);
+      update public.games set status = 'over', winner = w, waiting_on = null, ver = ver + 1,
+          state = case when state is null then null else
+            state || jsonb_build_object('phase', 'over', 'winner', w, 'forfeit', why is null, 'timeout', true, 'pending', '[]'::jsonb,
+              'log', coalesce(state->'log', '[]'::jsonb) || to_jsonb(msg))
+              || case when why is null then '{}'::jsonb else jsonb_build_object('midnight', why) end end
+        where id = g.id;
+      n := n + 1; pass := pass + 1;
+    end loop;
+    exit when pass = 0;
   end loop;
   return n;
 end $$;
@@ -1064,6 +1139,7 @@ language sql stable security definer set search_path = public
 as $$
   select jsonb_build_object(
     'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
+    'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'day1', t.day1,
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
     'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes,
     'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
@@ -1073,6 +1149,7 @@ as $$
                          from public.tourney_entries e join public.profiles p on p.id = e.user_id where e.tourney = t.id), '[]'::jsonb),
     'matches', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'b', m.bracket, 'r', m.round, 's', m.slot, 'p1', m.p1, 'p2', m.p2,
                            'w', m.winner, 'ff', m.forfeit, 'game', m.game, 'ready', m.ready_at, 'done', m.done_at,
+                           'day', m.day, 'opens', m.opens_at, 'due', m.due_at,
                            'turn', g.turn_no, 'on', g.waiting_on) order by m.bracket, m.round, m.slot)
                          from public.tourney_matches m left join public.games g on g.id = m.game where m.tourney = t.id), '[]'::jsonb))
   from public.tourneys t where t.slug = p_slug;
@@ -1084,6 +1161,15 @@ grant execute on function public.tourney_state(text) to anon, authenticated;
 insert into public.tourneys (slug, name, size, match_hours, trophy)
 values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas')
 on conflict (slug) do nothing;
+-- The Christmas Tournament runs on the daily schedule (Dec 8, 2026): one match a day, 8 AM to midnight Central.
+update public.tourneys set daily = true, tz = 'America/Chicago', open_hour = 8 where slug = 'xmas-2026' and status = 'open';
+-- midnight is enforced by the database itself, not only when someone has the page open
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-sweep';
+    perform cron.schedule('tourney-sweep', '*/5 * * * *', 'select public.tourney_sweep()');
+  end if;
+end $$;
 -- The Christmas Champion badge was replaced by the trophies (Dec 5, 2026).
 update public.tourneys set trophy = 'xmas', badge = null where slug = 'xmas-2026';
 delete from public.badges where badge = 'xmas_champ';
