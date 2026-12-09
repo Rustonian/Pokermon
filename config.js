@@ -12,5 +12,5 @@ window.POKERMON_CONFIG = {
   // The Web application Client ID from Google Cloud (ends in .apps.googleusercontent.com). Safe to publish.
   // With it, Google's screen says "continue to motley52.com" instead of the Supabase address.
   // Blank: Google sign-in still works, through Supabase's redirect. See "Sign in with Google" in supabase/SETUP.md.
-  googleClientId: '',
+  googleClientId: '1037666948995-1ditjj0t01l318ucrpq3k9bjltk1od27.apps.googleusercontent.com',
 };
