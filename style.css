@@ -1388,3 +1388,58 @@ html.desk #app:has(> .tabbar.ingame) .dmain { min-height: calc(100dvh - 72px); }
 .desk .arena-row > .pc .atk { padding: 4px 8px; }
 .desk .pc .hptxt { margin-top: 1px; }
 .desk .tray { padding-top: 6px; }
+
+/* ---------- Dec 9: the log and the chat between the two sides, the tomato by the buttons, a hand held in a fan,
+   and a small Tavern where the log and the chat used to be ---------- */
+.desk .mid.dmid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: stretch; margin: 6px 0; }
+.desk .dmid > .deckpile { align-self: center; }
+.desk .dbox { min-width: 0; display: flex; flex-direction: column; padding: 5px 12px 6px; border-radius: 12px; background: var(--panel); border: 0; }
+html.desk[data-theme="felt"] .dbox { background: #00000042; }
+.desk .dbox .dhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; margin-bottom: 2px; }
+.desk .dfull { font: 700 11px Inter, sans-serif; letter-spacing: 0; text-transform: none; color: var(--gold); padding: 0; }
+.desk .dmid .dlog { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 0; cursor: pointer; font-size: 12px; line-height: 1.3; color: var(--dim); min-height: calc(5 * 1.3em); }
+.desk .dmid .dlog > div { font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk .dmid .dlog > div:last-child { color: var(--text); }
+.desk .dmid .dlog > div.say { color: var(--gold); }
+.desk .dmid .dlog:hover { color: var(--text); }
+.desk .dmid .dchat { flex: initial; border-top: 0; padding-top: 6px; }
+.desk .dmid .dchat .chatlist { flex: none; height: calc(5 * 1.3em + 2px); max-height: none; min-height: 0; margin: 0 0 4px; padding: 0; gap: 0; font-size: 12px; line-height: 1.3; }
+.desk .dmid .chatlist .cl { overflow-wrap: anywhere; text-align: left; }
+.desk .dmid .chatlist .cl b { color: var(--gold); }
+.desk .dmid .chatlist .cl.mine b { color: var(--dim); }
+.desk .dmid .chatlist .cempty { margin: auto 0 0; font-size: 12px; }
+.desk .dmid .chatlist > :first-child { margin-top: auto; }
+.desk .dmid .dchat .chatin input { padding: 4px 10px; font-size: 13px; height: 28px; }
+.desk .dmid .dchat .chatin .btn { padding: 0 12px; height: 28px; font-size: 13px; }
+.desk .dmid .dchat .ferr { margin: 0; min-height: 0; font-size: 12px; }
+.desk .dmid .dnochat { justify-content: center; }
+.desk .dmid .dnochat p { margin: 0; font-size: 12px; }
+/* the tomato sits just left of the action buttons */
+.desk .tray { grid-template-columns: minmax(0, 1fr) auto 300px; grid-template-areas: "hand tom act" "hand tom info"; }
+.desk .tray .ttom { grid-area: tom; align-self: start; }
+.desk .tray .ttom:empty { display: none; }
+.desk .tray .tombtn { width: 48px; height: 48px; font-size: 24px; }
+.desk .tray .tombtn img { width: 30px; height: 30px; }
+/* your hand: the cards overlap and fan out a little, as if held; the one under the mouse comes up front */
+.desk .tray .hand .cards:not(.grid) { padding: 12px 8px 2px 2px; }
+.desk .tray .hand .cards:not(.grid) > .slot { flex: 0 0 38px; max-width: none; position: relative; transform: translateY(var(--fy, 0)) rotate(var(--fr, 0)); transform-origin: 50% 140%; transition: transform .15s; }
+.desk .tray .hand .cards:not(.grid) > .slot:last-child { flex: 0 0 62px; }
+.desk .tray .hand .cards:not(.grid) > .slot:hover { transform: translateY(-4px) rotate(0deg); z-index: 40 !important; }
+.desk .tray .hand .cards:not(.grid) > .slot .card { box-shadow: -3px 2px 6px #0009; }
+/* the small Tavern on the right */
+.desk .dside.dtav { gap: 8px; background: radial-gradient(90% 40% at 50% 0%, #f0a24a33, transparent 70%), #0d0906d9; border-color: #f0a24a40;
+  --text: #f8ecd6; --dim: #d9bf98; --line: #8a623866; color: var(--text); }
+.desk .dtavhead { display: flex; align-items: center; gap: 8px; }
+.desk .dtavhead .dhead { color: #f6d79a; font-size: 12px; }
+.desk .dtavhead .tavcount { flex: 1; font-size: 12px; color: var(--dim); }
+.desk .dtav .tavwrap { flex: 1; min-height: 0; height: auto; margin: 0; }
+.desk .dtav .tavlist { padding: 6px 8px; border-radius: 12px; background: #0d0906eb; border: 1px solid #f0a24a40; }
+.desk .dtav .tmsg { gap: 7px; padding: 4px 0; }
+.desk .dtav .ttext { font-size: 13.5px; }
+.desk .dtav .thead { font-size: 13px; }
+.desk .dtav .tev { font-size: 12px; }
+.desk .dtav .tavnew { bottom: 8px; padding: 6px 12px; font-size: 12px; }
+.desk .dtav .tavdock input { height: 38px; padding: 6px 10px; font-size: 14px; }
+.desk .dtav .tavdock .btn { height: 38px; padding: 0 14px; font-size: 14px; }
+.desk .dtav .ferr { margin: 0; min-height: 0; }
+.desk .dtav .dkeys { font-size: 11px; }

@@ -1686,7 +1686,7 @@
     handlers = [];
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
     clearTimeout(app.autoTm);
-    if ((app.mode ? !tav.sheet : app.page !== 'tavern') && tav.feed) tavernStop();
+    if ((app.mode ? !tav.sheet && !miniTavOn() : app.page !== 'tavern') && tav.feed) tavernStop();
     if (window.Music) Music.here(!app.mode && app.page === 'tavern' && signedIn()); // the Tavern's music plays only in the room itself
     if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page === 'you' ? renderYou() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
@@ -1796,7 +1796,8 @@
     html += `</div>`;
 
     // draw pile + log strip
-    html += `<div class="mid">${deckPile(v, v.deckCount + (undealt ? P.hand.length + O.handCount : 0))}
+    html += desk() ? deskMid(v, deckPile(v, v.deckCount + (undealt ? P.hand.length + O.handCount : 0))) // computers: the log and the chat sit between the two sides (Dec 9)
+      : `<div class="mid">${deckPile(v, v.deckCount + (undealt ? P.hand.length + O.handCount : 0))}
       <div class="logstrip" ${on(showLog)}>${logItems(v).slice(-5).map(logRow).join('')}</div>${midBtns(v)}</div>`;
 
     // prompts
@@ -1828,14 +1829,14 @@
         ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>Teleport<small>${esc(E.BY_ID[P.chars[tp[0]].cid].name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
         <button data-key="d" ${mayAct && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw${kbd('D')}</button>
         <button data-key="e" class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn${kbd('E')}</button></div>
-        <div class="playinfo">${info}</div>`;
+        <div class="playinfo">${info}</div>${desk() ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
     } else {
       // picking teams, choosing Arena Players, game over: the same bar stays in place, greyed out, so the bottom of the screen never jumps
       const info = v.phase === 'draft' ? (v.draft.turn === me ? 'Pick a Player for your team above.' : `Waiting for ${esc(O.name)} to pick…`)
         : v.phase === 'setup' ? (P.ready ? `Waiting for ${esc(O.name)}…` : 'Choose your Arena Player above.') : '';
       html += `<div class="actions">${[['a', 'Attack', 'A'], ['r', 'Retreat', 'R'], ['d', 'Draw', 'D'], ['e', 'End turn', 'E']].map(([k, l, K]) =>
         `<button data-key="${k}" disabled>${l}${kbd(K)}</button>`).join('')}</div>
-        <div class="playinfo">${info}</div>`;
+        <div class="playinfo">${info}</div>${desk() ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
     }
 
     // hand
@@ -1863,6 +1864,7 @@
     if (desk()) navCoins();
     else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
     deskRestore(keep);
+    if (desk()) { handFan(); miniTavWire(keep); }
 
     renderOverlay(v);
     if (app.dealNow) { app.dealNow = false; flyIn(v, ids, true); } else flyIn(v, newIds);
@@ -2553,6 +2555,7 @@
   function chatTime(ms) { return logTime(ms); }
   function chatHtml() {
     if (!gchat.list.length) return `<p class="muted cempty">No messages yet. Say hello to ${esc(app.view ? app.view.players[1 - app.view.me].name : 'your opponent')}.</p>`;
+    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}" title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${esc(m.body)}</div>`; }).join(''); // computers: one line each, between the two sides
     let last = '';
     return gchat.list.map(m => {
       const mine = chatMine(m), t = chatTime(m.at), head = (mine ? 'You' : m.name) + ' · ' + t, show = head !== last; last = head; // a new sender or a new minute
@@ -2596,29 +2599,70 @@
     if (app.mode === 'cloud') chatLoad();
     try { i.focus(); } catch (e) { }
   }
-  // ---------- desktop side panel: the whole game log and the chat, always open ----------
+  // ---------- desktop game: the log and the chat between the two sides, a small Tavern on the right (Dec 9) ----------
   function kbd(k) { return desk() ? `<kbd class="kk" aria-hidden="true">${k}</kbd>` : ''; }
-  function deskSide(v) {
+  // between the two sides: the draw pile, the last 5 lines of the log (click for all of it), and the chat (the last 5 or so, scroll for more)
+  function deskMid(v, pile) {
+    chatSync(); // the chat button (phones) used to do this: switch to, and load, this game's chat
     const chat = chatOn(v), opp = v.players[1 - v.me].name;
     if (chat) { gchat.open = true; chatMarkSeen(); }
-    return `<aside class="dside">
-      <div class="dhead">Game log</div>
-      <div id="dlog" class="dlog logfull">${logItems(v).map(logFullLine).join('')}</div>
-      ${chat ? `<div class="dchat"><div class="dhead">Chat with ${esc(opp)}</div>
-        <div id="chatlist" class="chatlist">${chatHtml()}</div>
-        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" aria-label="Message ${esc(opp)}"><button class="btn" ${on(deskSend)}>Send</button></div>
+    return `<div class="mid dmid">${pile}
+      <div class="dbox dlogbox"><div class="dhead">Game log<button class="link dfull" title="The whole game log" ${on(showLog)}>Full log ⤢</button></div>
+        <div id="dlog" class="dlog" title="Click for the whole game log" ${on(showLog)}>${logItems(v).slice(-5).map(logRow).join('')}</div></div>
+      ${chat ? `<div class="dbox dchat">
+        <div id="chatlist" class="chatlist" aria-label="Chat with ${esc(opp)}">${chatHtml()}</div>
+        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something to ${esc(opp)}" autocomplete="off" aria-label="Message ${esc(opp)}"><button class="btn" ${on(deskSend)}>Send</button></div>
         <div id="dferr" class="ferr"></div></div>`
-      : `<p class="muted dnochat">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : ''}</p>`}
+      : `<div class="dbox dchat dnochat"><p class="muted">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : 'No chat in this game.'}</p></div>`}
+    </div>`;
+  }
+  // the right column: a small Tavern (who's here, the chat, a message box); Open brings up the whole Tavern over the game
+  function miniTavOn() { return desk() && !!app.mode && !!ACCT.enabled && signedIn(); }
+  function deskSide(v) {
+    if (!miniTavOn()) return `<aside class="dside dtav tavern"><div class="dhead">🍺 The Tavern</div><p class="muted">${ACCT.enabled ? 'Sign in to see the Tavern here while you play.' : ''}</p>
+      <p class="muted dkeys">Keys: <b>A</b> attack · <b>R</b> retreat · <b>D</b> draw · <b>E</b> end turn</p></aside>`;
+    if (tav.sheet) return `<aside class="dside dtav tavern"><div class="dhead">🍺 The Tavern</div><p class="muted">The Tavern is open over the game.</p></aside>`;
+    const banned = tav.me && tav.me.banned;
+    return `<aside class="dside dtav tavern">
+      <div class="dtavhead"><span class="dhead">🍺 The Tavern</span><span class="tavcount">${hereText(hereCount())}</span><button class="link dfull" title="The whole Tavern: duels, beers and more" ${on(openTavernSheet)}>Open ⤢</button></div>
+      <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
+      ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
+        : `<div class="tavdock"><input id="tavin" maxlength="200" placeholder="Say something in the Tavern" autocomplete="off"><button id="tavsend" class="btn" disabled ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
       <p class="muted dkeys">Keys: <b>A</b> attack · <b>R</b> retreat · <b>D</b> draw · <b>E</b> end turn</p>
     </aside>`;
+  }
+  // after each redraw: fill the small Tavern, keep its scroll and what is being typed, and keep its feed coming in
+  // (the feed only listens: being in a game doesn't count you in the Tavern's "here")
+  function miniTavWire(k) {
+    const box = document.querySelector('#app #tavlist'); if (!box || tav.sheet) return; // only the small one beside the board, never the whole Tavern over it
+    if (!tav.feed) { tavernStart(true); beerLoad(); }
+    box.innerHTML = tavListHtml();
+    box.scrollTop = k.tavEnd ? box.scrollHeight : k.tavTop;
+    box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
+    box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = document.querySelector('#app #tavnew'); if (n) n.classList.add('hidden'); } };
+    const nw = document.querySelector('#app #tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
+    const i = document.querySelector('#app #tavin');
+    if (i) {
+      i.value = k.tavVal; i.oninput = tavSendState; tavSendState();
+      i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } else if (e.key === 'Escape') i.blur(); };
+      if (k.tavFocus) { try { i.focus({ preventScroll: true }); } catch (e) { } }
+    }
+  }
+  // your hand fans out a little, the cards overlapping, as if held
+  function handFan() {
+    document.querySelectorAll('#app .tray .hand .cards:not(.grid)').forEach(row => {
+      const sl = [...row.children].filter(el => el.classList.contains('slot')), n = sl.length, mid = (n - 1) / 2;
+      sl.forEach((el, i) => { const d = n > 1 ? (i - mid) / Math.max(mid, 1) : 0; el.style.setProperty('--fr', (d * Math.min(2.2 * mid, 8)).toFixed(2) + 'deg'); el.style.setProperty('--fy', (d * d * Math.min(1.4 * mid, 6)).toFixed(1) + 'px'); el.style.zIndex = i + 1; });
+    });
   }
   // a redraw replaces the panel: keep what is being typed, the cursor, and where each list was scrolled
   function deskKeep() {
     if (!desk() && gchat.open && !document.querySelector('#sheet #chatlist')) gchat.open = false; // switched back to the phone layout
-    const i = $('#dsay'), l = $('#dlog'), c = document.querySelector('#app #chatlist');
+    const i = $('#dsay'), l = $('#dlog'), c = document.querySelector('#app #chatlist'), t = document.querySelector('#app #tavlist'), ti = document.querySelector('#app #tavin');
     const end = el => !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     return { val: i ? i.value : '', focus: !!i && document.activeElement === i, s0: i ? i.selectionStart : 0, s1: i ? i.selectionEnd : 0,
-      logEnd: end(l), logTop: l ? l.scrollTop : 0, chatEnd: end(c), chatTop: c ? c.scrollTop : 0 };
+      logEnd: end(l), logTop: l ? l.scrollTop : 0, chatEnd: end(c), chatTop: c ? c.scrollTop : 0,
+      tavEnd: end(t), tavTop: t ? t.scrollTop : 0, tavVal: ti ? ti.value : '', tavFocus: !!ti && document.activeElement === ti };
   }
   function deskRestore(k) {
     const l = $('#dlog'), c = document.querySelector('#app #chatlist'), i = $('#dsay');
@@ -2936,6 +2980,7 @@
       e => { tav.busy = false; tav.err = e.message; tavernDraw(); });
     ACCT.tavernMe().then(m => { const was = JSON.stringify(tav.me); tav.me = m; if (was === JSON.stringify(m)) return;
       if (app.page === 'tavern' && !app.mode) renderTavern();
+      else if (miniTavOn() && !tav.sheet && !sheetOpen()) render(); // the small Tavern beside a game: the box shows, or not
       else if (tav.sheet && app.mode && $('#sheet .tsheet') && !!m.banned === !!$('#sheet .tsheet #tavin')) openTavernSheet(); // the box shows, or not, to match
     }, () => { });
   }
@@ -2946,8 +2991,8 @@
     ids.forEach(id => tav.crestAsk.add(id));
     ACCT.crests(ids).then(ps => { ps.forEach(p => { tav.crest[p.id] = p; }); tavernDraw(); duelPaint(true); }, () => { });
   }
-  function tavernStart() {
-    tavernRoom(); tavernTrack(true);
+  function tavernStart(listen) { // listen: the small Tavern beside a game on a computer reads along without counting you in
+    tavernRoom(); tavernTrack(!listen);
     if (!tav.feed && ACCT.tavernFeed) {
       tav.feed = ACCT.tavernFeed(r => {
         const mine = r.user_id === ACCT.uid(), seen = (tav.list || []).some(x => x.id === r.id);
@@ -3002,7 +3047,7 @@
     tav.sending = true; if (e) e.textContent = '';
     ACCT.tavernSay(text).then(() => {
       tav.sending = false; const j = $('#tavin'); if (j) { j.value = ''; j.focus(); } tavSendState();
-      setTimeout(() => { if (app.page === 'tavern' || tav.sheet) ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(true); }, () => { }); }, 1500); // in case the live feed missed it
+      setTimeout(() => { if (app.page === 'tavern' || tav.sheet || miniTavOn()) ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(true); }, () => { }); }, 1500); // in case the live feed missed it
     }, err => { tav.sending = false; const f = $('#taverr'); if (f) f.textContent = err.message; });
   }
   // Send is greyed out until there is something to send
@@ -3098,7 +3143,7 @@
       return;
     }
     tav.sheet = false;
-    if (!tav.feed) tavernStart(); else tavernRoom();
+    if (!tav.feed) tavernStart(); else { tavernRoom(); if (!tav.tracked) tavernTrack(true); }
     const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = desk()
       ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn(), true)}</div></div></div>`
@@ -3168,12 +3213,13 @@
     if (!signedIn() || !app.mode) return;
     const typed = ($('#sheet .tsheet #tavin') || {}).value || '';
     tav.sheet = true;
+    const side = document.querySelector('#app .dtav'); if (side && app.view) side.outerHTML = deskSide(app.view); // one chat box on screen at a time
     if (!tav.feed) tavernStart(); else { tavernRoom(); tavernTrack(true); }
     openSheet(`<div class="tavern tsheet"><div class="tshead"><h3>🍺 The Tavern</h3><button class="tsx" aria-label="Back to the game" ${son(closeSheet)}>✕</button></div>${tavBodyHtml(son)}</div>`);
     tavWire(typed);
     // gone once no panel is open any more (a profile or a choice opened from here keeps it going), or the game is left
     clearInterval(tav.sheetTm);
-    tav.sheetTm = setInterval(() => { if (!sheetOpen() || !app.mode) { clearInterval(tav.sheetTm); tav.sheet = false; tavernStop(); } }, 700);
+    tav.sheetTm = setInterval(() => { if (!sheetOpen() || !app.mode) { clearInterval(tav.sheetTm); tav.sheet = false; if (miniTavOn()) { tavernTrack(false); render(); } else tavernStop(); } }, 700);
   }
   // after a choice made from the Tavern panel, come back to it
   function tavBack() { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); }
