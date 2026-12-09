@@ -1562,3 +1562,15 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .tavdesk .tavbig.tavmusbig .emo { width: 24px; height: 24px; }
 .tavdesk .tavbig.tavmusbig:not(.on) .emo { filter: grayscale(.7); opacity: .6; }
 .dbtn.rk { display: inline-flex; align-items: center; gap: 5px; } .dbtn.rk .lbi { width: 15px; height: 15px; }
+
+/* ---------- Dec 9: player status icons (fire, ice, crown, draughts, the Regulars' lantern) a bit bigger on phones,
+   twice the size on a computer. Mugs and lanterns get their size from stz() in app.js; the emoji ones from the font size ---------- */
+.who .wst { font-size: 16px; line-height: 22px; }
+.sti2 { font-size: 15px; }
+.desk .who .wst { order: 2; flex: 0 0 auto; font-size: 26px; line-height: 34px; overflow: visible; }
+.desk .who:not(.tg) b { flex: 1 1 auto; }
+.desk .who .wst .bmugs { vertical-align: -6px; }
+.desk .who .wst .reglamp.rlname { vertical-align: -7px; }
+.desk .sti2 { font-size: 24px; vertical-align: -3px; }
+.desk .thead .bmugs, .desk .hrow .bmugs { vertical-align: -8px; }
+.desk .who:not(.tg) { flex-wrap: nowrap; }

@@ -1826,7 +1826,7 @@
       <div class="who ${whose === me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}${candleHtml(v, me)}</div>
       <div class="vs">${rankBadge(v)}${moonHtml(v) || (v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs')}</div>
       <div class="who ${whose === 1 - me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}${candleHtml(v, 1 - me)}</div>
-      ${desk() ? '' : barBtn()}</div>${statusHtml}`;
+      ${barBtn()}</div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
@@ -2662,8 +2662,9 @@
   }
   // the right column: a small Tavern (who's here, the chat, a message box); Open brings up the whole Tavern over the game
   function miniTavOn() { return desk() && !!app.mode && !!ACCT.enabled && signedIn(); }
-  // the bar button (beers, rules, settings, forfeit, switch game): top right of the game on phones, top left of the Tavern on desktop
-  function barBtn() { return `<button class="link menu barbtn" aria-label="The bar: draughts, rules, settings" title="The bar: draughts, rules, settings" ${on(showMenu)}>${barIco()}${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button>`; }
+  // the game menu button at the top right (draughts, rules, settings, forfeit, switch game): three lines again (Dec 9).
+  // On a computer Order a Draught in the Tavern beside the board opens the same menu.
+  function barBtn() { return `<button class="link menu barbtn" aria-label="Menu: draughts, rules, settings" title="Menu: draughts, rules, settings" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button>`; }
   // desktop: the Tavern beside the board keeps one width. Folded, it is the title and three buttons (Order a Draught,
   // the fiddle, Pull up a stool); pulling up a stool drops the chat down below them, "Get up" folds it again (Dec 9)
   function stoolOn() { return store.get('pkm-stool') === 1; }
@@ -2968,6 +2969,8 @@
   function isReg(id) { return !!id && regs.list.some(r => r.id === id); }
   // The Regulars' iron lantern, a status icon beside their name wherever the beers show (Dec 9): the Tavern chat,
   // who's here, their profile, the top of a game and the leaderboard. Empty for everyone else.
+  // player status icons beside a name (Dec 9): a bit bigger on phones, twice the size on a computer
+  function stz(h) { return Math.min(desk() ? 36 : 26, Math.round(h * (desk() ? 2 : 1.25))); }
   function regLamp(id, h) { return isReg(id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.svg?v=${VER}" style="width:${h}px;height:${h}px" alt="Tavern Regular" title="Tavern Regular">` : ''; }
   // who is in the Tavern: the players on the page, plus the Regulars who are in
   function hereList() {
@@ -3001,7 +3004,7 @@
   // desktop: everyone in the room, listed beside the chat. A click opens the same menu as a name in the chat
   function hereRows() {
     const list = hereList();
-    return list.length ? list.map(h => `<button class="hrow" data-u="${esc(h.id)}" data-n="${esc(h.name || 'Someone')}">${tavCrest(h.id, h.name)}<span class="hn">${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</span>${regLamp(h.id, 18)}${beerChip(h.id, 18)}</button>`).join('')
+    return list.length ? list.map(h => `<button class="hrow" data-u="${esc(h.id)}" data-n="${esc(h.name || 'Someone')}">${tavCrest(h.id, h.name)}<span class="hn">${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</span>${regLamp(h.id, stz(18))}${beerChip(h.id, stz(18))}</button>`).join('')
       : '<p class="muted">Nobody here yet.</p>';
   }
   function hereText(n) { return n ? `${n} here now` : 'Nobody here yet'; }
@@ -3081,7 +3084,7 @@
     }
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, 18)}${beerChip(r.user_id, 20)}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
+      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, stz(18))}${beerChip(r.user_id, stz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
   }
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
@@ -3152,7 +3155,7 @@
   }
   function showHere() {
     const list = hereList();
-    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${regLamp(h.id, 18)}${beerChip(h.id, 18)}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
+    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${regLamp(h.id, stz(18))}${beerChip(h.id, stz(18))}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Close'}</button>`);
   }
   function tavInfo() {
@@ -4178,7 +4181,7 @@
     const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
     if (u && u[seat]) beerLoad();
     if (u && u[seat]) regLoad();
-    const t = [u && u[seat] ? regLamp(u[seat], 16) : '', p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], 16) : '', coin].filter(Boolean).join(' ');
+    const t = [u && u[seat] ? regLamp(u[seat], stz(16)) : '', p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], stz(16)) : '', coin].filter(Boolean).join(' ');
     return t ? `<span class="wst">${t}</span>` : '';
   }
   // (named apart from statusIcons above: two functions with one name left the cards without their status icons)
@@ -4627,7 +4630,7 @@
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
     return `<p class="lbnote">Ranked by wins. Only your first game against each player each day counts (a new day starts at midnight Central). Tap a name for their profile.</p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, 18)}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
       ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
