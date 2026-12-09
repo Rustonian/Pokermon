@@ -406,6 +406,8 @@ html[data-theme="felt"] { min-height: 100%; background:
 .hrow.w b { color: var(--gold); }
 .hrow.l b { color: var(--dim); }
 .hrow span { flex: 1; }
+/* the beer mugs beside a name keep their own size (the stretch above drew the foam line out across the row) */
+.hrow .bmugs, .hrow .mug { flex: none; }
 .hrow small { color: var(--dim); }
 
 /* pick your team (draft) */
