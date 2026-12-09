@@ -2977,21 +2977,25 @@
     tavWire(typed);
     tavFit();
   }
-  // keep the page exactly as tall as what's visible, so the message bar sits right above the keyboard.
-  // The listeners are added once and stay for the whole visit: they used to switch themselves off the first time
-  // you left the Tavern and never came back on, so the keyboard then covered the message bar (Dec 8).
+  // keep the room exactly over what's visible, so the message bar sits right above the keyboard. The room is pinned
+  // (style.css) at the visible area's top (--tavy) and is as tall as it (--tavh): an iPhone sometimes slides the
+  // visible area down the page for the keyboard instead of shrinking it, and the room now follows it there too.
+  // The listeners are added once and stay for the whole visit (they used to switch off for good after you left).
   function tavFit() {
     const vv = window.visualViewport;
-    if (!vv) return;
     if (!tav.fit) {
       tav.fit = () => {
         const root = document.documentElement;
-        if (app.page !== 'tavern' || app.mode || !$('.tavroom')) { root.style.removeProperty('--tavh'); return; }
-        root.style.setProperty('--tavh', Math.round(vv.height) + 'px');
-        if (window.scrollY) window.scrollTo(0, 0);
-        const box = $('#tavlist'); if (box && document.activeElement === $('#tavin')) box.scrollTop = box.scrollHeight;
+        if (app.page !== 'tavern' || app.mode || !$('.tavroom')) { root.style.removeProperty('--tavh'); root.style.removeProperty('--tavy'); return; }
+        const typing = document.activeElement === $('#tavin');
+        const h = Math.min(vv ? vv.height : innerHeight, innerHeight), y = vv ? Math.max(0, vv.offsetTop) : 0;
+        root.style.setProperty('--tavh', Math.round(h) + 'px');
+        root.style.setProperty('--tavy', Math.round(typing ? y : 0) + 'px');
+        if (!typing && window.scrollY) window.scrollTo(0, 0);
+        const box = $('#tavlist'); if (box && typing) box.scrollTop = box.scrollHeight;
       };
-      vv.addEventListener('resize', tav.fit); vv.addEventListener('scroll', tav.fit);
+      if (vv) { vv.addEventListener('resize', tav.fit); vv.addEventListener('scroll', tav.fit); }
+      addEventListener('resize', tav.fit);
     }
     tav.fit();
   }
@@ -3365,13 +3369,23 @@
     }
     return `<button class="btn alt beerbtn" ${son(() => beerBar(me, ACCT.profile.username))}>🍺 Order a beer <small>🪙 1</small></button>`;
   }
+  // the Tavern from the in-game menu: leave the game for the Tavern page (a saved game waits in Games;
+  // any other game ends, so ask first)
+  async function menuTavern() {
+    if (app.mode !== 'cloud') {
+      const ok = await choose('Leave this game?', [{ label: 'Yes, go to the Tavern', sub: 'This game ends', value: 1 }]);
+      if (!ok) return;
+    }
+    if (app.mode === 'cloud' && (cloud.saving || cloud.dirty)) { toast('Saving your move…'); setTimeout(menuTavern, 400); return; }
+    closeSheet(); leave(); openTavern();
+  }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
     // short on purpose: other games, the Tavern, a beer, rules and settings, then the way out
     openSheet(`<h3>Menu</h3>
       ${switchHtml()}
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
-      ${tavernBtn(son, openTavernSheet)}
+      ${tavernBtn(son, menuTavern)}
       ${menuBeerBtn()}
       <div class="row2"><button class="btn alt" ${son(showRules)}>Rules</button><button class="btn alt" ${son(showSettings)}>⚙️ Settings</button></div>
       <div class="menuout">
