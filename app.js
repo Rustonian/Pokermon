@@ -1730,7 +1730,7 @@
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
     clearTimeout(app.autoTm);
     if ((app.mode ? !tav.sheet && !miniTavOn() : app.page !== 'tavern') && tav.feed) tavernStop();
-    if (window.Music) Music.here(!app.mode && app.page === 'tavern' && signedIn()); // the Tavern's music plays only in the room itself
+    if (window.Music) Music.here((!app.mode && app.page === 'tavern' && signedIn()) || (desk() && !!app.mode)); // the Tavern's music plays in the room itself, and beside the board on a computer where its fiddle button is (Dec 9)
     if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page === 'you' ? renderYou() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
