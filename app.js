@@ -2971,6 +2971,8 @@
   // who's here, their profile, the top of a game and the leaderboard. Empty for everyone else.
   // player status icons beside a name (Dec 9): a bit bigger on phones, twice the size on a computer
   function stz(h) { return Math.min(desk() ? 36 : 26, Math.round(h * (desk() ? 2 : 1.25))); }
+  // the Tavern's who's here list and chat lines take a smaller size on a computer (Dec 9)
+  function tsz(h) { return desk() ? 22 : stz(h); }
   function regLamp(id, h) { return isReg(id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.svg?v=${VER}" style="width:${h}px;height:${h}px" alt="Tavern Regular" title="Tavern Regular">` : ''; }
   // who is in the Tavern: the players on the page, plus the Regulars who are in
   function hereList() {
@@ -3004,7 +3006,7 @@
   // desktop: everyone in the room, listed beside the chat. A click opens the same menu as a name in the chat
   function hereRows() {
     const list = hereList();
-    return list.length ? list.map(h => `<button class="hrow" data-u="${esc(h.id)}" data-n="${esc(h.name || 'Someone')}">${tavCrest(h.id, h.name)}<span class="hn">${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</span>${regLamp(h.id, stz(18))}${beerChip(h.id, stz(18))}</button>`).join('')
+    return list.length ? list.map(h => `<button class="hrow" data-u="${esc(h.id)}" data-n="${esc(h.name || 'Someone')}">${tavCrest(h.id, h.name)}<span class="hn">${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</span>${regLamp(h.id, tsz(18))}${beerChip(h.id, tsz(18))}</button>`).join('')
       : '<p class="muted">Nobody here yet.</p>';
   }
   function hereText(n) { return n ? `${n} here now` : 'Nobody here yet'; }
@@ -3084,7 +3086,7 @@
     }
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, stz(18))}${beerChip(r.user_id, stz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
+      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
   }
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;

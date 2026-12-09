@@ -1202,7 +1202,7 @@ html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
 
 /* desktop Tavern: who's here on the left, the chat in the middle, the open duels on the right */
 html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
-.tavdesk .tavcols { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; padding-bottom: 14px; }
+.tavdesk .tavcols { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; padding-bottom: 14px; }
 .tavdesk .tavside { text-align: left; min-height: 0; overflow-y: auto; padding: 12px; border-radius: 16px; background: #0d0906c7; border: 1px solid #f0a24a40; }
 .tavdesk .tavside h4 { margin: 2px 4px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--dim); }
 .tavdesk .hrow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 700; font-size: 14px; }
@@ -1572,5 +1572,6 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .who .wst .bmugs { vertical-align: -6px; }
 .desk .who .wst .reglamp.rlname { vertical-align: -7px; }
 .desk .sti2 { font-size: 24px; vertical-align: -3px; }
-.desk .thead .bmugs, .desk .hrow .bmugs { vertical-align: -8px; }
+.desk .thead .bmugs, .desk .hrow .bmugs { vertical-align: -5px; }
+.desk .thead .reglamp.rlname, .desk .hrow .reglamp.rlname { vertical-align: -4px; }
 .desk .who:not(.tg) { flex-wrap: nowrap; }
