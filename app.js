@@ -1172,8 +1172,8 @@
       <p class="muted">${t.day1 ? '' : 'Day 1 is the day after the bracket fills. '}One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</p>
       ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${t.day1 ? esc(tourDay(t, x.d)) : 'Day ' + x.d}</b>${t.day1 && x.d === today ? ' · today' : ''}</span><span>${x.rounds.map(id => esc(matchName(id) + (id === 'F2' ? ' (if needed)' : ''))).join(', ')}</span></div>`).join('')}</div>`;
   }
-  // ---- candles and the midnight moon: tournament games show each player's turn clock as a candle burning down
-  // (only the player whose clock is running has a lit, flickering flame), and the time left until midnight.
+  // ---- hourglasses and the midnight moon: tournament games show each player's turn clock as a small hourglass
+  // (sand drains as time is used, and falls only for the player whose clock is running), and the time left until midnight.
   // Tick in place every second, so the board is not redrawn.
   function tourGame(v) { return !!(v && v.meta && v.meta.tourney); }
   function tourMatchOf(v) {
@@ -1184,13 +1184,22 @@
     return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
   function candleState(st, seat) {
     const now = Date.now(), ms = [0, 1].map(p => E.clockMs(st, p, now));
-    const full = Math.max(60 * 60e3, Math.max(ms[0], ms[1]) * 1.15); // an hour of wax, longer if a player needs it
-    return { ms: ms[seat], left: Math.max(.06, 1 - ms[seat] / full), lit: !!(st.clock && st.clock.who === seat && st.phase !== 'over') };
+    const full = Math.max(60 * 60e3, Math.max(ms[0], ms[1]) * 1.15); // an hour of sand, more if a player needs it
+    return { ms: ms[seat], left: Math.max(0, 1 - ms[seat] / full), lit: !!(st.clock && st.clock.who === seat && st.phase !== 'over') };
+  }
+  // a small drawn hourglass: the top bulb holds what is left, the bottom what is used; sand falls only while running
+  function hourglassSvg(left, run) {
+    const H = 7.4, t = H * left, u = H * (1 - left), hw = d => 0.6 + 3.1 * d / 7.6, f = n => n.toFixed(2); // half-width of the glass d above/below the neck
+    const top = t > .15 ? `<path class="sand" d="M${f(7 - hw(t))} ${f(9.6 - t)}H${f(7 + hw(t))}L7.6 9.6H6.4z"/>` : '';
+    const bot = u > .15 ? `<path class="sand" d="M${f(7 - hw(7.6))} 17.6H${f(7 + hw(7.6))}L${f(7 + hw(7.6 - u))} ${f(17.6 - u)}H${f(7 - hw(7.6 - u))}z"/>` : '';
+    return `<svg class="hg" viewBox="0 0 14 20" aria-hidden="true">${top}${bot}${run ? '<line class="fall" x1="7" y1="9.8" x2="7" y2="17.4"/>' : ''}
+      <path d="M3 2C3 6.6 6.4 8.2 6.4 10S3 13.4 3 18h8C11 13.4 7.6 11.8 7.6 10S11 6.6 11 2z" fill="#ffffff1c" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M1.5 1.2h11M1.5 18.8h11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`;
   }
   function candleHtml(v, seat) {
     if (!tourGame(v) || !app.state) return '';
     const c = candleState(app.state, seat);
-    return `<span class="cdl ${c.lit ? 'lit' : ''}" data-clk="${seat}" title="Time on the turn clock"><span class="stick"><i class="wax" style="width:${(c.left * 100).toFixed(1)}%"><i class="flame"></i></i></span><em>${clockText(c.ms)}</em></span>`;
+    return `<span class="cdl ${c.lit ? 'lit' : ''}" data-clk="${seat}" title="Time on the turn clock">${hourglassSvg(c.left, c.lit)}<em>${clockText(c.ms)}</em></span>`;
   }
   function moonLeft(v) { const m = tourMatchOf(v); return m && m.due ? new Date(m.due).getTime() - tourNow() : null; }
   function moonText(ms) { if (ms <= 0) return 'midnight'; const mm = Math.ceil(ms / 60e3), h = Math.floor(mm / 60);
@@ -1203,8 +1212,8 @@
   setInterval(() => {
     if (!app.mode || !app.state || !tourGame(app.state) || document.visibilityState === 'hidden') return;
     document.querySelectorAll('.cdl[data-clk]').forEach(el => {
-      const c = candleState(app.state, +el.dataset.clk), wax = el.querySelector('.wax'), em = el.querySelector('em');
-      el.classList.toggle('lit', c.lit); if (wax) wax.style.width = (c.left * 100).toFixed(1) + '%'; if (em) em.textContent = clockText(c.ms);
+      const c = candleState(app.state, +el.dataset.clk), hg = el.querySelector('.hg'), em = el.querySelector('em');
+      el.classList.toggle('lit', c.lit); if (hg) hg.outerHTML = hourglassSvg(c.left, c.lit); if (em) em.textContent = clockText(c.ms);
     });
     const mo = document.querySelector('.moon'), ms = moonLeft(app.state);
     if (mo && ms != null) { mo.classList.toggle('late', ms < 3600e3); mo.lastElementChild.textContent = moonText(ms); }
