@@ -406,6 +406,8 @@ html[data-theme="felt"] { min-height: 100%; background:
 .hrow.w b { color: var(--gold); }
 .hrow.l b { color: var(--dim); }
 .hrow span { flex: 1; }
+/* the beer mugs beside a name keep their own size (the stretch above drew the foam line out across the row) */
+.hrow .bmugs, .hrow .mug { flex: none; }
 .hrow small { color: var(--dim); }
 
 /* pick your team (draft) */
@@ -1463,3 +1465,29 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .pc .abil { top: 4px; left: 26px; font-size: 17px; padding: 2px 0; }
 .desk[data-theme="felt"] .pc .abil { top: 6px; left: 24px; }
 .desk .arena-row > .pc .abil { font-size: 19px; }
+
+/* ---------- Dec 9: a bigger deck, one more log line, the tomato in the chat box, Activity cards beside your hand, bigger action buttons ---------- */
+/* the draw pile is as tall as the log and chat boxes beside it */
+.desk .dmid > .deckpile { align-self: stretch; height: auto; width: 86px; border-radius: 10px; }
+.desk .dmid > .deckpile b { font-size: 30px; }
+.desk .dmid > .deckpile span { font-size: 12px; }
+.desk .dmid > .deckpile.cr b { font-size: 32px; }
+/* the log shows 6 lines: a tighter heading makes the room */
+.desk .dlogbox .dhead { margin-bottom: 0; line-height: 1; }
+.desk .dlogbox .dfull { line-height: 1; }
+.desk .dmid .dlog { min-height: calc(6 * 1.3em); }
+/* the tomato sits in the chat box, just above the Send button */
+.desk .dmid .dchrow { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.desk .dmid .dchrow .chatlist { flex: 1; min-width: 0; }
+.desk .dmid .dtom { flex: 0 0 64px; display: flex; justify-content: center; margin-bottom: 4px; }
+.desk .dmid .dtom .tombtn { width: 40px; height: 40px; font-size: 20px; }
+.desk .dmid .dtom .tombtn img { width: 26px; height: 26px; }
+.desk .dmid .dchat .chatin .btn { min-width: 64px; }
+/* Activity cards follow right after the cards in your hand */
+.desk .tray .hand > .hgrp { flex: 0 0 auto !important; }
+.desk .tray .hgrp + .hgrp { padding-left: 12px; }
+/* bigger, wider action buttons */
+.desk .tray { grid-template-columns: minmax(0, 1fr) auto 400px; }
+.desk .tray .actions { gap: 10px; }
+.desk .tray .actions button { padding: 14px 10px; font-size: 18px; font-weight: 800; }
+.desk .tray .actions button small { font-size: 11px; }
