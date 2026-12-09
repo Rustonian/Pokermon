@@ -871,7 +871,7 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow) {
 .tavern .gauntbtn:active { transform: scale(.98); }
 
 /* ---------- phone lock screen: phones play from the home screen (renderLock in app.js) ---------- */
-.lock { max-width: 420px; margin: 0 auto; min-height: calc(100dvh - 24px); padding: 28px 10px 8px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
+.lockscr { max-width: 420px; margin: 0 auto; min-height: calc(100dvh - 24px); padding: 28px 10px 8px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
 .lktop { display: flex; align-items: center; gap: 14px; }
 .lkicon { width: 56px; height: 56px; flex-shrink: 0; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
   font-family: 'UnifrakturCook', serif; font-size: 38px; color: var(--gold); }
@@ -879,7 +879,7 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow) {
 .lktag { font-size: 13px; color: var(--dim); }
 .lkh { margin: 4px 0 0; font-family: 'UnifrakturCook', serif; font-weight: 700; font-size: 30px; line-height: 1.1; color: var(--gold); }
 .lkp { margin: 0; font-size: 15px; line-height: 1.45; }
-.lock .bigcode { margin: 0; }
+.lockscr .bigcode { margin: 0; }
 .lkduel { display: flex; align-items: center; gap: 12px; background: var(--bg2); border: 1px solid var(--gold); border-radius: 16px; padding: 12px 14px; }
 .lkduel b { display: block; font-size: 16px; } .lkduel small { color: var(--dim); font-size: 13px; }
 .lkswords { font-size: 26px; }
@@ -897,7 +897,7 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow) {
 .lkarrow svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: lkbob 1.4s ease-in-out infinite; }
 @keyframes lkbob { 50% { transform: translateY(5px); } }
 @media (prefers-reduced-motion: reduce) { .lkarrow svg { animation: none; } }
-.lock .footlinks { text-align: center; }
+.lockscr .footlinks { text-align: center; }
 
 /* ---------- tab bar (Games, Tavern, Ranks, You): every page outside a game once signed in ----------
    It is the last thing in #app and sticks to the bottom of the screen; in the Tavern it is the room's last row. */

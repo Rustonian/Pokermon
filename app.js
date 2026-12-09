@@ -352,7 +352,7 @@
         <div class="bigcode">${esc(code)}</div><p class="lkp">`
       : game ? 'Add Motley52 to your home screen, open it and sign in. Your game is waiting in Your games.'
       : 'On phones, Motley52 is played from your home screen, not the browser. Add it once and your games, challenges and turn alerts are one tap away.';
-    $('#app').innerHTML = `<div class="lock">
+    $('#app').innerHTML = `<div class="lockscr">
       <div class="lktop"><div class="lkicon">M</div><div><div class="lkname">Motley52</div><div class="lktag">A battle card game of olde</div></div></div>
       ${card}
       <h1 class="lkh">${code || game ? 'Thy duel awaits in the app' : 'Played from thy home screen'}</h1>
