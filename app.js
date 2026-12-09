@@ -118,7 +118,7 @@
   function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
   function openSheet(html, onClose) {
     const s = $('#sheet'); s.classList.remove('hidden'); sheetTok++; app.menuOpen = false;
-    s.querySelector('.sheet-panel').innerHTML = html;
+    const p = s.querySelector('.sheet-panel'); p.innerHTML = html; p.ontouchstart = p.ontouchend = null;
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
     clearTimeout(app.autoTm);
   }
@@ -256,6 +256,7 @@
       ${installBtn()}${pushBtn()}
     </div>`;
     withNav();
+    if (!app.newsTm && needsTour()) maybeNews();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
   }
 
@@ -527,7 +528,7 @@
 
   // ---------- home screen sheets: quick start, cards and table, feedback ----------
   // ---------- How to play: a short walkthrough, one screen at a time, each with a "Got it" ----------
-  // Not playable: it just shows real-looking cards and explains them. Opened from "New? Learn to play" on the home screen.
+  // Not playable: it just shows real-looking cards and explains them. Opens on its own for a brand new account (with a welcome card first, see maybeNews), and from "Learn to play" links. Swipe or arrow keys flip the cards.
   // a Player card drawn the way the game draws it, from made-up state (energy cards, damage, statuses)
   function demoCard(id, o) {
     o = o || {};
@@ -599,17 +600,46 @@
       </div>
       <p class="muted">Tap the ✦ on any Player to read its Ability.</p>` },
   ];
-  function showQuick(step) {
-    step = Math.max(0, Math.min(TOUR.length - 1, step | 0));
-    const s = TOUR[step], last = step === TOUR.length - 1;
-    const finish = () => { closeSheet(); if (!app.mode) showPlay('cpu'); };
-    openSheet(`<div class="tour"><div class="tdots">${TOUR.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>
-      <h3>${esc(s.t)}</h3>${s.h()}
-      <button class="btn" ${son(last ? finish : () => showQuick(step + 1))}>${last ? (app.mode ? 'Got it, back to the game' : 'Got it, let’s play') : 'Got it'}</button>
-      <div class="tnav">${step ? `<button class="link" ${son(() => showQuick(step - 1))}>← Back</button>` : '<span></span>'}
-        ${last ? `<button class="link" ${son(showRules)}>Full rules</button>` : `<button class="link" ${son(closeSheet)}>Skip</button>`}</div></div>`);
-    $('#sheet .sheet-panel').scrollTop = 0;
+  // A brand new account sees the walkthrough on its own, with a welcome card in front (app.tourHello).
+  const HELLO = { t: () => `Welcome to Motley52, ${(ACCT.profile && ACCT.profile.username) || app.name || 'friend'}!`, h: () => `
+      <p>Thanks for joining. You are now part of a motley crew of mages, brutes and scoundrels, and we are glad to have you.</p>
+      <p>Here is how the game works. It takes about a minute.</p>
+      <p class="godspeed">Good luck and godspeed.</p>`, go: 'Show me how to play', skip: 'Skip, I know how to play' };
+  const tourSteps = () => app.tourHello ? [HELLO].concat(TOUR) : TOUR;
+  const canSwipe = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  function showQuick(step, dir) {
+    const steps = tourSteps();
+    step = Math.max(0, Math.min(steps.length - 1, step | 0));
+    const s = steps[step], last = step === steps.length - 1;
+    const end = () => { app.tourHello = false; app.tourTok = null; };
+    const finish = () => { end(); closeSheet(); if (!app.mode) showPlay('cpu'); };
+    const skip = () => { end(); closeSheet(); };
+    const next = () => showQuick(step + 1, 'l'), back = () => showQuick(step - 1, 'r');
+    openSheet(`<div class="tour ${dir === 'l' ? 'sl' : dir === 'r' ? 'sr' : ''}"><div class="tdots">${steps.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>
+      ${step === 0 && canSwipe ? '<p class="thint">Swipe to flip through the cards</p>' : ''}
+      <h3>${esc(typeof s.t === 'function' ? s.t() : s.t)}</h3>${s.h()}
+      <button class="btn" ${son(last ? finish : next)}>${last ? (app.mode ? 'Got it, back to the game' : 'Got it, let’s play') : s.go || 'Got it'}</button>
+      <div class="tnav">${step ? `<button class="link" ${son(back)}>← Back</button>` : '<span></span>'}
+        ${last ? `<button class="link" ${son(() => { end(); showRules(); })}>Full rules</button>` : `<button class="link" ${son(skip)}>${s.skip || 'Skip'}</button>`}</div></div>`, end);
+    const panel = $('#sheet .sheet-panel');
+    panel.scrollTop = 0;
+    app.tourTok = sheetTok; app.tourNav = { next: last ? null : next, back: step ? back : null };
+    // swipe left for the next card, right for the one before; mostly-vertical drags still scroll the sheet
+    let sx = null, sy = 0;
+    panel.ontouchstart = e => { if (e.touches.length !== 1) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
+    panel.ontouchend = e => {
+      if (sx == null) return;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const f = dx < 0 ? app.tourNav.next : app.tourNav.back; if (f) f();
+    };
   }
+  // arrow keys flip the walkthrough on a computer
+  document.addEventListener('keydown', e => {
+    if (app.tourTok == null || app.tourTok !== sheetTok || !sheetOpen() || /INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
+    const f = e.key === 'ArrowRight' ? app.tourNav.next : e.key === 'ArrowLeft' ? app.tourNav.back : null;
+    if (f) { e.preventDefault(); f(); }
+  });
   function showSkins() {
     const redo = () => { if (!app.mode && !app.page) refreshLobby(); showSkins(); };
     openSheet(`<h3>Colors</h3><p>Changes how the cards and the table look. You can also switch during a game, from the ☰ menu.</p>
@@ -4286,35 +4316,38 @@
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, done);
   }
   // ---------- welcome (brand new accounts) ----------
-  // A brand new account gets this instead of the news: none of the news is news to someone who just joined.
-  // Shown once, the first time the account lands on the home screen. When the demo exists, point the first button at it.
+  // A brand new account gets the walkthrough instead of the news, with a welcome card in front: none of the news is news
+  // to someone who just joined. Shown once per account, wherever it first lands after signing up: the Games tab, another
+  // tab, or straight into a game from an invite link (then it opens over the game, before their first move).
   const WELCOME_DAYS = 7; // an older account on a new device is not greeted again
   const WELCOME_SINCE = Date.parse('2026-12-05T20:00:00Z'); // when the welcome went live: accounts from before it are not greeted
-  const welcomeKey = () => 'pkm-welcome-' + ACCT.user.id;
+  const tourKey = () => 'pkm-tour-' + ACCT.user.id;
   const joinedAt = () => Date.parse((ACCT.profile && ACCT.profile.created_at) || '') || 0;
   const isNewcomer = () => { const t = joinedAt(); return t >= WELCOME_SINCE && Date.now() - t < WELCOME_DAYS * 864e5; };
+  const needsTour = () => signedIn() && isNewcomer() && !store.get(tourKey());
   // the account was made on or after the day this news went out (NEWS_ID starts with that date)
   const joinedAfterNews = () => { const t = joinedAt(), n = Date.parse(NEWS_ID.slice(0, 10)); return !!t && !!n && t >= n; };
-  function showWelcome() {
-    const done = () => { if (signedIn()) { store.set(welcomeKey(), 1); store.set(newsKey(), NEWS_ID); } };
-    openSheet(`<div class="detail news welcome"><h3>Welcome to Motley52, ${esc(ACCT.profile.username)}!</h3>
-      <p>Thanks for joining our community. You are now part of a motley crew of mages, brutes and scoundrels, and we are glad to have you.</p>
-      <p>New to the game? It takes about a minute to learn.</p>
-      <button class="btn" ${son(() => { done(); closeSheet(); showQuick(); })}>Learn to play</button>
-      <button class="btn ghost" ${son(() => { done(); closeSheet(); })}>I'm ready to play</button>
-      <p class="godspeed">Good luck and godspeed.</p></div>`, done);
+  function showWelcomeTour() {
+    store.set(tourKey(), 1); store.set(newsKey(), NEWS_ID);
+    app.tourHello = true; showQuick(0);
   }
-  // wait a moment so the sign-in sheet and welcome message are out of the way; never cover another sheet or a game
-  function maybeNews() {
+  // wait a moment so the sign-in sheet is out of the way; never cover another sheet.
+  // The walkthrough keeps trying for a while (the player may be picking a username or a game); the news gets one try.
+  function maybeNews(tries) {
     clearTimeout(app.newsTm);
+    tries = tries | 0;
     app.newsTm = setTimeout(() => {
-      if (phoneLocked() || !signedIn() || !ACCT.ready || app.mode || app.page || app.wantGame || app.afterAuth || ACCT.recovery) return;
-      if (!$('#sheet').classList.contains('hidden')) return;
-      if (isNewcomer() && !store.get(welcomeKey())) return showWelcome();
+      app.newsTm = null;
+      if (phoneLocked() || !signedIn() || !ACCT.ready || ACCT.recovery) return;
+      if (needsTour()) {
+        if (sheetOpen() || app.afterAuth || app.wantGame || app.box || app.coin || (app.mode && !app.view)) { if (tries < 60) maybeNews(tries + 1); return; }
+        return showWelcomeTour();
+      }
+      if (app.mode || app.page || app.wantGame || app.afterAuth || sheetOpen()) return;
       if (store.get(newsKey()) === NEWS_ID) return;
       if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
       showNews();
-    }, 700);
+    }, tries ? 1500 : 700);
   }
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
   ACCT.onChange = () => {
@@ -4324,7 +4357,7 @@
     if (phoneLocked()) { render(); if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); } return; }
     if (app.mode === 'cloud' && !signedIn()) return leave();
     if (app.mode) return;
-    if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); return; }
+    if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); maybeNews(); return; }
     render();
     if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); }
     else { if (app.inviteTok === sheetTok && sheetOpen()) showInvite(); resumePending(); }    maybeNews();

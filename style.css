@@ -665,6 +665,13 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tour > .btn { margin-top: 14px; }
 .tour .tnav { display: flex; justify-content: space-between; }
 .tour .tnav .link { margin-top: 10px; }
+.tour p.thint { text-align: center; font-size: 11px; margin: -4px 0 8px; opacity: .75; }
+.tour .godspeed { margin-top: 16px; text-align: center; font-style: italic; opacity: .8; }
+.tour.sl { animation: tourInL .22s ease-out; }
+.tour.sr { animation: tourInR .22s ease-out; }
+@keyframes tourInL { from { opacity: 0; transform: translateX(32px); } }
+@keyframes tourInR { from { opacity: 0; transform: translateX(-32px); } }
+@media (prefers-reduced-motion: reduce) { .tour.sl, .tour.sr { animation: none; } }
 .home .link.learn { display: block; margin: 0 auto 6px; font-size: 13px; }
 /* Get the app sheet: the second heading, above the home screen steps */
 .sheet-panel h3.instead { margin: 18px 0 6px; }
