@@ -267,11 +267,13 @@
   // It sits at the end of #app and sticks to the bottom of the screen (in the Tavern it is the last row of the room).
   const RANK_PAGES = ['ranks', 'characters', 'activities', 'rules'];
   function tabOf(page) { return !page || page === 'tourney' ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
-  function navOn() { return signedIn() && !app.mode && !phoneLocked(); }
+  // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
+  function waitRoom() { return app.mode === 'cloud' && !app.view; }
+  function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
   function navDots() { return { games: myTurnCount(), tavern: duelsWaiting(), you: frIn() }; }
   function navHtml(inGame) {
     if (!(inGame ? signedIn() && !phoneLocked() : navOn())) return '';
-    const cur = inGame ? null : tabOf(app.page), d = navDots(), dk = desk();
+    const cur = inGame ? null : waitRoom() ? 'games' : tabOf(app.page), d = navDots(), dk = desk();
     const ico = { games: '⚔️', tavern: '🍺', ranks: trophyIco(), you: '🛡️' };
     const tabs = [['games', 'Games'], ['tavern', 'Tavern'], ['ranks', 'Ranks']].concat(dk ? [] : [['you', 'You']]);
     // desktop: You sits at the far right as your crest, name and coins; a click on any of it opens your profile
@@ -313,6 +315,7 @@
   }
   function goTab(k) {
     closeSheet();
+    if (waitRoom()) { app.page = null; leave(); if (k === 'games') return; } // the game stays saved on the Games tab
     if (k === 'games') { if (app.page) setPage(null, true); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (k === 'tavern') return openTavern();
     if (k === 'ranks') return setPage(RANK_PAGES.includes(app.page) ? app.page : app.ranksTab || 'ranks', true);
@@ -1693,7 +1696,7 @@
       renderOverlay(null);
       if (app.mode === 'cloud') {
         const r = cloud.row || {}, mine = r.host === ACCT.uid();
-        $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley52</h1>${statusHtml}
+        $('#app').innerHTML = `<div class="lobby wroom"><h1 class="logo">Motley52</h1>${statusHtml}
           ${r.guest ? `<div class="box"><h3>Starting</h3><p class="muted">Setting up your game with ${esc(mine ? r.guest_name : r.host_name)}…</p></div>`
           : `<div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. They sign in (or create a free account) and the game starts.</p>
@@ -1703,6 +1706,7 @@
           <p class="muted">This game is saved to your account. You can close this page: it will be on your Games tab when your friend joins.</p>`}
           <button class="link" ${on(leave)}>Back to home</button>
           ${!r.guest && mine ? ` · <button class="link" ${on(cancelCloud)}>Cancel this game</button>` : ''}</div>`;
+        withNav();
       } else if (app.mode === 'host') {
         $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley52</h1>${statusHtml}
           <div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
@@ -1825,6 +1829,13 @@
         ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>Teleport<small>${esc(E.BY_ID[P.chars[tp[0]].cid].name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
         <button data-key="d" ${mayAct && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw${kbd('D')}</button>
         <button data-key="e" class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn${kbd('E')}</button></div>
+        <div class="playinfo">${info}</div>`;
+    } else {
+      // picking teams, choosing Arena Players, game over: the same bar stays in place, greyed out, so the bottom of the screen never jumps
+      const info = v.phase === 'draft' ? (v.draft.turn === me ? 'Pick a Player for your team above.' : `Waiting for ${esc(O.name)} to pick…`)
+        : v.phase === 'setup' ? (P.ready ? `Waiting for ${esc(O.name)}…` : 'Choose your Arena Player above.') : '';
+      html += `<div class="actions">${[['a', 'Attack', 'A'], ['r', 'Retreat', 'R'], ['d', 'Draw', 'D'], ['e', 'End turn', 'E']].map(([k, l, K]) =>
+        `<button data-key="${k}" disabled>${l}${kbd(K)}</button>`).join('')}</div>
         <div class="playinfo">${info}</div>`;
     }
 
