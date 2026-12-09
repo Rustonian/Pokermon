@@ -4778,6 +4778,7 @@
   }
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
   ACCT.onChange = () => {
+    if (ACCT.linkError && ACCT.ready && !app.linkShown) { app.linkShown = true; setTimeout(() => toast(ACCT.linkError), 400); }
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); PUSH.sync(); }
     else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
     tour.at = 0;
@@ -4789,7 +4790,7 @@
     if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); }
     else { if (app.inviteTok === sheetTok && sheetOpen()) showInvite(); resumePending(); }    maybeNews();
   };
-  if (ACCT.linkError) setTimeout(() => toast(ACCT.linkError), 400);
+  if (ACCT.linkError && !app.linkShown) { app.linkShown = true; setTimeout(() => toast(ACCT.linkError), 400); }
 
   // ---------- boot ----------
   const hostCode = (params().get('host') || '').toUpperCase();
