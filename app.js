@@ -2539,7 +2539,7 @@
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
       <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
       <p>Tap a name to challenge them, buy them a beer, see their profile, or mute them.</p>
-      <p>🏮 <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
+      <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
@@ -3457,7 +3457,7 @@
       ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
       ${chal}
       ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
-      ${p.regular ? `<div class="regular"><b>🏮 Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
+      ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>Close</button>` : `
       <div class="pstats">
         <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
