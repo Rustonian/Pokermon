@@ -1247,6 +1247,7 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .pc .aneed, .desk .pc.bc .aneed { font-size: 10.5px; }
 /* the ability, written out on the card (the star in the corner still shows the tip) */
 .abtx { font-size: 10.5px; line-height: 1.3; margin-top: 4px; padding: 4px 6px; border-radius: 6px; background: #b07d1214; color: #6b4a06; }
+.abtx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* desktop shows the ability name only (Dec 9); hover for what it does */
 .abtx b { color: #b07d12; font-weight: 400; }
 [data-cards="cb"] .abtx { background: #ffffff10; color: var(--gold); }
 /* a slimmer middle strip and tray, so the board fits a laptop screen */
@@ -1292,11 +1293,7 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .yright .subtabs { margin-top: 0; }
 .desk .yright .pstats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .desk .yright .bdgs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-/* the Player's picture moves up beside the name, so a card is short enough for both sides to fit a laptop screen */
 .desk .pc.big { padding-top: 8px; }
-.desk .pc .ic, .desk .pc.bc .ic { position: absolute; top: 6px; right: 8px; font-size: 26px; line-height: 1; z-index: 1; }
-.desk .pc .nm { padding: 1px 34px 0 16px; min-height: 22px; display: flex; align-items: center; }
-.desk .pc .stat { right: 38px; }
 .desk .pc .abil { display: none; } /* the ability is written out on the card */
 .desk .side { padding-top: 24px; }
 .desk .sidehead { top: 5px; }
@@ -1304,8 +1301,6 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .bench { padding: 4px 8px; }
 .desk .arena-row > .pc.big { margin: 4px 0; }
 .desk .pc.big { min-height: 212px; }
-.desk .pc .nm { padding-left: 21px; padding-right: 30px; font-size: 14px; }
-.desk .pc .ic, .desk .pc.bc .ic { font-size: 24px; }
 .abtx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; cursor: help; } /* a long ability shows its first lines; hover for all of it */
 html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; display: block; min-height: 0; }
 /* tighter still, so a game with the menu on top fits a laptop screen */
@@ -1333,8 +1328,6 @@ html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; display: b
 .desk .side .bench-label { left: calc(10px + var(--paw) + 22px); }
 .desk .bench { align-self: center; } /* the Bench is only as tall as its cards, so the Arena card stands taller */
 .desk .bench > .pc.big { min-height: 204px; }
-.desk .arena-row > .pc .ic { font-size: 32px; top: 7px; right: 9px; }
-.desk .arena-row > .pc .nm { font-size: 17px; padding-right: 40px; min-height: 30px; }
 .desk .arena-row > .pc .meta { font-size: 12px; }
 .desk .arena-row > .pc .hptxt { font-size: 14px; }
 .desk .arena-row > .pc .hpbar { height: 10px; }
@@ -1342,7 +1335,6 @@ html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; display: b
 .desk .arena-row > .pc .admg { font-size: 21px; }
 .desk .arena-row > .pc .aneed { font-size: 11px; }
 .desk .arena-row > .pc .abtx { font-size: 11.5px; -webkit-line-clamp: 4; line-clamp: 4; }
-.desk .arena-row > .pc .stat { right: 46px; }
 .desk .arena-row > .pc.big:not(.ko) { box-shadow: 0 0 0 2px #ffffff55, 0 6px 14px #00000080; }
 .desk .bench .abtx { -webkit-line-clamp: 2; line-clamp: 2; }
 /* a little less height for the hand, to make room */
@@ -1378,3 +1370,22 @@ html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; display: b
 .tray > .tabbar.ingame { position: static; margin: 6px -12px 0; padding: 2px 6px calc(2px + env(safe-area-inset-bottom)); box-shadow: none; backdrop-filter: none; background: none; }
 .tray > .tabbar.ingame .tab { min-height: 42px; padding: 2px 0; }
 .tray > .tabbar.ingame .tab .ti { font-size: 19px; height: 22px; line-height: 22px; }
+
+/* Dec 9: the picture sits centered at the top of the card again, as on phones; the name sits under it */
+.desk .pc .ic, .desk .pc.bc .ic { font-size: 22px; line-height: 1; margin: 0; }
+.desk .pc .nm { font-size: 14px; text-align: center; margin-top: 1px; }
+.desk .arena-row > .pc .ic { font-size: 28px; }
+.desk .arena-row > .pc .nm { font-size: 17px; }
+/* the log preview strip goes: the full log is in the side panel on the right */
+.desk .mid .logstrip { display: none; }
+/* the menu across the top stays put while the page scrolls, in a game and in the Tavern too */
+.desk .tabbar, .desk .tabbar.ingame, .desk #app:has(.tavroom) .tabbar { position: sticky; top: 0; z-index: 30; }
+.desk .dmain:has(> .tabbar) ~ .dside, html.desk #app:has(> .tabbar.ingame) .dside { top: 60px; height: calc(100dvh - 70px); }
+html.desk #app:has(> .tabbar.ingame) .dmain { min-height: calc(100dvh - 72px); }
+/* a little tighter, so the board, the menu and the hand still fit a laptop screen with the picture on top */
+.desk .pc.big { padding-top: 5px; }
+.desk .pc .ic, .desk .pc.bc .ic { font-size: 20px; }
+.desk .arena-row > .pc .ic { font-size: 25px; }
+.desk .arena-row > .pc .atk { padding: 4px 8px; }
+.desk .pc .hptxt { margin-top: 1px; }
+.desk .tray { padding-top: 6px; }
