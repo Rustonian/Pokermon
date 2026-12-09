@@ -518,7 +518,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   grandmaster        be #1 on the leaderboard after a ranked game
 --   family_feud, davy_jones, daddy_issues, bullseye, black_death   character matchups (win or lose): Barbarian knocks out
 --                      the Undead Barbarian; Siren's Drowning Wave knocks out the Pirate Gang; Demi God knocks out Zeus; Elf's
---                      Moonlit Arrow knocks out a Cyclops on the Bench; Street Rat's Plague infects the Jolly King
+--                      Moonlit Arrow knocks out a Cyclops on the Bench; Street Rat's Plague knocks out the Jolly King (the hit or its infection)
 --   cleared_the_bar    beat every Tavern Regular (friendlies, so not from award_badges: see regular_wins in section 21)
 --   martyr             win a game in which one of your attacks knocked out an opposing Player and your own attacker with it
 --   tiny_but_mighty    Tiny Punch knocks out a Player of 100 HP or more (win or lose)
@@ -602,7 +602,7 @@ begin
       'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave knocked out the Pirate Gang (Davy Jones)
       'di', coalesce((x->>'di')::boolean, false),                     -- Demi God knocked out Zeus (Daddy Issues)
       'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
-      'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague infected the Jolly King (Black Death)
+      'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
   return jsonb_build_object('v', 1,
