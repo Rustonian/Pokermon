@@ -2954,7 +2954,7 @@
     const nw = $('#tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
     const db = $('#duelbox'); if (db) db.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u) tavernWho(t.dataset.u, t.dataset.n, null); };
     tavernDraw(true);
-    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; i.oninput = tavSendState; tavSendState(); }
+    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; i.oninput = tavSendState; i.onfocus = tavFollow; i.onblur = () => setTimeout(tavFollow, 50); tavSendState(); }
     if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
     beerLoad();
   }
@@ -2977,16 +2977,30 @@
     tavWire(typed);
     tavFit();
   }
-  // keep the page exactly as tall as what's visible, so the message bar sits right above the keyboard
+  // keep the page exactly as tall as what's visible, so the message bar sits right above the keyboard.
+  // The listeners are added once and stay for the whole visit: they used to switch themselves off the first time
+  // you left the Tavern and never came back on, so the keyboard then covered the message bar (Dec 8).
   function tavFit() {
     const vv = window.visualViewport;
-    const fit = () => {
-      if (app.page !== 'tavern' || app.mode || !$('.tavroom')) { if (vv) vv.removeEventListener('resize', fit); document.documentElement.style.removeProperty('--tavh'); return; }
-      if (vv) { document.documentElement.style.setProperty('--tavh', Math.round(vv.height) + 'px'); if (window.scrollY) window.scrollTo(0, 0); }
-      const box = $('#tavlist'); if (box && document.activeElement === $('#tavin')) box.scrollTop = box.scrollHeight;
-    };
-    if (vv && !tav.fitOn) { tav.fitOn = true; vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
-    fit();
+    if (!vv) return;
+    if (!tav.fit) {
+      tav.fit = () => {
+        const root = document.documentElement;
+        if (app.page !== 'tavern' || app.mode || !$('.tavroom')) { root.style.removeProperty('--tavh'); return; }
+        root.style.setProperty('--tavh', Math.round(vv.height) + 'px');
+        if (window.scrollY) window.scrollTo(0, 0);
+        const box = $('#tavlist'); if (box && document.activeElement === $('#tavin')) box.scrollTop = box.scrollHeight;
+      };
+      vv.addEventListener('resize', tav.fit); vv.addEventListener('scroll', tav.fit);
+    }
+    tav.fit();
+  }
+  // follow the keyboard as it slides up or down, in case the phone only reports its size partway through
+  function tavFollow() {
+    if (!tav.fit) return;
+    const end = Date.now() + 700;
+    const step = () => { tav.fit(); if (Date.now() < end) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   // the Tavern over a game, from the in-game menu: the game keeps going underneath, and closing drops you back on the board
   function openTavernSheet() {
