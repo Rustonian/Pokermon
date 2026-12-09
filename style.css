@@ -1443,3 +1443,8 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .dtav .tavdock .btn { height: 38px; padding: 0 14px; font-size: 14px; }
 .desk .dtav .ferr { margin: 0; min-height: 0; }
 .desk .dtav .dkeys { font-size: 11px; }
+
+/* Dec 9: on desktop the ability star sits to the right of the class suit, where it's easier to spot */
+.desk .pc .abil { top: 4px; left: 26px; font-size: 17px; padding: 2px 0; }
+.desk[data-theme="felt"] .pc .abil { top: 6px; left: 24px; }
+.desk .arena-row > .pc .abil { font-size: 19px; }
