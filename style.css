@@ -1585,3 +1585,7 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .tavern .tavbuym { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 6px 14px; border-radius: 14px;
   background: linear-gradient(#f0c24a, #d9a12e); border: 1.5px solid #f6d79a; color: #3b2304; font: 800 16px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
 .tavern .tavbuym:active { transform: scale(.98); }
+
+/* Dec 9: the wallet: the word Wallet before your coins where there's room, a money bag where it's tight */
+.wlab { font-weight: 700; color: var(--dim, #d9bf98); margin-right: 2px; }
+.wbag { margin-right: 1px; }
