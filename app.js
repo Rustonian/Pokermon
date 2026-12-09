@@ -265,7 +265,7 @@
   const RANK_PAGES = ['ranks', 'characters', 'activities', 'rules'];
   function tabOf(page) { return !page || page === 'tourney' ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
   function navOn() { return signedIn() && !app.mode && !phoneLocked(); }
-  function navDots() { return { games: myTurnCount(), tavern: duelsWaiting() }; }
+  function navDots() { return { games: myTurnCount(), tavern: duelsWaiting(), you: frIn() }; }
   function navHtml() {
     if (!navOn()) return '';
     const cur = tabOf(app.page), d = navDots();
@@ -2517,6 +2517,84 @@
       if (was !== JSON.stringify(regs.list)) tavernCount(); }, () => { regs.busy = false; regs.at = Date.now(); });
   }
   setInterval(() => { if (document.visibilityState !== 'hidden') regLoad(); }, 60000);
+  // ---------- friends and foes (section 20 of schema.sql) ----------
+  // A request, accepted by the other player, connects you. Each of you labels the other friend or foe: only a label
+  // (both work the same) that only you can see. The Tavern shows beer orders from your connections. Lives in the
+  // You tab's Friends section, on profiles, and in the Tavern's name menu. The Regulars accept requests on their own.
+  const fr = { list: null, uid: null, busy: false, at: 0 };
+  function frLoad(force) {
+    if (!signedIn() || !ACCT.friends || fr.busy || (!force && fr.uid === ACCT.uid() && Date.now() - fr.at < 30000)) return;
+    fr.busy = true; const uid = ACCT.uid();
+    ACCT.friends().then(l => {
+      fr.busy = false; if (ACCT.uid() !== uid) return;
+      const was = JSON.stringify(fr.list); fr.list = Array.isArray(l) ? l : []; fr.uid = uid; fr.at = Date.now();
+      if (was === JSON.stringify(fr.list)) return;
+      tavernDraw(); navPaint();
+      if (!app.mode && app.page === 'you') render();
+    }, () => { fr.busy = false; fr.at = Date.now(); });
+  }
+  setInterval(() => { if (document.visibilityState !== 'hidden') frLoad(); }, 60000);
+  function frMine() { return signedIn() && fr.uid === ACCT.uid() && fr.list ? fr.list : []; }
+  function frRow(id) { return frMine().find(f => f.id === id) || null; }
+  function frIn() { return frMine().filter(f => f.status === 'in').length; }
+  function frConnected(id) { const f = frRow(id); return !!f && f.status === 'friend'; }
+  const KIND = { friend: ['🤝', 'friend'], foe: ['🗡️', 'foe'] };
+  // what the friend button says for this player right now: [label, note]
+  function frBtn(id) {
+    const f = frRow(id);
+    if (!f) return ['🤝 Send a friend request', 'Their beer orders will show in your Tavern'];
+    if (f.status === 'out') return ['⏳ Request sent', 'Tap to cancel'];
+    if (f.status === 'in') return ['🤝 Wants to join your company', 'Accept or decline'];
+    const k = KIND[f.kind] || KIND.friend;
+    return [`${k[0]} Your ${k[1]}`, 'Tap to switch or remove · only you see the label'];
+  }
+  // the one tap for everything: send, cancel, answer, relabel or remove. after() runs when it is done (back to where you were)
+  async function frAct(id, name, after) {
+    const f = frRow(id);
+    try {
+      if (!f) {
+        const k = await choose(`Send ${name} a friend request as…`, [
+          { label: '🤝 A friend', sub: 'Only you see this label', value: 'friend' },
+          { label: '🗡️ A foe', sub: 'Only you see this label. It works the same as a friend', value: 'foe' }]);
+        if (k) { const r = await ACCT.friendRequest(id, k); toast(r === 'friend' ? `${name} is now your ${k}.` : `Request sent to ${name}.`); }
+      } else if (f.status === 'out') {
+        const c = await choose(`Your request to ${name}`, [{ label: 'Cancel the request', sub: 'They won’t be told', value: 'x' }]);
+        if (c) { await ACCT.friendRemove(id); toast('Request cancelled.'); }
+      } else if (f.status === 'in') {
+        const c = await choose(`${name} wants to join your company`, [
+          { label: '🤝 Accept as a friend', sub: 'Only you see this label', value: 'friend' },
+          { label: '🗡️ Accept as a foe', sub: 'Only you see this label', value: 'foe' },
+          { label: 'Decline', sub: 'They won’t be told', value: 'no' }]);
+        if (c === 'no') { await ACCT.friendAnswer(id, false); toast('Request declined.'); }
+        else if (c) { await ACCT.friendAnswer(id, true, c); toast(`${name} is now your ${c}.`); }
+      } else {
+        const other = f.kind === 'foe' ? 'friend' : 'foe';
+        const c = await choose(name, [
+          { label: `${KIND[other][0]} Make them your ${other}`, sub: 'Only you see this label', value: other },
+          { label: 'Remove from your company', sub: 'You can send a new request later', value: 'rm' }]);
+        if (c === 'rm') {
+          const sure = await choose(`Remove ${name}?`, [{ label: 'Yes, remove', sub: 'Their beer orders stop showing in your Tavern', value: 1 }]);
+          if (sure) { await ACCT.friendRemove(id); toast(`${name} is no longer in your company.`); }
+        } else if (c) { await ACCT.friendLabel(id, c); toast(`${name} is now your ${c}.`); }
+      }
+    } catch (e) { toast(e.message); }
+    frLoad(true);
+    if (after) after(); else if (sheetOpen() && !app.mode && app.page === 'you') closeSheet();
+  }
+  // the You tab's Friends section: requests to you, your company, and requests you sent
+  function frListHtml() {
+    if (!fr.list || fr.uid !== ACCT.uid()) { frLoad(); return '<p class="muted">Gathering your company…</p>'; }
+    const row = (f, end) => `<div class="frrow"><button class="frwho" ${on(() => showProfile(f.id))}>${crestOf(f, 26)}<span><b>${esc(f.username)}</b>
+        <small>${f.regular ? 'Tavern Regular' : f.status === 'friend' ? 'Tap to see their profile' : 'Sent ' + ago(f.at)}</small></span></button>${end}</div>`;
+    const ins = fr.list.filter(f => f.status === 'in'), outs = fr.list.filter(f => f.status === 'out'), conn = fr.list.filter(f => f.status === 'friend');
+    let h = '';
+    if (ins.length) h += `<p class="step">Asking to join your company</p>` + ins.map(f => row(f, `<button class="dbtn go" ${on(() => frAct(f.id, f.username))}>Answer</button>`)).join('');
+    h += `<p class="step">Your friends and foes · ${conn.length}</p>` + (conn.length ? conn.map(f => { const k = KIND[f.kind] || KIND.friend;
+      return row(f, `<button class="frchip${f.kind === 'foe' ? ' foe' : ''}" ${on(() => frAct(f.id, f.username))}>${k[0]} ${k[1][0].toUpperCase() + k[1].slice(1)}</button>`); }).join('')
+      : '<p class="muted">Nobody yet. Tap a name in the Tavern, or open a profile, and send a friend request. Once they accept, their beer orders show in your Tavern.</p>');
+    if (outs.length) h += `<p class="step">Waiting on their answer</p>` + outs.map(f => row(f, `<button class="dbtn" ${on(() => frAct(f.id, f.username))}>Cancel</button>`)).join('');
+    return h;
+  }
   function isReg(id) { return !!id && regs.list.some(r => r.id === id); }
   // who is in the Tavern: the players on the page, plus the Regulars who are in
   function hereList() {
@@ -2529,7 +2607,7 @@
   function setMuted(id, on) { const m = muted().filter(x => x !== id); if (on) m.push(id); store.set(muteKey(), m.slice(-200)); }
   // keep listening to the room's count while signed in; rejoin under the new account when it changes
   function tavernRoom() {
-    duelWatch(); regLoad();
+    duelWatch(); regLoad(); frLoad();
     const me = signedIn() ? ACCT.uid() : null;
     if (tav.roomFor === me) return;
     if (tav.room) { try { ACCT.dropChannel(tav.room); } catch (e) { } }
@@ -2609,7 +2687,8 @@
   }
   function tavCrest(id, name) { const p = tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
   // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
-  const tavShown = r => r.kind === 'say' || r.kind === 'beer';
+  // beer orders show only when they're for you, by you, or by someone in your company (friends and foes)
+  const tavShown = r => r.kind === 'say' || (r.kind === 'beer' && (r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
   function tavLine(r, prev) {
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
@@ -2667,6 +2746,7 @@
     }
     items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and beers' : 'Record, badges and beers', value: 'p' });
     items.push({ label: id === me ? '🍺 Order yourself a beer' : `🍺 Buy ${esc(name)} a beer`, sub: `${esc(beerHolding(id))} · 🪙 1`, value: 'b' });
+    if (id !== me) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
     if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
     if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
     if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'u0' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
@@ -2677,6 +2757,7 @@
     if (pick === 'cg') { const p = busyWith(id); if (p) { closeSheet(); switchGame(p.id); } return; }
     if (pick === 'p') return showProfile(id);
     if (pick === 'b') return beerBar(id, name);
+    if (pick === 'f') return frAct(id, name, tav.sheet ? tavBack : closeSheet);
     if (pick !== 'u0' && tav.sheet) tavBack();
     if (pick === 'cw') toast(`Your challenge to ${name} is waiting on their answer.`);
     else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); duelPaint(); }
@@ -2695,7 +2776,7 @@
   function tavInfo() {
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
       <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
-      <p>Tap a name to challenge them, buy them a beer, see their profile, or mute them.</p>
+      <p>Tap a name to challenge them, buy them a beer, see their profile, send a friend request, or mute them. Beer orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
       <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
@@ -3640,6 +3721,7 @@
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Crest &amp; shop</button>` : ''}</div></div>
       ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
       ${chal}
+      ${!mine && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
       ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
       ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>Close</button>` : `
@@ -3676,15 +3758,17 @@
   function renderYou() {
     handlers = [];
     if (!signedIn()) { app.page = null; return renderLobby(); }
-    youLoad();
+    youLoad(); frLoad();
     const me = ACCT.uid(), p = you.p && you.p.id === me ? you.p : null;
     const prof = { id: me, username: ACCT.profile.username, crest: ACCT.profile.crest };
     const coins = shop.w && shop.uid === me ? num(shop.w.coins) : '…';
     const st = p ? statuses(p) : [];
     const has = (p && p.badges) || {}, earned = p ? BADGES.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length : 0;
-    const tabs = `<div class="subtabs two"><button class="opt ${you.tab === 'stats' ? 'on' : ''}" ${on(() => { you.tab = 'stats'; render(); })}>Stats</button>
-      <button class="opt ${you.tab === 'badges' ? 'on' : ''}" ${on(() => { you.tab = 'badges'; render(); })}>Badges${p ? ` · ${earned}/${BADGES.length}` : ''}</button></div>`;
-    const body = !p ? '<p class="muted">Loading your profile…</p>'
+    const nIn = frIn();
+    const tabs = `<div class="subtabs two three"><button class="opt ${you.tab === 'stats' ? 'on' : ''}" ${on(() => { you.tab = 'stats'; render(); })}>Stats</button>
+      <button class="opt ${you.tab === 'badges' ? 'on' : ''}" ${on(() => { you.tab = 'badges'; render(); })}>Badges${p ? ` · ${earned}/${BADGES.length}` : ''}</button>
+      <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
+    const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only.</p>`
       : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>`;
     $('#app').innerHTML = `<div class="lobby youtab">
@@ -3770,6 +3854,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') { PUSH.clear(); PUSH.badge(myTurnCount()); } });
   function showProfile(id, fromBoard) {
     if (!ACCT.enabled || !id) return;
+    frLoad();
     const shut = `<button class="btn ghost" ${son(closeSheet)}>Close</button>`;
     openSheet(`<h3>Profile</h3><p>Loading…</p>${shut}`);
     const tok = sheetTok;

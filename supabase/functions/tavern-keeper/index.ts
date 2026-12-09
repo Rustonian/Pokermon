@@ -203,6 +203,16 @@ async function duels(regs: Reg[], games: Any[], only?: number) {
     if (!r) continue;
     try { await doAs(r, 'ask', { id: d.id }); } catch (e) { console.error('ask', (e as Error).message); }
   }
+  // friend requests sent to a Regular (section 20): accepted after a minute or two
+  const ids = [...byId.keys()].join(',');
+  const { data: asks } = await admin.from('friends').select('a, b, asked_by, created_at').eq('accepted', false).or(`a.in.(${ids}),b.in.(${ids})`);
+  for (const f of (asks || []) as Any[]) {
+    const bot = byId.get(f.a) && f.asked_by !== f.a ? f.a : byId.get(f.b) && f.asked_by !== f.b ? f.b : null;
+    if (!bot || byId.has(f.asked_by)) continue;
+    if (now - Date.parse(f.created_at) < (30 + fixed(f.a + f.b) * 120) * 1000) continue;
+    const { error } = await admin.rpc('regular_friend_accept', { p_bot: bot, p_other: f.asked_by });
+    if (error) console.error('friend', error.message);
+  }
   // challenges sent to a Regular (from a profile or the Tavern): accepted after a little while
   for (const g of games) {
     if (g.status !== 'challenge' || !byId.has(g.guest)) continue;
