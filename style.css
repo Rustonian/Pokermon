@@ -523,6 +523,8 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .regular { margin: 10px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: rgba(255, 190, 80, .08); display: flex; flex-direction: column; gap: 4px; }
 .regular b { color: var(--gold); display: flex; align-items: center; gap: 6px; }
 .reglamp { width: 24px; height: 24px; vertical-align: -6px; flex: none; }
+.reglamp.rlname { display: inline-block; vertical-align: middle; margin-left: 4px; object-fit: contain; }
+.wst .reglamp.rlname { margin-left: 0; vertical-align: -3px; }
 .regular small { opacity: .75; font-size: 12px; }
 .pstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
 .pstats div { padding: 9px 4px; border-radius: 12px; border: 1px solid var(--line); text-align: center; min-width: 0; }

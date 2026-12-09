@@ -2671,7 +2671,7 @@
     if (!signedIn() || !ACCT.regulars || regs.busy || (!force && regs.uid === ACCT.uid() && Date.now() - regs.at < 55000)) return;
     regs.busy = true; const uid = ACCT.uid();
     ACCT.regulars().then(l => { regs.busy = false; if (ACCT.uid() !== uid) return; const was = JSON.stringify(regs.list); regs.list = Array.isArray(l) ? l : []; regs.at = Date.now(); regs.uid = uid;
-      if (was !== JSON.stringify(regs.list)) tavernCount(); }, () => { regs.busy = false; regs.at = Date.now(); });
+      if (was !== JSON.stringify(regs.list)) { tavernCount(); tavernDraw(); if (app.mode && !sheetOpen()) render(); } }, () => { regs.busy = false; regs.at = Date.now(); });
   }
   setInterval(() => { if (document.visibilityState !== 'hidden') regLoad(); }, 60000);
   // ---------- friends and foes (section 20 of schema.sql) ----------
@@ -2753,6 +2753,9 @@
     return h;
   }
   function isReg(id) { return !!id && regs.list.some(r => r.id === id); }
+  // The Regulars' iron lantern, a status icon beside their name wherever the beers show (Dec 9): the Tavern chat,
+  // who's here, their profile, the top of a game and the leaderboard. Empty for everyone else.
+  function regLamp(id, h) { return isReg(id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.svg?v=${VER}" style="width:${h}px;height:${h}px" alt="Tavern Regular" title="Tavern Regular">` : ''; }
   // who is in the Tavern: the players on the page, plus the Regulars who are in
   function hereList() {
     const seen = new Set(), out = [];
@@ -2856,7 +2859,7 @@
     }
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}${beerChip(r.user_id, 20)}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
+      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, 18)}${beerChip(r.user_id, 20)}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
   }
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
@@ -2927,7 +2930,7 @@
   }
   function showHere() {
     const list = hereList();
-    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${beerChip(h.id, 18)}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
+    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${regLamp(h.id, 18)}${beerChip(h.id, 18)}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Close'}</button>`);
   }
   function tavInfo() {
@@ -3896,7 +3899,8 @@
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
     if (u && u[seat]) beerLoad();
-    const t = [p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], 16) : '', coin].filter(Boolean).join(' ');
+    if (u && u[seat]) regLoad();
+    const t = [u && u[seat] ? regLamp(u[seat], 16) : '', p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], 16) : '', coin].filter(Boolean).join(' ');
     return t ? `<span class="wst">${t}</span>` : '';
   }
   // (named apart from statusIcons above: two functions with one name left the cards without their status icons)
@@ -4101,7 +4105,7 @@
       : g && chalIn(g) ? `<button class="btn" ${son(() => showChallenge(g))}>⚔️ Answer their challenge</button>`
       : g ? '<p class="muted">You have an open challenge to this player.</p>'
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
-    return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}${beerChip(p.id, 26)}</h3>
+    return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}${p.regular || isReg(p.id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.svg?v=${VER}" style="width:24px;height:24px" alt="Tavern Regular" title="Tavern Regular">` : ''}${beerChip(p.id, 26)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Crest &amp; shop</button>` : ''}</div></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       ${chal}
@@ -4344,7 +4348,7 @@
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
     return `<p class="lbnote">Ranked by wins. Only your first game against each player each day counts (a new day starts at midnight Central). Tap a name for their profile.</p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, 18)}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
       ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
