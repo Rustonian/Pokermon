@@ -511,8 +511,13 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the name box: name; rank and bragging icons get their own line underneath */
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.who.tg { flex-wrap: wrap; column-gap: 4px; }
 .who b { flex: 1; min-width: 0; }
-.who .wst { order: 3; flex: 0 0 100%; font-size: 13px; line-height: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.who .wst { order: 3; flex: 0 0 100%; font-size: 13px; line-height: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-align: right; }
+/* tournament games: the hourglass sits bottom left and the bragging icons bottom right, on one line */
+.who.tg b { flex: 0 0 100%; }
+.who.tg .cdl { order: 3; flex: 0 0 auto; width: auto; }
+.who.tg .wst { order: 4; flex: 1 1 0; min-width: 0; text-align: right; margin-top: 3px; }
 .stchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .stchip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .regular { margin: 10px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: rgba(255, 190, 80, .08); display: flex; flex-direction: column; gap: 4px; }
