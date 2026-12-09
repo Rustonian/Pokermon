@@ -262,6 +262,13 @@
     if (error) fail(error);
     return (data || []).map(b => ({ id: b.id, holder: b.holder, beer: b.beer, bought_by: b.bought_by, by_name: b.buyer && b.buyer.username, created_at: b.created_at }));
   };
+  // the beers the two players of a game poured for themselves or each other since the game began (for its log)
+  A.gameBeers = async (uids, since) => {
+    const { data, error } = await sb.from('beers').select('id, holder, beer, bought_by, created_at')
+      .in('holder', uids).in('bought_by', uids).gte('created_at', new Date(since).toISOString()).order('id');
+    if (error) fail(error);
+    return data || [];
+  };
   // buy a beer for a player (yourself included): 1 coin. Returns { coins, beer }
   A.buyBeer = async (holder, beer) => {
     const { data, error } = await sb.rpc('buy_beer', { p_for: holder, p_beer: beer });

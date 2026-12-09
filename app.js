@@ -886,7 +886,7 @@
     // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
     if (!app.state && row.guest && !isChal(row) && row.status !== 'over') {
       app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney ? true : null);
-      app.state.meta = { gid: uuid(), uids: [row.host, row.guest] };
+      app.state.meta = { gid: uuid(), uids: [row.host, row.guest], at: Date.now() };
       if (row.chal) app.state.meta.chal = true; // began as a challenge: the deck wears the challenger's crest
       if (isReg(row.host) || isReg(row.guest)) Object.assign(app.state.meta, { unranked: true, regular: true }); // a Tavern Regular: always a friendly
       // a tournament match: Christmas Players in the pool, and it never goes on the leaderboard
@@ -1752,7 +1752,7 @@
 
     // draw pile + log strip
     html += `<div class="mid">${deckPile(v, v.deckCount + (undealt ? P.hand.length + O.handCount : 0))}
-      <div class="logstrip" ${on(showLog)}>${v.log.slice(-5).map(logLine).join('')}</div>${midBtns(v)}</div>`;
+      <div class="logstrip" ${on(showLog)}>${logItems(v).slice(-5).map(logRow).join('')}</div>${midBtns(v)}</div>`;
 
     // prompts
     html += renderPrompt(v);
@@ -2378,7 +2378,7 @@
 
   function showLog() {
     // same order as the strip on the game screen: oldest at the top, newest at the bottom, opened at the newest
-    openSheet(`<h3>Game log</h3><div class="logfull">${app.view.log.map(logFullLine).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    openSheet(`<h3>Game log</h3><div class="logfull">${logItems(app.view).map(logFullLine).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     const p = $('#sheet .sheet-panel'); p.scrollTop = p.scrollHeight;
   }
   // ---------- chat ----------
@@ -2393,10 +2393,12 @@
     const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
   }
-  function logFullLine(l, i) {
-    const t = logTime((app.view.logAt || [])[i]);
-    if (!t) return logLine(l);
-    return `<div class="${isSay(l) ? 'say ' : ''}stamped"><span>${esc(l)}</span><span class="lt">${t}</span></div>`;
+  // a log row: a game line, or a beer line (glog.beer, shown in the log but never part of the game itself)
+  function logRow(it) { return it.beer ? `<div class="beer">${esc(it.l)}</div>` : logLine(it.l); }
+  function logFullLine(it) {
+    const t = logTime(it.at);
+    if (!t) return logRow(it);
+    return `<div class="${it.beer ? 'beer ' : isSay(it.l) ? 'say ' : ''}stamped"><span>${esc(it.l)}</span><span class="lt">${t}</span></div>`;
   }
   // ---------- live chat in a game ----------
   // Either player can talk at any time, on either turn. Chat lives beside the game, never inside it, so a
@@ -3047,7 +3049,7 @@
     return (beers.busy = ACCT.beers().then(list => {
       beers.busy = null; beers.at = Date.now();
       const was = JSON.stringify(beers.list); beers.list = list || [];
-      if (was !== JSON.stringify(beers.list)) beerPaint(true);
+      if (was !== JSON.stringify(beers.list)) { glog.at = 0; beerPaint(true); } // a new pour: the game log looks again too
       return beers.list;
     }, () => { beers.busy = null; beers.at = Date.now(); return beers.list; }));
   }
@@ -3074,6 +3076,65 @@
     return held.length ? held.map(b => mugHtml(b.beer, beerLevel(b), held.length === 2 ? 26 : 32)).join('') + (held.length < 2 ? '<i class="mplus">+</i>' : '')
       : mugHtml('ipa', 0, 32) + '<i class="mplus">+</i>';
   }
+  // ---------- beers in the game log (Dec 8) ----------
+  // A beer either player of a game orders for themselves or buys the other, after the game began, gets a line in
+  // that game's log: "🍺 Dru bought Ruswood a Nottingham Stout". Beers from anyone else stay out. The line is only
+  // shown in the log, never saved into the game, so the engine, the bots and the turn history never see it.
+  // Placement: a turn's last line carries its time (logAt), so a beer goes just before the last line of the turn
+  // it was poured in, or at the end while that turn is still going. The beers table clears a day after a pour, so
+  // each device keeps the lines it has seen for that game (localStorage, by game id).
+  const glog = { gid: null, list: [], at: 0, busy: false };
+  const glogKey = gid => 'pkm-glbeers-' + gid;
+  function glogStart(v) {
+    const m = v.meta || {};
+    return m.at || (app.mode === 'cloud' && cloud.row && Date.parse(cloud.row.created_at)) || (v.logAt || []).find(Boolean) || Date.now();
+  }
+  function glogLoad(v) {
+    const m = v.meta, u = m && m.uids;
+    if (!ACCT.enabled || !signedIn() || !ACCT.gameBeers || !m || !m.gid || !u || !u[0] || !u[1] || u[0] === u[1]) return;
+    if (glog.gid !== m.gid) {
+      glog.gid = m.gid; glog.at = 0;
+      try { glog.list = JSON.parse(localStorage.getItem(glogKey(m.gid)) || '[]'); } catch (e) { glog.list = []; }
+    }
+    if (glog.busy || Date.now() - glog.at < 30000) return;
+    glog.busy = true; const gid = m.gid;
+    ACCT.gameBeers(u.slice(0, 2), glogStart(v)).then(rows => {
+      glog.busy = false; glog.at = Date.now();
+      if (glog.gid !== gid) return;
+      const seen = new Set(glog.list.map(b => b.id)), add = rows.filter(b => !seen.has(b.id));
+      if (!add.length) return;
+      glog.list = glog.list.concat(add.map(b => ({ id: b.id, holder: b.holder, beer: b.beer, by: b.bought_by, t: Date.parse(b.created_at) }))).sort((a, b) => a.t - b.t);
+      try { localStorage.setItem(glogKey(gid), JSON.stringify(glog.list)); } catch (e) { }
+      if (app.view && app.view.meta && app.view.meta.gid === gid && !sheetOpen()) render();
+      else if (sheetOpen() && document.querySelector('#sheet .logfull')) showLog();
+    }, () => { glog.busy = false; glog.at = Date.now(); });
+  }
+  function glogText(v, b) {
+    const u = v.meta.uids, nm = id => { const k = u.indexOf(id); return k >= 0 && v.players[k] ? v.players[k].name : 'Someone'; };
+    const n = beerName(b.beer), a = aBeer(n);
+    return b.holder === b.by ? `🍺 ${nm(b.by)} ordered ${a} ${n}` : `🍺 ${nm(b.by)} bought ${nm(b.holder)} ${a} ${n}`;
+  }
+  // the log as rows: { l: text, at: time or 0, beer: true for a beer line }
+  function logItems(v) {
+    const at = v.logAt || [], rows = v.log.map((l, i) => ({ l, at: at[i] || 0 }));
+    glogLoad(v);
+    if (!v.meta || glog.gid !== v.meta.gid || !glog.list.length) return rows;
+    const u = v.meta.uids, start = glogStart(v);
+    const mine = glog.list.filter(b => b.t >= start && u.includes(b.holder) && u.includes(b.by));
+    if (!mine.length) return rows;
+    const ins = rows.map(() => []), tail = [];
+    for (const b of mine) {
+      const k = rows.findIndex(r => r.at && r.at > b.t);
+      (k < 0 ? tail : ins[k]).push({ l: glogText(v, b), at: b.t, beer: true });
+    }
+    const out = [];
+    rows.forEach((r, i) => { out.push(...ins[i], r); });
+    return out.concat(tail);
+  }
+  // after buying a beer, look again right away (the game screen or the Tavern over it)
+  function glogPoke() { glog.at = 0; if (app.view && app.mode) glogLoad(app.view); }
+  // the other player's pours show up within about half a minute, even when no move is made
+  setInterval(() => { if (app.mode && app.view && document.visibilityState !== 'hidden') glogLoad(app.view); }, 30000);
   // the beers drain on screen: every few seconds the mugs showing are redrawn (nothing else moves)
   function beerPaint(all) {
     document.querySelectorAll('.bmugs[data-bu]').forEach(el => { const t = document.createElement('span'); t.innerHTML = beerChip(el.dataset.bu, +el.dataset.bh); el.replaceWith(t.firstChild || document.createTextNode('')); });
@@ -3198,6 +3259,7 @@
       const two = beerHeld(uid).length === 1;
       toast(uid === ACCT.uid() ? (two ? `Double fisting! ${b.name} in the other hand.` : `Cheers! ${aBeer(b.name) === 'an' ? 'An' : 'A'} ${b.name} for thee.`) : `You bought ${name} ${aBeer(b.name)} ${b.name}.`);
       tavBack();
+      glogPoke();
       beerLoad(true);
     }, e => {
       beers.buying = false; if (btn) btn.disabled = false;
@@ -3560,7 +3622,7 @@
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams);
     // a rematch is a challenge from whoever clicked Rematch first (the first save wins), so the deck wears their crest
-    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid() }; if (last) app.state.meta.last = last; if (isReg(cloudOpp())) Object.assign(app.state.meta, { unranked: true, regular: true }); cloud.queue = []; app.ready = false; return cloudChanged(); }
+    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid(), at: Date.now() }; if (last) app.state.meta.last = last; if (isReg(cloudOpp())) Object.assign(app.state.meta, { unranked: true, regular: true }); cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
@@ -3582,7 +3644,7 @@
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : r & 3 | 8).toString(16); });
   }
   // every online game gets an id plus both players' account ids (null for guests)
-  function newMeta(guestUid) { return { gid: uuid(), uids: [ACCT.uid(), guestUid || null] }; }
+  function newMeta(guestUid) { return { gid: uuid(), uids: [ACCT.uid(), guestUid || null], at: Date.now() }; } // at: when it began (beers in the log)
   // a game is ranked when both players were signed in to different accounts
   function rankInfo(v) {
     if (!ACCT.enabled || (app.mode !== 'host' && app.mode !== 'guest' && app.mode !== 'cloud')) return null;
