@@ -928,6 +928,8 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
 .tab .tdot { position: absolute; top: -3px; right: -12px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--red); color: #fff;
   font: 800 10px/17px Inter, sans-serif; font-style: normal; text-align: center; filter: none; }
 .tab .tdot.hidden { display: none; }
+/* the Tavern room is only as tall as what's visible above the keyboard (--tavh): the tab bar's full-screen minimum must not apply */
+#app:has(.tavroom) { min-height: 0; }
 #app:has(.tavroom) .tabbar { position: static; flex: none; margin-top: 0; }
 #app:has(#tavin:focus) .tabbar { display: none; }
 #app:has(.tavroom .tavdock) .tavroom .tavdock { padding-bottom: 8px; }
