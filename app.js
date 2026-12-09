@@ -1678,9 +1678,9 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}${candleHtml(v, me)}</div>
+      <div class="who ${whose === me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}${candleHtml(v, me)}</div>
       <div class="vs">${rankBadge(v)}${moonHtml(v) || (v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs')}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}${candleHtml(v, 1 - me)}</div>
+      <div class="who ${whose === 1 - me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}${candleHtml(v, 1 - me)}</div>
       <button class="link menu" aria-label="Menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
@@ -3698,7 +3698,7 @@
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
     if (u && u[seat]) beerLoad();
-    const t = [p && p.rank ? '#' + p.rank : '', p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], 16) : '', coin].filter(Boolean).join(' ');
+    const t = [p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], 16) : '', coin].filter(Boolean).join(' ');
     return t ? `<span class="wst">${t}</span>` : '';
   }
   // (named apart from statusIcons above: two functions with one name left the cards without their status icons)
