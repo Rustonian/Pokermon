@@ -2893,6 +2893,7 @@
     const n = hereCount();
     document.querySelectorAll('.tavcount').forEach(el => { el.textContent = hereText(n); });
     const hw = $('#tavwho'); if (hw) hw.innerHTML = hereRows();
+    document.querySelectorAll('.tavwhon').forEach(el => { el.textContent = n || ''; });
     document.querySelectorAll('.tavsub').forEach(el => { el.textContent = tavSub(n); el.classList.toggle('on', !!n); });
     const d = duelsWaiting();
     document.querySelectorAll('.tavbtn').forEach(el => el.classList.toggle('duelon', !!d));
@@ -3046,12 +3047,17 @@
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
   // gauntlet, your beer, the message box and Send. reg is on (the page) or son (a panel over a game)
-  function tavBodyHtml(reg, fiddle) {
+  // side: the desktop page, where On tap, info and the fiddle sit under the gauntlet in the right column and the
+  // count of who's here is on the Who's here list instead (Dec 9)
+  function tavBodyHtml(reg, fiddle, side) {
     const banned = tav.me && tav.me.banned;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '';
-    return `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
-        <button class="tavflt on tavtap" ${reg(() => beerMenu())}>${mugHtml('ipa', 1, 18)} On tap</button><button class="tavflt on tavcoins" ${reg(showCrestFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${fiddle || ''}</div>
-      <div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>
+    const bar = side
+      ? `<div class="tavbar"><button class="tavflt on tavtap" ${reg(() => beerMenu())}>${mugHtml('ipa', 1, 18)} On tap</button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${fiddle || ''}</div>`
+      : `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
+        <button class="tavflt on tavtap" ${reg(() => beerMenu())}>${mugHtml('ipa', 1, 18)} On tap</button><button class="tavflt on tavcoins" ${reg(showCrestFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${fiddle || ''}</div>`;
+    const duels = `<div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>`;
+    return `${side ? `<div class="tavright">${duels}${bar}</div>` : bar + '\n      ' + duels}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
         : `<div class="tavdock">          <button class="tavmug" aria-label="Your beer" ${reg(() => beerMenu())}>${myMugHtml()}</button>
@@ -3084,7 +3090,7 @@
     if (!tav.feed) tavernStart(); else tavernRoom();
     const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = desk()
-      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here</h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn())}</div></div></div>`
+      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn(), true)}</div></div></div>`
       : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
     tavWire(typed);
