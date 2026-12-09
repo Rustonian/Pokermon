@@ -2520,3 +2520,52 @@ revoke all on function public.games_regular_win() from public, anon, authenticat
 drop trigger if exists games_regular_win on public.games;
 create trigger games_regular_win after update on public.games for each row
   when (new.status = 'over' and old.status is distinct from 'over') execute function public.games_regular_win();
+
+-- =====================================================================================================
+-- 22. Tavern reactions (Dec 9): like, dislike, heart and draught on any message in the Tavern.
+--   One of each kind per player per message; tapping it again takes it back. Like and dislike cancel each
+--   other out. Players never write the table directly: tavern_react() is the only way in.
+-- =====================================================================================================
+create table if not exists public.tavern_reacts (
+  line_id bigint not null references public.tavern (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('like', 'dislike', 'heart', 'beer')),
+  created_at timestamptz not null default now(),
+  primary key (line_id, user_id, kind)
+);
+create index if not exists tavern_reacts_user on public.tavern_reacts (user_id);
+alter table public.tavern_reacts enable row level security;
+revoke all on public.tavern_reacts from anon, authenticated;
+grant select on public.tavern_reacts to authenticated;
+drop policy if exists "signed-in players read reactions" on public.tavern_reacts;
+create policy "signed-in players read reactions" on public.tavern_reacts for select to authenticated using (true);
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tavern_reacts') then
+    alter publication supabase_realtime add table public.tavern_reacts;
+  end if;
+end $$;
+
+-- react to a Tavern message, or take the reaction back. Returns true when it is now on, false when taken back
+create or replace function public.tavern_react(p_id bigint, p_kind text)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_kind not in ('like', 'dislike', 'heart', 'beer') then raise exception 'Unknown reaction.'; end if;
+  if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t react in the Tavern.'; end if;
+  if not exists (select 1 from public.tavern where id = p_id and kind = 'say') then raise exception 'That message is gone.'; end if;
+  if exists (select 1 from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind) then
+    delete from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind;
+    return false;
+  end if;
+  if p_kind in ('like', 'dislike') then
+    delete from public.tavern_reacts where line_id = p_id and user_id = me and kind = case p_kind when 'like' then 'dislike' else 'like' end;
+  end if;
+  insert into public.tavern_reacts (line_id, user_id, kind) values (p_id, me, p_kind);
+  return true;
+end $$;
+revoke all on function public.tavern_react(bigint, text) from public, anon;
+grant execute on function public.tavern_react(bigint, text) to authenticated;

@@ -2700,7 +2700,7 @@
     if (!tav.feed) { tavernStart(true); beerLoad(); }
     box.innerHTML = tavListHtml();
     box.scrollTop = k.tavEnd ? box.scrollHeight : k.tavTop;
-    box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
+    box.onclick = tavClick;
     box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = document.querySelector('#app #tavnew'); if (n) n.classList.add('hidden'); } };
     const nw = document.querySelector('#app #tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
     const i = document.querySelector('#app #tavin');
@@ -2877,7 +2877,7 @@
   // else is posted (ranked wins, badges and gauntlets used to be); old lines of those kinds stay hidden. The count of who is here is live too:
   // everyone signed in listens (the home screen shows it), and only players on the Tavern page are counted.
   // Mute is per device. Admins (chat_admins in the database) can take a line down or ban a player.
-  const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '' };
+  const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '', rx: [], pick: null };
   // The Tavern Regulars (section 19 of schema.sql): ten house players run by the tavern-keeper function. They come and
   // go, order beers, take up and throw down gauntlets and play whole games, always as friendlies. Their profiles say so.
   const regs = { list: [], at: 0, busy: false, uid: null };
@@ -3042,7 +3042,7 @@
   }
   function tavernLoad() {
     if (tav.busy) return; tav.busy = true;
-    ACCT.tavern().then(rows => { tav.busy = false; tav.err = ''; tav.list = null; tavernAdd(rows); tavernDraw(true); },
+    ACCT.tavern().then(rows => { tav.busy = false; tav.err = ''; tav.list = null; tavernAdd(rows); tavernDraw(true); rxLoad(); },
       e => { tav.busy = false; tav.err = e.message; tavernDraw(); });
     ACCT.tavernMe().then(m => { const was = JSON.stringify(tav.me); tav.me = m; if (was === JSON.stringify(m)) return;
       if (app.page === 'tavern' && !app.mode) renderTavern();
@@ -3052,7 +3052,7 @@
   }
   // crests for the names on screen, fetched once each
   function tavernCrests() {
-    const ids = [...new Set((tav.list || []).map(r => r.user_id).concat(duel.list.flatMap(d => [d.host, d.taker])).filter(id => id && !tav.crest[id] && !tav.crestAsk.has(id)))];
+    const ids = [...new Set((tav.list || []).map(r => r.user_id).concat(duel.list.flatMap(d => [d.host, d.taker]), tav.rx.map(x => x.user_id)).filter(id => id && !tav.crest[id] && !tav.crestAsk.has(id)))];
     if (!ids.length) return;
     ids.forEach(id => tav.crestAsk.add(id));
     ACCT.crests(ids).then(ps => { ps.forEach(p => { tav.crest[p.id] = p; }); tavernDraw(); duelPaint(true); }, () => { });
@@ -3064,7 +3064,7 @@
         const mine = r.user_id === ACCT.uid(), seen = (tav.list || []).some(x => x.id === r.id);
         tavernAdd([r]); if (r.kind === 'beer') beerLoad(true); tavernDraw(mine);
         if (!seen && !mine && r.kind === 'say' && !muted().includes(r.user_id)) SFX.play('say');
-      }, id => { if (id != null && tav.list) { tav.list = tav.list.filter(r => r.id !== id); tavernDraw(); } });
+      }, id => { if (id != null && tav.list) { tav.list = tav.list.filter(r => r.id !== id); tavernDraw(); } }, rxFeed);
     }
     tavernLoad();
   }
@@ -3085,8 +3085,53 @@
       return `<div class="tev tbeer" data-id="${r.id}">🍺 ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
     }
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
-    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div></div></div>`;
+    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
+      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div>${rxHtml(r)}</div></div>`;
+  }
+  // Reactions (Dec 9): like, dislike, heart and a draught on any message. Under the message, one chip per kind with
+  // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the four to pick from; on a
+  // computer they also show when the pointer is over the message. Tapping one again takes it back.
+  const RX = [['like', '👍', 'Like'], ['dislike', '👎', 'Dislike'], ['heart', '❤️', 'Heart'], ['beer', '🍺', 'Cheers']];
+  function rxHtml(r) {
+    const me = ACCT.uid(), on = tav.rx.filter(x => x.line_id === r.id), can = !(tav.me && tav.me.banned);
+    const chips = RX.map(([k, ic, lb]) => {
+      const who = on.filter(x => x.kind === k); if (!who.length) return '';
+      const names = who.map(x => x.user_id === me ? 'You' : (tav.crest[x.user_id] && tav.crest[x.user_id].username) || 'Someone').join(', ');
+      return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}"${can ? '' : ' disabled'}>${ic}<b>${who.length}</b></button>`;
+    }).join('');
+    const bar = can ? `<div class="rxbar" role="group" aria-label="React">${RX.map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}</div>` : '';
+    return `${chips ? `<div class="treacts">${chips}${can ? '<button class="trx tradd" data-rxadd aria-label="Add a reaction">+</button>' : ''}</div>` : ''}${bar}`;
+  }
+  function rxLoad() {
+    const ids = (tav.list || []).filter(r => r.kind === 'say').map(r => r.id);
+    if (!ids.length || !ACCT.tavernReacts) return;
+    ACCT.tavernReacts(ids).then(rows => { tav.rx = rows; tavernCrests(); tavernDraw(); }, () => { });
+  }
+  const rxSame = (a, b) => a.line_id === b.line_id && a.user_id === b.user_id && a.kind === b.kind;
+  function rxSet(row, on) { tav.rx = tav.rx.filter(x => !rxSame(x, row)); if (on) tav.rx.push(row); }
+  // from the live feed: someone put a reaction on, or took one back
+  function rxFeed(added, row) {
+    if (!row || row.line_id == null || !row.user_id) return;
+    rxSet(row, added); if (added) tavernCrests(); tavernDraw();
+  }
+  // your tap: shows at once, then the database settles it (a like takes back your dislike, and the other way)
+  function rxTap(id, kind) {
+    const me = ACCT.uid(); if (!me || (tav.me && tav.me.banned) || !ACCT.tavernReact) return;
+    const row = { line_id: id, user_id: me, kind }, was = tav.rx.some(x => rxSame(x, row));
+    rxSet(row, !was);
+    if (!was && (kind === 'like' || kind === 'dislike')) rxSet({ line_id: id, user_id: me, kind: kind === 'like' ? 'dislike' : 'like' }, false);
+    tav.pick = null; tavernDraw();
+    ACCT.tavernReact(id, kind).then(on => { if (on === was) { rxSet(row, on); tavernDraw(); } }, e => { toast(e.message); rxLoad(); });
+  }
+  // a click in the Tavern's chat (the page, the panel over a game, and the small one beside the board):
+  // a reaction, a name or crest (their menu), or the message itself (opens the reactions under it)
+  function tavClick(e) {
+    const line = e.target.closest('[data-id]'), lid = line ? +line.dataset.id : null;
+    const rb = e.target.closest('[data-rx]'); if (rb) { if (lid != null) rxTap(lid, rb.dataset.rx); return; }
+    const t = e.target.closest('[data-u]');
+    if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
+    if (line && line.classList.contains('tmsg') && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) { tav.pick = tav.pick === lid ? null : lid; tavernDraw(); }
+    else if (tav.pick != null) { tav.pick = null; tavernDraw(); }
   }
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
@@ -3190,7 +3235,7 @@
   }
   function tavWire(typed) {
     const box = $('#tavlist');
-    box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
+    box.onclick = tavClick;
     box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = $('#tavnew'); if (n) n.classList.add('hidden'); } };
     const nw = $('#tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
     const hw = $('#tavwho'); if (hw) hw.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u && t.dataset.u !== ACCT.uid()) tavernWho(t.dataset.u, t.dataset.n, null); else if (t) showProfile(t.dataset.u); };

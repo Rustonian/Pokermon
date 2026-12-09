@@ -1589,3 +1589,32 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 /* Dec 9: the wallet: the word Wallet before your coins where there's room, a money bag where it's tight */
 .wlab { font-weight: 700; color: var(--dim, #d9bf98); margin-right: 2px; }
 .wbag { margin-right: 1px; }
+
+/* Tavern reactions (Dec 9): like, dislike, heart and draught. Chips with counts under a message (yours lit gold);
+   the four to pick from open under a tapped message, and float at its top right while the pointer is over it */
+.tavern .tmsg { position: relative; }
+.tavern .treacts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.tavern .trx { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; border: 1px solid #f0a24a40; background: #ffffff0f; color: var(--text); font: 700 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tavern .trx .emo { width: 15px; height: 15px; vertical-align: 0; }
+.tavern .trx b { font-weight: 800; }
+.tavern .trx.on { border-color: var(--gold); background: #f0a24a2e; color: #fff4e0; box-shadow: 0 0 8px #f0a24a40; }
+.tavern .trx:disabled { cursor: default; }
+.tavern .trx.tradd { width: 26px; padding: 0; justify-content: center; color: var(--dim); font-size: 15px; font-weight: 600; }
+.tavern .rxbar { display: none; gap: 4px; margin-top: 6px; padding: 4px; width: max-content; border-radius: 22px; background: #1b120ae6; border: 1px solid #f0a24a59; box-shadow: 0 4px 16px #000a; }
+.tavern .tmsg.rxpick .rxbar { display: flex; animation: rxpop .14s ease-out; }
+.tavern .rxb { width: 40px; height: 36px; border: 0; border-radius: 18px; background: none; cursor: pointer; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .1s; }
+.tavern .rxb .emo { width: 24px; height: 24px; vertical-align: middle; }
+.tavern .rxb.on { background: #f0a24a33; }
+.tavern .rxb:active { transform: scale(1.25); }
+.tavern .tmsg.rxpick .ttext { color: #fff4e0; }
+.tavern .tmsg .ttext { cursor: pointer; }
+@keyframes rxpop { from { opacity: 0; transform: translateY(-3px) scale(.95); } to { opacity: 1; transform: none; } }
+@media (hover: hover) {
+  .tavern .tmsg:hover { background: #ffffff08; border-radius: 10px; }
+  .tavern .tmsg:hover .rxbar, .tavern .tmsg.rxpick .rxbar { display: flex; position: absolute; right: 4px; top: -14px; margin: 0; padding: 2px; z-index: 2; }
+  .tavern .tmsg.cont:hover .rxbar { top: -18px; }
+  .tavern .rxb { width: 32px; height: 28px; }
+  .tavern .rxb .emo { width: 19px; height: 19px; }
+  .tavern .rxb:hover { background: #ffffff1a; transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) { .tavern .tmsg.rxpick .rxbar { animation: none; } }

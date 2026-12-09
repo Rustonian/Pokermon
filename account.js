@@ -306,6 +306,14 @@
   A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
+  // reactions (section 22 of schema.sql): like, dislike, heart and draught on Tavern messages
+  A.tavernReacts = async ids => {
+    if (!ids.length) return [];
+    const { data, error } = await sb.from('tavern_reacts').select('line_id, user_id, kind').in('line_id', ids);
+    if (error) fail(error);
+    return data || [];
+  };
+  A.tavernReact = async (id, kind) => { const { data, error } = await sb.rpc('tavern_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
   // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up, answer yes or no
   A.duels = async () => { const { data, error } = await sb.rpc('duel_board'); if (error) fail(error); return data || []; };
@@ -342,11 +350,15 @@
     return data || [];
   };
   // new and removed Tavern lines, as they happen
-  A.tavernFeed = (onAdd, onDrop) => {
+  // onReact(added, row): a reaction put on (added true) or taken back; row is { line_id, user_id, kind }
+  A.tavernFeed = (onAdd, onDrop, onReact) => {
     if (!sb) return null;
     const ch = sb.channel('tavern-feed-' + Math.random().toString(36).slice(2, 8))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern' }, p => onAdd(p.new))
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'tavern' }, p => onDrop(p.old && p.old.id));
+    if (onReact) ch
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern_reacts' }, p => onReact(true, p.new))
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'tavern_reacts' }, p => onReact(false, p.old));
     ch.subscribe();
     return ch;
   };
