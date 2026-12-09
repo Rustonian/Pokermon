@@ -2979,12 +2979,27 @@
     withNav();
     tavWire(typed);
     tavFit();
+    tavKeepAsks();
   }
   // the fiddle in the Tavern's top bar: music on or off (music.js plays the three tunes in turn; no track picking)
   function tavMusicBtn() {
     if (!window.Music) return '<span></span>';
     const m = Music.isOn();
     return `<button class="tavmus${m ? ' on' : ''}" aria-pressed="${m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(tavMusicToggle)}>🎻</button>`;
+  }
+  // the first time someone walks into the Tavern (on this device), the Tavern Keep offers a tune. Asked once only;
+  // after that the fiddle at the top is the way to change it. Saying aye is a tap, so the phone lets the music start.
+  function tavKeepAsks() {
+    if (!window.Music || sheetOpen()) return;
+    let asked = true;
+    try { asked = !!(localStorage.getItem('pkm-music-asked') || localStorage.getItem('pkm-music')); } catch (e) { }
+    if (asked) return;
+    try { localStorage.setItem('pkm-music-asked', '1'); } catch (e) { }
+    const pick = yes => { closeSheet(); if (yes !== Music.isOn()) tavMusicToggle(); else if (!yes) toast('🎻 Tap the fiddle up top whenever ye fancy a tune.'); };
+    openSheet(`<h3>🍻 The Tavern Keep</h3>
+      <p>Welcome, traveler! Pull up a stool and warm thy bones. Would ye like a melody while ye drink?</p>
+      <div class="pair"><button class="btn" ${son(() => pick(true))}>Aye, a tune!</button><button class="btn ghost" ${son(() => pick(false))}>Nay, quiet</button></div>
+      <p class="muted"><small>Change it anytime with the 🎻 at the top of the Tavern.</small></p>`);
   }
   function tavMusicToggle() {
     const m = Music.toggle();
