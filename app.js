@@ -242,7 +242,7 @@
     const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(g => g.id)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
     $('#app').innerHTML = `<div class="lobby gtab">
       <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your coins" ${on(showCrest)}>🪙 <span class="gcoinn">${coins}</span></button></div>
-      <button class="btn newduel" ${on(() => showPlay())}>⚔️ New duel${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>challenge a player, throw down a gauntlet, or practice</small>'}</button>
+      <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
       ${tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
@@ -349,7 +349,7 @@
     const card = code || game ? `<div class="lkduel"><span class="lkswords" aria-hidden="true">⚔️</span><div>
       <b>${code ? esc(from || 'A friend') + ' threw down the gauntlet' : 'A game is waiting for you'}</b>
       <small>${code ? 'Room code ' + esc(code) : 'It is saved to your account'}</small></div></div>` : '';
-    const lead = code ? `Add Motley52 to your home screen, open it and sign in. Then tap <b>New duel</b>, <b>Join with a room code</b> and enter this code:</p>
+    const lead = code ? `Add Motley52 to your home screen, open it and sign in. Then tap <b>Play</b>, <b>Join with a room code</b> and enter this code:</p>
         <div class="bigcode">${esc(code)}</div><p class="lkp">`
       : game ? 'Add Motley52 to your home screen, open it and sign in. Your game is waiting in Your games.'
       : 'On phones, Motley52 is played from your home screen, not the browser. Add it once and your games, challenges and turn alerts are one tap away.';
@@ -430,11 +430,11 @@
   // leaderboard, a name in the Tavern) go straight to the challenge step with the player already chosen.
   function showNewDuel() {
     const res = resumables();
-    openSheet(`<h3>⚔️ New duel</h3>
+    openSheet(`<h3>⚔️ Play</h3>
       ${res.length ? `<div class="resume"><p>Game in progress on this device</p>
         ${res.map(r => `<button class="btn" ${son(() => { closeSheet(); r.run(); })}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}</div>` : ''}
-      <button class="opt duelopt" ${son(showPickPlayer)}><b>⚔️ Challenge a player</b><small>Pick someone by name. They answer from their Games tab.</small></button>
-      <button class="opt duelopt" ${son(duelThrowSheet)}><b><img class="gico" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""> Throw down a gauntlet</b><small>Anyone in the Tavern can take it up. Quickest way to a game.</small></button>
+      <button class="opt duelopt" ${son(duelThrowSheet)}><b><img class="gico" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""> Find a Match</b><small>Throw down your gauntlet in the tavern and find a challenger</small></button>
+      <button class="opt duelopt" ${son(showPickPlayer)}><b>⚔️ Challenge a friend</b><small>Pick someone by name. They answer from their Games tab.</small></button>
       <button class="opt duelopt" ${son(() => showPlay('host'))}><b>🔗 Invite a friend</b><small>Get a link to text someone who isn't playing yet</small></button>
       <button class="opt duelopt" ${son(() => showPlay('cpu'))}><b>🤖 Practice vs computer</b><small>Try a team or a card on your own</small></button>
       <p class="duelmore"><button class="link" ${son(() => showPlay('join'))}>Join with a room code</button> · <button class="link" ${son(() => showPlay('local'))}>Two players, one device</button></p>
@@ -449,7 +449,7 @@
     const list = [...seen.values()];
     const row = r => `<button class="opt prow" data-n="${esc(String(r.username || '').toLowerCase())}" ${son(() => { const g = chalWith(r.id), b = busyWith(r.id); if (g && chalIn(g)) return showChallenge(g); if (g) return toast('You already challenged ' + r.username + '.'); if (b) { closeSheet(); return switchGame(b.id); } showChallengeTo(r, showPickPlayer); })}>
       ${crestOf(r, 26)}<span><b>${esc(r.username)}</b><small>${r.recent ? 'Played recently' : `${r.wins}–${r.losses}`}${chalWith(r.id) ? ' · challenge open' : busyWith(r.id) ? ' · game going' : ''}</small></span></button>`;
-    openSheet(`<h3>⚔️ Challenge a player</h3>
+    openSheet(`<h3>⚔️ Challenge a friend</h3>
       <input id="psearch" placeholder="Search by name" autocomplete="off">
       <div id="plist" class="plist">${list.length ? list.map(row).join('') : `<p class="muted">${lb.rows ? 'No other players yet.' : 'Loading players…'}</p>`}</div>
       <button class="btn ghost" ${son(showNewDuel)}>Back</button>`);
