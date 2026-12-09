@@ -9,7 +9,19 @@
   // before the Supabase library reads the address and tidies it away.
   const hash = new URLSearchParams((location.hash || '').replace(/^#/, ''));
   if (enabled && hash.get('type') === 'recovery') A.recovery = true;
-  if (enabled && hash.get('error_description')) A.linkError = /expired|invalid/i.test(hash.get('error_description')) ? 'That link has expired or was already used. Ask for a new one.' : hash.get('error_description');
+  // Coming back from Google (direct sign-in, see signInGoogle): take the ID token out of the address
+  // before anything else reads it, and put back the address the player left from.
+  const GKEY = 'pkm-google';
+  let gBack = null;
+  if (enabled && hash.get('state') && (hash.get('id_token') || hash.get('error'))) {
+    let g = null; try { g = JSON.parse(localStorage.getItem(GKEY) || 'null'); localStorage.removeItem(GKEY); } catch (e) { }
+    if (g && g.state === hash.get('state') && Date.now() - (g.at || 0) < 15 * 60e3) {
+      if (hash.get('id_token')) gBack = { token: hash.get('id_token'), nonce: g.nonce };
+      else if (hash.get('error') !== 'access_denied') A.linkError = 'Google sign-in did not finish. Try again.';
+      try { history.replaceState(null, '', g.back || '/'); } catch (e) { }
+    } else { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } }
+  }
+  else if (enabled && hash.get('error_description')) A.linkError = /expired|invalid/i.test(hash.get('error_description')) ? 'That link has expired or was already used. Ask for a new one.' : hash.get('error_description');
   let sb = null, loadSeq = 0;
   const changed = () => { if (A.onChange) A.onChange(); };
   const fail = e => { throw new Error(friendly(e)); };
@@ -63,12 +75,28 @@
     await setUser(data.user);
   };
   // Google sign-in (switched on with googleSignIn in config.js, once the provider is set up in Supabase).
-  // The player leaves for Google and lands back on the same address, signed in.
+  // With googleClientId set, the player goes to Google and Google sends them straight back to
+  // motley52.com with an ID token, which Supabase checks (signInWithIdToken). Google's screen then
+  // says "continue to motley52.com", not the Supabase project address. Without it, Supabase's own
+  // redirect is used. Either way the player lands back on the same address, signed in.
   A.google = enabled && !!cfg.googleSignIn;
+  const rand = n => { const b = crypto.getRandomValues(new Uint8Array(n)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const sha256hex = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
   A.signInGoogle = async () => {
     if (!sb) fail("Can't reach the server. Check your connection.");
-    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname + location.search } });
-    if (error) fail(error);
+    if (!cfg.googleClientId || !(window.crypto && crypto.subtle)) {
+      const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname + location.search } });
+      if (error) fail(error);
+      return;
+    }
+    const nonce = rand(32), state = rand(16);
+    try { localStorage.setItem(GKEY, JSON.stringify({ state, nonce, back: location.pathname + location.search, at: Date.now() })); }
+    catch (e) { fail('Your browser is blocking storage, so Google sign-in can not finish here. Use email instead.'); }
+    const q = new URLSearchParams({
+      client_id: cfg.googleClientId, redirect_uri: location.origin + '/', response_type: 'id_token',
+      scope: 'openid email profile', nonce: await sha256hex(nonce), state, prompt: 'select_account',
+    });
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
   };
   // a username to offer a player who signed in with Google: their first name, if it fits the rules
   A.suggestName = () => {
@@ -347,6 +375,12 @@
     } catch (e) { A.enabled = false; changed(); return; }
     sb.auth.getSession().then(async ({ data }) => {
       A.user = (data && data.session && data.session.user) || null;
+      if (gBack) { // just back from Google: trade the ID token for a Supabase session
+        const r = await sb.auth.signInWithIdToken({ provider: 'google', token: gBack.token, nonce: gBack.nonce }).catch(e => ({ error: e }));
+        gBack = null;
+        if (r.error) A.linkError = 'Google sign-in failed: ' + friendly(r.error);
+        else A.user = (r.data && r.data.user) || A.user;
+      }
       await loadProfile().catch(() => { });
       A.ready = true; changed();
       // defer: Supabase calls made inside this callback can deadlock

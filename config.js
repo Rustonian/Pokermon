@@ -9,4 +9,8 @@ window.POKERMON_CONFIG = {
   // Set to true once Google is switched on in Supabase (Authentication > Sign In / Providers > Google).
   // See "Sign in with Google" in supabase/SETUP.md. While false, the Google buttons stay hidden.
   googleSignIn: true,
+  // The Web application Client ID from Google Cloud (ends in .apps.googleusercontent.com). Safe to publish.
+  // With it, Google's screen says "continue to motley52.com" instead of the Supabase address.
+  // Blank: Google sign-in still works, through Supabase's redirect. See "Sign in with Google" in supabase/SETUP.md.
+  googleClientId: '',
 };

@@ -83,15 +83,26 @@ The screens are built. Two settings in Supabase make the emails work:
 The buttons stay hidden until `googleSignIn` is `true` in `config.js`. To turn it on:
 
 1. **Google Cloud Console** (console.cloud.google.com): create a project, then
-   **APIs & Services > OAuth consent screen**: External, app name Motley52, your email, and publish it.
-2. **APIs & Services > Credentials > Create credentials > OAuth client ID**, type **Web application**.
-   - Authorized JavaScript origins: `https://motley52.com`
-   - Authorized redirect URIs: `https://pbjmprzfpukeofqjqpqp.supabase.co/auth/v1/callback`
+   **Google Auth Platform > Branding**: app name Motley52, your email, and publish it (Audience: External, In production).
+2. **Google Auth Platform > Clients > Create client**, type **Web application**.
+   - Authorized JavaScript origins: `https://motley52.com` and `https://www.motley52.com`
+   - Authorized redirect URIs: `https://motley52.com/`, `https://www.motley52.com/` and
+     `https://pbjmprzfpukeofqjqpqp.supabase.co/auth/v1/callback`
 3. Copy the **Client ID** and **Client secret** into **Supabase > Authentication > Sign In / Providers > Google**
    and switch it on.
 4. **Supabase > Authentication > URL Configuration > Redirect URLs**: add `https://motley52.com/**`
    so a friend comes back to the invite link they opened, not just the home page.
-5. Set `googleSignIn: true` in `config.js` and release.
+5. Set `googleSignIn: true` and `googleClientId: '<the Client ID>'` in `config.js` and release.
+
+With `googleClientId` set, the game sends the player to Google itself and Google sends them straight back
+to motley52.com with an ID token, which Supabase checks. Google's screen then says "continue to motley52.com"
+rather than the Supabase project address. Leave it blank and the Supabase redirect is used instead.
+
+**Brand verification (optional, recommended).** In **Google Auth Platform > Branding** add the logo
+(`icons/icon-512.png` or similar, 120 x 120 square), home page `https://motley52.com/`, privacy policy
+`https://motley52.com/privacy.html`, terms `https://motley52.com/terms.html`, and `motley52.com` under
+Authorized domains. Prove ownership of motley52.com in Google Search Console (a DNS TXT record), then
+submit under **Verification Center**. Once approved, the Google screen shows the Motley52 name and logo.
 
 A player who signs in with Google picks a username on the way in (their first name is offered).
 An email that already has a password account is treated by Supabase as the same account.
