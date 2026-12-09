@@ -547,6 +547,10 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .tourney .box.winner { text-align: center; }
 .tourney .box .btn { margin-top: 10px; }
 .trules p { margin: 0 0 8px; }
+.tsched .mrow { white-space: normal; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; text-align: left; }
+.tsched .mrow span:last-child { text-align: right; color: var(--dim); }
+.tsched .mrow.me { box-shadow: inset 3px 0 0 var(--gold); padding-left: 8px; }
+.tsched .mrow.me span { text-decoration: none; }
 .tents { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .tents .stchip { border-color: var(--line); color: var(--text); font-weight: 600; }
 .tents .stchip.me { border-color: var(--gold); color: var(--gold); }
