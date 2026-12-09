@@ -2,8 +2,9 @@
 //
 // Called two ways:
 //   { tick: true }  every minute by pg_cron, with the header x-keeper-key (the Vault secret keeper_key). A tick runs for
-//                   about 50 seconds: Regulars come and go, order beers, say a line now and then, answer and take up
-//                   gauntlets, throw their own, accept challenges, and play their games one move at a time.
+//                   about 50 seconds: Regulars come and go, order beers, greet newcomers, answer and take up
+//                   gauntlets, throw their own, accept challenges, play their games one move at a time, and say
+//                   their piece in the Tavern after every match (Dec 9: the only other time they talk there).
 //   { game: id } or { duel: id }  by a signed-in player's device right after they move against a Regular or take up
 //                   a Regular's gauntlet, so the Regular answers in seconds. Only duels and games run, for about 25s.
 //
@@ -18,7 +19,7 @@
 // (default https://motley52.com/). SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY come from Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { RULES_HASH } from './rules.ts';
-import { PERSONAS, SHARED, type Persona } from './regulars.ts';
+import { PERSONAS, type Persona } from './regulars.ts';
 import { E, holiday, patchOf, due, choose } from './play.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!, SKEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -42,7 +43,7 @@ const fixed = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.
 
 const MAX_GAMES = 3;            // a Regular plays at most this many games at once
 const MAX_HERE = 4;             // at most this many Regulars in the Tavern at once
-const LINE_GAP = 3 * MIN;       // at least this long between two lines from any Regular
+const NEW_DAYS = 3;             // an account this many days old or less is a newcomer, welcomed on their first visit
 const IDLE_FORFEIT = 48 * 60 * MIN; // a game left waiting on a player this long: the Regular bows out
 
 const central = () => +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' }).format(new Date());
@@ -93,14 +94,80 @@ async function doAs(r: Reg, what: string, args: Any = {}) {
 }
 
 // ---------- talking ----------
-let lastLine = 0;
-async function say(r: Reg, kind: 'hi' | 'bye' | 'toast' | 'welcome', force = false) {
-  const now = Date.now();
-  if (!force && now - lastLine < LINE_GAP) return;
-  const own = (r.p as Any)[kind] || [], shared = (SHARED as Any)[kind] || [];
-  const pool = own.concat(own, shared); // their own lines come up twice as often
-  if (!pool.length) return;
-  try { await doAs(r, 'say', { text: pick(pool) }); lastLine = now; await saveReg(r, { data: { ...r.data, said_at: new Date(now).toISOString() } }); } catch (e) { console.error('say', (e as Error).message); }
+// A line from a pool: lines needing a card or a name we don't have are left out, and about half the time one with
+// the other player's name is picked (so they're named only sometimes).
+function line(pool: string[], v: { opp?: string; card?: string }, nameChance = 0.5) {
+  const ok = pool.filter(l => (!l.includes('{card}') || v.card) && (!l.includes('{opp}') || v.opp));
+  if (!ok.length) return '';
+  const named = Math.random() < nameChance, pref = ok.filter(l => l.includes('{opp}') === named);
+  return pick(pref.length ? pref : ok).replaceAll('{opp}', v.opp || '').replaceAll('{card}', v.card || '');
+}
+// the Regular's data as saved right now (a poke and the minute tick can run side by side)
+async function fresh(r: Reg) { const { data } = await admin.from('regulars').select('data').eq('id', r.id).maybeSingle(); if (data) r.data = data.data || {}; }
+async function sayText(r: Reg, text: string) {
+  if (!text) return;
+  try { await doAs(r, 'say', { text }); } catch (e) { console.error('say', (e as Error).message); }
+}
+
+// ---------- after a match (Dec 9) ----------
+// Every finished game between a Regular and a player gets the good game line in the game's chat and, a moment
+// later, the Regular's word on it in the Tavern: boasting, sulking, a dig. Whoever made the last move. Each deal is
+// done once (game id plus its deal id, since a rematch keeps the game id), remembered in the Regular's data.
+// Returns how many finished games are still waiting for their line (so a poke stays around for them).
+async function aftermath(regs: Reg[], only?: string) {
+  const byId = new Map(regs.map(r => [r.id, r])), list = [...byId.keys()].join(','), now = Date.now();
+  let q = admin.from('games').select('id, host, guest, host_name, guest_name, state, updated_at, tourney').eq('status', 'over')
+    .gt('updated_at', new Date(now - 20 * MIN).toISOString()).or(`host.in.(${list}),guest.in.(${list})`);
+  if (only) q = q.eq('id', only);
+  const { data } = await q;
+  let waiting = 0;
+  for (const g of (data || []) as Any[]) {
+    const seat = byId.has(g.host) ? 0 : 1, r = byId.get(seat ? g.guest : g.host), oppId = seat ? g.host : g.guest;
+    const st = g.state;
+    if (!r || !oppId || byId.has(oppId) || g.tourney || !st || st.phase !== 'over' || st.winner == null) continue;
+    const key = g.id + ':' + ((st.meta && st.meta.gid) || '');
+    if ((r.data.after || []).includes(key)) continue;
+    if (now - Date.parse(g.updated_at) < (4 + fixed(key) * 8) * 1000) { waiting++; continue; }
+    await fresh(r);
+    if ((r.data.after || []).includes(key)) continue;
+    await saveReg(r, { data: { ...r.data, after: [...(r.data.after || []), key].slice(-60) } }); // first, so it is said once
+    const won = st.winner === seat, W = st.players[st.winner];
+    try { await doAs(r, 'game_say', { game: g.id, text: pick(won ? r.p.win : r.p.lose) }); } catch { /* fine */ }
+    const standing = [W.arena, ...W.bench].filter(Boolean).length, a = r.p.after;
+    const top = W.arena || W.bench[0], c = top && W.chars[top];
+    let card = '';
+    try { if (c) { const d = E.def(c); card = d.short || d.name || ''; } } catch { /* no card then */ }
+    const quit = !!st.forfeit;
+    const pool = quit && won ? a.quit
+      : won ? (standing >= 3 ? a.winBig.concat(a.winBig, a.win) : standing === 1 ? a.winClose.concat(a.winClose, a.win) : a.win)
+      : (standing >= 3 ? a.loseBig.concat(a.loseBig, a.lose) : standing === 1 ? a.loseClose.concat(a.loseClose, a.lose) : a.lose);
+    await sleep(rand(2500, 6000));
+    await sayText(r, line(pool, { opp: seat ? g.host_name : g.guest_name, card: quit ? '' : card }));
+  }
+  return waiting;
+}
+
+// ---------- welcoming newcomers (Dec 9) ----------
+// A player whose account is a few days old, seen in the Tavern or saying something there for the first time, gets a
+// welcome from one Regular (one in the room if there is one), and sometimes a second Regular chimes in.
+async function welcomes(regs: Reg[], seen: string[]) {
+  const now = Date.now(), ids = new Set(regs.map(r => r.id));
+  const welcomed = new Set(regs.flatMap(r => r.data.welcomed || []));
+  const { data: said } = await admin.from('tavern').select('user_id').eq('kind', 'say').gt('created_at', new Date(now - 10 * MIN).toISOString());
+  const who = [...new Set([...seen, ...(said || []).map((x: Any) => x.user_id as string)])].filter(id => id && !ids.has(id) && !welcomed.has(id));
+  if (!who.length) return;
+  const { data: fresh } = await admin.from('profiles').select('id, username, created_at').in('id', who).gt('created_at', new Date(now - NEW_DAYS * 24 * 60 * MIN).toISOString());
+  const h = central();
+  for (const p of (fresh || []) as Any[]) {
+    let room = regs.filter(r => here(r, now)).sort(() => Math.random() - 0.5);
+    let first = room[0];
+    if (!first) { first = regs.filter(r => inHours(r.p, h)).sort(() => Math.random() - 0.5)[0] || pick(regs); await arrive(first, now); room = [first]; }
+    await fresh(first);
+    await saveReg(first, { data: { ...first.data, welcomed: [...(first.data.welcomed || []), p.id].slice(-150) } });
+    await sayText(first, line(first.p.welcome, { opp: p.username }));
+    const second = room.find(r => r !== first);
+    if (second && Math.random() < 0.6 * second.p.chat + 0.15) { await sleep(rand(4000, 9000)); await sayText(second, line(second.p.welcome, {}, 0)); }
+  }
 }
 
 // ---------- who is around ----------
@@ -117,18 +184,16 @@ async function activeGames(ids: string[]) {
 const gamesOf = (games: Any[], id: string) => games.filter(g => g.status === 'active' && (g.host === id || g.guest === id));
 const busyWith = (games: Any[], a: string, b: string) => games.some(g => (g.host === a && g.guest === b) || (g.host === b && g.guest === a));
 
-// ---------- coming and going, beers, lines (once a tick) ----------
+// ---------- coming and going, beers, welcomes (once a tick) ----------
 async function social(regs: Reg[], games: Any[]) {
   const now = Date.now(), h = central(), ids = new Set(regs.map(r => r.id));
-  const seen = await humansSeen(ids, 3), seenLong = await humansSeen(ids, 10);
-  lastLine = Math.max(lastLine, ...regs.map(r => r.data.said_at ? Date.parse(r.data.said_at) : 0));
+  const seen = await humansSeen(ids, 3);
   // leaving: a Regular whose visit is up goes, unless they are mid-game with someone in the Tavern
   for (const r of regs) {
     if (!r.here_until || here(r, now) || r.data.away) continue;
     const playing = gamesOf(games, r.id).some(g => seen.includes(g.host === r.id ? g.guest : g.host));
     if (playing) { await saveReg(r, { here_until: new Date(now + 5 * MIN).toISOString() }); continue; }
     await saveReg(r, { next_visit: new Date(now + rand(20, 120) * MIN).toISOString(), data: { ...r.data, away: true } });
-    if (seenLong.length && Math.random() < 0.3 * r.p.chat) await say(r, 'bye');
   }
   // arriving: on their own hours, a few at a time, and never an empty room while anyone keeps those hours
   const present = () => regs.filter(r => here(r, now));
@@ -139,7 +204,6 @@ async function social(regs: Reg[], games: Any[]) {
     const chance = n === 0 ? 1 : seen.length && n < 2 ? 0.2 : 1 / 25;
     if (Math.random() >= chance) continue;
     await arrive(r, now);
-    if (seenLong.length && Math.random() < 0.45 * r.p.chat) await say(r, 'hi');
   }
   // beers: a Regular with nothing in hand orders their usual now and then; once in a while one buys a player a round
   const { data: beers } = await admin.from('beers').select('holder, bought_by, created_at').gt('created_at', new Date(now - 24 * 60 * MIN).toISOString());
@@ -153,11 +217,8 @@ async function social(regs: Reg[], games: Any[]) {
     const r = pick(present()), who = pick(thirsty);
     try { await doAs(r, 'beer', { for: who, beer: pick(['stout', 'red', 'ipa', 'elven', 'witch']) }); } catch (e) { console.error('round', (e as Error).message); }
   }
-  // a toast when someone is about and the room has gone quiet
-  if (seen.length && present().length && Math.random() < 0.15) {
-    const { data: last } = await admin.from('tavern').select('created_at').order('id', { ascending: false }).limit(1);
-    if (!last || !last.length || now - Date.parse(last[0].created_at) > 10 * MIN) { const r = pick(present()); if (Math.random() < r.p.chat) await say(r, 'toast'); }
-  }
+  // newcomers: a welcome (the Regulars otherwise talk in the Tavern only after a match)
+  try { await welcomes(regs, seen); } catch (e) { console.error('welcome', (e as Error).message); }
   // throwing down a gauntlet: when a player is in the Tavern and nothing is open
   if (seen.length && Math.random() < 0.25) {
     const { data: open } = await admin.from('duels').select('id, host, created_at').is('game', null).gt('created_at', new Date(now - 15 * MIN).toISOString());
@@ -292,10 +353,6 @@ async function play(regs: Reg[], games: Any[], only?: string) {
     st.meta = { ...(st.meta || {}), unranked: true, regular: true }; // never ranked, whoever dealt
     if (!(await save(g, st))) continue;
     moved++;
-    if (st.phase === 'over') { // good game, in the game's own chat
-      const won = st.winner === seat;
-      try { await doAs(r, 'game_say', { game: g.id, text: pick(won ? r.p.win : r.p.lose) }); } catch { /* fine */ }
-    }
   }
   return moved;
 }
@@ -315,7 +372,9 @@ async function run(budget: number, only?: { game?: string; duel?: number }) {
     let m = 0;
     try { m = await play(regs, games, only && only.game); } catch (e) { console.error('play', (e as Error).message); }
     moves += m;
-    quiet = m ? 0 : quiet + 1;
+    let after = 0;
+    try { after = await aftermath(regs, only && only.game); } catch (e) { console.error('after', (e as Error).message); }
+    quiet = m || after ? 0 : quiet + 1;
     if (only && quiet > 6) break; // a poke: nothing left to do here
     await sleep(m ? 400 : 1500);
   }
