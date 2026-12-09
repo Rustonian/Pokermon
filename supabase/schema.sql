@@ -698,7 +698,7 @@ revoke all on function public.award_badges(uuid) from public, anon, authenticate
 
 -- 10. Tournaments ------------------------------------------------------------------
 -- A double elimination bracket that signed-in players join from the home screen. It starts by itself when the
--- last place is taken: seeds are drawn at random and every match becomes a saved game (section 7) that is already
+-- last place is taken (or its start date comes): seeds follow the leaderboard and every match becomes a saved game (section 7) that is already
 -- seated, like an accepted challenge. Lose once and you drop to the losers bracket, lose twice and you are out.
 -- The winners bracket champion (p1 of the final, F1) has to be beaten twice: if they lose F1, F2 decides it.
 -- Tournament games are Classic games with the Christmas Players in the pool, and they are not ranked: the result
@@ -1031,8 +1031,11 @@ begin
   if not found or t.status <> 'open' then return; end if;
   n := (select count(*) from public.tourney_entries where tourney = p_t);
   if n < 2 or (n < t.size and not p_force) then return; end if;
+  -- seeds follow the leaderboard (most wins, then fewest losses); players with no ranked games come after, in random order
   update public.tourney_entries e set seed = s.rn
-    from (select user_id, row_number() over (order by random()) as rn from public.tourney_entries where tourney = p_t) s
+    from (select x.user_id, row_number() over (
+            order by (coalesce(lb.wins, 0) + coalesce(lb.losses, 0) = 0), lb.wins desc nulls last, lb.losses asc nulls last, random()) as rn
+          from public.tourney_entries x left join public.leaderboard lb on lb.id = x.user_id where x.tourney = p_t) s
     where e.tourney = p_t and e.user_id = s.user_id;
   perform public.tourney_build(p_t, t.size);
   -- the usual bracket order (1 v 16, 8 v 9, ...), so the empty places sit against the top seeds
