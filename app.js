@@ -1244,7 +1244,7 @@
       const d = daysTo(t, t.start_day);
       tile = d > 0 ? `<b>${d}</b><i>${d === 1 ? 'DAY' : 'DAYS'}</i>` : '<b>🎄</b><i>TODAY</i>';
       sub = `${inIt ? 'You are in' : t.entries.length >= t.size ? 'Full' : 'Join now'} · starts ${esc(tourDay(t, 1))}`;
-      tag = 'Top ranked get first-round byes. Battle for your spot!';
+      tag = 'Top ranked players get 1st round byes. Prove thy mettle ere the bells toll!';
     } else if (t.status === 'open') {
       tile = `<b>${t.entries.length}</b><i>OF ${t.size}</i>`;
       sub = inIt ? 'You are in' : t.entries.length >= t.size ? 'Full' : 'Join now';
