@@ -1644,6 +1644,7 @@
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
     clearTimeout(app.autoTm);
     if ((app.mode ? !tav.sheet : app.page !== 'tavern') && tav.feed) tavernStop();
+    if (window.Music) Music.here(!app.mode && app.page === 'tavern' && signedIn()); // the Tavern's music plays only in the room itself
     if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page === 'you' ? renderYou() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
@@ -2964,7 +2965,7 @@
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo"><h1 class="tavttl">The Tavern</h1></div>`
+    const top = n => signedIn() ? `<div class="tavtop solo"><span></span><h1 class="tavttl">The Tavern</h1>${tavMusicBtn()}</div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -2978,6 +2979,33 @@
     withNav();
     tavWire(typed);
     tavFit();
+    tavKeepAsks();
+  }
+  // the fiddle in the Tavern's top bar: music on or off (music.js plays the three tunes in turn; no track picking)
+  function tavMusicBtn() {
+    if (!window.Music) return '<span></span>';
+    const m = Music.isOn();
+    return `<button class="tavmus${m ? ' on' : ''}" aria-pressed="${m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(tavMusicToggle)}>🎻</button>`;
+  }
+  // the first time someone walks into the Tavern (on this device), the Tavern Keep offers a tune. Asked once only;
+  // after that the fiddle at the top is the way to change it. Saying aye is a tap, so the phone lets the music start.
+  function tavKeepAsks() {
+    if (!window.Music || sheetOpen()) return;
+    let asked = true;
+    try { asked = !!(localStorage.getItem('pkm-music-asked') || localStorage.getItem('pkm-music')); } catch (e) { }
+    if (asked) return;
+    try { localStorage.setItem('pkm-music-asked', '1'); } catch (e) { }
+    const pick = yes => { closeSheet(); if (yes !== Music.isOn()) tavMusicToggle(); else if (!yes) toast('🎻 Tap the fiddle up top whenever ye fancy a tune.'); };
+    openSheet(`<h3>🍻 The Tavern Keep</h3>
+      <p>Welcome, traveler! Pull up a stool and warm thy bones. Would ye like a melody while ye drink?</p>
+      <div class="pair"><button class="btn" ${son(() => pick(true))}>Aye, a tune!</button><button class="btn ghost" ${son(() => pick(false))}>Nay, quiet</button></div>
+      <p class="muted"><small>Change it anytime with the 🎻 at the top of the Tavern.</small></p>`);
+  }
+  function tavMusicToggle() {
+    const m = Music.toggle();
+    const b = $('.tavmus');
+    if (b) { b.classList.toggle('on', m); b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Stop the music' : 'Play some music'); }
+    toast(m ? '🎻 The fiddler strikes up a tune.' : '🎻 The fiddler rests his bow.');
   }
   // keep the room exactly over what's visible, so the message bar sits right above the keyboard. The room is pinned
   // (style.css) at the visible area's top (--tavy) and is as tall as it (--tavh): an iPhone sometimes slides the
