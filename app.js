@@ -324,6 +324,17 @@
   }
   function withNav() { const h = navHtml(); if (h) $('#app').insertAdjacentHTML('beforeend', h); navCoins(); deskEven(); }
   // desktop: every character box (and every Activity card box) as tall as the tallest one, so the grid lines up
+  // desktop game: when the window is too short for the whole board (a laptop browser with its tabs and address bar),
+  // the two sides and the middle strip shrink together, down to 80%, so nothing needs scrolling (Dec 9)
+  function boardFit() {
+    const b = document.querySelector('#app .dgame .board'); if (!b) return;
+    b.style.zoom = '';
+    const over = document.scrollingElement.scrollHeight - innerHeight;
+    if (over <= 0) return;
+    const h = b.offsetHeight; if (!h) return;
+    b.style.zoom = Math.max(.8, (h - over - 2) / h).toFixed(3);
+  }
+  { let ft = 0; addEventListener('resize', () => { clearTimeout(ft); ft = setTimeout(() => { if (app.mode && desk()) boardFit(); }, 120); }); }
   function deskEven() {
     const boxes = [...document.querySelectorAll('#app .library .detail > .rost')];
     boxes.forEach(b => { b.style.minHeight = ''; });
@@ -1896,7 +1907,7 @@
     if (desk()) navCoins();
     else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
     deskRestore(keep);
-    if (desk()) { handFan(); miniTavWire(keep); }
+    if (desk()) { handFan(); miniTavWire(keep); boardFit(); }
 
     renderOverlay(v);
     if (app.dealNow) { app.dealNow = false; flyIn(v, ids, true); } else flyIn(v, newIds);
@@ -2652,28 +2663,34 @@
   // the right column: a small Tavern (who's here, the chat, a message box); Open brings up the whole Tavern over the game
   function miniTavOn() { return desk() && !!app.mode && !!ACCT.enabled && signedIn(); }
   // the bar button (beers, rules, settings, forfeit, switch game): top right of the game on phones, top left of the Tavern on desktop
-  function barBtn() { return `<button class="link menu barbtn" aria-label="The bar: beers, rules, settings" title="The bar: beers, rules, settings" ${on(showMenu)}>${barIco()}${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button>`; }
-  // desktop: the Tavern beside the board starts collapsed to a thin rail; "Pull up a stool" opens it, "Get up" folds it away (Dec 9)
+  function barBtn() { return `<button class="link menu barbtn" aria-label="The bar: draughts, rules, settings" title="The bar: draughts, rules, settings" ${on(showMenu)}>${barIco()}${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button>`; }
+  // desktop: the Tavern beside the board keeps one width. Folded, it is the title and three buttons (Order a Draught,
+  // the fiddle, Pull up a stool); pulling up a stool drops the chat down below them, "Get up" folds it again (Dec 9)
   function stoolOn() { return store.get('pkm-stool') === 1; }
   function setStool(on1) { store.set('pkm-stool', on1 ? 1 : 0); render(); }
   const KEYS = '<p class="muted dkeys">Keys: <b>A</b> attack · <b>R</b> retreat · <b>D</b> draw · <b>E</b> end turn</p>';
+  const STOOL = '<svg class="stic" viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><ellipse cx="16" cy="8" rx="11" ry="3.6" fill="#c98a4b"/><path d="M5 8v2.2c0 2 4.9 3.6 11 3.6s11-1.6 11-3.6V8c0 2-4.9 3.6-11 3.6S5 10 5 8z" fill="#8a5a2b"/><path d="M8.5 12.6 6 29h2.6l2.6-15.6zM23.5 12.6 26 29h-2.6l-2.6-15.6zM14.6 13.8l-.4 15.2h3.6l-.4-15.2z" fill="#7a4d24"/><path d="M8 21.5h16" stroke="#7a4d24" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="13" cy="7.2" rx="5" ry="1.3" fill="#e2b07a" opacity=".7"/></svg>';
+  function deskMusic() { if (!window.Music) return; const m = Music.toggle(); toast(m ? '🎻 The fiddler strikes up a tune.' : '🎻 The fiddler rests his bow.'); render(); }
   function deskSide(v) {
-    if (!stoolOn()) {
-      const n = miniTavOn() ? hereCount() : 0;
-      return `<aside class="dside dtav tavern dcoll">${barBtn()}
-        <button class="stool" title="Open the Tavern beside the board" ${on(() => setStool(true))}><svg class="stic" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><ellipse cx="16" cy="8" rx="11" ry="3.6" fill="#c98a4b"/><path d="M5 8v2.2c0 2 4.9 3.6 11 3.6s11-1.6 11-3.6V8c0 2-4.9 3.6-11 3.6S5 10 5 8z" fill="#8a5a2b"/><path d="M8.5 12.6 6 29h2.6l2.6-15.6zM23.5 12.6 26 29h-2.6l-2.6-15.6zM14.6 13.8l-.4 15.2h3.6l-.4-15.2z" fill="#7a4d24"/><path d="M8 21.5h16" stroke="#7a4d24" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="13" cy="7.2" rx="5" ry="1.3" fill="#e2b07a" opacity=".7"/></svg><span class="stl">Pull up a stool</span>${n ? `<span class="stn">${n} here</span>` : ''}</button></aside>`;
-    }
-    const head = extra => `<div class="dtavhead">${barBtn()}<span class="dhead">🍺 The Tavern</span>${extra}<button class="link dfull dgetup" title="Fold the Tavern away" ${on(() => setStool(false))}>Get up ⇥</button></div>`;
-    if (!miniTavOn()) return `<aside class="dside dtav tavern">${head('<span class="dsp"></span>')}<p class="muted">${ACCT.enabled ? 'Sign in to see the Tavern here while you play.' : ''}</p>${KEYS}</aside>`;
-    if (tav.sheet) return `<aside class="dside dtav tavern">${head('<span class="dsp"></span>')}<p class="muted">The Tavern is open over the game.</p></aside>`;
-    const banned = tav.me && tav.me.banned;
-    return `<aside class="dside dtav tavern">
-      ${head(`<span class="tavcount">${hereText(hereCount())}</span><button class="link dfull" title="The whole Tavern: duels, beers and more" ${on(openTavernSheet)}>Open ⤢</button>`)}
+    const open = stoolOn(), live = miniTavOn() && !tav.sheet, m = window.Music && Music.isOn();
+    const n = miniTavOn() ? hereCount() : 0, turns = otherTurns();
+    const btns = `<div class="dtbtns">
+      <button class="dtb dtbeer" title="Draughts, rules, settings and your other games" ${on(showMenu)}>${barIco()}<span>Order a Draught</span>${turns ? `<i class="dot" title="Your move in ${turns} other game${turns > 1 ? 's' : ''}">${turns}</i>` : ''}</button>
+      ${window.Music ? `<button class="dtb dtmus${m ? ' on' : ''}" aria-pressed="${!!m}" ${on(deskMusic)}><span class="dti">🎻</span><span>${m ? 'Music on' : 'Music off'}</span></button>` : ''}
+      <button class="dtb dtstool${open ? ' on' : ''}" aria-expanded="${open}" ${on(() => setStool(!open))}>${STOOL}<span>${open ? 'Get up' : 'Pull up a stool'}</span></button></div>`;
+    let body = '';
+    if (open) {
+      if (!miniTavOn()) body = `<p class="muted">${ACCT.enabled ? 'Sign in to see the Tavern here while you play.' : 'The Tavern needs an account.'}</p>`;
+      else if (tav.sheet) body = '<p class="muted">The Tavern is open over the game.</p>';
+      else {
+        const banned = tav.me && tav.me.banned;
+        body = `<div class="dtavsub"><span class="tavcount">${hereText(n)}</span><button class="link dfull" title="The whole Tavern: duels, draughts and more" ${on(openTavernSheet)}>Open ⤢</button></div>
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="tavdock"><input id="tavin" maxlength="200" placeholder="Say something in the Tavern" autocomplete="off"><button id="tavsend" class="btn" disabled ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
-      ${KEYS}
-    </aside>`;
+        : `<div class="tavdock"><input id="tavin" maxlength="200" placeholder="Say something in the Tavern" autocomplete="off"><button id="tavsend" class="btn" disabled ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
+      }
+    }
+    return `<aside class="dside dtav tavern${open ? ' dopen' : ' dshut'}"><div class="dtitle">The Tavern${!open && live && n ? `<small>${n} here</small>` : ''}</div>${btns}${body}${KEYS}</aside>`;
   }
   // after each redraw: fill the small Tavern, keep its scroll and what is being typed, and keep its feed coming in
   // (the feed only listens: being in a game doesn't count you in the Tavern's "here")
@@ -2895,7 +2912,7 @@
   // what the friend button says for this player right now: [label, note]
   function frBtn(id) {
     const f = frRow(id);
-    if (!f) return ['🤝 Send a friend request', 'Their beer orders will show in your Tavern'];
+    if (!f) return ['🤝 Send a friend request', 'Their draught orders will show in your Tavern'];
     if (f.status === 'out') return ['⏳ Request sent', 'Tap to cancel'];
     if (f.status === 'in') return ['🤝 Wants to join your company', 'Accept or decline'];
     const k = KIND[f.kind] || KIND.friend;
@@ -2926,7 +2943,7 @@
           { label: `${KIND[other][0]} Make them your ${other}`, sub: 'Only you see this label', value: other },
           { label: 'Remove from your company', sub: 'You can send a new request later', value: 'rm' }]);
         if (c === 'rm') {
-          const sure = await choose(`Remove ${name}?`, [{ label: 'Yes, remove', sub: 'Their beer orders stop showing in your Tavern', value: 1 }]);
+          const sure = await choose(`Remove ${name}?`, [{ label: 'Yes, remove', sub: 'Their draught orders stop showing in your Tavern', value: 1 }]);
           if (sure) { await ACCT.friendRemove(id); toast(`${name} is no longer in your company.`); }
         } else if (c) { await ACCT.friendLabel(id, c); toast(`${name} is now your ${c}.`); }
       }
@@ -2944,7 +2961,7 @@
     if (ins.length) h += `<p class="step">Asking to join your company</p>` + ins.map(f => row(f, `<button class="dbtn go" ${on(() => frAct(f.id, f.username))}>Answer</button>`)).join('');
     h += `<p class="step">Your friends and foes · ${conn.length}</p>` + (conn.length ? conn.map(f => { const k = KIND[f.kind] || KIND.friend;
       return row(f, `<button class="frchip${f.kind === 'foe' ? ' foe' : ''}" ${on(() => frAct(f.id, f.username))}>${k[0]} ${k[1][0].toUpperCase() + k[1].slice(1)}</button>`); }).join('')
-      : '<p class="muted">Nobody yet. Tap a name in the Tavern, or open a profile, and send a friend request. Once they accept, their beer orders show in your Tavern.</p>');
+      : '<p class="muted">Nobody yet. Tap a name in the Tavern, or open a profile, and send a friend request. Once they accept, their draught orders show in your Tavern.</p>');
     if (outs.length) h += `<p class="step">Waiting on their answer</p>` + outs.map(f => row(f, `<button class="dbtn" ${on(() => frAct(f.id, f.username))}>Cancel</button>`)).join('');
     return h;
   }
@@ -3109,8 +3126,8 @@
       else if (p) items.push({ label: '⚔️ Back to your game', sub: `You already have a game going with ${esc(name)}`, value: 'cg' });
       else items.push({ label: `⚔️ Challenge ${esc(name)}`, sub: 'Ask them to a game', value: 'c' });
     }
-    items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and favorite beer' : 'Record, badges and favorite beer', value: 'p' });
-    items.push({ label: id === me ? '🍺 Order yourself a beer' : `🍺 Buy ${esc(name)} a beer`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : '🪙 1', value: 'b' });
+    items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and favorite draught' : 'Record, badges and favorite draught', value: 'p' });
+    items.push({ label: id === me ? '🍺 Order yourself a draught' : `🍺 Buy ${esc(name)} a draught`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : '🪙 1', value: 'b' });
     if (id !== me) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
     if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
     if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
@@ -3139,9 +3156,9 @@
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Close'}</button>`);
   }
   function tavInfo() {
-    openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
-      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>On tap</b> opens the beer menu: 52 beers, 13 to a suit. The mug by the message box orders you one too. A beer is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
-      <p>Tap a name to challenge them, buy them a beer, see their profile, send a friend request, or mute them. Beer orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
+    openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and draught orders show here.</p>
+      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>On tap</b> opens the draught menu: 52 draughts, 13 to a suit. The mug by the message box orders you one too. A draught is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
+      <p>Tap a name to challenge them, buy them a draught, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
       <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
@@ -3160,7 +3177,7 @@
     return `${side ? `<div class="tavright">${duels}${bar}</div>` : bar + '\n      ' + duels}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="tavdock">          <button class="tavmug" aria-label="Your beer" ${reg(() => beerMenu())}>${myMugHtml()}</button>
+        : `<div class="tavdock">          <button class="tavmug" aria-label="Your draught" ${reg(() => beerMenu())}>${myMugHtml()}</button>
           <input id="tavin" maxlength="200" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button id="tavsend" class="btn" disabled ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
   }
   function tavWire(typed) {
@@ -3284,7 +3301,7 @@
   const BEER_MS = 30 * 6e4;
   const beerOf = id => BEERS.find(b => b.id === id);
   const aBeer = n => /^[aeiou]/i.test(n || '') ? 'an' : 'a';
-  const beerName = id => (beerOf(id) || { name: 'beer' }).name;
+  const beerName = id => (beerOf(id) || { name: 'draught' }).name;
   const beers = { list: [], at: 0, busy: null, tm: 0 };
   // every beer still in someone's hand (anyone signed in can see them), fetched at most once a minute unless forced
   function beerLoad(force) {
@@ -3405,9 +3422,9 @@
     const mine = p.id === ACCT.uid(), f = mine ? favOf(p.id) : (beerOf(p.fav_beer) ? p.fav_beer : null);
     if (!f && !mine) return '';
     const b = beerOf(f);
-    if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite beer</small><b>${esc(b.name)}</b></span></div>`;
+    if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite draught</small><b>${esc(b.name)}</b></span></div>`;
     return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true }) : beerMenu({ uid: p.id, name: p.username, pick: f, usual: f }))}>
-      ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite beer</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
+      ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite draught</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
       <em>${mine ? (f ? 'Change' : 'Pick') : 'Buy one 🪙 1'}</em></button>`;
   }
 
@@ -3717,14 +3734,14 @@
     return { uid: id, name: (v.players && v.players[1 - app.seat] && v.players[1 - app.seat].name) || 'them' };
   }
   function barBeers() {
-    if (!signedIn()) return '<p class="muted">Sign in to order beers. 🪙 1 a mug.</p>';
+    if (!signedIn()) return '<p class="muted">Sign in to order draughts. 🪙 1 a mug.</p>';
     const me = ACCT.uid(), my = ACCT.profile.username, o = barOpp();
     const row = (ico, label, sub, fn) => `<button class="opt barrow" ${son(fn)}><span class="bric">${ico}</span><span class="brl">${label}<small>${sub}</small></span><b class="brc">🪙 ${label.startsWith('Buy a round') ? 2 : 1}</b></button>`;
     return `<div class="barlist">
-      ${row(mugHtml(favOf(me) || 'ipa', 1, 34), 'A beer for you', beerHeld(me).length ? 'One hand free' : 'Drains over 30 minutes', () => beerMenu({ uid: me, name: my }))}
-      ${o ? row(mugHtml(favOf(o.uid) || 'stout', 1, 34), `Buy ${esc(o.name)} a beer`, 'They see it by their name', () => beerMenu({ uid: o.uid, name: o.name }))
+      ${row(mugHtml(favOf(me) || 'ipa', 1, 34), 'A draught for you', beerHeld(me).length ? 'One hand free' : 'Drains over 30 minutes', () => beerMenu({ uid: me, name: my }))}
+      ${o ? row(mugHtml(favOf(o.uid) || 'stout', 1, 34), `Buy ${esc(o.name)} a draught`, 'They see it by their name', () => beerMenu({ uid: o.uid, name: o.name }))
         + row(`<span class="brrnd">${mugHtml(favOf(me) || 'ipa', 1, 30)}${mugHtml(favOf(o.uid) || 'stout', 1, 30)}</span>`, 'Buy a round', `One for you, one for ${esc(o.name)}`, () => beerMenu({ uid: o.uid, name: o.name, round: true }))
-        : '<p class="muted barnote">Your opponent here has no account, so the beers are just for you.</p>'}
+        : '<p class="muted barnote">Your opponent here has no account, so the draughts are just for you.</p>'}
       </div>`;
   }
   function showMenu() {
@@ -4365,7 +4382,7 @@
       ${chal}
       ${!mine && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
       ${favRow(p, son)}
-      ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
+      ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a draught' : `Buy ${esc(p.username)} a draught`} <small>🪙 1</small></button>` : ''}
       ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>Close</button>` : `
       ${pstatsHtml(p)}
@@ -4420,7 +4437,7 @@
         <button class="coinpill" aria-label="Your coins" ${on(showCrest)}>🪙 <span class="gcoinn">${coins}</span></button>
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
-      <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Crest &amp; shop</button><button class="btn alt beerbtn" ${on(() => beerBar(me, prof.username))}>🍺 Order a beer <small>🪙 1</small></button></div>
+      <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Crest &amp; shop</button><button class="btn alt beerbtn" ${on(() => beerBar(me, prof.username))}>🍺 Order a draught <small>🪙 1</small></button></div>
       ${favRow(prof, on)}
       ${dk ? '</aside><div class="yright">' : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
     withNav();
