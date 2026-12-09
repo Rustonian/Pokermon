@@ -1815,7 +1815,7 @@
       <div class="who ${whose === me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}${candleHtml(v, me)}</div>
       <div class="vs">${rankBadge(v)}${moonHtml(v) || (v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs')}</div>
       <div class="who ${whose === 1 - me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}${candleHtml(v, 1 - me)}</div>
-      <button class="link menu barbtn" aria-label="The bar: beers, rules, settings" title="The bar" ${on(showMenu)}>${barIco()}${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
+      ${desk() ? '' : barBtn()}</div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
@@ -2651,17 +2651,28 @@
   }
   // the right column: a small Tavern (who's here, the chat, a message box); Open brings up the whole Tavern over the game
   function miniTavOn() { return desk() && !!app.mode && !!ACCT.enabled && signedIn(); }
+  // the bar button (beers, rules, settings, forfeit, switch game): top right of the game on phones, top left of the Tavern on desktop
+  function barBtn() { return `<button class="link menu barbtn" aria-label="The bar: beers, rules, settings" title="The bar: beers, rules, settings" ${on(showMenu)}>${barIco()}${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button>`; }
+  // desktop: the Tavern beside the board starts collapsed to a thin rail; "Pull up a stool" opens it, "Get up" folds it away (Dec 9)
+  function stoolOn() { return store.get('pkm-stool') === 1; }
+  function setStool(on1) { store.set('pkm-stool', on1 ? 1 : 0); render(); }
+  const KEYS = '<p class="muted dkeys">Keys: <b>A</b> attack · <b>R</b> retreat · <b>D</b> draw · <b>E</b> end turn</p>';
   function deskSide(v) {
-    if (!miniTavOn()) return `<aside class="dside dtav tavern"><div class="dhead">🍺 The Tavern</div><p class="muted">${ACCT.enabled ? 'Sign in to see the Tavern here while you play.' : ''}</p>
-      <p class="muted dkeys">Keys: <b>A</b> attack · <b>R</b> retreat · <b>D</b> draw · <b>E</b> end turn</p></aside>`;
-    if (tav.sheet) return `<aside class="dside dtav tavern"><div class="dhead">🍺 The Tavern</div><p class="muted">The Tavern is open over the game.</p></aside>`;
+    if (!stoolOn()) {
+      const n = miniTavOn() ? hereCount() : 0;
+      return `<aside class="dside dtav tavern dcoll">${barBtn()}
+        <button class="stool" title="Open the Tavern beside the board" ${on(() => setStool(true))}><svg class="stic" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><ellipse cx="16" cy="8" rx="11" ry="3.6" fill="#c98a4b"/><path d="M5 8v2.2c0 2 4.9 3.6 11 3.6s11-1.6 11-3.6V8c0 2-4.9 3.6-11 3.6S5 10 5 8z" fill="#8a5a2b"/><path d="M8.5 12.6 6 29h2.6l2.6-15.6zM23.5 12.6 26 29h-2.6l-2.6-15.6zM14.6 13.8l-.4 15.2h3.6l-.4-15.2z" fill="#7a4d24"/><path d="M8 21.5h16" stroke="#7a4d24" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="13" cy="7.2" rx="5" ry="1.3" fill="#e2b07a" opacity=".7"/></svg><span class="stl">Pull up a stool</span>${n ? `<span class="stn">${n} here</span>` : ''}</button></aside>`;
+    }
+    const head = extra => `<div class="dtavhead">${barBtn()}<span class="dhead">🍺 The Tavern</span>${extra}<button class="link dfull dgetup" title="Fold the Tavern away" ${on(() => setStool(false))}>Get up ⇥</button></div>`;
+    if (!miniTavOn()) return `<aside class="dside dtav tavern">${head('<span class="dsp"></span>')}<p class="muted">${ACCT.enabled ? 'Sign in to see the Tavern here while you play.' : ''}</p>${KEYS}</aside>`;
+    if (tav.sheet) return `<aside class="dside dtav tavern">${head('<span class="dsp"></span>')}<p class="muted">The Tavern is open over the game.</p></aside>`;
     const banned = tav.me && tav.me.banned;
     return `<aside class="dside dtav tavern">
-      <div class="dtavhead"><span class="dhead">🍺 The Tavern</span><span class="tavcount">${hereText(hereCount())}</span><button class="link dfull" title="The whole Tavern: duels, beers and more" ${on(openTavernSheet)}>Open ⤢</button></div>
+      ${head(`<span class="tavcount">${hereText(hereCount())}</span><button class="link dfull" title="The whole Tavern: duels, beers and more" ${on(openTavernSheet)}>Open ⤢</button>`)}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
         : `<div class="tavdock"><input id="tavin" maxlength="200" placeholder="Say something in the Tavern" autocomplete="off"><button id="tavsend" class="btn" disabled ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}
-      <p class="muted dkeys">Keys: <b>A</b> attack · <b>R</b> retreat · <b>D</b> draw · <b>E</b> end turn</p>
+      ${KEYS}
     </aside>`;
   }
   // after each redraw: fill the small Tavern, keep its scroll and what is being typed, and keep its feed coming in
