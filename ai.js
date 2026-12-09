@@ -98,12 +98,12 @@
     const P = st.players[p], T = st.t, me = P.arena && P.chars[P.arena];
     if (!P.hand.length || !me) return null;
     // heal a badly hurt Arena Player if a heart fits
-    if (!T.playUsed && me.dmg >= 50) {
+    if ((!T.playUsed || T.extraAttach > 0) && me.dmg >= 50) {
       const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c, E.heartsDouble(st, p)) <= me.dmg + 10);
       if (h) return { type: 'heal', cardId: h.id, iid: me.iid };
     }
     // any heal cures an infection: spend the smallest heart on the infected Player with the least HP left
-    if (!T.playUsed) {
+    if (!T.playUsed || T.extraAttach > 0) {
       const sick = alive(P).filter(c => c.status.infect), h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b))[0];
       if (sick.length && h) return { type: 'heal', cardId: h.id, iid: maxBy(sick, c => -hpLeft(c)).iid };
     }

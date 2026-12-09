@@ -1502,7 +1502,7 @@
   function liveDmg(v, owner, iid, a, targetIid, boost) {
     if (a.effect === 'mimic') return { text: '?', cls: '', why: '' };
     const pv = E.preview(v, owner, iid, a, targetIid, boost);
-    if (!pv.printed) return { text: '', cls: '', why: '' };
+    if (!pv.printed && !pv.dmg) return { text: '', cls: '', why: '' };
     const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
     const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
     return { text: pv.flips && pv.low < pv.dmg ? pv.low + '-' + pv.dmg : String(pv.dmg), cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
@@ -1777,7 +1777,7 @@
       if (!myTurn) info = 'Waiting for ' + esc(O.name) + '…';
       else if (!mayAct) info = '';
       else if (nudgeEnd) info = (first ? "You go first, so there's no attack this turn. " : ready ? '' : 'No attack ready. ') + 'End your turn when you are done.';
-      else info = (t.playUsed ? (t.extraAttach ? `Extra attach available (${t.extraAttach})` : 'Card play used') : 'Drag a card onto one of your Players to attach it') + (t.rage ? ` · Rage +${t.rage}` : '') + (first ? ' · No attack on the first turn' : '');
+      else info = (t.playUsed ? (t.extraAttach ? `Extra card play available (${t.extraAttach})` : 'Card play used') : 'Drag a card onto one of your Players to attach it') + (t.rage ? ` · Rage +${t.rage}` : '') + (first ? ' · No attack on the first turn' : '');
       html += `<div class="actions">
         <button class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
         <button ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>
@@ -2018,7 +2018,7 @@
     if (!mayActNow(v) || !ch || !alive(P).includes(iid)) return out;
     const d = E.BY_ID[ch.cid], t = v.t;
     if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
-    if (E.isHeart(c) && !t.playUsed && (ch.dmg || ch.status.infect)) {
+    if (E.isHeart(c) && (!t.playUsed || t.extraAttach > 0) && (ch.dmg || ch.status.infect)) {
       const dbl = E.heartsDouble(v, v.me), amt = E.healAmount(c, dbl);
       out.push({ label: `Heal ${nameOf(P, iid)} ${amt === Infinity ? 'fully' : 'by ' + amt}`, sub: `${hpText(ch)} · discards the card${ch.status.infect ? ' · cures its infection' : ''}${dbl && amt !== Infinity ? ' · doubled by White Wizard' : ''}`, value: { type: 'heal', cardId: c.id, iid } });
     }

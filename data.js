@@ -203,7 +203,7 @@
     { id: 'banish', icon: '🌀', name: 'Banish Hex', copies: 2, text: 'Choose an opposing Bench Player; it swaps into their Arena' },
     { id: 'chest', icon: '💰', name: 'Treasure Chest', copies: 2, text: 'Draw 2 playing cards' },
     { id: 'glove', icon: '🧤', name: "Thieves' Glove", copies: 2, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be played on the first turn of the game" },
-    { id: 'surge', icon: '✨', name: 'Mana Surge', copies: 2, text: 'Attach one extra card this turn' },
+    { id: 'surge', icon: '✨', name: 'Mana Surge', copies: 2, text: 'Play one extra card this turn: attach it or heal with a heart' },
     { id: 'dispel', icon: '🚫', name: 'Dispel', copies: 2, text: 'Discard 1 attached card from any opposing Player' },
     { id: 'rage', icon: '🍺', name: 'Rage Draught', copies: 2, text: 'Your attack this turn does 20 more damage' },
     { id: 'crystal', icon: '🔮', name: 'Crystal Ball', copies: 1, text: 'Look at the top 3 cards of the draw pile; take 1' },

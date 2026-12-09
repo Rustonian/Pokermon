@@ -593,10 +593,10 @@
       case 'heal': {
         const tgt = P.chars[a.iid];
         if (!tgt || P.ko.includes(a.iid)) return 'Choose one of your Players.';
-        if (T.playUsed) return 'You already made your card play this turn.';
+        if (T.playUsed && !(T.extraAttach > 0)) return 'You already made your card play this turn.';
         const c = P.hand.find(x => x.id === a.cardId);
         if (!c || !isHeart(c)) return 'Healing needs a heart.';
-        T.playUsed = true;
+        if (!T.playUsed) T.playUsed = true; else T.extraAttach--; // Mana Surge's extra play can heal too
         takeFromHand(P, [c.id]); st.discard.push(c);
         const dbl = heartsDouble(st, p), amt = healAmount(c, dbl);
         const healed = heal(st, tgt, amt);
@@ -748,7 +748,7 @@
         if (st.tally) st.tally[p].sf = (st.tally[p].sf || 0) + 1; // Sticky Fingers badge
         msg = r.full ? `steals ${r.card} from ${O.name}, but their own hand is full so it is discarded` : `steals ${r.card} from ${O.name}`; break;
       }
-      case 'surge': T.extraAttach++; msg = 'can attach one extra card this turn'; break;
+      case 'surge': T.extraAttach++; msg = 'can play one extra card this turn'; break;
       case 'dispel': {
         const t = O.chars[a.iid]; if (!t || O.ko.includes(a.iid)) return 'Choose an opposing Player.';
         const c = t.energy.find(x => x.id === a.cardId); if (!c) return 'Choose an attached card on that Player.';
@@ -970,18 +970,21 @@
     if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
-    const hostile = atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate';
+    const raged = T.rage > 0 && !dodged; // Rage Draught adds its damage even to an attack that does none (Possession)
+    const hostile = atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || raged;
     const trapped = hostile && target.status.trap && O.arena === target.iid;
     if (trapped) { delete target.status.trap; springTrap(st, O); }
     let dmg = base;
-    if (base > 0) {
+    if (base > 0 || raged) {
       dmg += T.rage;
+      if (base > 0) {
       if (myDef.lastNerve && myDef.hp - me.dmg <= myDef.nerveAt) { dmg += myDef.lastNerve; log(st, `Last Nerve: +${myDef.lastNerve}.`); }
       const lit = benchBoost(P, me);
       if (lit) { dmg += lit; log(st, `Light the Way: +${lit}.`); }
       if (atk.perHeart) { const h = me.energy.filter(isHeart).length; if (h) { dmg += atk.perHeart * h; log(st, `+${atk.perHeart * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
       if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `Blood Feud: +${myDef.feud.n}.`); }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
+      }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
       if (target.status.shell) { dmg = Math.max(0, dmg - target.status.shell); log(st, `Shell Up blocks ${target.status.shell}.`); }
@@ -992,7 +995,7 @@
     let ko = false;
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
-    else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
+    else if (base > 0 || raged) log(st, `${shortName(target)} takes no damage.`);
     if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
     if (ko && st.tally && def(target).hp >= 100 && untouched && target === foe) st.tally[p].op = true; // One Punch badge: a 100+ HP Player from full health in one hit
     if (ko && st.tally && def(target).hp >= 100) {
@@ -1121,16 +1124,20 @@
     const flips = atk.effect === 'triplesnap' || atk.effect === 'fate' || !!atk.flipBonus;
     const printed = atk.effect === 'triplesnap' ? snapMax(atk) : atk.effect === 'fate' ? 80 : atk.dmg + (atk.flipBonus || 0);
     const out = { printed, dmg: printed, low: atk.flipBonus ? atk.dmg : 0, flips, notes: [], target: null }; // low: what all tails does
-    if (!me || !printed || P.ko.includes(iid)) return out;
+    const rage = st.phase === 'play' && st.turn === p && P.arena === iid ? (st.t.rage || 0) : 0;
+    if (!me || (!printed && !rage) || P.ko.includes(iid)) return out;
     const foe = O.arena ? O.chars[O.arena] : null;
     const target = targetIid && O.chars[targetIid] && !O.ko.includes(targetIid) ? O.chars[targetIid] : foe;
     let d = printed;
     const add = (n, why) => { if (n) { d += n; out.notes.push((n > 0 ? '+' : '\u2212') + Math.abs(n) + ' ' + why); } };
+    if (printed) {
     if (atk.effect === 'warpath') add(10 * P.ko.length, 'knocked-out allies');
     if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his attached cards');
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their attached cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
-    if (st.phase === 'play' && st.turn === p && P.arena === iid) add(st.t.rage || 0, 'Rage Draught');
+    }
+    add(rage, 'Rage Draught');
+    if (printed) {
     if (def(me).lastNerve && def(me).hp - me.dmg <= def(me).nerveAt) add(def(me).lastNerve, 'Last Nerve');
     add(benchBoost(P, me), 'Light the Way');
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
@@ -1139,6 +1146,8 @@
       if (def(me).feud && target.cid === def(me).feud.vs) add(def(me).feud.n, 'Blood Feud');
       if (target === foe && CLASSES[def(me).cls].beats === def(target).cls) add(CLASS_BONUS, 'class bonus');
     }
+    }
+    if (target) out.target = target.iid;
     if (me.status.curse) add(-Math.min(20, d), 'Cursed');
     if (target) {
       if (target.status.mirror && target === foe) { out.notes.push('blocked by Mirror Shield'); d = 0; }
