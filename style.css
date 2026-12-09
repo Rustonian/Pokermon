@@ -1575,3 +1575,6 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .thead .bmugs, .desk .hrow .bmugs { vertical-align: -5px; }
 .desk .thead .reglamp.rlname, .desk .hrow .reglamp.rlname { vertical-align: -4px; }
 .desk .who:not(.tg) { flex-wrap: nowrap; }
+
+/* Tavern chat (Dec 9): activity lines like draught orders sit on the right; everyone's messages stay on the left */
+.tavern .tev, .tavern .tev.tduel { text-align: right; padding-right: 10px; }
