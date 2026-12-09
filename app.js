@@ -2614,7 +2614,7 @@
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
       const d = r.data || {}, b = beerOf(d.beer), forMe = !d.for || d.for === r.user_id;
-      const what = `${b && b.id === 'elven' ? 'an' : 'a'} <span class="tbadge">${esc(b ? b.name : 'beer')}</span>`;
+      const what = `${aBeer(b && b.name)} <span class="tbadge">${esc(b ? b.name : 'beer')}</span>`;
       const to = `<b class="tname" data-u="${esc(d.for || '')}" data-n="${esc(d.for_name || '')}">${esc(d.for_name || 'someone')}</b>`;
       return `<div class="tev tbeer" data-id="${r.id}">🍺 ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
     }
@@ -2665,8 +2665,8 @@
       else if (p) items.push({ label: '⚔️ Back to your game', sub: `You already have a game going with ${esc(name)}`, value: 'cg' });
       else items.push({ label: `⚔️ Challenge ${esc(name)}`, sub: 'Ask them to a game', value: 'c' });
     }
-    items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and beers' : 'Record, badges and beers', value: 'p' });
-    items.push({ label: id === me ? '🍺 Order yourself a beer' : `🍺 Buy ${esc(name)} a beer`, sub: `${esc(beerHolding(id))} · 🪙 1`, value: 'b' });
+    items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and favorite beer' : 'Record, badges and favorite beer', value: 'p' });
+    items.push({ label: id === me ? '🍺 Order yourself a beer' : `🍺 Buy ${esc(name)} a beer`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : '🪙 1', value: 'b' });
     if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
     if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
     if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'u0' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
@@ -2694,7 +2694,7 @@
   }
   function tavInfo() {
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and beer orders show here.</p>
-      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The mug orders you a beer: 🪙 1 coin, it drains over 30 minutes, and you can hold two at once.</p>
+      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>On tap</b> opens the beer menu: 52 beers, 13 to a suit. The mug by the message box orders you one too. A beer is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
       <p>Tap a name to challenge them, buy them a beer, see their profile, or mute them.</p>
       <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
@@ -2705,11 +2705,11 @@
     const banned = tav.me && tav.me.banned;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '';
     return `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
-        <button class="tavflt on tavcoins" ${reg(showCrestFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button></div>
+        <button class="tavflt on tavtap" ${reg(() => beerMenu())}>${mugHtml('ipa', 1, 18)} On tap</button><button class="tavflt on tavcoins" ${reg(showCrestFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button></div>
       <div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="tavdock">          <button class="tavmug" aria-label="Your beer" ${reg(() => beerHeld(ACCT.uid()).length ? showProfile(ACCT.uid()) : beerBar(ACCT.uid(), ACCT.profile.username))}>${myMugHtml()}</button>
+        : `<div class="tavdock">          <button class="tavmug" aria-label="Your beer" ${reg(() => beerMenu())}>${myMugHtml()}</button>
           <input id="tavin" maxlength="200" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button id="tavsend" class="btn" disabled ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
   }
   function tavWire(typed) {
@@ -2780,15 +2780,11 @@
   // the Tavern, on their profile and at the top of a game. Two at once at most ("double fisting"). The mugs are
   // the game's own 🍺 (Fluent Emoji) in layers, with the beer recolored for each one (emoji/beer/): the mug, the
   // beer (cut off at its level), and the head of foam, which fades with the first sips.
-  const BEERS = [
-    { id: 'stout', name: 'Nottingham Stout', note: 'Black as the sheriff’s heart' },
-    { id: 'red', name: 'Sherwood Red', note: 'Copper red, a little sweet' },
-    { id: 'ipa', name: 'Shire IPA', note: 'Golden and hoppy, second breakfast approved' },
-    { id: 'elven', name: 'Elven Ale', note: 'Pale gold and light as a leaf' },
-    { id: 'witch', name: 'Witch’s Brew', note: 'It glows. Nobody knows what’s in it' },
-  ];
+  const { BEERS, BEER_SUITS } = window.MOTLEY_BEERS; // 52 on tap, 13 to a suit (beers.js)
   const BEER_MS = 30 * 6e4;
   const beerOf = id => BEERS.find(b => b.id === id);
+  const aBeer = n => /^[aeiou]/i.test(n || '') ? 'an' : 'a';
+  const beerName = id => (beerOf(id) || { name: 'beer' }).name;
   const beers = { list: [], at: 0, busy: null, tm: 0 };
   // every beer still in someone's hand (anyone signed in can see them), fetched at most once a minute unless forced
   function beerLoad(force) {
@@ -2805,19 +2801,19 @@
   const beerLevel = b => Math.max(0, 1 - (Date.now() - Date.parse(b.created_at)) / BEER_MS);
   function beerHeld(uid) { return beers.list.filter(b => b.holder === uid && beerLevel(b) > 0).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-2); }
   const beerMins = b => Math.max(1, Math.ceil((BEER_MS - (Date.now() - Date.parse(b.created_at))) / 6e4));
-  function beerHolding(uid) { const h = beerHeld(uid); return !h.length ? 'Nothing in hand' : h.length === 2 ? 'Double fisting' : 'Drinking ' + (h[0].beer === 'elven' ? 'an ' : 'a ') + beerOf(h[0].beer).name; }
   function mugHtml(beer, l, h) {
-    const y = 9 + (1 - l) * 19, f = Math.max(0, Math.min(1, (l - .82) / .18)).toFixed(2), src = n => `emoji/beer/${n}.svg?v=${VER}`;
-    const band = l > .03 && f < 1 ? `<i class="mband${beer === 'witch' ? ' w' : ''}" style="top:${((y - .3) / 32 * 100).toFixed(1)}%"></i>` : '';
-    return `<span class="mug${beer === 'witch' && l > 0 ? ' glow' : ''}" style="width:${h}px;height:${h}px"><img src="${src('foam-back')}" style="opacity:${f}" alt=""><img src="${src('glass')}" alt="">`
-      + (l > 0 ? `<img src="${src('beer-' + beer)}" style="clip-path:inset(${(y / 32 * 100).toFixed(1)}% 0 0 0)" alt="">` : '')
+    const d = beerOf(beer) || {}, y = 9 + (1 - l) * 19, f = Math.max(0, Math.min(1, (l - .82) / .18)).toFixed(2), src = n => `emoji/beer/${n}.svg?v=${VER}`;
+    const band = l > .03 && f < 1 ? `<i class="mband" style="top:${((y - .3) / 32 * 100).toFixed(1)}%${d.glow ? ';background:' + d.pal[3] : ''}"></i>` : '';
+    const glow = d.glow && l > 0 ? `;filter:drop-shadow(0 0 4px ${d.glow}cc)` : '';
+    return `<span class="mug" style="width:${h}px;height:${h}px${glow}"><img src="${src('foam-back')}" style="opacity:${f}" alt=""><img src="${src('glass')}" alt="">`
+      + (l > 0 ? `<img src="${src('beer-' + (d.id || 'ipa'))}" style="clip-path:inset(${(y / 32 * 100).toFixed(1)}% 0 0 0)" alt="">` : '')
       + `${band}<img src="${src('foam-top')}" style="opacity:${f}" alt=""><img src="${src('shine')}" alt=""></span>`;
   }
-  // the mugs in a player's hands, beside their name; empty when they hold none
+  // The mugs in a player's hands: a status icon beside their name, nothing more (Dec 8). Empty when they hold none.
   function beerChip(uid, h) {
     const held = uid ? beerHeld(uid) : [];
     if (!held.length) return '';
-    return `<span class="bmugs" data-bu="${esc(uid)}" data-bh="${h}" title="${esc(held.map(b => beerOf(b.beer).name).join(' and '))}">${held.map(b => mugHtml(b.beer, beerLevel(b), h)).join('')}</span>`;
+    return `<span class="bmugs" data-bu="${esc(uid)}" data-bh="${h}" title="${esc(held.map(b => beerName(b.beer)).join(' and '))}">${held.map(b => mugHtml(b.beer, beerLevel(b), h)).join('')}</span>`;
   }
   // your beer button in the Tavern: what's in your hands, or an empty mug with a + to order
   function myMugHtml() {
@@ -2832,23 +2828,111 @@
     if (all) { tavernDraw(); if (app.mode && !sheetOpen()) render(); }
   }
   setInterval(() => { if (document.visibilityState !== 'hidden' && document.querySelector('.bmugs, .tavmug')) beerPaint(); }, 10000);
-  // the bar: pick a beer for yourself or for another player, 1 coin each
-  function beerBar(uid, name) {
+
+  // ---------- favorite beer (Dec 8): picked on your profile, shown there, and first on the menu ----------
+  function favOf(uid) {
+    if (!uid) return null;
+    const f = uid === ACCT.uid() ? ACCT.profile && ACCT.profile.fav_beer
+      : (tav.crest[uid] && tav.crest[uid].fav_beer) || (app.rec && app.rec.id === uid && app.rec.fav_beer);
+    return beerOf(f) ? f : null;
+  }
+  // the favorite row on a profile: yours opens the menu to change it, someone else's buys them one
+  function favRow(p, reg) {
+    const mine = p.id === ACCT.uid(), f = mine ? favOf(p.id) : (beerOf(p.fav_beer) ? p.fav_beer : null);
+    if (!f && !mine) return '';
+    const b = beerOf(f);
+    if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite beer</small><b>${esc(b.name)}</b></span></div>`;
+    return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true }) : beerMenu({ uid: p.id, name: p.username, pick: f, usual: f }))}>
+      ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite beer</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
+      <em>${mine ? (f ? 'Change' : 'Pick') : 'Buy one 🪙 1'}</em></button>`;
+  }
+
+  // ---------- the beer menu: 52 on tap ----------
+  // One menu for every way in: ordering for yourself, buying someone a round, browsing from the Tavern, or
+  // picking your favorite. Four tabs, one per suit, 13 beers each, shown as mugs. Tapping a mug only picks it;
+  // the button at the bottom pours it (1 coin) or saves it as your favorite, so a stray tap never spends a coin.
+  // o: { uid, name, fav (picking a favorite), pick (a beer to start on) }
+  const bm = { o: null, pick: null, suit: 'C' };
+  function beerBar(uid, name) { beerMenu({ uid, name }); } // the old way in
+  function beerMenu(o) {
     if (!signedIn()) return;
-    const me = uid === ACCT.uid(), back = () => tavBack();
-    const draw = (w, err) => {
-      const full = beerHeld(uid).length >= 2, coins = w ? w.coins : null, broke = coins != null && coins < 1;
-      const why = full ? (me ? 'Both hands are full. Finish one first.' : `${esc(name)}'s hands are full. Try again when they finish one.`)
-        : broke ? 'Not enough coins. Win a ranked game to earn more.'
-        : me ? 'Pick your pour. It drains over 30 minutes and shows on your profile.' : `Buy ${esc(name)} a round. It shows on their profile, and the Tavern sees who bought it.`;
-      openSheet(`<h3>🍺 The Bar</h3><p>${why}</p><p class="barcoins">${coins == null ? '🪙 …' : coinTxt(coins) + (coins === 1 ? ' coin' : ' coins')}</p>
-        ${BEERS.map(b => `<button class="opt beerrow" ${full || broke ? 'disabled' : ''} ${son(e => buyBeer(uid, name, b, e.target.closest('button')))}>${mugHtml(b.id, 1, 40)}<span class="bn"><b>${esc(b.name)}</b><small>${esc(b.note)}</small></span><span class="bprice">🪙 1</span></button>`).join('')}
-        <div id="ferr" class="ferr">${err ? esc(err) : ''}</div>
-        <button class="btn ghost" ${son(back)}>Not now</button>`);
-    };
-    draw(shop.w && shop.uid === ACCT.uid() ? shop.w : null);
-    const tok = sheetTok;
-    Promise.all([loadWallet(true), beerLoad(true)]).then(([w]) => { if (tok === sheetTok) draw(w); }, e => { if (tok === sheetTok) draw(null, e.message); });
+    o = Object.assign({ uid: ACCT.uid(), name: ACCT.profile.username }, o);
+    if (!o.fav && beerHeld(o.uid).length >= 2) return beerFull(o.uid, o.name);
+    const me = o.uid === ACCT.uid(), usual = o.usual || favOf(o.uid);
+    bm.o = o; bm.pick = o.pick || (o.fav ? usual : null) || usual || null;
+    bm.suit = bm.pick ? beerOf(bm.pick).suit : (BEER_SUITS.find(s => s.suit === bm.suit) ? bm.suit : 'C');
+    const sym = s => E.SUIT_SYM[s];
+    const head = o.fav ? 'Pick thy favorite. It shows on your profile and sits first on the menu.'
+      : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : 'Pick your pour. 🪙 1 a mug, and it drains over 30 minutes.')
+      : `A round for ${esc(o.name)}. 🪙 1, and the Tavern sees who bought it.`;
+    const usualRow = !o.fav && usual ? `<button class="bmusual" ${son(() => bmPick(usual, true))}>${mugHtml(usual, 1, 34)}<span><small>${me ? 'Your usual' : 'Their usual'}</small><b>${esc(beerName(usual))}</b></span></button>` : '';
+    const tile = b => `<button class="btile${b.id === bm.pick ? ' on' : ''}" data-b="${b.id}" data-suit="${b.suit}" ${son(() => bmPick(b.id))}>
+        <span class="brank s${b.suit}">${b.rank}${sym(b.suit)}</span>${b.id === usual ? '<span class="bfav">★</span>' : ''}${mugHtml(b.id, 1, 40)}<span class="btn2">${esc(b.name)}</span></button>`;
+    openSheet(`<div class="bmenu">
+      <div class="bmhead"><h3>🍺 52 on Tap</h3>${o.fav ? '' : `<span class="barcoins">🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
+      <p class="bmsub">${head}</p>
+      <div id="bmusual">${usualRow}</div>
+      <div class="bmtabs">${BEER_SUITS.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
+      <p class="bmcat">${esc(BEER_SUITS.find(s => s.suit === bm.suit).name)}</p>
+      <div class="bgrid" data-suit="${bm.suit}">${BEERS.map(tile).join('')}</div>
+      <div class="bmfoot"><div id="bmsel" class="bmsel"></div>
+        <div class="bmbtns"><button class="btn ghost" ${son(tavBack)}>Not now</button><button id="bmgo" class="btn" ${son(bmGo)}></button></div>
+        <div id="ferr" class="ferr"></div></div></div>`);
+    bmFoot();
+    if (!o.fav) loadWallet(true).then(w => document.querySelectorAll('.bmcoins').forEach(el => { el.textContent = num(w.coins); }), () => { });
+    beerLoad(true);
+    // someone else's usual, when we don't know it yet
+    if (!me && !usual && ACCT.crests && !tav.crestAsk.has(o.uid)) {
+      const tok = sheetTok; tav.crestAsk.add(o.uid);
+      ACCT.crests([o.uid]).then(ps => {
+        ps.forEach(p => { tav.crest[p.id] = p; });
+        const f = favOf(o.uid), box = $('#bmusual');
+        if (tok !== sheetTok || !f || !box) return;
+        box.innerHTML = `<button class="bmusual" ${son(() => bmPick(f, true))}>${mugHtml(f, 1, 34)}<span><small>Their usual</small><b>${esc(beerName(f))}</b></span></button>`;
+        const t = document.querySelector(`.btile[data-b="${f}"]`); if (t) t.insertAdjacentHTML('afterbegin', '<span class="bfav">★</span>');
+      }, () => { });
+    }
+  }
+  function bmSuit(s) {
+    bm.suit = s;
+    const g = document.querySelector('.bgrid'); if (g) g.dataset.suit = s;
+    document.querySelectorAll('.bmtab').forEach(t => t.classList.toggle('on', t.dataset.suit === s));
+    const c = document.querySelector('.bmcat'); if (c) c.textContent = BEER_SUITS.find(x => x.suit === s).name;
+  }
+  function bmPick(id, jump) {
+    bm.pick = id;
+    if (jump) bmSuit(beerOf(id).suit);
+    document.querySelectorAll('.btile').forEach(t => t.classList.toggle('on', t.dataset.b === id));
+    bmFoot();
+    if (jump) { const t = document.querySelector(`.btile[data-b="${id}"]`); if (t) t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  }
+  // the bottom of the menu: the beer picked, its line, and the one button
+  function bmFoot() {
+    const b = beerOf(bm.pick), sel = $('#bmsel'), go = $('#bmgo'), o = bm.o;
+    if (!sel || !go) return;
+    sel.innerHTML = b ? `${mugHtml(b.id, 1, 44)}<span><b>${esc(b.name)}</b><small>${esc(b.note)}</small></span>` : '<span class="muted">Tap a mug to pick it.</span>';
+    go.disabled = !b || (o.fav && b.id === favOf(o.uid));
+    go.innerHTML = o.fav ? (b && b.id === favOf(o.uid) ? '★ Your favorite' : '★ Make it my favorite') : 'Pour it <small>🪙 1</small>';
+  }
+  function bmGo(e) {
+    const b = beerOf(bm.pick), o = bm.o; if (!b || !o) return;
+    const btn = e && e.target.closest('button');
+    if (o.fav) {
+      if (btn) btn.disabled = true;
+      return ACCT.setFavBeer(b.id).then(() => { SFX.play('good'); toast(`${b.name}: thy favorite.`); closeSheet(); if (app.page === 'you' && !app.mode) render(); },
+        err => { if (btn) btn.disabled = false; const f = $('#ferr'); if (f) f.textContent = err.message; });
+    }
+    buyBeer(o.uid, o.name, b, btn);
+  }
+  // Two at once at most: asking for a third gets this, not the menu
+  function beerFull(uid, name) {
+    const me = uid === ACCT.uid(), held = beerHeld(uid);
+    const soon = held.length ? Math.min(...held.map(beerMins)) : 1;
+    openSheet(`<div class="bfull"><div class="bfullmugs">${held.map(b => mugHtml(b.beer, beerLevel(b), 64)).join('')}</div>
+      <h3>${me ? 'Both hands are full!' : `${esc(name)} is double fisting`}</h3>
+      <p>${me ? 'Thou hast but two hands. Two mugs at once is the limit, even for a Brute.' : `Two mugs at once is the limit, and ${esc(name)} has both hands full.`}</p>
+      <p class="muted">${me ? 'A hand frees up' : 'They’ll have a free hand'} in about ${soon} min.</p>
+      <button class="btn" ${son(tavBack)}>${me ? 'Cheers' : 'Fair enough'}</button></div>`);
   }
   function buyBeer(uid, name, b, btn) {
     if (beers.buying) return; beers.buying = true;
@@ -2859,10 +2943,14 @@
       document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(res.coins); });
       SFX.play('good');
       const two = beerHeld(uid).length === 1;
-      toast(uid === ACCT.uid() ? (two ? `Double fisting! ${b.name} in the other hand.` : `Cheers! ${b.id === 'elven' ? 'An' : 'A'} ${b.name} for thee.`) : `You bought ${name} ${b.id === 'elven' ? 'an' : 'a'} ${b.name}.`);
+      toast(uid === ACCT.uid() ? (two ? `Double fisting! ${b.name} in the other hand.` : `Cheers! ${aBeer(b.name) === 'an' ? 'An' : 'A'} ${b.name} for thee.`) : `You bought ${name} ${aBeer(b.name)} ${b.name}.`);
       tavBack();
       beerLoad(true);
-    }, e => { beers.buying = false; if (btn) btn.disabled = false; const f = $('#ferr'); if (f) f.textContent = e.message; else toast(e.message); });
+    }, e => {
+      beers.buying = false; if (btn) btn.disabled = false;
+      if (/hands are full/i.test(e.message || '')) return beerLoad(true).then(() => beerFull(uid, name));
+      const f = $('#ferr'); if (f) f.textContent = e.message; else toast(e.message);
+    });
   }
 
   // ---------- Tavern duels: matchmaking ----------
@@ -3636,10 +3724,11 @@
       : g && chalIn(g) ? `<button class="btn" ${son(() => showChallenge(g))}>⚔️ Answer their challenge</button>`
       : g ? '<p class="muted">You have an open challenge to this player.</p>'
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
-    return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
+    return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}${beerChip(p.id, 26)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Crest &amp; shop</button>` : ''}</div></div>
-      ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
+      ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       ${chal}
+      ${favRow(p, son)}
       ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
       ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>Close</button>` : `
@@ -3688,11 +3777,12 @@
       : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only.</p>`
       : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>`;
     $('#app').innerHTML = `<div class="lobby youtab">
-      <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
+      <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
         <button class="coinpill" aria-label="Your coins" ${on(showCrest)}>🪙 <span class="gcoinn">${coins}</span></button>
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button></div>
-      ${st.length || beerHeld(me).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${p ? beerStat(p) : ''}</div>` : ''}
+      ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Crest &amp; shop</button><button class="btn alt beerbtn" ${on(() => beerBar(me, prof.username))}>🍺 Order a beer <small>🪙 1</small></button></div>
+      ${favRow(prof, on)}
       ${tabs}<div class="ybody">${body}</div></div>`;
     withNav();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
@@ -3715,13 +3805,6 @@
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
   }
 
-  function beerStat(p) {
-    const held = beerHeld(p.id);
-    if (!held.length) return '';
-    const two = held.length === 2, by = b => b.bought_by && b.bought_by !== p.id ? ' · from ' + esc(b.by_name || 'a friend') : '';
-    return `<span class="stchip beerst">${beerChip(p.id, 22)} ${two ? 'Double Fisting' : esc(beerOf(held[0].beer).name)}
-      <small>${held.map(b => `${two ? esc(beerOf(b.beer).name) + ': ' : ''}${beerMins(b)} min left${by(b)}`).join('<br>')}</small></span>`;
-  }
   function myEmails() { return !ACCT.profile || ACCT.profile.emails !== false; }
   function toggleEmails() {
     const want = !myEmails();

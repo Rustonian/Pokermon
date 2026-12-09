@@ -466,6 +466,22 @@ const v = versions();
   ok(fs.existsSync(path.join(ROOT, 'icons', 'badge-96.png')), 'notifications', 'icons/badge-96.png is missing');
 }
 console.log(`  Version numbers agree: ${v}`);
+// the beers on tap: the site's list (beers.js), the database's (beer_names() in schema.sql) and the mugs agree
+{
+  const B = require(path.join(ROOT, 'beers.js'));
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8');
+  const m = sql.match(/function public\.beer_names\(\)[\s\S]*?select '(\{[\s\S]*?\})'::jsonb/);
+  let db = {}; try { db = JSON.parse(m[1].replace(/''/g, "'")); } catch (e) { ok(false, 'beers', 'beer_names() in schema.sql does not parse'); }
+  ok(B.BEERS.length === 52, 'beers', `${B.BEERS.length} beers on tap, not 52`);
+  for (const s of B.BEER_SUITS) ok(B.BEERS.filter(b => b.suit === s.suit).length === 13, 'beers', s.name + ' does not have 13 beers');
+  ok(new Set(B.BEERS.map(b => b.suit + b.rank)).size === 52, 'beers', 'two beers share a card');
+  ok(Object.keys(db).length === B.BEERS.length, 'beers', 'beer_names() and beers.js list a different number of beers');
+  for (const b of B.BEERS) {
+    ok(db[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${db[b.id]}`);
+    ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', 'beer-' + b.id + '.svg')), 'beers', `emoji/beer/beer-${b.id}.svg is missing: run python3 tools/make-beers.py`);
+  }
+  console.log(`  Beers on tap: ${B.BEERS.length}, matching the database list`);
+}
 // the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {
   const K = require(path.join(ROOT, 'tools', 'sync-keeper.js'));

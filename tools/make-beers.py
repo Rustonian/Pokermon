@@ -5,26 +5,28 @@
 
 Writes emoji/beer/:
   foam-back.svg, glass.svg, foam-top.svg, shine.svg   the 🍺 mug (emoji/1f37a.svg) taken apart in layers
-  beer-<id>.svg                                       the beer inside, one per beer. Shire IPA (ipa) is the
-                                                      original color; the others keep its shading, recolored
+  beer-<id>.svg                                       the beer inside, one per beer on tap (BEERS in beers.js,
+                                                      read with node). Shire IPA (ipa) is the original color;
+                                                      the others keep its shading, recolored with their `pal`
   gauntlet.svg                                        the 🧤 (emoji/1f9e4.svg) recolored iron and gold
 The app stacks the layers and cuts the beer off at its level as it drains (mugHtml in app.js).
 Nothing here runs in the game; run it again after changing a color below.
 """
+import json
 import os
 import re
+import subprocess
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 EMOJI = os.path.join(ROOT, 'emoji')
 OUT = os.path.join(EMOJI, 'beer')
 
-# each beer: dark to light, mapped onto the lightness of the original beer's colors
-BEERS = {
-    'stout': ['#120602', '#2a1006', '#5a2c14', '#9a6438'],   # Nottingham Stout
-    'red':   ['#4a1206', '#7e260e', '#c4542c', '#f4a070'],   # Sherwood Red
-    'elven': ['#9a6a14', '#d0a63a', '#f4d470', '#fff8d0'],   # Elven Ale
-    'witch': ['#08145a', '#1a46c4', '#4c9cff', '#b8f4ff'],   # Witch's Brew
-}
+# each beer's `pal` in beers.js: dark to light, mapped onto the lightness of the original beer's colors
+def beers():
+    out = subprocess.check_output(['node', '-e', "process.stdout.write(JSON.stringify(require('./beers.js').BEERS))"], cwd=ROOT)
+    return {b['id']: b['pal'] for b in json.loads(out) if b.get('pal')}
+
+
 IRON = ['#4a2e0a', '#a87420', '#f0c050', '#fff6cc']           # the gauntlet
 # the gradients that paint the beer and its bubbles in 1f37a.svg
 BEER_FILLS = ['iTqPdDc', 'ir8EDId', 'iZVjFdc', 'indvg8M', 'iYwAKMd', 'ijw5b2c', 'ih05Kmd', 'iZbGmUb', 'i6n5Kud', 'ihRsYFd', 'iciN6Eb']
@@ -77,7 +79,7 @@ def main():
         'shine': doc(els[22:24], defs),         # the light on the handle
         'beer-ipa': doc(els[6:16] + [els[21]], defs),
     }
-    for k, pal in BEERS.items():
+    for k, pal in beers().items():
         d = defs
         for gid in BEER_FILLS:
             m = re.search(r'<(linear|radial)Gradient id="%s".*?</\1Gradient>' % gid, d, re.S)

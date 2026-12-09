@@ -14,6 +14,8 @@ create unique index if not exists profiles_username_lower on public.profiles (lo
 -- the game draws the starter crest. Players save a crest only through set_crest() (section 16), which also
 -- checks they own every piece of it.
 alter table public.profiles add column if not exists crest jsonb;
+-- the player's favorite beer (section 17): one of the 52 on tap, or null
+alter table public.profiles add column if not exists fav_beer text;
 alter table public.profiles drop constraint if exists profiles_crest_check;
 alter table public.profiles add constraint profiles_crest_check check (crest is null or (
   jsonb_typeof(crest) = 'object'
@@ -776,7 +778,7 @@ as $$
     select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, username asc) as rank from public.leaderboard
   )
   select jsonb_build_object(
-    'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest,
+    'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest, 'fav_beer', p.fav_beer,
     'regular', exists (select 1 from public.regulars r where r.id = p.id),                     -- a Tavern Regular (section 19)
     'lore', (select r.lore from public.regulars r where r.id = p.id),
     'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
@@ -1837,16 +1839,83 @@ end $$;
 -- 30 minutes and shows beside the drinker's name: in the Tavern, on their profile, at the top of a game.
 -- A player can hold two at once ("double fisting"); a third waits until one is finished. Every order is
 -- posted in the Tavern (kind 'beer'). Looks only: beers never touch the rules.
--- Beers: stout (Nottingham Stout), red (Sherwood Red), ipa (Shire IPA), elven (Elven Ale), witch (Witch's Brew).
+-- The beers (Dec 8): 52 on tap, one per playing card, listed in beer_names() below and in BEERS in beers.js
+-- (tests/run.js checks they match). A player can also pick a favorite (profiles.fav_beer, section 1).
 -- Players never write the table: buy_beer() is the only way in. Everyone signed in can read it.
+-- every beer on tap, id to name
+create or replace function public.beer_names() returns jsonb
+language sql immutable set search_path = public
+as $$
+  select '{
+    "stout": "Nottingham Stout",
+    "porter": "Midnight Porter",
+    "coffee": "Night Shift Coffee Stout",
+    "oatmeal": "Grandma’s Oatmeal Stout",
+    "smoke": "Smokehouse Rauchbier",
+    "choc": "Chocolate Milk Stout",
+    "tyrant": "Imperial Tyrant",
+    "vampire": "Vampire Porter",
+    "shadow": "Shadow Lager",
+    "smuggler": "Smuggler’s Rum Porter",
+    "mild": "Thieves’ Mild",
+    "raven": "Raven’s Wing",
+    "ink": "Deep Sea Ink Stout",
+    "ipa": "Shire IPA",
+    "red": "Sherwood Red",
+    "hazy": "Hazy Hollow IPA",
+    "pine": "West Coast Pine",
+    "amber": "Blacksmith’s Amber",
+    "bitter": "Old Codger’s Bitter",
+    "barleywine": "Dragon’s Barleywine",
+    "heavy": "Highland Wee Heavy",
+    "double": "Double Trouble IPA",
+    "bock": "Battle Axe Bock",
+    "session": "Squire’s Session",
+    "brown": "Lumberjack Brown Ale",
+    "tripel": "King’s Ransom Tripel",
+    "witch": "Witch’s Brew",
+    "goblin": "Goblin Green",
+    "phoenix": "Phoenix Sunrise",
+    "mermaid": "Mermaid Tears",
+    "unicorn": "Unicorn Sparkle",
+    "nightshade": "Nightshade Elixir",
+    "ghost": "Ghost Pale",
+    "necro": "Necromancer’s Nectar",
+    "fairy": "Fairy Fizz",
+    "lightning": "Liquid Lightning",
+    "mana": "Mana Potion",
+    "starfall": "Starfall Stout",
+    "lava": "Lava Lager",
+    "elven": "Elven Ale",
+    "pilsner": "Village Pilsner",
+    "wheat": "Sunny Wheat",
+    "cider": "Orchard Cider",
+    "mead": "Honey Mead",
+    "raspberry": "Raspberry Sour",
+    "radler": "Lemon Radler",
+    "blueberry": "Blueberry Wheat",
+    "pumpkin": "Pumpkin Spice Ale",
+    "watermelon": "Watermelon Wheat",
+    "rootbeer": "Root Beer",
+    "rose": "Rose Petal Cider",
+    "kriek": "Cherry Kriek"
+  }'::jsonb
+$$;
+grant execute on function public.beer_names() to anon, authenticated;
+
 create table if not exists public.beers (
   id bigint generated always as identity primary key,
   holder uuid not null references public.profiles (id) on delete cascade,
-  beer text not null check (beer in ('stout', 'red', 'ipa', 'elven', 'witch')),
+  beer text not null,
   bought_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
 create index if not exists beers_holder on public.beers (holder, created_at);
+alter table public.beers drop constraint if exists beers_beer_check;   -- was the first five only
+alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer);
+-- a player's favorite beer: theirs to set (the profiles update policy, section 1), one on tap or none
+alter table public.profiles drop constraint if exists profiles_fav_beer_check;
+alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer);
 alter table public.beers enable row level security;
 revoke all on public.beers from anon, authenticated;
 grant select on public.beers to authenticated;
@@ -1871,7 +1940,7 @@ declare
   for_nm text;
   held int;
   bid bigint;
-  names jsonb := '{"stout": "Nottingham Stout", "red": "Sherwood Red", "ipa": "Shire IPA", "elven": "Elven Ale", "witch": "Witch''s Brew"}';
+  names jsonb := public.beer_names();
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
@@ -1891,7 +1960,7 @@ begin
   begin
     insert into public.tavern (kind, user_id, name, body, data)
       values ('beer', me, nm,
-        case when p_for = me then '🍺 ordered ' else '🍺 bought ' || for_nm || ' ' end || case when p_beer = 'elven' then 'an ' else 'a ' end || (names->>p_beer) || case when held = 1 then ', now double fisting' else '' end,
+        case when p_for = me then '🍺 ordered ' else '🍺 bought ' || for_nm || ' ' end || case when (names->>p_beer) ~* '^[aeiou]' then 'an ' else 'a ' end || (names->>p_beer) || case when held = 1 then ', now double fisting' else '' end,
         jsonb_build_object('beer', p_beer, 'for', p_for, 'for_name', for_nm, 'two', held = 1));
     perform public.tavern_prune();
   exception when others then null;                      -- the Tavern line is a nicety; the beer stands without it
