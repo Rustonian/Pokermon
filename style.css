@@ -1314,3 +1314,32 @@ html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; display: b
 .desk .sidehead { top: 3px; }
 .desk .side .bench-label { top: 4px; }
 .abtx { -webkit-line-clamp: 3; line-clamp: 3; }
+
+/* the Arena card stays noticeably bigger than the Bench cards; the Bench cards all share one size */
+.desk { --pcw: 140px; --paw: 182px; }
+@media (min-width: 1440px) { .desk { --pcw: 170px; --paw: 222px; } }
+@media (min-width: 1520px) { .desk { --pcw: 182px; --paw: 238px; } }
+.desk .arena-row > .pc.big { width: var(--paw); min-height: 244px; margin: 0; }
+.desk .side .bench-label { left: calc(10px + var(--paw) + 22px); }
+.desk .bench { align-self: center; } /* the Bench is only as tall as its cards, so the Arena card stands taller */
+.desk .bench > .pc.big { min-height: 204px; }
+.desk .arena-row > .pc .ic { font-size: 32px; top: 7px; right: 9px; }
+.desk .arena-row > .pc .nm { font-size: 17px; padding-right: 40px; min-height: 30px; }
+.desk .arena-row > .pc .meta { font-size: 12px; }
+.desk .arena-row > .pc .hptxt { font-size: 14px; }
+.desk .arena-row > .pc .hpbar { height: 10px; }
+.desk .arena-row > .pc .atk { font-size: 13px; padding: 6px 8px; }
+.desk .arena-row > .pc .admg { font-size: 21px; }
+.desk .arena-row > .pc .aneed { font-size: 11px; }
+.desk .arena-row > .pc .abtx { font-size: 11.5px; -webkit-line-clamp: 4; line-clamp: 4; }
+.desk .arena-row > .pc .stat { right: 46px; }
+.desk .arena-row > .pc.big:not(.ko) { box-shadow: 0 0 0 2px #ffffff55, 0 6px 14px #00000080; }
+.desk .bench .abtx { -webkit-line-clamp: 2; line-clamp: 2; }
+/* a little less height for the hand, to make room */
+.desk .tray .slot { height: 86px; }
+.desk .tray .card { width: 62px; height: 86px; }
+.desk .tray .slot:last-child, .desk .tray .cards.grid .slot { flex: 0 0 62px; }
+.desk .tray .card .pip { font-size: 28px; margin-top: 8px; }
+.desk .tray .card .rk { font-size: 17px; }
+.desk .tray .card.actc .nmx { font-size: 11px; margin-top: 12px; }
+.desk .tray .actions button { padding: 7px 6px; }
