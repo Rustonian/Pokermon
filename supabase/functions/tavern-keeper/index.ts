@@ -156,9 +156,9 @@ async function welcomes(regs: Reg[], seen: string[]) {
   const { data: said } = await admin.from('tavern').select('user_id').eq('kind', 'say').gt('created_at', new Date(now - 10 * MIN).toISOString());
   const who = [...new Set([...seen, ...(said || []).map((x: Any) => x.user_id as string)])].filter(id => id && !ids.has(id) && !welcomed.has(id));
   if (!who.length) return;
-  const { data: fresh } = await admin.from('profiles').select('id, username, created_at').in('id', who).gt('created_at', new Date(now - NEW_DAYS * 24 * 60 * MIN).toISOString());
+  const { data: newbies } = await admin.from('profiles').select('id, username, created_at').in('id', who).gt('created_at', new Date(now - NEW_DAYS * 24 * 60 * MIN).toISOString());
   const h = central();
-  for (const p of (fresh || []) as Any[]) {
+  for (const p of (newbies || []) as Any[]) {
     let room = regs.filter(r => here(r, now)).sort(() => Math.random() - 0.5);
     let first = room[0];
     if (!first) { first = regs.filter(r => inHours(r.p, h)).sort(() => Math.random() - 0.5)[0] || pick(regs); await arrive(first, now); room = [first]; }
