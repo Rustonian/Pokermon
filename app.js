@@ -1151,6 +1151,7 @@
     const d = new Date(t.day1 + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n - 1);
     return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   }
+  function tourEve(t) { return tourDay(t, 0); } // the day before Day 1, when joining closes at midnight
   function tourNow() { return Date.now() + (tour.skew || 0); } // the database's clock
   function notYet(m) { return !!(m && m.opens && new Date(m.opens).getTime() > tourNow()); }
   // which rounds are played on each day: from the bracket once it exists, worked out from the size before that
@@ -1231,7 +1232,7 @@
     const t = tour.data; if (!t) return '';
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
-    const sub = t.status === 'open' ? `${t.entries.length} of ${t.size} joined · ${inIt ? 'you are in' : t.entries.length >= t.size ? 'full' : 'tap to join'}`
+    const sub = t.status === 'open' ? `${t.start_day ? 'Starts ' + esc(tourDay(t, 1)) + ' · ' : ''}${t.entries.length} of ${t.size} joined · ${inIt ? 'you are in' : t.entries.length >= t.size ? 'full' : 'tap to join'}`
       : t.status === 'done' ? `Champion: ${esc(t.champion_name || '')}`
       : live ? (notYet(live) ? `Your next match: ${esc(tourDay(t, live.day))}, ${hourText(t.open_hour)}` : `Your match is ready: ${esc(matchName(live.id).toLowerCase())}`) : 'The bracket is live';
     return `<button class="btn alt xmasbtn" ${on(openTourney)}>🎄 ${esc(t.name)}<small>${sub}</small></button>`;
@@ -1268,10 +1269,10 @@
     const me = ACCT.uid(), mine = !!me && (m.p1 === me || m.p2 === me), live = !!m.game && !m.w;
     const row = (id, slot) => {
       const nm = tourName(t, id), won = m.w && m.w === id, lost = m.w && id && m.w !== id;
-      return `<div class="mrow ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${id && id === me ? 'me' : ''}"><span>${nm ? esc(nm) : '<i>to be decided</i>'}</span>${won ? '<b>✓</b>' : ''}</div>`;
+      return `<div class="mrow ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${id && id === me ? 'me' : ''}"><span>${nm ? esc(nm) : m.done ? '<i>bye</i>' : '<i>to be decided</i>'}</span>${won ? '<b>✓</b>' : ''}</div>`;
     };
     const later = live && notYet(m);
-    const note = m.w ? (m.ff ? (t.daily ? 'decided at midnight' : 'ended at the deadline') : '') : later ? `starts ${esc(tourDay(t, m.day))}` : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : t.daily && m.day && t.day1 ? esc(tourDay(t, m.day)) : '';
+    const note = m.w ? (m.ff ? (t.daily ? 'decided at midnight' : 'ended at the deadline') : !m.game ? 'bye' : '') : m.done ? '' : later ? `starts ${esc(tourDay(t, m.day))}` : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : t.daily && m.day && t.day1 ? esc(tourDay(t, m.day)) : '';
     const tap = mine && live && !later ? on(() => { toast('Opening your match…'); openGame(m.game); }) : '';
     return `<div class="mt ${mine ? 'mine' : ''} ${live ? 'live' : ''} ${m.w ? 'over' : ''}" ${tap}>${row(m.p1, 1)}${row(m.p2, 2)}${note ? `<small>${note}</small>` : ''}</div>`;
   }
@@ -1293,6 +1294,7 @@
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
       ${t.daily ? `<p><b>One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
+      ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. If fewer than ${t.size} have joined, it starts anyway and the top seeds get a first-round bye.</p>` : ''}
       <p><b>At midnight an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
       : `<p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>`}
       <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze Christmas tree for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon('xmas', n)).join(' ')}</p>
@@ -1302,9 +1304,10 @@
     if (t.status === 'open') {
       const left = t.size - t.entries.length;
       body = `<div class="box"><h3>${t.entries.length} of ${t.size} joined</h3>
-        <p class="muted">${left > 0 ? `The bracket starts by itself the moment the last ${left === 1 ? 'player joins' : left + ' players join'}.` : 'Starting…'}</p>
+        <p class="muted">${t.start_day ? `Starts <b>${esc(tourDay(t, 1))}</b> at ${hourText(t.open_hour)} ${tzName(t)}. Join by ${esc(tourEve(t))} at midnight.${left > 0 ? ' If it isn’t full by then, it starts anyway and the top seeds get a bye.' : ''}`
+          : left > 0 ? `The bracket starts by itself the moment the last ${left === 1 ? 'player joins' : left + ' players join'}.` : 'Starting…'}</p>
         <div class="tents">${t.entries.map(e => `<span class="stchip ${e.id === me ? 'me' : ''}">${esc(e.name)}</span>`).join('')}${Array.from({ length: Math.max(0, left) }, () => '<span class="stchip open">open</span>').join('')}</div>
-        ${inIt ? `<p><b>You are in.</b> Tell your friends: it starts when the bracket is full.</p><button class="link one" ${on(tourneyLeave)}>Leave the tournament</button>`
+        ${inIt ? `<p><b>You are in.</b> Tell your friends${t.start_day ? `: places are open until ${esc(tourEve(t))}` : ': it starts when the bracket is full'}.</p><button class="link one" ${on(tourneyLeave)}>Leave the tournament</button>`
           : `<button class="btn" ${on(e => tourneyJoin(e.target.closest('button')))}>${signedIn() ? 'Join the tournament' : 'Sign in to join'}</button>`}</div>${t.daily ? scheduleHtml(t) : ''}${rules}`;
     } else {
       const mine = tourMine(t), live = mine.find(m => m.game && !m.w), lost = mine.filter(m => m.w && m.w !== me).length;
