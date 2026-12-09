@@ -1121,6 +1121,7 @@
       tour.data = t;
       if (t) tour.skew = new Date(t.now).getTime() - Date.now(); // the deadline runs on the database's clock
       if (!same && !app.mode && (!app.page || app.page === 'tourney')) render();
+      else if (!same && app.mode && app.state && tourGame(app.state)) render(); // the midnight moon needs the match's day
     }, () => { tour.busy = false; });
   }
   setInterval(() => { if (!app.mode && (!app.page || app.page === 'tourney') && document.visibilityState !== 'hidden') loadTourney(); }, 20000);
@@ -1171,6 +1172,43 @@
       <p class="muted">${t.day1 ? '' : 'Day 1 is the day after the bracket fills. '}One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</p>
       ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${t.day1 ? esc(tourDay(t, x.d)) : 'Day ' + x.d}</b>${t.day1 && x.d === today ? ' · today' : ''}</span><span>${x.rounds.map(id => esc(matchName(id) + (id === 'F2' ? ' (if needed)' : ''))).join(', ')}</span></div>`).join('')}</div>`;
   }
+  // ---- candles and the midnight moon: tournament games show each player's turn clock as a candle burning down
+  // (only the player whose clock is running has a lit, flickering flame), and the time left until midnight.
+  // Tick in place every second, so the board is not redrawn.
+  function tourGame(v) { return !!(v && v.meta && v.meta.tourney); }
+  function tourMatchOf(v) {
+    const t = tour.data; if (!tourGame(v) || !t || t.id !== v.meta.tourney) { if (tourGame(v)) loadTourney(); return null; }
+    return (t.matches || []).find(m => m.id === v.meta.tmatch) || null;
+  }
+  function clockText(ms) { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
+  function candleState(st, seat) {
+    const now = Date.now(), ms = [0, 1].map(p => E.clockMs(st, p, now));
+    const full = Math.max(60 * 60e3, Math.max(ms[0], ms[1]) * 1.15); // an hour of wax, longer if a player needs it
+    return { ms: ms[seat], left: Math.max(.06, 1 - ms[seat] / full), lit: !!(st.clock && st.clock.who === seat && st.phase !== 'over') };
+  }
+  function candleHtml(v, seat) {
+    if (!tourGame(v) || !app.state) return '';
+    const c = candleState(app.state, seat);
+    return `<span class="cdl ${c.lit ? 'lit' : ''}" data-clk="${seat}" title="Time on the turn clock"><span class="stick"><i class="wax" style="width:${(c.left * 100).toFixed(1)}%"><i class="flame"></i></i></span><em>${clockText(c.ms)}</em></span>`;
+  }
+  function moonLeft(v) { const m = tourMatchOf(v); return m && m.due ? new Date(m.due).getTime() - tourNow() : null; }
+  function moonText(ms) { if (ms <= 0) return 'midnight'; const mm = Math.ceil(ms / 60e3), h = Math.floor(mm / 60);
+    return h ? h + 'h ' + (mm % 60) + 'm' : mm + 'm'; }
+  function moonHtml(v) {
+    if (!tourGame(v) || v.phase === 'over') return '';
+    const ms = moonLeft(v); if (ms == null) return '';
+    return `<span class="moon ${ms < 3600e3 ? 'late' : ''}" title="The match is decided at midnight"><b>🌙</b><span>${moonText(ms)}</span></span>`;
+  }
+  setInterval(() => {
+    if (!app.mode || !app.state || !tourGame(app.state) || document.visibilityState === 'hidden') return;
+    document.querySelectorAll('.cdl[data-clk]').forEach(el => {
+      const c = candleState(app.state, +el.dataset.clk), wax = el.querySelector('.wax'), em = el.querySelector('em');
+      el.classList.toggle('lit', c.lit); if (wax) wax.style.width = (c.left * 100).toFixed(1) + '%'; if (em) em.textContent = clockText(c.ms);
+    });
+    const mo = document.querySelector('.moon'), ms = moonLeft(app.state);
+    if (mo && ms != null) { mo.classList.toggle('late', ms < 3600e3); mo.lastElementChild.textContent = moonText(ms); }
+  }, 1000);
   function midnightText(v) {
     const M = v.midnight, w = v.winner, nm = v.players[w].name, ln = v.players[1 - w].name;
     const mins = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -1631,9 +1669,9 @@
 
     const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
-      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}</div>
-      <div class="vs">${rankBadge(v)}${v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs'}</div>
-      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}</div>
+      <div class="who ${whose === me ? 'on' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}${candleHtml(v, me)}</div>
+      <div class="vs">${rankBadge(v)}${moonHtml(v) || (v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs')}</div>
+      <div class="who ${whose === 1 - me ? 'on' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}${candleHtml(v, 1 - me)}</div>
       <button class="link menu" aria-label="Menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
