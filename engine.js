@@ -312,6 +312,9 @@
       const fromBench = P.bench.includes(iid);
       for (const m of MATCHUPS) if (killer.cid === m.by && c.cid === m.ko && (!m.atk || st.atk === m.atk) && (!m.bench || fromBench)) st.tally[1 - owner][m.k] = true;
     }
+    // Black Death badge: Street Rat's The Plague knocks out the Jolly King, either with the attack itself or later through the
+    // infection it gave (a tick of the plague, or of the infection a plague carrier passed to its team; st.by is then the Street Rat)
+    if (killer && st.tally && killer.cid === 'street_rat' && c.cid === 'good_king' && (st.dot || st.atk === 'The Plague')) st.tally[1 - owner].bd = true;
     if (P.arena === iid) P.arena = null;
     P.bench = P.bench.filter(x => x !== iid);
     P.ko.push(iid);
@@ -1012,7 +1015,7 @@
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
-      if (atk.effect === 'plague') { s.infect = 2; s.pest = true; s.infectBy = me.iid; log(st, `${shortName(target)} catches the plague.`); if (st.tally && target.cid === 'good_king') st.tally[p].bd = true; } // Black Death badge
+      if (atk.effect === 'plague') { s.infect = 2; s.pest = true; s.infectBy = me.iid; log(st, `${shortName(target)} catches the plague.`); }
       else if (atk.effect === 'infect' || atk.effect === 'pestilence') { if (s.infect !== 2) { s.infect = true; s.infectBy = me.iid; } s.pest = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison') { s.poison = true; s.poisonBy = me.iid; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; s.burnBy = me.iid; log(st, `${shortName(target)} is burned.`); }
@@ -1036,7 +1039,7 @@
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
-      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; O.chars[iid].status.infectBy = me.iid; log(st, `${shortName(O.chars[iid])} catches the plague.`); if (st.tally && O.chars[iid].cid === 'good_king') st.tally[p].bd = true; }
+      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; O.chars[iid].status.infectBy = me.iid; log(st, `${shortName(O.chars[iid])} catches the plague.`); }
       // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
       const up = [O.arena, ...O.bench].filter(Boolean);
       if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
