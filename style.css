@@ -1388,3 +1388,7 @@ html.desk #app:has(> .tabbar.ingame) .dmain { min-height: calc(100dvh - 72px); }
 .desk .arena-row > .pc .atk { padding: 4px 8px; }
 .desk .pc .hptxt { margin-top: 1px; }
 .desk .tray { padding-top: 6px; }
+/* Dec 9: on desktop the ability star sits to the right of the class suit, where it's easier to spot */
+.desk .pc .abil { top: 4px; left: 26px; font-size: 17px; padding: 2px 0; }
+.desk[data-theme="felt"] .pc .abil { top: 6px; left: 24px; }
+.desk .arena-row > .pc .abil { font-size: 19px; }
