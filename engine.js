@@ -158,7 +158,7 @@
     const loaded = mine || theirs;
     const h = mine ? true : theirs ? false : rng() < 0.5;
     if (st.fl) st.fl.push({ label: loaded ? label + ' (Loaded Coin)' : label, h });
-    if (h && owner != null && !loaded && st.tally) st.tally[owner].fw = (st.tally[owner].fw || 0) + 1; // Lucky Dog badge: flips won honestly (a Loaded Coin and the who-goes-first flip don't count)
+    if (owner != null && !loaded && st.tally) { if (h) st.tally[owner].fw = (st.tally[owner].fw || 0) + 1; else st.tally[owner].fz = (st.tally[owner].fz || 0) + 1; } // Lucky Dog and Against the Odds badges: flips won and lost honestly (a Loaded Coin and the who-goes-first flip don't count)
     return h;
   }
   function flipNote(st, note) { if (st.fl && st.fl.length) st.fl[st.fl.length - 1].note = note; }
@@ -216,7 +216,7 @@
     }
     for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
       const c = iid && P.chars[iid];
-      if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { const n = infectDmg(c); log(st, `${shortName(c)} takes ${n} from ${n > 10 ? 'the plague' : 'infection'}.`); st.by = c.status.infectBy; damage(st, p, iid, n, rng); delete st.by; }
+      if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { const n = infectDmg(c); log(st, `${shortName(c)} takes ${n} from ${n > 10 ? 'the plague' : 'infection'}.`); st.by = c.status.infectBy; st.dot = true; damage(st, p, iid, n, rng); delete st.by; delete st.dot; }
     }
     if (st.phase !== 'play') return;
     if (a) {
@@ -224,7 +224,7 @@
         if (a.status[k] && st.phase === 'play' && P.arena === a.iid) {
           const n = k === 'poison' ? 20 : 10; // poison 20 a turn, burn 10
           log(st, `${shortName(a)} takes ${n} from ${k}.`);
-          st.by = a.status[k + 'By']; damage(st, p, a.iid, n, rng); delete st.by;
+          st.by = a.status[k + 'By']; st.dot = true; damage(st, p, a.iid, n, rng); delete st.by; delete st.dot;
         }
       }
       if (st.phase !== 'play') return;
@@ -315,7 +315,11 @@
         // st.by is the Player doing the damage: the attacker for its whole attack (Bench damage included), or for infection,
         // poison and burn the Player that put it there.
         if (st.by && st.by.startsWith('p' + (1 - owner) + '_')) { const K = T.pk || (T.pk = {}); K[st.by] = (K[st.by] || 0) + 1; }
+        if (st.dot) T.ct = (T.ct || 0) + 1; // Contagious badge: knockouts by infection, poison or burn
       }
+      // Comeback Kid badge: down to the last Player while the other side still has 3 or more standing
+      const O = st.players[1 - owner], standing = Q => [Q.arena, ...Q.bench].filter(Boolean).length;
+      if (standing(P) === 1 && standing(O) >= 3) st.tally[owner].cb = true;
     }
     log(st, `${shortName(c)} is knocked out!`);
     let got = 0;
@@ -458,7 +462,9 @@
         mk: (st.tally && st.tally[p].mk) || 0, pk: st.tally && st.tally[p].pk ? Math.max(0, ...Object.values(st.tally[p].pk)) : 0,
         mar: !!(st.tally && st.tally[p].mar), tm: !!(st.tally && st.tally[p].tm), dg: !!(st.tally && st.tally[p].dg), se: !!(st.tally && st.tally[p].se), ge: !!(st.tally && st.tally[p].ge),
         ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT, dk: !!(st.tally && st.tally[p].dk), fl: teamSuit(cs.map(c => c.cid)),
-        warm: P.bench.filter(i => !P.chars[i].up).length };
+        warm: P.bench.filter(i => !P.chars[i].up).length,
+        hl: (st.tally && st.tally[p].hl) || 0, sf: (st.tally && st.tally[p].sf) || 0, op: !!(st.tally && st.tally[p].op),
+        ct: (st.tally && st.tally[p].ct) || 0, fz: (st.tally && st.tally[p].fz) || 0, cb: !!(st.tally && st.tally[p].cb) };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: REGULAR.map(d => d.id).sort(), seats }; // Collector is the regular roster only
   }
@@ -637,6 +643,7 @@
   // Every heal goes through here (hearts and Jokers, Potion, healing attacks, Regrow), and any heal at all cures an infection.
   function heal(st, c, amt) {
     const before = c.dmg; c.dmg = Math.max(0, c.dmg - amt);
+    if (st.tally && c.owner != null && before > c.dmg) st.tally[c.owner].hl = (st.tally[c.owner].hl || 0) + before - c.dmg; // Field Medic badge
     if (c.status.infect) { delete c.status.infect; delete c.status.pest; log(st, `${shortName(c)}'s infection is cured.`); }
     return before - c.dmg;
   }
@@ -724,6 +731,7 @@
         if (st.turnNo === 1) return "Thieves' Glove can't be played on the first turn of the game.";
         const r = stealRandom(st, p, rng, a.slot);
         if (!r) return 'Your opponent has no playing cards in hand.';
+        if (st.tally) st.tally[p].sf = (st.tally[p].sf || 0) + 1; // Sticky Fingers badge
         msg = r.full ? `steals ${r.card} from ${O.name}, but their own hand is full so it is discarded` : `steals ${r.card} from ${O.name}`; break;
       }
       case 'surge': T.extraAttach++; msg = 'can attach one extra card this turn'; break;
@@ -898,17 +906,17 @@
     // pre-damage effects
     if (atk.effect === 'plunder' && foe.energy.length && !dodged) {
       const best = foe.energy.reduce((b, c) => cardValue(c) > cardValue(b) ? c : b);
-      foe.energy = foe.energy.filter(x => x !== best); me.energy.push(best);
+      foe.energy = foe.energy.filter(x => x !== best); me.energy.push(best); if (st.tally) st.tally[p].sf = (st.tally[p].sf || 0) + 1;
       log(st, `It steals ${cardLabel(best)} from ${shortName(foe)}.`);
     }
     if (atk.effect === 'pickpocket') {
       const r = stealRandom(st, p, rng, a.slot);
-      if (r) log(st, r.full ? `It steals ${r.card} from ${O.name}, but ${P.name}'s hand is full so it is discarded.` : `It steals ${r.card} from ${O.name}.`);
+      if (r) { if (st.tally) st.tally[p].sf = (st.tally[p].sf || 0) + 1; log(st, r.full ? `It steals ${r.card} from ${O.name}, but ${P.name}'s hand is full so it is discarded.` : `It steals ${r.card} from ${O.name}.`); }
     }
     if (atk.effect === 'tarot') { if (draw(st, p, 1)) log(st, `${P.name} draws a card.`); }
     if (atk.effect === 'stealxmas') { // one energy card from every opposing Player, Arena and Bench
       const plan = stealPlan(st, p, me);
-      for (const x of plan) { x.from.energy = x.from.energy.filter(c => c !== x.card); me.energy.push(x.card); log(st, `It steals ${cardLabel(x.card)} from ${shortName(x.from)}.`); }
+      for (const x of plan) { x.from.energy = x.from.energy.filter(c => c !== x.card); me.energy.push(x.card); if (st.tally) st.tally[p].sf = (st.tally[p].sf || 0) + 1; log(st, `It steals ${cardLabel(x.card)} from ${shortName(x.from)}.`); }
       if (!plan.length) log(st, 'There is nothing to steal.');
     }
     if (atk.once) (me.spent || (me.spent = [])).push(atk.name);
@@ -917,7 +925,7 @@
       let from = a.stealId && raidFrom(a.stealId), c = from && from.energy.find(x => x.id === a.stealId);
       if (!c) for (const iid of O.bench) for (const x of O.chars[iid].energy) if (!c || cardValue(x) > cardValue(c)) { c = x; from = O.chars[iid]; }
       if (c) {
-        from.energy = from.energy.filter(x => x !== c); me.energy.push(c);
+        from.energy = from.energy.filter(x => x !== c); me.energy.push(c); if (st.tally) st.tally[p].sf = (st.tally[p].sf || 0) + 1;
         log(st, `It steals ${cardLabel(c)} from ${shortName(from)} on the Bench.`);
       }
     }
@@ -968,10 +976,11 @@
     }
     delete me.status.curse;
     let ko = false;
-    const hpLeft = def(target).hp - target.dmg;
+    const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
     else if (base > 0) log(st, `${shortName(target)} takes no damage.`);
     if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
+    if (ko && st.tally && def(target).hp >= 100 && untouched && target === foe) st.tally[p].op = true; // One Punch badge: a 100+ HP Player from full health in one hit
     if (ko && st.tally && def(target).hp >= 100) {
       if (atk.name === 'Tiny Punch') st.tally[p].tm = true; // Tiny But Mighty badge: Tiny Punch finishes a Player of 100 HP or more
       if (me.cid === 'village_idiot') st.tally[p].dg = true; // David and Goliath badge: Village Idiot finishes one

@@ -389,6 +389,32 @@ function badges(start) {
     ok(x.foe.status.infectBy === x.me.iid, 'badge: Double Kill', 'Undead Infection did not mark who infected the target'); }
   // a Player knocked out by its own side (recoil) is nobody's kill
   { const x = pos('village_idiot', 'elf', 10, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!x.OT.pk, 'badge: Double Kill', "Faceplant's own knockout was credited to the opponent"); }
+  // One Punch: a Player of 100 HP or more from full health in one attack
+  { const x = pos('volcanic_rock', 'barbarian'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.op === true, 'badge: One Punch', 'not earned for a full-health Barbarian in one hit: ' + e); }
+  { const x = pos('volcanic_rock', 'barbarian', 0, 90); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.op, 'badge: One Punch', 'earned on a Player that was already hurt'); }
+  { const x = pos('volcanic_rock', 'elf'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!x.T.op, 'badge: One Punch', 'earned on an 80 HP Player'); }
+  // Field Medic: HP healed on your own Players
+  { const x = pos('elf', 'minotaur', 30); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Elven Song') }, tails); ok(!e && x.T.hl > 0 && !x.OT.hl, 'badge: Field Medic', `healing was not counted (${x.T.hl}): ${e}`); }
+  { const x = pos('elf', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Elven Song') }, tails); ok(!x.T.hl, 'badge: Field Medic', 'a heal on a full-health team was counted'); }
+  // Sticky Fingers: cards stolen
+  { const x = pos('pirate_gang', 'minotaur'); x.foe.energy = x.me.energy.splice(0, 2); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Plunder') }, tails); ok(!e && x.T.sf === 1, 'badge: Sticky Fingers', `Plunder did not count a steal (${x.T.sf}): ${e}`); }
+  { const x = pos('pirate_gang', 'minotaur'); x.foe.energy = []; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Plunder') }, tails); ok(!x.T.sf, 'badge: Sticky Fingers', 'Plunder with nothing to take counted a steal'); }
+  // Contagious: knockouts by infection, poison or burn
+  for (const k of ['infect', 'poison', 'burn']) {
+    const x = pos('demi_god', 'elf'); x.foe.status[k] = true; x.foe.dmg = E.def(x.foe).hp - 10;
+    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+    ok(x.O.ko.includes(x.foe.iid) && x.T.ct === 1, 'badge: Contagious', `a ${k} knockout was not counted (${x.T.ct})`);
+  }
+  { const x = pos('minotaur', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.ct, 'badge: Contagious', 'an attack knockout was counted'); }
+  // Comeback Kid: down to the last Player while the other side has 3 or more standing
+  { const x = pos('village_idiot', 'elf', 10, 80); x.P.bench = x.P.bench.slice(0, 1); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails);
+    ok(x.P.ko.includes(x.me.iid) && x.T.cb === true && x.st.sum === undefined, 'badge: Comeback Kid', 'not marked when down to one Player against a full team'); }
+  { const x = pos('village_idiot', 'elf', 10, 80); x.P.bench = x.P.bench.slice(0, 2); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!x.T.cb, 'badge: Comeback Kid', 'marked with two Players still standing'); }
+  // Against the Odds: flips lost honestly
+  { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(x.T.fz === 1, 'badge: Against the Odds', 'a lost flip was not counted (' + x.T.fz + ')'); }
+  { const x = pos('village_idiot', 'minotaur'); x.O.loaded = 2; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(!x.T.fz, 'badge: Against the Odds', 'a flip lost to a Loaded Coin was counted'); }
+  { const x = pos('elf', 'elf'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); const q = x.st.sum.seats[x.p];
+    ok(['hl', 'sf', 'ct', 'fz'].every(k => q[k] === 0) && q.op === false && q.cb === false, 'badge: summary', 'the new badge counts are missing from the game summary'); }
   // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a lost flip was counted'); }

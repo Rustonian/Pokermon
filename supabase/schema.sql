@@ -506,6 +506,16 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   A knockout belongs to the attacking Player (its Bench damage too), or for infection, poison and burn to the Player
 --   that put it there. Until Dec 2026 double_kill and triple_kill meant what bomb and nuke mean now; the badges earned
 --   then were renamed to bomb and nuke once, by hand (migration kill_badges_rework), so a fresh database needs nothing.
+--   field_medic        heal 300 HP or more on your own Players in one game (win or lose)
+--   sticky_fingers     steal 6 or more cards in one game (win or lose)
+--   one_punch          knock out a Player of 100 HP or more from full health with one attack (win or lose)
+--   contagious         win a game where infection, poison or burn did 3 or more of your knockouts
+--   against_the_odds   lose 6 or more coin flips in a game (Loaded Coin aside) and win
+--   comeback_kid       win after being down to your last Player while the other side had 3 or more standing
+--   perfect_game       win Flawless with one Player knocking out the whole other team (Flawless and Squad Wipe together)
+--   on_fire, blazing, white_hot, eternal_flame   3, 5, 7, 10 ranked wins in a row (leaderboard games only)
+--   underdog           win a ranked game against a player 10 or more places above you on the leaderboard (as it stood before the game)
+--   grandmaster        be #1 on the leaderboard after a ranked game
 --   martyr             win a game in which one of your attacks knocked out an opposing Player and your own attacker with it
 --   tiny_but_mighty    Tiny Punch knocks out a Player of 100 HP or more (win or lose)
 --   lucky_dog          win more than 5 coin flips in one game; Loaded Coin flips don't count (win or lose). The 5 is LUCKY_DOG in engine.js
@@ -578,6 +588,12 @@ begin
       'dk', coalesce((x->>'dk')::boolean, false),
       'fl', case when x->>'fl' in ('D', 'C', 'S') then x->>'fl' else '' end,  -- the team's one class suit, hearts wild; worked out by engine.js (teamSuit)
       'warm', least(greatest(coalesce((x->>'warm')::int, 0), 0), 9),
+      'hl', least(greatest(coalesce((x->>'hl')::int, 0), 0), 9999),   -- HP healed on the player's own Players (Field Medic)
+      'sf', least(greatest(coalesce((x->>'sf')::int, 0), 0), 99),     -- cards stolen (Sticky Fingers)
+      'op', coalesce((x->>'op')::boolean, false),                     -- a 100+ HP Player knocked out from full health in one attack (One Punch)
+      'ct', least(greatest(coalesce((x->>'ct')::int, 0), 0), 9),      -- knockouts by infection, poison or burn (Contagious)
+      'fz', least(greatest(coalesce((x->>'fz')::int, 0), 0), 99),     -- coin flips lost, Loaded Coin aside (Against the Odds)
+      'cb', coalesce((x->>'cb')::boolean, false),                     -- down to one Player while the other side had 3 or more (Comeback Kid)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
   return jsonb_build_object('v', 1,
@@ -618,6 +634,38 @@ as $$ insert into public.badges (user_id, badge, game_id) values (p_user, p_badg
 revoke all on function public.badge_give(uuid, text, uuid) from public, anon, authenticated;
 
 -- called by report_match the moment a match is recorded
+-- ranked_streak: ranked wins in a row (the leaderboard's games: each pair's first game of the day), counting back from the latest
+create or replace function public.ranked_streak(p_user uuid)
+returns int
+language sql stable security definer set search_path = public
+as $$
+  with q as (
+    select (m.winner = p_user) as won, row_number() over (order by m.played_at desc, m.game_id desc) as rn
+    from public.matches m where p_user in (m.winner, m.loser) and public.match_ranked(m.game_id))
+  select coalesce(min(rn) filter (where not won) - 1, count(*))::int from q;
+$$;
+revoke all on function public.ranked_streak(uuid) from public, anon, authenticated;
+
+-- board_rank: a player's leaderboard place (same order as the leaderboard: wins, then fewest losses, then name),
+-- leaving out one game (p_skip) to see the board as it stood before it. Null when the player is not on the board.
+create or replace function public.board_rank(p_user uuid, p_skip uuid default null)
+returns int
+language sql stable security definer set search_path = public
+as $$
+  with m0 as (
+    select m.*, row_number() over (partition by least(m.winner, m.loser), greatest(m.winner, m.loser), public.rank_week(m.played_at)
+                                   order by m.played_at, m.game_id) = 1 as ranked
+    from public.matches m where p_skip is null or m.game_id <> p_skip),
+  lb as (
+    select p.id, p.username,
+           count(*) filter (where m0.winner = p.id and m0.ranked) as wins,
+           count(*) filter (where m0.loser = p.id and m0.ranked) as losses
+    from public.profiles p join m0 on p.id in (m0.winner, m0.loser) group by p.id, p.username),
+  r as (select id, row_number() over (order by wins desc, losses asc, username asc)::int as rk from lb)
+  select rk from r where id = p_user;
+$$;
+revoke all on function public.board_rank(uuid, uuid) from public, anon, authenticated;
+
 create or replace function public.award_badges(p_game uuid)
 returns void
 language plpgsql security definer set search_path = public
@@ -641,6 +689,24 @@ begin
     if n >= 100 then perform public.badge_give(u, 'headhunter_2', p_game); end if;
     if n >= 1000 then perform public.badge_give(u, 'headhunter_3', p_game); end if;
   end loop;
+
+  -- win streaks, Underdog and Grandmaster go by the leaderboard's games only (each pair's first game of the day)
+  if public.match_ranked(p_game) then
+    n := public.ranked_streak(m.winner);
+    if n >= 3 then perform public.badge_give(m.winner, 'on_fire', p_game); end if;
+    if n >= 5 then perform public.badge_give(m.winner, 'blazing', p_game); end if;
+    if n >= 7 then perform public.badge_give(m.winner, 'white_hot', p_game); end if;
+    if n >= 10 then perform public.badge_give(m.winner, 'eternal_flame', p_game); end if;
+    -- Underdog: the loser stood 10 or more places above the winner on the board before this game (a winner not yet on the board counts as last + 1)
+    declare lr int := public.board_rank(m.loser, p_game); wr int := public.board_rank(m.winner, p_game);
+    begin
+      if wr is null then
+        select count(distinct u2) + 1 into wr from public.matches x, unnest(array[x.winner, x.loser]) u2 where x.game_id <> p_game;
+      end if;
+      if lr is not null and wr - lr >= 10 then perform public.badge_give(m.winner, 'underdog', p_game); end if;
+    end;
+    if public.board_rank(m.winner) = 1 then perform public.badge_give(m.winner, 'grandmaster', p_game); end if;
+  end if;
 
   -- Nemesis and Punching Bag: the fifth time this winner beats this loser
   select count(*) into n from public.matches x where x.winner = m.winner and x.loser = m.loser;
@@ -678,6 +744,9 @@ begin
     if (w->>'ge')::boolean then perform public.badge_give(u, 'got_em', p_game); end if;
     if (w->>'dg')::boolean then perform public.badge_give(u, 'david_goliath', p_game); end if;
     if (w->>'se')::boolean then perform public.badge_give(u, 'scorched_earth', p_game); end if;
+    if coalesce((w->>'hl')::int, 0) >= 300 then perform public.badge_give(u, 'field_medic', p_game); end if;
+    if coalesce((w->>'sf')::int, 0) >= 6 then perform public.badge_give(u, 'sticky_fingers', p_game); end if;
+    if coalesce((w->>'op')::boolean, false) then perform public.badge_give(u, 'one_punch', p_game); end if;
   end loop;
   w := s->'p'->(m.winner::text);
   if (s->>'forfeit')::boolean then
@@ -698,6 +767,10 @@ begin
   if w->>'fl' = 'C' then perform public.badge_give(m.winner, 'flush_brute', p_game); end if;
   if (w->>'left')::int = 1 and (w->>'hp')::int <= 30 then perform public.badge_give(m.winner, 'not_today', p_game); end if;
   if (w->>'lost')::int = 0 then perform public.badge_give(m.winner, 'flawless', p_game); end if;
+  if (w->>'lost')::int = 0 and coalesce((w->>'pk')::int, 0) >= 5 then perform public.badge_give(m.winner, 'perfect_game', p_game); end if;
+  if coalesce((w->>'ct')::int, 0) >= 3 then perform public.badge_give(m.winner, 'contagious', p_game); end if;
+  if coalesce((w->>'fz')::int, 0) >= 6 then perform public.badge_give(m.winner, 'against_the_odds', p_game); end if;
+  if coalesce((w->>'cb')::boolean, false) then perform public.badge_give(m.winner, 'comeback_kid', p_game); end if;
   if m.turns > 0 and m.turns < (case s->>'mode' when 'pick3' then 17 when 'pick' then 28 else 25 end) then
     perform public.badge_give(m.winner, 'blitz', p_game);
   end if;
