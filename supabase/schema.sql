@@ -761,6 +761,9 @@ alter table public.tourneys add column if not exists daily boolean not null defa
 alter table public.tourneys add column if not exists tz text not null default 'America/Chicago';
 alter table public.tourneys add column if not exists open_hour int not null default 8;
 alter table public.tourneys add column if not exists day1 date;
+-- a set start date (daily tournaments): Day 1 is this date whenever the bracket fills. Joining closes at midnight
+-- before it; if fewer than size players joined, the bracket starts anyway and the top seeds get first-round byes.
+alter table public.tourneys add column if not exists start_day date;
 alter table public.tourney_matches add column if not exists day int;               -- 1 = the first day of the bracket
 alter table public.tourney_matches add column if not exists opens_at timestamptz;  -- daily: 8 AM on its day
 alter table public.tourney_matches add column if not exists due_at timestamptz;    -- daily: midnight at the end of its day
@@ -955,8 +958,47 @@ begin
       perform public.tourney_ready(p_t, m.lose_to);
     end if;
   end if;
+  perform public.tourney_settle(p_t);                   -- a bye further along the bracket may be decided now
 end $$;
 revoke all on function public.tourney_result(uuid, text, uuid, boolean) from public, anon, authenticated;
+
+-- Byes. A slot of a match is settled once every match that feeds it is finished (round 1 slots always are). A match
+-- with both slots settled and only one player is a bye: that player goes through (no game, not a forfeit). With
+-- nobody at all it is an empty match: marked done, sending nobody on. Repeats until nothing changes.
+create or replace function public.tourney_settle(p_t uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  m record;
+  moved boolean;
+  n int := 0;
+begin
+  if current_setting('motley.settling', true) = '1' then return; end if;
+  perform set_config('motley.settling', '1', true);
+  loop
+    moved := false;
+    for m in
+      select x.* from public.tourney_matches x
+      where x.tourney = p_t and x.winner is null and x.done_at is null and x.game is null and x.id <> 'F2'
+        and (x.p1 is null or x.p2 is null)
+        and not exists (select 1 from public.tourney_matches f where f.tourney = p_t and f.done_at is null
+                          and (f.win_to = x.id or f.lose_to = x.id))
+      order by x.day, x.id
+    loop
+      if m.p1 is not null or m.p2 is not null then
+        perform public.tourney_result(p_t, m.id, coalesce(m.p1, m.p2), false); -- its own settle call returns at once
+      else
+        update public.tourney_matches set done_at = now() where tourney = p_t and id = m.id;
+      end if;
+      moved := true;
+    end loop;
+    n := n + 1;
+    exit when not moved or n > 64;
+  end loop;
+  perform set_config('motley.settling', '0', true);
+end $$;
+revoke all on function public.tourney_settle(uuid) from public, anon, authenticated;
 
 -- the saved game of a tournament match ended (a win, a forfeit or the deadline): record it in the bracket
 create or replace function public.games_tourney() returns trigger
@@ -971,41 +1013,69 @@ end $$;
 drop trigger if exists games_tourney on public.games;
 create trigger games_tourney after update on public.games for each row execute function public.games_tourney();
 
-create or replace function public.tourney_start(p_t uuid)
+drop function if exists public.tourney_start(uuid);
+-- p_force: start with fewer than size players (a set start date has come); empty places are byes
+create or replace function public.tourney_start(p_t uuid, p_force boolean default false)
 returns void
 language plpgsql security definer set search_path = public
 as $$
 declare
   t public.tourneys;
-  m record;
+  n int;
+  ord int[] := array[1];
+  nxt int[];
+  s int;
+  d1 date;
 begin
   select * into t from public.tourneys where id = p_t for update;
   if not found or t.status <> 'open' then return; end if;
-  if (select count(*) from public.tourney_entries where tourney = p_t) <> t.size then return; end if;
+  n := (select count(*) from public.tourney_entries where tourney = p_t);
+  if n < 2 or (n < t.size and not p_force) then return; end if;
   update public.tourney_entries e set seed = s.rn
     from (select user_id, row_number() over (order by random()) as rn from public.tourney_entries where tourney = p_t) s
     where e.tourney = p_t and e.user_id = s.user_id;
   perform public.tourney_build(p_t, t.size);
+  -- the usual bracket order (1 v 16, 8 v 9, ...), so the empty places sit against the top seeds
+  while array_length(ord, 1) < t.size loop
+    nxt := '{}';
+    foreach s in array ord loop nxt := nxt || s || (2 * array_length(ord, 1) + 1 - s); end loop;
+    ord := nxt;
+  end loop;
   update public.tourney_matches x set
-      p1 = (select user_id from public.tourney_entries where tourney = p_t and seed = 2 * x.slot - 1),
-      p2 = (select user_id from public.tourney_entries where tourney = p_t and seed = 2 * x.slot)
+      p1 = (select user_id from public.tourney_entries where tourney = p_t and seed = ord[2 * x.slot - 1]),
+      p2 = (select user_id from public.tourney_entries where tourney = p_t and seed = ord[2 * x.slot])
     where x.tourney = p_t and x.bracket = 'W' and x.round = 1;
-  update public.tourneys set status = 'live', started_at = now(),
-      day1 = case when t.daily then (now() at time zone t.tz)::date + 1 end where id = p_t;
+  d1 := case when t.daily then coalesce(t.start_day, (now() at time zone t.tz)::date + 1) end;
+  update public.tourneys set status = 'live', started_at = now(), day1 = d1 where id = p_t;
   if t.daily then
     update public.tourney_matches x set
-        opens_at = (((now() at time zone t.tz)::date + x.day)::timestamp + make_interval(hours => t.open_hour)) at time zone t.tz,
-        due_at = (((now() at time zone t.tz)::date + x.day + 1)::timestamp) at time zone t.tz
+        opens_at = ((d1 + x.day - 1)::timestamp + make_interval(hours => t.open_hour)) at time zone t.tz,
+        due_at = ((d1 + x.day)::timestamp) at time zone t.tz
       where x.tourney = p_t;
   end if;
   if t.host is not null then                            -- the host filled it: 5 coins (section 16)
     begin perform public.coin_give(t.host, 5, 'host', p_t::text); exception when others then null; end;
   end if;
-  for m in select id from public.tourney_matches where tourney = p_t and bracket = 'W' and round = 1 order by slot loop
-    perform public.tourney_ready(p_t, m.id);
+  for s in select slot from public.tourney_matches where tourney = p_t and bracket = 'W' and round = 1 order by slot loop
+    perform public.tourney_ready(p_t, 'W1-' || s);
+  end loop;
+  perform public.tourney_settle(p_t);                   -- byes go through
+end $$;
+revoke all on function public.tourney_start(uuid, boolean) from public, anon, authenticated;
+
+-- a tournament with a set start date starts at midnight before it, full or not
+create or replace function public.tourney_due_starts()
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare r record;
+begin
+  for r in select id from public.tourneys where status = 'open' and start_day is not null
+             and now() >= (start_day::timestamp at time zone tz) loop
+    perform public.tourney_start(r.id, true);
   end loop;
 end $$;
-revoke all on function public.tourney_start(uuid) from public, anon, authenticated;
+revoke all on function public.tourney_due_starts() from public, anon, authenticated;
 
 -- join an open tournament; the bracket starts the moment the last place is taken
 create or replace function public.tourney_join(p_slug text)
@@ -1024,6 +1094,9 @@ begin
   select * into t from public.tourneys where slug = p_slug for update;
   if not found then raise exception 'That tournament is not here.'; end if;
   if exists (select 1 from public.tourney_entries where tourney = t.id and user_id = me) then return t.status; end if;
+  if t.status = 'open' and t.start_day is not null and now() >= (t.start_day::timestamp at time zone t.tz) then
+    raise exception 'Joining has closed. The tournament starts today.';
+  end if;
   if t.status <> 'open' then raise exception 'The tournament has already started.'; end if;
   select count(*) into n from public.tourney_entries where tourney = t.id;
   if n >= t.size then raise exception 'The tournament is full.'; end if;
@@ -1070,6 +1143,7 @@ declare
 begin
   if not pg_try_advisory_xact_lock(hashtextextended('tourney_sweep', 0)) then return 0; end if;
   perform set_config('motley.sweep', '1', true);      -- lets games_touch close a match after its midnight
+  perform public.tourney_due_starts();
   loop
     pass := 0;
     for x in
@@ -1139,7 +1213,7 @@ language sql stable security definer set search_path = public
 as $$
   select jsonb_build_object(
     'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
-    'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'day1', t.day1,
+    'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'day1', coalesce(t.day1, t.start_day), 'start_day', t.start_day,
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
     'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes,
     'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
@@ -1162,7 +1236,7 @@ insert into public.tourneys (slug, name, size, match_hours, trophy)
 values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas')
 on conflict (slug) do nothing;
 -- The Christmas Tournament runs on the daily schedule (Dec 8, 2026): one match a day, 8 AM to midnight Central.
-update public.tourneys set daily = true, tz = 'America/Chicago', open_hour = 8 where slug = 'xmas-2026' and status = 'open';
+update public.tourneys set daily = true, tz = 'America/Chicago', open_hour = 8, start_day = '2026-12-16' where slug = 'xmas-2026' and status = 'open';
 -- midnight is enforced by the database itself, not only when someone has the page open
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
