@@ -1294,7 +1294,6 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .yright .pstats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .desk .yright .bdgs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .desk .pc.big { padding-top: 8px; }
-.desk .pc .abil { display: none; } /* the ability is written out on the card */
 .desk .side { padding-top: 24px; }
 .desk .sidehead { top: 5px; }
 .desk .side .bench-label { top: 6px; }
