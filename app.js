@@ -373,7 +373,7 @@
   function isInstalled() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
   function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
   function installBtn() {
-    if (isInstalled()) return '';
+    if (isInstalled() || desk()) return ''; // no Get the app button on a computer (Dec 9): the home screen app is for phones
     const touch = isIOS() || /Android/i.test(navigator.userAgent);
     if (!installEvt && !touch) return '';
     return `<div class="install"><button class="btn alt" ${on(doInstall)}>Get the app<small>no app store required</small></button></div>`;
