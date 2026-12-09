@@ -1179,8 +1179,9 @@
 
   // ---------- card rankings ----------
   // rows: [{ card, games, wins }] from the database (card_rankings). Every Player with a paper score gets an entry.
-  // A card needs RANK_MIN ranked games to be ranked. Then its score blends its on-paper score with its win rate:
-  // (paper x RANK_MIN + win% x games) / (games + RANK_MIN), so real results count half at 10 games, 3/4 at 30.
+  // Every card is ranked, even with no games. Its score blends its on-paper score with its win rate:
+  // (paper x RANK_MIN + win% x games) / (games + RANK_MIN), so a card with no games is ranked on paper alone,
+  // and real results count half at 10 games, 3/4 at 30.
   const RANK_MIN = 10;
   const RANK_TIERS = [[68, 'S'], [60, 'A'], [52, 'B'], [44, 'C'], [-Infinity, 'D']];
   function cardRanks(rows) {
@@ -1191,13 +1192,13 @@
       if (d.paper == null) continue;
       const g = got[d.id] || { games: 0, wins: 0 };
       const win = g.games ? g.wins / g.games : null;
-      const ranked = g.games >= RANK_MIN;
-      const score = ranked ? Math.round((d.paper * RANK_MIN + win * 100 * g.games) / (g.games + RANK_MIN)) : null;
+      const ranked = true;
+      const score = Math.round((d.paper * RANK_MIN + (win || 0) * 100 * g.games) / (g.games + RANK_MIN));
       out[d.id] = { id: d.id, paper: d.paper, games: g.games, wins: g.wins, win, ranked, score,
         tier: ranked ? RANK_TIERS.find(t => score >= t[0])[1] : null, rank: null };
     }
     // best score first; a tie goes to the better win rate, then more games. Equal on all three share a rank.
-    const list = Object.values(out).filter(r => r.ranked).sort((a, b) => b.score - a.score || b.win - a.win || b.games - a.games);
+    const list = Object.values(out).filter(r => r.ranked).sort((a, b) => b.score - a.score || (b.win || 0) - (a.win || 0) || b.games - a.games);
     list.forEach((r, i) => { const p = list[i - 1]; r.rank = p && p.score === r.score && p.win === r.win && p.games === r.games ? p.rank : i + 1; });
     return { byId: out, ranked: list, count: list.length };
   }

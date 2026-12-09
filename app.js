@@ -3258,7 +3258,8 @@
   }
   // ---------- card rankings on the character list ----------
   // Each card's ranked record comes from the database (card_rankings) and is blended with its on-paper score
-  // (paper in data.js) by E.cardRanks. Shown only on the character list page (not the sheet opened during a game),
+  // (paper in data.js) by E.cardRanks. Every card is ranked (no games yet means on paper alone). Shown on every
+  // character list opened outside a game, never during one,
   // as a small "#4" beside each ranked card's HP. Fetched when the page opens, at most once a minute, so every
   // new ranked game shows up the next time anyone looks. The list draws at once and the numbers fill in after.
   const crank = { data: null, at: 0, busy: false };
@@ -3272,7 +3273,7 @@
   function paintRanks() {
     document.querySelectorAll('.rrank[data-c]').forEach(el => { el.innerHTML = rankTag(el.dataset.c); });
   }
-  // a ranked card shows its place, as "#4"; an unranked one shows nothing
+  // every card shows its place, as "#4"
   function rankTag(id) {
     const r = crank.data && crank.data.byId[id];
     return r && r.ranked ? `#${r.rank}` : '';
@@ -3292,7 +3293,7 @@
   }
   function showRoster(tab) {
     tab = libTab(tab);
-    openSheet(`<div class="detail"><h3>${tab === 'activities' ? 'Activity cards' : 'Characters'}</h3>${libraryHtml(tab, son, showRoster)}
+    openSheet(`<div class="detail"><h3>${tab === 'activities' ? 'Activity cards' : 'Characters'}</h3>${libraryHtml(tab, son, showRoster, !app.mode)}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
   function setLibrary(tab, push) {
