@@ -280,7 +280,37 @@
     const me = dk ? ACCT.uid() : null, prof = dk ? { id: me, username: ACCT.profile.username, crest: ACCT.profile.crest } : null;
     const meBtn = dk ? `<button class="tab navme ${cur === 'you' ? 'on' : ''}" data-tab="you" aria-label="Your profile" ${on(() => navGo('you'))}>${crestOf(prof, 30)}<span class="nmn">${esc(prof.username)}</span><span class="nmc">🪙 <span class="gcoinn">${shop.w && shop.uid === me ? num(shop.w.coins) : '…'}</span></span><i class="tdot${d.you ? '' : ' hidden'}">${d.you > 9 ? '9+' : d.you || ''}</i></button>` : '';
     return `<nav class="tabbar${inGame ? ' ingame' : ''}">${tabs.map(([k, label]) =>
-      `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${meBtn}</nav>`;
+      `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${dk ? `<span class="navpins">${navPins()}</span>` : ''}${meBtn}</nav>`;
+  }
+  // desktop: every game waiting on my move is pinned in the menu just left of my crest, as the opponent's crest (Dec 9).
+  // The one on screen is left out. Longest waiting first; past 5 a "+N" pin opens the Games tab.
+  const PIN_MAX = 5;
+  function pinGames() {
+    if (!signedIn() || !cloud.list) return [];
+    return cloud.list.filter(g => myMove(g) && !(app.mode && g.id === cloud.id))
+      .sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
+  }
+  function navPins() {
+    const list = pinGames();
+    if (!list.length) return '';
+    const shown = list.length > PIN_MAX ? list.slice(0, PIN_MAX - 1) : list, more = list.length - shown.length;
+    return shown.map(g => {
+      const seat = gameSeat(g), oppId = seat ? g.host : g.guest, name = (seat ? g.host_name : g.guest_name) || 'a friend';
+      const p = oppId ? profOf(oppId) : null;
+      const face = p ? crestOf(p, 30) : `<span class="npi">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>`;
+      const tip = `Your move vs ${name}${g.tourney ? ' · Tournament' : ''} · waiting ${ago(g.updated_at).replace(' ago', '')}`;
+      return `<button class="npin" data-gid="${esc(g.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" ${on(() => pinGo(g.id))}>${face}${g.tourney ? '<i class="npt">🎄</i>' : ''}</button>`;
+    }).join('') + (more ? `<button class="npin npmore" title="${more} more games waiting on your move" ${on(() => navGo('games'))}>+${more}</button>` : '');
+  }
+  function pinsPaint() { document.querySelectorAll('.tabbar .navpins').forEach(el => { const h = navPins(); if (el.innerHTML !== h) el.innerHTML = h; }); }
+  // jump straight into that game; a live room on screen would close for both players, so that asks first
+  function pinGo(id) {
+    if (!app.mode) { toast('Opening game…'); return openGame(id); }
+    if (app.mode === 'host' || app.mode === 'guest') {
+      return openSheet(`<h3>Leave this game?</h3><p>This is a live room: leaving ends it for both of you.</p>
+        <div class="pair"><button class="btn" ${son(() => { closeSheet(); leave(); openGame(id); })}>Leave</button><button class="btn ghost" ${son(closeSheet)}>Stay</button></div>`);
+    }
+    switchGame(id);
   }
   // a tab from inside a game (desktop keeps the menu on the board): a saved game is simply left, it waits on the Games tab;
   // a live room would close for both players, so that asks first
@@ -312,6 +342,7 @@
   function navPaint() {
     const d = navDots();
     document.querySelectorAll('.tabbar .tab').forEach(b => { const n = d[b.dataset.tab], i = b.querySelector('.tdot'); if (!i) return; i.classList.toggle('hidden', !n); i.textContent = n > 9 ? '9+' : n || ''; });
+    pinsPaint();
   }
   function goTab(k) {
     closeSheet();
@@ -1057,6 +1088,7 @@
       else if (app.mode && app.view) {
         if (app.menuOpen && sheetOpen()) showMenu(); // the menu's game list is on screen: keep it current
         else if (was !== otherTurns()) render(); // the count on the menu button changed
+        else pinsPaint();
       }
     }, () => { cloud.listBusy = false; });
   }
@@ -4098,6 +4130,7 @@
         const changed = JSON.stringify(p) !== JSON.stringify(c.p);
         c.busy = false; c.at = Date.now(); c.p = p;
         if (changed && app.mode) render();
+        else if (changed) pinsPaint(); // a pinned game's opponent crest has arrived
       }, () => { c.busy = false; c.at = Date.now() - 4 * 60000; });
     }
     return c.p;
