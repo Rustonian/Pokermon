@@ -14,6 +14,7 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - Tavern beers (looks only, 1 coin each): the beers section of `app.js`, section 17 of `supabase/schema.sql`; the mugs in `emoji/beer/` are built from the game's 🍺 by `tools/make-beers.py`
 - The Tavern Regulars (ten house players who keep the Tavern lively; friendlies only): section 19 of `supabase/schema.sql`, `supabase/functions/tavern-keeper` (who they are: `regulars.ts`). After changing `data.js`, `engine.js` or `ai.js`, run `node tools/sync-keeper.js` and redeploy tavern-keeper (see `supabase/SETUP.md`)
 - Phones play from the home screen only: in a phone or tablet browser every page shows the lock screen (`renderLock` in `app.js`, styles at the end of `style.css`); computers play in the browser. `?web=1` lets a tester through on that device
+- Navigation (signed in): a tab bar on every page outside a game, Games, Tavern, Ranks and You (`navHtml` in `app.js`). Games is the home screen (`renderGamesTab`), New duel is the one sheet for starting any game (`showNewDuel`), Ranks holds the leaderboard, cards and rules (`renderLibrary`), You is your profile (`renderYou`), and every setting lives in one sheet (`showSettings`)
 - Accounts only: every game (friends, computer, one device) needs a signed-in player (`needAcct` in `app.js`)
 - `account.js`, `config.js`, `supabase/schema.sql` — optional accounts, game history and leaderboard (see `supabase/SETUP.md`)
 
