@@ -166,6 +166,7 @@
   function renderLobby() {
     handlers = [];
     const join = (params().get('join') || '').toUpperCase();
+    if (!join && signedIn()) return renderGamesTab();
     const res = join ? [] : resumables();
     const mine = join ? 0 : myTurnCount();
     $('#app').innerHTML = `<div class="lobby">
@@ -185,6 +186,105 @@
       <div class="footlinks"><button class="link" ${on(showSkins)}>Colors</button> · <button class="link" ${on(showFeedback)}>Send feedback</button></div>
       <div class="footlinks legal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></div>
     </div>`;
+  }
+
+  // ---------- Games tab: the signed-in home screen ----------
+  // A small title bar (name and coins), one New duel button, the tournament, then your games sorted into
+  // what needs you, what is waiting on them, what you sent, what has gone quiet and what is finished.
+  // Everything else (the Tavern, ranks, your profile and settings) lives in the tab bar at the bottom.
+  const STALE_MS = 2 * 864e5; // a link game nobody joined for 2 days has gone quiet
+  const FIN_SHOW = 3; // finished games shown before "Show more"
+  const hideKey = () => 'pkm-hidden-' + (ACCT.uid() || '');
+  function hiddenGames() { return store.get(hideKey()) || []; }
+  function hideGames(ids) { store.set(hideKey(), hiddenGames().concat(ids).slice(-300)); }
+  function gameRow(g) {
+    const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
+    if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
+      <small>${modeName(g.teams)} · ${ago(g.created_at)} · ${chalExpires(g)}</small>
+      <div class="pair"><button class="btn" ${on(() => acceptChallenge(g))}>Accept</button><button class="btn ghost" ${on(() => dropChallenge(g))}>Decline</button></div></div>`;
+    if (isChal(g)) return `<button class="opt grow" ${on(() => showChallenge(g))}>vs ${esc(g.guest_name)}
+      <small>⚔️ Challenge sent · ${modeName(g.teams)} · ${chalExpires(g)}</small></button>`;
+    if (g.status === 'waiting') return `<div class="opt grow wrow"><span>New game<small>Invite link · code ${esc(g.code)} · ${ago(g.updated_at)}</small></span>
+      <span class="wact"><button class="dbtn" ${on(() => openGame(g.id))}>Open</button><button class="dbtn" ${on(() => cancelWaiting(g))}>Cancel</button></span></div>`;
+    const what = g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
+      : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
+    const oppId = seat ? g.host : g.guest;
+    const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid) : null;
+    const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
+    return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`;
+  }
+  function cancelWaiting(g) {
+    ACCT.gameDelete(g.id).then(() => { toast('Game cancelled.'); if (cloud.list) cloud.list = cloud.list.filter(x => x.id !== g.id); render(); loadGames(true); }, e => toast(e.message));
+  }
+  function gameGroups() {
+    const hid = hiddenGames(), now = Date.now();
+    const list = (cloud.list || []).filter(g => (!isChal(g) || chalOpen(g)) && !hid.includes(g.id));
+    const quiet = g => g.status === 'waiting' && now - new Date(g.updated_at).getTime() > STALE_MS;
+    const by = (a, b) => new Date(b.updated_at) - new Date(a.updated_at);
+    return {
+      needs: list.filter(g => chalIn(g) || myMove(g)).sort((a, b) => (chalIn(b) ? 1 : 0) - (chalIn(a) ? 1 : 0) || by(a, b)),
+      theirs: list.filter(g => g.status === 'active' && !myMove(g)).sort(by),
+      sent: list.filter(g => chalOut(g) || (g.status === 'waiting' && !quiet(g))).sort(by),
+      quiet: list.filter(quiet).sort(by),
+      done: list.filter(g => g.status === 'over').sort(by),
+    };
+  }
+  function gSection(title, rows, extra) {
+    return rows.length ? `<div class="gsec"><h4>${title}<span class="gcount">${rows.length}</span>${extra || ''}</h4>${rows.map(gameRow).join('')}</div>` : '';
+  }
+  function renderGamesTab() {
+    loadGames(); loadTourney();
+    const res = resumables(), G = gameGroups();
+    const fin = G.done.slice(0, app.finAll ? G.done.length : FIN_SHOW);
+    const any = G.needs.length + G.theirs.length + G.sent.length + G.quiet.length + G.done.length;
+    const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…';
+    const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(g => g.id)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
+    $('#app').innerHTML = `<div class="lobby gtab">
+      <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your coins" ${on(showCrest)}>🪙 <span class="gcoinn">${coins}</span></button></div>
+      <button class="btn newduel" ${on(() => showPlay())}>⚔️ New duel${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>challenge a player, throw down a gauntlet, or practice</small>'}</button>
+      ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
+      ${tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}
+      ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
+      ${gSection('Needs you', G.needs)}
+      ${gSection('Waiting on them', G.theirs)}
+      ${gSection('Sent', G.sent)}
+      ${gSection('Gone quiet', G.quiet, '<span class="gnote">nobody joined</span>')}
+      ${G.done.length ? `<div class="gsec done"><h4>Finished<span class="gcount">${G.done.length}</span>${finExtra}</h4>${fin.map(gameRow).join('')}
+        ${G.done.length > FIN_SHOW ? `<button class="glink more" ${on(() => { app.finAll = !app.finAll; render(); })}>${app.finAll ? 'Show fewer' : `Show ${G.done.length - FIN_SHOW} more`}</button>` : ''}</div>` : ''}
+      ${cloud.list && !any ? `<div class="gempty"><p>No games yet.</p><button class="link" ${on(showQuick)}>New? Learn to play</button></div>` : ''}
+      ${installBtn()}${pushBtn()}
+    </div>`;
+    withNav();
+    if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
+  }
+
+  // ---------- tab bar ----------
+  // Shown on every page outside a game once you are signed in: Games, the Tavern, Ranks and You.
+  // It sits at the end of #app and sticks to the bottom of the screen (in the Tavern it is the last row of the room).
+  const RANK_PAGES = ['ranks', 'characters', 'activities', 'rules'];
+  function tabOf(page) { return !page || page === 'tourney' ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
+  function navOn() { return signedIn() && !app.mode && !phoneLocked(); }
+  function navDots() { return { games: myTurnCount(), tavern: duelsWaiting() }; }
+  function navHtml() {
+    if (!navOn()) return '';
+    const cur = tabOf(app.page), d = navDots();
+    const ico = { games: '⚔️', tavern: '🍺', ranks: trophyIco(), you: '🛡️' };
+    return `<nav class="tabbar">${[['games', 'Games'], ['tavern', 'Tavern'], ['ranks', 'Ranks'], ['you', 'You']].map(([k, label]) =>
+      `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => goTab(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}</nav>`;
+  }
+  function withNav() { const h = navHtml(); if (h) $('#app').insertAdjacentHTML('beforeend', h); }
+  // keep the little numbers on the tabs current without redrawing the page
+  function navPaint() {
+    const d = navDots();
+    document.querySelectorAll('.tabbar .tab').forEach(b => { const n = d[b.dataset.tab], i = b.querySelector('.tdot'); if (!i) return; i.classList.toggle('hidden', !n); i.textContent = n > 9 ? '9+' : n || ''; });
+  }
+  function goTab(k) {
+    closeSheet();
+    if (k === 'games') { if (app.page) setPage(null, true); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (k === 'tavern') return openTavern();
+    if (k === 'ranks') return setPage(RANK_PAGES.includes(app.page) ? app.page : app.ranksTab || 'ranks', true);
+    setPage('you', true);
   }
 
   // ---------- Add to home screen ----------
@@ -248,7 +348,7 @@
     const card = code || game ? `<div class="lkduel"><span class="lkswords" aria-hidden="true">⚔️</span><div>
       <b>${code ? esc(from || 'A friend') + ' threw down the gauntlet' : 'A game is waiting for you'}</b>
       <small>${code ? 'Room code ' + esc(code) : 'It is saved to your account'}</small></div></div>` : '';
-    const lead = code ? `Add Motley52 to your home screen, open it and sign in. Then tap <b>Play</b>, <b>Join a friend</b> and enter this room code:</p>
+    const lead = code ? `Add Motley52 to your home screen, open it and sign in. Then tap <b>New duel</b>, <b>Join with a room code</b> and enter this code:</p>
         <div class="bigcode">${esc(code)}</div><p class="lkp">`
       : game ? 'Add Motley52 to your home screen, open it and sign in. Your game is waiting in Your games.'
       : 'On phones, Motley52 is played from your home screen, not the browser. Add it once and your games, challenges and turn alerts are one tap away.';
@@ -324,8 +424,41 @@
     ['join', 'Join a friend', 'enter their room code'],
     ['cpu', 'Play vs computer', 'try it on your own']];
   function curWho() { const w = store.get('pkm-who'); return w === 'local' || WHO.some(x => x[0] === w) ? w : 'host'; }
+  // ---------- New duel ----------
+  // One sheet for every way to start a game when signed in. Challenge buttons elsewhere (profiles, the
+  // leaderboard, a name in the Tavern) go straight to the challenge step with the player already chosen.
+  function showNewDuel() {
+    const res = resumables();
+    openSheet(`<h3>⚔️ New duel</h3>
+      ${res.length ? `<div class="resume"><p>Game in progress on this device</p>
+        ${res.map(r => `<button class="btn" ${son(() => { closeSheet(); r.run(); })}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}</div>` : ''}
+      <button class="opt duelopt" ${son(showPickPlayer)}><b>⚔️ Challenge a player</b><small>Pick someone by name. They answer from their Games tab.</small></button>
+      <button class="opt duelopt" ${son(duelThrowSheet)}><b><img class="gico" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""> Throw down a gauntlet</b><small>Anyone in the Tavern can take it up. Quickest way to a game.</small></button>
+      <button class="opt duelopt" ${son(() => showPlay('host'))}><b>🔗 Invite a friend</b><small>Get a link to text someone who isn't playing yet</small></button>
+      <button class="opt duelopt" ${son(() => showPlay('cpu'))}><b>🤖 Practice vs computer</b><small>Try a team or a card on your own</small></button>
+      <p class="duelmore"><button class="link" ${son(() => showPlay('join'))}>Join with a room code</button> · <button class="link" ${son(() => showPlay('local'))}>Two players, one device</button></p>
+      <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
+  }
+  // Challenge a player: everyone on the leaderboard plus anyone you have played, with a search box
+  function showPickPlayer() {
+    lbLoad();
+    const me = ACCT.uid(), seen = new Map();
+    for (const g of cloud.list || []) { const opp = gameSeat(g) ? { id: g.host, username: g.host_name } : { id: g.guest, username: g.guest_name }; if (opp.id && opp.id !== me && !seen.has(opp.id)) seen.set(opp.id, Object.assign({ recent: true }, opp)); }
+    for (const r of lb.rows || []) if (r.id !== me && !seen.has(r.id)) seen.set(r.id, r);
+    const list = [...seen.values()];
+    const row = r => `<button class="opt prow" data-n="${esc(String(r.username || '').toLowerCase())}" ${son(() => { const g = chalWith(r.id), b = busyWith(r.id); if (g && chalIn(g)) return showChallenge(g); if (g) return toast('You already challenged ' + r.username + '.'); if (b) { closeSheet(); return switchGame(b.id); } showChallengeTo(r, showPickPlayer); })}>
+      ${crestOf(r, 26)}<span><b>${esc(r.username)}</b><small>${r.recent ? 'Played recently' : `${r.wins}–${r.losses}`}${chalWith(r.id) ? ' · challenge open' : busyWith(r.id) ? ' · game going' : ''}</small></span></button>`;
+    openSheet(`<h3>⚔️ Challenge a player</h3>
+      <input id="psearch" placeholder="Search by name" autocomplete="off">
+      <div id="plist" class="plist">${list.length ? list.map(row).join('') : `<p class="muted">${lb.rows ? 'No other players yet.' : 'Loading players…'}</p>`}</div>
+      <button class="btn ghost" ${son(showNewDuel)}>Back</button>`);
+    const i = $('#psearch');
+    if (i) i.oninput = () => { const q = i.value.trim().toLowerCase(); document.querySelectorAll('#plist .prow').forEach(b => { b.style.display = !q || b.dataset.n.includes(q) ? '' : 'none'; }); };
+    if (!lb.rows) { const tok = sheetTok; const wait = setInterval(() => { if (tok !== sheetTok) return clearInterval(wait); if (lb.rows || lb.err) { clearInterval(wait); showPickPlayer(); } }, 400); }
+  }
   function showPlay(who) {
     const link = (params().get('join') || '').toUpperCase();
+    if (signedIn() && !link && !who) return showNewDuel();
     // keep anything already typed when the sheet is re-drawn
     const nm = $('#nm'); if (nm) app.name = nm.value;
     const cd = $('#cd'); if (cd) app.joinCode = cd.value;
@@ -342,6 +475,17 @@
       if (ACCT.enabled && !signedIn()) { closeSheet(); return needAcct(() => showPlay(who), 'play'); }
       go(() => { closeSheet(); who === 'cpu' ? startCpu() : who === 'local' ? startLocal() : signedIn() ? createCloud() : startHost(randomCode(), false); });
     };
+    if (signedIn() && !link) {
+      const title = { host: '🔗 Invite a friend', join: 'Join with a room code', cpu: '🤖 Practice vs computer', local: 'Two players, one device' }[who] || 'Play';
+      const note = { host: 'You get a link to send. The game starts when they open it and sign in.', cpu: 'Practice games are never ranked.', local: 'Pass the phone back and forth. Never ranked.' }[who] || '';
+      openSheet(`<h3>${title}</h3>${note ? `<p>${note}</p>` : ''}
+        ${who === 'join' ? `<p class="step">Room code</p><input id="cd" class="code" maxlength="4" placeholder="CODE" value="${esc(app.joinCode || '')}">
+          <p class="muted">Your friend picked the game mode when they created the game.</p>`
+          : `<p class="step">Game mode</p>${teamsPicker(son, () => showPlay(who))}`}
+        <button class="btn" ${son(start)}>${who === 'join' ? 'Join game' : who === 'host' ? 'Create game' : 'Play'}</button>
+        <button class="btn ghost" ${son(showNewDuel)}>Back</button>`);
+      return;
+    }
     openSheet(`<h3>Play</h3>
       ${res.length ? `<div class="resume"><p>Game in progress</p>
         ${res.map(r => `<button class="btn" ${son(() => { closeSheet(); r.run(); })}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}
@@ -832,13 +976,14 @@
       const was = otherTurns();
       cloud.list = list; reportFinished(list); PUSH.badge(myTurnCount());
       if (!same && !app.mode && !app.page) renderLobby();
+      else if (!app.mode) navPaint();
       else if (app.mode && app.view) {
         if (app.menuOpen && sheetOpen()) showMenu(); // the menu's game list is on screen: keep it current
         else if (was !== otherTurns()) render(); // the count on the menu button changed
       }
     }, () => { cloud.listBusy = false; });
   }
-  setInterval(() => { if ((app.mode ? app.view : !app.page) && document.visibilityState !== 'hidden') loadGames(); }, 20000);
+  setInterval(() => { if ((app.mode ? app.view : !app.page || signedIn()) && document.visibilityState !== 'hidden') loadGames(); }, 20000);
   function gameSeat(g) { return g.host === ACCT.uid() ? 0 : 1; }
   function myMove(g) { return g.status === 'active' && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
   function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
@@ -885,7 +1030,7 @@
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
       : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
       <div style="height:10px"></div>
-      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the home screen.</p>` : ''}`;
+      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the Games tab.</p>` : ''}`;
   }
   // let a move that is still on its way to the server finish saving before leaving this game
   function switchGame(id, tries) {
@@ -1003,8 +1148,18 @@
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
     app.page = page;
-    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (page === 'tourney' ? '?tourney=1' : page === 'tavern' ? '?tavern=1' : ''));
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + pageQuery(page));
     render(); window.scrollTo(0, 0);
+  }
+  // every page has its own address, so a link (or the back button) lands on it
+  function pageQuery(page) {
+    return page === 'tourney' ? '?tourney=1' : page === 'tavern' ? '?tavern=1' : page === 'you' ? '?you=1' : page === 'ranks' ? '?ranks=1'
+      : page === 'rules' ? '?ranks=rules' : page === 'characters' || page === 'activities' ? '?cards=' + page : '';
+  }
+  function pageFromUrl() {
+    const q = params();
+    return q.get('tourney') ? 'tourney' : q.get('tavern') ? 'tavern' : q.get('you') ? 'you' : q.get('ranks') ? (q.get('ranks') === 'rules' ? 'rules' : 'ranks')
+      : q.get('cards') ? libTab(q.get('cards')) : null;
   }
   function openTourney() { closeSheet(); tour.at = 0; setPage('tourney', true); }
   function tourneyJoin(btn) {
@@ -1040,8 +1195,8 @@
     handlers = [];
     loadTourney();
     const t = tour.data, me = ACCT.uid();
-    const back = `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
-    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; return; }
+    const back = signedIn() ? '' : `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
+    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
@@ -1069,7 +1224,8 @@
       body = `${you}<div class="detail">${bracketHtml(t)}</div>${rules}`;
     }
     $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">🎄 ${esc(t.name)}</div>${body}
-      <button class="btn ghost" ${on(() => setPage(null))}>Back to home</button></div>`;
+      ${signedIn() ? '' : `<button class="btn ghost" ${on(() => setPage(null))}>Back to home</button>`}</div>`;
+    withNav();
   }
 
   // ---------- local practice ----------
@@ -1334,7 +1490,7 @@
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
     clearTimeout(app.autoTm);
     if ((app.mode ? !tav.sheet : app.page !== 'tavern') && tav.feed) tavernStop();
-    if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page ? renderLibrary() : renderLobby(); }
+    if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page === 'you' ? renderYou() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
     if (!v) {
@@ -1348,7 +1504,7 @@
           <p class="muted">Game mode: <b>${(TEAMS.find(t => t[0] === r.teams) || TEAMS[0])[1]}</b></p>
           <input readonly value="${esc(shareUrl())}" onclick="this.select()">
           <button class="btn" ${on(shareLink)}>Share link</button></div>
-          <p class="muted">This game is saved to your account. You can close this page: it will be under Your games on the home screen when your friend joins.</p>`}
+          <p class="muted">This game is saved to your account. You can close this page: it will be on your Games tab when your friend joins.</p>`}
           <button class="link" ${on(leave)}>Back to home</button>
           ${!r.guest && mine ? ` · <button class="link" ${on(cancelCloud)}>Cancel this game</button>` : ''}</div>`;
       } else if (app.mode === 'host') {
@@ -1432,7 +1588,7 @@
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
-    html += `<div class="side opp"><div class="sidehead"><span><i class="tag">Opponent</i><b>${esc(O.name)}</b></span><span>${undealt ? '' : `Hand ${O.handCount} · Activities ${O.actsCount}`}</span></div>`;
+    html += `<div class="side opp">${undealt ? '' : `<div class="sidehead slim"><span>${esc(O.name)}: hand ${O.handCount} · activities ${O.actsCount}</span></div>`}`;
     if (v.phase === 'draft') html += `<p class="muted">${v.draft.turn === me ? `${esc(O.name)} is waiting for your pick.` : `${esc(O.name)} is picking…`}</p>`;
     else if (v.phase === 'setup') html += `${v.draft ? `<div class="dteam">${teamChips(O)}</div>` : ''}<p class="muted">${O.ready ? `${esc(O.name)} has chosen an Arena Player.` : `${esc(O.name)} is choosing an Arena Player…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
@@ -1449,7 +1605,7 @@
 
     // my side
     if (v.phase !== 'setup' && v.phase !== 'draft') {
-      html += `<div class="side mine"><div class="sidehead"><span><i class="tag">You</i><b>${esc(P.name)}</b></span><span></span></div>
+      html += `<div class="side mine">
         <div class="arena-row">${P.arena ? pcard(v, me, P.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Empty</p></div>'}
         <div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, me, i, 'small')).join('')}
         ${P.ko.map(i => pcard(v, me, i, 'small')).join('')}</div></div></div>`;
@@ -2398,6 +2554,7 @@
     document.querySelectorAll('.tavsub').forEach(el => { el.textContent = tavSub(n); el.classList.toggle('on', !!n); });
     const d = duelsWaiting();
     document.querySelectorAll('.tavbtn').forEach(el => el.classList.toggle('duelon', !!d));
+    navPaint();
   }
   // under the Tavern button: an open duel says so first (the button glows too), then who is here
   function tavSub(n) { const d = duelsWaiting(); return d ? `⚔️ ${d === 1 ? 'A duel awaits' : d + ' duels await'}${n ? ` · ${n} here` : ''}` : n ? `${n} here now` : 'Pull up a stool'; }
@@ -2570,7 +2727,8 @@
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const top = n => `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
+    const top = n => signedIn() ? `<div class="tavtop solo"><h1 class="tavttl">The Tavern</h1></div>`
+      : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
         <p class="muted">${ACCT.enabled && !ACCT.ready ? 'One moment…' : 'Sign in to pull up a stool.'}</p>${ACCT.ready ? `<button class="btn" ${on(openTavern)}>Sign in</button>` : ''}</div>`;
@@ -2580,6 +2738,7 @@
     if (!tav.feed) tavernStart(); else tavernRoom();
     const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
+    withNav();
     tavWire(typed);
     tavFit();
   }
@@ -2812,7 +2971,7 @@
   }
   function duelThrowSheet() {
     const back = () => { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); };
-    const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams()); toast('Your gauntlet is down. Stay close.'); back(); duelLoad(); });
+    const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams()); toast('Your gauntlet is down. Stay close.'); back(); duelLoad(); if (!app.mode && app.page !== 'tavern') openTavern(); });
     openSheet(`<h3>🧤 Throw down the gauntlet</h3>
       <p>Anyone in the Tavern can take it up, and you say yes or no before the game starts. A duel is ranked if it's your first game against that player today, and a friendly if not. Your gauntlet comes down after ${DUEL_MIN} minutes.</p>
       <p class="step">Game mode</p>${teamsPicker(son, duelThrowSheet)}
@@ -2871,27 +3030,22 @@
   }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
-    // the leaderboard opens over the game; closing it drops you back on the board
-    const lbLink = ACCT.enabled ? `<button class="link one lbl" ${son(showLeaderboard)}>${trophyIco()}Leaderboard</button>` : '';
+    // short on purpose: other games, the Tavern, a beer, rules and settings, then the way out
     openSheet(`<h3>Menu</h3>
-      ${menuBeerBtn()}
-      ${tavernBtn(son, openTavernSheet)}
       ${switchHtml()}
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
-      <button class="btn alt" ${son(showRules)}>Rules</button>
-      <button class="btn alt" ${son(showFeedback)}>Send feedback</button>
-      ${SFX.supported ? `<button class="btn alt" ${son(() => { SFX.setMuted(!SFX.muted()); showMenu(); })}>${SFX.muted() ? '🔇 Sound: off' : '🔊 Sound: on'}</button>` : ''}
-      ${lookPicker(son, showMenu)}
-      ${app.mode === 'cloud' ? `<p class="muted" style="margin:14px 0 0">This game is saved. Leave whenever you like and pick it up again from the home screen.</p>
-        <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to home</button>
-        ${lbLink}
-        ${app.view && app.view.phase !== 'over' ? `<button class="link one" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
-        : `<button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>${lbLink}`}`);
+      ${tavernBtn(son, openTavernSheet)}
+      ${menuBeerBtn()}
+      <div class="row2"><button class="btn alt" ${son(showRules)}>Rules</button><button class="btn alt" ${son(showSettings)}>⚙️ Settings</button></div>
+      <div class="menuout">
+      ${app.mode === 'cloud' ? `<p class="muted">This game is saved. Leave whenever you like and pick it up again from the Games tab.</p>
+        <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>
+        ${app.view && app.view.phase !== 'over' ? `<button class="link one forfeit" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
+        : `<button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}</div>`);
     app.menuOpen = true;
   }
-  function showRules() {
-    openSheet(`<h3>How to play</h3>
-      <p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
+  function rulesHtml() {
+    return `<p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
@@ -2900,7 +3054,11 @@
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 3 cards of the same suit to draw a card (once per turn). Hearts are wild here, so 2♠ and a ♥ counts.</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
-      <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
+      <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>`;
+  }
+  function showRules() {
+    openSheet(`<h3>How to play</h3>
+      ${rulesHtml()}
       <button class="btn alt" ${son(showRoster)}>See all characters</button>
       <button class="btn alt" ${son(() => showRoster('activities'))}>See all Activity cards</button>
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
@@ -2957,6 +3115,7 @@
         <div class="atxt">${esc(a.text)}</div></div>`).join('')}`;
   }
   const libTab = t => t === 'activities' ? 'activities' : 'characters';
+  function libraryBody(tab, ranks) { return tab === 'activities' ? activitiesHtml() : rosterHtml(ranks); }
   function libraryHtml(tab, reg, setTab, ranks) {
     return `<div class="themes libtabs"><button class="opt ${tab === 'characters' ? 'on' : ''}" ${reg(() => setTab('characters'))}>Characters</button>
       <button class="opt ${tab === 'activities' ? 'on' : ''}" ${reg(() => setTab('activities'))}>Activity cards</button></div>
@@ -2970,20 +3129,45 @@
   function setLibrary(tab, push) {
     const n = $('#nm'); if (n) app.name = n.value;
     app.page = tab;
-    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (tab ? '?cards=' + tab : ''));
+    if (push == null && signedIn()) push = true;
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + pageQuery(tab));
     render(); if (push || !tab) window.scrollTo(0, 0);
   }
   function openLibrary(tab) { setLibrary(libTab(tab), true); }
+  // The Ranks tab: the player leaderboard, every character (with the card rankings), every Activity card, and the rules.
+  // Signed out, the card pages keep their old look (a back link and a Play button) for people arriving from a shared link.
+  const lb = { rows: null, at: 0, err: '', busy: false };
+  function lbLoad(force) {
+    if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
+    lb.busy = true;
+    ACCT.leaderboard().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r || []; if (!app.mode && app.page === 'ranks') render(); },
+      e => { lb.busy = false; lb.at = Date.now(); lb.err = e.message; if (!app.mode && app.page === 'ranks') render(); });
+  }
   function renderLibrary() {
     handlers = [];
-    const tab = libTab(app.page);
-    $('#app').innerHTML = `<div class="lobby library">
-      <button class="link back" ${on(() => setLibrary(null))}>← Back to home</button>
-      <h1 class="logo">Motley52</h1><div class="tag">Every card in the game</div>
-      <div class="detail">${libraryHtml(tab, on, t => setLibrary(t), true)}</div>
-      <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
+    if (!signedIn()) {
+      if (app.page === 'ranks' || app.page === 'rules') app.page = 'characters';
+      const tab = libTab(app.page);
+      $('#app').innerHTML = `<div class="lobby library">
+        <button class="link back" ${on(() => setLibrary(null))}>← Back to home</button>
+        <h1 class="logo">Motley52</h1><div class="tag">Every card in the game</div>
+        <div class="detail">${libraryHtml(tab, on, t => setLibrary(t), true)}</div>
+        <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
+      return;
+    }
+    const page = app.page; app.ranksTab = page;
+    const sub = [['ranks', 'Players'], ['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']];
+    let body;
+    if (page === 'ranks') { lbLoad(); body = lb.rows ? lbBody(lb.rows, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
+    else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
+    else body = libraryBody(page, true);
+    $('#app').innerHTML = `<div class="lobby library ranks">
+      <h2 class="ptitle">${page === 'ranks' ? `${trophyIco()}Leaderboard` : page === 'rules' ? 'How to play' : 'Every card in the game'}</h2>
+      <div class="subtabs">${sub.map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${on(() => setLibrary(k))}>${l}</button>`).join('')}</div>
+      <div class="detail">${body}</div></div>`;
+    withNav();
   }
-  window.addEventListener('popstate', () => { if (app.mode) return; app.page = params().get('tourney') ? 'tourney' : params().get('tavern') ? 'tavern' : params().get('cards') ? libTab(params().get('cards')) : null; render(); });
+  window.addEventListener('popstate', () => { if (app.mode) return; app.page = pageFromUrl(); render(); });
   function shareLink() {
     const url = shareUrl();
     const text = duelLine(app.name);
@@ -3365,7 +3549,7 @@
       try {
         await ACCT.setCrest(c);
         if (profs[me]) profs[me].at = 0;
-        toast('Crest saved.'); showProfile(me); $('#sheet .sheet-panel').scrollTop = 0;
+        toast('Crest saved.'); if (!app.mode && app.page === 'you') closeSheet(); else { showProfile(me); $('#sheet .sheet-panel').scrollTop = 0; }
         if (!app.mode) render(); else profOf(me);
       } catch (e) { busy = false; err = e.message; draw(); }
     };
@@ -3453,30 +3637,84 @@
       : g ? '<p class="muted">You have an open challenge to this player.</p>'
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}</h3>
-        ${mine ? `<button class="link crlink" ${son(showCrest)}>Change your crest</button>` : ''}</div></div>
+        ${mine ? `<button class="link crlink" ${son(showCrest)}>Crest &amp; shop</button>` : ''}</div></div>
       ${st.length || beerHeld(p.id).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${beerStat(p)}</div>` : ''}
       ${chal}
       ${signedIn() ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>🍺 ${mine ? 'Order a beer' : `Buy ${esc(p.username)} a beer`} <small>🪙 1</small></button>` : ''}
       ${p.regular ? `<div class="regular"><b>🏮 Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>Close</button>` : `
-      <div class="pstats">
+      ${pstatsHtml(p)}
+      ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
+      ${cabinetHtml(p)}
+      <p class="step">Badges · ${earned} of ${BADGES.length}</p>
+      <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
+      <p class="muted">Badges are earned in ranked games only.</p>
+      ${mine ? `<button class="btn alt" ${son(showSettings)}>⚙️ Settings</button>` : ''}
+      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`}`;
+  }
+  function pstatsHtml(p) {
+    const games = p.wins + p.losses;
+    return `<div class="pstats">
         <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
         <div><b>${p.wins}–${p.losses}</b><small>won–lost</small></div>
         <div><b>${games ? Math.round(100 * p.wins / games) + '%' : '–'}</b><small>win rate</small></div>
         <div><b>${num(p.knockouts || 0)}</b><small>knockouts</small></div>
         <div><b>${p.streak > 0 ? 'W' + p.streak : p.streak < 0 ? 'L' + -p.streak : '–'}</b><small>streak</small></div>
         <div><b>${p.pace != null ? paceText(p.pace) : '–'}</b><small>avg turn</small></div>
-      </div>
-      ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
-      ${cabinetHtml(p)}
-      <p class="step">Badges · ${earned} of ${BADGES.length}</p>
-      <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
-      <p class="muted">Badges are earned in ranked games only.</p>
-      ${mine ? `<div class="sets">${setRow('Emails', 'Challenges from other players', myEmails(), toggleEmails)}${pushRow()}</div>
-        <button class="btn alt" ${son(showHistory)}>My games</button>
-        <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
-      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`}`;
+      </div>`;
   }
+
+  // ---------- You tab: your profile as a page ----------
+  // Your crest, name and coins at the top with the settings gear, then Stats or Badges.
+  const you = { p: null, at: 0, busy: false, tab: 'stats' };
+  function youLoad(force) {
+    const me = ACCT.uid(); if (!me || you.busy || (!force && you.p && you.p.id === me && Date.now() - you.at < 30000)) return;
+    you.busy = true;
+    Promise.all([ACCT.playerProfile(me), beerLoad(true)]).then(([p]) => { you.busy = false; you.at = Date.now(); if (ACCT.uid() !== me) return; you.p = p; app.rec = p; app.recFor = me; if (!app.mode && app.page === 'you') render(); },
+      () => { you.busy = false; you.at = Date.now(); });
+  }
+  function renderYou() {
+    handlers = [];
+    if (!signedIn()) { app.page = null; return renderLobby(); }
+    youLoad();
+    const me = ACCT.uid(), p = you.p && you.p.id === me ? you.p : null;
+    const prof = { id: me, username: ACCT.profile.username, crest: ACCT.profile.crest };
+    const coins = shop.w && shop.uid === me ? num(shop.w.coins) : '…';
+    const st = p ? statuses(p) : [];
+    const has = (p && p.badges) || {}, earned = p ? BADGES.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length : 0;
+    const tabs = `<div class="subtabs two"><button class="opt ${you.tab === 'stats' ? 'on' : ''}" ${on(() => { you.tab = 'stats'; render(); })}>Stats</button>
+      <button class="opt ${you.tab === 'badges' ? 'on' : ''}" ${on(() => { you.tab = 'badges'; render(); })}>Badges${p ? ` · ${earned}/${BADGES.length}` : ''}</button></div>`;
+    const body = !p ? '<p class="muted">Loading your profile…</p>'
+      : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only.</p>`
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>`;
+    $('#app').innerHTML = `<div class="lobby youtab">
+      <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
+        <button class="coinpill" aria-label="Your coins" ${on(showCrest)}>🪙 <span class="gcoinn">${coins}</span></button>
+        <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button></div>
+      ${st.length || beerHeld(me).length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}${p ? beerStat(p) : ''}</div>` : ''}
+      <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Crest &amp; shop</button><button class="btn alt beerbtn" ${on(() => beerBar(me, prof.username))}>🍺 Order a beer <small>🪙 1</small></button></div>
+      ${tabs}<div class="ybody">${body}</div></div>`;
+    withNav();
+    if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
+  }
+
+  // ---------- settings ----------
+  // One sheet for everything that is a setting: from the gear on the You tab, your profile, or the in-game menu.
+  function showSettings() {
+    const inGame = !!app.mode, redo = () => { if (!app.mode) render(); showSettings(); };
+    openSheet(`<h3>⚙️ Settings</h3>
+      ${signedIn() ? `<p class="step">Notices</p><div class="sets">${setRow('Emails', 'Challenges from other players', myEmails(), toggleEmails)}${pushRow()}</div>` : ''}
+      <p class="step">Look and sound</p>
+      ${SFX.supported ? `<div class="sets">${setRow('Sound', 'Cards, hits, coin flips and chat', !SFX.muted(), () => { SFX.setMuted(!SFX.muted()); showSettings(); })}</div>` : ''}
+      ${lookPicker(son, redo)}
+      <p class="step">Help</p>
+      <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
+      ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
+        <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
+      <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
+      <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
+  }
+
   function beerStat(p) {
     const held = beerHeld(p.id);
     if (!held.length) return '';
@@ -3487,7 +3725,7 @@
   function myEmails() { return !ACCT.profile || ACCT.profile.emails !== false; }
   function toggleEmails() {
     const want = !myEmails();
-    ACCT.setEmails(want).then(() => { toast(want ? 'Emails switched on.' : 'Emails switched off.'); showProfile(ACCT.uid()); }, e => toast(e.message));
+    ACCT.setEmails(want).then(() => { toast(want ? 'Emails switched on.' : 'Emails switched off.'); showSettings(); }, e => toast(e.message));
   }
   // Notifications: a "your turn" notice on this phone or computer (push.js). One switch per device.
   function pushRow() {
@@ -3507,7 +3745,7 @@
     if (btn) btn.disabled = true;
     // no awaiting before enable(): phones only ask for permission straight from the tap
     (want ? PUSH.enable() : PUSH.disable()).then(() => toast(want ? "Notifications on. You will hear when it is your turn." : 'Notifications off on this device.'), e => toast(e.message))
-      .then(() => { if (after) after(); else if (sheetOpen()) showProfile(ACCT.uid()); });
+      .then(() => { if (after) after(); else if (sheetOpen()) showSettings(); });
   }
   // home screen, installed app, signed in, not switched on yet: offer it once in plain sight
   function pushBtn() {
@@ -3632,39 +3870,44 @@
   }
   function showLeaderboard() {
     const me = ACCT.uid();
-    loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, ACCT.leaderboard, rows => {
-      if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
-      const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
-      const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
-      return `<p>Ranked by wins. A game counts when both players are signed in, and only your first game against each player each day counts (a new day starts at midnight Central). Tap a name to see that player's profile and badges.</p>
-        <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-        ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${son(() => showProfile(r.id, true))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
-          <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r)}</td>` : ''}</tr>`).join('')}</table>
-        ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
-        ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
-    });
+    loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, ACCT.leaderboard, rows => lbBody(rows, son, true));
+  }
+  // the leaderboard table: in a sheet (sheet = true, reg = son) or on the Ranks tab (reg = on)
+  function lbBody(rows, reg, sheet) {
+    const me = ACCT.uid();
+    if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
+    const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
+    const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
+    return `<p class="lbnote">Ranked by wins. Only your first game against each player each day counts (a new day starts at midnight Central). Tap a name for their profile.</p>
+      <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
+        <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
+      ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
+      ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
   }
   // ----- challenges: start a game with a player straight from the leaderboard -----
-  function challengeBtn(r) {
+  function challengeBtn(r, reg, sheet) {
+    reg = reg || son;
     if (r.id === ACCT.uid()) return '';
     const g = chalWith(r.id);
-    if (g && chalIn(g)) return `<button class="chalb" ${son(() => showChallenge(g))}>Answer</button>`;
+    if (g && chalIn(g)) return `<button class="chalb" ${reg(() => showChallenge(g))}>Answer</button>`;
     if (g) return '<span class="muted">Challenged</span>';
     const p = busyWith(r.id); // already playing them: open that game instead of starting a second one
-    if (p) return `<button class="chalb" ${son(() => switchGame(p.id))}>Playing</button>`;
-    return `<button class="chalb" ${son(() => showChallengeTo(r))}>Challenge</button>`;
+    if (p) return `<button class="chalb" ${reg(() => switchGame(p.id))}>Playing</button>`;
+    return `<button class="chalb" ${reg(() => showChallengeTo(r, sheet ? showLeaderboard : null))}>Challenge</button>`;
   }
-  function showChallengeTo(r) {
+  // back: where the Back button goes (the leaderboard sheet when it was opened from there), else it just closes
+  function showChallengeTo(r, back) {
     const send = btn => submitForm(btn, async () => {
       ACCT.challengeEmail(await ACCT.challenge(r.id, curTeams()));
       closeSheet(); toast('Challenge sent to ' + r.username + '.'); loadGames(true);
     });
     openSheet(`<h3>⚔️ Challenge ${esc(r.username)}</h3>
-      <p>They accept or decline from their home screen. A challenge stays open for ${CHAL_DAYS} days, and you can have ${CHAL_MAX} open at a time.</p>
-      <p class="step">Game mode</p>${teamsPicker(son, () => showChallengeTo(r))}
+      <p>They accept or decline from their Games tab. A challenge stays open for ${CHAL_DAYS} days, and you can have ${CHAL_MAX} open at a time.</p>
+      <p class="step">Game mode</p>${teamsPicker(son, () => showChallengeTo(r, back))}
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(e => send(e.target.closest('button')))}>Send challenge</button>
-      <button class="btn ghost" ${son(showLeaderboard)}>Back</button>`);
+      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Cancel'}</button>`);
   }
   // an open challenge, opened from the Your games list (or the leaderboard): answer it, or withdraw your own
   function showChallenge(g) {
@@ -3692,7 +3935,7 @@
   }
   function showHistory() {
     const me = ACCT.uid(); if (!me) return;
-    loadSheet('My games', () => ACCT.history(me), rows => {
+    loadSheet('Match history', () => ACCT.history(me), rows => {
       if (!rows.length) return '<p>No ranked games yet. Games count when you and your opponent are both signed in.</p>';
       const w = rows.filter(r => r.winner === me).length;
       return `<p>Last ${rows.length} ranked game${rows.length === 1 ? '' : 's'}: ${w} won, ${rows.length - w} lost.</p>
@@ -3802,9 +4045,7 @@
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
   else {
-    if (params().get('tourney')) app.page = 'tourney'; // the tournament page is linkable: ?tourney=1
-    else if (params().get('tavern')) app.page = 'tavern'; // so is the Tavern: ?tavern=1
-    else if (params().get('cards')) app.page = libTab(params().get('cards'));
+    app.page = pageFromUrl(); // every page is linkable: ?tourney=1, ?tavern=1, ?ranks=1, ?you=1, ?cards=characters
     if (/^[0-9a-f-]{36}$/i.test(params().get('game') || '')) app.wantGame = params().get('game'); // a saved game: opened once the account has loaded
     render(); if (!app.page && params().get('join')) showInvite();
     if (ACCT.ready) ACCT.onChange(); // the account can finish loading before this file runs: don't miss a saved game in the address
