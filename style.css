@@ -1546,3 +1546,18 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
   .desk .topbar { padding-bottom: 4px; }
 }
 .desk .tray .actions button { white-space: nowrap; }
+
+/* ---------- Dec 9: the desktop Tavern's right column: Matchmaking over the duels and the gauntlet, then Buy a Draught and the music ---------- */
+.tavdesk .tavmm { font: 800 11px var(--font); letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim); margin: 2px 4px 6px; }
+.tavdesk .tavbtns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.tavdesk .tavbig { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; padding: 6px 14px; border-radius: 14px;
+  background: #0d0906d9; border: 1px solid #f0a24a66; color: #f8ecd6; font: 800 16px var(--font); cursor: pointer; }
+.tavdesk .tavbig:hover { border-color: var(--gold); background: #f0a24a1f; }
+.tavdesk .tavbig.tavbuy { background: linear-gradient(#f0c24a, #d9a12e); border-color: #f6d79a; color: #3b2304; }
+.tavdesk .tavbig.tavbuy:hover { filter: brightness(1.06); }
+.tavdesk .tavbig .dti { font-size: 22px; line-height: 1; }
+.tavdesk .tavmusbig:not(.on) .dti { opacity: .55; filter: grayscale(.6); }
+.tavdesk .tavhow { align-self: center; font-size: 12px; color: var(--dim); margin-top: 2px; }
+.tavdesk .tavbig.tavmusbig { width: 100%; height: auto; display: flex; border-radius: 14px; justify-self: stretch; opacity: 1; }
+.tavdesk .tavbig.tavmusbig .emo { width: 24px; height: 24px; }
+.tavdesk .tavbig.tavmusbig:not(.on) .emo { filter: grayscale(.7); opacity: .6; }
