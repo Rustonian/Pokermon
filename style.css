@@ -1097,3 +1097,125 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 .xcard .xtxt strong { display: block; font-size: 17px; color: #fff; }
 .xcard .xtxt small { display: block; margin-top: 3px; font-size: 13px; color: #ffe9e4; opacity: 1; }
 .xcard .xtxt em { display: block; margin-top: 3px; font-size: 12px; font-style: italic; color: #f6c945; }
+
+/* ---------- desktop layout (html.desk: a wide screen with a mouse, set in app.js) ----------
+   The game spreads out: board on the left, the whole log and the chat in a panel on the right,
+   full cards on both Benches, a bigger hand with the action buttons beside it. Phones never get .desk. */
+html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; }
+.dgame { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.dmain { min-width: 0; }
+.dside { position: sticky; top: 10px; height: calc(100dvh - 20px); display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: #00000033; border: 1px solid var(--line); }
+.dhead { font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim); }
+.dlog { flex: 1 1 50%; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.dlog > div { font-size: 13px; }
+.dchat { flex: 1 1 42%; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: 10px; }
+.dchat .chatlist { flex: 1; max-height: none; min-height: 0; margin: 6px 0 8px; }
+.dchat .chatin input { padding: 10px 12px; font-size: 14px; }
+.dchat .chatin .btn { padding: 10px 14px; }
+.dnochat:empty { display: none; }
+.dkeys { margin: 4px 0 0; font-size: 12px; }
+.kk { display: inline-block; margin-left: 7px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font: 700 10px/1.5 Inter, sans-serif; opacity: .6; vertical-align: 1px; }
+
+.desk .topbar { padding: 0 0 10px; gap: 10px; }
+.desk .who { padding: 8px 14px; }
+.desk .who b { font-size: 17px; }
+.desk .topbar .menu { flex-basis: 56px; }
+.desk .side { padding: 10px; position: relative; }
+.desk .sidehead { position: absolute; top: 16px; right: 20px; margin: 0; z-index: 1; }
+.desk .side.opp { margin-bottom: 0; }
+.desk .arena-row { gap: 14px; }
+.desk .bench { gap: 10px; padding: 8px; }
+.desk .bench-label { font-size: 11px; }
+/* the Arena card */
+.desk .pc.big { width: 230px; min-height: 0; }
+.desk .pc .ic { font-size: 32px; margin: 0; }
+.desk .pc .en:has(> .muted:only-child) { display: none; } /* no "No pips" line: an empty card stays short */
+.desk .pc .nm { font-size: 16px; }
+.desk .pc .meta { font-size: 12px; }
+.desk .pc .hptxt { font-size: 13px; }
+.desk .pc .atk { font-size: 13px; padding: 6px 8px; margin-top: 5px; }
+.desk .pc .admg { font-size: 20px; }
+.desk .pc .aneed { font-size: 11px; }
+.desk .chip { font-size: 12px; }
+/* Bench cards: the full card, a size down */
+.desk .pc.bc { width: 172px; }
+.desk .pc.bc .ic { font-size: 26px; }
+.desk .pc.bc .nm { font-size: 14px; }
+.desk .pc.bc .meta { font-size: 11px; }
+.desk .pc.bc .hptxt { font-size: 12px; }
+.desk .pc.bc .atk { font-size: 12px; padding: 5px 7px; }
+.desk .pc.bc .admg { font-size: 17px; }
+.desk .pc.bc .aneed { font-size: 10.5px; }
+.desk .pc.bc .stat { font-size: 13px; }
+/* the middle strip: the last two lines (the full log is in the side panel), no chat button */
+.desk .mid { margin: 8px 0; }
+.desk .logstrip { font-size: 14px; padding: 10px 14px; }
+.desk .logstrip > div:not(:nth-last-child(-n+2)) { display: none; }
+.desk .saybtn { display: none; }
+.desk .deckpile { width: 48px; height: 62px; }
+/* the tray: your hand on the left, the action buttons in a 2 by 2 block on the right */
+.desk .tray { margin: 8px 0 0; padding: 8px 16px 10px; border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "hand act" "hand info"; column-gap: 20px; align-items: end; }
+.desk .tray .actions { grid-area: act; grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.desk .tray .actions button { padding: 12px 6px; font-size: 15px; }
+.desk .tray .playinfo { grid-area: info; font-size: 12px; text-align: left; min-height: 16px; margin-top: 6px; }
+.desk .tray .hand { grid-area: hand; margin: 0; gap: 14px; }
+.desk .tray .hgrp + .hgrp { padding-left: 14px; }
+.desk .hand h5 { font-size: 11px; }
+.desk .tray .slot { max-width: 80px; height: 100px; }
+.desk .tray .slot:last-child { flex: 0 0 72px; }
+.desk .tray .cards.grid .slot { flex: 0 0 72px; }
+.desk .tray .card { width: 72px; height: 100px; border-radius: 10px; }
+.desk .tray .card .rk { font-size: 20px; top: 5px; left: 7px; }
+.desk .tray .card .rk i { font-size: 17px; }
+.desk .tray .card .pip { font-size: 36px; margin-top: 12px; }
+.desk .tray .card small { font-size: 9px; bottom: 5px; }
+.desk .tray .card.actc .rk { font-size: 20px; }
+.desk .tray .card.actc .nmx { font-size: 12px; margin-top: 16px; padding: 0 5px; }
+
+/* desktop: the tab bar becomes a menu across the top, with the name on the left */
+html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
+.desk .tabbar { order: -1; position: sticky; top: 0; bottom: auto; margin: 0 -28px 18px; padding: 10px 28px; display: flex; align-items: center; gap: 6px;
+  border-top: 0; border-bottom: 1px solid var(--line); box-shadow: 0 6px 16px #00000033; }
+.desk .tabbar::before { content: 'Motley52'; font: 900 24px var(--display); color: var(--gold); margin-right: 22px; }
+.desk .tab { flex-direction: row; gap: 9px; min-height: 0; padding: 9px 16px; font-size: 15px; letter-spacing: 0; }
+.desk .tab:hover { background: #ffffff12; color: var(--text); }
+.desk .tab.on { background: #ffffff14; box-shadow: inset 0 -3px 0 var(--gold); }
+.desk .tab .ti { font-size: 18px; height: 22px; line-height: 22px; }
+.desk .tab .ti .lbi { width: 19px; height: 19px; }
+.desk .tab .tdot { position: static; order: 3; }
+.desk .tab .ti { order: 0; } .desk .tab .tl { order: 1; }
+.desk #app:has(.tavroom) .tabbar { position: static; margin: 0 -28px 10px; background: #0d0906f2; border-bottom-color: #f0a24a40; }
+
+/* desktop Games tab: Play and the tournament on the left, your games on the right */
+.desk .lobby.gtab { max-width: none; display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 32px; align-items: start; margin-bottom: 32px; text-align: left; }
+.desk .gtab .gleft { position: sticky; top: 90px; }
+.desk .gtab .gtop { padding-top: 0; }
+.desk .gtab .gtop .logo { visibility: hidden; }
+.desk .gtab .btn.newduel { padding: 20px; font-size: 20px; }
+.desk .ghead { margin: 4px 2px 0; font: 900 22px var(--display); color: var(--gold); }
+.desk .gright .gsec:first-of-type { margin-top: 8px; }
+.desk .gright .gsec .opt { padding: 14px 16px; }
+
+/* desktop Tavern: who's here on the left, the chat in the middle, the open duels on the right */
+html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
+.tavdesk .tavcols { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; padding-bottom: 14px; }
+.tavdesk .tavside { text-align: left; min-height: 0; overflow-y: auto; padding: 12px; border-radius: 16px; background: #0d0906c7; border: 1px solid #f0a24a40; }
+.tavdesk .tavside h4 { margin: 2px 4px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--dim); }
+.tavdesk .hrow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 700; font-size: 14px; }
+.tavdesk .hrow:hover { background: #ffffff12; }
+.tavdesk .hrow .hn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tavdesk .hrow small { font-weight: 400; color: var(--dim); }
+.tavdesk .tavmid { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr) auto auto; column-gap: 18px; }
+.tavdesk .tavmid > .tavbar { grid-column: 1; grid-row: 1; }
+.tavdesk .tavmid > .duelbox { grid-column: 2; grid-row: 1 / -1; max-height: none; overflow-y: auto; align-self: start; margin: 0; }
+.tavdesk .tavmid > .tavwrap { grid-column: 1; grid-row: 2; }
+.tavdesk .tavmid > .tavdock, .tavdesk .tavmid > .tban { grid-column: 1; grid-row: 3; }
+.tavdesk .tavmid > #taverr { grid-column: 1; grid-row: 4; }
+.tavdesk .tavtop { padding-top: 4px; }
+
+/* desktop character list: a grid of cards instead of one long column */
+.desk .lobby.library:not(.tavroom) { max-width: none; }
+.desk .library .detail:has(> .rost) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.desk .library .detail:has(> .rost) > :not(.rost) { grid-column: 1 / -1; }
+.desk .library .detail:has(> .rost) > .rost { margin: 0; }

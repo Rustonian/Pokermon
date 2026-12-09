@@ -240,11 +240,13 @@
     const any = G.needs.length + G.theirs.length + G.sent.length + G.quiet.length + G.done.length;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…';
     const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(g => g.id)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
-    $('#app').innerHTML = `<div class="lobby gtab">
+    const dk = desk(); // desktop: Play and the tournament on the left, your games on the right
+    $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
       <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your coins" ${on(showCrest)}>🪙 <span class="gcoinn">${coins}</span></button></div>
       <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
+      ${dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
-      ${tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}
+      ${!dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
       ${gSection('Needs you', G.needs)}
       ${gSection('Waiting on them', G.theirs)}
@@ -253,7 +255,7 @@
       ${G.done.length ? `<div class="gsec done"><h4>Finished<span class="gcount">${G.done.length}</span>${finExtra}</h4>${fin.map(gameRow).join('')}
         ${G.done.length > FIN_SHOW ? `<button class="glink more" ${on(() => { app.finAll = !app.finAll; render(); })}>${app.finAll ? 'Show fewer' : `Show ${G.done.length - FIN_SHOW} more`}</button>` : ''}</div>` : ''}
       ${cloud.list && !any ? `<div class="gempty"><p>No games yet.</p><button class="link" ${on(showQuick)}>New? Learn to play</button></div>` : ''}
-      ${installBtn()}${pushBtn()}
+      ${dk ? '</div>' : `${installBtn()}${pushBtn()}`}
     </div>`;
     withNav();
     if (!app.newsTm && needsTour()) maybeNews();
@@ -325,6 +327,14 @@
   function isPhone() { return isIOS() || /Android/i.test(navigator.userAgent); }
   function webOk() { if (params().get('web') === '1') store.set('pkm-web', 1); return store.get('pkm-web') === 1; }
   function phoneLocked() { return isPhone() && !isInstalled() && !webOk(); }
+  // ---------- desktop layout ----------
+  // A wide screen with a mouse gets the desktop layout: the game spreads out with a side panel for the log
+  // and chat, full cards on the Bench, and keyboard shortcuts. Phones and tablets keep the phone layout.
+  const DESK_MQ = window.matchMedia ? matchMedia('(min-width: 1100px) and (min-height: 600px) and (hover: hover) and (pointer: fine)') : null;
+  function desk() { return !!(DESK_MQ && DESK_MQ.matches) && !isPhone(); }
+  function deskMark() { document.documentElement.classList.toggle('desk', desk()); }
+  deskMark();
+  if (DESK_MQ) { const f = () => { deskMark(); render(); }; if (DESK_MQ.addEventListener) DESK_MQ.addEventListener('change', f); else if (DESK_MQ.addListener) DESK_MQ.addListener(f); }
   function inAppBrowser() { return /FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly|Snapchat|LinkedInApp/i.test(navigator.userAgent); }
   const SHARE_ICO = '<svg class="lkico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 11v9h14v-9"/></svg>';
   function renderLock() {
@@ -1600,7 +1610,7 @@
     const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
     const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="Rage Draught" data-tip="Rage Draught: its attack this turn does ${rage} more">🍺</span>` : '');
     let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
-    if (size === 'big') {
+    if (size !== 'small') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No pips</span>'}</div>
@@ -1615,6 +1625,7 @@
     return `<div class="pc ${size} ${d.cls} ${ko ? 'ko' : ''} ${pick ? 'pick' : ''}" data-drop="pc:${owner}:${iid}" ${click}>${inner}</div>`;
   }
 
+  function benchSize() { return desk() ? 'big bc' : 'small'; }
   function showDetail(owner, iid) {
     const v = app.view, P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
     const mine = owner === v.me;
@@ -1747,8 +1758,8 @@
     if (v.phase === 'draft') html += `<p class="muted">${v.draft.turn === me ? `${esc(O.name)} is waiting for your pick.` : `${esc(O.name)} is picking…`}</p>`;
     else if (v.phase === 'setup') html += `${v.draft ? `<div class="dteam">${teamChips(O)}</div>` : ''}<p class="muted">${O.ready ? `${esc(O.name)} has chosen an Arena Player.` : `${esc(O.name)} is choosing an Arena Player…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
-      <div class="bench"><span class="bench-label">${esc(O.name)}'s bench</span>${O.bench.map(i => pcard(v, 1 - me, i, 'small')).join('')}
-      ${O.ko.map(i => pcard(v, 1 - me, i, 'small')).join('')}</div></div>`;
+      <div class="bench"><span class="bench-label">${esc(O.name)}'s bench</span>${O.bench.map(i => pcard(v, 1 - me, i, benchSize())).join('')}
+      ${O.ko.map(i => pcard(v, 1 - me, i, benchSize())).join('')}</div></div>`;
     html += `</div>`;
 
     // draw pile + log strip
@@ -1762,8 +1773,8 @@
     if (v.phase !== 'setup' && v.phase !== 'draft') {
       html += `<div class="side mine">
         <div class="arena-row">${P.arena ? pcard(v, me, P.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Empty</p></div>'}
-        <div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, me, i, 'small')).join('')}
-        ${P.ko.map(i => pcard(v, me, i, 'small')).join('')}</div></div></div>`;
+        <div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, me, i, benchSize())).join('')}
+        ${P.ko.map(i => pcard(v, me, i, benchSize())).join('')}</div></div></div>`;
     }
     html += `</div>`; // .board
 
@@ -1779,11 +1790,11 @@
       else if (nudgeEnd) info = (first ? "You go first, so there's no attack this turn. " : ready ? '' : 'No attack ready. ') + 'End your turn when you are done.';
       else info = (t.playUsed ? (t.extraAttach ? `Extra card play available (${t.extraAttach})` : 'Card play used') : 'Drag a card onto one of your Players to attach it') + (t.rage ? ` · Rage +${t.rage}` : '') + (first ? ' · No attack on the first turn' : '');
       html += `<div class="actions">
-        <button class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
-        <button ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>
+        <button data-key="a" class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${kbd('A')}${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
+        <button data-key="r" ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat${kbd('R')}</button>
         ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>Teleport<small>${esc(E.BY_ID[P.chars[tp[0]].cid].name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
-        <button ${mayAct && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw</button>
-        <button class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn</button></div>
+        <button data-key="d" ${mayAct && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw${kbd('D')}</button>
+        <button data-key="e" class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn${kbd('E')}</button></div>
         <div class="playinfo">${info}</div>`;
     }
 
@@ -1806,7 +1817,10 @@
         <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
       maybeReport(v);
     }
+    const keep = deskKeep();
+    if (desk()) html = `<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
     $('#app').innerHTML = html;
+    deskRestore(keep);
 
     renderOverlay(v);
     if (app.dealNow) { app.dealNow = false; flyIn(v, ids, true); } else flyIn(v, newIds);
@@ -2515,6 +2529,7 @@
   }
   function showChat() {
     const v = app.view; if (!chatOn(v)) return;
+    if (desk() && $('#dsay')) { $('#dsay').focus(); return; }
     chatSync(); gchat.open = true; chatMarkSeen();
     const tok = () => sheetTok;
     const shut = () => { gchat.open = false; chatMarkSeen(); chatDraw(); };
@@ -2539,6 +2554,57 @@
     if (app.mode === 'cloud') chatLoad();
     try { i.focus(); } catch (e) { }
   }
+  // ---------- desktop side panel: the whole game log and the chat, always open ----------
+  function kbd(k) { return desk() ? `<kbd class="kk" aria-hidden="true">${k}</kbd>` : ''; }
+  function deskSide(v) {
+    const chat = chatOn(v), opp = v.players[1 - v.me].name;
+    if (chat) { gchat.open = true; chatMarkSeen(); }
+    return `<aside class="dside">
+      <div class="dhead">Game log</div>
+      <div id="dlog" class="dlog logfull">${logItems(v).map(logFullLine).join('')}</div>
+      ${chat ? `<div class="dchat"><div class="dhead">Chat with ${esc(opp)}</div>
+        <div id="chatlist" class="chatlist">${chatHtml()}</div>
+        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" aria-label="Message ${esc(opp)}"><button class="btn" ${on(deskSend)}>Send</button></div>
+        <div id="dferr" class="ferr"></div></div>`
+      : `<p class="muted dnochat">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : ''}</p>`}
+      <p class="muted dkeys">Keys: <b>A</b> attack · <b>R</b> retreat · <b>D</b> draw · <b>E</b> end turn</p>
+    </aside>`;
+  }
+  // a redraw replaces the panel: keep what is being typed, the cursor, and where each list was scrolled
+  function deskKeep() {
+    if (!desk() && gchat.open && !document.querySelector('#sheet #chatlist')) gchat.open = false; // switched back to the phone layout
+    const i = $('#dsay'), l = $('#dlog'), c = document.querySelector('#app #chatlist');
+    const end = el => !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    return { val: i ? i.value : '', focus: !!i && document.activeElement === i, s0: i ? i.selectionStart : 0, s1: i ? i.selectionEnd : 0,
+      logEnd: end(l), logTop: l ? l.scrollTop : 0, chatEnd: end(c), chatTop: c ? c.scrollTop : 0 };
+  }
+  function deskRestore(k) {
+    const l = $('#dlog'), c = document.querySelector('#app #chatlist'), i = $('#dsay');
+    if (l) l.scrollTop = k.logEnd ? l.scrollHeight : k.logTop;
+    if (c) c.scrollTop = k.chatEnd ? c.scrollHeight : k.chatTop;
+    if (i) {
+      i.value = k.val;
+      i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); deskSend(); } else if (e.key === 'Escape') i.blur(); };
+      if (k.focus) { try { i.focus({ preventScroll: true }); i.setSelectionRange(k.s0, k.s1); } catch (e) { } }
+    }
+  }
+  function deskSend() {
+    const i = $('#dsay'); if (!i || gchat.sending) return;
+    const text = i.value, err = m => { const f = $('#dferr'); if (f) f.textContent = m; };
+    if (!chatTidy(text)) return err('Type a message first.');
+    gchat.sending = true; err('');
+    chatSend(text).then(() => { gchat.sending = false; const j = $('#dsay'); if (j) { j.value = ''; j.focus(); } const b = document.querySelector('#app #chatlist'); if (b) b.scrollTop = b.scrollHeight; },
+      e => { gchat.sending = false; err(e.message); });
+  }
+  // keyboard shortcuts in a game on a computer: A attack, R retreat, D draw, E end turn (the same as clicking the button)
+  document.addEventListener('keydown', e => {
+    if (!desk() || !app.mode || !app.view || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const tg = e.target || {};
+    if (/INPUT|TEXTAREA|SELECT/.test(tg.tagName || '') || tg.isContentEditable || sheetOpen() || !$('#overlay').classList.contains('hidden')) return;
+    const b = document.querySelector(`#app .tray button[data-key="${String(e.key).toLowerCase()}"]`);
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  });
+
   // ---------- tomatoes ----------
   // Tap the tomato under the chat balloon to pelt the other player's Arena Player. Looks only: it never
   // touches the game. Both screens see it (a live room sends it over the connection, a saved game over its
@@ -2785,10 +2851,17 @@
     try { if (on) tav.room.track({ id: ACCT.uid(), name: ACCT.profile.username }); else tav.room.untrack(); } catch (e) { }
   }
   function hereCount() { return hereList().length; }
+  // desktop: everyone in the room, listed beside the chat. A click opens the same menu as a name in the chat
+  function hereRows() {
+    const list = hereList();
+    return list.length ? list.map(h => `<button class="hrow" data-u="${esc(h.id)}" data-n="${esc(h.name || 'Someone')}">${tavCrest(h.id, h.name)}<span class="hn">${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</span>${regLamp(h.id, 18)}${beerChip(h.id, 18)}</button>`).join('')
+      : '<p class="muted">Nobody here yet.</p>';
+  }
   function hereText(n) { return n ? `${n} here now` : 'Nobody here yet'; }
   function tavernCount() {
     const n = hereCount();
     document.querySelectorAll('.tavcount').forEach(el => { el.textContent = hereText(n); });
+    const hw = $('#tavwho'); if (hw) hw.innerHTML = hereRows();
     document.querySelectorAll('.tavsub').forEach(el => { el.textContent = tavSub(n); el.classList.toggle('on', !!n); });
     const d = duelsWaiting();
     document.querySelectorAll('.tavbtn').forEach(el => el.classList.toggle('duelon', !!d));
@@ -2958,6 +3031,7 @@
     box.onclick = e => { const t = e.target.closest('[data-u]'); if (!t || !t.dataset.u) return; const line = t.closest('[data-id]'); tavernWho(t.dataset.u, t.dataset.n, line ? +line.dataset.id : null); };
     box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = $('#tavnew'); if (n) n.classList.add('hidden'); } };
     const nw = $('#tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
+    const hw = $('#tavwho'); if (hw) hw.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u && t.dataset.u !== ACCT.uid()) tavernWho(t.dataset.u, t.dataset.n, null); else if (t) showProfile(t.dataset.u); };
     const db = $('#duelbox'); if (db) db.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u) tavernWho(t.dataset.u, t.dataset.n, null); };
     tavernDraw(true);
     const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; i.oninput = tavSendState; i.onfocus = tavFollow; i.onblur = () => setTimeout(tavFollow, 50); tavSendState(); }
@@ -2978,7 +3052,9 @@
     tav.sheet = false;
     if (!tav.feed) tavernStart(); else tavernRoom();
     const typed = ($('#tavin') || {}).value || '';
-    $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
+    $('#app').innerHTML = desk()
+      ? `<div class="lobby library tavern tavroom tavdesk">${top()}<div class="tavcols"><aside class="tavside"><h4>Who's here</h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on)}</div></div></div>`
+      : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
     tavWire(typed);
     tavFit();
