@@ -1044,11 +1044,14 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 
 /* ---------- tournament candles and the midnight moon (app.js, candleHtml / moonHtml) ---------- */
 .cdl { order: 4; flex: 0 0 100%; display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.cdl .stick { position: relative; flex: 1; height: 8px; margin-right: 8px; }
-.cdl .wax { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px 2px 2px 3px; background: linear-gradient(#fffaf0, #eadcbc 70%, #cdb98f); box-shadow: inset 0 0 0 1px #00000030; transition: width .9s linear; }
-.cdl .wax::after { content: ''; position: absolute; right: -3px; top: -4px; width: 2px; height: 5px; background: #3b2a14; border-radius: 1px; }
-.cdl .flame { position: absolute; top: -9px; right: -8px; width: 8px; height: 12px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-  background: radial-gradient(circle at 50% 70%, #fff7c2 0 25%, #ffc23d 45%, #ff7b1c 75%, transparent 80%); opacity: .25; filter: grayscale(.7); }
+.cdl .stick { position: relative; flex: 1; height: 8px; margin-right: 14px; margin-bottom: 3px; }
+.cdl .wax { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px 4px 4px 3px / 3px 3px 5px 3px; background: linear-gradient(#fffaf0, #eadcbc 70%, #cdb98f); box-shadow: inset 0 0 0 1px #00000030; transition: width .9s linear; }
+/* the wick comes straight out of the middle of the burning end; melted wax drips down over the edge */
+.cdl .wax::after { content: ''; position: absolute; right: -6px; top: 50%; width: 6px; height: 2px; margin-top: -1px; background: #1a120a; border-radius: 1px; }
+.cdl .wax::before { content: ''; position: absolute; right: 1px; top: 5px; width: 3px; height: 7px; border-radius: 0 0 3px 3px; background: #e3d2a9;
+  box-shadow: -5px -1px 0 0 #e3d2a9, -10px -2.5px 0 -.5px #e3d2a9; }
+.cdl .flame { position: absolute; top: -8px; right: -13px; width: 8px; height: 12px; transform-origin: 50% 100%; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(circle at 50% 70%, #fff7c2 0 25%, #ffc23d 45%, #ff7b1c 75%, transparent 80%); opacity: 0; }
 .cdl.lit .flame { opacity: 1; filter: none; box-shadow: 0 0 10px 3px #ffb34780; animation: flick .45s ease-in-out infinite alternate; }
 @keyframes flick { 0% { transform: scale(1, 1) rotate(-3deg); } 50% { transform: scale(.92, 1.08) rotate(2deg); } 100% { transform: scale(1.05, .95) rotate(-1deg); } }
 .cdl em { font: 700 11px/1 Inter, sans-serif; font-style: normal; font-variant-numeric: tabular-nums; opacity: .85; min-width: 34px; text-align: right; }
