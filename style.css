@@ -1127,8 +1127,6 @@ html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; }
 .desk .bench { gap: 10px; padding: 8px; }
 .desk .bench-label { font-size: 11px; }
 /* the Arena card */
-.desk .pc.big { width: 230px; min-height: 0; }
-.desk .pc .ic { font-size: 32px; margin: 0; }
 .desk .pc .en:has(> .muted:only-child) { display: none; } /* no "No pips" line: an empty card stays short */
 .desk .pc .nm { font-size: 16px; }
 .desk .pc .meta { font-size: 12px; }
@@ -1138,8 +1136,6 @@ html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; }
 .desk .pc .aneed { font-size: 11px; }
 .desk .chip { font-size: 12px; }
 /* Bench cards: the full card, a size down */
-.desk .pc.bc { width: 172px; }
-.desk .pc.bc .ic { font-size: 26px; }
 .desk .pc.bc .nm { font-size: 14px; }
 .desk .pc.bc .meta { font-size: 11px; }
 .desk .pc.bc .hptxt { font-size: 12px; }
@@ -1191,7 +1187,6 @@ html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
 .desk .lobby.gtab { max-width: none; display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 32px; align-items: start; margin-bottom: 32px; text-align: left; }
 .desk .gtab .gleft { position: sticky; top: 90px; }
 .desk .gtab .gtop { padding-top: 0; }
-.desk .gtab .gtop .logo { visibility: hidden; }
 .desk .gtab .btn.newduel { padding: 20px; font-size: 20px; }
 .desk .ghead { margin: 4px 2px 0; font: 900 22px var(--display); color: var(--gold); }
 .desk .gright .gsec:first-of-type { margin-top: 8px; }
@@ -1212,10 +1207,139 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .tavdesk .tavmid > .tavwrap { grid-column: 1; grid-row: 2; }
 .tavdesk .tavmid > .tavdock, .tavdesk .tavmid > .tban { grid-column: 1; grid-row: 3; }
 .tavdesk .tavmid > #taverr { grid-column: 1; grid-row: 4; }
-.tavdesk .tavtop { padding-top: 4px; }
 
 /* desktop character list: a grid of cards instead of one long column */
 .desk .lobby.library:not(.tavroom) { max-width: none; }
 .desk .library .detail:has(> .rost) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .desk .library .detail:has(> .rost) > :not(.rost) { grid-column: 1 / -1; }
 .desk .library .detail:has(> .rost) > .rost { margin: 0; }
+
+/* ---------- desktop polish (Dec 9) ---------- */
+/* every Player card on the board is the same width and height: the Arena card matches the Bench, the attacks sit at the bottom */
+.desk { --pcw: 172px; }
+@media (min-width: 1440px) { .desk { --pcw: 186px; } }
+@media (min-width: 1520px) { .desk { --pcw: 198px; } }
+.desk .side { padding: 26px 10px 10px; }
+.desk .side .bench-label { position: absolute; top: 8px; left: calc(10px + var(--pcw) + 22px); width: auto; }
+.desk .sidehead { top: 7px; }
+.desk[data-theme="felt"] .arena-row, .desk .arena-row { align-items: stretch; gap: 14px; }
+.desk .bench { padding: 8px; gap: 10px; align-items: stretch; align-content: stretch; flex-wrap: nowrap; }
+.desk .pc.big { width: var(--pcw); flex: none; min-height: 232px; display: flex; flex-direction: column; }
+.desk .arena-row > .pc.big { margin: 8px 0; }
+.desk .pc .ic { font-size: 28px; margin: 0; }
+.desk .pc.bc .ic { font-size: 28px; }
+.desk .pc .nm, .desk .pc.bc .nm { font-size: 15px; }
+.desk .pc .meta, .desk .pc.bc .meta { font-size: 11px; }
+.desk .pc .hptxt, .desk .pc.bc .hptxt { font-size: 12px; }
+.desk .pc .atks { margin-top: auto; padding-top: 4px; }
+.desk .pc .atk, .desk .pc.bc .atk { font-size: 12px; padding: 4px 7px; margin-top: 4px; }
+.desk .pc .admg, .desk .pc.bc .admg { font-size: 17px; }
+.desk .pc .aneed, .desk .pc.bc .aneed { font-size: 10.5px; }
+/* the ability, written out on the card (the star in the corner still shows the tip) */
+.abtx { font-size: 10.5px; line-height: 1.3; margin-top: 4px; padding: 4px 6px; border-radius: 6px; background: #b07d1214; color: #6b4a06; }
+.abtx b { color: #b07d12; font-weight: 400; }
+[data-cards="cb"] .abtx { background: #ffffff10; color: var(--gold); }
+/* a slimmer middle strip and tray, so the board fits a laptop screen */
+.desk .mid { margin: 6px 0; }
+.desk .deckpile { width: 42px; height: 54px; }
+.desk .logstrip { padding: 7px 14px; font-size: 13px; }
+.desk .tray { padding: 6px 16px 8px; }
+.desk .tray .slot { height: 94px; }
+.desk .tray .card { width: 68px; height: 94px; }
+.desk .tray .slot:last-child, .desk .tray .cards.grid .slot { flex: 0 0 68px; }
+.desk .tray .card .pip { font-size: 32px; margin-top: 10px; }
+.desk .tray .actions button { padding: 10px 6px; }
+.desk .topbar { padding-bottom: 8px; }
+.desk .who { padding: 6px 14px; }
+
+/* the menu stays across the top in a game too */
+.desk .tabbar.ingame { position: static; margin: -10px -24px 10px; padding: 6px 24px; }
+.desk .dside { height: calc(100dvh - 86px); }
+/* You: your crest, name and coins at the far right of the menu; a click opens your profile */
+.desk .tab.navme { margin-left: auto; padding: 5px 12px 5px 6px; gap: 10px; color: var(--text); border: 1px solid var(--line); background: #00000026; }
+.desk .tab.navme.on { border-color: var(--gold); }
+.desk .navme svg { display: block; flex: none; }
+.desk .navme .nmn { font-size: 15px; font-weight: 800; }
+.desk .navme .nmc { font-weight: 800; color: var(--gold); white-space: nowrap; }
+.desk .navme .tdot { position: static; }
+.desk .gtab .gtop { display: none; }
+
+/* Tavern: no title; who's here, On tap and info sit beside the fiddle; coins live in the menu */
+.tavdesk .tavcols { padding-top: 4px; }
+.tavdesk .tavbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.tavdesk .tavbar .tavcoins { display: none; }
+.tavdesk .tavbar .tavmus { margin: 0; }
+
+/* Characters and Activity cards: every box the same size */
+
+/* the profile: you on the left, stats, badges and friends on the right */
+.desk .lobby.youtab { max-width: none; text-align: left; padding-top: 0; margin-bottom: 32px; }
+.desk .ycols { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 32px; align-items: start; }
+.desk .yleft { position: sticky; top: 90px; padding: 22px; border-radius: 18px; background: #00000026; border: 1px solid var(--line); }
+.desk .yleft .yhead { flex-wrap: wrap; }
+.desk .yleft .yhead h2 { font-size: 26px; }
+.desk .yleft .ybtns { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.desk .yright .subtabs { margin-top: 0; }
+.desk .yright .pstats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.desk .yright .bdgs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+/* the Player's picture moves up beside the name, so a card is short enough for both sides to fit a laptop screen */
+.desk .pc.big { padding-top: 8px; }
+.desk .pc .ic, .desk .pc.bc .ic { position: absolute; top: 6px; right: 8px; font-size: 26px; line-height: 1; z-index: 1; }
+.desk .pc .nm { padding: 1px 34px 0 16px; min-height: 22px; display: flex; align-items: center; }
+.desk .pc .stat { right: 38px; }
+.desk .pc .abil { display: none; } /* the ability is written out on the card */
+.desk .side { padding-top: 24px; }
+.desk .sidehead { top: 5px; }
+.desk .side .bench-label { top: 6px; }
+.desk .bench { padding: 4px 8px; }
+.desk .arena-row > .pc.big { margin: 4px 0; }
+.desk .pc.big { min-height: 212px; }
+.desk .pc .nm { padding-left: 21px; padding-right: 30px; font-size: 14px; }
+.desk .pc .ic, .desk .pc.bc .ic { font-size: 24px; }
+.abtx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; cursor: help; } /* a long ability shows its first lines; hover for all of it */
+html.desk #app:has(.dgame) { max-width: 1560px; padding: 10px 24px 0; display: block; min-height: 0; }
+/* tighter still, so a game with the menu on top fits a laptop screen */
+.desk .tabbar.ingame { padding: 3px 24px; margin-bottom: 8px; }
+.desk .tabbar.ingame .tab { padding: 6px 14px; }
+.desk .tabbar.ingame .tab.navme { padding: 3px 10px 3px 5px; }
+.desk .tabbar.ingame::before { font-size: 21px; }
+.desk .topbar { padding-bottom: 6px; }
+.desk .who { padding: 3px 14px; min-height: 0; }
+.desk .topbar .menu { min-height: 40px; }
+.desk .mid { margin: 5px 0; }
+.desk .deckpile { height: 44px; width: 36px; }
+.desk .logstrip { padding: 5px 14px; }
+.desk .logstrip > div:not(:last-child) { display: none; }
+.desk .side { padding-top: 21px; }
+.desk .sidehead { top: 3px; }
+.desk .side .bench-label { top: 4px; }
+.abtx { -webkit-line-clamp: 3; line-clamp: 3; }
+
+/* the Arena card stays noticeably bigger than the Bench cards; the Bench cards all share one size */
+.desk { --pcw: 140px; --paw: 182px; }
+@media (min-width: 1440px) { .desk { --pcw: 170px; --paw: 222px; } }
+@media (min-width: 1520px) { .desk { --pcw: 182px; --paw: 238px; } }
+.desk .arena-row > .pc.big { width: var(--paw); min-height: 244px; margin: 0; }
+.desk .side .bench-label { left: calc(10px + var(--paw) + 22px); }
+.desk .bench { align-self: center; } /* the Bench is only as tall as its cards, so the Arena card stands taller */
+.desk .bench > .pc.big { min-height: 204px; }
+.desk .arena-row > .pc .ic { font-size: 32px; top: 7px; right: 9px; }
+.desk .arena-row > .pc .nm { font-size: 17px; padding-right: 40px; min-height: 30px; }
+.desk .arena-row > .pc .meta { font-size: 12px; }
+.desk .arena-row > .pc .hptxt { font-size: 14px; }
+.desk .arena-row > .pc .hpbar { height: 10px; }
+.desk .arena-row > .pc .atk { font-size: 13px; padding: 6px 8px; }
+.desk .arena-row > .pc .admg { font-size: 21px; }
+.desk .arena-row > .pc .aneed { font-size: 11px; }
+.desk .arena-row > .pc .abtx { font-size: 11.5px; -webkit-line-clamp: 4; line-clamp: 4; }
+.desk .arena-row > .pc .stat { right: 46px; }
+.desk .arena-row > .pc.big:not(.ko) { box-shadow: 0 0 0 2px #ffffff55, 0 6px 14px #00000080; }
+.desk .bench .abtx { -webkit-line-clamp: 2; line-clamp: 2; }
+/* a little less height for the hand, to make room */
+.desk .tray .slot { height: 86px; }
+.desk .tray .card { width: 62px; height: 86px; }
+.desk .tray .slot:last-child, .desk .tray .cards.grid .slot { flex: 0 0 62px; }
+.desk .tray .card .pip { font-size: 28px; margin-top: 8px; }
+.desk .tray .card .rk { font-size: 17px; }
+.desk .tray .card.actc .nmx { font-size: 11px; margin-top: 12px; }
+.desk .tray .actions button { padding: 7px 6px; }

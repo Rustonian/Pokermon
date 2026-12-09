@@ -72,7 +72,7 @@
 
   // ---------- click handlers ----------
   let handlers = [];
-  const TIPS = '.abil, .sti, .tro, .rkd'; // anything with a data-tip explanation
+  const TIPS = '.abil, .abtx, .sti, .tro, .rkd'; // anything with a data-tip explanation
   const on = fn => { handlers.push(fn); return `data-h="${handlers.length - 1}"`; };
   // sheet buttons use their own registry so a board re-render can't break an open sheet
   let sheetH = [], sheetTok = 0;
@@ -269,14 +269,43 @@
   function tabOf(page) { return !page || page === 'tourney' ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
   function navOn() { return signedIn() && !app.mode && !phoneLocked(); }
   function navDots() { return { games: myTurnCount(), tavern: duelsWaiting(), you: frIn() }; }
-  function navHtml() {
-    if (!navOn()) return '';
-    const cur = tabOf(app.page), d = navDots();
+  function navHtml(inGame) {
+    if (!(inGame ? signedIn() && !phoneLocked() : navOn())) return '';
+    const cur = inGame ? null : tabOf(app.page), d = navDots(), dk = desk();
     const ico = { games: '⚔️', tavern: '🍺', ranks: trophyIco(), you: '🛡️' };
-    return `<nav class="tabbar">${[['games', 'Games'], ['tavern', 'Tavern'], ['ranks', 'Ranks'], ['you', 'You']].map(([k, label]) =>
-      `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => goTab(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}</nav>`;
+    const tabs = [['games', 'Games'], ['tavern', 'Tavern'], ['ranks', 'Ranks']].concat(dk ? [] : [['you', 'You']]);
+    // desktop: You sits at the far right as your crest, name and coins; a click on any of it opens your profile
+    const me = dk ? ACCT.uid() : null, prof = dk ? { id: me, username: ACCT.profile.username, crest: ACCT.profile.crest } : null;
+    const meBtn = dk ? `<button class="tab navme ${cur === 'you' ? 'on' : ''}" data-tab="you" aria-label="Your profile" ${on(() => navGo('you'))}>${crestOf(prof, 30)}<span class="nmn">${esc(prof.username)}</span><span class="nmc">🪙 <span class="gcoinn">${shop.w && shop.uid === me ? num(shop.w.coins) : '…'}</span></span><i class="tdot${d.you ? '' : ' hidden'}">${d.you > 9 ? '9+' : d.you || ''}</i></button>` : '';
+    return `<nav class="tabbar${inGame ? ' ingame' : ''}">${tabs.map(([k, label]) =>
+      `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${meBtn}</nav>`;
   }
-  function withNav() { const h = navHtml(); if (h) $('#app').insertAdjacentHTML('beforeend', h); }
+  // a tab from inside a game (desktop keeps the menu on the board): a saved game is simply left, it waits on the Games tab;
+  // a live room would close for both players, so that asks first
+  function navGo(k) {
+    if (!app.mode) return goTab(k);
+    if (app.mode === 'host' || app.mode === 'guest') {
+      return openSheet(`<h3>Leave this game?</h3><p>This is a live room: leaving ends it for both of you.</p>
+        <div class="pair"><button class="btn" ${son(() => { closeSheet(); leave(); goTab(k); })}>Leave</button><button class="btn ghost" ${son(closeSheet)}>Stay</button></div>`);
+    }
+    leave(); goTab(k);
+  }
+  function withNav() { const h = navHtml(); if (h) $('#app').insertAdjacentHTML('beforeend', h); navCoins(); deskEven(); }
+  // desktop: every character box (and every Activity card box) as tall as the tallest one, so the grid lines up
+  function deskEven() {
+    const boxes = [...document.querySelectorAll('#app .library .detail > .rost')];
+    boxes.forEach(b => { b.style.minHeight = ''; });
+    if (!desk() || !boxes.length) return;
+    const h = Math.max(...boxes.map(b => b.offsetHeight));
+    boxes.forEach(b => { b.style.minHeight = h + 'px'; });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(deskEven);
+  { let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(deskEven, 150); }); }
+  // the coins in the desktop menu fill in once the wallet has loaded
+  function navCoins() {
+    if (!desk() || !CR || !signedIn() || (shop.w && shop.uid === ACCT.uid())) return;
+    loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
+  }
   // keep the little numbers on the tabs current without redrawing the page
   function navPaint() {
     const d = navDots();
@@ -1615,8 +1644,9 @@
         <div class="hpbar ${bar}" style="--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No pips</span>'}</div>
         ${c.energy.length ? `<div class="entot">Pips ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-        ${d.attacks.map((a, i) => { const ld = ko ? { text: plainDmg(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a) || E.spent(c, a);
-          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}`;
+        ${d.ability && desk() ? `<div class="abtx" data-tip="${esc(d.ability)}"><b>✦</b> ${esc(d.ability)}</div>` : ''}
+        <div class="atks">${d.attacks.map((a, i) => { const ld = ko ? { text: plainDmg(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a) || E.spent(c, a);
+          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}</div>`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
         ${benchChips(c)}`;
@@ -1818,8 +1848,9 @@
       maybeReport(v);
     }
     const keep = deskKeep();
-    if (desk()) html = `<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
+    if (desk()) html = `${navHtml(true)}<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
     $('#app').innerHTML = html;
+    if (desk()) navCoins();
     deskRestore(keep);
 
     renderOverlay(v);
@@ -3015,11 +3046,11 @@
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
   // gauntlet, your beer, the message box and Send. reg is on (the page) or son (a panel over a game)
-  function tavBodyHtml(reg) {
+  function tavBodyHtml(reg, fiddle) {
     const banned = tav.me && tav.me.banned;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '';
     return `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
-        <button class="tavflt on tavtap" ${reg(() => beerMenu())}>${mugHtml('ipa', 1, 18)} On tap</button><button class="tavflt on tavcoins" ${reg(showCrestFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button></div>
+        <button class="tavflt on tavtap" ${reg(() => beerMenu())}>${mugHtml('ipa', 1, 18)} On tap</button><button class="tavflt on tavcoins" ${reg(showCrestFromTavern)}>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${fiddle || ''}</div>
       <div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
@@ -3053,7 +3084,7 @@
     if (!tav.feed) tavernStart(); else tavernRoom();
     const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = desk()
-      ? `<div class="lobby library tavern tavroom tavdesk">${top()}<div class="tavcols"><aside class="tavside"><h4>Who's here</h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on)}</div></div></div>`
+      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here</h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn())}</div></div></div>`
       : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
     tavWire(typed);
@@ -4236,14 +4267,15 @@
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only.</p>`
       : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>`;
-    $('#app').innerHTML = `<div class="lobby youtab">
+    const dk = desk();
+    $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
         <button class="coinpill" aria-label="Your coins" ${on(showCrest)}>🪙 <span class="gcoinn">${coins}</span></button>
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Crest &amp; shop</button><button class="btn alt beerbtn" ${on(() => beerBar(me, prof.username))}>🍺 Order a beer <small>🪙 1</small></button></div>
       ${favRow(prof, on)}
-      ${tabs}<div class="ybody">${body}</div></div>`;
+      ${dk ? '</aside><div class="yright">' : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
     withNav();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
   }
