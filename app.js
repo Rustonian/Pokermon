@@ -1861,14 +1861,14 @@
         ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>Teleport<small>${esc(E.BY_ID[P.chars[tp[0]].cid].name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
         <button data-key="d" ${mayAct && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw${kbd('D')}</button>
         <button data-key="e" class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn${kbd('E')}</button></div>
-        <div class="playinfo">${info}</div>${desk() ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
+        <div class="playinfo">${info}</div>${desk() && !chatOn(v) ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
     } else {
       // picking teams, choosing Arena Players, game over: the same bar stays in place, greyed out, so the bottom of the screen never jumps
       const info = v.phase === 'draft' ? (v.draft.turn === me ? 'Pick a Player for your team above.' : `Waiting for ${esc(O.name)} to pick…`)
         : v.phase === 'setup' ? (P.ready ? `Waiting for ${esc(O.name)}…` : 'Choose your Arena Player above.') : '';
       html += `<div class="actions">${[['a', 'Attack', 'A'], ['r', 'Retreat', 'R'], ['d', 'Draw', 'D'], ['e', 'End turn', 'E']].map(([k, l, K]) =>
         `<button data-key="${k}" disabled>${l}${kbd(K)}</button>`).join('')}</div>
-        <div class="playinfo">${info}</div>${desk() ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
+        <div class="playinfo">${info}</div>${desk() && !chatOn(v) ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
     }
 
     // hand
@@ -2633,16 +2633,17 @@
   }
   // ---------- desktop game: the log and the chat between the two sides, a small Tavern on the right (Dec 9) ----------
   function kbd(k) { return desk() ? `<kbd class="kk" aria-hidden="true">${k}</kbd>` : ''; }
-  // between the two sides: the draw pile, the last 5 lines of the log (click for all of it), and the chat (the last 5 or so, scroll for more)
+  // between the two sides: the draw pile (as tall as the boxes), the last 6 lines of the log (click for all of it), and the chat
+  // (the last 5 or so, scroll for more) with the tomato just above its Send button
   function deskMid(v, pile) {
     chatSync(); // the chat button (phones) used to do this: switch to, and load, this game's chat
     const chat = chatOn(v), opp = v.players[1 - v.me].name;
     if (chat) { gchat.open = true; chatMarkSeen(); }
     return `<div class="mid dmid">${pile}
       <div class="dbox dlogbox"><div class="dhead">Game log<button class="link dfull" title="The whole game log" ${on(showLog)}>Full log ⤢</button></div>
-        <div id="dlog" class="dlog" title="Click for the whole game log" ${on(showLog)}>${logItems(v).slice(-5).map(logRow).join('')}</div></div>
+        <div id="dlog" class="dlog" title="Click for the whole game log" ${on(showLog)}>${logItems(v).slice(-6).map(logRow).join('')}</div></div>
       ${chat ? `<div class="dbox dchat">
-        <div id="chatlist" class="chatlist" aria-label="Chat with ${esc(opp)}">${chatHtml()}</div>
+        <div class="dchrow"><div id="chatlist" class="chatlist" aria-label="Chat with ${esc(opp)}">${chatHtml()}</div>${(t => t ? `<div class="dtom">${t}</div>` : '')(tomBtn(v))}</div>
         <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something to ${esc(opp)}" autocomplete="off" aria-label="Message ${esc(opp)}"><button class="btn" ${on(deskSend)}>Send</button></div>
         <div id="dferr" class="ferr"></div></div>`
       : `<div class="dbox dchat dnochat"><p class="muted">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : 'No chat in this game.'}</p></div>`}
