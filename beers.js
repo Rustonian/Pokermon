@@ -56,7 +56,7 @@
     {"id": "cider", "name": "Orchard Cider", "note": "Crisp apples from the hill orchard", "suit": "H", "rank": "4", "pal": ["#8a5a08", "#c48c1a", "#eabc46", "#fff0a8"]},
     {"id": "mead", "name": "Honey Mead", "note": "The oldest drink in the room. Still sweet", "suit": "H", "rank": "5", "pal": ["#8a4a02", "#cc7c0a", "#f4ae2a", "#ffe28a"]},
     {"id": "raspberry", "name": "Raspberry Sour", "note": "Pucker up, buttercup", "suit": "H", "rank": "6", "pal": ["#6a0420", "#b4103c", "#ea4a72", "#ffb4c8"]},
-    {"id": "radler", "name": "Lemon Radler", "note": "Half beer, half lemonade, all porch", "suit": "H", "rank": "7", "pal": ["#a8981a", "#dcd03c", "#f6ee80", "#fffde0"]},
+    {"id": "radler", "name": "Lemon Radler", "note": "Half ale, half lemonade, all porch", "suit": "H", "rank": "7", "pal": ["#a8981a", "#dcd03c", "#f6ee80", "#fffde0"]},
     {"id": "blueberry", "name": "Blueberry Wheat", "note": "Breakfast fruit, bar rules", "suit": "H", "rank": "8", "pal": ["#2a1a5a", "#523c9a", "#8a74cc", "#d2c8f4"]},
     {"id": "pumpkin", "name": "Pumpkin Spice Ale", "note": "Tastes like October", "suit": "H", "rank": "9", "pal": ["#7a2c04", "#c45a0c", "#f08a26", "#ffc874"]},
     {"id": "watermelon", "name": "Watermelon Wheat", "note": "Summer in a mug", "suit": "H", "rank": "10", "pal": ["#8a1426", "#d63a52", "#fa7a8a", "#ffd4da"]},
