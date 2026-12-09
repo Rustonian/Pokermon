@@ -84,6 +84,13 @@
   const DRAFT_SIZES = { pick: 5, pick3: 3 };
   // Counted as the game goes, for badges: how many Players each side has lost (a Player brought back by
   // Phoenix Feather still counts), and whether a side landed The Plague on a whole, untouched team.
+  // Character matchup badges: `by` (yours) knocks out `ko` (theirs). `atk`: only with that attack. `bench`: only while `ko` is on the Bench.
+  const MATCHUPS = [
+    { k: 'ff', by: 'barbarian', ko: 'undead_barbarian' },                       // Family Feud
+    { k: 'dj', by: 'siren', ko: 'pirate_gang', atk: 'Drowning Wave' },         // Davy Jones
+    { k: 'di', by: 'demi_god', ko: 'lightning_goddess' },                       // Daddy Issues
+    { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
+  ];
   function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
   function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; }
   function newGame(names, rng = Math.random, opts = {}) {
@@ -299,6 +306,12 @@
       c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `${d.reviveName || (abil(c, 'pixie') ? 'Revival' : 'Immortality')}! ${d.name} comes right back with 10 HP.`); return false;
     }
     st.discard.push(...c.energy); c.energy = []; c.status = {}; c.dmg = d.hp;
+    // character matchup badges: who knocked out whom (the attacker, with the attack it used and where the target stood)
+    const killer = st.by && st.players[1 - owner].chars[st.by];
+    if (killer && st.tally && !st.dot) {
+      const fromBench = P.bench.includes(iid);
+      for (const m of MATCHUPS) if (killer.cid === m.by && c.cid === m.ko && (!m.atk || st.atk === m.atk) && (!m.bench || fromBench)) st.tally[1 - owner][m.k] = true;
+    }
     if (P.arena === iid) P.arena = null;
     P.bench = P.bench.filter(x => x !== iid);
     P.ko.push(iid);
@@ -464,7 +477,8 @@
         ld: !!(st.tally && st.tally[p].fw > LUCKY_DOG), hd: P.hand.length >= HAND_LIMIT, dk: !!(st.tally && st.tally[p].dk), fl: teamSuit(cs.map(c => c.cid)),
         warm: P.bench.filter(i => !P.chars[i].up).length,
         hl: (st.tally && st.tally[p].hl) || 0, sf: (st.tally && st.tally[p].sf) || 0, op: !!(st.tally && st.tally[p].op),
-        ct: (st.tally && st.tally[p].ct) || 0, fz: (st.tally && st.tally[p].fz) || 0, cb: !!(st.tally && st.tally[p].cb) };
+        ct: (st.tally && st.tally[p].ct) || 0, fz: (st.tally && st.tally[p].fz) || 0, cb: !!(st.tally && st.tally[p].cb),
+        ff: !!(st.tally && st.tally[p].ff), dj: !!(st.tally && st.tally[p].dj), di: !!(st.tally && st.tally[p].di), be: !!(st.tally && st.tally[p].be), bd: !!(st.tally && st.tally[p].bd) };
     });
     return { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: REGULAR.map(d => d.id).sort(), seats }; // Collector is the regular roster only
   }
@@ -931,7 +945,7 @@
     }
 
     // main damage
-    st.by = me.iid; // knockouts from here on are this attacker's (see knockOut)
+    st.by = me.iid; st.atk = atk.name; // knockouts from here on are this attacker's, with this attack (see knockOut)
     let base = atk.dmg;
     if (dodged) base = 0;
     if (atk.effect === 'triplesnap' && !dodged) {
@@ -995,7 +1009,7 @@
       }
       if (atk.effect === 'curse') { s.curse = true; log(st, `${shortName(target)} is cursed.`); }
       if (atk.effect === 'sleep') { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
-      if (atk.effect === 'plague') { s.infect = 2; s.pest = true; s.infectBy = me.iid; log(st, `${shortName(target)} catches the plague.`); }
+      if (atk.effect === 'plague') { s.infect = 2; s.pest = true; s.infectBy = me.iid; log(st, `${shortName(target)} catches the plague.`); if (st.tally && target.cid === 'good_king') st.tally[p].bd = true; } // Black Death badge
       else if (atk.effect === 'infect' || atk.effect === 'pestilence') { if (s.infect !== 2) { s.infect = true; s.infectBy = me.iid; } s.pest = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison') { s.poison = true; s.poisonBy = me.iid; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; s.burnBy = me.iid; log(st, `${shortName(target)} is burned.`); }
@@ -1019,7 +1033,7 @@
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
-      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; O.chars[iid].status.infectBy = me.iid; log(st, `${shortName(O.chars[iid])} catches the plague.`); }
+      for (const iid of O.bench) { if ((iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; O.chars[iid].status.infectBy = me.iid; log(st, `${shortName(O.chars[iid])} catches the plague.`); if (st.tally && O.chars[iid].cid === 'good_king') st.tally[p].bd = true; }
       // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
       const up = [O.arena, ...O.bench].filter(Boolean);
       if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
@@ -1084,7 +1098,7 @@
       if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
       if (atk.name === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true; // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
     }
-    delete st.by;
+    delete st.by; delete st.atk;
     setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
     st.cap = null; st.hits = null;
     if (st.phase === 'play') endTurn(st, rng);

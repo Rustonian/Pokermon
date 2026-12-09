@@ -415,6 +415,18 @@ function badges(start) {
   { const x = pos('village_idiot', 'minotaur'); x.O.loaded = 2; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(!x.T.fz, 'badge: Against the Odds', 'a flip lost to a Loaded Coin was counted'); }
   { const x = pos('elf', 'elf'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); const q = x.st.sum.seats[x.p];
     ok(['hl', 'sf', 'ct', 'fz'].every(k => q[k] === 0) && q.op === false && q.cb === false, 'badge: summary', 'the new badge counts are missing from the game summary'); }
+  // character matchups
+  { const x = pos('barbarian', 'undead_barbarian', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(x.O.ko.includes(x.foe.iid) && x.T.ff === true, 'badge: Family Feud', 'Barbarian knocking out the Undead Barbarian was not marked'); }
+  { const x = pos('barbarian', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!x.T.ff, 'badge: Family Feud', 'marked against an Elf'); }
+  { const x = pos('siren', 'pirate_gang', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Drowning Wave') }, tails); ok(x.O.ko.includes(x.foe.iid) && x.T.dj === true, 'badge: Davy Jones', 'Drowning Wave sinking the Pirate Gang was not marked'); }
+  { const x = pos('siren', 'pirate_gang', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Siren Song') }, tails); ok(!x.T.dj, 'badge: Davy Jones', 'marked for Siren Song'); }
+  { const x = pos('demi_god', 'lightning_goddess', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Hammer Punch') }, tails); ok(x.O.ko.includes(x.foe.iid) && x.T.di === true, 'badge: Daddy Issues', 'Demi God knocking out Zeus was not marked'); }
+  { const x = pos('elf', 'minotaur'); const b = x.O.chars[x.O.bench[0]]; b.cid = 'cyclops'; b.dmg = E.def(b).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Moonlit Arrow'), target: b.iid }, tails); ok(!e && x.O.ko.includes(b.iid) && x.T.be === true, 'badge: Bullseye', 'Moonlit Arrow on a Bench Cyclops was not marked: ' + e); }
+  { const x = pos('elf', 'cyclops', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Moonlit Arrow') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.be, 'badge: Bullseye', 'marked for a Cyclops in the Arena'); }
+  { const x = pos('street_rat', 'good_king'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(x.foe.status.infect && x.T.bd === true, 'badge: Black Death', 'The Plague infecting the Jolly King was not marked'); }
+  { const x = pos('street_rat', 'elf'); const b = x.O.chars[x.O.bench[0]]; b.cid = 'good_king'; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(b.status.infect && x.T.bd === true, 'badge: Black Death', 'a Bench Jolly King catching the plague was not marked'); }
+  { const x = pos('street_rat', 'elf'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!x.T.bd || Object.values(x.O.chars).some(c => c.cid === 'good_king'), 'badge: Black Death', 'marked with no Jolly King'); }
   // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, tails); ok(!x.T.fw, 'badge: Lucky Dog', 'a lost flip was counted'); }

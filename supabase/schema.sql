@@ -516,6 +516,10 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   on_fire, blazing, white_hot, eternal_flame   3, 5, 7, 10 ranked wins in a row (leaderboard games only)
 --   underdog           win a ranked game against a player 10 or more places above you on the leaderboard (as it stood before the game)
 --   grandmaster        be #1 on the leaderboard after a ranked game
+--   family_feud, davy_jones, daddy_issues, bullseye, black_death   character matchups (win or lose): Barbarian knocks out
+--                      the Undead Barbarian; Siren's Drowning Wave knocks out the Pirate Gang; Demi God knocks out Zeus; Elf's
+--                      Moonlit Arrow knocks out a Cyclops on the Bench; Street Rat's Plague infects the Jolly King
+--   cleared_the_bar    beat every Tavern Regular (friendlies, so not from award_badges: see regular_wins in section 21)
 --   martyr             win a game in which one of your attacks knocked out an opposing Player and your own attacker with it
 --   tiny_but_mighty    Tiny Punch knocks out a Player of 100 HP or more (win or lose)
 --   lucky_dog          win more than 5 coin flips in one game; Loaded Coin flips don't count (win or lose). The 5 is LUCKY_DOG in engine.js
@@ -594,6 +598,11 @@ begin
       'ct', least(greatest(coalesce((x->>'ct')::int, 0), 0), 9),      -- knockouts by infection, poison or burn (Contagious)
       'fz', least(greatest(coalesce((x->>'fz')::int, 0), 0), 99),     -- coin flips lost, Loaded Coin aside (Against the Odds)
       'cb', coalesce((x->>'cb')::boolean, false),                     -- down to one Player while the other side had 3 or more (Comeback Kid)
+      'ff', coalesce((x->>'ff')::boolean, false),                     -- character matchups: Barbarian knocked out the Undead Barbarian (Family Feud)
+      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave knocked out the Pirate Gang (Davy Jones)
+      'di', coalesce((x->>'di')::boolean, false),                     -- Demi God knocked out Zeus (Daddy Issues)
+      'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
+      'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague infected the Jolly King (Black Death)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
   return jsonb_build_object('v', 1,
@@ -747,6 +756,11 @@ begin
     if coalesce((w->>'hl')::int, 0) >= 300 then perform public.badge_give(u, 'field_medic', p_game); end if;
     if coalesce((w->>'sf')::int, 0) >= 6 then perform public.badge_give(u, 'sticky_fingers', p_game); end if;
     if coalesce((w->>'op')::boolean, false) then perform public.badge_give(u, 'one_punch', p_game); end if;
+    if coalesce((w->>'ff')::boolean, false) then perform public.badge_give(u, 'family_feud', p_game); end if;
+    if coalesce((w->>'dj')::boolean, false) then perform public.badge_give(u, 'davy_jones', p_game); end if;
+    if coalesce((w->>'di')::boolean, false) then perform public.badge_give(u, 'daddy_issues', p_game); end if;
+    if coalesce((w->>'be')::boolean, false) then perform public.badge_give(u, 'bullseye', p_game); end if;
+    if coalesce((w->>'bd')::boolean, false) then perform public.badge_give(u, 'black_death', p_game); end if;
   end loop;
   w := s->'p'->(m.winner::text);
   if (s->>'forfeit')::boolean then
@@ -2471,3 +2485,38 @@ begin
 end $$;
 revoke all on function public.regular_friend_accept(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.regular_friend_accept(uuid, uuid) to service_role;
+
+-- 21. Cleared the Bar badge -------------------------------------------------------
+-- Beat every Tavern Regular at least once. Games against a Regular are friendlies (no report_match), so a finished
+-- game is read straight off public.games. A rematch reuses the game's row, so each win is kept here. A forfeit doesn't
+-- count either way: a Regular bows out of a game left waiting 48 hours, and that is not beating it.
+create table if not exists public.regular_wins (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  regular uuid not null references public.profiles (id) on delete cascade,
+  game_id uuid,
+  won_at timestamptz not null default now(),
+  primary key (user_id, regular)
+);
+alter table public.regular_wins enable row level security;
+revoke all on public.regular_wins from anon, authenticated;
+
+create or replace function public.games_regular_win() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  champ uuid; beaten uuid; total int; n int;
+begin
+  if new.winner is null or new.guest is null or coalesce((new.state->>'forfeit')::boolean, false) then return null; end if;
+  champ := case new.winner when 0 then new.host else new.guest end;
+  beaten := case new.winner when 0 then new.guest else new.host end;
+  if public.is_regular(champ) or not public.is_regular(beaten) then return null; end if;
+  insert into public.regular_wins (user_id, regular, game_id) values (champ, beaten, new.id) on conflict do nothing;
+  select count(*) into total from public.regulars;
+  select count(*) into n from public.regular_wins w join public.regulars r on r.id = w.regular where w.user_id = champ;
+  if total > 0 and n >= total then perform public.badge_give(champ, 'cleared_the_bar', new.id); end if;
+  return null;
+exception when others then return null;                -- a badge problem must never stop a game saving
+end $$;
+revoke all on function public.games_regular_win() from public, anon, authenticated;
+drop trigger if exists games_regular_win on public.games;
+create trigger games_regular_win after update on public.games for each row
+  when (new.status = 'over' and old.status is distinct from 'over') execute function public.games_regular_win();
