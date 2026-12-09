@@ -285,6 +285,12 @@
   A.tavernSeen = () => { try { if (sb && A.uid()) sb.rpc('tavern_seen').then(() => { }, () => { }); } catch (e) { } };
   // after a move against a Regular, or taking up a Regular's gauntlet: wake the tavern keeper so they answer now
   A.keeperPoke = body => { try { if (sb && A.uid()) sb.functions.invoke('tavern-keeper', { body }).catch(() => { }); } catch (e) { } };
+  // friends and foes (section 20 of schema.sql): requests, connections, and each player's own private label
+  A.friends = async () => { const { data, error } = await sb.rpc('my_friends'); if (error) fail(error); return data || []; };
+  A.friendRequest = async (id, kind) => { const { data, error } = await sb.rpc('friend_request', { p_other: id, p_kind: kind }); if (error) fail(error); return data; };
+  A.friendAnswer = async (id, yes, kind) => { const { data, error } = await sb.rpc('friend_answer', { p_other: id, p_yes: !!yes, p_kind: kind || 'friend' }); if (error) fail(error); return data; };
+  A.friendLabel = async (id, kind) => { const { data, error } = await sb.rpc('friend_label', { p_other: id, p_kind: kind }); if (error) fail(error); return data; };
+  A.friendRemove = async id => { const { error } = await sb.rpc('friend_remove', { p_other: id }); if (error) fail(error); };
   // any change to the duels, as it happens (the board is fetched again on each one)
   A.duelFeed = onChange => {
     if (!sb) return null;

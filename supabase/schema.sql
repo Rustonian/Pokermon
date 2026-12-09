@@ -2086,3 +2086,136 @@ do $$ begin
     $job$);
   end if;
 end $$;
+
+-- 20. Friends and foes ----------------------------------------------------------------------
+-- A player sends a friend request; once the other player accepts, the two are connected. Each of them labels the
+-- other 'friend' or 'foe': only a label (both work the same), and only the player who chose it can see it.
+-- Either player can remove the connection; a declined or cancelled request is simply gone. The Tavern uses the
+-- connections to decide which beer orders to show, and later things (a friends-only tournament) can use them too.
+-- One row per pair: a is the smaller id. Players never touch the table: the friend_* functions are the only way in.
+-- The Tavern Regulars (section 19) accept requests on their own, through regular_do ('friend_accept').
+create table if not exists public.friends (
+  a uuid not null references public.profiles (id) on delete cascade,
+  b uuid not null references public.profiles (id) on delete cascade,
+  asked_by uuid not null references public.profiles (id) on delete cascade,
+  accepted boolean not null default false,
+  a_kind text check (a_kind in ('friend', 'foe')),     -- a's label for b (set by a only)
+  b_kind text check (b_kind in ('friend', 'foe')),     -- b's label for a (set by b only)
+  created_at timestamptz not null default now(),
+  accepted_at timestamptz,
+  primary key (a, b),
+  check (a < b),
+  check (asked_by in (a, b))
+);
+create index if not exists friends_b on public.friends (b);
+alter table public.friends enable row level security;
+revoke all on public.friends from anon, authenticated;
+
+-- the signed-in player's list: connections, requests to them ('in') and from them ('out'), with their own label only
+create or replace function public.my_friends() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', o.id, 'username', o.username, 'crest', o.crest,
+      'regular', exists (select 1 from public.regulars r where r.id = o.id),
+      'status', case when f.accepted then 'friend' when f.asked_by = auth.uid() then 'out' else 'in' end,
+      'kind', case when f.a = auth.uid() then f.a_kind else f.b_kind end,
+      'at', coalesce(f.accepted_at, f.created_at))
+    order by f.accepted, o.username), '[]'::jsonb)
+  from public.friends f join public.profiles o on o.id = case when f.a = auth.uid() then f.b else f.a end
+  where auth.uid() in (f.a, f.b);
+$$;
+revoke all on function public.my_friends() from public, anon;
+grant execute on function public.my_friends() to authenticated;
+
+-- ask p_other to be connected, labelling them p_kind ('friend' or 'foe'). If they had already asked you, this accepts.
+-- Returns 'out' (sent) or 'friend' (connected).
+create or replace function public.friend_request(p_other uuid, p_kind text default 'friend') returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  lo uuid := least(me, p_other); hi uuid := greatest(me, p_other);
+  f public.friends;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'Sign in first.'; end if;
+  if p_other is null or p_other = me then raise exception 'Pick another player.'; end if;
+  if not exists (select 1 from public.profiles where id = p_other) then raise exception 'That player is no longer here.'; end if;
+  if p_kind is null or p_kind not in ('friend', 'foe') then raise exception 'Friend or foe?'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('friends:' || lo::text || hi::text, 0));
+  select * into f from public.friends where a = lo and b = hi;
+  if found and f.accepted then return 'friend'; end if;
+  if found and f.asked_by = p_other then
+    update public.friends set accepted = true, accepted_at = now(),
+      a_kind = case when a = me then p_kind else a_kind end, b_kind = case when b = me then p_kind else b_kind end
+    where a = lo and b = hi;
+    return 'friend';
+  end if;
+  if found then return 'out'; end if;
+  if (select count(*) from public.friends where asked_by = me and not accepted) >= 30 then
+    raise exception 'You have 30 requests waiting. Wait for some answers, or cancel a few.';
+  end if;
+  insert into public.friends (a, b, asked_by, a_kind, b_kind)
+  values (lo, hi, me, case when lo = me then p_kind end, case when hi = me then p_kind end);
+  return 'out';
+end $$;
+revoke all on function public.friend_request(uuid, text) from public, anon;
+grant execute on function public.friend_request(uuid, text) to authenticated;
+
+-- answer a request from p_other: yes (with your label for them) connects you; no removes the request
+create or replace function public.friend_answer(p_other uuid, p_yes boolean, p_kind text default 'friend') returns text
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); lo uuid := least(me, p_other); hi uuid := greatest(me, p_other);
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from public.friends where a = lo and b = hi and asked_by = p_other and not accepted) then
+    raise exception 'That request is no longer there.';
+  end if;
+  if not coalesce(p_yes, false) then
+    delete from public.friends where a = lo and b = hi and not accepted;
+    return null;
+  end if;
+  if p_kind is null or p_kind not in ('friend', 'foe') then raise exception 'Friend or foe?'; end if;
+  update public.friends set accepted = true, accepted_at = now(),
+    a_kind = case when a = me then p_kind else a_kind end, b_kind = case when b = me then p_kind else b_kind end
+  where a = lo and b = hi;
+  return 'friend';
+end $$;
+revoke all on function public.friend_answer(uuid, boolean, text) from public, anon;
+grant execute on function public.friend_answer(uuid, boolean, text) to authenticated;
+
+-- change your own label for a connection
+create or replace function public.friend_label(p_other uuid, p_kind text) returns text
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); lo uuid := least(me, p_other); hi uuid := greatest(me, p_other);
+begin
+  if p_kind is null or p_kind not in ('friend', 'foe') then raise exception 'Friend or foe?'; end if;
+  update public.friends set a_kind = case when a = me then p_kind else a_kind end, b_kind = case when b = me then p_kind else b_kind end
+  where a = lo and b = hi and me in (a, b);
+  if not found then raise exception 'You are not connected to that player.'; end if;
+  return p_kind;
+end $$;
+revoke all on function public.friend_label(uuid, text) from public, anon;
+grant execute on function public.friend_label(uuid, text) to authenticated;
+
+-- remove a connection, or cancel a request either way
+create or replace function public.friend_remove(p_other uuid) returns void
+language sql security definer set search_path = public
+as $$ delete from public.friends where a = least(auth.uid(), p_other) and b = greatest(auth.uid(), p_other); $$;
+revoke all on function public.friend_remove(uuid) from public, anon;
+grant execute on function public.friend_remove(uuid) to authenticated;
+
+-- the Regulars accept friend requests (labelling the player a friend); see regular_do in section 19
+create or replace function public.regular_friend_accept(p_bot uuid, p_other uuid) returns text
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_regular(p_bot) then raise exception 'Not a Tavern Regular.'; end if;
+  perform set_config('request.jwt.claim.sub', p_bot::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_bot, 'role', 'authenticated')::text, true);
+  return public.friend_answer(p_other, true, 'friend');
+end $$;
+revoke all on function public.regular_friend_accept(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.regular_friend_accept(uuid, uuid) to service_role;
