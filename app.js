@@ -1784,7 +1784,7 @@
       <div class="who ${whose === me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}${candleHtml(v, me)}</div>
       <div class="vs">${rankBadge(v)}${moonHtml(v) || (v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs')}</div>
       <div class="who ${whose === 1 - me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, 1 - me)}><b>${whoCrest(v, 1 - me)}<span class="wn">${esc(O.name)}</span></b>${whoStat(v, 1 - me)}${candleHtml(v, 1 - me)}</div>
-      <button class="link menu" aria-label="Menu" ${on(showMenu)}>☰${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
+      <button class="link menu barbtn" aria-label="The bar: beers, rules, settings" title="The bar" ${on(showMenu)}>${barIco()}${otherTurns() ? `<i class="dot">${otherTurns()}</i>` : ''}</button></div>${statusHtml}`;
 
     html += `<div class="board" data-drop="board">`;
     // opponent side
@@ -1862,6 +1862,7 @@
     if (desk()) html = `${navHtml(true)}<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
     $('#app').innerHTML = html;
     if (desk()) navCoins();
+    else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
     deskRestore(keep);
 
     renderOverlay(v);
@@ -3267,6 +3268,7 @@
   function glogText(v, b) {
     const u = v.meta.uids, nm = id => { const k = u.indexOf(id); return k >= 0 && v.players[k] ? v.players[k].name : 'Someone'; };
     const n = beerName(b.beer), a = aBeer(n);
+    if (b.round) return b.round === '*' ? `🍻 ${nm(b.by)} bought a round` : `🍻 ${nm(b.by)} bought a round of ${n}`;
     return b.holder === b.by ? `🍺 ${nm(b.by)} ordered ${a} ${n}` : `🍺 ${nm(b.by)} bought ${nm(b.holder)} ${a} ${n}`;
   }
   // the log as rows: { l: text, at: time or 0, beer: true for a beer line }
@@ -3275,9 +3277,13 @@
     glogLoad(v);
     if (!v.meta || glog.gid !== v.meta.gid || !glog.list.length) return rows;
     const u = v.meta.uids, start = glogStart(v);
-    const mine = glog.list.filter(b => b.t >= start && u.includes(b.holder) && u.includes(b.by));
+    const mine = glog.list.filter(b => b.t >= start && u.includes(b.holder) && u.includes(b.by)).map(b => Object.assign({}, b)); // copies: a round is marked on these only
     if (!mine.length) return rows;
     const ins = rows.map(() => []), tail = [];
+    for (let i = 0; i < mine.length; i++) {
+      const b = mine[i], n = mine[i + 1];
+      if (n && n.by === b.by && n.holder !== b.holder && n.t - b.t < 120000 && !b.round) mine.splice(i + 1, 1), b.round = n.beer === b.beer ? b.beer : '*';
+    }
     for (const b of mine) {
       const k = rows.findIndex(r => r.at && r.at > b.t);
       (k < 0 ? tail : ins[k]).push({ l: glogText(v, b), at: b.t, beer: true });
@@ -3327,11 +3333,13 @@
     if (!signedIn()) return;
     o = Object.assign({ uid: ACCT.uid(), name: ACCT.profile.username }, o);
     if (!o.fav && beerHeld(o.uid).length >= 2) return beerFull(o.uid, o.name);
+    if (o.round && beerHeld(ACCT.uid()).length >= 2) return beerFull(ACCT.uid(), ACCT.profile.username);
     const me = o.uid === ACCT.uid(), usual = o.usual || favOf(o.uid);
     bm.o = o; bm.pick = o.pick || (o.fav ? usual : null) || usual || null;
     bm.suit = bm.pick ? beerOf(bm.pick).suit : (BEER_SUITS.find(s => s.suit === bm.suit) ? bm.suit : 'C');
     const sym = s => E.SUIT_SYM[s];
     const head = o.fav ? 'Pick thy favorite. It shows on your profile and sits first on the menu.'
+      : o.round ? `A round for you and ${esc(o.name)}: the same pour for both. 🪙 2, and the game log says who bought it.`
       : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : 'Pick your pour. 🪙 1 a mug.')
       : `A round for ${esc(o.name)}. 🪙 1, and the Tavern sees who bought it.`;
     const usualRow = !o.fav && usual ? `<button class="bmusual" ${son(() => bmPick(usual, true))}>${mugHtml(usual, 1, 34)}<span><small>${me ? 'Your usual' : 'Their usual'}</small><b>${esc(beerName(usual))}</b></span></button>` : '';
@@ -3381,7 +3389,7 @@
     if (!sel || !go) return;
     sel.innerHTML = b ? `${mugHtml(b.id, 1, 44)}<span><b>${esc(b.name)}</b><small>${esc(b.note)}</small></span>` : '<span class="muted">Tap a mug to pick it.</span>';
     go.disabled = !b || (o.fav && b.id === favOf(o.uid));
-    go.innerHTML = o.fav ? (b && b.id === favOf(o.uid) ? '★ Your favorite' : '★ Make it my favorite') : 'Pour it <small>🪙 1</small>';
+    go.innerHTML = o.fav ? (b && b.id === favOf(o.uid) ? '★ Your favorite' : '★ Make it my favorite') : o.round ? 'Pour the round <small>🪙 2</small>' : 'Pour it <small>🪙 1</small>';
   }
   function bmGo(e) {
     const b = beerOf(bm.pick), o = bm.o; if (!b || !o) return;
@@ -3391,7 +3399,35 @@
       return ACCT.setFavBeer(b.id).then(() => { SFX.play('good'); toast(`${b.name}: thy favorite.`); closeSheet(); if (app.page === 'you' && !app.mode) render(); },
         err => { if (btn) btn.disabled = false; const f = $('#ferr'); if (f) f.textContent = err.message; });
     }
+    if (o.round) return buyRound(o.uid, o.name, b, btn);
     buyBeer(o.uid, o.name, b, btn);
+  }
+  // a round: the same beer for your opponent, then for you (🪙 1 each). If the second pour fails, say so plainly.
+  async function buyRound(uid, name, b, btn) {
+    if (beers.buying) return;
+    const f = $('#ferr'), say = m => { if (f) f.textContent = m; else toast(m); };
+    if (shop.w && shop.uid === ACCT.uid() && shop.w.coins < 2) return say('A round is 🪙 2, and you have ' + num(shop.w.coins) + '.');
+    beers.buying = true; if (btn) btn.disabled = true;
+    let res;
+    try { res = await ACCT.buyBeer(uid, b.id); }
+    catch (e) {
+      beers.buying = false; if (btn) btn.disabled = false;
+      if (/hands are full/i.test(e.message || '')) return beerLoad(true).then(() => beerFull(uid, name));
+      return say(e.message);
+    }
+    try { res = await ACCT.buyBeer(ACCT.uid(), b.id); }
+    catch (e) {
+      beers.buying = false;
+      if (shop.w && shop.uid === ACCT.uid()) shop.w.coins = res.coins;
+      toast(`${name} got ${aBeer(b.name)} ${b.name}, but yours didn't pour: ${e.message}`);
+      closeSheet(); glogPoke(); beerLoad(true); return;
+    }
+    beers.buying = false;
+    if (shop.w && shop.uid === ACCT.uid()) shop.w.coins = res.coins;
+    document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(res.coins); });
+    SFX.play('good');
+    toast(`🍻 A round of ${b.name} for you and ${name}!`);
+    closeSheet(); glogPoke(); beerLoad(true);
   }
   // Two at once at most: asking for a third gets this, not the menu
   function beerFull(uid, name) {
@@ -3576,40 +3612,44 @@
     tavernCount(); // the Tavern button glows, or stops
     tavernCrests();
   }
-  // the beer button at the top of the in-game menu: a round for your opponent when they have an account, else one for you
-  function menuBeerBtn() {
-    if (!signedIn()) return '';
-    const v = app.view, u = v && v.meta && v.meta.uids, opp = u && u[1 - app.seat], me = ACCT.uid();
-    if (opp && opp !== me) {
-      const name = (v.players && v.players[1 - app.seat] && v.players[1 - app.seat].name) || 'them';
-      return `<button class="btn alt beerbtn" ${son(() => beerBar(opp, name))}>🍺 Buy ${esc(name)} a beer <small>🪙 1</small></button>`;
-    }
-    return `<button class="btn alt beerbtn" ${son(() => beerBar(me, ACCT.profile.username))}>🍺 Order a beer <small>🪙 1</small></button>`;
+  // ---------- the bar (Dec 9): the beer button at the top right of a game, where the ☰ menu used to be ----------
+  // Your mug (or a full one of your usual) on the button. It opens the bar: a beer for you, one for your opponent,
+  // or a round for both (🪙 2, the same pour each). Below the beers: your other games, then Rules · Settings ·
+  // Forfeit (or Leave). Games, the Tavern, Ranks and You are on the tab bar of the game screen.
+  function barIco() {
+    if (!signedIn()) return '<span class="barmug">🍺</span>';
+    const held = beerHeld(ACCT.uid()), b = held[held.length - 1];
+    return `<span class="barmug">${b ? mugHtml(b.beer, beerLevel(b), 30) : mugHtml(favOf(ACCT.uid()) || 'ipa', 1, 30)}</span>`;
   }
-  // the Tavern from the in-game menu: leave the game for the Tavern page (a saved game waits in Games;
-  // any other game ends, so ask first)
-  async function menuTavern() {
-    if (app.mode !== 'cloud') {
-      const ok = await choose('Leave this game?', [{ label: 'Yes, go to the Tavern', sub: 'This game ends', value: 1 }]);
-      if (!ok) return;
-    }
-    if (app.mode === 'cloud' && (cloud.saving || cloud.dirty)) { toast('Saving your move…'); setTimeout(menuTavern, 400); return; }
-    closeSheet(); leave(); openTavern();
+  // the other player of this game, when they have an account that isn't yours
+  function barOpp() {
+    const v = app.view, u = v && v.meta && v.meta.uids, me = ACCT.uid(), id = u && u[1 - app.seat];
+    if (!id || id === me) return null;
+    return { uid: id, name: (v.players && v.players[1 - app.seat] && v.players[1 - app.seat].name) || 'them' };
+  }
+  function barBeers() {
+    if (!signedIn()) return '<p class="muted">Sign in to order beers. 🪙 1 a mug.</p>';
+    const me = ACCT.uid(), my = ACCT.profile.username, o = barOpp();
+    const row = (ico, label, sub, fn) => `<button class="opt barrow" ${son(fn)}><span class="bric">${ico}</span><span class="brl">${label}<small>${sub}</small></span><b class="brc">🪙 ${label.startsWith('Buy a round') ? 2 : 1}</b></button>`;
+    return `<div class="barlist">
+      ${row(mugHtml(favOf(me) || 'ipa', 1, 34), 'A beer for you', beerHeld(me).length ? 'One hand free' : 'Drains over 30 minutes', () => beerMenu({ uid: me, name: my }))}
+      ${o ? row(mugHtml(favOf(o.uid) || 'stout', 1, 34), `Buy ${esc(o.name)} a beer`, 'They see it by their name', () => beerMenu({ uid: o.uid, name: o.name }))
+        + row(`<span class="brrnd">${mugHtml(favOf(me) || 'ipa', 1, 30)}${mugHtml(favOf(o.uid) || 'stout', 1, 30)}</span>`, 'Buy a round', `One for you, one for ${esc(o.name)}`, () => beerMenu({ uid: o.uid, name: o.name, round: true }))
+        : '<p class="muted barnote">Your opponent here has no account, so the beers are just for you.</p>'}
+      </div>`;
   }
   function showMenu() {
     loadGames(); // fresh list for the game switcher (re-draws this menu if it changed)
-    // short on purpose: other games, the Tavern, a beer, rules and settings, then the way out
-    openSheet(`<h3>Menu</h3>
+    if (signedIn()) { beerLoad(); loadWallet().then(w => document.querySelectorAll('.bmcoins').forEach(el => { el.textContent = num(w.coins); }), () => { }); }
+    const saved = app.mode === 'cloud', live = app.view && app.view.phase !== 'over';
+    openSheet(`<div class="bmhead barhead"><h3>🍺 The Bar</h3>${signedIn() ? `<span class="barcoins">🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>` : ''}</div>
+      ${barBeers()}
       ${switchHtml()}
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
-      ${tavernBtn(son, menuTavern)}
-      ${menuBeerBtn()}
-      <div class="row2"><button class="btn alt" ${son(showRules)}>Rules</button><button class="btn alt" ${son(showSettings)}>⚙️ Settings</button></div>
-      <div class="menuout">
-      ${app.mode === 'cloud' ? `<p class="muted">This game is saved. Leave whenever you like and pick it up again from the Games tab.</p>
-        <button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>
-        ${app.view && app.view.phase !== 'over' ? `<button class="link one forfeit" ${son(forfeitCloud)}>Forfeit this game</button>` : ''}`
-        : `<button class="btn ghost" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}</div>`);
+      <div class="barlinks"><button class="link" ${son(showRules)}>Rules</button><span>·</span><button class="link" ${son(showSettings)}>⚙️ Settings</button><span>·</span>
+        ${saved ? (live ? `<button class="link forfeit" ${son(forfeitCloud)}>Forfeit</button>` : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>`)
+          : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}</div>
+      ${saved ? '<p class="muted barfoot">This game is saved. The Games tab below takes you to your other games; this one waits for you.</p>' : ''}`);
     app.menuOpen = true;
   }
   function rulesHtml() {
