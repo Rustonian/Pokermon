@@ -3707,7 +3707,7 @@
       const act = d.taker === me ? `<span class="dwait">Waiting…</span><button class="dbtn" ${reg(() => duelCancel(d))}>Cancel</button>`
         : d.block && d.block !== 'week' ? `<button class="dbtn" disabled>${d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
         : askFresh(d) ? `<button class="dbtn" disabled>${esc(d.taker_name)} is up</button>`
-        : `<button class="dbtn go" ${reg(() => duelTake(d))}>${d.block === 'week' ? 'Friendly duel' : 'Take it up'}</button>`;
+        : (rk => `<button class="dbtn go${rk ? ' rk' : ''}" title="${rk ? 'Ranked duel' : 'Friendly duel'}" ${reg(() => duelTake(d))}>${rk ? trophyIco() : ''}Accept</button>`)(d.block !== 'week' && !isReg(d.host)); // the trophy marks a ranked duel (Dec 9)
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(modeName(d.teams))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }

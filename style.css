@@ -1561,3 +1561,4 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .tavdesk .tavbig.tavmusbig { width: 100%; height: auto; display: flex; border-radius: 14px; justify-self: stretch; opacity: 1; }
 .tavdesk .tavbig.tavmusbig .emo { width: 24px; height: 24px; }
 .tavdesk .tavbig.tavmusbig:not(.on) .emo { filter: grayscale(.7); opacity: .6; }
+.dbtn.rk { display: inline-flex; align-items: center; gap: 5px; } .dbtn.rk .lbi { width: 15px; height: 15px; }
