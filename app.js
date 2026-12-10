@@ -63,7 +63,7 @@
   const XMAS = { slug: 'xmas-2026', from: 20261221, to: 20261227, dates: 'December 21 through 27' };
   function holiday() { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); return n >= XMAS.from && n <= XMAS.to; }
   // xmas: true for a tournament game; left out, the holiday window decides
-  function freshGame(names, teams, xmas) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas, gift: xmas === true }); } // gift: a tournament game deals each player one Christmas Player first
+  function freshGame(names, teams, xmas) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
@@ -1431,7 +1431,7 @@
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
-      <p><b>Every match is a Classic game</b> with eight Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
+      <p><b>Every match is a Classic game</b> with eight Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. Your 5 Players are dealt from the whole pool.</p>
       ${t.daily ? `<p><b>One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
       ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.</p>` : ''}
       <p><b>At midnight an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
@@ -4949,7 +4949,6 @@
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
       [null, `<b>Eight Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}.`, '🎁'],
-      [null, "<b>A guaranteed Christmas Player.</b> In every tournament game you are dealt one Christmas Player first. Your other 4 come from the whole pool as usual.", '🎅'],
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['dragon', "<b>Backdraft</b> takes two turns: he inhales first, then breathes 120. You can see it coming, so get out of the way or knock him out."],
