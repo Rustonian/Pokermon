@@ -17,7 +17,7 @@
       pixie:            { name: 'Christmas Angel', icon: '👼', ability: 'Hark!', attacks: ['Glad Tidings', 'Halo Toss'] },
       ghost:            { name: 'Ghost of Christmas Past', short: 'Christmas Past', icon: '👻', ability: 'Thin Air', attacks: ['Rattling Chains', 'Old Regrets'] },
       siren:            { name: 'Carolers', icon: '🎶', attacks: ['O Come All Ye', 'Off-Key Chorus'] },
-      elf:              { name: 'Workshop Elf', icon: '🧝', ability: 'Tune-Up', attacks: ['Toy Repair', 'Candy Cane Arrow'] },
+      elf:              { name: 'Workshop Elf', icon: '🧝🍬', ability: 'Tune-Up', attacks: ['Toy Repair', 'Candy Cane Arrow'] },
       gypsy:            { name: 'Three Wise Men', icon: '🐫', ability: 'Follow the Star', attacks: ['Bearing Gifts', 'Gold or Myrrh'] },
       shapeshifter:     { name: 'Regifter', icon: '🎁', attacks: ['Paper Cut', 'Regift'] },
       // ---- Brute ----
