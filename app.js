@@ -4544,7 +4544,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only.</p>`
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -4570,7 +4570,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -4812,6 +4812,43 @@
           <span>vs ${esc(won ? r.loser_name : r.winner_name)}</span>
           <small>${new Date(r.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${r.turns ? ' · ' + r.turns + ' turns' : ''}</small></div>`; }).join('')}`;
     });
+  }
+  // ---------- admin: the Christmas deck, before it is dealt ----------
+  // A preview for admins only (the button sits beside All games): the regular deck wearing its Christmas names and
+  // icons from skins.js, in the same layout as the character list, plus the Christmas-only Players. Nothing here
+  // changes a game. A card's rules text is the Classic text with the Players' names swapped for their Christmas ones.
+  function xmasCards() {
+    const S = (window.MOTLEY_SKINS || {}).xmas; if (!S) return null;
+    const names = E.REGULAR.filter(d => S.players[d.id]).map(d => [d.name, S.players[d.id].name]).sort((a, b) => b[0].length - a[0].length);
+    const swap = t => names.reduce((x, [from, to]) => x.replace(new RegExp('\\b' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g'), '\u0000' + to), String(t || '')).replace(/\u0000/g, '');
+    const skin = d => {
+      const k = S.players[d.id]; if (!k) return Object.assign({}, d, { was: null, missing: true });
+      const rest = d.ability ? d.ability.slice(d.ability.indexOf(':')) : '';
+      return Object.assign({}, d, { name: k.name, icon: k.icon || d.icon, was: d.name,
+        ability: d.ability ? (k.ability || d.ability.split(':')[0]) + swap(rest) : d.ability,
+        attacks: d.attacks.map((a, i) => Object.assign({}, a, { name: (k.attacks && k.attacks[i]) || a.name, text: a.text ? swap(a.text) : a.text })) });
+    };
+    const only = (S.only || []).map(id => D.PLAYERS.find(p => p.id === id)).filter(Boolean).map(d => Object.assign({}, d, { was: null }))
+      .concat((S.extras || []).map(d => Object.assign({}, d, { was: null, unbuilt: true })));
+    return { cards: E.REGULAR.map(skin), only };
+  }
+  function showXmasDeck() {
+    const X = xmasCards();
+    if (!X) return openSheet(`<h3>🎄 Christmas deck</h3><p>The Christmas names have not loaded. Refresh and try again.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright"><span class="rhp">${d.hp} HP</span></span></div>
+      <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}${d.was ? ' · Classic: ' + esc(d.was) : d.unbuilt ? ' · <b>not built yet</b>' : d.missing ? ' · <b>no Christmas name yet</b>' : ' · Christmas only'}</div>
+      ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
+      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
+        <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
+    const groups = ['magic', 'brute', 'cunning', 'royal'].map(c => {
+      const list = X.cards.filter(p => p.cls === c);
+      return `<h4 class="rhead">${suitSym(c)} ${CL(c).name} (${list.length}) <small>${CL(c).beats ? 'beats ' + CL(CL(c).beats).name : 'no class bonus, no weakness'}</small></h4>${list.map(row).join('')}`;
+    });
+    groups.push(`<h4 class="rhead">🎄 Christmas only (${X.only.length}) <small>not in the Classic deck</small></h4>${X.only.map(row).join('')}`);
+    openSheet(`<div class="detail"><h3>🎄 Christmas deck</h3>
+      <p>Only admins see this. A preview of the ${X.cards.length + X.only.length} Christmas Players: the ${X.cards.length} regular Players under their Christmas names, and ${X.only.length} that are Christmas only. Same cards, same numbers. Nothing is dealt from this yet.</p>
+      ${groups.join('')}
+      <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
   // ---------- admin: every game ----------
   // For the admins in chat_admins only (Ruston). One sheet: head counts, finished games per day, the games in
