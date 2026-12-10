@@ -1636,3 +1636,10 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 
 /* Dec 9: the gauntlet (or your own gauntlet row) sits above the open duels on every screen */
 .tavern .duelbox .gauntbtn, .tavern .duelbox .drow.mine { order: -1; }
+
+/* Dec 10: the desktop menu bar holds still between the Tavern and the other pages; only its colors change.
+   The Tavern room is wider (1400px) than the other pages (1280px), so its bar is pulled back in to the same 1280px box,
+   and the page keeps a scrollbar gutter on both sides so a scrolling page and the Tavern (which never scrolls) share one center. */
+html.desk { scrollbar-gutter: stable both-edges; }
+.desk #app:has(.tavroom) .tabbar { margin-left: max(-28px, calc(50% - 640px)); margin-right: max(-28px, calc(50% - 640px)); }
+.desk .tabbar { transition: background-color .25s ease, border-color .25s ease; }
