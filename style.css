@@ -1687,3 +1687,16 @@ html.desk { scrollbar-gutter: stable both-edges; }
 /* the bar is 63px tall now, so the side panel and the board start just under it */
 html.desk #app:has(> .tabbar.ingame) .dside { top: 73px; height: calc(100dvh - 83px); }
 html.desk #app:has(> .tabbar.ingame) .dmain { min-height: calc(100dvh - 73px); }
+
+/* Dec 10: the desktop menu bar's dark strip runs the full width of the window on every page.
+   The logo, tabs and your name stay in the same 1280px box; only the background (drawn by ::after) is wider,
+   so the bar has no corners to sit short of the wider game board and Tavern. */
+.desk .tabbar { --barbg: color-mix(in srgb, var(--bg) 94%, transparent); --barline: var(--line); }
+.desk #app:has(.tavroom) .tabbar { --barbg: #0d0906f2; --barline: #f0a24a40; }
+.desk .tabbar, .desk .tabbar.ingame, .desk #app:has(.tavroom) .tabbar { background: none; backdrop-filter: none; box-shadow: none; border-bottom-color: transparent; }
+.desk .tabbar::after { content: ''; position: absolute; z-index: -1; top: 0; bottom: -1px; left: 50%; width: 100vw; transform: translateX(-50%); pointer-events: none;
+  background: var(--barbg); backdrop-filter: blur(8px); border-bottom: 1px solid var(--barline); box-shadow: 0 6px 16px #00000033;
+  transition: background-color .25s ease, border-color .25s ease; }
+/* the strip is as wide as the window, scrollbar gutters included; the page clips the spare so nothing scrolls sideways */
+html.desk:not(:has(.tavroom)) { overflow-y: auto; }
+html.desk:not(:has(.tavroom)) body { overflow-x: clip; }
