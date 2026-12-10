@@ -173,7 +173,7 @@
     // A new Player, not the old Zombie Barbarian (that id is Zombie's). Blood Feud: `feud: { vs: 'barbarian', n: 30 }`.
     { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', cls: 'royal', hp: 80, retreat: 1, paper: 33, feud: { vs: 'barbarian', n: 30 },
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
-      { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, text: 'Does 20 more for every heart card attached to him' },
+      { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, effect: 'pestilence', text: 'Does 20 more for every heart card attached to him. Infects the target' },
       { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free, and he is good company on the Bench.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, paper: 26, koDraw: 1,
@@ -181,7 +181,7 @@
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
       { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
     // Jolly King was called Good King; the id stays 'good_king' so saved games keep working. He moved from Cunning to Classless.
-    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'royal', hp: 110, retreat: 2, paper: 58, attacks: [
+    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'royal', hp: 130, retreat: 2, paper: 58, attacks: [
       { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
       { name: 'Righteous Hand', dmg: 60, total: 22, min: 0, pairBonus: [20, 40], text: 'Does 20 more for a pair among his attached cards, 40 more for three of a kind' } ] },
     // Tavern Keeper was the Christmas Player Stressed Mom; the id stays 'stressed_mom' so saved games keep working. She is in the regular deck now.
