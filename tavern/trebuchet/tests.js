@@ -1,0 +1,100 @@
+// Tavern trebuchet checks. Run before a merge:  node tavern/trebuchet/tests.js
+// Checks the lever, firing, reloading, the blast, waves, lives and game over. It does not open a browser.
+// Nothing here is loaded by the site.
+'use strict';
+const L = require('./logic.js'), T = L.TUNE, F = L.FIELD;
+let checks = 0; const problems = [];
+const ok = (c, msg) => { checks++; if (!c) problems.push(msg); };
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const run = (s, secs, input, rnd, dt = 1 / 60) => { for (let t = 0; t < secs; t += dt) L.step(s, dt, input, rnd); return s; };
+
+// 1. the lever
+{ const s = L.newGame();
+  ok(s.notch === 3 && s.lives === 3 && s.score === 0 && !s.over, 'a new game should start on notch 3 with 3 lives and no score');
+  for (let i = 0; i < 10; i++) L.lever(s, 1); ok(s.notch === T.notches, 'the lever should stop at the top notch');
+  for (let i = 0; i < 10; i++) L.lever(s, -1); ok(s.notch === 1, 'the lever should stop at notch 1');
+  for (let n = 1; n < T.notches; n++) ok(L.landY(n + 1) < L.landY(n) && L.flightTime(n + 1) > L.flightTime(n), `notch ${n + 1} should throw further and fly longer than notch ${n}`);
+  ok(L.landY(T.notches) > 20 && L.landY(1) < F.wallY - T.blast, 'every notch should land on the field, above the wall');
+}
+
+// 2. firing and reloading
+{ const s = L.newGame(), rnd = seeded(1);
+  ok(L.fire(s) && s.rocks.length === 1, 'a fresh trebuchet should fire');
+  ok(!L.fire(s) && s.rocks.length === 1, 'it should not fire again while reloading');
+  run(s, T.reload - 0.1, {}, rnd); ok(!L.ready(s), 'still reloading just before the reload time');
+  run(s, 0.2, {}, rnd); ok(L.ready(s), 'ready once the reload time has passed');
+  ok(s.events.some(e => e.type === 'ready'), 'reloading should say when it is ready');
+}
+
+// 3. the rock lands where the lever says, after its flight time
+for (let n = 1; n <= T.notches; n++) {
+  const s = L.newGame(), rnd = seeded(n); s.breakIn = 999; s.notch = n; s.x = 100;
+  L.fire(s); const r = s.rocks[0];
+  ok(r.toY === L.landY(n) && r.x === 100, `notch ${n} rock aimed at the wrong place`);
+  run(s, L.flightTime(n) - 0.05, { right: true }, rnd); ok(s.rocks.length === 1, `notch ${n} rock landed too soon`);
+  ok(s.x > 100, 'the trebuchet should still move while a rock is in the air');
+  run(s, 0.1, {}, rnd); ok(s.rocks.length === 0 && s.blasts.length === 1 && s.blasts[0].y === L.landY(n) && s.blasts[0].x === 100, `notch ${n} rock should land at x 100, y ${L.landY(n)}, even after moving`);
+}
+// the arc goes up and comes back down
+{ const r = { x: 0, fromY: 500, toY: 200, t: 0, T: 1 };
+  const at = p => (r.t = p, L.rockAt(r));
+  ok(at(0).lift === 0 && Math.abs(at(1).lift) < 1e-9 && at(0.5).lift > at(0.25).lift && at(1).groundY === 200, 'the rock should arc up and land on its spot'); }
+
+// 4. the blast
+{ const s = L.newGame(); const reach = T.blast + T.zombieR;
+  s.zombies = [{ x: 100, y: 200 }, { x: 100 + reach - 1, y: 200 }, { x: 100, y: 200 + reach + 1 }, { x: 300, y: 50 }];
+  const hits = L.blast(s, 100, 200);
+  ok(hits === 2 && s.score === 2 && s.zombies.length === 2, 'the blast should take out the two zombies inside it and leave the two outside');
+  ok(L.blast(s, 10, 10) === 0 && s.score === 2, 'a miss scores nothing');
+}
+
+// 5. moving stays on the field
+{ const s = L.newGame(), rnd = seeded(2); s.breakIn = 999;
+  run(s, 5, { left: true }, rnd); ok(s.x === F.edge, 'the trebuchet should stop at the left edge');
+  run(s, 5, { right: true }, rnd); ok(s.x === F.w - F.edge, 'the trebuchet should stop at the right edge');
+  run(s, 1, { left: true, right: true }, rnd); ok(s.x === F.w - F.edge && s.moving === 0, 'both keys at once should not move it');
+}
+
+// 6. waves, lives and game over when nobody fires
+{ const s = L.newGame(), rnd = seeded(3); let waves = new Set();
+  for (let t = 0; t < 600 && !s.over; t += 1 / 30) { L.step(s, 1 / 30, {}, rnd); for (const e of s.events) if (e.type === 'wave') waves.add(e.wave); s.events.length = 0; }
+  ok(s.over && s.lives === 0, 'a player who never fires should lose');
+  ok(waves.has(1) && s.score === 0, 'wave 1 should start and nobody should be hit');
+  ok(s.t > 15 && s.t < 120, 'losing with no defence took ' + s.t.toFixed(1) + ' seconds (expected 15 to 120)');
+  const t = s.t; L.step(s, 1, {}, rnd); ok(s.t === t && !L.fire(s), 'nothing moves after game over');
+}
+{ for (let n = 1; n < 30; n++) ok(L.waveSize(n + 1) > L.waveSize(n) && L.waveSpeed(n + 1) >= L.waveSpeed(n) && L.waveGap(n + 1) <= L.waveGap(n), 'each wave should be at least as hard as the last');
+  ok(L.waveSpeed(99) === T.maxSpeed && L.waveGap(99) === T.minGap, 'speed and gap should top out'); }
+// a zombie at the wall costs exactly one life and is gone
+{ const s = L.newGame(), rnd = seeded(4); s.breakIn = 999; s.zombies = [{ x: 50, y: F.wallY - 0.1, speed: 30, wob: 0 }];
+  L.step(s, 0.05, {}, rnd); ok(s.lives === 2 && s.zombies.length === 0 && !s.over, 'a zombie reaching the trebuchet should cost one life'); }
+// clearing a wave starts a break and then the next wave
+{ const s = L.newGame(), rnd = seeded(5); run(s, T.startDelay + 0.05, {}, rnd);
+  ok(s.wave === 1 && s.zombies.length >= 1, 'wave 1 should start after the start delay');
+  s.toSpawn = 0; s.zombies = []; L.step(s, 0.01, {}, rnd);
+  ok(s.wavesCleared === 1 && s.breakIn === T.breakTime, 'an empty field should end the wave');
+  run(s, T.breakTime + 0.05, {}, rnd); ok(s.wave === 2, 'wave 2 should follow the break'); }
+
+// 7. a simple bot that aims at the lowest zombie should score, and a fresh game is fully reset
+function bot(s) {
+  const z = s.zombies.slice().sort((a, b) => b.y - a.y)[0]; const input = {};
+  if (z) {
+    if (z.x < s.x - 4) input.left = true; else if (z.x > s.x + 4) input.right = true;
+    let best = 1, bd = 1e9; for (let n = 1; n <= T.notches; n++) { const lead = z.y + z.speed * L.flightTime(n), d = Math.abs(L.landY(n) - lead); if (d < bd) { bd = d; best = n; } }
+    if (s.notch !== best) L.lever(s, best > s.notch ? 1 : -1);
+    if (Math.abs(z.x - s.x) < T.blast * 0.6 && bd < T.blast * 0.7) L.fire(s);
+  }
+  return input;
+}
+{ const scores = [];
+  for (let seed = 1; seed <= 30; seed++) { const s = L.newGame(), rnd = seeded(seed * 17);
+    for (let t = 0; t < 900 && !s.over; t += 1 / 30) { L.step(s, 1 / 30, bot(s), rnd); s.events.length = 0; }
+    ok(s.over, 'the horde should win in the end'); ok(s.zombies.every(z => z.x >= F.edge && z.x <= F.w - F.edge), 'a zombie came in off the field');
+    scores.push(s.score); }
+  const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+  ok(avg > 15, 'a decent player should take out more than 15 zombies on average (bot got ' + avg.toFixed(1) + ')');
+  console.log('  bot average: ' + avg.toFixed(1) + ' zombies, best ' + Math.max(...scores));
+}
+
+if (problems.length) { console.log('PROBLEMS (' + problems.length + '):'); for (const p of [...new Set(problems)]) console.log('  - ' + p); process.exit(1); }
+console.log('ALL GOOD: ' + checks + ' trebuchet checks passed');

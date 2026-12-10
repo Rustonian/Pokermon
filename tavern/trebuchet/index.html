@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c1424">
+<meta name="robots" content="noindex">
+<title>Trebuchet · Motley52 Tavern</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="trebuchet.css?v=1">
+</head>
+<body>
+<main id="treb">
+  <header>
+    <h1>Trebuchet</h1>
+    <button class="chip" id="sound" type="button" aria-pressed="true">Sound on</button>
+  </header>
+
+  <div class="hud">
+    <div><span>Score</span><b id="score">0</b></div>
+    <div><span>Wave</span><b id="wave">-</b></div>
+    <div><span>Lives</span><b id="lives" class="lives">♥♥♥</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+  </div>
+
+  <div class="stage">
+    <canvas id="field" aria-label="The field"></canvas>
+    <div class="overlay" id="startCard">
+      <div class="title">Hold the line</div>
+      <p>The horde is coming down the hill. Four orcs, one trebuchet, three lives.</p>
+      <button class="big" id="start" type="button">Start</button>
+    </div>
+    <div class="overlay hidden" id="overCard">
+      <div class="title lost">Overrun</div>
+      <div class="final" id="final"></div>
+      <div class="sub" id="finalSub"></div>
+      <button class="big" id="again" type="button">Play again</button>
+    </div>
+  </div>
+
+  <div class="pad" id="pad">
+    <div class="move">
+      <button class="key" id="left" type="button" aria-label="Push left">◀</button>
+      <button class="key" id="right" type="button" aria-label="Push right">▶</button>
+    </div>
+    <div class="lever">
+      <button class="key small" id="up" type="button" aria-label="Lever further">▲</button>
+      <div class="notch"><span>Lever</span><div class="pips" id="pips"></div></div>
+      <button class="key small" id="down" type="button" aria-label="Lever shorter">▼</button>
+    </div>
+    <button class="fire" id="fire" type="button"><span class="fill" id="fireFill"></span><span class="label" id="fireLabel">FIRE</span></button>
+  </div>
+  <p class="keys">Keyboard: ← → push, ↑ ↓ lever, space fires.</p>
+
+  <details class="how">
+    <summary>How to play</summary>
+    <ol>
+      <li>Hold left or right and the orcs push the trebuchet along the bottom.</li>
+      <li>The lever sets how far the rock flies. Up throws further, down throws shorter. There are 5 notches and no crosshair, so learn where each one lands.</li>
+      <li>Fire when the bar on the trebuchet is full. The rock lands straight ahead of where you fired it and takes out every zombie near where it hits.</li>
+      <li>A zombie that reaches the trebuchet costs a life. Lose all 3 and the horde wins.</li>
+    </ol>
+    <p>One point for every zombie. Each wave brings more of them, a little faster.</p>
+  </details>
+  <a class="back" href="../../">Back to the card table</a>
+</main>
+<script src="logic.js?v=1"></script>
+<script src="trebuchet.js?v=1"></script>
+</body>
+</html>
