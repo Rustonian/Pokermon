@@ -3871,9 +3871,7 @@
     });
     const free = E.REGULAR.filter(p => p.cls === 'royal');
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
-    const xmas = D.PLAYERS.filter(p => p.event === 'xmas');
-    if (xmas.length) groups.push(`<h4 class="rhead">🎄 Christmas (${xmas.length}) <small>tournament and holiday games only</small></h4>
-      <p class="muted" style="margin:0 0 8px">These join the pool in Christmas Tournament games, and in every game started ${XMAS.dates}.${holiday() ? ' <b>They are in the pool right now.</b>' : ''}</p>${xmas.map(row).join('')}`);
+    // Dec 10: the Christmas Players are no longer listed here. Admins see the Christmas deck on its own page (showXmasDeck).
     if (ranks) loadCardRanks();
     return `<p>${E.REGULAR.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
       ${groups.join('')}`;
