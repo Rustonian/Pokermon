@@ -23,7 +23,7 @@
       // ---- Brute ----
       barbarian:        { name: 'Nutcracker', icon: '💂', attacks: ['Saber Swing', 'Crack Up'] },
       poison_oak:       { name: 'Mistletoe', icon: '🌿⚪', ability: 'Prickly', attacks: ['Poison Kiss', 'Holly Slam'] },
-      snapping_turtle:  { name: 'Fruitcake', icon: '🍰', attacks: ['Rock Hard', 'Triple Slice'] },
+      snapping_turtle:  { name: 'Devilled Eggs', icon: '🥚😈', attacks: ['Hard Boiled', 'Flatulence'] },
       volcanic_rock:    { name: 'Yule Log', icon: '🪵', ability: 'Hardwood', attacks: ['Ember', 'Chimney Fire'] },
       cyclops:          { name: 'Abominable Snowman', short: 'Snowman', icon: '☃️😠', attacks: ['Snowball', 'Icy Grip'] },
       orc:              { name: 'Rudolph', icon: '🦌', ability: 'Light the Way', attacks: ['Red Nose Glare', 'Reindeer Games'] },
@@ -41,7 +41,7 @@
       street_rat:       { name: 'Snot-Nosed Kid', icon: '🤧', ability: 'Squirmy', attacks: ['Sneeze', 'School Germs'] },
       jester:           { name: 'In-Laws', icon: '👴👵', ability: 'The Last Word', attacks: ['Unsolicited Advice', 'Overstayed Welcome'] },
       // ---- Classless ----
-      lightning_goddess: { name: 'Old Man Winter', icon: '🌬️', attacks: ['Flurry', 'Whiteout'] },
+      lightning_goddess: { name: 'Old Man Winter', icon: '🧙‍♂️🟦', attacks: ['Flurry', 'Whiteout'] },
       white_wizard:     { name: 'Christmas Ham', icon: '🍖', ability: 'Honey Glaze', attacks: ['Second Helping', 'Ham Bone'] },
       zombie_barbarian: { name: 'Drunk Aunt', icon: '🥴', attacks: ['Sloppy Hug', 'Too Much Eggnog'] },
       undead_barbarian: { name: 'Rat King', icon: '🐭', ability: 'Sworn Enemy', attacks: ['Pestilence', 'Royal Tantrum'] },
