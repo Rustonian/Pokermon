@@ -242,7 +242,7 @@
     const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(g => g.id)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
     const dk = desk(); // desktop: Play and the tournament on the left, your games on the right
     $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
-      <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(showCrest)}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
+      <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
       <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
       ${dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
@@ -3357,8 +3357,7 @@
   function tavBack() { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); }
   // the coin count in the Tavern opens your crest, where coins are spent (from the page; over a game it's just the count)
   function showCrestFromTavern() {
-    if (tav.sheet && app.mode) { loadWallet().then(w => toast(`You have 🪙 ${num(w.coins)}. Coins come from games and tournaments.`), e => toast(e.message)); return; }
-    showCrest();
+    showWallet(tav.sheet && app.mode ? openTavernSheet : null);
   }
 
 
@@ -3839,7 +3838,9 @@
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
       <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 3 cards of the same suit to draw a card (once per turn). Hearts are wild here, so 2♠ and a ♥ counts.</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
-      <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>`;
+      <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
+      <h3 class="rulesub">${trophyIco()}Rankings</h3>${rankRulesHtml()}
+      <h3 class="rulesub">💰 Coins</h3>${coinRulesHtml()}`;
   }
   function showRules() {
     openSheet(`<h3>How to play</h3>
@@ -4342,6 +4343,31 @@
     }
     draw();
   }
+  // how coins are earned and spent: one list for the Wallet sheet and the Rules page, so the two never disagree
+  function coinRulesHtml() {
+    return `<p class="step">Earning coins</p>
+      <ul class="earn"><li>🪙 2 for a ranked win, 1 for a ranked loss</li>
+        <li>🪙 1 for a friendly win (a later game against the same player that day)</li>
+        <li>🪙 1 for a ranked win by forfeit. Forfeiting, or a friendly won by forfeit, earns nothing.</li>
+        <li>🪙 5 for hosting a tournament that fills up</li>
+        <li>🪙 Prizes for the top three in a tournament, set by each tournament</li>
+        <li>Games against Tavern Regulars and tournament games pay nothing on their own.</li></ul>
+      <p class="step">Spending coins</p>
+      <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on Customize Crest)</li>
+        <li>🍺 A draught for 🪙 1, or a round for you and your opponent for 🪙 2</li>
+        <li>Coins can't be bought with real money, and nothing they buy changes how the game plays.</li></ul>`;
+  }
+  // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
+  function showWallet(back) {
+    const me = ACCT.uid(); if (!me) return;
+    const draw = (w, err) => { sheetH = []; openSheet(`<h3 class="wallet"><span class="wbag">💰</span> Your wallet</h3>
+      <div class="purse slim"><b>${w ? coinTxt(w.coins) : '🪙 …'}</b><small>${err ? esc(err) : 'only you can see this'}</small></div>
+      ${coinRulesHtml()}
+      ${app.mode ? '' : `<button class="btn" ${son(showCrest)}>🛡️ Customize Crest</button>`}
+      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>`, back); };
+    draw(shop.w && shop.uid === me ? shop.w : null);
+    loadWallet(true).then(w => { if (sheetOpen() && $('#sheet .wallet')) draw(w); }, e => draw(null, e.message));
+  }
   // the crest builder, opened from your own profile. Pieces you don't own show locked; tap one to buy it.
   function showCrest() {
     const me = ACCT.uid(); if (!me || !CR) return;
@@ -4386,11 +4412,7 @@
         <p class="step">Center</p>${thumbs('c', 'symbol', CR.CENTERS)}
         <p class="step">Center color · ${CR.COLORS[c.k][0]}</p>${swatches('k', CR.INKS)}
         <p class="muted" style="margin-top:12px">The letter is always the first letter of your username. 🔒 pieces cost coins, except symbols, which come with badges.</p>
-        <p class="step">Earning coins</p>
-        <ul class="earn"><li>🪙 2 for a ranked win, 1 for a ranked loss (your first game against that player each day)</li>
-          <li>🪙 1 for an unranked win (later games against that player the same day)</li>
-          <li>🪙 1 for a ranked win by forfeit. Forfeiting, or an unranked forfeit, earns nothing.</li>
-          <li>🪙 5 for hosting a tournament that fills up</li><li>🪙 Prizes for placing in tournaments</li></ul>
+        <button class="link" ${son(() => showWallet(() => draw()))}>💰 How to earn coins</button>
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
         <button class="btn" ${busy || !ready || !CR.needs(c).every(owns) ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
         <button class="btn alt" ${son(() => { c = CR.random(owned); draw(); })}>Surprise me</button>
@@ -4514,12 +4536,12 @@
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
-        <button class="coinpill" aria-label="Your wallet" ${on(showCrest)}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button>
-        <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button></div>
+        ${dk ? '' : `<button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button>
+        <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Customize Crest</button></div>
       ${favRow(prof, on)}
-      ${dk ? '</aside><div class="yright">' : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
+      ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">` : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
     withNav();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
   }
@@ -4688,6 +4710,20 @@
   function trophyIco() {
     return `<svg class="lbi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 3h10v2h3a1 1 0 0 1 1 1v2a4 4 0 0 1-4.2 4A5 5 0 0 1 13 14.9V18h3a1 1 0 0 1 1 1v2H7v-2a1 1 0 0 1 1-1h3v-3.1A5 5 0 0 1 7.2 12 4 4 0 0 1 3 8V6a1 1 0 0 1 1-1h3V3Zm0 4H5v1a2 2 0 0 0 2 2V7Zm10 3a2 2 0 0 0 2-2V7h-2v3Z"/></svg>`;
   }
+  // how the leaderboard works: one list for the Ranks tab's sheet and the Rules page
+  function rankRulesHtml() {
+    return `<ul class="earn"><li><b>Your rank</b> is your number of ranked wins. Ties go to the player with fewer losses.</li>
+        <li><b>Ranked games:</b> your first game against each player each day. A new day starts at midnight Central.</li>
+        <li><b>Friendlies:</b> any more games against that player the same day, games against Tavern Regulars, and tournament games. They're saved to your match history but don't change the rankings.</li>
+        <li><b>A forfeit</b> counts as a loss.</li>
+        <li><b>Badges</b> are earned in ranked games only.</li>
+        <li>In a game, the 🏆 between the two names is gold when the game counts and grey when it won't.</li></ul>`;
+  }
+  function showRankRules(back) {
+    sheetH = [];
+    openSheet(`<h3><span class="lbl">${trophyIco()}How rankings work</span></h3>${rankRulesHtml()}
+      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back to leaderboard' : 'Got it'}</button>`, back);
+  }
   function showLeaderboard() {
     const me = ACCT.uid();
     loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, ACCT.leaderboard, rows => lbBody(rows, son, true));
@@ -4698,7 +4734,7 @@
     if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
     const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
-    return `<p class="lbnote">Ranked by wins. Only your first game against each player each day counts (a new day starts at midnight Central). Tap a name for their profile.</p>
+    return `<p class="lbnote">Ranked by wins. Only your first game against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>

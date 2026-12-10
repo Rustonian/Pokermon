@@ -1008,6 +1008,9 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
 .subtabs .opt { margin: 0; padding: 9px 2px; text-align: center; font-weight: 800; font-size: 13px; }
 .ranks .lbnote { font-size: 12px; }
 .rulespage p { text-align: left; }
+.rulesub { display: flex; align-items: center; gap: 6px; margin: 22px 0 4px; font-size: 18px; text-align: left; }
+.rulespage .earn, .sheet-panel .earn { text-align: left; }
+.lbhow { font-size: 12px; margin-left: 4px; white-space: nowrap; }
 
 /* ---------- You tab ---------- */
 .yhead { display: flex; align-items: center; gap: 12px; text-align: left; }
@@ -1305,7 +1308,8 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .ycols { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 32px; align-items: start; }
 .desk .yleft { position: sticky; top: 90px; padding: 22px; border-radius: 18px; background: #00000026; border: 1px solid var(--line); }
 .desk .yleft .yhead { flex-wrap: wrap; }
-.desk .yleft .yhead h2 { font-size: 26px; }
+.desk .yleft .yhead h2 { font-size: 26px; white-space: nowrap; }
+.desk .yleft .ysets { width: 100%; margin-top: 10px; }
 .desk .yleft .ybtns { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .desk .yright .subtabs { margin-top: 0; }
 .desk .yright .pstats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
