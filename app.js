@@ -4165,7 +4165,7 @@
     { id: 'on_fire', icon: '🔥', name: 'On Fire', how: 'Win 3 ranked games in a row' },
     { id: 'blazing', icon: '🔥🟥', name: 'Blazing', how: 'Win 5 ranked games in a row' },
     { id: 'white_hot', icon: '🔥🟦', name: 'White Hot', how: 'Win 7 ranked games in a row' },
-    { id: 'eternal_flame', icon: '🔥🟪', name: 'Eternal Flame', how: 'Win 10 ranked games in a row' },
+    { id: 'eternal_flame', icon: '🔥⬛', name: 'Eternal Flame', how: 'Win 10 ranked games in a row' },
     { id: 'underdog', icon: '🐕', name: 'Underdog', how: 'Win a ranked game against a player 10 or more spots above you on the leaderboard' },
     { id: 'grandmaster', icon: '👑', name: 'Grandmaster', how: 'Reach #1 on the leaderboard' },
     { id: 'cleared_the_bar', icon: '🍻', name: 'Cleared the Bar', how: 'Beat every Tavern Regular at least once (forfeits don\'t count)' },
@@ -4202,7 +4202,7 @@
     return `${b.icon} ${b.name}${b.tiers && m ? ' (' + TIER[m[2] - 1] + ')' : ''}`;
   }
   // Win streak flames for the status icon, biggest first: [wins in a row, icon, name]
-  const STREAK_FIRES = [[50, '🔥🌈', 'Rainbow Flame'], [20, '🔥🟩', 'Green Flame'], [10, '🔥🟪', 'Eternal Flame'],
+  const STREAK_FIRES = [[50, '🔥🌈', 'Rainbow Flame'], [20, '🔥🟩', 'Green Flame'], [10, '🔥⬛', 'Eternal Flame'],
     [7, '🔥🟦', 'White Hot'], [5, '🔥🟥', 'Blazing'], [3, '🔥', 'On Fire']];
   // Statuses come and go with a player's results. `p` needs rank, ranked (players on the board) and streak.
   function statuses(p) {
