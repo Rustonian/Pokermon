@@ -1277,6 +1277,8 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .navme svg { display: block; flex: none; }
 .desk .navme .nmn { font-size: 15px; font-weight: 800; }
 .desk .navme .nmc { font-weight: 800; color: var(--gold); white-space: nowrap; }
+.desk .navme .nmc { padding: 4px 8px; margin: -4px -4px -4px 0; border-radius: 10px; cursor: pointer; }
+.desk .navme .nmc:hover { background: #ffffff1a; }
 .desk .navme .tdot { position: static; }
 /* games waiting on your move, pinned just left of your crest as the opponent's crest (Dec 9) */
 .desk .navpins { margin-left: auto; display: flex; align-items: center; gap: 8px; margin-right: 10px; }
