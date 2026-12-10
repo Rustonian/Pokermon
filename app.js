@@ -3245,7 +3245,8 @@
     const duels = `<div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>`;
     // phones (Dec 9): no On tap pill in the top bar; a full-width Buy a Draught button sits under the gauntlet instead
     const buy = `<button class="tavbuym" ${reg(() => beerMenu())}>${mugHtml(favOf(ACCT.uid()) || 'ipa', 1, 26)}<span>Buy a Draught</span></button>`;
-    return `${side ? `<div class="tavright">${bar}<div class="tavmm">Matchmaking</div>${duels}<button class="link tavhow" ${reg(tavInfo)}>ⓘ How the Tavern works</button></div>` : bar + '\n      ' + duels + buy}
+    // phones (Dec 9): no who's-here, wallet or info pills; Buy a Draught on top, then the gauntlet, the open duels and the chat
+    return `${side ? `<div class="tavright">${bar}<div class="tavmm">Matchmaking</div>${duels}<button class="link tavhow" ${reg(tavInfo)}>ⓘ How the Tavern works</button></div>` : buy + '\n      ' + duels}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
         : `<div class="tavdock">          <button class="tavmug" aria-label="Your draught" ${reg(() => beerMenu())}>${myMugHtml()}</button>
@@ -3267,7 +3268,7 @@
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo"><span></span><h1 class="tavttl">The Tavern<small class="tavsub">(Matchmaking Lobby)</small></h1>${tavMusicBtn()}</div>`
+    const top = n => signedIn() ? `<div class="tavtop solo"><span></span><h1 class="tavttl">The Tavern</h1>${tavMusicBtn()}</div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -3346,7 +3347,7 @@
     tav.sheet = true;
     const side = document.querySelector('#app .dtav'); if (side && app.view) side.outerHTML = deskSide(app.view); // one chat box on screen at a time
     if (!tav.feed) tavernStart(); else { tavernRoom(); tavernTrack(true); }
-    openSheet(`<div class="tavern tsheet"><div class="tshead"><h3>🍺 The Tavern <small class="tavsub">(Matchmaking Lobby)</small></h3><button class="tsx" aria-label="Back to the game" ${son(closeSheet)}>✕</button></div>${tavBodyHtml(son)}</div>`);
+    openSheet(`<div class="tavern tsheet"><div class="tshead"><h3>🍺 The Tavern</h3><button class="tsx" aria-label="Back to the game" ${son(closeSheet)}>✕</button></div>${tavBodyHtml(son)}</div>`);
     tavWire(typed);
     // gone once no panel is open any more (a profile or a choice opened from here keeps it going), or the game is left
     clearInterval(tav.sheetTm);

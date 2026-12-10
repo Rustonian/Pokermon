@@ -1627,3 +1627,6 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .tavdesk .tavright > .tavmm { margin-top: 16px; }
 .tavdesk .tavright > .duelbox .gauntbtn, .tavdesk .tavright > .duelbox .drow.mine { order: -1; margin-bottom: 4px; }
 .tavdesk .tavright > .tavhow { display: block; margin: 12px auto 0; }
+
+/* Dec 9: the gauntlet (or your own gauntlet row) sits above the open duels on every screen */
+.tavern .duelbox .gauntbtn, .tavern .duelbox .drow.mine { order: -1; }
