@@ -3,7 +3,7 @@
 // hours:   when they tend to drop in, in Central time, as [from, to) hour pairs (to past 24 wraps past midnight).
 // stay:    how long a visit lasts, in minutes [least, most].
 // skill:   0 to 1. How often they pass up the computer's best play. 0.05 is sharp, 0.35 is a pushover.
-// beer:    their usual (stout, red, ipa, elven or witch).
+// beer:    their usual, a beer id from beers.js (stout, red, ipa, elven or poison).
 // chat:    0 to 1, how chatty they are (how likely they are to chime in second when a newcomer arrives).
 // crest:   shape, pattern, two field colors, center, center color (crest.js lists the choices).
 // lore:    one line shown on their profile, under "Tavern Regular".
@@ -66,9 +66,9 @@ export const PERSONAS: Persona[] = [
       quit: ['{opp} had to go. I hope they\'re okay!', 'They left! I\'ll save them a turnip.'],
     },
     welcome: ['A new friend! Hello {opp}! I am a knight!', 'Welcome! If you need help, ask me. Or Brother Hops, he knows more.', 'Hail, newcomer! So glad you\'re here!'] },
-  { key: 'thimble', name: 'ThimbleWitch', hours: [[20, 27]], stay: [20, 50], skill: 0.08, beer: 'witch', chat: 0.4,
+  { key: 'thimble', name: 'ThimbleWitch', hours: [[20, 27]], stay: [20, 50], skill: 0.08, beer: 'poison', chat: 0.4,
     crest: { s: 'diamond', p: 'stripes', a: 'black', b: 'purple', c: 'flame', k: 'gold' },
-    lore: 'Brews the Witch\'s Brew herself. Will not say what is in it.',
+    lore: 'Brews the Poison Apple Ale herself. Will not say what is in it.',
     win: ['As foreseen. Good game.', 'The cards never lie. Gg.'], lose: ['Hm. The bones said otherwise. Good game.', 'Well cast. Good game.'],
     after: {
       win: ['The bones foretold this. {opp} should have asked them.', 'As I said. As I always say.', 'My {card} was hungry tonight.', 'Another soul for the cauldron.'],

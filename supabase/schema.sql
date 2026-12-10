@@ -2105,7 +2105,7 @@ end $$;
 -- 30 minutes and shows beside the drinker's name: in the Tavern, on their profile, at the top of a game.
 -- A player can hold two at once ("double fisting"); a third waits until one is finished. Every order is
 -- posted in the Tavern (kind 'beer'). Looks only: beers never touch the rules.
--- The beers (Dec 8): 52 on tap, one per playing card, listed in beer_names() below and in BEERS in beers.js
+-- The beers (Dec 8; replaced by Ruston's own picks Dec 9): 52 on tap, one per playing card, listed in beer_names() below and in BEERS in beers.js
 -- (tests/run.js checks they match). A player can also pick a favorite (profiles.fav_beer, section 1).
 -- Players never write the table: buy_beer() is the only way in. Everyone signed in can read it.
 -- every beer on tap, id to name
@@ -2114,57 +2114,57 @@ language sql immutable set search_path = public
 as $$
   select '{
     "stout": "Nottingham Stout",
-    "porter": "Midnight Porter",
-    "coffee": "Night Shift Coffee Stout",
-    "oatmeal": "Grandma’s Oatmeal Stout",
-    "smoke": "Smokehouse Rauchbier",
+    "thornwood": "Thornwood Porter",
+    "bogbock": "Black Bog Bock",
+    "espresso": "Warlock’s Espresso Stout",
+    "skeleton": "Skeleton Key Stout",
+    "troll": "Cave Troll",
     "choc": "Chocolate Milk Stout",
-    "tyrant": "Imperial Tyrant",
-    "vampire": "Vampire Porter",
-    "shadow": "Shadow Lager",
+    "kingjohn": "King John’s Oatmeal Stout",
+    "schwarz": "Dark Forest Schwarzbier",
+    "lantern": "Lantern-Out Lager",
     "smuggler": "Smuggler’s Rum Porter",
-    "mild": "Thieves’ Mild",
-    "raven": "Raven’s Wing",
-    "ink": "Deep Sea Ink Stout",
+    "tower": "Dark Tower Porter",
+    "reaper": "Reaper’s Reserve",
     "ipa": "Shire IPA",
     "red": "Sherwood Red",
-    "hazy": "Hazy Hollow IPA",
-    "pine": "West Coast Pine",
-    "amber": "Blacksmith’s Amber",
-    "bitter": "Old Codger’s Bitter",
-    "barleywine": "Dragon’s Barleywine",
-    "heavy": "Highland Wee Heavy",
-    "double": "Double Trouble IPA",
-    "bock": "Battle Axe Bock",
-    "session": "Squire’s Session",
-    "brown": "Lumberjack Brown Ale",
-    "tripel": "King’s Ransom Tripel",
-    "witch": "Witch’s Brew",
-    "goblin": "Goblin Green",
+    "longbow": "Longbow IPA",
+    "tuck": "Friar Tuck’s Tripel",
+    "bramble": "Bramble Bitter",
+    "stag": "Stag’s Head Amber",
+    "jester": "Jester’s Juicy IPA",
+    "dank": "Dank Cellar IPA",
+    "house": "Motley Tavern Amber",
+    "ironbeard": "Ironbeard Barleywine",
+    "mist": "Mist Valley IPA",
+    "trebuchet": "Trebuchet Triple IPA",
+    "littlejohn": "Little John’s Big Bitter",
+    "burp": "Thunder Burp Bock",
     "phoenix": "Phoenix Sunrise",
-    "mermaid": "Mermaid Tears",
-    "unicorn": "Unicorn Sparkle",
-    "nightshade": "Nightshade Elixir",
     "ghost": "Ghost Pale",
-    "necro": "Necromancer’s Nectar",
-    "fairy": "Fairy Fizz",
-    "lightning": "Liquid Lightning",
-    "mana": "Mana Potion",
     "starfall": "Starfall Stout",
-    "lava": "Lava Lager",
+    "mana": "Mana Potion",
+    "lightning": "Liquid Lightning",
+    "eggnog": "Dragon Egg Nog",
+    "poison": "Poison Apple Ale",
+    "bean": "Magic Bean Brew",
+    "serpent": "Sea Serpent Cider",
+    "youth": "Elixir of Youth",
+    "moonbeam": "Moonbeam Elixir",
+    "dew": "Morning Dew",
     "elven": "Elven Ale",
-    "pilsner": "Village Pilsner",
-    "wheat": "Sunny Wheat",
-    "cider": "Orchard Cider",
-    "mead": "Honey Mead",
-    "raspberry": "Raspberry Sour",
-    "radler": "Lemon Radler",
-    "blueberry": "Blueberry Wheat",
-    "pumpkin": "Pumpkin Spice Ale",
-    "watermelon": "Watermelon Wheat",
-    "rootbeer": "Root Beer",
-    "rose": "Rose Petal Cider",
-    "kriek": "Cherry Kriek"
+    "spellbook": "Spellbook Sour",
+    "skelkey": "Skeleton Key",
+    "troubadour": "Troubadour Blonde",
+    "gose": "Gooseberry Gose",
+    "rhubarb": "Rhubarb Crumble Sour",
+    "bloodorange": "Blood Orange Wheat",
+    "cobbler": "Peach Cobbler Ale",
+    "favor": "Lady’s Favor Lager",
+    "hydra": "Hydra Head Ale",
+    "elderflower": "Elderflower Ale",
+    "pils": "Peasant’s Pils",
+    "pear": "Spiced Pear Cider"
   }'::jsonb
 $$;
 grant execute on function public.beer_names() to anon, authenticated;
@@ -2177,6 +2177,16 @@ create table if not exists public.beers (
   created_at timestamptz not null default now()
 );
 create index if not exists beers_holder on public.beers (holder, created_at);
+-- Dec 9: Ruston's own 52 replaced the menu. A beer that left the tap becomes the nearest one still on it, wherever it
+-- is still named: a beer in someone's hand, a favorite, a Tavern order line. Runs again harmlessly (nothing old is left).
+do $$
+begin
+  create temp table _gone (old text primary key, new text not null) on commit drop;
+  insert into _gone values ('porter','thornwood'),('coffee','espresso'),('oatmeal','kingjohn'),('smoke','lantern'),('tyrant','reaper'),('vampire','tower'),('shadow','schwarz'),('mild','smuggler'),('raven','tower'),('ink','skeleton'),('hazy','jester'),('pine','dank'),('amber','stag'),('bitter','bramble'),('barleywine','ironbeard'),('heavy','house'),('double','trebuchet'),('bock','bogbock'),('session','littlejohn'),('brown','house'),('tripel','tuck'),('witch','moonbeam'),('goblin','bean'),('mermaid','serpent'),('unicorn','youth'),('nightshade','poison'),('necro','poison'),('fairy','dew'),('lava','phoenix'),('pilsner','pils'),('wheat','bloodorange'),('cider','pear'),('mead','favor'),('raspberry','rhubarb'),('radler','skelkey'),('blueberry','spellbook'),('pumpkin','cobbler'),('watermelon','rhubarb'),('rootbeer','troubadour'),('rose','elderflower'),('kriek','rhubarb');
+  update public.beers b set beer = g.new from _gone g where b.beer = g.old;
+  update public.profiles p set fav_beer = g.new from _gone g where p.fav_beer = g.old;
+  update public.tavern t set data = jsonb_set(t.data, '{beer}', to_jsonb(g.new)) from _gone g where t.kind = 'beer' and t.data->>'beer' = g.old;
+end $$;
 alter table public.beers drop constraint if exists beers_beer_check;   -- was the first five only
 alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer);
 -- a player's favorite beer: theirs to set (the profiles update policy, section 1), one on tap or none

@@ -215,7 +215,7 @@ async function social(regs: Reg[], games: Any[]) {
   const thirsty = seen.filter(id => !holding(id) && !treated(id));
   if (thirsty.length && present().length && Math.random() < 0.15) {
     const r = pick(present()), who = pick(thirsty);
-    try { await doAs(r, 'beer', { for: who, beer: pick(['stout', 'red', 'ipa', 'elven', 'witch']) }); } catch (e) { console.error('round', (e as Error).message); }
+    try { await doAs(r, 'beer', { for: who, beer: pick(['stout', 'red', 'ipa', 'elven', 'poison', 'house']) }); } catch (e) { console.error('round', (e as Error).message); }
   }
   // newcomers: a welcome (the Regulars otherwise talk in the Tavern only after a match)
   try { await welcomes(regs, seen); } catch (e) { console.error('welcome', (e as Error).message); }
