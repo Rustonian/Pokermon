@@ -304,6 +304,12 @@
     return data || {};
   };
   A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
+  // admins only (chat_admins): every game on the site, in progress and finished (schema section 24)
+  A.adminGames = async (limit, before) => {
+    const { data, error } = await sb.rpc('admin_games', { p_limit: limit || 100, p_before: before || null });
+    if (error) fail(error);
+    return data || { live: [], done: [], more: false, stats: {} };
+  };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
   // reactions (sections 22 and 23 of schema.sql): like, dislike, heart, draught, laugh and smh on Tavern messages

@@ -4539,7 +4539,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only.</p>`
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -4565,6 +4565,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -4806,6 +4807,97 @@
           <span>vs ${esc(won ? r.loser_name : r.winner_name)}</span>
           <small>${new Date(r.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${r.turns ? ' · ' + r.turns + ' turns' : ''}</small></div>`; }).join('')}`;
     });
+  }
+  // ---------- admin: every game ----------
+  // For the admins in chat_admins only (Ruston). One sheet: head counts, finished games per day, the games in
+  // progress, and every finished game with who won, what kind of game it was and both teams. The database
+  // refuses anyone else (admin_games, schema section 24), so hiding the button is only tidiness.
+  const adm = { uid: null, is: false, d: null, kind: 'all', q: '', tok: 0, busy: false };
+  function admCheck() {
+    const me = ACCT.uid(); if (!me || !ACCT.adminGames) return false;
+    if (adm.uid !== me) {
+      adm.uid = me; adm.is = !!(tav.me && tav.me.admin);
+      ACCT.tavernMe().then(m => { if (ACCT.uid() !== me) return; const was = adm.is; adm.is = !!(m && m.admin); if (adm.is !== was && !app.mode && app.page === 'you' && !sheetOpen()) render(); }, () => { });
+    }
+    return adm.is;
+  }
+  const ADM_KINDS = [['all', 'All'], ['ranked', 'Ranked'], ['repeat', 'Unranked'], ['regular', 'Regulars'], ['tourney', 'Tournament'], ['open', 'Not counted']];
+  const ADM_KIND_TIP = { ranked: 'Ranked', repeat: 'Unranked', regular: 'vs a Regular', tourney: 'Tournament', open: 'Not counted' };
+  function admWhen(iso) { return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+  function admTeam(ids, left) {
+    if (!Array.isArray(ids) || !ids.length) return '<i>team not saved</i>';
+    return ids.map(id => { const d = D.PLAYERS.find(p => p.id === id); return `<span class="admpl">${d ? d.icon + ' ' + esc(d.name) : esc(String(id))}</span>`; }).join('')
+      + (left != null ? `<small>${left} left standing</small>` : '');
+  }
+  function admLiveRow(g) {
+    const a = esc(g.host_name || '?'), b = esc(g.guest_name || '?');
+    if (g.status === 'waiting') return `<div class="admrow"><div class="admtop"><span><b>${a}</b> opened a room</span><small>${ago(g.created_at)}</small></div><div class="admsub">Waiting for a friend to join · ${esc(modeName(g.mode))}</div></div>`;
+    if (g.status === 'challenge') return `<div class="admrow"><div class="admtop"><span><b>${a}</b> challenged <b>${b}</b></span><small>${ago(g.created_at)}</small></div><div class="admsub">Not accepted yet · ${esc(modeName(g.mode))}</div></div>`;
+    const on = g.waiting_on === 0 ? a : g.waiting_on === 1 ? b : g.waiting_on === 2 ? 'both players' : null;
+    const stale = Date.now() - new Date(g.updated_at).getTime() > 2 * 864e5;
+    return `<div class="admrow"><div class="admtop"><span><b>${a}</b> vs <b>${b}</b></span><small class="${stale ? 'stale' : ''}">moved ${ago(g.updated_at)}</small></div>
+      <div class="admsub">${g.tourney ? 'Tournament' : g.regular ? 'vs a Regular' : 'Game'} · ${esc(modeName(g.mode))}${g.turn_no ? ' · turn ' + g.turn_no : ' · not dealt yet'}${on ? ' · waiting on ' + on : ''}</div></div>`;
+  }
+  function admDoneRow(r) {
+    const t = ms => ms != null && +ms > 0 ? paceText(+ms / 1000) : null, wt = t(r.w_ms), lt = t(r.l_ms);
+    return `<div class="admrow done" data-k="${esc(r.kind)}" data-n="${esc((r.w_name + ' ' + r.l_name).toLowerCase())}" ${son(e => { const el = e.target.closest('.admrow'); if (el) el.classList.toggle('open'); })}>
+      <div class="admtop"><span>${r.decided ? `<b>${esc(r.w_name)}</b> beat ${esc(r.l_name)}` : `${esc(r.w_name)} vs ${esc(r.l_name)} · no result`}</span><small>${admWhen(r.at)}</small></div>
+      <div class="admsub"><i class="admk ${esc(r.kind)}">${ADM_KIND_TIP[r.kind] || esc(r.kind)}</i> ${esc(modeName(r.mode))}${r.turns ? ' · ' + r.turns + ' turns' : ''}${r.forfeit ? ' · forfeit' : ''}</div>
+      <div class="admmore"><div><b>${esc(r.w_name)}</b>${wt ? ` <small>clock ${wt}</small>` : ''}<p>${admTeam(r.w_team, r.w_left)}</p></div>
+        <div><b>${esc(r.l_name)}</b>${lt ? ` <small>clock ${lt}</small>` : ''}<p>${admTeam(r.l_team, r.l_left)}</p></div></div></div>`;
+  }
+  // show only the rows that match the picked kind and the name typed in; nothing is redrawn, so the list keeps its place
+  function admFilter() {
+    const q = adm.q.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll('#sheet .admrow.done').forEach(el => { const ok = (adm.kind === 'all' || el.dataset.k === adm.kind) && (!q || el.dataset.n.includes(q)); el.style.display = ok ? '' : 'none'; if (ok) n++; });
+    document.querySelectorAll('#sheet .admchips button').forEach(b => b.classList.toggle('on', b.dataset.kind === adm.kind));
+    const c = $('#admcount'); if (c) c.textContent = adm.kind === 'all' && !q ? '' : `${n} shown`;
+  }
+  function admDraw(keep) {
+    const d = adm.d; if (!d) return;
+    const top = keep ? $('#sheet .sheet-panel').scrollTop : 0, s = d.stats || {}, days = s.days || [], max = Math.max(1, ...days.map(x => x.n));
+    const act = d.live.filter(g => g.status === 'active'), wait = d.live.filter(g => g.status !== 'active');
+    const kinds = ADM_KINDS.filter(k => k[0] === 'all' || d.done.some(r => r.kind === k[0]));
+    openSheet(`<h3>🛡️ All games</h3><p>Only admins see this. Players' hands and chats are not shown.</p>
+      <div class="pstats">
+        <div><b>${num(s.players || 0)}</b><small>players</small></div><div><b>${num(s.new_7d || 0)}</b><small>new this week</small></div><div><b>${num(s.active_7d || 0)}</b><small>played this week</small></div>
+        <div><b>${num(s.in_progress || 0)}</b><small>in progress</small></div><div><b>${num(s.today || 0)}</b><small>finished today</small></div><div><b>${num(s.week || 0)}</b><small>finished in 7 days</small></div>
+      </div>
+      <p class="step">Finished games per day</p>
+      <div class="admdays">${days.map(x => `<div title="${esc(x.d)}: ${x.n} finished, ${x.h} between players"><b>${x.n || ''}</b><i style="height:${Math.round(44 * x.n / max)}px"><u style="height:${x.n ? Math.round(100 * x.h / x.n) : 0}%"></u></i><small>${+String(x.d).slice(8)}</small></div>`).join('')}</div>
+      <p class="muted admkey"><u></u> between players <i></i> against a Tavern Regular</p>
+      <p class="step">In progress · ${act.length}</p>
+      ${act.length ? act.map(admLiveRow).join('') : '<p>No games are being played right now.</p>'}
+      ${wait.length ? `<p class="step">Waiting to start · ${wait.length}</p>${wait.map(admLiveRow).join('')}` : ''}
+      <p class="step">Finished · ${num(s.total || d.done.length)} <span id="admcount"></span></p>
+      <div class="admchips">${kinds.map(k => `<button data-kind="${k[0]}" ${son(() => { adm.kind = k[0]; admFilter(); })}>${k[1]}</button>`).join('')}</div>
+      <input id="admq" type="search" placeholder="Find a player" autocomplete="off" value="${esc(adm.q)}">
+      ${d.done.length ? d.done.map(admDoneRow).join('') : '<p>No finished games yet.</p>'}
+      ${d.more ? `<button class="btn alt" ${son(admMore)}>Show older games</button>` : ''}
+      <div class="row2"><button class="btn alt" ${son(() => admLoad(true))}>Refresh</button><button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+    adm.tok = sheetTok;
+    const q = $('#admq'); if (q) q.oninput = () => { adm.q = q.value; admFilter(); };
+    if (!kinds.some(k => k[0] === adm.kind)) adm.kind = 'all';
+    admFilter();
+    if (keep) $('#sheet .sheet-panel').scrollTop = top;
+  }
+  function admLoad(keep) {
+    if (adm.busy) return; adm.busy = true;
+    const tok = sheetTok;
+    ACCT.adminGames(100).then(d => { adm.busy = false; if (tok !== sheetTok || !sheetOpen()) return; adm.d = d; admDraw(keep); if (keep) toast('Up to date.'); },
+      e => { adm.busy = false; if (tok !== sheetTok || !sheetOpen()) return; if (keep) return toast(e.message); openSheet(`<h3>🛡️ All games</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
+  }
+  function admMore() {
+    const d = adm.d; if (adm.busy || !d || !d.done.length) return; adm.busy = true;
+    const tok = sheetTok;
+    ACCT.adminGames(100, d.done[d.done.length - 1].at).then(x => { adm.busy = false; if (tok !== sheetTok || !sheetOpen()) return;
+      const have = new Set(d.done.map(r => r.gid)); d.done = d.done.concat(x.done.filter(r => !have.has(r.gid))); d.more = x.more; admDraw(true); },
+      e => { adm.busy = false; toast(e.message); });
+  }
+  function showAdminGames() {
+    adm.d = null; adm.q = ''; adm.kind = 'all'; adm.busy = false;
+    openSheet(`<h3>🛡️ All games</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    admLoad(false);
   }
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.

@@ -2597,3 +2597,171 @@ grant execute on function public.tavern_react(bigint, text) to authenticated;
 alter table public.tavern_reacts drop constraint if exists tavern_reacts_kind_check;
 alter table public.tavern_reacts add constraint tavern_reacts_kind_check
   check (kind in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh'));
+
+-- =====================================================================================================
+-- 24. Admin: every game (Dec 10). The admins in chat_admins (section 13) can see every game on the site:
+--   the ones in progress and every finished one, whether or not it counted on the leaderboard.
+--   A saved game's row in `games` is dealt again on a rematch, so finished games are copied to game_log the
+--   moment they end. That keeps the friendlies against Tavern Regulars, tournament matches and games whose
+--   reports never agreed, none of which reach `matches`. Players cannot read or write game_log; the only
+--   way in is admin_games(), which refuses anyone who is not an admin. It never returns hands or chat.
+-- =====================================================================================================
+create table if not exists public.game_log (
+  gid uuid primary key,                         -- the game's own id (state.meta.gid), the same id `matches` uses
+  game uuid,                                    -- the saved game's row at the time
+  host uuid,
+  guest uuid,
+  host_name text,
+  guest_name text,
+  mode text,
+  winner smallint,                              -- seat: 0 host, 1 guest
+  turns int,
+  forfeit boolean not null default false,
+  regular boolean not null default false,       -- one side was a Tavern Regular
+  tourney uuid,
+  tmatch text,
+  teams jsonb,                                  -- [[the host's Players], [the guest's Players]]
+  lefts jsonb,                                  -- [Players the host had left, Players the guest had left]
+  ms jsonb,                                     -- [the host's turn clock, the guest's], in milliseconds
+  began_at timestamptz,
+  ended_at timestamptz not null default now()
+);
+create index if not exists game_log_ended on public.game_log (ended_at desc);
+alter table public.game_log enable row level security;
+revoke all on public.game_log from anon, authenticated;
+-- no policies: written by the trigger below, read by admin_games()
+
+create or replace function public.games_log() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  s jsonb := new.state;
+  g uuid;
+begin
+  if new.status <> 'over' or new.guest is null then return null; end if;
+  if tg_op = 'UPDATE' and old.status = 'over'
+     and (old.state->'meta'->>'gid') is not distinct from (s->'meta'->>'gid') then return null; end if;
+  g := coalesce(case when s->'meta'->>'gid' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (s->'meta'->>'gid')::uuid end, new.id);
+  insert into public.game_log (gid, game, host, guest, host_name, guest_name, mode, winner, turns, forfeit, regular,
+                               tourney, tmatch, teams, lefts, ms, began_at, ended_at)
+  values (g, new.id, new.host, new.guest, new.host_name, new.guest_name, new.teams,
+          coalesce(new.winner, case when s->>'winner' in ('0', '1') then (s->>'winner')::smallint end),
+          coalesce(new.turn_no, case when s->>'turnNo' ~ '^\d{1,6}$' then (s->>'turnNo')::int end),
+          coalesce(s->>'forfeit', '') = 'true',
+          public.is_regular(new.host) or public.is_regular(new.guest),
+          new.tourney, new.tmatch,
+          case when jsonb_typeof(s->'sum'->'seats') = 'array' then jsonb_build_array(s->'sum'->'seats'->0->'team', s->'sum'->'seats'->1->'team') end,
+          case when jsonb_typeof(s->'sum'->'seats') = 'array' then jsonb_build_array(s->'sum'->'seats'->0->'left', s->'sum'->'seats'->1->'left') end,
+          case when jsonb_typeof(s->'clock'->'ms') = 'array' then s->'clock'->'ms' end,
+          case when s->'meta'->>'at' ~ '^\d{12,14}$' then to_timestamp((s->'meta'->>'at')::bigint / 1000.0) end,
+          now())
+  on conflict (gid) do nothing;
+  return null;
+exception when others then return null;                -- the log must never stop a game saving
+end $$;
+revoke all on function public.games_log() from public, anon, authenticated;
+drop trigger if exists games_log on public.games;
+create trigger games_log after insert or update on public.games for each row execute function public.games_log();
+
+-- the finished games still sitting in `games` when this section first ran
+insert into public.game_log (gid, game, host, guest, host_name, guest_name, mode, winner, turns, forfeit, regular,
+                             tourney, tmatch, teams, lefts, ms, began_at, ended_at)
+select coalesce(case when g.state->'meta'->>'gid' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (g.state->'meta'->>'gid')::uuid end, g.id),
+       g.id, g.host, g.guest, g.host_name, g.guest_name, g.teams,
+       coalesce(g.winner, case when g.state->>'winner' in ('0', '1') then (g.state->>'winner')::smallint end),
+       coalesce(g.turn_no, case when g.state->>'turnNo' ~ '^\d{1,6}$' then (g.state->>'turnNo')::int end),
+       coalesce(g.state->>'forfeit', '') = 'true',
+       public.is_regular(g.host) or public.is_regular(g.guest),
+       g.tourney, g.tmatch,
+       case when jsonb_typeof(g.state->'sum'->'seats') = 'array' then jsonb_build_array(g.state->'sum'->'seats'->0->'team', g.state->'sum'->'seats'->1->'team') end,
+       case when jsonb_typeof(g.state->'sum'->'seats') = 'array' then jsonb_build_array(g.state->'sum'->'seats'->0->'left', g.state->'sum'->'seats'->1->'left') end,
+       case when jsonb_typeof(g.state->'clock'->'ms') = 'array' then g.state->'clock'->'ms' end,
+       case when g.state->'meta'->>'at' ~ '^\d{12,14}$' then to_timestamp((g.state->'meta'->>'at')::bigint / 1000.0) end,
+       g.updated_at
+from public.games g
+where g.status = 'over' and g.guest is not null
+on conflict (gid) do nothing;
+
+-- Everything the admin's Games sheet shows, in one call.
+--   live:  games in progress, open challenges and rooms waiting for a friend
+--   done:  finished games, newest first, p_limit at a time (p_before pages back). kind is
+--          ranked  the pair's first game that day: counts on the leaderboard
+--          repeat  a later game that day: saved, but off the leaderboard
+--          regular a friendly against a Tavern Regular
+--          tourney a tournament match
+--          open    two players finished it but it never reached `matches` (reports missing or not agreeing)
+--   stats: head counts, and finished games per day for the last 14 days (Central time)
+create or replace function public.admin_games(p_limit int default 100, p_before timestamptz default null)
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  lim int := least(greatest(coalesce(p_limit, 100), 1), 500);
+  res jsonb;
+begin
+  if auth.uid() is null or not exists (select 1 from public.chat_admins where user_id = auth.uid()) then
+    raise exception 'Only an admin can do that.';
+  end if;
+  with fin as (
+    select m.game_id as gid, m.played_at as at, m.winner as w, m.loser as l, null::text as w_was, null::text as l_was,
+           true as decided, m.turns, m.stats->>'mode' as mode, coalesce(m.stats->>'forfeit', '') = 'true' as forfeit,
+           case when row_number() over (partition by least(m.winner, m.loser), greatest(m.winner, m.loser), public.rank_week(m.played_at)
+                                        order by m.played_at, m.game_id) = 1 then 'ranked' else 'repeat' end as kind,
+           m.stats->'p'->(m.winner::text)->'team' as w_team, m.stats->'p'->(m.loser::text)->'team' as l_team,
+           m.stats->'p'->(m.winner::text)->'left' as w_left, m.stats->'p'->(m.loser::text)->'left' as l_left,
+           m.stats->'p'->(m.winner::text)->'ms' as w_ms, m.stats->'p'->(m.loser::text)->'ms' as l_ms
+    from public.matches m
+    union all
+    select x.gid, x.ended_at, case when x.winner = 1 then x.guest else x.host end, case when x.winner = 1 then x.host else x.guest end,
+           case when x.winner = 1 then x.guest_name else x.host_name end, case when x.winner = 1 then x.host_name else x.guest_name end,
+           x.winner is not null, x.turns, x.mode, x.forfeit,
+           case when x.tourney is not null then 'tourney' when x.regular then 'regular' else 'open' end,
+           x.teams->(case when x.winner = 1 then 1 else 0 end), x.teams->(case when x.winner = 1 then 0 else 1 end),
+           x.lefts->(case when x.winner = 1 then 1 else 0 end), x.lefts->(case when x.winner = 1 then 0 else 1 end),
+           x.ms->(case when x.winner = 1 then 1 else 0 end), x.ms->(case when x.winner = 1 then 0 else 1 end)
+    from public.game_log x
+    where not exists (select 1 from public.matches m where m.game_id = x.gid)
+  ),
+  page as (
+    select f.*, coalesce(pw.username, f.w_was, 'Gone') as w_name, coalesce(pl.username, f.l_was, 'Gone') as l_name
+    from fin f
+    left join public.profiles pw on pw.id = f.w
+    left join public.profiles pl on pl.id = f.l
+    where p_before is null or f.at < p_before
+    order by f.at desc, f.gid
+    limit lim + 1
+  ),
+  live as (
+    select g.id, g.status, g.host, g.guest, g.host_name, g.guest_name, g.teams as mode, g.turn_no, g.waiting_on,
+           g.created_at, g.updated_at, g.tourney is not null as tourney,
+           public.is_regular(g.host) or public.is_regular(g.guest) as regular,
+           case when g.state->'meta'->>'at' ~ '^\d{12,14}$' then to_timestamp((g.state->'meta'->>'at')::bigint / 1000.0) end as began_at
+    from public.games g
+    where g.status in ('active', 'waiting') or (g.status = 'challenge' and g.created_at >= now() - interval '7 days')
+  ),
+  humans as (select p.id, p.created_at from public.profiles p where not exists (select 1 from public.regulars r where r.id = p.id)),
+  days as (
+    select d::date as day,
+           (select count(*) from fin f where (f.at at time zone 'America/Chicago')::date = d::date) as n,
+           (select count(*) from fin f where (f.at at time zone 'America/Chicago')::date = d::date and f.kind <> 'regular') as h
+    from generate_series((now() at time zone 'America/Chicago')::date - 13, (now() at time zone 'America/Chicago')::date, interval '1 day') d
+  )
+  select jsonb_build_object(
+    'live', coalesce((select jsonb_agg(to_jsonb(v) order by v.updated_at desc) from live v), '[]'::jsonb),
+    'done', coalesce((select jsonb_agg(to_jsonb(q) - 'w_was' - 'l_was' order by q.at desc, q.gid)
+                      from (select * from page order by at desc, gid limit lim) q), '[]'::jsonb),
+    'more', (select count(*) from page) > lim,
+    'stats', jsonb_build_object(
+      'players', (select count(*) from humans),
+      'new_7d', (select count(*) from humans where created_at >= now() - interval '7 days'),
+      'active_7d', (select count(*) from humans h where exists (select 1 from fin f where h.id in (f.w, f.l) and f.at >= now() - interval '7 days')
+                                                     or exists (select 1 from live v where h.id in (v.host, v.guest) and v.status = 'active' and v.updated_at >= now() - interval '7 days')),
+      'in_progress', (select count(*) from live where status = 'active'),
+      'today', (select n from days order by day desc limit 1),
+      'week', (select count(*) from fin where at >= now() - interval '7 days'),
+      'total', (select count(*) from fin),
+      'days', (select jsonb_agg(jsonb_build_object('d', day, 'n', n, 'h', h) order by day) from days))
+  ) into res;
+  return res;
+end $$;
+revoke all on function public.admin_games(int, timestamptz) from public, anon;
+grant execute on function public.admin_games(int, timestamptz) to authenticated;
