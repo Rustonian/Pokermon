@@ -58,11 +58,18 @@
     return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
   }
   // ---------- Christmas ----------
-  // Eight Christmas Players (event: 'xmas' in data.js) join the pool in Christmas Tournament games, and in every game
-  // started during the holiday window: December 21 through 27, by the clock of the device that deals the game.
-  const XMAS = { slug: 'xmas-2026', from: 20261221, to: 20261227, dates: 'December 21 through 27' };
-  function holiday() { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); return n >= XMAS.from && n <= XMAS.to; }
-  // xmas: true for a tournament game; left out, the holiday window decides
+  // The Christmas deck (SKINS and SEASON in data.js): the regular Players under Christmas names and icons, plus the
+  // Christmas-only Players. Every game started December 16 through 25 (Central time) is dealt from it, and so is every
+  // Christmas Tournament game. A game keeps the deck it was dealt until it ends.
+  const XMAS = { slug: 'xmas-2026', dates: E.DATA.SEASON.xmas.dates };
+  function holiday() { return E.season() === 'xmas'; }
+  // In a Christmas game, the Classic names of Activity cards and abilities in fixed screen text become the Christmas ones.
+  const XWORDS = (() => { const m = {}; for (const a of E.DATA.ACTIVITIES) m[a.name] = E.act({ xmas: true }, a.id).name;
+    for (const p of E.REGULAR) if (p.ability) { const k = p.ability.split(':')[0]; m[k] = E.abilName({ xmas: true }, k); }
+    const keys = Object.keys(m).filter(k => m[k] !== k).sort((a, b) => b.length - a.length);
+    return { m, re: new RegExp('\\b(' + keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'g') }; })();
+  function xs(t) { return app.view && app.view.xmas ? String(t).replace(XWORDS.re, k => XWORDS.m[k]) : t; }
+  // xmas: true for a tournament game; left out, the season decides
   function freshGame(names, teams, xmas) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
@@ -1431,14 +1438,14 @@
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
-      <p><b>Every match is a Classic game</b> with eight Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. Your 5 Players are dealt from the whole pool.</p>
+      <p><b>Every match is a Classic game played with the Christmas deck</b>: the ${E.REGULAR.length} regular Players under Christmas names, plus ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')}, who are Christmas only. Same cards, same numbers. Your 5 Players are dealt at random.</p>
       ${t.daily ? `<p><b>One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
       ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.</p>` : ''}
       <p><b>At midnight an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
       : `<p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>`}
       <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze Christmas tree for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon('xmas', n)).join(' ')}</p>
       ${prizeLine(t)}
-      <button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas Players</button></div>`;
+      ${holiday() ? `<button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas deck</button>` : ''}</div>`;
     let body;
     if (t.status === 'open') {
       const left = t.size - t.entries.length;
@@ -1529,8 +1536,8 @@
   const CL = id => D.CLASSES[id];
   function suitSym(cls) { return E.SUIT_SYM[CL(cls).suit]; }
   function alive(P) { return [P.arena, ...P.bench].filter(Boolean); }
-  function nameOf(P, iid) { const d = E.BY_ID[P.chars[iid].cid]; return `${d.icon} ${esc(d.short || d.name)}`; }
-  function hpText(c) { const d = E.BY_ID[c.cid]; return `${d.hp - c.dmg}/${d.hp} HP`; }
+  function nameOf(P, iid) { const d = E.def(P.chars[iid]); return `${d.icon} ${esc(d.short || d.name)}`; }
+  function hpText(c) { const d = E.def(c); return `${d.hp - c.dmg}/${d.hp} HP`; }
   // a small Bench card shows its 2 highest attached cards, and "+N" for the rest (3 chips don't fit)
   function benchChips(c) {
     if (!c.energy.length) return '';
@@ -1575,7 +1582,7 @@
   ];
   function statusList(c) {
     return STATUS.filter(s => c.status[s[0]]).map(s => { // the Possession icon names the switched-off attack
-      const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.BY_ID[c.cid].attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
+      const a = s[0] === 'possessed' && typeof c.status.possessed === 'number' && E.def(c).attacks[c.status.possessed - 1]; // a game saved before the rework holds `true`: no attack is off
       if (s[0] === 'sleep' && c.status.sleep === 'frozen') return [s[0], '🧊', 'Frozen: flips a coin each turn, tails it can\u2019t attack'];
       if (s[0] === 'infect' && c.status.infect === 2) return [s[0], s[1], c.status.pest ? 'The plague: a double infection, 20 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it' : 'The plague: a double infection, 20 damage at the start of every turn until it is knocked out. Any heal cures it'];
       if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it'];
@@ -1584,7 +1591,7 @@
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
   function statusIcons(c) {
-    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(s[2])}" data-tip="${esc(s[2])}">${s[1]}</span>`).join('');
+    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${s[1]}</span>`).join('');
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
   function liveDmg(v, owner, iid, a, targetIid, boost) {
@@ -1592,7 +1599,7 @@
     const pv = E.preview(v, owner, iid, a, targetIid, boost);
     if (pv.charging) return { text: '0', cls: 'down', why: 'Charges first: no damage this turn, then ' + pv.printed + ' once it is charged' };
     if (!pv.printed && !pv.dmg) return { text: '', cls: '', why: '' };
-    const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
+    const O = v.players[1 - owner], tn = pv.target ? E.def(O.chars[pv.target]) : null;
     const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
     return { text: pv.flips && pv.low < pv.dmg ? pv.low + '-' + pv.dmg : String(pv.dmg), cls: pv.dmg > pv.printed ? 'up' : pv.dmg < pv.printed ? 'down' : '', why };
   }
@@ -1613,7 +1620,7 @@
   function needsDraw(v) { return v.phase === 'play' && v.turn === v.me && !v.pending.length && v.t.drawn === false; }
   function attackReady(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
-    return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.BY_ID[c.cid].attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i) && !E.resting(c, a) && !E.spent(c, a));
+    return !!c && v.turnNo > 1 && !v.t.sleepBlocked && E.def(c).attacks.some((a, i) => E.canPay(c, a) && !E.attackOff(c, i) && !E.resting(c, a) && !E.spent(c, a));
   }
   function retreatText(n) { return n ? `${n} card${n === 1 ? '' : 's'}` : 'free'; }
   function canRetreat(v) {
@@ -1625,7 +1632,7 @@
   function teleporters(v) {
     const P = v.players[v.me];
     if (!mayActNow(v) || v.phase !== 'play' || !P.arena || v.t.retreated) return [];
-    return P.bench.filter(i => E.BY_ID[P.chars[i].cid].benchTeleport);
+    return P.bench.filter(i => E.def(P.chars[i]).benchTeleport);
   }
   function doTeleportIn(iid) { act({ type: 'teleportIn', iid }); }
   function actUsable(v, card) {
@@ -1668,7 +1675,7 @@
       <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${jk ? '<small>Wild 10</small>' : ''}</div></div>`;
   }
   function actFace(a, cls, attrs) {
-    const d = E.ACT_BY_ID[a.k];
+    const d = E.act(app.view, a.k);
     return `<div class="slot"><div class="card actc ${cls || ''}" data-cid="${a.id}" ${attrs || ''}>
       <b class="rk">${d.icon || '✦'}</b><span class="nmx">${esc(d.name)}</span><small>Activity</small></div></div>`;
   }
@@ -1679,7 +1686,7 @@
     return !!pd && pd.type === 'promote' && pd.player === v.me && owner === (pd.of != null ? pd.of : v.me) && v.players[owner].bench.includes(iid) && !E.sunk(v.players[owner], iid);
   }
   function pcard(v, owner, iid, size) {
-    const P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
+    const P = v.players[owner], c = P.chars[iid], d = E.def(c);
     const ko = P.ko.includes(iid), hp = Math.max(0, d.hp - c.dmg), pct = hp / d.hp * 100;
     const bar = pct > 50 ? '' : pct > 25 ? 'mid' : 'low';
     const barW = hp > 0 ? Math.max(12, pct) : 0; // never let a living Player's bar look empty
@@ -1687,7 +1694,7 @@
     const pick = canPromote(v, owner, iid) && !app.box;
     // status and power-up icons sit in the top right corner; the ability star sits under the class suit
     const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
-    const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="Rage Draught" data-tip="Rage Draught: its attack this turn does ${rage} more">🍺</span>` : '');
+    const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="${esc(xs('Rage Draught'))}" data-tip="${esc(xs('Rage Draught'))}: its attack this turn does ${rage} more">🍺</span>` : '');
     let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size !== 'small') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
@@ -1706,7 +1713,7 @@
 
   function benchSize() { return desk() ? 'big bc' : 'small'; }
   function showDetail(owner, iid) {
-    const v = app.view, P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
+    const v = app.view, P = v.players[owner], c = P.chars[iid], d = E.def(c);
     const mine = owner === v.me;
     const et = E.energyTotals(c);
     const sl = statusList(c).map(s => `${s[1]} ${esc(s[2])}`);
@@ -1722,7 +1729,7 @@
         <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no pips' : `Needs ${a.total} pips${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
-      ${mine && teleporters(v).includes(iid) ? `<button class="btn" ${son(() => { closeSheet(); doTeleportIn(iid); })}>Teleport into the Arena</button>` : ''}
+      ${mine && teleporters(v).includes(iid) ? `<button class="btn" ${son(() => { closeSheet(); doTeleportIn(iid); })}>${esc(xs('Teleport'))} into the Arena</button>` : ''}
       ${pick ? `<button class="btn" ${son(() => { closeSheet(); act({ type: 'promote', iid }); })}>Send to Arena</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>${pick ? 'Choose another' : 'Close'}</button></div>`);
   }
@@ -1873,7 +1880,7 @@
       html += `<div class="actions">
         <button data-key="a" class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${kbd('A')}${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
         <button data-key="r" ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat${kbd('R')}</button>
-        ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>Teleport<small>${esc(E.BY_ID[P.chars[tp[0]].cid].name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
+        ${(tp => tp.length ? `<button ${on(() => doTeleportIn(tp[0]))}>${esc(xs('Teleport'))}<small>${esc(E.def(P.chars[tp[0]]).name)}</small></button>` : '')(mayAct ? teleporters(v) : [])}
         <button data-key="d" ${mayAct && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw${kbd('D')}</button>
         <button data-key="e" class="${nudgeEnd ? 'go' : ''}" ${mayAct ? on(() => confirmEnd()) : 'disabled'}>End turn${kbd('E')}</button></div>
         <div class="playinfo">${info}</div>${desk() && !chatOn(v) ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
@@ -1930,7 +1937,7 @@
         const who = owner(d.id);
         return `<button class="opt dpick ${d.cls} ${who ? 'taken' : ''}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${who ? who : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
       };
-      const all = E.poolFor(v); // the Christmas Players only in a game that has them
+      const all = E.poolFor(v); // the deck this game was dealt from
       const groups = ['magic', 'brute', 'cunning'].map(c => [`${suitSym(c)} ${CL(c).name}`, all.filter(d => d.cls === c)]);
       groups.push(['♥ Classless', all.filter(d => d.cls === 'royal')]);
       return `<div class="prompt draft"><h4>${mine ? `Your pick: choose Player ${n + 1} of ${dr.size}` : `Waiting for ${esc(O.name)} to pick…`}</h4>
@@ -1942,33 +1949,33 @@
         ${groups.filter(g => g[1].length).map(g => `<div class="dlabel">${g[0]}</div><div class="choices">${g[1].map(btn).join('')}</div>`).join('')}</div>`;
     }
     if (v.phase === 'setup') {
-      if (P.ready) return `<div class="prompt"><h4>${esc(E.BY_ID[P.chars[P.arena].cid].name)} is your Arena Player.</h4><div class="muted">Waiting for ${esc(O.name)}…</div></div>`;
+      if (P.ready) return `<div class="prompt"><h4>${esc(E.def(P.chars[P.arena]).name)} is your Arena Player.</h4><div class="muted">Waiting for ${esc(O.name)}…</div></div>`;
       return `<div class="prompt"><h4>Choose your Arena Player</h4><div class="muted">Tap one to see its stats. The rest go on your Bench.</div>
         <div class="choices" style="margin-top:8px">${Object.keys(P.chars).map(iid => {
-          const d = E.BY_ID[P.chars[iid].cid];
+          const d = E.def(P.chars[iid]);
           return `<button class="opt" style="width:auto;flex:1 1 45%" ${on(() => pickArena(iid))}>${d.icon} ${esc(d.short || d.name)}<small>${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP</small></button>`;
         }).join('')}</div></div>`;
     }
     const pd = v.pending[0];
     if (!pd) return '';
-    if (pd.type === 'promote' && pd.of === me && pd.player !== me) return `<div class="prompt"><h4>Foresight: ${esc(O.name)} is choosing your next Arena Player…</h4></div>`;
+    if (pd.type === 'promote' && pd.of === me && pd.player !== me) return `<div class="prompt"><h4>${esc(xs('Foresight'))}: ${esc(O.name)} is choosing your next Arena Player…</h4></div>`;
     if (pd.player !== me) return `<div class="prompt"><h4>Waiting for ${esc(O.name)}…</h4></div>`;
-    if (pd.type === 'promote' && pd.of != null && pd.of !== me) return `<div class="prompt"><h4>Foresight: you choose ${esc(O.name)}'s next Arena Player.</h4><div>Tap one of ${esc(O.name)}'s glowing Bench Players to see its stats, then send it into the Arena or choose another.</div></div>`;
+    if (pd.type === 'promote' && pd.of != null && pd.of !== me) return `<div class="prompt"><h4>${esc(xs('Foresight'))}: you choose ${esc(O.name)}'s next Arena Player.</h4><div>Tap one of ${esc(O.name)}'s glowing Bench Players to see its stats, then send it into the Arena or choose another.</div></div>`;
     if (pd.type === 'promote') return `<div class="prompt"><h4>${P.bench.some(i => P.chars[i].status.sunk) ? 'Your Arena Player was dragged to the Bench.' : 'Your Arena Player was knocked out.'}</h4><div>Tap one of your glowing Bench Players to see its stats, then send it into the Arena or choose another.</div></div>`;
     if (pd.type === 'discardDown') {
       const n = app.sel.size;
       return `<div class="prompt"><h4>Hand limit is ${E.HAND_LIMIT}. Tap ${pd.n} card(s) below to discard.</h4>
         <button class="btn" ${n === pd.n ? on(() => act({ type: 'discardDown', cardIds: [...app.sel] })) : 'disabled'}>Discard ${n}/${pd.n}</button></div>`;
     }
-    if (pd.type === 'crystal') return `<div class="prompt"><h4>Crystal Ball: take one card</h4><div class="cards">${pd.cards.map(c =>
+    if (pd.type === 'crystal') return `<div class="prompt"><h4>${esc(xs('Crystal Ball'))}: take one card</h4><div class="cards">${pd.cards.map(c =>
       cardFace(c, '', on(() => act({ type: 'crystalPick', cardId: c.id })))).join('')}</div></div>`;
     if (pd.type === 'map') {
       const m = app.map = app.map || {};
       const ready = (!pd.cards.length || m.cardId) && (!pd.acts.length || m.actK);
-      return `<div class="prompt"><h4>Treasure Map: take ${[pd.cards.length && '1 playing card', pd.acts.length && '1 Activity card'].filter(Boolean).join(' and ')}</h4>
+      return `<div class="prompt"><h4>${esc(xs('Treasure Map'))}: take ${[pd.cards.length && '1 playing card', pd.acts.length && '1 Activity card'].filter(Boolean).join(' and ')}</h4>
         ${pd.cards.length ? `<div class="muted">Draw pile</div><div class="cards grid">${pd.cards.map(c => cardFace(c, m.cardId === c.id ? 'sel' : '', on(() => { m.cardId = c.id; render(); }))).join('')}</div>` : '<div class="muted">Your hand is full or the draw pile is empty, so no playing card.</div>'}
         ${pd.acts.length ? `<div class="muted" style="margin-top:8px">Activity pile</div><div class="cards grid">${pd.acts.map(k => actFace({ id: 'map_' + k, k }, m.actK === k ? 'sel' : '', on(() => { m.actK = k; render(); }))).join('')}</div>
-          ${m.actK ? `<div class="muted">${esc(E.ACT_BY_ID[m.actK].name)}: ${esc(E.ACT_BY_ID[m.actK].text)}</div>` : ''}` : ''}
+          ${m.actK ? `<div class="muted">${esc(E.act(v, m.actK).name)}: ${esc(E.act(v, m.actK).text)}</div>` : ''}` : ''}
         <button class="btn" ${ready ? on(() => { const a = { type: 'mapPick', cardId: m.cardId || null, actK: m.actK || null }; app.map = null; act(a); }) : 'disabled'}>Take</button></div>`;
     }
     return '';
@@ -2095,14 +2102,14 @@
 
   // ---------- pick your team ----------
   function teamChips(P) {
-    return Object.values(P.chars).map(c => { const d = E.BY_ID[c.cid]; return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
+    return Object.values(P.chars).map(c => { const d = E.def(c); return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
   }
   function defStats(d) {
     return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${affIcon(a)}${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
   }
   // tap a Player during the draft: read its card, and take it if it's your pick and it's still free
   async function showPick(cid) {
-    const v = app.view, d = E.BY_ID[cid];
+    const v = app.view, d = E.defOf(v, cid);
     const free = v.phase === 'draft' && v.draft.pool.includes(cid), mine = free && v.draft.turn === v.me;
     const ok = await choose(`${d.icon} ${d.name}`, mine ? [{ label: 'Pick for my team', value: true }] : [],
       defStats(d) + (v.phase !== 'draft' ? '' : free ? (mine ? '' : `<br><br>It's ${esc(v.players[1 - v.me].name)}'s pick right now.`) : '<br><br>Already taken.'));
@@ -2110,7 +2117,7 @@
   }
 
   async function pickArena(iid) {
-    const d = E.BY_ID[app.view.players[app.view.me].chars[iid].cid];
+    const d = E.def(app.view.players[app.view.me].chars[iid]);
     const ok = await choose(`${d.icon} ${d.name}`, [{ label: 'Send to the Arena', value: true }],
       defStats(d));
     if (ok) act({ type: 'setupPick', iid });
@@ -2121,7 +2128,7 @@
   function cardOptions(v, c, iid) {
     const P = v.players[v.me], ch = P.chars[iid], out = [];
     if (!mayActNow(v) || !ch || !alive(P).includes(iid)) return out;
-    const d = E.BY_ID[ch.cid], t = v.t;
+    const d = E.def(ch), t = v.t;
     if (!t.playUsed || t.extraAttach > 0) out.push({ label: `Attach to ${nameOf(P, iid)}`, sub: energyNote(ch, c), value: { type: 'attach', cardId: c.id, iid } });
     if (E.isHeart(c) && (!t.playUsed || t.extraAttach > 0) && (ch.dmg || ch.status.infect)) {
       const dbl = E.heartsDouble(v, v.me), amt = E.healAmount(c, dbl);
@@ -2149,7 +2156,7 @@
     if (a) runCardAction(a);
   }
   function energyNote(ch, c) {
-    const d = E.BY_ID[ch.cid], et = E.energyTotals(ch);
+    const d = E.def(ch), et = E.energyTotals(ch);
     const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
     if (d.cls === 'royal') return `♥ ${clsName(d)}: pips ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${CL(d.cls).name}: pips ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
@@ -2159,7 +2166,7 @@
     const opts = cardOptions(v, c, iid);
     if (!opts.length) return;
     if (opts.length === 1) return runCardAction(opts[0].value);
-    const a = await choose(`${E.cardLabel(c)} on ${E.BY_ID[P.chars[iid].cid].name}`, opts);
+    const a = await choose(`${E.cardLabel(c)} on ${E.def(P.chars[iid]).name}`, opts);
     if (a) runCardAction(a);
   }
 
@@ -2189,14 +2196,14 @@
       case 'dispel': {
         const en = O.chars[iid].energy;
         if (en.length === 1) return act({ ...base, iid, cardId: en[0].id });
-        const cardId = await choose(`Discard which card from ${E.BY_ID[O.chars[iid].cid].name}?`, en.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
+        const cardId = await choose(`Discard which card from ${E.def(O.chars[iid]).name}?`, en.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
         if (cardId) act({ ...base, iid, cardId });
         return;
       }
       case 'soullink': {
         const items = [];
         alive(P).filter(i => i !== iid).forEach(i => P.chars[i].energy.forEach(c => items.push({ label: `${E.cardLabel(c)} on ${nameOf(P, i)}`, value: c.id })));
-        const ids = await chooseMulti(`Move which cards to ${E.BY_ID[P.chars[iid].cid].name}?`, items, s => ({ ok: s.length > 0 }));
+        const ids = await chooseMulti(`Move which cards to ${E.def(P.chars[iid]).name}?`, items, s => ({ ok: s.length > 0 }));
         if (ids) act({ ...base, cardIds: ids, to: iid });
         return;
       }
@@ -2211,7 +2218,7 @@
       }
       case 'glove': {
         if (!O.handCount) return toast('Your opponent has no playing cards in hand.');
-        const slot = O.handCount === 1 ? 0 : await chooseFaceDown(`Thieves' Glove: take a card from ${O.name}`, O.handCount, "Their hand, shuffled face down. Tap one to take it.");
+        const slot = O.handCount === 1 ? 0 : await chooseFaceDown(`${xs("Thieves' Glove")}: take a card from ${O.name}`, O.handCount, "Their hand, shuffled face down. Tap one to take it.");
         if (slot !== null) act({ ...base, slot });
         return;
       }
@@ -2219,7 +2226,7 @@
         if (P.hand.length >= E.HAND_LIMIT) return toast(`Your hand is full (${E.HAND_LIMIT}).`);
         if (!v.discard.length) return toast('The discard pile is empty.');
         const pile = [...v.discard].sort((x, y) => E.cardValue(y) - E.cardValue(x));
-        const cardId = await choose('Grave Robber: take which card from the discard pile?', pile.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
+        const cardId = await choose(xs('Grave Robber') + ': take which card from the discard pile?', pile.map(c => ({ label: E.cardLabel(c), sub: 'worth ' + E.cardValue(c), value: c.id })));
         if (cardId) act({ ...base, cardId });
         return;
       }
@@ -2229,7 +2236,7 @@
   // tap an Activity card: read it, then play it step by step
   async function clickAct(card) {
     const v = app.view, me = v.me, P = v.players[me], O = v.players[1 - me];
-    const d = E.ACT_BY_ID[card.k];
+    const d = E.act(v, card.k);
     const mayAct = mayActNow(v);
     const tg = actTargets(v, card);
     const ok = await choose(`${d.icon} ${d.name}`, [{ label: 'Play it', disabled: !mayAct, value: true }],
@@ -2367,10 +2374,10 @@
   // ---------- attack / retreat / end ----------
   async function doAttack() {
     const v = app.view, me = v.me, P = v.players[me], O = v.players[1 - me];
-    const c = P.chars[P.arena], d = E.BY_ID[c.cid];
+    const c = P.chars[P.arena], d = E.def(c);
     const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is ${v.t.blockWhy || 'asleep'} and can't attack this turn.` : 'Attacking ends your turn.';
     const blocked = v.turnNo === 1 || v.t.sleepBlocked;
-    const foe = O.chars[O.arena], fd = E.BY_ID[foe.cid];
+    const foe = O.chars[O.arena], fd = E.def(foe);
     const used = a => a.effect === 'possess' && foe.wasPossessed; // Possession works once on each opposing Player
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a), gone = E.spent(c, a); return {
       label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`,
@@ -2449,7 +2456,7 @@
   }
 
   async function doRetreat() {
-    const v = app.view, P = v.players[v.me], c = P.chars[P.arena], d = E.BY_ID[c.cid];
+    const v = app.view, P = v.players[v.me], c = P.chars[P.arena], d = E.def(c);
     if (c.status.noRetreat) return toast(`${d.name} can't retreat this turn.`);
     const cost = E.retreatCost(P, c), open = P.bench.filter(i => !E.sunk(P, i)); // On the House makes it cheaper; a Player dragged under can't come back yet
     const to = await choose(`Retreat ${d.name} (${cost ? 'discard ' + retreatText(cost) : 'free'})`, open.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })), 'Choose who comes in.');
@@ -3865,15 +3872,16 @@
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
+    const xm = holiday(), deck = xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
     const groups = ['magic', 'brute', 'cunning'].map(c => {
-      const list = E.REGULAR.filter(p => p.cls === c);
+      const list = deck.filter(p => p.cls === c);
       return `<h4 class="rhead">${suitSym(c)} ${CL(c).name} (${list.length}) <small>${CL(c).beats ? 'beats ' + CL(CL(c).beats).name : ''}</small></h4>${list.map(row).join('')}`;
     });
-    const free = E.REGULAR.filter(p => p.cls === 'royal');
+    const free = deck.filter(p => p.cls === 'royal');
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
-    // Dec 10: the Christmas Players are no longer listed here. Admins see the Christmas deck on its own page (showXmasDeck).
+    // In the Christmas season this lists the Christmas deck; the rest of the year, the Classic one.
     if (ranks) loadCardRanks();
-    return `<p>${E.REGULAR.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
+    return `${xm ? `<p>🎄 <b>The Christmas deck is in play through December 25.</b> The same ${E.REGULAR.length} Players under Christmas names, plus ${deck.length - E.REGULAR.length} that are Christmas only. The Classic deck is back on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
       ${groups.join('')}`;
   }
   // ---------- card rankings on the character list ----------
@@ -4813,22 +4821,14 @@
   }
   // ---------- admin: the Christmas deck, before it is dealt ----------
   // A preview for admins only (the button sits beside All games): the regular deck wearing its Christmas names and
-  // icons from skins.js, in the same layout as the character list, plus the Christmas-only Players. Nothing here
+  // icons from data.js (SKINS), in the same layout as the character list, plus the Christmas-only Players. Nothing here
   // changes a game. A card's rules text is the Classic text with the Players' names swapped for their Christmas ones.
   function xmasCards() {
-    const S = (window.MOTLEY_SKINS || {}).xmas; if (!S) return null;
-    const names = E.REGULAR.filter(d => S.players[d.id]).map(d => [d.name, S.players[d.id].name]).sort((a, b) => b[0].length - a[0].length);
-    const swap = t => names.reduce((x, [from, to]) => x.replace(new RegExp('\\b' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g'), '\u0000' + to), String(t || '')).replace(/\u0000/g, '');
-    const skin = d => {
-      const k = S.players[d.id]; if (!k) return Object.assign({}, d, { was: null, missing: true });
-      const rest = d.ability ? d.ability.slice(d.ability.indexOf(':')) : '';
-      return Object.assign({}, d, { name: k.name, icon: k.icon || d.icon, was: d.name,
-        ability: d.ability ? (k.ability || d.ability.split(':')[0]) + swap(rest) : d.ability,
-        attacks: d.attacks.map((a, i) => Object.assign({}, a, { name: (k.attacks && k.attacks[i]) || a.name, text: a.text ? swap(a.text) : a.text })) });
-    };
-    const only = (S.only || []).map(id => D.PLAYERS.find(p => p.id === id)).filter(Boolean).map(d => Object.assign({}, d, { was: null }))
+    const S = E.DATA.SKINS.xmas;
+    const cards = E.REGULAR.map(d => E.XDEF[d.id] ? Object.assign({}, E.XDEF[d.id], { was: d.name }) : Object.assign({}, d, { was: null, missing: true }));
+    const only = (S.only || []).map(id => E.BY_ID[id]).filter(Boolean).map(d => Object.assign({}, d, { was: null }))
       .concat((S.extras || []).map(d => Object.assign({}, d, { was: null, unbuilt: true })));
-    return { cards: E.REGULAR.map(skin), only };
+    return { cards, only };
   }
   function showXmasDeck() {
     const X = xmasCards();
@@ -4844,7 +4844,8 @@
     });
     groups.push(`<h4 class="rhead">🎄 Christmas only (${X.only.length}) <small>not in the Classic deck</small></h4>${X.only.map(row).join('')}`);
     openSheet(`<div class="detail"><h3>🎄 Christmas deck</h3>
-      <p>Only admins see this. A preview of the ${X.cards.length + X.only.length} Christmas Players: the ${X.cards.length} regular Players under their Christmas names, and ${X.only.length} that are Christmas only. Same cards, same numbers. Nothing is dealt from this yet.</p>
+      <p>Only admins see this. A preview of the ${X.cards.length + X.only.length} Christmas Players: the ${X.cards.length} regular Players under their Christmas names, and ${X.only.length} that are Christmas only. Same cards, same numbers. Every game started ${XMAS.dates} is dealt from this deck (the ones marked not built yet are left out).</p>
+      <h4 class="rhead">Activity cards</h4>${E.DATA.ACTIVITIES.map(a => `<div class="nline"><span>${a.icon}</span><div><b>${esc(E.act({ xmas: true }, a.id).name)}</b> · Classic: ${esc(a.name)}</div></div>`).join('')}
       ${groups.join('')}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
@@ -4945,8 +4946,8 @@
   const NEWS_ID = '2026-12-10-deck36';
   const NEWS = {
     xmas: [
-      [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
-      [null, `<b>Eight Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}.`, '🎁'],
+      [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen by midnight Tuesday, December 15; play starts Wednesday the 16th.", '🎄'],
+      [null, `<b>The Christmas deck</b> takes over for every game started ${XMAS.dates}, tournament or not: the same Players under Christmas names, plus a few that are Christmas only.`, '🎁'],
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['dragon', "<b>Backdraft</b> takes two turns: he inhales first, then breathes 120. You can see it coming, so get out of the way or knock him out."],

@@ -7,7 +7,8 @@ const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
-export function holiday() { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); return n >= 20261221 && n <= 20261227; }
+// the Christmas deck: every game started in the season (SEASON in data.js, Central time), the same test the site uses
+export function holiday() { return E.season() === 'xmas'; }
 export function patchOf(st: Any) { // the same as cloudPatch in app.js
   const over = st.phase === 'over', pl = st.players;
   const w = over ? null : st.pending.length ? st.pending[0].player : st.phase === 'draft' ? st.draft.turn

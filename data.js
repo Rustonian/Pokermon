@@ -13,8 +13,9 @@
 // `heartsDouble: true` (White Wizard): while he is in his owner's Arena, that player's heart heals are doubled (not the opponent's).
 // `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` infects the opposing Arena Player and every opposing Bench Player.
 // `benchTeleport: true` (Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
-// `event: 'xmas'` marks a Christmas Player: it is only in the pool for Christmas Tournament games and during the holiday
-// window (see XMAS in app.js). It is left out of the regular roster count, the Collector badge and ordinary games.
+// `event: 'xmas'` marks a Christmas-only Player: it is dealt only in the Christmas deck (see SKINS and SEASON at the bottom).
+// It is left out of the regular roster count, the Collector badge and Classic games. `event: 'xmas_old'` is a Christmas
+// Player from before the Christmas deck that became a regular Player's Christmas look: kept so old games open, never dealt.
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (no Player has it now; it was Stressed Mom's): attacks do n more while at that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
@@ -196,17 +197,17 @@
       { name: 'Tentacles', dmg: 20, total: 10, min: 0, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Undertow', dmg: 50, total: 28, min: 0, effect: 'undertow', text: "If the target survives, it is dragged to its Bench and can't come back to the Arena next turn" } ] },
     // ---- Christmas (event: 'xmas'): only in Christmas Tournament games and during the holiday window ----
-    { id: 'kraumpus', icon: '👹', name: 'Kraumpus', cls: 'magic', hp: 120, retreat: 2, paper: 59, event: 'xmas', attacks: [
+    { id: 'kraumpus', icon: '👹', name: 'Kraumpus', cls: 'magic', hp: 120, retreat: 2, paper: 59, event: 'xmas_old', attacks: [
       { name: 'Birch Slap', dmg: 30, total: 9, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Into the Sack', dmg: 60, total: 20, min: 11, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' } ] },
-    { id: 'snowman', icon: '☃️', name: 'Abominable Snowman', short: 'Snowman', cls: 'brute', hp: 140, retreat: 2, paper: 65, event: 'xmas', attacks: [
+    { id: 'snowman', icon: '☃️', name: 'Abominable Snowman', short: 'Snowman', cls: 'brute', hp: 140, retreat: 2, paper: 65, event: 'xmas_old', attacks: [
       { name: 'Snowball', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Deep Freeze', dmg: 50, total: 22, min: 12, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
     { id: 'grinch', icon: '👿', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, paper: 69, event: 'xmas', revives: true, reviveName: 'Change of Heart',
       ability: 'Change of Heart: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Garlic Breath', dmg: 40, total: 8, min: 4 },
       { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest attached card from every opposing Player and attaches them to him. Once per game' } ] },
-    { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, paper: 47, event: 'xmas', benchBoost: 10, boostName: 'Light the Way',
+    { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, paper: 47, event: 'xmas_old', benchBoost: 10, boostName: 'Light the Way',
       ability: "Light the Way: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
       { name: 'Red Nose Glare', dmg: 20, total: 6, min: 3 },
       { name: 'Reindeer Games', dmg: 0, total: 14, min: 8, effect: 'triplesnap', coins: 5, per: 20, text: 'Flip 5 coins: 20 damage per heads' } ] },
@@ -221,7 +222,7 @@
       ability: 'Sugar Coma: while she is in the Arena, the opposing Arena Player falls asleep at the start of every turn. It flips a coin: tails, it can\u2019t attack', attacks: [
       { name: 'Sweet Dreams', dmg: 20, total: 0, min: 0 },   // no sleep of its own: Sugar Coma already does that
       { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every card attached to her' } ] },
-    { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, paper: 67, event: 'xmas', attacks: [
+    { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, paper: 67, event: 'xmas_old', attacks: [
       { name: 'Bad Dreams', dmg: 20, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pestilence', dmg: 50, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target' } ] },
   ];
@@ -245,7 +246,87 @@
     { id: 'trap', icon: '🪤', name: 'Booby Trap', copies: 2, text: "Secretly trap your Arena Player. Your opponent can't see it: on their next turn, a Player that attacks it takes 30" },
   ];
 
-  const data = { CLASSES, PLAYERS, ACTIVITIES };
+  // ---- Deck skins: one deck, two looks. The Christmas deck is the regular 36 Players under Christmas names and icons
+  // (same HP, costs and rules), plus the Christmas-only Players in `only`. A game dealt from it has st.xmas, and each
+  // of its Players carries x: 1, so engine.js names it from here (def). `activities` renames the Activity cards and
+  // gives each its game log line: {me} is the player, {them} the opponent, {a} and {b} the Players or cards named,
+  // {n} a number. `extras` are Christmas-only Players that are planned but not built (not dealt).
+  // SEASON: the Christmas deck is dealt in every game started from `from` through `to` (dates in Central time).
+  const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' } };
+  const xmas = {
+    name: 'Christmas',
+    players: {
+      // ---- Magic ----
+      witch:            { name: 'Mrs Claus', icon: '🤶', ability: 'Down the Chimney', attacks: ['Naughty Words', 'Rolling Pin'] },
+      wizard:           { name: 'Jack Frost', icon: '🥶', attacks: ['Frostbite', 'Cold Front'] },
+      twin_poppies:     { name: 'Twin Poinsettias', icon: '🌺🟥🌺🟥', attacks: ['Silent Night', 'Double Nip'] },
+      pixie:            { name: 'Christmas Angel', icon: '👼', ability: 'Hark!', attacks: ['Glad Tidings', 'Halo Toss'] },
+      ghost:            { name: 'Ghost of Christmas Past', short: 'Christmas Past', icon: '👻', ability: 'Thin Air', attacks: ['Rattling Chains', 'Old Regrets'] },
+      siren:            { name: 'Carolers', icon: '🎶', attacks: ['O Come All Ye', 'Off-Key Chorus'] },
+      elf:              { name: 'Workshop Elf', icon: '🧝🍬', ability: 'Tune-Up', attacks: ['Toy Repair', 'Candy Cane Arrow'] },
+      gypsy:            { name: 'Three Wise Men', icon: '🐫', ability: 'Follow the Star', attacks: ['Bearing Gifts', 'Gold or Myrrh'] },
+      shapeshifter:     { name: 'Regifter', icon: '🎁', attacks: ['Paper Cut', 'Regift'] },
+      // ---- Brute ----
+      barbarian:        { name: 'Nutcracker', icon: '💂', attacks: ['Saber Swing', 'Crack Up'] },
+      poison_oak:       { name: 'Mistletoe', icon: '🌿⚪', ability: 'Prickly', attacks: ['Poison Kiss', 'Holly Slam'] },
+      snapping_turtle:  { name: 'Devilled Eggs', icon: '🥚😈', attacks: ['Hard Boiled', 'Flatulence'] },
+      volcanic_rock:    { name: 'Yule Log', icon: '🪵', ability: 'Hardwood', attacks: ['Ember', 'Chimney Fire'] },
+      cyclops:          { name: 'Abominable Snowman', short: 'Snowman', icon: '☃️😠', attacks: ['Snowball', 'Icy Grip'] },
+      orc:              { name: 'Rudolph', icon: '🦌', ability: 'Light the Way', attacks: ['Red Nose Glare', 'Reindeer Games'] },
+      minotaur:         { name: 'Holiday Traffic', short: 'Traffic', icon: '🚗', attacks: ['Gridlock', 'Pileup'] },
+      frogzilla:        { name: 'Parade Float', icon: '🎈', attacks: ['Candy Toss', 'Runaway Float'] },
+      demi_god:         { name: 'Resolution Guy', icon: '🏋️', ability: 'Starts Again Monday', attacks: ['Gym Selfie', 'Protein Punch'] },
+      // ---- Cunning ----
+      zombie_cat_herd:  { name: 'Christmas Puppy', short: 'Puppy', icon: '🐶🎅', ability: 'Puppy Dog Eyes', attacks: ['Pee on the Floor', 'Chew the Slippers'] },
+      pirate_gang:      { name: 'Bad Santa', icon: '🎅⬛', attacks: ['Package Snatch', 'Getaway Van'] },
+      hunchback:        { name: 'Tiny Tim', icon: '🩼', ability: 'God Bless Us', attacks: ['Guilt Trip', 'Spare Change'] },
+      grendel:          { name: 'Scrooge', icon: '🎩', ability: 'Bah Humbug', attacks: ['Debt Collection', 'Foreclosure'] },
+      rogue:            { name: 'White Elephant', icon: '🐘⚪', attacks: ['Gift Swap', 'Gag Gift'] },
+      reptilian:        { name: 'Mall Santa', icon: '🎅👀', ability: 'Fake Beard', attacks: ['Candy Cane Whip', 'Family Photo'] },
+      goblin:           { name: 'Porch Pirate', icon: '📦🏴‍☠️', attacks: ['Doorstep Grab', 'Box Cutter'] },
+      street_rat:       { name: 'Snot-Nosed Kid', icon: '🤧', ability: 'Squirmy', attacks: ['Sneeze', 'School Germs'] },
+      jester:           { name: 'In-Laws', icon: '👴👵', ability: 'The Last Word', attacks: ['Unsolicited Advice', 'Overstayed Welcome'] },
+      // ---- Classless ----
+      lightning_goddess: { name: 'Old Man Winter', icon: '🧙‍♂️🟦', attacks: ['Flurry', 'Whiteout'] },
+      white_wizard:     { name: 'Christmas Ham', icon: '🍖', ability: 'Honey Glaze', attacks: ['Second Helping', 'Ham Bone'] },
+      zombie_barbarian: { name: 'Drunk Aunt', icon: '🥴', attacks: ['Sloppy Hug', 'Too Much Eggnog'] },
+      undead_barbarian: { name: 'Rat King', icon: '🐭', ability: 'Sworn Enemy', attacks: ['Pestilence', 'Royal Tantrum'] },
+      village_idiot:    { name: 'Ugly Sweater', icon: '👕🎄', ability: 'Conversation Piece', attacks: ['Die Hard Debate', 'Icy Driveway'] },
+      good_king:        { name: 'Jolly St Nick', icon: '🎅', attacks: ['Christmas Feast', 'Naughty or Nice'] },
+      stressed_mom:     { name: 'Stressed Mom', icon: '🤦‍♀️', ability: "Mom's Taxi", attacks: ['Hot Cocoa', 'Anxiety Attack'] },
+      dragon:           { name: 'Roaring Fireplace', short: 'Fireplace', icon: '🪵🔥', attacks: ['Roasting Chestnuts', 'Backdraft'] },
+      kraken:           { name: 'Kraumpus', icon: '👹', attacks: ['Naughty List', 'Into the Sack'] },
+    },
+    // Activity cards: Christmas name, and the game log line the Christmas deck should use when one is played.
+    // {me} is the player, {them} the opponent, {a} and {b} the Players or cards named, {n} a number.
+    activities: {
+      potion:   { name: 'Chicken Soup', log: '{me} fed {a} some chicken soup. Good as new.' },
+      teleport: { name: 'Magic Sleigh', log: '{me} called the magic sleigh: {a} rides out, {b} rides in.' },
+      banish:   { name: 'Naughty List', log: "{them}'s {a} was added to the naughty list and hauled into the Arena." },
+      chest:    { name: 'Stocking Stuffers', log: '{me} dug {n} cards out of the stocking.' },
+      glove:    { name: 'Sticky Mittens', log: "{me}'s sticky mittens swiped {a} from {them}." },
+      surge:    { name: 'Sugar Rush', log: '{me} is on a sugar rush: one more card this turn.' },
+      dispel:   { name: 'Gift in Fireplace', log: "{me} threw {them}'s {a} in the fire." },
+      rage:     { name: 'Spiked Eggnog', log: '{me} spiked the eggnog: +20 damage this turn.' },
+      crystal:  { name: 'Snow Globe', log: '{me} shook the snow globe and took a peek.' },
+      soullink: { name: 'Gift Exchange', log: '{me} held a gift exchange: {n} cards moved to {a}.' },
+      mirror:   { name: 'Snow Fort', log: '{me} built a snow fort around {a}. Nothing gets through until next turn.' },
+      phoenix:  { name: 'Christmas Miracle', log: "It's a Christmas miracle! {a} is back on the Bench with 30 HP." },
+      map:      { name: 'Letter to Santa', log: '{me} wrote a letter to Santa and got just what they asked for.' },
+      loaded:   { name: 'Chocolate Coin', log: '{me} unwrapped a chocolate coin. Every flip goes their way for 2 turns.' },
+      grave:    { name: 'Leftovers', log: '{me} raided the leftovers and came back with {a}.' },
+      trap:     { name: 'Icy Steps', log: "{them}'s {a} slipped on the icy steps and takes 30." },
+    },
+    only: ['grinch', 'sugar_plum', 'xmas_tree', 'coal'],
+    extras: [
+      { id: 'gingerbread', icon: '🍪🧍', name: 'Gingerbread Man', cls: 'cunning', hp: 70, retreat: 1,
+        ability: "Can't Catch Me: he can't be pulled into the Arena and can always retreat", attacks: [
+        { name: 'Gumdrop Toss', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
+        { name: 'Candy Cane Shank', dmg: 50, total: 15, min: 8 } ] },
+    ],
+  };
+  const SKINS = { xmas };
+  const data = { CLASSES, PLAYERS, ACTIVITIES, SKINS, SEASON };
   if (typeof module !== 'undefined' && module.exports) module.exports = data;
   else root.POKERMON_DATA = data;
 })(typeof window !== 'undefined' ? window : globalThis);
