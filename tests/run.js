@@ -619,6 +619,64 @@ rules();
   const reg = E.newGame(['A', 'B'], seeded(7), { gift: true });
   ok(reg.players.every(P => P.bench.every(i => !isX(P.chars[i].cid))), 'rule: tournament deal', 'a regular game was dealt a Christmas Player');
 }
+// the Christmas deck: the same cards under Christmas names, dealt in the season, and named that way all through a game
+{
+  const X = D.SKINS.xmas, old = D.PLAYERS.filter(p => p.event === 'xmas_old').map(p => p.id);
+  const nums = d => JSON.stringify([d.cls, d.hp, d.retreat, d.attacks.map(a => Object.keys(a).filter(k => !['name', 'text', 'base'].includes(k)).sort().map(k => [k, a[k]]))]);
+  for (const p of E.REGULAR) {
+    const x = E.XDEF[p.id];
+    ok(!!x && !!X.players[p.id], 'Christmas deck', `${p.name} has no Christmas look`); if (!x) continue;
+    ok(nums(x) === nums(p), 'Christmas deck', `${p.name} and ${x.name} do not have the same numbers`);
+    ok(x.attacks.length === p.attacks.length && x.attacks.every((a, i) => a.name && a.base === p.attacks[i].name), 'Christmas deck', `${x.name}: an attack lost its name`);
+    ok(!p.ability === !x.ability, 'Christmas deck', `${x.name}: ability mismatch`);
+  }
+  for (const a of D.ACTIVITIES) ok(!!X.activities[a.id] && E.act({ xmas: true }, a.id).name === X.activities[a.id].name && E.act(null, a.id).name === a.name, 'Christmas deck', `Activity card ${a.name} has no Christmas name`);
+  ok(E.poolFor({ xmas: true }).length === E.REGULAR.length + X.only.length, 'Christmas deck', 'the Christmas pool is not the 36 plus the Christmas-only Players');
+  for (let s = 1; s <= 300; s++) {
+    const st = E.newGame(['A', 'B'], seeded(s), { xmas: true }), cs = st.players.flatMap(P => Object.values(P.chars));
+    ok(st.xmas && cs.every(c => c.x === 1 && !old.includes(c.cid)), 'Christmas deck', `seed ${s}: a Christmas game dealt an old or unmarked Player`);
+    ok(cs.every(c => E.def(c).name === (E.XDEF[c.cid] || E.BY_ID[c.cid]).name), 'Christmas deck', `seed ${s}: a Player is not under its Christmas name`);
+    const reg = E.newGame(['A', 'B'], seeded(s), {});
+    ok(!reg.xmas && reg.players.every(P => Object.values(P.chars).every(c => !c.x && !D.PLAYERS.find(p => p.id === c.cid).event && E.def(c) === E.BY_ID[c.cid])), 'Christmas deck', `seed ${s}: a Classic game was touched by the Christmas deck`);
+  }
+  for (const teams of ['pick', 'pick3']) { // a drafted Player is marked too
+    const rng = seeded(5); Math.random = rng; const st = E.newGame(['A', 'B'], rng, { teams, xmas: true });
+    while (st.phase === 'draft') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
+    ok(st.players.every(P => Object.values(P.chars).every(c => c.x === 1)), 'Christmas deck', teams + ': a drafted Player is not marked as Christmas');
+    Math.random = realRandom;
+  }
+  // the season, in Central time: on from midnight Dec 16, off from midnight Dec 26
+  const at = t => E.season(Date.parse(t));
+  ok(at('2026-12-16T06:00:00Z') === 'xmas' && at('2026-12-16T05:59:00Z') === null && at('2026-12-26T05:59:00Z') === 'xmas' && at('2026-12-26T06:00:00Z') === null && at('2026-12-10T18:00:00Z') === null,
+    'Christmas deck', 'the season does not run December 16 through 25, Central time');
+  // whole Christmas games: no Classic name may turn up in the log, the pop-ups or the coin flips, and no blank is left unfilled
+  const xw = new Set(), cw = new Set();
+  for (const p of E.poolFor({ xmas: true })) { xw.add(p.name); if (p.short) xw.add(p.short); if (p.ability) xw.add(p.ability.split(':')[0]); p.attacks.forEach(a => xw.add(a.name)); }
+  for (const a of D.ACTIVITIES) xw.add(X.activities[a.id].name);
+  for (const p of E.REGULAR) { cw.add(p.name); if (p.short) cw.add(p.short); if (p.ability) cw.add(p.ability.split(':')[0]); p.attacks.forEach(a => cw.add(a.name)); }
+  for (const a of D.ACTIVITIES) cw.add(a.name);
+  const rx = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const xre = new RegExp([...xw].sort((a, b) => b.length - a.length).map(rx).join('|'), 'g');
+  const cre = new RegExp('(?:^|[^A-Za-z])(' + [...cw].filter(w => !xw.has(w)).sort((a, b) => b.length - a.length).map(rx).join('|') + ')(?![A-Za-z])');
+  const seen = new Set(); let lines = 0, acts = 0;
+  const look = (t, where) => { if (typeof t !== 'string' || seen.has(t)) return; seen.add(t); lines++;
+    if (/in the fire|naughty list|stocking|sleigh|chicken soup|sugar rush|eggnog|snow globe|gift exchange|snow fort|miracle|Santa|chocolate coin|leftovers|icy steps|sticky mittens/.test(t)) acts++;
+    const m = cre.exec(t.replace(xre, ' ')); ok(!m && !/undefined|\{(me|them|a|b|n)\}/.test(t), 'Christmas deck', `${where}: a Classic name or a blank in "${t}"`); };
+  for (let s = 1; s <= 120 && problems.length < 40; s++) {
+    const rng = seeded(9000 + s); Math.random = rng;
+    const st = E.newGame(['Avery', 'Blake'], rng, { xmas: true, teams: s % 4 === 0 ? 'pick' : undefined });
+    for (let i = 0; i < 4000 && st.phase !== 'over'; i++) {
+      const p = whoMoves(st), err = E.apply(st, p, AI.next(st, p), rng);
+      if (err) { fail('Christmas deck', `game ${s}: the computer's move was refused: ${err}`); break; }
+      for (const l of st.log) look(l.replace(/^\u0001\d/, ''), 'game ' + s);
+      if (st.event) for (const l of st.event.lines || []) look(l, 'game ' + s + ' pop-up');
+      for (const f of st.fl || []) { look(f.label, 'game ' + s + ' flip'); look(f.note, 'game ' + s + ' flip'); }
+    }
+  }
+  Math.random = realRandom;
+  ok(lines > 2000 && acts > 50, 'Christmas deck', `the Christmas games said too little to check (${lines} lines, ${acts} Activity lines)`);
+  console.log(`  Christmas deck: ${lines.toLocaleString()} different log lines read, none with a Classic name`);
+}
 console.log(`  Single rule checks done`);
 console.log('');
 if (problems.length) { console.log(`FAILED: ${problems.length}${problems.length >= 40 ? '+' : ''} problem(s) in ${checks.toLocaleString()} checks`); for (const p of problems) console.log('  - ' + p); process.exit(1); }

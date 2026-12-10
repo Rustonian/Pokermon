@@ -4,7 +4,7 @@
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.POKERMON;
   const { BY_ID, cardValue, isHeart, energyTotals, canPay, healAmount, HAND_LIMIT } = E;
   const CLASSES = E.DATA.CLASSES;
-  const def = c => BY_ID[c.cid];
+  const def = E.def; // the game's own names (a Christmas game's attacks go by their Christmas names)
   const hpLeft = c => def(c).hp - c.dmg;
   const alive = P => [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
   const fits = (card, c) => def(c).cls === 'royal' || card.s === 'J' || card.s === CLASSES[def(c).cls].suit;

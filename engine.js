@@ -2,12 +2,64 @@
 // The host runs apply(); guests only send actions.
 (function (root) {
   const DATA = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.POKERMON_DATA;
-  const { CLASSES, PLAYERS, ACTIVITIES } = DATA;
+  const { CLASSES, PLAYERS, ACTIVITIES, SKINS, SEASON } = DATA;
   const BY_ID = Object.fromEntries(PLAYERS.map(p => [p.id, p]));
   // The regular roster. Event Players (Christmas) join the pool only in a game started with that event switched on.
   const REGULAR = PLAYERS.filter(p => !p.event);
-  function poolFor(st) { return PLAYERS.filter(p => !p.event || (st && st.xmas && p.event === 'xmas')); }
   const ACT_BY_ID = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
+
+  // ---------- the Christmas deck (SKINS.xmas in data.js) ----------
+  // The same cards under other names. XDEF holds a Christmas copy of every regular Player: its Christmas name, icon,
+  // ability name and attack names, with the Classic Players' names swapped in its rule text. Nothing else differs, so
+  // every rule reads the same numbers either way. An attack's Classic name stays on it as `base` (badges go by it).
+  // A game dealt from the Christmas deck has st.xmas, and each of its Players carries x: 1 (see newChar and def).
+  const XS = SKINS.xmas, XDEF = {}, XAB = {}, XACT = {};
+  {
+    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pairs = [];
+    for (const p of REGULAR) { const x = XS.players[p.id]; if (!x) continue;
+      pairs.push([p.name, x.name]); if (p.short) pairs.push([p.short, x.short || x.name]); }
+    pairs.sort((a, b) => b[0].length - a[0].length);
+    const re = new RegExp('\\b(' + pairs.map(n => esc(n[0])).join('|') + ')\\b', 'g'), to = Object.fromEntries(pairs);
+    const xtext = t => t ? t.replace(re, m => to[m]) : t;
+    for (const p of REGULAR) {
+      const x = XS.players[p.id]; if (!x) continue;
+      const d = Object.assign({}, p, { name: x.name, icon: x.icon, base: p.name });
+      if (x.short) d.short = x.short; else delete d.short;
+      if (p.ability) {
+        const i = p.ability.indexOf(':'), old = p.ability.slice(0, i), nm = x.ability || old;
+        XAB[old] = nm; d.ability = nm + xtext(p.ability.slice(i));
+        if (p.revives) d.reviveName = nm;
+        if (p.boostName) d.boostName = nm;
+        if (p.lullaby) d.lullaby = nm;
+      }
+      d.attacks = p.attacks.map((a, n) => Object.assign({}, a, { name: (x.attacks && x.attacks[n]) || a.name, base: a.name }, a.text ? { text: xtext(a.text) } : {}));
+      XDEF[p.id] = d;
+    }
+    for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, base: a.name });
+  }
+  function poolFor(st) { const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas')).map(p => (x && XDEF[p.id]) || p); }
+  // a Player by its id, as the game `st` names it (the draft pool, lists)
+  // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck)
+  function shellName(c) { const a = def(c).attacks.find(x => x.effect === 'shellup'); return a ? a.name : 'Shell Up'; }
+  function defOf(st, cid) { return (st && st.xmas && XDEF[cid]) || BY_ID[cid]; }
+  // an ability's name, and an Activity card, as the game `st` names them
+  function AB(st, name) { return (st && st.xmas && XAB[name]) || name; }
+  function act(st, k) { return (st && st.xmas && XACT[k]) || ACT_BY_ID[k]; }
+  // a Christmas log line for an Activity card: {me} {them} {a} {b} {n}
+  function xline(t, P, O, v) {
+    if (v.n === 1) t = t.replace('{n} cards', '1 card');
+    return t.replace(/\{(me|them|a|b|n)\}/g, (m, k) => k === 'me' ? P.name : k === 'them' ? O.name : v[k] == null ? '' : v[k]);
+  }
+  // Which deck a game started at `now` is dealt from: 'xmas' inside the SEASON window (dates in its time zone), else null.
+  function season(now) {
+    for (const k of Object.keys(SEASON)) { const w = SEASON[k];
+      let n;
+      try { n = +new Intl.DateTimeFormat('en-CA', { timeZone: w.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now == null ? Date.now() : now)).replace(/-/g, ''); }
+      catch (e) { const d = new Date(now == null ? Date.now() : now); n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+      if (n >= w.from && n <= w.to) return k; }
+    return null;
+  }
 
   const SUIT_SYM = { D: '♦', C: '♣', H: '♥', S: '♠', J: '★' };
   const HAND_LIMIT = 9;
@@ -36,7 +88,7 @@
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;
   }
-  function def(inst) { return BY_ID[inst.cid]; }
+  function def(inst) { return (inst.x && XDEF[inst.cid]) || BY_ID[inst.cid]; }
   function shortName(inst) { const d = def(inst); return d.short || d.name; }
   // White Wizard's Pure Heart: while player p's White Wizard stands in their Arena, a heart p discards to
   // heal any of their Players heals double. The opponent gets nothing from it, and nothing else about
@@ -97,7 +149,7 @@
   // opts.teams is the game mode: 'random' (Classic, each player is dealt 5 Players), 'pick' (Pick 5,
   // players take turns picking their 5 from the whole pool, in the open, before choosing an Arena
   // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
-  // opts.xmas adds the Christmas Players to the pool (Christmas Tournament games and the holiday window); st.xmas records it.
+  // opts.xmas deals the game from the Christmas deck (every game started in the SEASON window, see season()); st.xmas records it.
   // opts.gift, with opts.xmas in Classic, guarantees each player one Christmas Player (Christmas Tournament games only).
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick: 5, pick3: 3 };
@@ -111,7 +163,7 @@
     { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
   ];
   function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
-  function newChar(p, cid) { return { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; }
+  function newChar(p, cid, x) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = 1; return c; }
   function newGame(names, rng = Math.random, opts = {}) {
     const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
     let n = 0;
@@ -133,7 +185,7 @@
     const players = [0, 1].map(p => {
       const chars = {};
       const ids = pick ? [] : gifts ? [gifts[p]].concat(rest.slice(p * (TEAM_SIZE - 1), (p + 1) * (TEAM_SIZE - 1))) : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
-      for (const cid of ids) { const c = newChar(p, cid); chars[c.iid] = c; }
+      for (const cid of ids) { const c = newChar(p, cid, opts.xmas); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
     const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
@@ -183,7 +235,7 @@
     const theirs = owner != null && !mine && st.players[1 - owner].loaded > 0;
     const loaded = mine || theirs;
     const h = mine ? true : theirs ? false : rng() < 0.5;
-    if (st.fl) st.fl.push({ label: loaded ? label + ' (Loaded Coin)' : label, h });
+    if (st.fl) st.fl.push({ label: loaded ? label + ' (' + act(st, 'loaded').name + ')' : label, h });
     if (owner != null && !loaded && st.tally) { if (h) st.tally[owner].fw = (st.tally[owner].fw || 0) + 1; else st.tally[owner].fz = (st.tally[owner].fz || 0) + 1; } // Lucky Dog and Against the Odds badges: flips won and lost honestly (a Loaded Coin and the who-goes-first flip don't count)
     return h;
   }
@@ -238,10 +290,10 @@
     const a = P.arena && P.chars[P.arena];
     for (const iid of [P.arena, ...P.bench]) {
       const c = iid && P.chars[iid];
-      if (abil(c, 'reptilian') && (c.dmg > 0 || c.status.infect)) { const h = heal(st, c, 10); if (h) log(st, `Regrow: ${shortName(c)} heals ${h}.`); }
+      if (abil(c, 'reptilian') && (c.dmg > 0 || c.status.infect)) { const h = heal(st, c, 10); if (h) log(st, `${AB(st, 'Regrow')}: ${shortName(c)} heals ${h}.`); }
     }
     const mend = benchSum(P, 'benchMend'); // Elf's Elven Blessing
-    if (mend && a && (a.dmg > 0 || a.status.infect)) { const h = heal(st, a, mend); log(st, `Elven Blessing: ${shortName(a)} heals ${h}.`); }
+    if (mend && a && (a.dmg > 0 || a.status.infect)) { const h = heal(st, a, mend); log(st, `${AB(st, 'Elven Blessing')}: ${shortName(a)} heals ${h}.`); }
     for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
       const c = iid && P.chars[iid];
       if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { const n = infectDmg(c); log(st, `${shortName(c)} takes ${n} from ${n > 10 ? 'the plague' : 'infection'}.`); st.by = c.status.infectBy; st.dot = true; damage(st, p, iid, n, rng); delete st.by; delete st.dot; }
@@ -279,7 +331,7 @@
     if (st.pending.length) { st.endQueued = true; return; }
     st.endQueued = false;
     for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.dazzle; delete s.sunk; if (s.tired === 1) s.tired = 2; else delete s.tired; if (s.rest && s.rest.n === 1) s.rest.n = 2; else delete s.rest; }
-    for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s Loaded Coin wears off.`); }
+    for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s ${act(st, 'loaded').name} wears off.`); }
     if (st.turnNo >= TURN_LIMIT) return endByLimit(st);
     startTurn(st, 1 - p, rng);
   }
@@ -320,8 +372,8 @@
   function knockOut(st, owner, iid, rng) {
     const P = st.players[owner], c = P.chars[iid], d = def(c);
     if (abil(c, 'zombie_cat_herd')) { // every knockout, not once per game
-      if (flip(st, rng, 'Nine Lives', owner)) { c.dmg = d.hp - 10; log(st, `Nine Lives! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
-      log(st, `Nine Lives: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
+      if (flip(st, rng, AB(st, 'Nine Lives'), owner)) { c.dmg = d.hp - 10; log(st, `${AB(st, 'Nine Lives')}! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
+      log(st, `${AB(st, 'Nine Lives')}: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
     }
     if (d.revives && !c.revived) { // once per game: Pixie's Revival, Demi God's Immortality
       c.revived = true; c.dmg = d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `${d.reviveName || (abil(c, 'pixie') ? 'Revival' : 'Immortality')}! ${d.name} comes right back with 10 HP.`); return false;
@@ -363,7 +415,7 @@
     for (let i = 0; i < (d.koActs || 1); i++) if (drawAct(st, owner)) got++; // Presents Underneath: 2 instead of 1
     if (got) log(st, got > 1 ? `${d.koActs ? 'Presents Underneath: ' : ''}${P.name} draws ${got} Activity cards.` : `${P.name} draws an Activity card.`);
     const relief = benchSum(P, 'koDraw'); // Village Idiot's Comic Relief
-    if (relief && draw(st, owner, relief)) log(st, `Comic Relief: ${P.name} draws a card.`);
+    if (relief && draw(st, owner, relief)) log(st, `${AB(st, 'Comic Relief')}: ${P.name} draws a card.`);
     if (!P.arena && !P.bench.length) {
       st.phase = 'over'; st.winner = 1 - owner; st.pending = [];
       log(st, `${pname(st, 1 - owner)} wins! All of ${P.name}'s Players are knocked out.`);
@@ -522,7 +574,7 @@
       const at = dr.pool.indexOf(a.cid);
       if (at < 0) return 'That Player is already taken.';
       dr.pool.splice(at, 1);
-      const c = newChar(p, a.cid); P.chars[c.iid] = c; P.bench.push(c.iid);
+      const c = newChar(p, a.cid, st.xmas); P.chars[c.iid] = c; P.bench.push(c.iid);
       log(st, `${pname(st, p)} picks ${shortName(c)}.`);
       if (st.players.every(x => Object.keys(x.chars).length >= dr.size)) {
         st.phase = 'setup'; dr.turn = null;
@@ -556,20 +608,20 @@
         if (a.type !== 'promote' || !W.bench.includes(a.iid)) return W === P ? 'Choose a Bench Player to send into the Arena.' : `Choose which of ${W.name}'s Bench Players steps into the Arena.`;
         if (sunk(W, a.iid)) return `${shortName(W.chars[a.iid])} was dragged under and can't come back to the Arena yet.`;
         W.bench = W.bench.filter(x => x !== a.iid); W.arena = a.iid;
-        log(st, W === P ? `${shortName(W.chars[a.iid])} steps into the Arena.` : `Foresight: ${P.name} sends ${shortName(W.chars[a.iid])} into the Arena.`);
+        log(st, W === P ? `${shortName(W.chars[a.iid])} steps into the Arena.` : `${AB(st, 'Foresight')}: ${P.name} sends ${shortName(W.chars[a.iid])} into the Arena.`);
       } else if (pd.type === 'discardDown') {
         if (a.type !== 'discardDown' || !Array.isArray(a.cardIds) || a.cardIds.length !== pd.n) return `Discard exactly ${pd.n} card(s).`;
         const cs = takeFromHand(P, a.cardIds); if (!cs) return 'Card not in hand.';
         st.discard.push(...cs); log(st, `${P.name} discards ${cs.length} card(s) down to ${HAND_LIMIT}.`);
       } else if (pd.type === 'crystal') {
-        if (a.type !== 'crystalPick') return 'Pick a card from the Crystal Ball.';
+        if (a.type !== 'crystalPick') return `Pick a card from the ${act(st, 'crystal').name}.`;
         const i = pd.cards.findIndex(c => c.id === a.cardId); if (i < 0) return 'Pick one of the shown cards.';
         const [c] = pd.cards.splice(i, 1); P.hand.push(c);
         for (let j = pd.cards.length - 1; j >= 0; j--) st.deck.push(pd.cards[j]);
         deckOut(st); // the pick was the last card of the pile
-        log(st, `${P.name} takes a card from the Crystal Ball.`);
+        log(st, `${P.name} takes a card from the ${act(st, 'crystal').name}.`);
       } else if (pd.type === 'map') {
-        if (a.type !== 'mapPick') return 'Pick your cards from the Treasure Map.';
+        if (a.type !== 'mapPick') return `Pick your cards from the ${act(st, 'map').name}.`;
         const c = pd.cards.length ? st.deck.find(x => x.id === a.cardId) : null;
         if (pd.cards.length && !c) return 'Pick a playing card.';
         const ac = pd.acts.length ? st.actDeck.find(x => x.k === a.actK) : null;
@@ -628,7 +680,7 @@
         takeFromHand(P, [c.id]); st.discard.push(c);
         const dbl = heartsDouble(st, p), amt = healAmount(c, dbl);
         const healed = heal(st, tgt, amt);
-        log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}${dbl ? ' (Pure Heart doubles it)' : ''}.`);
+        log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}${dbl ? ` (${AB(st, 'Pure Heart')} doubles it)` : ''}.`);
         return null;
       }
       case 'heartDraw': {
@@ -718,23 +770,23 @@
   }
   function armored(st, target, dmg) {
     const n = target && def(target).armor;
-    if (n && dmg > 0) { log(st, `Rock Solid blocks ${Math.min(n, dmg)}.`); dmg = Math.max(0, dmg - n); }
+    if (n && dmg > 0) { log(st, `${AB(st, 'Rock Solid')} blocks ${Math.min(n, dmg)}.`); dmg = Math.max(0, dmg - n); }
     const b = dmg > 0 ? benchArmor(st, target) : 0;
-    if (b) { log(st, `Sanctuary blocks ${Math.min(b, dmg)}.`); dmg = Math.max(0, dmg - b); }
+    if (b) { log(st, `${AB(st, 'Sanctuary')} blocks ${Math.min(b, dmg)}.`); dmg = Math.max(0, dmg - b); }
     return dmg;
   }
   // Thorns (Poison Oak): an attack that damaged it hurts the attacker back. Not for a teammate's friendly fire.
   function thorns(st, p, me, victim, rng) {
     const n = victim && victim.owner !== p && def(victim).thorns;
     if (!n || st.phase !== 'play' || st.players[p].ko.includes(me.iid)) return;
-    log(st, `Thorns: ${shortName(me)} takes ${n}.`);
+    log(st, `${AB(st, 'Thorns')}: ${shortName(me)} takes ${n}.`);
     const by = st.by; st.by = victim.iid; damage(st, p, me.iid, n, rng); st.by = by;
   }
 
   function ghostly(st, target, dmg, rng) {
     if (!abil(target, 'ghost') || dmg <= 0) return dmg;
-    if (flip(st, rng, 'Apparition', target.owner)) { log(st, 'Apparition: heads, the attack passes right through Ghost.'); flipNote(st, 'Heads: Ghost takes no damage'); return 0; }
-    log(st, 'Apparition: tails.'); flipNote(st, 'Tails: full damage'); return dmg;
+    if (flip(st, rng, AB(st, 'Apparition'), target.owner)) { log(st, `${AB(st, 'Apparition')}: heads, the attack passes right through ${shortName(target)}.`); flipNote(st, `Heads: ${shortName(target)} takes no damage`); return 0; }
+    log(st, `${AB(st, 'Apparition')}: tails.`); flipNote(st, 'Tails: full damage'); return dmg;
   }
 
   // Street Rat's Dodge: any attack aimed at it flips a coin, and on heads the whole attack misses (damage and effects).
@@ -745,51 +797,53 @@
   function dreads(st, me, target, atk, rng) {
     if (!abil(target, 'grendel') || me.faced || !aimed(atk)) return false;
     me.faced = true;
-    if (flip(st, rng, 'Dread', me.owner)) { log(st, `Dread: heads, ${shortName(me)} holds its nerve.`); flipNote(st, 'Heads: the attack goes ahead'); return false;  }
-    log(st, `Dread: tails, ${shortName(me)} is too scared of ${shortName(target)} and the attack fails.`); flipNote(st, 'Tails: too scared, the attack fails'); return true;
+    if (flip(st, rng, AB(st, 'Dread'), me.owner)) { log(st, `${AB(st, 'Dread')}: heads, ${shortName(me)} holds its nerve.`); flipNote(st, 'Heads: the attack goes ahead'); return false;  }
+    log(st, `${AB(st, 'Dread')}: tails, ${shortName(me)} is too scared of ${shortName(target)} and the attack fails.`); flipNote(st, 'Tails: too scared, the attack fails'); return true;
   }
   function dodges(st, target, atk, rng) {
     if (!abil(target, 'street_rat')) return false;
     if (!aimed(atk)) return false;
-    if (flip(st, rng, 'Dodge', target.owner)) { log(st, `Dodge: heads, ${shortName(target)} scurries clear and the attack misses.`); flipNote(st, 'Heads: the attack misses'); return true; }
-    log(st, 'Dodge: tails.'); flipNote(st, 'Tails: the attack lands'); return false;
+    if (flip(st, rng, AB(st, 'Dodge'), target.owner)) { log(st, `${AB(st, 'Dodge')}: heads, ${shortName(target)} scurries clear and the attack misses.`); flipNote(st, 'Heads: the attack misses'); return true; }
+    log(st, `${AB(st, 'Dodge')}: tails.`); flipNote(st, 'Tails: the attack lands'); return false;
   }
 
   function playActivity(st, p, a, rng) {
     const P = st.players[p], O = st.players[1 - p], T = st.t;
     const card = P.acts.find(x => x.id === a.actId);
     if (!card) return 'Activity card not in hand.';
-    const k = card.k, nm = ACT_BY_ID[k].name;
+    const k = card.k, nm = act(st, k).name, X = st.xmas && XS.activities[k];
+    let xv = {}; // what a Christmas log line names
     const arena = P.arena && P.chars[P.arena];
     let msg = '', pestOf = null;
     switch (k) {
       case 'potion': {
         const t = P.chars[a.iid]; if (!t || P.ko.includes(a.iid)) return 'Choose one of your Players.';
         const cured = t.status.infect; delete t.status.infect; delete t.status.pest;
-        msg = `fully heals ${shortName(t)} (+${heal(st, t, Infinity)})${cured ? ' and cures its infection' : ''}`; break;
+        xv = { a: shortName(t) }; msg = `fully heals ${shortName(t)} (+${heal(st, t, Infinity)})${cured ? ' and cures its infection' : ''}`; break;
       }
       case 'teleport': {
         if (!P.bench.includes(a.to) || !arena) return 'Choose a Bench Player.';
-        if (T.retreated) return 'You have already retreated this turn. A Teleport Scroll counts as your retreat.';
+        if (T.retreated) return `You have already retreated this turn. A ${nm} counts as your retreat.`;
         if (sunk(P, a.to)) return `${shortName(P.chars[a.to])} was dragged under and can't come back to the Arena this turn.`;
         moveToBench(arena); P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
-        pestOf = [P, arena]; msg = `swaps in ${shortName(P.chars[a.to])}`; break;
+        pestOf = [P, arena]; xv = { a: shortName(arena), b: shortName(P.chars[a.to]) }; msg = `swaps in ${shortName(P.chars[a.to])}`; break;
       }
       case 'banish': {
         if (!O.bench.includes(a.iid) || !O.arena) return 'Choose an opposing Bench Player.';
         const old = O.chars[O.arena]; moveToBench(old);
         O.bench = O.bench.filter(x => x !== a.iid); O.bench.push(old.iid); O.arena = a.iid;
-        pestOf = [O, old]; msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
+        pestOf = [O, old]; xv = { a: shortName(O.chars[a.iid]) }; msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
       }
       case 'chest': {
         if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
-        const n = draw(st, p, 2); msg = `draws ${n} card${n === 1 ? '' : 's'}`; break;
+        const n = draw(st, p, 2); xv = { n }; msg = `draws ${n} card${n === 1 ? '' : 's'}`; break;
       }
       case 'glove': {
-        if (st.turnNo === 1) return "Thieves' Glove can't be played on the first turn of the game.";
+        if (st.turnNo === 1) return `${nm} can't be played on the first turn of the game.`;
         const r = stealRandom(st, p, rng, a.slot);
         if (!r) return 'Your opponent has no playing cards in hand.';
         if (st.tally) st.tally[p].sf = (st.tally[p].sf || 0) + 1; // Sticky Fingers badge
+        xv = { a: r.card, tail: r.full ? ' Their own hand was full, so it was discarded.' : '' };
         msg = r.full ? `steals ${r.card} from ${O.name}, but their own hand is full so it is discarded` : `steals ${r.card} from ${O.name}`; break;
       }
       case 'surge': T.extraAttach++; msg = 'can play one extra card this turn'; break;
@@ -797,7 +851,7 @@
         const t = O.chars[a.iid]; if (!t || O.ko.includes(a.iid)) return 'Choose an opposing Player.';
         const c = t.energy.find(x => x.id === a.cardId); if (!c) return 'Choose an attached card on that Player.';
         t.energy = t.energy.filter(x => x !== c); st.discard.push(c);
-        msg = `discards ${cardLabel(c)} from ${shortName(t)}`; break;
+        xv = { a: cardLabel(c) }; msg = `discards ${cardLabel(c)} from ${shortName(t)}`; break;
       }
       case 'rage': T.rage += 20; msg = 'powers up: +20 damage this turn'; break;
       case 'crystal': {
@@ -809,7 +863,7 @@
         }
         if (!cards.length) return 'The draw pile is empty.';
         st.pending.push({ type: 'crystal', player: p, cards });
-        msg = 'gazes into the Crystal Ball'; break;
+        msg = `gazes into the ${nm}`; break;
       }
       case 'soullink': {
         const to = P.chars[a.to]; if (!to || P.ko.includes(a.to)) return 'Choose one of your Players.';
@@ -822,12 +876,12 @@
           const from = Object.values(P.chars).find(c => c.energy.some(e => e.id === id));
           const e = from.energy.find(x => x.id === id); from.energy = from.energy.filter(x => x !== e); to.energy.push(e);
         }
-        msg = `moves ${ids.length} card${ids.length === 1 ? "" : "s"} to ${shortName(to)}`; break;
+        xv = { n: ids.length, a: shortName(to) }; msg = `moves ${ids.length} card${ids.length === 1 ? "" : "s"} to ${shortName(to)}`; break;
       }
       case 'mirror': {
         if (!arena) return 'No Arena Player.';
         arena.status.mirror = true; // free: no card from the hand
-        msg = `shields ${shortName(arena)} until next turn`; break;
+        xv = { a: shortName(arena) }; msg = `shields ${shortName(arena)} until next turn`; break;
       }
       case 'phoenix': {
         if (!P.ko.includes(a.iid)) return 'Choose a knocked-out Player.';
@@ -836,7 +890,7 @@
         takeFromHand(P, ids); st.discard.push(...cs);
         const c = P.chars[a.iid]; c.dmg = def(c).hp - 30; c.status = {};
         P.ko = P.ko.filter(x => x !== a.iid); P.bench.push(a.iid);
-        msg = `revives ${shortName(c)} to the Bench with 30 HP`; break;
+        xv = { a: shortName(c) }; msg = `revives ${shortName(c)} to the Bench with 30 HP`; break;
       }
       case 'map': {
         // search both piles: any 1 playing card (if there is room in hand) and any 1 Activity card
@@ -854,7 +908,7 @@
         if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
         const c = st.discard.find(x => x.id === a.cardId); if (!c) return 'Choose a card from the discard pile.';
         st.discard = st.discard.filter(x => x !== c); P.hand.push(c);
-        msg = `takes ${cardLabel(c)} from the discard pile`; break;
+        xv = { a: cardLabel(c) }; msg = `takes ${cardLabel(c)} from the discard pile`; break;
       }
       case 'trap': {
         if (!arena) return 'No Arena Player.';
@@ -862,18 +916,20 @@
         arena.status.trap = true;
         // hidden: only the owner is told, and the card stays face down until the trap springs or expires
         P.acts = P.acts.filter(x => x !== card); (P.traps = P.traps || []).push(card); T.actUsed = true;
-        const line = `${P.name} plays ${nm}: rigs ${shortName(arena)}, hidden from ${O.name}. An attacker takes 30 next turn.`;
+        const line = `${P.name} plays ${nm}: ${st.xmas ? 'ices the steps under' : 'rigs'} ${shortName(arena)}, hidden from ${O.name}. An attacker takes 30 next turn.`;
         log(st, line, p);
-        setEvent(st, { type: 'activity', by: p, only: p, icon: ACT_BY_ID[k].icon, lines: [line] });
+        setEvent(st, { type: 'activity', by: p, only: p, icon: act(st, k).icon, lines: [line] });
         return null;
       }
       case 'loaded': P.loaded = 2; msg = 'every coin flip goes their way this turn and next'; break;
       default: return 'Unknown Activity card.';
     }
     P.acts = P.acts.filter(x => x !== card); st.actDiscard.push(card); T.actUsed = true;
-    log(st, `${P.name} plays ${nm}: ${msg}.`);
+    // the Christmas deck tells it its own way ("Ruston threw Henry's 7♦ in the fire.")
+    const said = X ? xline(X.log, P, O, xv) + (xv.tail || '') : `${P.name} plays ${nm}: ${msg}.`;
+    log(st, said);
     if (pestOf) pestSpread(st, pestOf[0], pestOf[1]);
-    setEvent(st, { type: 'activity', by: p, icon: ACT_BY_ID[k].icon, lines: [`${P.name} plays ${nm}: ${msg}.`] });
+    setEvent(st, { type: 'activity', by: p, icon: act(st, k).icon, lines: X ? [nm + ': ' + said] : [said] });
     return null;
   }
 
@@ -951,8 +1007,8 @@
     }
     st.cap = []; st.hits = []; st.revivedNow = null;
     const koSeen = O.ko.slice(); // for Last Laugh
-    if (st.tally && atk.name === 'Vanity Flex') st.tally[p].flex = (st.tally[p].flex || 0) + 1; // Peacock badge
-    log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `Mimic → ${atk.name}` : atk.name}!`);
+    if (st.tally && (atk.base || atk.name) === 'Vanity Flex') st.tally[p].flex = (st.tally[p].flex || 0) + 1; // Peacock badge
+    log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `${own.name} → ${atk.name}` : atk.name}!`);
     if (atk.effect === 'lure' && a.pull) {
       moveToBench(foe);
       O.bench = O.bench.filter(x => x !== a.pull); O.bench.push(foe.iid); O.arena = a.pull;
@@ -1002,7 +1058,7 @@
     }
 
     // main damage
-    st.by = me.iid; st.atk = atk.name; // knockouts from here on are this attacker's, with this attack (see knockOut)
+    st.by = me.iid; st.atk = atk.base || atk.name; // knockouts from here on are this attacker's, with this attack (see knockOut)
     let base = atk.dmg;
     if (dodged) base = 0;
     if (atk.effect === 'triplesnap' && !dodged) {
@@ -1025,7 +1081,7 @@
     }
     if (atk.perFoeEnergy && target.energy.length && !dodged) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} attached card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
     if (atk.pairBonus && !dodged) { const n = pairBonus(me, atk); if (n) { base += n; log(st, `${atk.name}: +${n} for ${n === atk.pairBonus[1] ? 'three of a kind' : 'a pair'} attached.`); } }
-    if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
+    if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `${atk.name}: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
     const raged = T.rage > 0 && !dodged; // Rage Draught adds its damage even to an attack that does none (Possession)
@@ -1040,12 +1096,12 @@
       const lit = benchBoost(P, me);
       if (lit) { dmg += lit; log(st, `${boostName(P)}: +${lit}.`); }
       if (atk.perHeart) { const h = me.energy.filter(isHeart).length; if (h) { dmg += atk.perHeart * h; log(st, `+${atk.perHeart * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
-      if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `Blood Feud: +${myDef.feud.n}.`); }
+      if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `${AB(st, 'Blood Feud')}: +${myDef.feud.n}.`); }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
       }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
-      if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, 'Mirror Shield blocks all damage!'); }
-      if (target.status.shell) { dmg = Math.max(0, dmg - target.status.shell); log(st, `Shell Up blocks ${target.status.shell}.`); }
+      if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, `${act(st, 'mirror').name} blocks all damage!`); }
+      if (target.status.shell) { dmg = Math.max(0, dmg - target.status.shell); log(st, `${shellName(target)} blocks ${target.status.shell}.`); }
       dmg = armored(st, target, dmg);
       dmg = ghostly(st, target, dmg, rng);
     }
@@ -1059,7 +1115,7 @@
     if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
     if (ko && st.tally && def(target).hp >= 100 && untouched && target === foe) st.tally[p].op = true; // One Punch badge: a 100+ HP Player from full health in one hit
     if (ko && st.tally && def(target).hp >= 100) {
-      if (atk.name === 'Tiny Punch') st.tally[p].tm = true; // Tiny But Mighty badge: Tiny Punch finishes a Player of 100 HP or more
+      if ((atk.base || atk.name) === 'Tiny Punch') st.tally[p].tm = true; // Tiny But Mighty badge: Tiny Punch finishes a Player of 100 HP or more
       if (me.cid === 'village_idiot') st.tally[p].dg = true; // David and Goliath badge: Village Idiot finishes one
     }
 
@@ -1155,10 +1211,10 @@
     }
     for (const iid of O.ko) { // Jester's Last Laugh: this attack knocked him out, so the attacker pays for it
       const n = !koSeen.includes(iid) && def(O.chars[iid]).lastLaugh;
-      if (n && st.phase === 'play' && !P.ko.includes(me.iid)) { log(st, `Last Laugh! ${shortName(me)} takes ${n}.`); const by = st.by; st.by = iid; damage(st, p, me.iid, n, rng); st.by = by; }
+      if (n && st.phase === 'play' && !P.ko.includes(me.iid)) { log(st, `${AB(st, 'Last Laugh')}! ${shortName(me)} takes ${n}.`); const by = st.by; st.by = iid; damage(st, p, me.iid, n, rng); st.by = by; }
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
-      log(st, `Booby Trap! ${shortName(me)} takes 30.`);
+      log(st, st.xmas ? xline(XS.activities.trap.log, O, P, { a: shortName(me) }) : `Booby Trap! ${shortName(me)} takes 30.`);
       if (damage(st, p, me.iid, 30, rng) && st.tally) st.tally[1 - p].ge = true; // Got 'Em badge: the trap knocks out the attacker
     }
 
@@ -1169,13 +1225,13 @@
     // Oracle's Foresight: she knocked out the opposing Arena Player, so her owner picks its replacement
     if (st.phase === 'play' && ko && abil(me, 'gypsy') && !P.ko.includes(me.iid)) {
       const pr = st.pending.find(x => x.type === 'promote' && x.player === 1 - p && x.of == null);
-      if (pr) { pr.player = p; pr.of = 1 - p; log(st, `Foresight: ${P.name} chooses who steps into the Arena for ${O.name}.`); }
+      if (pr) { pr.player = p; pr.of = 1 - p; log(st, `${AB(st, 'Foresight')}: ${P.name} chooses who steps into the Arena for ${O.name}.`); }
     }
 
     if (st.tally) {
       const theirs = O.ko.length - koWas[1], mine = P.ko.length - koWas[0];
       if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
-      if (atk.name === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true; // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
+      if ((atk.base || atk.name) === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true; // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
     }
     delete st.by; delete st.atk;
     setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
@@ -1191,7 +1247,7 @@
   }
   // what to call it in the log: the ability of whoever is giving the boost (both names when two of them are on the Bench)
   function boostName(P) {
-    const names = [...new Set(P.bench.map(i => P.chars[i] && BY_ID[P.chars[i].cid]).filter(d => d && d.benchBoost).map(d => d.boostName || 'Bench boost'))];
+    const names = [...new Set(P.bench.map(i => P.chars[i] && BY_ID[P.chars[i].cid] && def(P.chars[i])).filter(d => d && d.benchBoost).map(d => d.boostName || 'Bench boost'))];
     return names.join(' and ') || 'Bench boost';
   }
 
@@ -1219,25 +1275,25 @@
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their attached cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
     }
-    add(rage, 'Rage Draught');
+    add(rage, act(st, 'rage').name);
     if (printed) {
     if (def(me).lastNerve && def(me).hp - me.dmg <= def(me).nerveAt) add(def(me).lastNerve, 'Last Nerve');
     add(benchBoost(P, me), boostName(P));
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
     if (target) {
       out.target = target.iid;
-      if (def(me).feud && target.cid === def(me).feud.vs) add(def(me).feud.n, 'Blood Feud');
+      if (def(me).feud && target.cid === def(me).feud.vs) add(def(me).feud.n, AB(st, 'Blood Feud'));
       if (target === foe && CLASSES[def(me).cls].beats === def(target).cls) add(CLASS_BONUS, 'class bonus');
     }
     }
     if (target) out.target = target.iid;
     if (me.status.curse) add(-Math.min(20, d), 'Cursed');
     if (target) {
-      if (target.status.mirror && target === foe) { out.notes.push('blocked by Mirror Shield'); d = 0; }
-      if (target.status.shell) add(-Math.min(target.status.shell, d), 'Shell Up');
-      if (def(target).armor) add(-Math.min(def(target).armor, Math.max(0, d)), 'Rock Solid');
+      if (target.status.mirror && target === foe) { out.notes.push('blocked by ' + act(st, 'mirror').name); d = 0; }
+      if (target.status.shell) add(-Math.min(target.status.shell, d), shellName(target));
+      if (def(target).armor) add(-Math.min(def(target).armor, Math.max(0, d)), AB(st, 'Rock Solid'));
       const sanc = O.bench.includes(target.iid) ? benchSum(O, 'benchArmor') : 0;
-      if (sanc) add(-Math.min(sanc, Math.max(0, d)), 'Sanctuary');
+      if (sanc) add(-Math.min(sanc, Math.max(0, d)), AB(st, 'Sanctuary'));
     }
     out.dmg = Math.max(0, d);
     out.low = atk.flipBonus ? Math.max(0, out.dmg - atk.flipBonus) : atk.plus ? Math.max(0, out.dmg - (snapMax(atk) - atk.plus)) : 0;
@@ -1327,7 +1383,7 @@
   }
 
   const api = { benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
+    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
