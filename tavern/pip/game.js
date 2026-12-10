@@ -1,0 +1,323 @@
+// The Legend of Pip: the screen. Phaser draws the room from logic.js every frame and reads the keys and buttons.
+// All the rules live in logic.js. Shapes are drawn in code, no art files yet (v1).
+// Nothing in this file is loaded by the card game.
+(function () {
+  const L = window.TAVERN_PIP;
+  const T = 48;                       // pixels per tile on the canvas (the page scales it to fit)
+  const k = T / 32;                   // drawing sizes below are written for 32px tiles
+  const W = L.ROOM.cols * T, H = L.ROOM.rows * T;
+  const $ = id => document.getElementById(id);
+
+  // ---------- best score, kept on this device only ----------
+  const BEST_KEY = 'motley52.pip.best';
+  let best = 0;
+  try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch (e) { /* storage blocked */ }
+  function saveBest(n) { best = Math.max(best, n); try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* storage blocked */ } }
+
+  // ---------- sound: tiny beeps, no files ----------
+  let soundOn = true, ctx = null;
+  try { soundOn = localStorage.getItem('motley52.pip.sound') !== 'off'; } catch (e) { /* storage blocked */ }
+  function beep(freq, dur, type = 'square', vol = 0.06, slide = 0) {
+    if (!soundOn) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) { /* no audio */ }
+  }
+  const SOUNDS = {
+    shoot: () => beep(880, 0.06, 'square', 0.03, -300),
+    hit: () => beep(220, 0.07, 'square', 0.05, -80),
+    enemyDown: () => beep(330, 0.18, 'triangle', 0.07, -250),
+    hurt: () => beep(140, 0.25, 'sawtooth', 0.07, -60),
+    chestLocked: () => beep(120, 0.08, 'square', 0.04),
+    key: () => { beep(660, 0.1, 'triangle', 0.07); setTimeout(() => beep(990, 0.18, 'triangle', 0.07), 90); },
+    heart: () => beep(740, 0.15, 'triangle', 0.07, 200),
+    potion: () => { beep(523, 0.1, 'sine', 0.08); setTimeout(() => beep(784, 0.2, 'sine', 0.08), 100); },
+    poison: () => beep(200, 0.3, 'sawtooth', 0.06, -120),
+    applause: () => { for (let i = 0; i < 6; i++) setTimeout(() => beep(2000 + Math.random() * 1500, 0.03, 'square', 0.02), i * 55); },
+    roomClear: () => { [523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, 0.12, 'triangle', 0.06), i * 80)); },
+    gameOver: () => { [392, 330, 262].forEach((f, i) => setTimeout(() => beep(f, 0.22, 'triangle', 0.07), i * 160)); },
+  };
+  const soundBtn = $('sound');
+  function showSound() { soundBtn.textContent = soundOn ? 'Sound on' : 'Sound off'; soundBtn.setAttribute('aria-pressed', String(soundOn)); }
+  soundBtn.addEventListener('click', () => { soundOn = !soundOn; try { localStorage.setItem('motley52.pip.sound', soundOn ? 'on' : 'off'); } catch (e) { /* storage blocked */ } showSound(); });
+  showSound();
+
+  // ---------- input: keyboard and the on-screen pad share one list of held directions ----------
+  // The newest direction pressed wins, so there are never diagonals.
+  const held = [];
+  let fireHeld = false, firePressed = false;
+  function press(dir) { const i = held.indexOf(dir); if (i >= 0) held.splice(i, 1); held.push(dir); }
+  function release(dir) { const i = held.indexOf(dir); if (i >= 0) held.splice(i, 1); }
+  function fireDown() { if (!fireHeld) firePressed = true; fireHeld = true; $('fire').classList.add('on'); }
+  function fireUp() { fireHeld = false; $('fire').classList.remove('on'); }
+  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
+  window.addEventListener('keydown', e => {
+    if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key]); }
+    else if (e.key === ' ' || e.key === 'z' || e.key === 'Z') { e.preventDefault(); if (!e.repeat) fireDown(); }
+    else if (e.key === 'Enter' && !playing) { e.preventDefault(); begin(); }
+  });
+  window.addEventListener('keyup', e => {
+    if (KEYS[e.key]) release(KEYS[e.key]);
+    else if (e.key === ' ' || e.key === 'z' || e.key === 'Z') fireUp();
+  });
+  window.addEventListener('blur', () => { held.length = 0; fireUp(); });
+
+  for (const b of document.querySelectorAll('.dpad .key')) {
+    const dir = b.dataset.dir;
+    const on = e => { e.preventDefault(); press(dir); b.classList.add('on'); };
+    const off = e => { e.preventDefault(); release(dir); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  // sliding a thumb across the pad switches direction without lifting. Lifting anywhere on the pad lets go of every direction.
+  const dpad = $('pad').querySelector('.dpad');
+  dpad.addEventListener('pointerdown', e => { if (e.target.hasPointerCapture && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId); });
+  const letGo = () => { for (const b of document.querySelectorAll('.dpad .key')) { release(b.dataset.dir); b.classList.remove('on'); } };
+  dpad.addEventListener('pointerup', letGo); dpad.addEventListener('pointercancel', letGo);
+  window.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse' && !e.target.closest?.('.fire')) letGo(); });
+  dpad.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && !e.buttons) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const dir = el && el.dataset && el.dataset.dir;
+    if (dir && held[held.length - 1] !== dir) {
+      for (const b of document.querySelectorAll('.dpad .key')) { b.classList.toggle('on', b.dataset.dir === dir); release(b.dataset.dir); }
+      press(dir);
+    }
+  });
+  const fireBtn = $('fire');
+  fireBtn.addEventListener('pointerdown', e => { e.preventDefault(); fireDown(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) fireBtn.addEventListener(ev, e => { e.preventDefault(); fireUp(); });
+  fireBtn.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- the game state and the page around the canvas ----------
+  let state = L.newGame();
+  let playing = false;
+  let scene = null;
+
+  function showHud() {
+    $('rooms').textContent = state.roomsCleared;
+    const h = state.pip.hearts;
+    $('hearts').innerHTML = '♥'.repeat(h) + '<i>' + '♥'.repeat(L.TUNE.hearts - h) + '</i>';
+    $('best').textContent = best;
+  }
+  function shakeHearts() { const el = $('hearts'); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+  let noteTimer = 0;
+  function note(text, ms = 1400) {
+    const el = $('note'); el.textContent = text; el.classList.remove('hidden');
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => el.classList.add('hidden'), ms);
+  }
+
+  function begin() {
+    state = L.newGame();
+    held.length = 0; fireUp();
+    playing = true;
+    $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
+    showHud();
+    if (scene) scene.cameras.main.fadeIn(250, 0, 0, 0);
+    note('Clear the room', 1200);
+  }
+  $('start').addEventListener('click', begin);
+  $('again').addEventListener('click', begin);
+
+  function finish() {
+    playing = false;
+    const n = state.roomsCleared, newBest = n > best;
+    saveBest(n); showHud();
+    $('final').textContent = n === 1 ? '1 room cleared' : `${n} rooms cleared`;
+    $('finalSub').textContent = newBest && n > 0 ? 'A new best on this device!' : `Best on this device: ${best}`;
+    setTimeout(() => $('overCard').classList.remove('hidden'), 700);
+  }
+
+  // ---------- colors ----------
+  const hsl = (h, s, l) => Phaser.Display.Color.HSLToColor(((h % 360) + 360) % 360 / 360, s, l).color;
+  // a fixed speck pattern per tile so floors look worn but do not flicker
+  const speck = (c, r, n) => ((c * 73856093) ^ (r * 19349663) ^ (n * 83492791)) >>> 0;
+
+  const ITEM_POP = { key: '🗝️ Key!', heart: '❤️ +1', potion: '🧪 Full heal', poison: '☠️ Poison', applause: '👏' };
+
+  // ---------- the Phaser scene ----------
+  class RoomScene extends Phaser.Scene {
+    constructor() { super('room'); }
+    create() {
+      scene = this;
+      this.g = this.add.graphics();
+      showHud();
+    }
+
+    pop(x, y, text, color = '#ffffff') {
+      const t = this.add.text(x * T, y * T, text, { fontFamily: 'Inter, system-ui, sans-serif', fontSize: `${Math.round(18 * k)}px`, fontStyle: '800', color, stroke: '#000000', strokeThickness: 4 * k }).setOrigin(0.5);
+      this.tweens.add({ targets: t, y: t.y - 30 * k, alpha: 0, duration: 1100, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    }
+
+    puff(x, y, color) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2, dot = this.add.circle(x * T, y * T, 3 * k, color);
+        this.tweens.add({ targets: dot, x: x * T + Math.cos(a) * 18 * k, y: y * T + Math.sin(a) * 18 * k, alpha: 0, duration: 380, onComplete: () => dot.destroy() });
+      }
+    }
+
+    handle(events) {
+      for (const e of events) {
+        if (SOUNDS[e.type]) SOUNDS[e.type]();
+        if (e.type === 'hurt') { this.cameras.main.shake(140, 0.008); shakeHearts(); }
+        if (e.type === 'enemyDown') this.puff(e.x, e.y, 0x9be36a);
+        if (e.type === 'chestLocked') note('Beat every creature first');
+        if (e.type === 'roomSafe') note('Room clear! Open a chest', 1600);
+        if (e.type === 'chest') {
+          const colors = { key: '#f2c14e', heart: '#ff6b6b', potion: '#7fd4ff', poison: '#b48cff', applause: '#ffffff' };
+          this.pop(e.c + 0.5, e.r + 0.1, ITEM_POP[e.item], colors[e.item]);
+          if (SOUNDS[e.item]) SOUNDS[e.item]();
+          if (e.item === 'key') note('The door is open!', 1600);
+          if (e.item === 'poison') { this.cameras.main.flash(180, 120, 60, 200); shakeHearts(); }
+        }
+        if (e.type === 'roomClear') { this.cameras.main.fadeIn(300, 0, 0, 0); note(`Room ${e.rooms + 1}`, 1000); }
+        if (e.type === 'gameOver') { this.cameras.main.shake(300, 0.012); finish(); }
+      }
+      if (events.length) showHud();
+    }
+
+    update(time, delta) {
+      if (playing) {
+        L.step(state, Math.min(delta / 1000, 0.05), { dir: held[held.length - 1] || null, fire: fireHeld, firePressed });
+        firePressed = false;
+        this.handle(state.events);
+      }
+      this.draw(time / 1000);
+    }
+
+    draw(t) {
+      const g = this.g, room = state.room, hue = room.palette.hue;
+      g.clear();
+      const floorA = hsl(hue, 0.22, 0.24), floorB = hsl(hue, 0.22, 0.21), floorSpeck = hsl(hue, 0.2, 0.17);
+      const wall = hsl(hue, 0.28, 0.40), wallTop = hsl(hue, 0.30, 0.52), wallDark = hsl(hue, 0.32, 0.26);
+
+      // floor and walls
+      for (let r = 0; r < L.ROOM.rows; r++) for (let c = 0; c < L.ROOM.cols; c++) {
+        const x = c * T, y = r * T, tile = room.grid[r][c];
+        if (tile === L.WALL) {
+          g.fillStyle(wall); g.fillRect(x, y, T, T);
+          g.fillStyle(wallTop); g.fillRect(x, y, T, 6 * k);
+          g.fillStyle(wallDark); g.fillRect(x, y + T - 6 * k, T, 6 * k);
+          g.fillStyle(wallDark, 0.5); g.fillRect(x + (speck(c, r, 1) % 2 ? 6 : 18) * k, y + 12 * k, 10 * k, 3 * k);
+          continue;
+        }
+        g.fillStyle((c + r) % 2 ? floorA : floorB); g.fillRect(x, y, T, T);
+        const sp = speck(c, r, 2);
+        if (sp % 3 === 0) { g.fillStyle(floorSpeck); g.fillRect(x + (sp % 24 + 4) * k, y + ((sp >> 5) % 24 + 4) * k, 3 * k, 3 * k); }
+      }
+
+      // the door
+      { const x = L.DOOR.c * T, y = L.DOOR.r * T;
+        g.fillStyle(wall); g.fillRect(x, y, T, T);
+        if (room.door.open) {
+          g.fillStyle(0x05060a); g.fillRoundedRect(x + 4 * k, y + 2 * k, T - 8 * k, T - 2 * k, { tl: 12 * k, tr: 12 * k, bl: 0, br: 0 });
+          g.fillStyle(0xf2c14e, 0.18 + 0.12 * Math.sin(t * 5)); g.fillRect(x + 4 * k, y + T - 6 * k, T - 8 * k, 6 * k);
+        } else {
+          g.fillStyle(0x5a3a1c); g.fillRoundedRect(x + 4 * k, y + 2 * k, T - 8 * k, T - 2 * k, { tl: 12 * k, tr: 12 * k, bl: 0, br: 0 });
+          g.lineStyle(2 * k, 0x3a240f); g.lineBetween(x + 12 * k, y + 6 * k, x + 12 * k, y + T); g.lineBetween(x + 20 * k, y + 6 * k, x + 20 * k, y + T);
+          g.fillStyle(0xf2c14e); g.fillCircle(x + 16 * k, y + 19 * k, 4 * k); g.fillRect(x + 14.5 * k, y + 19 * k, 3 * k, 7 * k);
+          g.fillStyle(0x2a1d00); g.fillCircle(x + 16 * k, y + 19 * k, 1.5 * k);
+        }
+      }
+
+      // chests
+      for (const ch of room.chests) {
+        const cx = (ch.c + 0.5) * T, cy = (ch.r + 0.5) * T, a = ch.lost ? 0.3 : 1;
+        if (room.safe && !ch.opened && !ch.lost) { g.fillStyle(0xf2c14e, 0.14 + 0.1 * Math.sin(t * 4 + ch.c)); g.fillCircle(cx, cy, 15 * k); }
+        g.fillStyle(0x000000, 0.3 * a); g.fillEllipse(cx, cy + 10 * k, 24 * k, 6 * k);
+        if (ch.opened) {
+          g.fillStyle(0x6b4220, a); g.fillRect(cx - 11 * k, cy - 2 * k, 22 * k, 12 * k);
+          g.fillStyle(0x1a0f06, a); g.fillRect(cx - 9 * k, cy - 2 * k, 18 * k, 4 * k);
+          g.fillStyle(0x8b5a2b, a); g.fillRect(cx - 11 * k, cy - 14 * k, 22 * k, 6 * k);
+          g.fillStyle(0xf2c14e, a); g.fillRect(cx - 11 * k, cy + 3 * k, 22 * k, 2 * k);
+        } else {
+          g.fillStyle(ch.lost ? 0x555555 : 0x8b5a2b, a); g.fillRoundedRect(cx - 11 * k, cy - 9 * k, 22 * k, 19 * k, 3 * k);
+          g.fillStyle(ch.lost ? 0x333333 : 0x6b4220, a); g.fillRect(cx - 11 * k, cy - 2 * k, 22 * k, 2 * k);
+          g.fillStyle(ch.lost ? 0x777777 : 0xf2c14e, a); g.fillRect(cx - 7 * k, cy - 9 * k, 2 * k, 19 * k); g.fillRect(cx + 5 * k, cy - 9 * k, 2 * k, 19 * k);
+          g.fillRect(cx - 2 * k, cy - 2 * k, 4 * k, 5 * k);
+        }
+      }
+
+      // enemies: Murklings, little swamp blobs with big eyes
+      const p = state.pip;
+      for (const e of room.enemies) {
+        const ex = e.x * T, ey = e.y * T, bob = Math.sin(t * 8 + e.id * 1.7) * 1.5 * k;
+        g.fillStyle(0x000000, 0.3); g.fillEllipse(ex, ey + 9 * k, 22 * k, 6 * k);
+        const body = e.flash > 0 ? 0xffffff : (e.hp < L.TUNE.enemyHp ? 0x5aa83c : 0x3f8f3a);
+        g.fillStyle(body); g.fillEllipse(ex, ey + bob, 24 * k, 20 * k);
+        g.fillStyle(0x2c6b2a); g.fillEllipse(ex, ey + 6 * k + bob, 20 * k, 6 * k);
+        const lx = Math.sign(p.x - e.x) * 1.5 * k, ly = Math.sign(p.y - e.y) * 1.5 * k;
+        for (const side of [-1, 1]) {
+          g.fillStyle(0xffffff); g.fillCircle(ex + side * 5 * k, ey - 3 * k + bob, 4 * k);
+          g.fillStyle(0x10140c); g.fillCircle(ex + side * 5 * k + lx, ey - 3 * k + bob + ly, 2 * k);
+        }
+      }
+
+      // arrows
+      for (const a of state.arrows) {
+        const d = L.DIRS[a.dir], ax = a.x * T, ay = a.y * T;
+        g.lineStyle(2.5 * k, 0xe8d8b0); g.lineBetween(ax - d.x * 12 * k, ay - d.y * 12 * k, ax, ay);
+        g.fillStyle(0xd8dde6); g.fillTriangle(ax + d.x * 5 * k, ay + d.y * 5 * k, ax - d.y * 3 * k, ay + d.x * 3 * k, ax + d.y * 3 * k, ay - d.x * 3 * k);
+        g.fillStyle(0xe5484d); g.fillRect(ax - d.x * 12 * k - 1.5 * k, ay - d.y * 12 * k - 1.5 * k, 3 * k, 3 * k);
+      }
+
+      this.drawPip(g, p, t);
+
+      // the room gets a little darker at the edges
+      g.fillStyle(0x000000, 0.12); g.fillRect(0, 0, W, 4 * k); g.fillRect(0, H - 4 * k, W, 4 * k);
+    }
+
+    // Pip: copper hair in two round buns, pointed ears, blue tunic with a gold belt, a short bow on the side she aims
+    drawPip(g, p, t) {
+      if (p.hurt > 0 && Math.floor(p.hurt * 12) % 2 === 0) return; // blink while she cannot be hit
+      const x = p.x * T, y = p.y * T, aim = L.shotDirection(p), d = L.DIRS[aim];
+      const step = p.moving ? Math.sin(t * 18) * 1.5 * k : 0;
+      g.fillStyle(0x000000, 0.3); g.fillEllipse(x, y + 12 * k, 20 * k, 6 * k);
+      // legs
+      g.fillStyle(0x3b2a1a); g.fillRect(x - 5 * k, y + 5 * k + step, 4 * k, 7 * k); g.fillRect(x + 1 * k, y + 5 * k - step, 4 * k, 7 * k);
+      // tunic
+      g.fillStyle(0x2f6fd6); g.fillTriangle(x - 10 * k, y + 8 * k, x + 10 * k, y + 8 * k, x, y - 6 * k); g.fillRect(x - 7 * k, y - 4 * k, 14 * k, 10 * k);
+      g.fillStyle(0xf2c14e); g.fillRect(x - 7 * k, y + 2 * k, 14 * k, 2 * k);
+      // head and ears
+      const skin = 0xf2c9a0;
+      g.fillStyle(skin);
+      g.fillTriangle(x - 7 * k, y - 11 * k, x - 13 * k, y - 15 * k, x - 6 * k, y - 7 * k);
+      g.fillTriangle(x + 7 * k, y - 11 * k, x + 13 * k, y - 15 * k, x + 6 * k, y - 7 * k);
+      g.fillCircle(x, y - 10 * k, 7 * k);
+      // hair: two buns on top, a fringe when she faces down or sideways
+      const hair = 0xc8552a;
+      g.fillStyle(hair); g.fillCircle(x - 6 * k, y - 17 * k, 4 * k); g.fillCircle(x + 6 * k, y - 17 * k, 4 * k);
+      if (aim === 'up') g.fillCircle(x, y - 11 * k, 7 * k);
+      else { g.fillRect(x - 7 * k, y - 17 * k, 14 * k, 5 * k); }
+      // eyes
+      if (aim !== 'up') {
+        g.fillStyle(0x1a1a2e);
+        if (aim === 'down') { g.fillRect(x - 4 * k, y - 10 * k, 2 * k, 3 * k); g.fillRect(x + 2 * k, y - 10 * k, 2 * k, 3 * k); }
+        else g.fillRect(x + d.x * 3 * k - 1 * k, y - 10 * k, 2 * k, 3 * k);
+      }
+      // bow
+      const bx = x + d.x * 12 * k, by = y - 2 * k + d.y * 10 * k, ang = Math.atan2(d.y, d.x);
+      g.lineStyle(2.5 * k, 0x8a5a2b);
+      g.beginPath(); g.arc(bx, by, 9 * k, ang - 1.2, ang + 1.2); g.strokePath();
+      g.lineStyle(1 * k, 0xf8ecd6);
+      g.lineBetween(bx + Math.cos(ang - 1.2) * 9 * k, by + Math.sin(ang - 1.2) * 9 * k, bx + Math.cos(ang + 1.2) * 9 * k, by + Math.sin(ang + 1.2) * 9 * k);
+    }
+  }
+
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    width: W, height: H,
+    backgroundColor: '#0b0d14',
+    scale: { mode: Phaser.Scale.NONE },
+    render: { antialias: true },
+    banner: false,
+    scene: RoomScene,
+  });
+})();

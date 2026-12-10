@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#24130a">
+<meta name="robots" content="noindex">
+<title>The Legend of Pip · Motley52 Tavern</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pip.css?v=1">
+</head>
+<body>
+<main id="pipgame">
+  <header>
+    <h1>The Legend of Pip</h1>
+    <button class="chip" id="sound" type="button" aria-pressed="true">Sound on</button>
+  </header>
+
+  <div class="hud">
+    <div><span>Rooms</span><b id="rooms">0</b></div>
+    <div class="wide"><span>Hearts</span><b id="hearts" class="hearts">♥♥♥♥</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+  </div>
+
+  <div class="stage">
+    <div id="game" aria-label="The room"></div>
+    <div class="note hidden" id="note"></div>
+    <div class="overlay" id="startCard">
+      <div class="title">Pip</div>
+      <p>Clear the room, open chests to find the key, and go through the door. How deep can you get?</p>
+      <button class="big" id="start" type="button">Start</button>
+    </div>
+    <div class="overlay hidden" id="overCard">
+      <div class="title lost">Pip is out</div>
+      <div class="final" id="final"></div>
+      <div class="sub" id="finalSub"></div>
+      <button class="big" id="again" type="button">Play again</button>
+    </div>
+  </div>
+
+  <div class="pad" id="pad">
+    <div class="dpad">
+      <button class="key up" data-dir="up" type="button" aria-label="Up">▲</button>
+      <button class="key left" data-dir="left" type="button" aria-label="Left">◀</button>
+      <button class="key right" data-dir="right" type="button" aria-label="Right">▶</button>
+      <button class="key down" data-dir="down" type="button" aria-label="Down">▼</button>
+    </div>
+    <button class="fire" id="fire" type="button">FIRE</button>
+  </div>
+  <p class="keys">Keyboard: arrow keys move, space or Z fires.</p>
+
+  <details class="how">
+    <summary>How to play</summary>
+    <ol>
+      <li>Pip shoots the opposite way from where she walks. Step back and fire.</li>
+      <li>Standing still, she shoots the way she last shot.</li>
+      <li>Hold fire for a steady stream, or tap it to shoot faster. Arrows never run out.</li>
+      <li>Beat every creature in the room. Then walk into the chests to open them.</li>
+      <li>One chest has the key. Once you find it, the chests you did not open are gone, so choose well.</li>
+      <li>The other chests hold a heart, a potion that heals you fully, poison that costs a heart, or just applause.</li>
+      <li>The key opens the door at the top. Each room you get through is one point.</li>
+    </ol>
+  </details>
+  <a class="back" href="../../">Back to the card table</a>
+</main>
+<script src="../lib/phaser.min.js"></script>
+<script src="logic.js?v=1"></script>
+<script src="game.js?v=1"></script>
+</body>
+</html>

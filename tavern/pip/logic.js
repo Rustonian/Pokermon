@@ -1,0 +1,428 @@
+// The Legend of Pip: the rules and the numbers. No drawing here, so tests.js can check it without a browser.
+//
+// A room is a grid of ROOM.cols x ROOM.rows tiles. Positions are in tile units: (0, 0) is the top left corner
+// of the room, x grows right, y grows down, and a thing at (x, y) has its center there.
+// The outer ring of tiles is wall. The door is in the top wall at DOOR. Pip walks in at START, bottom middle.
+//
+// The screen (game.js) calls newGame() once, then step(state, dt, input, rnd) every frame and draws what it finds.
+// step() leaves a list of what just happened in state.events, for sounds and pop-ups.
+//
+// Nothing in this file is loaded by the card game.
+(function () {
+  const ROOM = { cols: 15, rows: 11 };
+  const DOOR = { c: 7, r: 0 };
+  const START = { c: 7, r: 9 };
+
+  // tile kinds in room.grid
+  const FLOOR = 0, WALL = 1, CHEST = 2, DOORT = 3;
+
+  // the knobs to tune in playtesting
+  const TUNE = {
+    hearts: 4,         // Pip's hearts, and the most she can ever have
+    pipR: 0.34,        // Pip's size (radius, in tiles)
+    pipSpeed: 4.6,     // tiles a second
+    hurtTime: 1.0,     // seconds Pip cannot be hit again after a hit
+    arrowSpeed: 12,    // tiles a second
+    arrowLife: 2,      // seconds before a stray arrow is gone
+    holdGap: 0.30,     // seconds between arrows while fire is held down
+    tapGap: 0.12,      // tapping can shoot this fast
+    enemies: 4,        // enemies in every room (v1 does not ramp yet)
+    enemyHp: 2,        // arrows to beat one
+    enemyR: 0.33,
+    enemySpeed: 1.7,   // tiles a second
+    enemyStun: 0.45,   // seconds an enemy stops after it hits Pip or is hit
+    knockback: 0.9,    // tiles an enemy is pushed back after it hits Pip
+    spawnDistance: 5,  // enemies start at least this many steps from the door Pip came in by
+    rocksExtra: 5,     // most extra loose rocks added to a layout
+  };
+
+  // what is in the chests that do not hold the key (decided Dec 9)
+  const CHEST_ODDS = [
+    { item: 'heart', chance: 0.5 },
+    { item: 'potion', chance: 0.3 },
+    { item: 'poison', chance: 0.1 },
+    { item: 'applause', chance: 0.1 },
+  ];
+
+  // room colors. The next room never uses the same one as the last.
+  const PALETTES = [
+    { name: 'Moss', hue: 110 }, { name: 'Ember', hue: 14 }, { name: 'Tide', hue: 205 }, { name: 'Plum', hue: 285 },
+    { name: 'Sand', hue: 40 }, { name: 'Frost', hue: 180 }, { name: 'Rose', hue: 338 }, { name: 'Slate', hue: 228 },
+  ];
+
+  const LAYOUTS = ['open', 'pillars', 'blocks', 'halls', 'ring', 'scatter'];
+
+  const DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+  const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pick = (list, rnd) => list[Math.floor(rnd() * list.length)];
+  const key = (c, r) => r * ROOM.cols + c;
+
+  // ---------- chests ----------
+
+  function rollChestItem(rnd) {
+    let roll = rnd();
+    for (const o of CHEST_ODDS) { if (roll < o.chance) return o.item; roll -= o.chance; }
+    return CHEST_ODDS[CHEST_ODDS.length - 1].item;
+  }
+
+  // ---------- the room generator ----------
+
+  function emptyGrid() {
+    const g = [];
+    for (let r = 0; r < ROOM.rows; r++) {
+      const row = [];
+      for (let c = 0; c < ROOM.cols; c++) row.push(r === 0 || c === 0 || r === ROOM.rows - 1 || c === ROOM.cols - 1 ? WALL : FLOOR);
+      g.push(row);
+    }
+    g[DOOR.r][DOOR.c] = DOORT;
+    return g;
+  }
+
+  // tiles that always stay open: where Pip walks in, and the way to the door
+  function keepClear(c, r) {
+    if (r >= START.r - 1 && Math.abs(c - START.c) <= 1) return true;
+    if (c === DOOR.c && r <= 2) return true;
+    return false;
+  }
+
+  function setWall(g, c, r) {
+    if (c < 1 || r < 1 || c > ROOM.cols - 2 || r > ROOM.rows - 2) return;
+    if (keepClear(c, r)) return;
+    g[r][c] = WALL;
+  }
+
+  function drawLayout(g, name, rnd) {
+    const W = (c, r) => setWall(g, c, r);
+    if (name === 'pillars') {
+      for (const [c, r] of [[3, 3], [3, 7], [11, 3], [11, 7], [7, 5], [5, 5], [9, 5]]) W(c, r);
+    } else if (name === 'blocks') {
+      for (const [c, r] of [[3, 2], [10, 2], [3, 6], [10, 6]]) { W(c, r); W(c + 1, r); W(c, r + 1); W(c + 1, r + 1); }
+    } else if (name === 'halls') {
+      for (let c = 2; c <= 12; c++) if (c !== 7 && c !== 2 && c !== 12) { W(c, 3); W(c, 7); }
+    } else if (name === 'ring') {
+      for (let c = 4; c <= 10; c++) { if (c !== 7) { W(c, 3); W(c, 7); } }
+      for (let r = 3; r <= 7; r++) { if (r !== 5) { W(4, r); W(10, r); } }
+    } else if (name === 'scatter') {
+      const n = 10 + Math.floor(rnd() * 7);
+      for (let i = 0; i < n; i++) W(1 + Math.floor(rnd() * (ROOM.cols - 2)), 1 + Math.floor(rnd() * (ROOM.rows - 2)));
+    }
+    if (name !== 'scatter') {
+      const extra = Math.floor(rnd() * (TUNE.rocksExtra + 1));
+      for (let i = 0; i < extra; i++) W(1 + Math.floor(rnd() * (ROOM.cols - 2)), 1 + Math.floor(rnd() * (ROOM.rows - 2)));
+    }
+  }
+
+  function passable(g, c, r) {
+    return c >= 0 && r >= 0 && c < ROOM.cols && r < ROOM.rows && g[r][c] === FLOOR;
+  }
+
+  // steps from (c, r) to every floor tile it can walk to. Unreached tiles are missing from the map.
+  function distances(g, c, r) {
+    const d = new Map();
+    if (!passable(g, c, r)) return d;
+    d.set(key(c, r), 0);
+    const q = [[c, r]];
+    for (let i = 0; i < q.length; i++) {
+      const [qc, qr] = q[i], dist = d.get(key(qc, qr));
+      for (const dir of Object.values(DIRS)) {
+        const nc = qc + dir.x, nr = qr + dir.y;
+        if (passable(g, nc, nr) && !d.has(key(nc, nr))) { d.set(key(nc, nr), dist + 1); q.push([nc, nr]); }
+      }
+    }
+    return d;
+  }
+
+  function floorCount(g) {
+    let n = 0;
+    for (let r = 0; r < ROOM.rows; r++) for (let c = 0; c < ROOM.cols; c++) if (g[r][c] === FLOOR) n++;
+    return n;
+  }
+
+  function hasOpenSide(g, c, r) {
+    return Object.values(DIRS).some(d => passable(g, c + d.x, r + d.y));
+  }
+
+  function tryRoom(depth, rnd, layout, palette) {
+    const g = emptyGrid();
+    drawLayout(g, layout, rnd);
+
+    // fill pockets Pip could never reach, so every floor tile is part of the room
+    let reach = distances(g, START.c, START.r);
+    for (let r = 1; r < ROOM.rows - 1; r++) for (let c = 1; c < ROOM.cols - 1; c++)
+      if (g[r][c] === FLOOR && !reach.has(key(c, r))) g[r][c] = WALL;
+    if (!reach.has(key(DOOR.c, DOOR.r + 1))) return null;
+
+    // three chests, each one leaving the rest of the room walkable
+    const chests = [];
+    const spots = [];
+    for (let r = 1; r < ROOM.rows - 1; r++) for (let c = 1; c < ROOM.cols - 1; c++)
+      if (g[r][c] === FLOOR && !keepClear(c, r) && !(c === DOOR.c && r <= 3)) spots.push([c, r]);
+    for (let tries = 0; chests.length < 3 && tries < 60 && spots.length; tries++) {
+      const i = Math.floor(rnd() * spots.length);
+      const [c, r] = spots[i];
+      spots.splice(i, 1);
+      if (chests.some(ch => Math.abs(ch.c - c) + Math.abs(ch.r - r) < 3)) continue;
+      const before = floorCount(g);
+      g[r][c] = CHEST;
+      const after = distances(g, START.c, START.r);
+      if (after.size !== before - 1 || !hasOpenSide(g, c, r)) { g[r][c] = FLOOR; continue; }
+      chests.push({ c, r, item: null, opened: false, lost: false });
+    }
+    if (chests.length < 3) return null;
+    const keyAt = Math.floor(rnd() * 3);
+    chests.forEach((ch, i) => { ch.item = i === keyAt ? 'key' : rollChestItem(rnd); });
+
+    // enemies, away from where Pip comes in
+    reach = distances(g, START.c, START.r);
+    const far = [];
+    for (let r = 1; r < ROOM.rows - 1; r++) for (let c = 1; c < ROOM.cols - 1; c++) {
+      const d = reach.get(key(c, r));
+      if (d !== undefined && d >= TUNE.spawnDistance) far.push([c, r]);
+    }
+    if (far.length < TUNE.enemies) return null;
+    const enemies = [];
+    for (let i = 0; i < TUNE.enemies; i++) {
+      const j = Math.floor(rnd() * far.length);
+      const [c, r] = far.splice(j, 1)[0];
+      enemies.push({ x: c + 0.5, y: r + 0.5, hp: TUNE.enemyHp, stun: 0.6 + rnd() * 0.6, flash: 0, id: i });
+    }
+
+    return { grid: g, layout, palette, chests, enemies, door: { c: DOOR.c, r: DOOR.r, open: false }, safe: false, hasKey: false, depth };
+  }
+
+  // depth is how many rooms came before this one. lastPalette keeps two rooms in a row from matching.
+  function newRoom(depth, rnd, lastPalette) {
+    const colors = PALETTES.filter(p => !lastPalette || p.name !== lastPalette.name);
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const room = tryRoom(depth, rnd, pick(LAYOUTS, rnd), pick(colors, rnd));
+      if (room) return room;
+    }
+    return tryRoom(depth, rnd, 'open', pick(colors, rnd)); // 'open' always works
+  }
+
+  // ---------- a game ----------
+
+  function newGame(rnd = Math.random) {
+    return {
+      room: newRoom(0, rnd, null),
+      pip: { x: START.c + 0.5, y: START.r + 0.5, hearts: TUNE.hearts, hurt: 0, aim: 'up', moving: null, sinceShot: 99 },
+      arrows: [],
+      roomsCleared: 0,
+      over: false,
+      time: 0,
+      lockedNote: 0,
+      events: [],
+    };
+  }
+
+  function solid(s, c, r, isPip) {
+    if (c < 0 || r < 0 || c >= ROOM.cols || r >= ROOM.rows) return true;
+    const t = s.room.grid[r][c];
+    if (t === DOORT) return !(isPip && s.room.door.open);
+    return t === WALL || t === CHEST;
+  }
+
+  function blocked(s, x, y, rad, isPip) {
+    const e = 1e-6;
+    for (let r = Math.floor(y - rad); r <= Math.floor(y + rad - e); r++)
+      for (let c = Math.floor(x - rad); c <= Math.floor(x + rad - e); c++)
+        if (solid(s, c, r, isPip)) return true;
+    return false;
+  }
+
+  // move a round thing, stopping at walls one axis at a time. Returns true if it was stopped.
+  function slide(s, e, dx, dy, rad, isPip) {
+    let stopped = false;
+    if (dx) {
+      const nx = e.x + dx;
+      if (!blocked(s, nx, e.y, rad, isPip)) e.x = nx;
+      else { e.x = dx > 0 ? Math.ceil(e.x + rad) - rad - 1e-4 : Math.floor(e.x - rad) + rad + 1e-4; if (blocked(s, e.x, e.y, rad, isPip)) e.x -= dx; stopped = true; }
+    }
+    if (dy) {
+      const ny = e.y + dy;
+      if (!blocked(s, e.x, ny, rad, isPip)) e.y = ny;
+      else { e.y = dy > 0 ? Math.ceil(e.y + rad) - rad - 1e-4 : Math.floor(e.y - rad) + rad + 1e-4; if (blocked(s, e.x, e.y, rad, isPip)) e.y -= dy; stopped = true; }
+    }
+    return stopped;
+  }
+
+  // Pip has no diagonals, so 1-tile gaps are hard to line up with. When she is stopped,
+  // nudge her toward the middle of the lane she is mostly in, if that lane is open ahead.
+  function laneAssist(s, p, dir, amount) {
+    const d = DIRS[dir];
+    if (d.y) {
+      const c = Math.floor(p.x), aheadR = Math.floor(p.y + d.y * (TUNE.pipR + 0.5));
+      if (solid(s, c, aheadR, true)) return;
+      const mid = c + 0.5, off = mid - p.x;
+      if (Math.abs(off) > 1e-3) slide(s, p, Math.sign(off) * Math.min(Math.abs(off), amount), 0, TUNE.pipR, true);
+    } else {
+      const r = Math.floor(p.y), aheadC = Math.floor(p.x + d.x * (TUNE.pipR + 0.5));
+      if (solid(s, aheadC, r, true)) return;
+      const mid = r + 0.5, off = mid - p.y;
+      if (Math.abs(off) > 1e-3) slide(s, p, 0, Math.sign(off) * Math.min(Math.abs(off), amount), TUNE.pipR, true);
+    }
+  }
+
+  // which way an arrow goes if Pip fires now: away from the way she is walking, or her last shot if she stands still
+  function shotDirection(p) {
+    return p.moving ? OPPOSITE[p.moving] : p.aim;
+  }
+
+  function shoot(s) {
+    const p = s.pip, dir = shotDirection(p), d = DIRS[dir];
+    p.aim = dir;
+    p.sinceShot = 0;
+    s.arrows.push({ x: p.x + d.x * 0.3, y: p.y + d.y * 0.3, dir, age: 0 });
+    s.events.push({ type: 'shoot', dir });
+  }
+
+  function changeHearts(s, n) {
+    const p = s.pip;
+    p.hearts = clamp(p.hearts + n, 0, TUNE.hearts);
+    if (p.hearts <= 0 && !s.over) { s.over = true; s.events.push({ type: 'gameOver', rooms: s.roomsCleared }); }
+  }
+
+  function openChest(s, ch) {
+    ch.opened = true;
+    const it = ch.item;
+    s.events.push({ type: 'chest', item: it, c: ch.c, r: ch.r });
+    if (it === 'key') {
+      s.room.hasKey = true;
+      s.room.door.open = true;
+      for (const other of s.room.chests) if (!other.opened) other.lost = true;
+      s.events.push({ type: 'doorOpen' });
+    } else if (it === 'heart') changeHearts(s, 1);
+    else if (it === 'potion') changeHearts(s, TUNE.hearts);
+    else if (it === 'poison') changeHearts(s, -1);
+    // applause does nothing
+  }
+
+  // Pip opens a chest by walking into its side
+  function touchingChest(p, ch) {
+    const dx = p.x - (ch.c + 0.5), dy = p.y - (ch.r + 0.5), reach = 0.5 + TUNE.pipR + 0.06;
+    return Math.abs(dx) < reach && Math.abs(dy) < reach && (Math.abs(dx) < 0.5 || Math.abs(dy) < 0.5);
+  }
+
+  function nextRoom(s, rnd) {
+    s.roomsCleared++;
+    s.room = newRoom(s.roomsCleared, rnd, s.room.palette);
+    s.arrows = [];
+    s.pip.x = START.c + 0.5; s.pip.y = START.r + 0.5; s.pip.aim = 'up'; s.pip.hurt = 0;
+    s.events.push({ type: 'roomClear', rooms: s.roomsCleared, palette: s.room.palette.name });
+  }
+
+  // input: { dir: 'up'|'down'|'left'|'right'|null, fire: true while held, firePressed: true on the frame it was pressed }
+  function step(s, dt, input = {}, rnd = Math.random) {
+    s.events = [];
+    if (s.over) return s;
+    dt = Math.min(dt, 0.05);
+    s.time += dt;
+    const p = s.pip, room = s.room;
+    p.hurt = Math.max(0, p.hurt - dt);
+    p.sinceShot += dt;
+    s.lockedNote = Math.max(0, s.lockedNote - dt);
+
+    // walking
+    p.moving = DIRS[input.dir] ? input.dir : null;
+    if (p.moving) {
+      const d = DIRS[p.moving], dist = TUNE.pipSpeed * dt;
+      const stopped = slide(s, p, d.x * dist, d.y * dist, TUNE.pipR, true);
+      if (stopped) laneAssist(s, p, p.moving, dist);
+    }
+
+    // firing: tapping can shoot faster than holding
+    if ((input.firePressed && p.sinceShot >= TUNE.tapGap) || (input.fire && p.sinceShot >= TUNE.holdGap)) shoot(s);
+
+    // arrows fly in small steps so they never skip through a thin wall or an enemy
+    for (const a of s.arrows) {
+      a.age += dt;
+      const d = DIRS[a.dir], total = TUNE.arrowSpeed * dt, n = Math.ceil(total / 0.2);
+      for (let i = 0; i < n && !a.gone; i++) {
+        a.x += d.x * total / n; a.y += d.y * total / n;
+        if (solid(s, Math.floor(a.x), Math.floor(a.y), false)) { a.gone = true; s.events.push({ type: 'thunk', x: a.x, y: a.y }); break; }
+        for (const e of room.enemies) {
+          if (e.hp > 0 && Math.hypot(e.x - a.x, e.y - a.y) < TUNE.enemyR + 0.12) {
+            a.gone = true; e.hp--; e.flash = 0.15; e.stun = Math.max(e.stun, 0.12);
+            s.events.push({ type: 'hit', x: e.x, y: e.y });
+            if (e.hp <= 0) s.events.push({ type: 'enemyDown', x: e.x, y: e.y });
+            break;
+          }
+        }
+      }
+      if (a.age > TUNE.arrowLife) a.gone = true;
+    }
+    s.arrows = s.arrows.filter(a => !a.gone);
+    room.enemies = room.enemies.filter(e => e.hp > 0);
+
+    // enemies walk toward Pip along the shortest path
+    if (room.enemies.length) {
+      const field = distances(room.grid, Math.floor(p.x), Math.floor(p.y));
+      for (const e of room.enemies) {
+        e.flash = Math.max(0, e.flash - dt);
+        if (e.stun > 0) { e.stun -= dt; continue; }
+        let tx = p.x, ty = p.y;
+        const here = field.get(key(Math.floor(e.x), Math.floor(e.y)));
+        if (here !== undefined && here > 0) {
+          let best = here;
+          for (const d of Object.values(DIRS)) {
+            const nc = Math.floor(e.x) + d.x, nr = Math.floor(e.y) + d.y, nd = field.get(key(nc, nr));
+            if (nd !== undefined && nd < best) { best = nd; tx = nc + 0.5; ty = nr + 0.5; }
+          }
+        }
+        const dx = tx - e.x, dy = ty - e.y, len = Math.hypot(dx, dy) || 1, sp = TUNE.enemySpeed * dt;
+        slide(s, e, dx / len * sp, dy / len * sp, TUNE.enemyR, false);
+      }
+      // keep them from stacking on one spot
+      for (let i = 0; i < room.enemies.length; i++) for (let j = i + 1; j < room.enemies.length; j++) {
+        const a = room.enemies[i], b = room.enemies[j], dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy), min = TUNE.enemyR * 2;
+        if (dist > 0 && dist < min) {
+          const push = (min - dist) / 2, ux = dx / dist, uy = dy / dist;
+          slide(s, a, -ux * push, -uy * push, TUNE.enemyR, false);
+          slide(s, b, ux * push, uy * push, TUNE.enemyR, false);
+        }
+      }
+      // touching Pip costs a heart
+      for (const e of room.enemies) {
+        const dx = e.x - p.x, dy = e.y - p.y, dist = Math.hypot(dx, dy);
+        if (dist < TUNE.pipR + TUNE.enemyR) {
+          if (p.hurt <= 0) {
+            p.hurt = TUNE.hurtTime;
+            s.events.push({ type: 'hurt' });
+            changeHearts(s, -1);
+          }
+          const ux = dist ? dx / dist : 0, uy = dist ? dy / dist : -1;
+          for (let k = 0; k < 6; k++) slide(s, e, ux * TUNE.knockback / 6, uy * TUNE.knockback / 6, TUNE.enemyR, false);
+          e.stun = TUNE.enemyStun;
+        }
+      }
+      if (s.over) return s;
+    }
+
+    if (!room.safe && room.enemies.length === 0) { room.safe = true; s.events.push({ type: 'roomSafe' }); }
+
+    // chests
+    for (const ch of room.chests) {
+      if (ch.opened || ch.lost || !touchingChest(p, ch)) continue;
+      if (!room.safe) {
+        if (s.lockedNote <= 0) { s.lockedNote = 1.5; s.events.push({ type: 'chestLocked', c: ch.c, r: ch.r }); }
+        continue;
+      }
+      openChest(s, ch);
+      if (s.over) return s;
+    }
+
+    // through the open door
+    if (room.door.open && p.y < DOOR.r + 0.6 && Math.floor(p.x) === DOOR.c) nextRoom(s, rnd);
+    return s;
+  }
+
+  const api = {
+    ROOM, DOOR, START, TUNE, CHEST_ODDS, PALETTES, LAYOUTS, DIRS, OPPOSITE,
+    FLOOR, WALL, CHEST, DOORT,
+    rollChestItem, newRoom, newGame, step, shotDirection, distances, solid, touchingChest,
+  };
+  if (typeof window !== 'undefined') window.TAVERN_PIP = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})();

@@ -1,0 +1,215 @@
+// The Legend of Pip checks. Run before a merge:  node tavern/pip/tests.js
+// Checks the room generator, chests and their odds, hearts, backstep-and-fire, enemies, the door, scoring and game over.
+// It does not open a browser. Nothing here is loaded by the site.
+'use strict';
+const L = require('./logic.js'), T = L.TUNE, R = L.ROOM;
+let checks = 0; const problems = [];
+const ok = (c, msg) => { checks++; if (!c) problems.push(msg); };
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const run = (s, secs, input = {}, rnd = Math.random, dt = 1 / 60) => { const ev = []; for (let t = 0; t < secs && !s.over; t += dt) { L.step(s, dt, input, rnd); ev.push(...s.events); } return ev; };
+const clearRoom = s => { s.room.enemies = []; L.step(s, 1 / 60, {}); };
+// stand Pip next to a chest, on whichever side is open, and walk her into it
+function bump(s, ch) {
+  for (const [dir, dc, dr] of [['up', 0, 1], ['down', 0, -1], ['left', 1, 0], ['right', -1, 0]]) {
+    const c = ch.c + dc, r = ch.r + dr;
+    if (s.room.grid[r] && s.room.grid[r][c] === L.FLOOR) { s.pip.x = c + 0.5; s.pip.y = r + 0.5; return run(s, 0.4, { dir }); }
+  }
+  throw new Error('chest with no open side');
+}
+
+// 1. the room generator, over many rooms
+{ const rnd = seeded(7); let last = null; const layouts = new Set(), colors = new Set();
+  for (let i = 0; i < 400; i++) {
+    const room = L.newRoom(i, rnd, last), g = room.grid;
+    layouts.add(room.layout); colors.add(room.palette.name);
+    if (last) ok(room.palette.name !== last.name, `room ${i}: two rooms in a row should not share a color`);
+    last = room.palette;
+    ok(g.length === R.rows && g.every(row => row.length === R.cols), `room ${i}: grid should be ${R.cols} x ${R.rows}`);
+    let ring = true;
+    for (let r = 0; r < R.rows; r++) for (let c = 0; c < R.cols; c++)
+      if ((r === 0 || c === 0 || r === R.rows - 1 || c === R.cols - 1) && !(c === L.DOOR.c && r === L.DOOR.r) && g[r][c] !== L.WALL) ring = false;
+    ok(ring, `room ${i}: the outer ring should be wall`);
+    ok(g[L.DOOR.r][L.DOOR.c] === L.DOORT && !room.door.open, `room ${i}: the door should be in the top wall and locked`);
+    ok(g[L.START.r][L.START.c] === L.FLOOR, `room ${i}: Pip should start on floor`);
+    const reach = L.distances(g, L.START.c, L.START.r);
+    let floors = 0;
+    for (let r = 0; r < R.rows; r++) for (let c = 0; c < R.cols; c++) if (g[r][c] === L.FLOOR) floors++;
+    ok(reach.size === floors, `room ${i}: every floor tile should be walkable from the start`);
+    ok(reach.has((L.DOOR.r + 1) * R.cols + L.DOOR.c), `room ${i}: Pip should be able to walk to the door`);
+    ok(room.chests.length === 3, `room ${i}: there should be 3 chests`);
+    ok(room.chests.filter(ch => ch.item === 'key').length === 1, `room ${i}: exactly one chest should hold the key`);
+    for (const ch of room.chests) {
+      ok(g[ch.r][ch.c] === L.CHEST, `room ${i}: a chest should sit on its tile`);
+      ok(Object.values(L.DIRS).some(d => reach.has((ch.r + d.y) * R.cols + ch.c + d.x)), `room ${i}: every chest should have a side Pip can reach`);
+      ok(['key', 'heart', 'potion', 'poison', 'applause'].includes(ch.item), `room ${i}: unknown chest item ${ch.item}`);
+    }
+    ok(room.enemies.length === T.enemies, `room ${i}: there should be ${T.enemies} enemies`);
+    for (const e of room.enemies) {
+      const d = reach.get(Math.floor(e.y) * R.cols + Math.floor(e.x));
+      ok(d !== undefined && d >= T.spawnDistance, `room ${i}: enemies should start on reachable floor, away from Pip`);
+    }
+  }
+  ok(layouts.size === L.LAYOUTS.length, 'every layout should come up');
+  ok(colors.size === L.PALETTES.length, 'every color should come up');
+}
+
+// 2. chest odds: heart 50%, potion 30%, poison 10%, applause 10%
+{ const rnd = seeded(11), n = 200000, count = {};
+  for (let i = 0; i < n; i++) { const it = L.rollChestItem(rnd); count[it] = (count[it] || 0) + 1; }
+  for (const o of L.CHEST_ODDS) ok(Math.abs(count[o.item] / n - o.chance) < 0.01, `${o.item} should come up about ${o.chance * 100}% (got ${(count[o.item] / n * 100).toFixed(1)}%)`);
+  ok(!count.key, 'the odds roll should never make a key');
+  ok(Math.abs(L.CHEST_ODDS.reduce((a, o) => a + o.chance, 0) - 1) < 1e-9, 'the odds should add up to 100%');
+}
+
+// 3. backstep and fire
+{ const s = L.newGame(seeded(3)); s.room.enemies = [];
+  ok(s.pip.aim === 'up' && L.shotDirection(s.pip) === 'up', 'Pip should start aiming up, at the door');
+  for (const [move, want] of [['down', 'up'], ['up', 'down'], ['left', 'right'], ['right', 'left']]) {
+    s.pip.x = 7.5; s.pip.y = 5.5; s.room.grid[5][7] = L.FLOOR; s.arrows = []; s.pip.sinceShot = 99;
+    L.step(s, 1 / 60, { dir: move, firePressed: true, fire: true });
+    ok(s.arrows.length === 1 && s.arrows[0].dir === want, `walking ${move} should shoot ${want}`);
+    s.arrows = []; s.pip.sinceShot = 99;
+    L.step(s, 1 / 60, { firePressed: true, fire: true });
+    ok(s.arrows.length === 1 && s.arrows[0].dir === want, `standing still after shooting ${want} should shoot ${want} again`);
+  }
+  // walking without firing does not change where she shoots when she stops
+  s.arrows = []; s.pip.sinceShot = 99; s.pip.aim = 'left';
+  L.step(s, 1 / 60, { dir: 'up' }); L.step(s, 1 / 60, {});
+  L.step(s, 1 / 60, { firePressed: true });
+  ok(s.arrows[0] && s.arrows[0].dir === 'left', 'standing still should shoot the way she last shot, not the way she last walked');
+  ok(Object.keys(L.DIRS).length === 4, 'four directions only, no diagonals');
+}
+
+// 4. arrows are unlimited, holding fires steadily, tapping can fire faster
+{ const s = L.newGame(seeded(4)); s.room.enemies = [];
+  const held = run(s, 3, { fire: true }).filter(e => e.type === 'shoot').length;
+  ok(Math.abs(held - 3 / T.holdGap) <= 1.5, `holding fire for 3 seconds should shoot about ${Math.round(3 / T.holdGap)} arrows (got ${held})`);
+  const s2 = L.newGame(seeded(4)); s2.room.enemies = []; let taps = 0;
+  for (let f = 0; f < 180; f++) { L.step(s2, 1 / 60, { fire: true, firePressed: f % 8 === 0 }); taps += s2.events.filter(e => e.type === 'shoot').length; }
+  ok(taps > held, 'tapping should shoot faster than holding');
+  const s3 = L.newGame(seeded(5)); s3.room.enemies = [];
+  const lots = run(s3, 120, { fire: true }).filter(e => e.type === 'shoot').length;
+  ok(lots > 350, 'arrows should never run out');
+}
+
+// 5. arrows stop at walls and hurt enemies
+{ const s = L.newGame(seeded(6)); s.room.enemies = [];
+  run(s, 0.1, { firePressed: true, fire: true });
+  run(s, 2.5, {});
+  ok(s.arrows.length === 0, 'an arrow should be gone after it hits a wall');
+  const s2 = L.newGame(seeded(6)); const g = s2.room.grid;
+  for (let r = 1; r < 9; r++) g[r][7] = L.FLOOR;
+  s2.room.enemies = [{ x: 7.5, y: 4.5, hp: T.enemyHp, stun: 99, flash: 0, id: 0 }];
+  const ev = [];
+  for (let i = 0; i < T.enemyHp; i++) { s2.pip.sinceShot = 99; ev.push(...run(s2, 0.8, { firePressed: true })); }
+  ok(ev.filter(e => e.type === 'hit').length === T.enemyHp, `an enemy should take ${T.enemyHp} arrows`);
+  ok(ev.some(e => e.type === 'enemyDown') && s2.room.enemies.length === 0, 'the enemy should be gone after its last arrow');
+  ok(ev.some(e => e.type === 'roomSafe') && s2.room.safe, 'beating the last enemy should make the room safe');
+}
+
+// 6. enemies cost a heart on touch, with a short safe time after
+{ const s = L.newGame(seeded(8));
+  s.room.enemies = [{ x: s.pip.x, y: s.pip.y - 0.5, hp: 2, stun: 0, flash: 0, id: 0 }];
+  const ev = run(s, 0.1, {});
+  ok(s.pip.hearts === T.hearts - 1 && ev.filter(e => e.type === 'hurt').length === 1, 'touching an enemy should cost one heart');
+  s.room.enemies[0].x = s.pip.x; s.room.enemies[0].y = s.pip.y - 0.4; s.room.enemies[0].stun = 0;
+  run(s, 0.1, {});
+  ok(s.pip.hearts === T.hearts - 1, 'Pip should not lose another heart right after a hit');
+  ok(s.room.enemies[0].stun > 0 || Math.hypot(s.room.enemies[0].x - s.pip.x, s.room.enemies[0].y - s.pip.y) > T.pipR + T.enemyR, 'an enemy should back off after a hit');
+}
+
+// 7. enemies find their way to Pip
+{ let reached = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = L.newGame(seeded(seed)); s.room.enemies = s.room.enemies.slice(0, 1); s.room.enemies[0].stun = 0;
+    const ev = run(s, 20, {}, seeded(seed));
+    if (ev.some(e => e.type === 'hurt')) reached++;
+  }
+  ok(reached >= 28, `an enemy should find its way to Pip in nearly every room (got ${reached} of 30)`);
+}
+
+// 8. chests: locked until the room is clear, key opens the door and the rest are lost
+{ const s = L.newGame(seeded(9)), ch = s.room.chests.find(c => c.item !== 'key');
+  for (const e of s.room.enemies) e.stun = 999;
+  const ev = bump(s, ch);
+  ok(!ch.opened && ev.some(e => e.type === 'chestLocked'), 'chests should stay shut while enemies are left');
+  clearRoom(s);
+  bump(s, ch);
+  ok(ch.opened, 'walking into a chest should open it once the room is clear');
+  const keyChest = s.room.chests.find(c => c.item === 'key'), third = s.room.chests.find(c => !c.opened && c.item !== 'key');
+  ok(!s.room.door.open, 'the door should stay locked before the key');
+  const ev2 = bump(s, keyChest);
+  ok(s.room.hasKey && s.room.door.open && ev2.some(e => e.type === 'doorOpen'), 'the key should unlock the door');
+  ok(third.lost && !third.opened, 'unopened chests should be lost once the key is found');
+  bump(s, third);
+  ok(!third.opened, 'a lost chest should not open');
+}
+
+// 9. what each chest item does
+{ const make = (item, hearts) => {
+    const s = L.newGame(seeded(12)); clearRoom(s); s.pip.hearts = hearts;
+    const ch = s.room.chests.find(c => c.item !== 'key'); ch.item = item; bump(s, ch); return s;
+  };
+  ok(make('heart', 2).pip.hearts === 3, 'a heart should add one heart');
+  ok(make('heart', 4).pip.hearts === 4, 'a heart should never go above 4');
+  ok(make('potion', 1).pip.hearts === 4, 'a potion should heal to full');
+  ok(make('poison', 3).pip.hearts === 2, 'poison should cost a heart');
+  const a = make('applause', 3);
+  ok(a.pip.hearts === 3 && !a.over, 'applause should do nothing');
+  const p = make('poison', 1);
+  ok(p.over && p.pip.hearts === 0, 'poison on the last heart should end the run');
+}
+
+// 10. through the door: score, new room, new color, hearts carried over
+{ const s = L.newGame(seeded(13)); clearRoom(s);
+  const keyChest = s.room.chests.find(c => c.item === 'key'); bump(s, keyChest);
+  const oldRoom = s.room; s.pip.hearts = 3;
+  s.pip.x = L.DOOR.c + 0.5; s.pip.y = L.DOOR.r + 1.5;
+  const ev = [];
+  for (let f = 0; f < 60 && !s.roomsCleared; f++) { L.step(s, 1 / 60, { dir: 'up' }); ev.push(...s.events); }
+  ok(s.roomsCleared === 1 && ev.some(e => e.type === 'roomClear'), 'walking through the open door should clear the room');
+  ok(s.room !== oldRoom && s.room.palette.name !== oldRoom.palette.name, 'the next room should be new, in a new color');
+  ok(s.pip.hearts === 3, 'hearts should carry into the next room');
+  ok(Math.floor(s.pip.y) === L.START.r && !s.room.door.open && s.room.enemies.length === T.enemies, 'Pip should start the new room at the bottom with the door locked');
+  // a locked door is a wall
+  const s2 = L.newGame(seeded(14)); clearRoom(s2);
+  s2.pip.x = L.DOOR.c + 0.5; s2.pip.y = L.DOOR.r + 1.5; run(s2, 1, { dir: 'up' });
+  ok(s2.roomsCleared === 0 && s2.pip.y > 1, 'Pip should not pass a locked door');
+}
+
+// 11. Pip can line up with a one-tile gap without diagonals
+{ const s = L.newGame(seeded(15)); clearRoom(s); s.room.door.open = true;
+  const g = s.room.grid; for (let r = 1; r < 10; r++) for (let c = 1; c < 14; c++) g[r][c] = L.FLOOR;
+  s.pip.x = L.DOOR.c + 0.5 + 0.35; s.pip.y = 2.5;
+  run(s, 1, { dir: 'up' });
+  ok(s.roomsCleared === 1, 'walking up slightly off center should still slip through the door');
+}
+
+// 12. game over and a fresh game
+{ const s = L.newGame(seeded(16)); s.pip.hearts = 1; s.roomsCleared = 5;
+  s.room.enemies = [{ x: s.pip.x, y: s.pip.y - 0.3, hp: 2, stun: 0, flash: 0, id: 0 }];
+  const ev = run(s, 0.2, {});
+  ok(s.over && ev.some(e => e.type === 'gameOver' && e.rooms === 5), 'losing the last heart should end the run with the score');
+  L.step(s, 1 / 60, { dir: 'left', fire: true, firePressed: true });
+  ok(s.events.length === 0, 'nothing should happen after game over');
+  const fresh = L.newGame(seeded(17));
+  ok(fresh.pip.hearts === 4 && fresh.roomsCleared === 0 && !fresh.over, 'play again should start with 4 hearts and no rooms');
+}
+
+// 13. Pip never ends up inside a wall
+{ const rnd = seeded(18); let inside = 0;
+  for (let seed = 0; seed < 20; seed++) {
+    const s = L.newGame(seeded(100 + seed)); s.room.enemies = [];
+    for (let f = 0; f < 900; f++) {
+      if (f % 20 === 0) s._dir = ['up', 'down', 'left', 'right', null][Math.floor(rnd() * 5)];
+      L.step(s, 1 / 60, { dir: s._dir });
+      const p = s.pip;
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]])
+        if (L.solid(s, Math.floor(p.x + dx * T.pipR * 0.98), Math.floor(p.y + dy * T.pipR * 0.98), true)) inside++;
+    }
+  }
+  ok(inside === 0, `Pip should never overlap a wall (found ${inside} times)`);
+}
+
+if (problems.length) { console.log(`FAILED ${problems.length} of ${checks} checks:`); for (const p of problems.slice(0, 30)) console.log(' - ' + p); process.exit(1); }
+console.log(`Pip: all ${checks} checks passed.`);
