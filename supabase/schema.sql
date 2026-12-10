@@ -158,8 +158,15 @@ begin
       perform public.award_badges(p_game);
     exception when others then null;                   -- a badge problem must never lose a result
     end;
-    begin                                              -- a ranked win (the pair's first game today) earns a coin (section 16)
-      if public.match_ranked(p_game) then
+    begin                                              -- coins for the game (section 16)
+      if coalesce((mine.stats->>'forfeit')::boolean, false) or coalesce((theirs.stats->>'forfeit')::boolean, false) then
+        if public.match_ranked(p_game) then            -- a forfeit: 1 to the winner of a ranked game, nothing otherwise
+          perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
+        end if;
+      elsif public.match_ranked(p_game) then           -- ranked (the pair's first game today): 2 to the winner, 1 to the loser
+        perform public.coin_give((select winner from public.matches where game_id = p_game), 2, 'win', p_game::text);
+        perform public.coin_give((select loser from public.matches where game_id = p_game), 1, 'loss', p_game::text);
+      else                                             -- unranked (a later game that day): 1 to the winner
         perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
       end if;
     exception when others then null;                   -- nor a coin problem
@@ -1896,7 +1903,10 @@ grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 -- 16. Coins and the merchant ------------------------------------------------------------
 -- Coins buy crest pieces from the merchant. Looks only: nothing here touches the rules.
 -- Earning (each one paid once, so running anything twice never pays twice):
---   win    1 coin for a ranked win: the pair's first game of the day (match_ranked), forfeits included (report_match)
+--   win    2 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
+--          1 coin for an unranked win (a later game that day); nothing if the other player forfeited (report_match)
+--   loss   1 coin for a ranked loss; nothing for forfeiting or for an unranked loss (report_match)
+--          Games before Dec 9 2026 paid 1 per ranked win only. Games against Tavern Regulars and tournament games pay nothing.
 --   host   5 coins to a tournament's host when it fills (tourney_start)
 --   place  a tournament's prizes by place, set per tournament in tourneys.prizes (tourney_prizes)
 --   gift   anything handed out by hand in the SQL editor
@@ -1908,7 +1918,7 @@ create table if not exists public.coins (
   id bigserial primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
   amount int not null check (amount <> 0),
-  reason text not null check (reason in ('win', 'host', 'place', 'buy', 'gift')),
+  reason text not null check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift')),
   ref text not null,                            -- the game, tournament or item it was for
   created_at timestamptz not null default now(),
   unique (user_id, reason, ref)
@@ -2200,7 +2210,7 @@ create policy "signed-in players see the beers" on public.beers for select to au
 
 -- a coin spent on a beer is a coin line of its own
 alter table public.coins drop constraint if exists coins_reason_check;
-alter table public.coins add constraint coins_reason_check check (reason in ('win', 'host', 'place', 'buy', 'gift', 'beer'));
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer'));
 
 -- the Tavern posts beer orders. Its old line kinds stay allowed so old lines keep their place.
 alter table public.tavern drop constraint if exists tavern_kind_check;
@@ -2230,7 +2240,7 @@ begin
   if held >= 2 then
     raise exception '%', case when p_for = me then 'Both hands are full. Finish one first.' else for_nm || '''s hands are full. Try again when they finish one.' end;
   end if;
-  if public.coin_balance(me) < 1 then raise exception 'Not enough coins. Win a ranked game to earn more.'; end if;
+  if public.coin_balance(me) < 1 then raise exception 'Not enough coins. Play a ranked game to earn more.'; end if;
   insert into public.beers (holder, beer, bought_by) values (p_for, p_beer, me) returning id into bid;
   insert into public.coins (user_id, amount, reason, ref) values (me, -1, 'beer', bid::text);
   begin

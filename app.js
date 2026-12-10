@@ -3337,7 +3337,7 @@
   function tavBack() { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); }
   // the coin count in the Tavern opens your crest, where coins are spent (from the page; over a game it's just the count)
   function showCrestFromTavern() {
-    if (tav.sheet && app.mode) { loadWallet().then(w => toast(`You have 🪙 ${num(w.coins)}. Coins come from ranked wins and tournaments.`), e => toast(e.message)); return; }
+    if (tav.sheet && app.mode) { loadWallet().then(w => toast(`You have 🪙 ${num(w.coins)}. Coins come from games and tournaments.`), e => toast(e.message)); return; }
     showCrest();
   }
 
@@ -4064,6 +4064,12 @@
       : `Friendly: only your first game against ${O} each day counts on the leaderboard. Your next ranked game against them can be played tomorrow (from midnight Central).`;
     return `<span class="rkd ${c ? '' : 'off'}" role="img" aria-label="${tip}" data-tip="${tip}">🏆</span>`;
   }
+  // coins for a game (section 16): ranked win 2, ranked loss 1, unranked win 1; a forfeit pays only a ranked winner (1)
+  function gameCoins(v, ranked) {
+    const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || ''), won = v.winner === v.me;
+    const n = gaveUp ? (won && ranked ? 1 : 0) : ranked ? (won ? 2 : 1) : (won ? 1 : 0);
+    return n ? ` 🪙 +${n} coin${n === 1 ? '' : 's'}.` : '';
+  }
   function rankNote(v) {
     const r = rankInfo(v);
     if (!r) return '';
@@ -4074,8 +4080,8 @@
     const rep = app.reports[r.gid] || { status: 'sending' };
     const O = v.players[1 - v.me];
     const txt = {
-      recorded: `Ranked game saved to the leaderboard.${v.winner === v.me ? ' 🪙 +1 coin.' : ''}`,
-      repeat: `Game saved. Only your first game against ${esc(O.name)} each day counts on the leaderboard, so this one doesn't change the rankings.`,
+      recorded: `Ranked game saved to the leaderboard.${gameCoins(v, true)}`,
+      repeat: `Game saved. Only your first game against ${esc(O.name)} each day counts on the leaderboard, so this one doesn't change the rankings.${gameCoins(v, false)}`,
       sending: 'Saving ranked result…',
       pending: rep.tries >= 8 ? `Waiting for ${esc(O.name)}'s device to confirm the result.` : 'Saving ranked result…',
       disputed: "This result wasn't counted because the two devices disagreed.",
@@ -4253,8 +4259,9 @@
     return n.some(x => x) || host ? `<p class="muted">${n.some(x => x) ? `Coins for the top three: ${coinTxt(n[0])} · ${num(n[1])} · ${num(n[2])}.` : ''}${host}</p>` : '';
   }
   // ---------- coins and crest pieces ----------
-  // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 1 for a ranked win (their first game
-  // against that player today), 5 for hosting a tournament that fills, and a tournament's prizes by place.
+  // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 2 for a ranked win and 1 for a ranked
+  // loss (their first game against that player today), 1 for an unranked win (a later game that day); a forfeit pays only
+  // a ranked winner, 1. Also 5 for hosting a tournament that fills, and a tournament's prizes by place.
   // Everyone starts with the starter crest pieces; badge symbols come with their badge (CR.SYMBOL_BADGE).
   // There is no separate shop: locked pieces are bought by tapping them on the crest page (showCrest).
   const shop = { w: null, uid: null, busy: null };
@@ -4308,7 +4315,7 @@
       const short = it.price > w.coins;
       openSheet(`<h3>${nm}</h3><div class="crbig">${pic}</div>
         <p style="text-align:center">${coinTxt(it.price)} · you have ${coinTxt(w.coins)}</p>
-        ${short ? `<p class="muted" style="text-align:center">You need ${num(it.price - w.coins)} more. Win ranked games to earn coins.</p>` : ''}
+        ${short ? `<p class="muted" style="text-align:center">You need ${num(it.price - w.coins)} more. Play games to earn coins.</p>` : ''}
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
         <button class="btn" ${busy || short ? 'disabled' : ''} ${son(buy)}>${busy ? 'Buying…' : `Buy for ${coinTxt(it.price)}`}</button>
         <button class="btn ghost" ${son(back)}>Not now</button>`, back);
@@ -4360,7 +4367,9 @@
         <p class="step">Center color · ${CR.COLORS[c.k][0]}</p>${swatches('k', CR.INKS)}
         <p class="muted" style="margin-top:12px">The letter is always the first letter of your username. 🔒 pieces cost coins, except symbols, which come with badges.</p>
         <p class="step">Earning coins</p>
-        <ul class="earn"><li>🪙 1 for every ranked win (your first game against that player each day)</li>
+        <ul class="earn"><li>🪙 2 for a ranked win, 1 for a ranked loss (your first game against that player each day)</li>
+          <li>🪙 1 for an unranked win (later games against that player the same day)</li>
+          <li>🪙 1 for a ranked win by forfeit. Forfeiting, or an unranked forfeit, earns nothing.</li>
           <li>🪙 5 for hosting a tournament that fills up</li><li>🪙 Prizes for placing in tournaments</li></ul>
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
         <button class="btn" ${busy || !ready || !CR.needs(c).every(owns) ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
