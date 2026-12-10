@@ -572,6 +572,24 @@ const v = versions();
   ok(fs.existsSync(path.join(ROOT, 'icons', 'badge-96.png')), 'notifications', 'icons/badge-96.png is missing');
 }
 console.log(`  Version numbers agree: ${v}`);
+// every icon the game shows has its artwork, and the picture file is a real picture: a .png rendered from a page that
+// could not load the .svg comes out as a tiny "broken image" picture (under 2 KB), which the phones then show
+{
+  const map = JSON.parse(/var MAP = (\{.*?\});/.exec(fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'))[1]);
+  let n = 0;
+  for (const code of new Set(Object.values(map))) {
+    const png = path.join(ROOT, 'emoji', code + '.png'), svg = path.join(ROOT, 'emoji', code + '.svg');
+    ok(fs.existsSync(svg), 'icons', `emoji/${code}.svg is missing`);
+    ok(fs.existsSync(png) && fs.statSync(png).size > 3000, 'icons', `emoji/${code}.png is missing or is a broken-image picture: render it again with tools/emoji-png.py`);
+    n++;
+  }
+  const used = new Set();
+  for (const d of E.poolFor({ xmas: true }).concat(D.PLAYERS)) used.add(d.icon);
+  for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); }
+  const keys = Object.keys(map).sort((a, b) => b.length - a.length);
+  for (const ic of used) { let t = ic.replace(/️/g, ''); for (const k of keys) t = t.split(k).join(''); ok(!t, 'icons', `the icon ${ic} has no artwork in emoji.js`); }
+  console.log(`  Icons: ${n} pictures, all real`);
+}
 // the beers on tap: the site's list (beers.js), the database's (beer_names() in schema.sql) and the mugs agree
 {
   const B = require(path.join(ROOT, 'beers.js'));

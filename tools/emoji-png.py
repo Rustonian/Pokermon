@@ -4,7 +4,9 @@ import re,os,sys
 from playwright.sync_api import sync_playwright
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); S=144
 src=open(root+'/emoji.js').read()
-codes=sorted(set(re.findall(r'":"([0-9a-f-]+)"',re.search(r'var MAP = (\{.*?\});',src).group(1))))
+codes=sorted(set(re.findall(r'":"([0-9a-z-]+)"',re.search(r'var MAP = (\{.*?\});',src).group(1))))  # made-up names too (1f385-mall, gingerbread)
+only=sys.argv[1:]  # python3 tools/emoji-png.py 1f372 26a0   renders just those
+if only: codes=[c for c in codes if c in only]
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
     pg=b.new_page(viewport={'width':S,'height':S},device_scale_factor=1)
