@@ -3106,10 +3106,10 @@
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
       <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div>${rxHtml(r)}</div></div>`;
   }
-  // Reactions (Dec 9): like, dislike, heart and a draught on any message. Under the message, one chip per kind with
-  // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the four to pick from; on a
+  // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
+  // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the six to pick from; on a
   // computer they also show when the pointer is over the message. Tapping one again takes it back.
-  const RX = [['like', '👍', 'Like'], ['dislike', '👎', 'Dislike'], ['heart', '❤️', 'Heart'], ['beer', '🍺', 'Cheers']];
+  const RX = [['like', '👍', 'Like'], ['dislike', '👎', 'Dislike'], ['heart', '❤️', 'Heart'], ['beer', '🍺', 'Cheers'], ['laugh', '😂', 'Laugh'], ['smh', '🤦', 'SMH']];
   function rxHtml(r) {
     const me = ACCT.uid(), on = tav.rx.filter(x => x.line_id === r.id), can = !(tav.me && tav.me.banned);
     const chips = RX.map(([k, ic, lb]) => {

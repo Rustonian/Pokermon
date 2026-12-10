@@ -306,7 +306,7 @@
   A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
-  // reactions (section 22 of schema.sql): like, dislike, heart and draught on Tavern messages
+  // reactions (sections 22 and 23 of schema.sql): like, dislike, heart, draught, laugh and smh on Tavern messages
   A.tavernReacts = async ids => {
     if (!ids.length) return [];
     const { data, error } = await sb.from('tavern_reacts').select('line_id, user_id, kind').in('line_id', ids);

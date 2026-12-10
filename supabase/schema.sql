@@ -2549,7 +2549,7 @@ create trigger games_regular_win after update on public.games for each row
 create table if not exists public.tavern_reacts (
   line_id bigint not null references public.tavern (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
-  kind text not null check (kind in ('like', 'dislike', 'heart', 'beer')),
+  kind text not null check (kind in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh')),
   created_at timestamptz not null default now(),
   primary key (line_id, user_id, kind)
 );
@@ -2574,7 +2574,7 @@ as $$
 declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in first.'; end if;
-  if p_kind not in ('like', 'dislike', 'heart', 'beer') then raise exception 'Unknown reaction.'; end if;
+  if p_kind not in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh') then raise exception 'Unknown reaction.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t react in the Tavern.'; end if;
   if not exists (select 1 from public.tavern where id = p_id and kind = 'say') then raise exception 'That message is gone.'; end if;
   if exists (select 1 from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind) then
@@ -2589,3 +2589,11 @@ begin
 end $$;
 revoke all on function public.tavern_react(bigint, text) from public, anon;
 grant execute on function public.tavern_react(bigint, text) to authenticated;
+
+-- =====================================================================================================
+-- 23. Two more Tavern reactions (Dec 9): laugh (😂) and smh (🤦). Section 22 above already lists them for a
+--   fresh database; this widens the check on a database that ran section 22 before they were added.
+-- =====================================================================================================
+alter table public.tavern_reacts drop constraint if exists tavern_reacts_kind_check;
+alter table public.tavern_reacts add constraint tavern_reacts_kind_check
+  check (kind in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh'));
