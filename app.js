@@ -58,7 +58,7 @@
     return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
   }
   // ---------- Christmas ----------
-  // Nine Christmas Players (event: 'xmas' in data.js) join the pool in Christmas Tournament games, and in every game
+  // Eight Christmas Players (event: 'xmas' in data.js) join the pool in Christmas Tournament games, and in every game
   // started during the holiday window: December 21 through 27, by the clock of the device that deals the game.
   const XMAS = { slug: 'xmas-2026', from: 20261221, to: 20261227, dates: 'December 21 through 27' };
   function holiday() { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); return n >= XMAS.from && n <= XMAS.to; }
@@ -1431,7 +1431,7 @@
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
-      <p><b>Every match is a Classic game</b> with nine Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Stressed Mom, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
+      <p><b>Every match is a Classic game</b> with eight Christmas Players added to the pool: Kraumpus, Abominable Snowman, Mr Grinch, Rudolph, Christmas Tree, Lump of Coal, Sugar Plum Fairy and Rat King. <b>You are always dealt one Christmas Player first</b>; your other 4 come from the whole pool as usual.</p>
       ${t.daily ? `<p><b>One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
       ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.</p>` : ''}
       <p><b>At midnight an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
@@ -1540,11 +1540,11 @@
   }
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
-  function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.effect === 'warpath'); }
+  function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.pairBonus || a.effect === 'warpath'); }
   // on the game screen a printed number keeps its old form (ranges, no icon): live cards show the real damage there
-  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? '0-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   // previews (character list, Pick your team): a "+" after the number, and the condition icon beside it
-  function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? '0-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
+  function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
   // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
   const AFFLICTS = { infect: 'infect', plague: 'infect', pestilence: 'infect', poison: 'poison', burn: 'burn' };
   function affIcon(a) {
@@ -1569,6 +1569,8 @@
     ['possessed', '👻', "Possessed: one of its attacks can't be used while it stays in the Arena"],
     ['shell', '🐢', 'Shell Up: takes 30 less damage from attacks until its next turn'],
     ['mirror', '🪞', 'Mirror Shield: takes no damage this turn'],
+    ['charge', '⚡', 'Charged up: its big attack is ready. The charge is lost if it leaves the Arena'],
+    ['sunk', '🌊', "Dragged under: can't come back to the Arena this turn"],
     ['trap', '🪤', 'Booby Trap (hidden from your opponent): a Player that attacks it in the Arena this turn takes 30'],
   ];
   function statusList(c) {
@@ -1577,6 +1579,7 @@
       if (s[0] === 'sleep' && c.status.sleep === 'frozen') return [s[0], '🧊', 'Frozen: flips a coin each turn, tails it can\u2019t attack'];
       if (s[0] === 'infect' && c.status.infect === 2) return [s[0], s[1], c.status.pest ? 'The plague: a double infection, 20 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it' : 'The plague: a double infection, 20 damage at the start of every turn until it is knocked out. Any heal cures it'];
       if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it'];
+      if (s[0] === 'charge') return [s[0], s[1], `Charged up: ${c.status.charge} is ready. The charge is lost if it leaves the Arena`];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
@@ -1587,6 +1590,7 @@
   function liveDmg(v, owner, iid, a, targetIid, boost) {
     if (a.effect === 'mimic') return { text: '?', cls: '', why: '' };
     const pv = E.preview(v, owner, iid, a, targetIid, boost);
+    if (pv.charging) return { text: '0', cls: 'down', why: 'Charges first: no damage this turn, then ' + pv.printed + ' once it is charged' };
     if (!pv.printed && !pv.dmg) return { text: '', cls: '', why: '' };
     const O = v.players[1 - owner], tn = pv.target ? E.BY_ID[O.chars[pv.target].cid] : null;
     const why = pv.notes.length ? `Right now${tn ? ' against ' + (tn.short || tn.name) : ''}: ${pv.flips ? 'up to ' : ''}${pv.printed} ${pv.notes.join(' ')} = ${pv.dmg}` : '';
@@ -1615,7 +1619,7 @@
   function canRetreat(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
     if (!c || v.t.retreated || !P.bench.length || c.status.noRetreat) return false;
-    return c.energy.length >= E.BY_ID[c.cid].retreat;
+    return c.energy.length >= E.retreatCost(P, c);
   }
   // Bench Players that can Teleport into the Arena right now (Mage)
   function teleporters(v) {
@@ -1672,7 +1676,7 @@
   // Is this Bench Player one you may send into the Arena right now (after a knockout, or Oracle's Foresight on the other Bench)?
   function canPromote(v, owner, iid) {
     const pd = v.pending[0];
-    return !!pd && pd.type === 'promote' && pd.player === v.me && owner === (pd.of != null ? pd.of : v.me) && v.players[owner].bench.includes(iid);
+    return !!pd && pd.type === 'promote' && pd.player === v.me && owner === (pd.of != null ? pd.of : v.me) && v.players[owner].bench.includes(iid) && !E.sunk(v.players[owner], iid);
   }
   function pcard(v, owner, iid, size) {
     const P = v.players[owner], c = P.chars[iid], d = E.BY_ID[c.cid];
@@ -1950,7 +1954,7 @@
     if (pd.type === 'promote' && pd.of === me && pd.player !== me) return `<div class="prompt"><h4>Foresight: ${esc(O.name)} is choosing your next Arena Player…</h4></div>`;
     if (pd.player !== me) return `<div class="prompt"><h4>Waiting for ${esc(O.name)}…</h4></div>`;
     if (pd.type === 'promote' && pd.of != null && pd.of !== me) return `<div class="prompt"><h4>Foresight: you choose ${esc(O.name)}'s next Arena Player.</h4><div>Tap one of ${esc(O.name)}'s glowing Bench Players to see its stats, then send it into the Arena or choose another.</div></div>`;
-    if (pd.type === 'promote') return `<div class="prompt"><h4>Your Arena Player was knocked out.</h4><div>Tap one of your glowing Bench Players to see its stats, then send it into the Arena or choose another.</div></div>`;
+    if (pd.type === 'promote') return `<div class="prompt"><h4>${P.bench.some(i => P.chars[i].status.sunk) ? 'Your Arena Player was dragged to the Bench.' : 'Your Arena Player was knocked out.'}</h4><div>Tap one of your glowing Bench Players to see its stats, then send it into the Arena or choose another.</div></div>`;
     if (pd.type === 'discardDown') {
       const n = app.sel.size;
       return `<div class="prompt"><h4>Hand limit is ${E.HAND_LIMIT}. Tap ${pd.n} card(s) below to discard.</h4>
@@ -2166,7 +2170,7 @@
     const mine = l => l.map(i => `pc:${me}:${i}`), theirs = l => l.map(i => `pc:${1 - me}:${i}`);
     switch (card.k) {
       case 'potion': return { keys: mine(alive(P).filter(i => P.chars[i].dmg || P.chars[i].status.infect)), hint: 'one of your damaged or infected Players' };
-      case 'teleport': return { keys: mine(P.arena ? P.bench : []), hint: 'one of your Bench Players' };
+      case 'teleport': return { keys: mine(P.arena ? P.bench.filter(i => !E.sunk(P, i)) : []), hint: 'one of your Bench Players' };
       case 'banish': return { keys: theirs(O.arena ? O.bench : []), hint: 'an opposing Bench Player' };
       case 'dispel': return { keys: theirs(alive(O).filter(i => O.chars[i].energy.length)), hint: 'an opposing Player with attached cards' };
       case 'soullink': return { keys: mine(alive(P).filter(i => alive(P).some(j => j !== i && P.chars[j].energy.length))), hint: 'the Player who should receive the cards' };
@@ -2408,7 +2412,7 @@
     }
     if (atk.effect === 'smokebomb' && P.bench.length) {
       const t = await choose('Swap out after the attack?', [{ label: `Stay in the Arena`, value: '-' },
-        ...P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i }))]);
+        ...P.bench.filter(i => !E.sunk(P, i)).map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i }))]);
       if (!t) return; if (t !== '-') action.swapTo = t;
     }
     if (atk.ownBenchPick && P.bench.length) {
@@ -2447,11 +2451,12 @@
   async function doRetreat() {
     const v = app.view, P = v.players[v.me], c = P.chars[P.arena], d = E.BY_ID[c.cid];
     if (c.status.noRetreat) return toast(`${d.name} can't retreat this turn.`);
-    const to = await choose(`Retreat ${d.name} (${d.retreat ? 'discard ' + retreatText(d.retreat) : 'free'})`, P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })), 'Choose who comes in.');
+    const cost = E.retreatCost(P, c), open = P.bench.filter(i => !E.sunk(P, i)); // On the House makes it cheaper; a Player dragged under can't come back yet
+    const to = await choose(`Retreat ${d.name} (${cost ? 'discard ' + retreatText(cost) : 'free'})`, open.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })), 'Choose who comes in.');
     if (!to) return;
     let ids = [];
-    if (d.retreat > 0) {
-      const n = d.retreat;
+    if (cost > 0) {
+      const n = cost;
       if (c.energy.length < n) return toast(`Not enough cards attached to retreat (need ${n}).`);
       if (c.energy.length === n) ids = c.energy.map(x => x.id);
       else ids = await chooseMulti(`Discard ${retreatText(n)} to retreat`, c.energy.map(x => ({ label: E.cardLabel(x), value: x.id })),
@@ -4902,22 +4907,28 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-08-duels';
+  const NEWS_ID = '2026-12-10-deck36';
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen; the bracket starts the moment the 16th player is in.", '🎄'],
-      [null, `<b>Nine Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}.`, '🎁'],
+      [null, `<b>Eight Christmas Players</b> are in the pool for tournament games, and for every game started ${XMAS.dates}.`, '🎁'],
       [null, "<b>A guaranteed Christmas Player.</b> In every tournament game you are dealt one Christmas Player first. Your other 4 come from the whole pool as usual.", '🎅'],
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
-      ['undead_barbarian', "Back from the grave with a grudge. <b>Blood Feud</b>: his attacks do 30 more to Barbarian."],
+      ['dragon', "<b>Backdraft</b> takes two turns: he inhales first, then breathes 120. You can see it coming, so get out of the way or knock him out."],
+      ['jester', "<b>Last Laugh</b>: knock him out with an attack and your attacker takes 30. <b>Juggle</b> does 10 plus 10 for every heads on 3 coins."],
+      ['kraken', "<b>Undertow</b> drags your Arena Player to the Bench, and it can't come back next turn."],
+      ['stressed_mom', "Stressed Mom has a year-round job. <b>On the House</b>: while she is on your Bench, your retreats cost 1 card less."],
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
-      ['street_rat', "<b>Street Rat's Plague</b> is a double infection now: everyone it hits takes 20 every turn instead of 10."],
-      ['zombie_barbarian', "<b>Zombie</b> has a new zombie icon. The skull now belongs to Undead Barbarian."],
-      ['white_wizard', "<b>White Wizard's Healing Light</b> heals 30 plus 10 for every heart card attached to him."],
-      ['stressed_mom', "<b>Stressed Mom's Hot Cocoa</b> heals 30 plus 10 for every heart card attached to her (was a flat 50), and <b>Anxiety Attack</b> does 20 more for every heart card attached to her."],
-      ['rudolph', "<b>Rudolph's Reindeer Games</b> now flips 5 coins for 20 damage per heads, up to 100. Before, it was 3 coins at 30."],
+      [null, "<b>The deck is 36 Players now</b>, 9 in each class.", '🃏'],
+      ['good_king', "<b>Jolly King</b> is Classless now. <b>Righteous Hand</b> does 20 more for a pair among his attached cards and 40 more for three of a kind."],
+      ['wizard', "<b>Dark Wizard's Black Magic Beam</b> heals him 20 when it lands."],
+      ['poison_oak', "<b>Poison Oak</b> has <b>Thorns</b>: whoever hits it with an attack takes 10, every time."],
+      ['orc', "<b>War Orc</b> has <b>War Drums</b>: while he is on your Bench, your Arena Player's attacks do 10 more."],
+      ['elf', "<b>Elf</b> has <b>Elven Blessing</b>: while she is on your Bench, your Arena Player heals 10 at the start of your turn."],
+      ['hunchback', "<b>Hunchback</b> has <b>Sanctuary</b>: while he is on your Bench, your Bench Players take 10 less from attacks."],
+      ['village_idiot', "<b>Village Idiot</b> has <b>Comic Relief</b>: while he is on your Bench, you draw a card whenever one of your Players is knocked out."],
     ],
     rules: [
       [null, "<b>Duels in the Tavern.</b> Throw down the gauntlet and anyone in the Tavern can take it up. You say yes or no, then the ranked game starts for you both. The Tavern button glows when a gauntlet is down.", '🧤'],

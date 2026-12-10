@@ -323,7 +323,7 @@ function rules() {
         if (a.type === 'attack' && st.phase === 'play' && !st.pending.length) {
           const P = st.players[p], O = st.players[1 - p], me = P.chars[P.arena]; foe = (a.target && O.chars[a.target]) || O.chars[O.arena]; // some attacks can pick a Bench Player
           const atk = E.def(me).attacks[a.idx], fd = E.def(foe), md = E.def(me);
-          const plain = atk && !atk.effect && !atk.flipBonus && !atk.discard && !fd.ability && !md.ability && !Object.keys(foe.status).length && !Object.keys(me.status).length && !O.traps && !st.t.rage;
+          const plain = atk && !atk.effect && !atk.flipBonus && !atk.discard && !fd.ability && !md.ability && !Object.keys(foe.status).length && !Object.keys(me.status).length && !O.traps && !st.t.rage && !E.benchSum(O, 'benchMend') && !E.benchSum(O, 'koDraw'); // Elven Blessing heals the target before the check reads it
           if (plain) { const pv = E.preview(st, p, me.iid, atk, foe.iid, false); want = { dmg: typeof pv === 'object' ? pv.dmg : pv, was: foe.dmg, hp: fd.hp }; }
         }
         if (E.apply(st, p, a, rng)) break;
@@ -347,7 +347,7 @@ function badges(start) {
     const me = P.chars[P.arena], foe = O.chars[O.arena];
     me.cid = mine; foe.cid = theirs; me.status = {}; foe.status = {}; me.energy = st.deck.splice(0, 30).concat(st.discard.splice(0));
     me.dmg = E.def(me).hp - (myLeft || E.def(me).hp); foe.dmg = E.def(foe).hp - (theirLeft || E.def(foe).hp);
-    for (const X of [P, O]) for (const i of X.bench) { X.chars[i].status = {}; X.chars[i].dmg = 0; if (['zombie_cat_herd', 'pixie', 'demi_god', 'street_rat', 'ghost'].includes(X.chars[i].cid)) X.chars[i].cid = 'elf'; }
+    for (const X of [P, O]) for (const i of X.bench) { X.chars[i].status = {}; X.chars[i].dmg = 0; if (['zombie_cat_herd', 'pixie', 'demi_god', 'street_rat', 'ghost', 'elf', 'hunchback', 'village_idiot', 'orc', 'stressed_mom', 'poison_oak', 'jester', 'volcanic_rock', 'reptilian'].includes(X.chars[i].cid)) X.chars[i].cid = 'barbarian'; } // nobody on a Bench with an ability or aura that would bend the numbers
     return { st, p, P, O, me, foe, T: st.tally[p], OT: st.tally[1 - p] };
   };
   const idx = (c, name) => E.def(c).attacks.findIndex(a => a.name === name);
@@ -460,17 +460,55 @@ function badges(start) {
   // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----
   // the attacker keeps 8 plain energy cards plus exactly n heart cards
   const hearts = (x, n) => { const h = x.me.energy.filter(E.isHeart), o = x.me.energy.filter(c => !E.isHeart(c)); ok(h.length >= n, 'rule: hearts set-up', 'not enough hearts to test with'); x.me.energy = o.slice(0, 8).concat(h.slice(0, n)); return x; };
-  for (const [who, atk, base] of [['white_wizard', 'Healing Light', 30], ['stressed_mom', 'Hot Cocoa', 30]]) for (const n of [0, 1, 3]) {
+  for (const [who, atk, base] of [['white_wizard', 'Healing Light', 30], ['stressed_mom', 'House Stew', 30]]) for (const n of [0, 1, 3]) {
     const x = hearts(pos(who, 'coal'), n); x.me.dmg = 70;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
     ok(!e && x.me.dmg === 70 - (base + 10 * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + 10 * n}: ${e}`);
   }
   for (const n of [0, 2]) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Anxiety Attack') }, tails);
-    ok(!e && x.foe.dmg === 20 + 20 * n && x.me.dmg === 20, 'rule: Anxiety Attack', `${n} hearts did ${x.foe.dmg} (want ${20 + 20 * n}) and ${x.me.dmg} to herself (want 20): ${e}`);
-    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 20), 'rule: Anxiety Attack', 'the Bench damage is no longer a flat 20');
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bar Brawl') }, tails);
+    ok(!e && x.foe.dmg === 20 + 20 * n && x.me.dmg === 20, 'rule: Bar Brawl', `${n} hearts did ${x.foe.dmg} (want ${20 + 20 * n}) and ${x.me.dmg} to herself (want 20): ${e}`);
+    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 20), 'rule: Bar Brawl', 'the Bench damage is no longer a flat 20');
   }
+  // ----- the 36 Player deck: drain, Thorns, the Bench auras, pairs, charge-up, Last Laugh, Juggle and Undertow -----
+  const pass = x => { E.apply(x.st, 1 - x.p, { type: 'draw' }, tails); return E.apply(x.st, 1 - x.p, { type: 'endTurn' }, tails); }; // the other player draws and ends the turn
+  { const x = pos('wizard', 'coal'); x.me.dmg = 50; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Black Magic Beam') }, tails); ok(!e && x.me.dmg === 30 && x.foe.dmg > 0, 'rule: drain', `Black Magic Beam left Dark Wizard at ${x.me.dmg} damage, not 30: ${e}`); }
+  { const x = pos('barbarian', 'poison_oak'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(!e && x.me.dmg === 10 && x.foe.dmg === 40, 'rule: Thorns', `the attacker took ${x.me.dmg}, not 10: ${e}`); }
+  { const x = pos('barbarian', 'coal'); x.P.chars[x.P.bench[0]].cid = 'orc'; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(!e && x.foe.dmg === 50, 'rule: War Drums', `Axe Swing did ${x.foe.dmg}, not 50: ${e}`); }
+  { const x = pos('orc', 'coal'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Club Smash') }, tails); ok(!e && x.foe.dmg === 40, 'rule: War Drums', `War Orc boosted himself in the Arena: ${x.foe.dmg}`); }
+  { const x = pos('barbarian', 'coal'); x.P.chars[x.P.bench[0]].cid = 'elf'; x.me.dmg = 50; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); const e = pass(x); ok(!e && x.me.dmg === 40, 'rule: Elven Blessing', `the Arena Player is at ${x.me.dmg} damage, not 40: ${e}`); }
+  { const x = pos('cyclops', 'coal'); x.O.chars[x.O.bench[0]].cid = 'hunchback'; const t = x.O.chars[x.O.bench[1]]; t.cid = 'barbarian';
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Boulder Toss'), target: t.iid }, tails); ok(!e && t.dmg === 30, 'rule: Sanctuary', `a Bench Player took ${t.dmg}, not 30: ${e}`); }
+  { const x = pos('cyclops', 'coal'); x.O.chars[x.O.bench[0]].cid = 'hunchback'; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Boulder Toss') }, tails); ok(!e && x.foe.dmg === 40, 'rule: Sanctuary', `it protected the Arena Player too: ${x.foe.dmg}`); }
+  { const x = pos('barbarian', 'elf', 0, 10); x.O.chars[x.O.bench[0]].cid = 'village_idiot'; const n = x.O.hand.length; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.O.hand.length === n + 1, 'rule: Comic Relief', `the hand went from ${n} to ${x.O.hand.length}: ${e}`); }
+  { const x = pos('minotaur', 'coal'); x.P.chars[x.P.bench[0]].cid = 'stressed_mom'; ok(E.retreatCost(x.P, x.me) === 1, 'rule: On the House', 'Minotaur\'s retreat does not cost 1 with Tavern Keeper on the Bench');
+    const e = E.apply(x.st, x.p, { type: 'retreat', to: x.P.bench[1], cardIds: [x.me.energy[0].id] }, tails); ok(!e && x.P.bench.includes(x.me.iid), 'rule: On the House', 'the cheaper retreat was refused: ' + e); }
+  { const x = pos('minotaur', 'coal'); x.me.cid = 'stressed_mom'; x.P.chars[x.P.bench[0]].cid = 'barbarian'; ok(E.retreatCost(x.P, x.me) === 1, 'rule: On the House', 'it worked from the Arena'); }
+  for (const [ranks, want] of [[['K', 'K', 'Q'], 80], [['K', 'K', 'K'], 100], [['K', 'Q', 'A'], 60], [['K', 'K', 'Q', 'Q'], 80]]) {
+    const x = pos('good_king', 'coal'); const all = x.me.energy.concat(x.st.deck, x.P.hand, x.O.hand); const used = new Set();
+    x.me.energy = ranks.map(r => { const c = all.find(c => c.r === r && !used.has(c.id)); used.add(c.id); return c; });
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Righteous Hand') }, tails); ok(!e && x.foe.dmg === want, 'rule: pairs', `${ranks.join(' ')} did ${x.foe.dmg}, not ${want}: ${e}`);
+  }
+  { const x = pos('dragon', 'coal'); const i = idx(x.me, 'Backdraft');
+    ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 0, 'rule: charge-up', 'an uncharged Backdraft shows damage');
+    let e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 0 && x.me.status.charge === 'Backdraft' && x.st.turn === 1 - x.p, 'rule: charge-up', `the first use did ${x.foe.dmg} or did not charge: ${e}`);
+    e = pass(x); E.apply(x.st, x.p, { type: 'draw' }, tails);
+    ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 120, 'rule: charge-up', 'a charged Backdraft does not show 120');
+    e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 120 && !x.me.status.charge, 'rule: charge-up', `the charged attack did ${x.foe.dmg}, not 120: ${e}`); }
+  { const x = pos('dragon', 'coal'); x.me.status.charge = 'Backdraft'; const e = E.apply(x.st, x.p, { type: 'retreat', to: x.P.bench[0], cardIds: x.me.energy.slice(0, 2).map(c => c.id) }, tails); ok(!e && !x.me.status.charge, 'rule: charge-up', 'the charge survived a retreat: ' + e); }
+  { const x = pos('barbarian', 'jester', 0, 10); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.me.dmg === 30, 'rule: Last Laugh', `the attacker took ${x.me.dmg}, not 30: ${e}`); }
+  { const x = pos('barbarian', 'jester'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(x.me.dmg === 0, 'rule: Last Laugh', 'it went off without a knockout'); }
+  for (const [rng, want] of [[heads, 40], [tails, 10]]) { const x = pos('jester', 'wizard'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Juggle') }, rng); ok(!e && x.foe.dmg === want, 'rule: Juggle', `did ${x.foe.dmg}, not ${want}: ${e}`); }
+  { const x = pos('kraken', 'coal'); const other = x.O.bench[0];
+    let e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undertow') }, tails);
+    ok(!e && x.foe.dmg === 50 && x.O.bench.includes(x.foe.iid) && x.foe.status.sunk && !x.O.arena, 'rule: Undertow', 'the target was not dragged to the Bench: ' + e);
+    ok(!!E.apply(x.st, 1 - x.p, { type: 'promote', iid: x.foe.iid }, tails), 'rule: Undertow', 'the dragged Player could step straight back in');
+    e = E.apply(x.st, 1 - x.p, { type: 'promote', iid: other }, tails); ok(!e && x.O.arena === other && x.st.turn === 1 - x.p, 'rule: Undertow', 'the replacement was refused: ' + e);
+    E.apply(x.st, 1 - x.p, { type: 'draw' }, tails); const up = x.O.chars[other]; up.energy = up.energy.concat(x.st.deck.splice(0, 3));
+    ok(!!E.apply(x.st, 1 - x.p, { type: 'retreat', to: x.foe.iid, cardIds: up.energy.slice(0, E.retreatCost(x.O, up)).map(c => c.id) }, tails), 'rule: Undertow', 'it could retreat back in on the next turn');
+    E.apply(x.st, 1 - x.p, { type: 'endTurn' }, tails); ok(!x.foe.status.sunk, 'rule: Undertow', 'it is still dragged under after its owner\'s turn'); }
+  { const x = pos('kraken', 'coal'); for (const i of x.O.bench.splice(0)) x.O.ko.push(i); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undertow') }, tails); ok(!e && x.O.arena === x.foe.iid && x.foe.dmg === 50, 'rule: Undertow', 'it moved a Player with no Bench: ' + e); }
   for (const [rng, want] of [[heads, 100], [tails, 0]]) {
     const x = pos('rudolph', 'kraumpus'); const from = x.st.log.length;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Reindeer Games') }, rng);

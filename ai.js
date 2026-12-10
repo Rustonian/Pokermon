@@ -14,7 +14,9 @@
     const sure = st.players[me.owner].loaded > 0; // our Loaded Coin: every flip goes our way
     const doomed = !sure && st.players[1 - me.owner].loaded > 0; // theirs: every flip of ours lands tails
     const odds = sure ? 1 : doomed ? 0 : 0.5;
-    let d = atk.effect === 'triplesnap' ? E.snapMax(atk) * odds : atk.effect === 'fate' ? 80 * odds : atk.dmg + (atk.flipBonus ? atk.flipBonus * odds : 0);
+    if (E.uncharged(me, atk)) return 0; // a charge-up attack does nothing on the turn it charges
+    let d = atk.effect === 'triplesnap' ? (atk.plus || 0) + (E.snapMax(atk) - (atk.plus || 0)) * odds : atk.effect === 'fate' ? 80 * odds : atk.dmg + (atk.flipBonus ? atk.flipBonus * odds : 0);
+    d += E.pairBonus(me, atk); // Righteous Hand
     if (boost) d += atk.boost;
     if (atk.perOwnEnergy) d += Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - d));
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
@@ -30,6 +32,7 @@
     if (target.status.mirror && inArena) return 0;
     if (target.status.shell) d -= target.status.shell;
     if (def(target).armor) d -= def(target).armor; // Volcano's Rock Solid
+    if (!inArena) d -= E.benchSum(st.players[target.owner], 'benchArmor'); // Hunchback's Sanctuary
     return Math.max(0, d);
   }
 
@@ -46,6 +49,11 @@
         if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
         if (atk.discard) score -= 4 * atk.discard;
         if (['infect', 'pestilence', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        if (E.uncharged(me, atk)) score += hpLeft(me) > 50 ? 48 : 10; // charging is worth a turn while he is healthy enough to live to use it
+        if (atk.drain && d > 0) score += Math.min(atk.drain, me.dmg) / 2;
+        if (d > 0 && def(t).thorns) score -= def(t).thorns >= hpLeft(me) ? 200 : def(t).thorns / 2;
+        if (d >= hpLeft(t) && def(t).lastLaugh) score -= def(t).lastLaugh >= hpLeft(me) ? 150 : def(t).lastLaugh / 2;
+        if (atk.effect === 'undertow' && t === foe && d < hpLeft(t) && O.bench.length) score += 10 + 4 * foe.energy.length; // sends a loaded-up attacker to the Bench
         if (atk.effect === 'dazzle') score += def(foe).attacks.some(x => canPay(foe, x) && (x.dmg > 0 || x.effect === 'triplesnap' || x.effect === 'fate')) ? 30 : 5; // a coin flip to cost them their attack
         let possessIdx = null;
         if (atk.effect === 'possess') { // switch off the most dangerous attack the target can pay for
@@ -121,16 +129,16 @@
   function teleportIn(st, p, atk) {
     const P = st.players[p], me = P.arena && P.chars[P.arena];
     if (!me || st.t.retreated || (atk && atk.ko) || hpLeft(me) > 30) return null;
-    const m = P.bench.map(i => P.chars[i]).find(c => def(c).benchTeleport && hpLeft(c) >= 50);
+    const m = P.bench.map(i => P.chars[i]).find(c => def(c).benchTeleport && hpLeft(c) >= 50 && !E.sunk(P, c.iid));
     return m ? { type: 'teleportIn', iid: m.iid } : null;
   }
   // Possessed with its better attack switched off: retreat to shake it off, when someone on the Bench can fight
   function shakeOff(st, p, atk) {
     const P = st.players[p], me = P.arena && P.chars[P.arena];
     if (!me || !me.status.possessed || st.t.retreated || me.status.noRetreat || (atk && atk.ko)) return null;
-    const off = def(me).attacks[me.status.possessed - 1], cost = def(me).retreat;
+    const off = def(me).attacks[me.status.possessed - 1], cost = E.retreatCost(P, me);
     if (!off || !canPay(me, off) || (atk && atk.dmg >= off.dmg) || me.energy.length < cost) return null;
-    const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => def(c).attacks.some(x => x.dmg > 0 && canPay(c, x))), c => energyTotals(c).total * 2 + hpLeft(c));
+    const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => !E.sunk(P, c.iid) && def(c).attacks.some(x => x.dmg > 0 && canPay(c, x))), c => energyTotals(c).total * 2 + hpLeft(c));
     if (!t) return null;
     return { type: 'retreat', to: t.iid, cardIds: [...me.energy].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, cost).map(c => c.id) };
   }
@@ -150,7 +158,7 @@
         case 'rage': if (atk && atk.dmg > 0 && !atk.ko) return base; break;
         case 'teleport': {
           if (!me || hpLeft(me) > 30 || T.retreated) break;
-          const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => hpLeft(c) >= 60), c => energyTotals(c).total * 2 + hpLeft(c));
+          const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => hpLeft(c) >= 60 && !E.sunk(P, c.iid)), c => energyTotals(c).total * 2 + hpLeft(c));
           if (t) return { ...base, to: t.iid }; break;
         }
         case 'banish': {
@@ -203,7 +211,7 @@
     if (pd && pd.player === p) {
       if (pd.type === 'promote') { // its own replacement: the strongest. Foresight (pd.of): the other side's weakest
         const W = st.players[pd.of != null ? pd.of : p], sgn = W === P ? 1 : -1;
-        return { type: 'promote', iid: maxBy(W.bench, i => sgn * (energyTotals(W.chars[i]).total * 2 + hpLeft(W.chars[i]))) };
+        return { type: 'promote', iid: maxBy(W.bench.filter(i => !E.sunk(W, i)), i => sgn * (energyTotals(W.chars[i]).total * 2 + hpLeft(W.chars[i]))) };
       }
       if (pd.type === 'map') {
         const me = P.arena && P.chars[P.arena];

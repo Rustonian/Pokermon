@@ -73,6 +73,25 @@
     return order.slice(0, payCount(inst, atk)).map(c => c.id);
   }
   function canPay(inst, atk) { const e = energyTotals(inst); return e.total >= atk.total && e.cls >= atk.min; }
+  // Players standing on P's Bench that have data.js field `k`, added up (the Bench auras).
+  function benchSum(P, k) {
+    if (!P || !P.bench) return 0;
+    return P.bench.reduce((n, iid) => n + ((P.chars[iid] && BY_ID[P.chars[iid].cid] && BY_ID[P.chars[iid].cid][k]) || 0), 0);
+  }
+  function benchName(P, k) { const iid = P.bench.find(i => P.chars[i] && BY_ID[P.chars[i].cid] && BY_ID[P.chars[i].cid][k]); return iid ? P.chars[iid] : null; }
+  // What retreating Player c costs its owner P right now, in attached cards. Tavern Keeper's On the House: 1 less while she is on the Bench.
+  function retreatCost(P, c) { return Math.max(0, def(c).retreat - benchSum(P, 'retreatAura')); }
+  // Righteous Hand: the bonus for the best set of same-rank cards attached to the attacker. A Joker counts as a 10.
+  function pairBonus(inst, atk) {
+    if (!atk.pairBonus || !inst) return 0;
+    const n = {}; for (const c of inst.energy) { const r = c.r === 'JK' ? '10' : c.r; n[r] = (n[r] || 0) + 1; }
+    const top = Math.max(0, ...Object.values(n));
+    return top >= 3 ? atk.pairBonus[1] : top === 2 ? atk.pairBonus[0] : 0;
+  }
+  // A charge-up attack (Backdraft) that this Player has not charged yet: using it now only charges it.
+  function uncharged(c, atk) { return !!c && !!atk && !!atk.charge && c.status.charge !== atk.name; }
+  // Undertow: a Player dragged under can't go back to the Arena on its owner's next turn, unless nobody else on the Bench can.
+  function sunk(P, iid) { const c = P.chars[iid]; return !!c && !!c.status.sunk && P.bench.some(i => i !== iid && !P.chars[i].status.sunk); }
 
   // ---------- setup ----------
   // opts.teams is the game mode: 'random' (Classic, each player is dealt 5 Players), 'pick' (Pick 5,
@@ -221,6 +240,8 @@
       const c = iid && P.chars[iid];
       if (abil(c, 'reptilian') && (c.dmg > 0 || c.status.infect)) { const h = heal(st, c, 10); if (h) log(st, `Regrow: ${shortName(c)} heals ${h}.`); }
     }
+    const mend = benchSum(P, 'benchMend'); // Elf's Elven Blessing
+    if (mend && a && (a.dmg > 0 || a.status.infect)) { const h = heal(st, a, mend); log(st, `Elven Blessing: ${shortName(a)} heals ${h}.`); }
     for (const iid of [P.arena, ...P.bench]) { // infection follows a Player everywhere, Bench included
       const c = iid && P.chars[iid];
       if (c && c.status.infect && st.phase === 'play' && !P.ko.includes(iid)) { const n = infectDmg(c); log(st, `${shortName(c)} takes ${n} from ${n > 10 ? 'the plague' : 'infection'}.`); st.by = c.status.infectBy; st.dot = true; damage(st, p, iid, n, rng); delete st.by; delete st.dot; }
@@ -257,7 +278,7 @@
     }
     if (st.pending.length) { st.endQueued = true; return; }
     st.endQueued = false;
-    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.dazzle; if (s.tired === 1) s.tired = 2; else delete s.tired; if (s.rest && s.rest.n === 1) s.rest.n = 2; else delete s.rest; }
+    for (const iid of Object.keys(P.chars)) { const s = P.chars[iid].status; delete s.noRetreat; delete s.dazzle; delete s.sunk; if (s.tired === 1) s.tired = 2; else delete s.tired; if (s.rest && s.rest.n === 1) s.rest.n = 2; else delete s.rest; }
     for (const X of st.players) if (X.loaded > 0 && --X.loaded === 0) { delete X.loaded; log(st, `${X.name}'s Loaded Coin wears off.`); }
     if (st.turnNo >= TURN_LIMIT) return endByLimit(st);
     startTurn(st, 1 - p, rng);
@@ -341,6 +362,8 @@
     let got = 0;
     for (let i = 0; i < (d.koActs || 1); i++) if (drawAct(st, owner)) got++; // Presents Underneath: 2 instead of 1
     if (got) log(st, got > 1 ? `${d.koActs ? 'Presents Underneath: ' : ''}${P.name} draws ${got} Activity cards.` : `${P.name} draws an Activity card.`);
+    const relief = benchSum(P, 'koDraw'); // Village Idiot's Comic Relief
+    if (relief && draw(st, owner, relief)) log(st, `Comic Relief: ${P.name} draws a card.`);
     if (!P.arena && !P.bench.length) {
       st.phase = 'over'; st.winner = 1 - owner; st.pending = [];
       log(st, `${pname(st, 1 - owner)} wins! All of ${P.name}'s Players are knocked out.`);
@@ -348,6 +371,7 @@
       const waiting = st.pending.some(x => x.type === 'promote' && promoteOf(x) === owner);
       if (waiting) { /* already asked to choose */ }
       else if (P.bench.length === 1) { P.arena = P.bench.shift(); log(st, `${shortName(P.chars[P.arena])} steps into the Arena.`); }
+      else if (P.bench.filter(i => !sunk(P, i)).length === 1) { const up = P.bench.find(i => !sunk(P, i)); P.bench = P.bench.filter(i => i !== up); P.arena = up; log(st, `${shortName(P.chars[up])} steps into the Arena.`); } // everyone else was dragged under
       else st.pending.push({ type: 'promote', player: owner });
     }
     return true;
@@ -355,7 +379,7 @@
 
   // whose Bench a promote prompt fills. Normally the chooser's own; Oracle's Foresight lets the attacker (`player`) choose for the other side (`of`).
   // the most a `triplesnap` coin attack can do: every coin heads
-  function snapMax(atk) { return (atk.coins || 3) * (atk.per || 30); }
+  function snapMax(atk) { return (atk.plus || 0) + (atk.coins || 3) * (atk.per || 30); }
   function promoteOf(x) { return x.of != null ? x.of : x.player; }
   // A curse is not cleared here or at the end of a turn: it stays on the Player, wherever it goes and however long it waits, until its next attack.
   // Every infection an attack gives is contagious (Undead Infection, Pestilence, The Plague's Arena and Bench victims alike): the Player is marked
@@ -369,7 +393,7 @@
     log(st, `${shortName(c)} carries the infection back to its team.`);
     for (const iid of [P.arena, ...P.bench]) { const o = P.chars[iid]; if (!o || o === c || P.ko.includes(iid) || o.status.infect) continue; o.status.infect = true; if (c.status.infectBy) o.status.infectBy = c.status.infectBy; log(st, `${shortName(o)} is infected.`); }
   }
-  function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed']) delete c.status[k]; }
+  function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed', 'charge']) delete c.status[k]; }
   // does this Player have that Player's ability?
   // The Plague gives a double infection (status.infect === 2): 20 a turn. Every other infection is `true`: 10 a turn.
   function infectDmg(c) { return c.status.infect === 2 ? 20 : 10; }
@@ -530,6 +554,7 @@
       if (pd.type === 'promote') {
         const W = st.players[promoteOf(pd)]; // Foresight: the Oracle's owner chooses from the other side's Bench
         if (a.type !== 'promote' || !W.bench.includes(a.iid)) return W === P ? 'Choose a Bench Player to send into the Arena.' : `Choose which of ${W.name}'s Bench Players steps into the Arena.`;
+        if (sunk(W, a.iid)) return `${shortName(W.chars[a.iid])} was dragged under and can't come back to the Arena yet.`;
         W.bench = W.bench.filter(x => x !== a.iid); W.arena = a.iid;
         log(st, W === P ? `${shortName(W.chars[a.iid])} steps into the Arena.` : `Foresight: ${P.name} sends ${shortName(W.chars[a.iid])} into the Arena.`);
       } else if (pd.type === 'discardDown') {
@@ -621,10 +646,11 @@
         if (T.retreated) return 'You can only retreat once per turn.';
         if (arena.status.noRetreat) return `${shortName(arena)} can't retreat this turn.`;
         if (!P.bench.includes(a.to)) return 'Choose a Bench Player.';
+        if (sunk(P, a.to)) return `${shortName(P.chars[a.to])} was dragged under and can't come back to the Arena this turn.`;
         const ids = a.cardIds || [];
         const cs = ids.map(id => arena.energy.find(c => c.id === id));
         if (cs.some(c => !c) || new Set(ids).size !== ids.length) return 'Choose cards attached to your Arena Player.';
-        const cost = def(arena).retreat;
+        const cost = retreatCost(P, arena);
         if (cs.length !== cost) return `Retreat costs ${cost} attached card${cost === 1 ? '' : 's'}.`;
         arena.energy = arena.energy.filter(c => !ids.includes(c.id)); st.discard.push(...cs);
         moveToBench(arena);
@@ -636,6 +662,7 @@
         const m = P.chars[a.iid];
         if (!arena || !m || !P.bench.includes(a.iid) || !def(m).benchTeleport) return 'Choose a Player on your Bench that can Teleport.';
         if (T.retreated) return 'You have already retreated this turn.';
+        if (sunk(P, a.iid)) return `${shortName(m)} was dragged under and can't come back to the Arena this turn.`;
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.iid); P.bench.push(arena.iid); P.arena = a.iid; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
         log(st, `${shortName(m)} teleports into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena);
@@ -684,11 +711,24 @@
   }
   // Ghost's Apparition: coin flip, heads and the attack does no damage at all.
   // Rock Solid (Volcano, `armor` in data.js): every attack that hits it does that much less.
+  // Sanctuary (Hunchback, `benchArmor`): while he is on the Bench, every attack that hits a Player on that Bench does that much less.
+  function benchArmor(st, target) {
+    const P = target && st.players[target.owner];
+    return P && P.bench.includes(target.iid) ? benchSum(P, 'benchArmor') : 0;
+  }
   function armored(st, target, dmg) {
     const n = target && def(target).armor;
-    if (!n || dmg <= 0) return dmg;
-    log(st, `Rock Solid blocks ${Math.min(n, dmg)}.`);
-    return Math.max(0, dmg - n);
+    if (n && dmg > 0) { log(st, `Rock Solid blocks ${Math.min(n, dmg)}.`); dmg = Math.max(0, dmg - n); }
+    const b = dmg > 0 ? benchArmor(st, target) : 0;
+    if (b) { log(st, `Sanctuary blocks ${Math.min(b, dmg)}.`); dmg = Math.max(0, dmg - b); }
+    return dmg;
+  }
+  // Thorns (Poison Oak): an attack that damaged it hurts the attacker back. Not for a teammate's friendly fire.
+  function thorns(st, p, me, victim, rng) {
+    const n = victim && victim.owner !== p && def(victim).thorns;
+    if (!n || st.phase !== 'play' || st.players[p].ko.includes(me.iid)) return;
+    log(st, `Thorns: ${shortName(me)} takes ${n}.`);
+    const by = st.by; st.by = victim.iid; damage(st, p, me.iid, n, rng); st.by = by;
   }
 
   function ghostly(st, target, dmg, rng) {
@@ -731,6 +771,7 @@
       case 'teleport': {
         if (!P.bench.includes(a.to) || !arena) return 'Choose a Bench Player.';
         if (T.retreated) return 'You have already retreated this turn. A Teleport Scroll counts as your retreat.';
+        if (sunk(P, a.to)) return `${shortName(P.chars[a.to])} was dragged under and can't come back to the Arena this turn.`;
         moveToBench(arena); P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
         pestOf = [P, arena]; msg = `swaps in ${shortName(P.chars[a.to])}`; break;
       }
@@ -879,6 +920,7 @@
 
     if (atk.effect === 'lure' && a.pull && !O.bench.includes(a.pull)) return 'Choose an opposing Bench Player.';
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
+    if (atk.effect === 'smokebomb' && a.swapTo && sunk(P, a.swapTo)) return `${shortName(P.chars[a.swapTo])} was dragged under and can't come back to the Arena this turn.`;
     // Night Raid: the attacker picks which energy card to steal from the opposing Bench (the best one when none is named)
     const raidFrom = id => O.bench.map(iid => O.chars[iid]).find(c => c && c.energy.some(x => x.id === id));
     if (atk.effect === 'nightraid' && a.stealId && !raidFrom(a.stealId)) return "Choose an attached card on one of the opponent's Bench Players.";
@@ -898,7 +940,17 @@
       if (!payOk(me, atk, payIds)) { const n = payCount(me, atk); return `Choose ${n} ${atk.discardClass ? 'class ' : ''}attached card${n === 1 ? '' : 's'} to discard.`; }
     }
 
+    if (uncharged(me, atk)) { // a charge-up attack: this use only charges it. No damage, nothing aimed, nothing paid, and the turn ends.
+      st.cap = []; st.hits = [];
+      log(st, `${shortName(me)} takes a deep breath: ${atk.name} is charged and ready for a later turn.`);
+      me.status.charge = atk.name;
+      setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
+      st.cap = null; st.hits = null;
+      endTurn(st, rng);
+      return null;
+    }
     st.cap = []; st.hits = []; st.revivedNow = null;
+    const koSeen = O.ko.slice(); // for Last Laugh
     if (st.tally && atk.name === 'Vanity Flex') st.tally[p].flex = (st.tally[p].flex || 0) + 1; // Peacock badge
     log(st, `${shortName(me)} uses ${own.effect === 'mimic' ? `Mimic → ${atk.name}` : atk.name}!`);
     if (atk.effect === 'lure' && a.pull) {
@@ -915,11 +967,13 @@
       // no cost paid, no rest, and a Booby Trap on the target stays set. It still counts as the turn's attack (and as a
       // cursed Player's next attack), so the turn ends.
       delete me.status.curse;
+      if (atk.charge) delete me.status.charge; // the charge is spent on the miss
       setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
       st.cap = null; st.hits = null;
       if (st.phase === 'play') endTurn(st, rng);
       return null;
     }
+    if (atk.charge) delete me.status.charge;
     // pre-damage effects
     if (atk.effect === 'plunder' && foe.energy.length && !dodged) {
       const best = foe.energy.reduce((b, c) => cardValue(c) > cardValue(b) ? c : b);
@@ -954,7 +1008,7 @@
     if (atk.effect === 'triplesnap' && !dodged) {
       let heads = 0; const flips = [];
       for (let i = 0; i < (atk.coins || 3); i++) { const h = flip(st, rng, atk.name, p); flips.push(h ? 'H' : 'T'); if (h) heads++; }
-      base = (atk.per || 30) * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
+      base = (atk.plus || 0) + (atk.per || 30) * heads; log(st, `Flips: ${flips.join(' ')} → ${base} damage.`); flipNote(st, `${heads} heads: ${base} damage`);
     }
     if (atk.effect === 'fate' && !dodged) {
       let heads = 0; const flips = [];
@@ -970,6 +1024,7 @@
       if (n) { base += n; log(st, `${atk.name}: +${n} for ${me.energy.length} attached card${me.energy.length > 1 ? 's' : ''} on ${shortName(me)}.`); }
     }
     if (atk.perFoeEnergy && target.energy.length && !dodged) { const n = atk.perFoeEnergy * target.energy.length; base += n; log(st, `${atk.name}: +${n} for ${target.energy.length} attached card${target.energy.length > 1 ? 's' : ''} on ${shortName(target)}.`); }
+    if (atk.pairBonus && !dodged) { const n = pairBonus(me, atk); if (n) { base += n; log(st, `${atk.name}: +${n} for ${n === atk.pairBonus[1] ? 'three of a kind' : 'a pair'} attached.`); } }
     if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `Warpath: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
@@ -983,7 +1038,7 @@
       if (base > 0) {
       if (myDef.lastNerve && myDef.hp - me.dmg <= myDef.nerveAt) { dmg += myDef.lastNerve; log(st, `Last Nerve: +${myDef.lastNerve}.`); }
       const lit = benchBoost(P, me);
-      if (lit) { dmg += lit; log(st, `Light the Way: +${lit}.`); }
+      if (lit) { dmg += lit; log(st, `${boostName(P)}: +${lit}.`); }
       if (atk.perHeart) { const h = me.energy.filter(isHeart).length; if (h) { dmg += atk.perHeart * h; log(st, `+${atk.perHeart * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
       if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `Blood Feud: +${myDef.feud.n}.`); }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
@@ -999,6 +1054,8 @@
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
     else if (base > 0 || raged) log(st, `${shortName(target)} takes no damage.`);
+    if (dmg > 0 && atk.drain && !P.ko.includes(me.iid)) { const h = heal(st, me, atk.drain); if (h) log(st, `${atk.name} drains ${h} back to ${shortName(me)}.`); }
+    if (dmg > 0) thorns(st, p, me, target, rng);
     if (ko && st.tally && hpLeft === 10 && dmg >= 100) st.tally[p].ok = true; // Overkill badge: 100 or more into a Player with 10 HP left
     if (ko && st.tally && def(target).hp >= 100 && untouched && target === foe) st.tally[p].op = true; // One Punch badge: a 100+ HP Player from full health in one hit
     if (ko && st.tally && def(target).hp >= 100) {
@@ -1020,6 +1077,18 @@
       if (atk.effect === 'poison') { s.poison = true; s.poisonBy = me.iid; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; s.burnBy = me.iid; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
+      if (atk.effect === 'undertow' && target === foe && O.arena === target.iid) {
+        if (!O.bench.length) log(st, `${shortName(target)} has no Bench to be dragged to.`);
+        else {
+          const others = O.bench.slice(); // who can step in: anyone already on the Bench
+          moveToBench(target); target.status.sunk = true;
+          O.arena = null; O.bench.push(target.iid);
+          log(st, `${shortName(target)} is dragged under to the Bench and can't come back next turn.`); pestSpread(st, O, target);
+          const free = others.filter(i => !O.chars[i].status.sunk), can = free.length ? free : others;
+          if (can.length === 1) { O.bench = O.bench.filter(i => i !== can[0]); O.arena = can[0]; log(st, `${shortName(O.chars[can[0]])} steps into the Arena.`); }
+          else st.pending.push({ type: 'promote', player: 1 - p });
+        }
+      }
       if (atk.effect === 'dazzle') {
         if (flip(st, rng, atk.name, p)) { s.dazzle = true; log(st, `Heads: ${shortName(target)} is confused and can't attack next turn.`); flipNote(st, `Heads: ${shortName(target)} can't attack next turn`); }
         else { log(st, `Tails: ${shortName(target)} ignores it.`); flipNote(st, 'Tails: no effect'); }
@@ -1030,12 +1099,12 @@
       d2 = armored(st, second, d2);
       d2 = ghostly(st, second, d2, rng);
       if (d2 > 0 && dodges(st, second, { dmg: d2 }, rng)) d2 = 0;
-      if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); }
+      if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); thorns(st, p, me, second, rng); }
       else log(st, `${shortName(second)} takes no damage.`);
     }
     if (st.phase === 'play' && atk.effect === 'benchsplash') {
       const splash = atk.splash || 10;
-      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; const d = armored(st, O.chars[iid], splash); log(st, d > 0 ? `${shortName(O.chars[iid])} takes ${d}.` : `${shortName(O.chars[iid])} takes no damage.`); damage(st, 1 - p, iid, d, rng); }
+      for (const iid of [...O.bench]) { if (st.phase !== 'play') break; const v = O.chars[iid], d = armored(st, v, splash); log(st, d > 0 ? `${shortName(v)} takes ${d}.` : `${shortName(v)} takes no damage.`); damage(st, 1 - p, iid, d, rng); if (d > 0) thorns(st, p, me, v, rng); }
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
@@ -1084,6 +1153,10 @@
       log(st, `${shortName(me)} takes ${n} recoil.`); damage(st, p, me.iid, n, rng);
       if (st.tally && st.phase === 'over' && st.winner === 1 - p && me.cid === 'village_idiot') st.tally[p].dar = true; // Darwin Award badge: Faceplant ended his own team's game
     }
+    for (const iid of O.ko) { // Jester's Last Laugh: this attack knocked him out, so the attacker pays for it
+      const n = !koSeen.includes(iid) && def(O.chars[iid]).lastLaugh;
+      if (n && st.phase === 'play' && !P.ko.includes(me.iid)) { log(st, `Last Laugh! ${shortName(me)} takes ${n}.`); const by = st.by; st.by = iid; damage(st, p, me.iid, n, rng); st.by = by; }
+    }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
       log(st, `Booby Trap! ${shortName(me)} takes 30.`);
       if (damage(st, p, me.iid, 30, rng) && st.tally) st.tally[1 - p].ge = true; // Got 'Em badge: the trap knocks out the attacker
@@ -1114,7 +1187,12 @@
   // Rudolph's Light the Way: what the Bench adds to an attack by player P's Arena Player `me` (nothing when `me` is on the Bench itself).
   function benchBoost(P, me) {
     if (!P || !me || P.arena !== me.iid) return 0;
-    return P.bench.reduce((n, iid) => n + ((P.chars[iid] && BY_ID[P.chars[iid].cid] && BY_ID[P.chars[iid].cid].benchBoost) || 0), 0);
+    return benchSum(P, 'benchBoost');
+  }
+  // what to call it in the log: the ability of whoever is giving the boost (both names when two of them are on the Bench)
+  function boostName(P) {
+    const names = [...new Set(P.bench.map(i => P.chars[i] && BY_ID[P.chars[i].cid]).filter(d => d && d.benchBoost).map(d => d.boostName || 'Bench boost'))];
+    return names.join(' and ') || 'Bench boost';
   }
 
   // ---------- damage preview ----------
@@ -1126,7 +1204,8 @@
     const P = st.players[p], O = st.players[1 - p], me = P.chars[iid];
     const flips = atk.effect === 'triplesnap' || atk.effect === 'fate' || !!atk.flipBonus;
     const printed = atk.effect === 'triplesnap' ? snapMax(atk) : atk.effect === 'fate' ? 80 : atk.dmg + (atk.flipBonus || 0);
-    const out = { printed, dmg: printed, low: atk.flipBonus ? atk.dmg : 0, flips, notes: [], target: null }; // low: what all tails does
+    const out = { printed, dmg: printed, low: atk.flipBonus ? atk.dmg : (atk.plus || 0), flips, notes: [], target: null }; // low: what all tails does
+    if (me && uncharged(me, atk) && P.arena === iid) { out.dmg = 0; out.low = 0; out.charging = true; out.notes.push('charges first: no damage this turn'); return out; }
     const rage = st.phase === 'play' && st.turn === p && P.arena === iid ? (st.t.rage || 0) : 0;
     if (!me || (!printed && !rage) || P.ko.includes(iid)) return out;
     const foe = O.arena ? O.chars[O.arena] : null;
@@ -1135,6 +1214,7 @@
     const add = (n, why) => { if (n) { d += n; out.notes.push((n > 0 ? '+' : '\u2212') + Math.abs(n) + ' ' + why); } };
     if (printed) {
     if (atk.effect === 'warpath') add(10 * P.ko.length, 'knocked-out allies');
+    if (atk.pairBonus) add(pairBonus(me, atk), pairBonus(me, atk) === atk.pairBonus[1] ? 'three of a kind' : 'a pair');
     if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his attached cards');
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their attached cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
@@ -1142,7 +1222,7 @@
     add(rage, 'Rage Draught');
     if (printed) {
     if (def(me).lastNerve && def(me).hp - me.dmg <= def(me).nerveAt) add(def(me).lastNerve, 'Last Nerve');
-    add(benchBoost(P, me), 'Light the Way');
+    add(benchBoost(P, me), boostName(P));
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
     if (target) {
       out.target = target.iid;
@@ -1156,9 +1236,11 @@
       if (target.status.mirror && target === foe) { out.notes.push('blocked by Mirror Shield'); d = 0; }
       if (target.status.shell) add(-Math.min(target.status.shell, d), 'Shell Up');
       if (def(target).armor) add(-Math.min(def(target).armor, Math.max(0, d)), 'Rock Solid');
+      const sanc = O.bench.includes(target.iid) ? benchSum(O, 'benchArmor') : 0;
+      if (sanc) add(-Math.min(sanc, Math.max(0, d)), 'Sanctuary');
     }
     out.dmg = Math.max(0, d);
-    out.low = atk.flipBonus ? Math.max(0, out.dmg - atk.flipBonus) : 0;
+    out.low = atk.flipBonus ? Math.max(0, out.dmg - atk.flipBonus) : atk.plus ? Math.max(0, out.dmg - (snapMax(atk) - atk.plus)) : 0;
     return out;
   }
 
@@ -1244,7 +1326,7 @@
     return { byId: out, ranked: list, count: list.length };
   }
 
-  const api = { snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, poolFor, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

@@ -16,7 +16,7 @@
 // `event: 'xmas'` marks a Christmas Player: it is only in the pool for Christmas Tournament games and during the holiday
 // window (see XMAS in app.js). It is left out of the regular roster count, the Collector badge and ordinary games.
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
-// knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (Stressed Mom): her attacks do n more while she has that much HP or less.
+// knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (no Player has it now; it was Stressed Mom's): attacks do n more while at that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
 // `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, Hot Cocoa).
 // `coins: n, per: m` on a `triplesnap` attack flips n coins for m damage per heads instead of 3 coins at 30 (Reindeer Games).
@@ -26,6 +26,18 @@
 // `feud: { vs: id, n }` (Undead Barbarian's Blood Feud): his attacks do n more to that Player, Arena or Bench.
 // `armor: n` (Volcano's Rock Solid): every attack that hits this Player does n less, in the Arena or on the Bench, whoever's attack it is.
 // It does not reduce its own recoil, burn, poison, infection or Booby Trap.
+// `drain: n` on an attack (Black Magic Beam): when it does damage, the attacker heals n.
+// `thorns: n` (Poison Oak): every attack that damages this Player does n back to the attacker.
+// `benchMend: n` (Elf's Elven Blessing): while she is on her owner's Bench, their Arena Player heals n at the start of their turn.
+// `benchArmor: n` (Hunchback's Sanctuary): while he is on his owner's Bench, their Bench Players take n less from attacks.
+// `koDraw: n` (Village Idiot's Comic Relief): while he is on his owner's Bench, they draw n playing cards whenever one of their Players is knocked out.
+// `retreatAura: n` (Tavern Keeper's On the House): while she is on her owner's Bench, their retreats cost n cards less.
+// `boostName` names a `benchBoost` ability in the log (War Orc's War Drums, Rudolph's Light the Way).
+// `pairBonus: [a, b]` on an attack (Righteous Hand): a more for a pair among the attacker's attached cards (two of the same rank), b more for three of a kind or better. A Joker counts as a 10.
+// `charge: true` on an attack (Dragon's Backdraft): the first use only charges it (no damage, the turn ends). Once charged it can be used for its damage. The charge is lost if the Player leaves the Arena.
+// `lastLaugh: n` (Jester): when an opposing attack knocks him out, the attacker takes n.
+// `plus: n` on a `triplesnap` attack is damage it always does, before the coins (Juggle).
+// Effect `undertow` (Kraken): if the target survives, it goes to its Bench and can't come back to the Arena on its owner's next turn; its owner picks who steps in.
 // Effect `stealxmas` (Steal Christmas) takes one energy card from every opposing Player: the highest-value card on each, whatever its suit.
 (function (root) {
   const CLASSES = {
@@ -44,7 +56,7 @@
       { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
     { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 1, paper: 41, attacks: [
       { name: 'Fireball', dmg: 40, total: 15, min: 8, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
-      { name: 'Black Magic Beam', dmg: 70, total: 22, min: 12 } ] },
+      { name: 'Black Magic Beam', dmg: 70, total: 22, min: 12, drain: 20, text: 'Heals him 20' } ] },
     { id: 'twin_poppies', icon: '🌺🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 1, paper: 48, attacks: [
       { name: 'Lullaby', dmg: 20, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 30 to any other opposing Player' } ] },
@@ -60,7 +72,8 @@
     { id: 'siren', icon: '🧜‍♀️', name: 'Siren', cls: 'magic', hp: 90, retreat: 1, paper: 47, attacks: [
       { name: 'Siren Song', dmg: 20, total: 9, min: 5, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Drowning Wave', dmg: 60, total: 18, min: 10 } ] },
-    { id: 'elf', icon: '🧝', name: 'Elf', cls: 'magic', hp: 80, retreat: 1, paper: 43, attacks: [
+    { id: 'elf', icon: '🧝', name: 'Elf', cls: 'magic', hp: 80, retreat: 1, paper: 47, benchMend: 10,
+      ability: 'Elven Blessing: while she is on your Bench, your Arena Player heals 10 at the start of your turn', attacks: [
       { name: 'Elven Song', dmg: 0, total: 8, min: 4, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
       { name: 'Moonlit Arrow', dmg: 40, total: 14, min: 8, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
     // Oracle was called Gypsy; the id stays 'gypsy' so saved games keep working
@@ -73,7 +86,8 @@
     { id: 'barbarian', icon: '🪓', name: 'Barbarian', cls: 'brute', hp: 100, retreat: 1, paper: 39, attacks: [
       { name: 'Axe Swing', dmg: 40, total: 12, min: 6 },
       { name: 'Berserk', dmg: 70, total: 20, min: 12, effect: 'self20', text: 'Deals 20 to itself' } ] },
-    { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 2, paper: 55, attacks: [
+    { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 2, paper: 59, thorns: 10,
+      ability: 'Thorns: whoever hits it with an attack takes 10, every time', attacks: [
       { name: 'Rash', dmg: 10, total: 6, min: 3, effect: 'poison', text: 'Poison: 20 damage each turn until it retreats' },
       { name: 'Bramble Slam', dmg: 60, total: 18, min: 10 } ] },
     { id: 'zombie_cat_herd', icon: '🐈‍⬛', name: 'Feral Cats', cls: 'cunning', hp: 70, retreat: 1, paper: 40,
@@ -91,7 +105,8 @@
       { name: 'Boulder Toss', dmg: 40, total: 12, min: 6, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Crushing Grip', dmg: 70, total: 22, min: 12 } ] },
 
-    { id: 'orc', icon: '🐗', name: 'War Orc', cls: 'brute', hp: 110, retreat: 2, paper: 45, attacks: [
+    { id: 'orc', icon: '🐗', name: 'War Orc', cls: 'brute', hp: 110, retreat: 2, paper: 49, benchBoost: 10, boostName: 'War Drums',
+      ability: "War Drums: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
       { name: 'Club Smash', dmg: 40, total: 12, min: 6 },
       { name: 'Warpath', dmg: 50, total: 16, min: 8, effect: 'warpath', text: 'Does 10 more for each of your knocked-out Players' } ] },
     { id: 'minotaur', icon: '🐂', name: 'Minotaur', cls: 'brute', hp: 130, retreat: 2, paper: 50, attacks: [
@@ -110,7 +125,8 @@
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, paper: 54, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, rest: true, text: "Move 1 attached card from the opposing Arena Player to this one. Deals 20 to itself. Can't be used again on your next turn" },
       { name: 'Cannonball', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
-    { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, paper: 39, attacks: [
+    { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, paper: 43, benchArmor: 10,
+      ability: 'Sanctuary: while he is on your Bench, your Bench Players take 10 less from attacks', attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
       { name: 'Ambush', dmg: 50, total: 15, min: 8, flipBonus: 20, text: 'Flip a coin: heads, it does 20 more' } ] },
     { id: 'shapeshifter', icon: '🎭', name: 'Shapeshifter', cls: 'magic', hp: 80, retreat: 1, paper: 45, attacks: [
@@ -128,10 +144,11 @@
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
       { name: 'Zeitgeist Hypnosis', dmg: 50, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
-    // Jolly King was called Good King; the id stays 'good_king' so saved games keep working
-    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'cunning', hp: 110, retreat: 2, paper: 56, attacks: [
-      { name: 'Royal Feast', dmg: 0, total: 14, min: 7, effect: 'feast', text: 'Heal 30 on each of your Players' },
-      { name: 'Righteous Hand', dmg: 60, total: 22, min: 12 } ] },
+    // The joker in the pack. Last Laugh: `lastLaugh`.
+    { id: 'jester', icon: '🃏', name: 'Jester', cls: 'cunning', hp: 80, retreat: 0, paper: 52, lastLaugh: 30,
+      ability: 'Last Laugh: when an attack knocks him out, the attacker takes 30', attacks: [
+      { name: 'Juggle', dmg: 0, total: 8, min: 4, effect: 'triplesnap', coins: 3, per: 10, plus: 10, text: 'Does 10, then flip 3 coins: 10 more per heads' },
+      { name: 'Pie in the Face', dmg: 40, total: 14, min: 8, effect: 'dazzle', text: "Flip a coin: heads, the target can't attack next turn" } ] },
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, paper: 33, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be used again on your next turn" },
       { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
@@ -158,10 +175,26 @@
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
       { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, text: 'Does 20 more for every heart card attached to him' },
       { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
-    // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free.
-    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, paper: 22, attacks: [
+    // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free, and he is good company on the Bench.
+    { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, paper: 26, koDraw: 1,
+      ability: 'Comic Relief: while he is on your Bench, you draw a card whenever one of your Players is knocked out', attacks: [
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
       { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
+    // Jolly King was called Good King; the id stays 'good_king' so saved games keep working. He moved from Cunning to Classless.
+    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'royal', hp: 110, retreat: 2, paper: 58, attacks: [
+      { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
+      { name: 'Righteous Hand', dmg: 60, total: 22, min: 0, pairBonus: [20, 40], text: 'Does 20 more for a pair among his attached cards, 40 more for three of a kind' } ] },
+    // Tavern Keeper was the Christmas Player Stressed Mom; the id stays 'stressed_mom' so saved games keep working. She is in the regular deck now.
+    { id: 'stressed_mom', icon: '🍻', name: 'Tavern Keeper', cls: 'royal', hp: 80, retreat: 1, paper: 45, retreatAura: 1,
+      ability: 'On the House: while she is on your Bench, your retreats cost 1 card less', attacks: [
+      { name: 'House Stew', dmg: 0, total: 3, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to her' },
+      { name: 'Bar Brawl', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
+    { id: 'dragon', icon: '🐉', name: 'Dragon', cls: 'royal', hp: 120, retreat: 2, paper: 60, attacks: [
+      { name: 'Fire Breath', dmg: 30, total: 10, min: 0, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
+      { name: 'Backdraft', dmg: 120, total: 22, min: 0, charge: true, text: 'Charge-up: the first use only inhales (no damage). Once charged, it does 120. The charge is lost if he leaves the Arena' } ] },
+    { id: 'kraken', icon: '🐙', name: 'Kraken', cls: 'royal', hp: 130, retreat: 3, paper: 58, attacks: [
+      { name: 'Tentacles', dmg: 20, total: 10, min: 0, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
+      { name: 'Undertow', dmg: 50, total: 28, min: 0, effect: 'undertow', text: "If the target survives, it is dragged to its Bench and can't come back to the Arena next turn" } ] },
     // ---- Christmas (event: 'xmas'): only in Christmas Tournament games and during the holiday window ----
     { id: 'kraumpus', icon: '👹', name: 'Kraumpus', cls: 'magic', hp: 120, retreat: 2, paper: 59, event: 'xmas', attacks: [
       { name: 'Birch Slap', dmg: 30, total: 9, min: 5, effect: 'noretreat', text: "Target can't retreat next turn" },
@@ -173,11 +206,7 @@
       ability: 'Change of Heart: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Garlic Breath', dmg: 40, total: 8, min: 4 },
       { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest attached card from every opposing Player and attaches them to him. Once per game' } ] },
-    { id: 'stressed_mom', icon: '🤦‍♀️', name: 'Stressed Mom', cls: 'royal', hp: 80, retreat: 1, paper: 39, event: 'xmas', lastNerve: 20, nerveAt: 50,
-      ability: 'Last Nerve: her attacks do 20 more while she has 50 HP or less', attacks: [
-      { name: 'Hot Cocoa', dmg: 0, total: 3, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to her' },
-      { name: 'Anxiety Attack', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
-    { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, paper: 47, event: 'xmas', benchBoost: 10,
+    { id: 'rudolph', icon: '🦌', name: 'Rudolph', cls: 'magic', hp: 80, retreat: 0, paper: 47, event: 'xmas', benchBoost: 10, boostName: 'Light the Way',
       ability: "Light the Way: while he is on your Bench, your Arena Player's attacks do 10 more", attacks: [
       { name: 'Red Nose Glare', dmg: 20, total: 6, min: 3 },
       { name: 'Reindeer Games', dmg: 0, total: 14, min: 8, effect: 'triplesnap', coins: 5, per: 20, text: 'Flip 5 coins: 20 damage per heads' } ] },
