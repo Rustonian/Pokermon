@@ -56,7 +56,7 @@
       { name: 'Insidious Beam', dmg: 50, total: 15, min: 8 } ] },
     { id: 'wizard', icon: '🧙', name: 'Dark Wizard', cls: 'magic', hp: 90, retreat: 1, paper: 41, attacks: [
       { name: 'Fireball', dmg: 40, total: 15, min: 8, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
-      { name: 'Black Magic Beam', dmg: 70, total: 22, min: 12, drain: 20, text: 'Heals him 20' } ] },
+      { name: 'Black Magic Beam', dmg: 60, total: 22, min: 12, drain: 20, text: 'Heals him 20' } ] },
     { id: 'twin_poppies', icon: '🌺🌺', name: 'Twin Poppies', cls: 'magic', hp: 80, retreat: 1, paper: 48, attacks: [
       { name: 'Lullaby', dmg: 20, total: 6, min: 3, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Twin Bite', dmg: 30, total: 15, min: 8, effect: 'twinbite', text: '30 to the Arena Player and 30 to any other opposing Player' } ] },

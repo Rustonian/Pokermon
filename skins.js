@@ -12,7 +12,7 @@
     players: {
       // ---- Magic ----
       witch:            { name: 'Mrs Claus', icon: '🤶', ability: 'Down the Chimney', attacks: ['Naughty Words', 'Rolling Pin'] },
-      wizard:           { name: 'Jack Frost', icon: '🥶', attacks: ['Frostbite', 'Cold Snap'] },
+      wizard:           { name: 'Jack Frost', icon: '🥶', attacks: ['Frostbite', 'Cold Front'] },
       twin_poppies:     { name: 'Twin Poinsettias', icon: '🌺🌺', attacks: ['Silent Night', 'Double Nip'] },
       pixie:            { name: 'Christmas Angel', icon: '👼', ability: 'Hark!', attacks: ['Glad Tidings', 'Halo Toss'] },
       ghost:            { name: 'Ghost of Christmas Past', short: 'Christmas Past', icon: '👻', ability: 'Thin Air', attacks: ['Rattling Chains', 'Old Regrets'] },
