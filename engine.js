@@ -36,7 +36,7 @@
       d.attacks = p.attacks.map((a, n) => Object.assign({}, a, { name: (x.attacks && x.attacks[n]) || a.name, base: a.name }, a.text ? { text: xtext(a.text) } : {}));
       XDEF[p.id] = d;
     }
-    for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, base: a.name });
+    for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
   }
   function poolFor(st) { const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas')).map(p => (x && XDEF[p.id]) || p); }
   // a Player by its id, as the game `st` names it (the draft pool, lists)

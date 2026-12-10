@@ -1591,7 +1591,8 @@
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
   function statusIcons(c) {
-    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${s[1]}</span>`).join('');
+    const x = app.view && app.view.xmas; // in a Christmas game an Activity card's status wears that card's Christmas icon
+    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${x && E.ACT_BY_ID[s[0]] ? E.act(app.view, s[0]).icon : s[1]}</span>`).join('');
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
   function liveDmg(v, owner, iid, a, targetIid, boost) {
@@ -1694,7 +1695,7 @@
     const pick = canPromote(v, owner, iid) && !app.box;
     // status and power-up icons sit in the top right corner; the ability star sits under the class suit
     const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
-    const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="${esc(xs('Rage Draught'))}" data-tip="${esc(xs('Rage Draught'))}: its attack this turn does ${rage} more">🍺</span>` : '');
+    const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="${esc(xs('Rage Draught'))}" data-tip="${esc(xs('Rage Draught'))}: its attack this turn does ${rage} more">${E.act(v, 'rage').icon}</span>` : '');
     let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size !== 'small') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
@@ -4845,7 +4846,7 @@
     groups.push(`<h4 class="rhead">🎄 Christmas only (${X.only.length}) <small>not in the Classic deck</small></h4>${X.only.map(row).join('')}`);
     openSheet(`<div class="detail"><h3>🎄 Christmas deck</h3>
       <p>Only admins see this. A preview of the ${X.cards.length + X.only.length} Christmas Players: the ${X.cards.length} regular Players under their Christmas names, and ${X.only.length} that are Christmas only. Same cards, same numbers. Every game started ${XMAS.dates} is dealt from this deck (the ones marked not built yet are left out).</p>
-      <h4 class="rhead">Activity cards</h4>${E.DATA.ACTIVITIES.map(a => `<div class="nline"><span>${a.icon}</span><div><b>${esc(E.act({ xmas: true }, a.id).name)}</b> · Classic: ${esc(a.name)}</div></div>`).join('')}
+      <h4 class="rhead">Activity cards</h4>${E.DATA.ACTIVITIES.map(a => `<div class="nline"><span>${E.act({ xmas: true }, a.id).icon}</span><div><b>${esc(E.act({ xmas: true }, a.id).name)}</b> · Classic: ${esc(a.name)}</div></div>`).join('')}
       ${groups.join('')}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }

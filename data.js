@@ -248,8 +248,8 @@
 
   // ---- Deck skins: one deck, two looks. The Christmas deck is the regular 36 Players under Christmas names and icons
   // (same HP, costs and rules), plus the Christmas-only Players in `only`. A game dealt from it has st.xmas, and each
-  // of its Players carries x: 1, so engine.js names it from here (def). `activities` renames the Activity cards and
-  // gives each its game log line: {me} is the player, {them} the opponent, {a} and {b} the Players or cards named,
+  // of its Players carries x: 1, so engine.js names it from here (def). `activities` renames the Activity cards, gives
+  // each its Christmas icon and its game log line: {me} is the player, {them} the opponent, {a} and {b} the Players or cards named,
   // {n} a number. `extras` are Christmas-only Players that are planned but not built (not dealt).
   // SEASON: the Christmas deck is dealt in every game started from `from` through `to` (dates in Central time).
   const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' } };
@@ -300,22 +300,22 @@
     // Activity cards: Christmas name, and the game log line the Christmas deck should use when one is played.
     // {me} is the player, {them} the opponent, {a} and {b} the Players or cards named, {n} a number.
     activities: {
-      potion:   { name: 'Chicken Soup', log: '{me} fed {a} some chicken soup. Good as new.' },
-      teleport: { name: 'Magic Sleigh', log: '{me} called the magic sleigh: {a} rides out, {b} rides in.' },
-      banish:   { name: 'Naughty List', log: "{them}'s {a} was added to the naughty list and hauled into the Arena." },
-      chest:    { name: 'Stocking Stuffers', log: '{me} dug {n} cards out of the stocking.' },
-      glove:    { name: 'Sticky Mittens', log: "{me}'s sticky mittens swiped {a} from {them}." },
-      surge:    { name: 'Sugar Rush', log: '{me} is on a sugar rush: one more card this turn.' },
-      dispel:   { name: 'Gift in Fireplace', log: "{me} threw {them}'s {a} in the fire." },
-      rage:     { name: 'Spiked Eggnog', log: '{me} spiked the eggnog: +20 damage this turn.' },
-      crystal:  { name: 'Snow Globe', log: '{me} shook the snow globe and took a peek.' },
-      soullink: { name: 'Gift Exchange', log: '{me} held a gift exchange: {n} cards moved to {a}.' },
-      mirror:   { name: 'Snow Fort', log: '{me} built a snow fort around {a}. Nothing gets through until next turn.' },
-      phoenix:  { name: 'Christmas Miracle', log: "It's a Christmas miracle! {a} is back on the Bench with 30 HP." },
-      map:      { name: 'Letter to Santa', log: '{me} wrote a letter to Santa and got just what they asked for.' },
-      loaded:   { name: 'Chocolate Coin', log: '{me} unwrapped a chocolate coin. Every flip goes their way for 2 turns.' },
-      grave:    { name: 'Leftovers', log: '{me} raided the leftovers and came back with {a}.' },
-      trap:     { name: 'Icy Steps', log: "{them}'s {a} slipped on the icy steps and takes 30." },
+      potion:   { name: 'Chicken Soup', icon: '🍲', log: '{me} fed {a} some chicken soup. Good as new.' },
+      teleport: { name: 'Magic Sleigh', icon: '🛷', log: '{me} called the magic sleigh: {a} rides out, {b} rides in.' },
+      banish:   { name: 'Naughty List', icon: '📜', log: "{them}'s {a} was added to the naughty list and hauled into the Arena." },
+      chest:    { name: 'Stocking Stuffers', icon: '🧦', log: '{me} dug {n} cards out of the stocking.' },
+      glove:    { name: 'Sticky Mittens', icon: '🧤', log: "{me}'s sticky mittens swiped {a} from {them}." },
+      surge:    { name: 'Sugar Rush', icon: '🍭', log: '{me} is on a sugar rush: one more card this turn.' },
+      dispel:   { name: 'Gift in Fireplace', icon: '🔥', log: "{me} threw {them}'s {a} in the fire." },
+      rage:     { name: 'Spiked Eggnog', icon: '🥛', log: '{me} spiked the eggnog: +20 damage this turn.' },
+      crystal:  { name: 'Snow Globe', icon: '🔮', log: '{me} shook the snow globe and took a peek.' },
+      soullink: { name: 'Gift Exchange', icon: '🔄', log: '{me} held a gift exchange: {n} cards moved to {a}.' },
+      mirror:   { name: 'Snow Fort', icon: '🏰', log: '{me} built a snow fort around {a}. Nothing gets through until next turn.' },
+      phoenix:  { name: 'Christmas Miracle', icon: '🌟', log: "It's a Christmas miracle! {a} is back on the Bench with 30 HP." },
+      map:      { name: 'Letter to Santa', icon: '📬', log: '{me} wrote a letter to Santa and got just what they asked for.' },
+      loaded:   { name: 'Chocolate Coin', icon: '🪙', log: '{me} unwrapped a chocolate coin. Every flip goes their way for 2 turns.' },
+      grave:    { name: 'Leftovers', icon: '🍗', log: '{me} raided the leftovers and came back with {a}.' },
+      trap:     { name: 'Icy Steps', icon: '⚠️', log: "{them}'s {a} slipped on the icy steps and takes 30." },
     },
     only: ['grinch', 'sugar_plum', 'xmas_tree', 'coal'],
     extras: [
