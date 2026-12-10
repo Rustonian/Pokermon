@@ -1676,3 +1676,14 @@ html.desk { scrollbar-gutter: stable both-edges; }
 .sheet-panel p.admkey { font-size: 11px; margin: 0; }
 .admkey u, .admkey i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 0; background: var(--gold); }
 .admkey i { margin-left: 10px; background: color-mix(in srgb, var(--gold) 35%, transparent); }
+
+/* Dec 10: in a game the desktop menu bar is the same bar as on every other page: same 1280px box, same size buttons, same spot */
+.desk .tabbar.ingame { margin: -10px max(-24px, calc(50% - 640px)) 10px; padding: 10px 28px; }
+.desk .tabbar.ingame .tab { padding: 9px 16px; }
+.desk .tabbar.ingame .tab.navme { padding: 5px 12px 5px 6px; }
+.desk .tabbar.ingame::before { font-size: 24px; }
+.desk .tabbar.ingame .npin { width: 38px; height: 38px; }
+.desk .tabbar.ingame .npin svg { width: 30px; height: 30px; }
+/* the bar is 63px tall now, so the side panel and the board start just under it */
+html.desk #app:has(> .tabbar.ingame) .dside { top: 73px; height: calc(100dvh - 83px); }
+html.desk #app:has(> .tabbar.ingame) .dmain { min-height: calc(100dvh - 73px); }
