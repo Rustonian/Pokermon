@@ -3076,12 +3076,31 @@
   // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
   // beer orders show only when they're for you, by you, or by someone in your company (friends and foes)
   const tavShown = r => r.kind === 'say' || (r.kind === 'beer' && (r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
+  // a round (Dec 9): the same draught bought for someone, then for yourself, within 2 minutes, shows as one line.
+  // Display only: the two pours stay two rows in the database. Paired before the friends filter, so whoever
+  // could see either half sees the round.
+  function tavRounds(list) {
+    const out = [], used = new Set();
+    list.forEach((r, i) => {
+      if (used.has(r.id)) return;
+      const d = r.data || {};
+      if (r.kind === 'beer' && d.for && d.for !== r.user_id) {
+        const t = Date.parse(r.created_at);
+        const self = list.slice(i + 1, i + 8).find(x => x.kind === 'beer' && !used.has(x.id) && x.user_id === r.user_id
+          && (!x.data || !x.data.for || x.data.for === r.user_id) && x.data && x.data.beer === d.beer && Date.parse(x.created_at) - t < 120000);
+        if (self) { used.add(self.id); return out.push(Object.assign({}, r, { data: Object.assign({}, d, { round: true, two: !!self.data.two }) })); }
+      }
+      out.push(r);
+    });
+    return out;
+  }
   function tavLine(r, prev) {
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
       const d = r.data || {}, b = beerOf(d.beer), forMe = !d.for || d.for === r.user_id;
       const what = `${aBeer(b && b.name)} <span class="tbadge">${esc(b ? b.name : 'beer')}</span>`;
       const to = `<b class="tname" data-u="${esc(d.for || '')}" data-n="${esc(d.for_name || '')}">${esc(d.for_name || 'someone')}</b>`;
+      if (d.round) return `<div class="tev tbeer" data-id="${r.id}">🍻 ${nm} bought a round of <span class="tbadge">${esc(b ? b.name : 'draught')}</span> with ${to}</div>`;
       return `<div class="tev tbeer" data-id="${r.id}">🍺 ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
     }
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
@@ -3137,7 +3156,7 @@
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
     const mute = muted();
-    const rows = tav.list.filter(r => tavShown(r) && !mute.includes(r.user_id));
+    const rows = tavRounds(tav.list).filter(r => tavShown(r) && !mute.includes(r.user_id));
     if (!rows.length) return '<p class="muted tempty">The Tavern is quiet. Say something and get it going.</p>';
     return rows.map((r, i) => tavLine(r, rows[i - 1])).join('');
   }
