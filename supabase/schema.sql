@@ -2154,7 +2154,7 @@ as $$
     "dew": "Morning Dew",
     "elven": "Elven Ale",
     "spellbook": "Spellbook Sour",
-    "skelkey": "Skeleton Key",
+    "weefolk": "Wee Folk Wheat",
     "troubadour": "Troubadour Blonde",
     "gose": "Gooseberry Gose",
     "rhubarb": "Rhubarb Crumble Sour",
@@ -2182,7 +2182,7 @@ create index if not exists beers_holder on public.beers (holder, created_at);
 do $$
 begin
   create temp table _gone (old text primary key, new text not null) on commit drop;
-  insert into _gone values ('porter','thornwood'),('coffee','espresso'),('oatmeal','kingjohn'),('smoke','lantern'),('tyrant','reaper'),('vampire','tower'),('shadow','schwarz'),('mild','smuggler'),('raven','tower'),('ink','skeleton'),('hazy','jester'),('pine','dank'),('amber','stag'),('bitter','bramble'),('barleywine','ironbeard'),('heavy','house'),('double','trebuchet'),('bock','bogbock'),('session','littlejohn'),('brown','house'),('tripel','tuck'),('witch','moonbeam'),('goblin','bean'),('mermaid','serpent'),('unicorn','youth'),('nightshade','poison'),('necro','poison'),('fairy','dew'),('lava','phoenix'),('pilsner','pils'),('wheat','bloodorange'),('cider','pear'),('mead','favor'),('raspberry','rhubarb'),('radler','skelkey'),('blueberry','spellbook'),('pumpkin','cobbler'),('watermelon','rhubarb'),('rootbeer','troubadour'),('rose','elderflower'),('kriek','rhubarb');
+  insert into _gone values ('porter','thornwood'),('coffee','espresso'),('oatmeal','kingjohn'),('smoke','lantern'),('tyrant','reaper'),('vampire','tower'),('shadow','schwarz'),('mild','smuggler'),('raven','tower'),('ink','skeleton'),('hazy','jester'),('pine','dank'),('amber','stag'),('bitter','bramble'),('barleywine','ironbeard'),('heavy','house'),('double','trebuchet'),('bock','bogbock'),('session','littlejohn'),('brown','house'),('tripel','tuck'),('witch','moonbeam'),('goblin','bean'),('mermaid','serpent'),('unicorn','youth'),('nightshade','poison'),('necro','poison'),('fairy','dew'),('lava','phoenix'),('pilsner','pils'),('wheat','bloodorange'),('cider','pear'),('mead','favor'),('raspberry','rhubarb'),('radler','weefolk'),('blueberry','spellbook'),('pumpkin','cobbler'),('watermelon','rhubarb'),('rootbeer','troubadour'),('rose','elderflower'),('kriek','rhubarb');
   update public.beers b set beer = g.new from _gone g where b.beer = g.old;
   update public.profiles p set fav_beer = g.new from _gone g where p.fav_beer = g.old;
   update public.tavern t set data = jsonb_set(t.data, '{beer}', to_jsonb(g.new)) from _gone g where t.kind = 'beer' and t.data->>'beer' = g.old;

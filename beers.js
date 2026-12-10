@@ -52,7 +52,7 @@
     {"id": "dew", "name": "Morning Dew", "note": "Fresh as the grass at dawn. It sparkles", "suit": "D", "rank": "K", "pal": ["#2a6a3a", "#5ab86a", "#a4ecac", "#eaffea"], "glow": "#a4ffb4"},
     {"id": "elven", "name": "Elven Ale", "note": "Pale gold and light as a leaf", "suit": "H", "rank": "A", "pal": ["#9a6a14", "#d0a63a", "#f4d470", "#fff8d0"]},
     {"id": "spellbook", "name": "Spellbook Sour", "note": "Tart, purple and full of surprises", "suit": "H", "rank": "2", "pal": ["#2a1a5a", "#523c9a", "#8a74cc", "#d2c8f4"]},
-    {"id": "skelkey", "name": "Skeleton Key", "note": "Pale and crisp. Opens right up", "suit": "H", "rank": "3", "pal": ["#a8981a", "#dcd03c", "#f6ee80", "#fffde0"]},
+    {"id": "weefolk", "name": "Wee Folk Wheat", "note": "Small mug, big smile, brewed under a toadstool", "suit": "H", "rank": "3", "pal": ["#a8841a", "#e0b84a", "#f6dc8a", "#fff6dc"]},
     {"id": "troubadour", "name": "Troubadour Blonde", "note": "Sings sweetly, ends on a high note", "suit": "H", "rank": "4", "pal": ["#a07214", "#d4a636", "#f2d06a", "#fff2bc"]},
     {"id": "gose", "name": "Gooseberry Gose", "note": "Salty, tart and green as a hedge", "suit": "H", "rank": "5", "pal": ["#5a7a14", "#90b43a", "#c8e27a", "#f4ffd4"]},
     {"id": "rhubarb", "name": "Rhubarb Crumble Sour", "note": "Grandma’s pie in a mug", "suit": "H", "rank": "6", "pal": ["#6a0420", "#b4103c", "#ea4a72", "#ffb4c8"]},
