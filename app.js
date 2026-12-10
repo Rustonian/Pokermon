@@ -2675,9 +2675,8 @@
   function deskSide(v) {
     const open = stoolOn(), live = miniTavOn() && !tav.sheet, m = window.Music && Music.isOn();
     const n = miniTavOn() ? hereCount() : 0, turns = otherTurns();
-    const btns = `<div class="dtbtns">
-      <button class="dtb dtbeer" title="Draughts, rules, settings and your other games" ${on(showMenu)}>${barIco()}<span>Order a Draught</span>${turns ? `<i class="dot" title="Your move in ${turns} other game${turns > 1 ? 's' : ''}">${turns}</i>` : ''}</button>
-      ${window.Music ? `<button class="dtb dtmus${m ? ' on' : ''}" aria-pressed="${!!m}" ${on(deskMusic)}><span class="dti">🎻</span><span>${musLabel(m)}</span></button>` : ''}
+    const btns = `<div class="dtbtns"><div class="dtrow">
+      <button class="dtb dtbeer" title="Draughts, rules, settings and your other games" ${on(showMenu)}>${barIco()}<span>Order a Draught</span>${turns ? `<i class="dot" title="Your move in ${turns} other game${turns > 1 ? 's' : ''}">${turns}</i>` : ''}</button>${window.Music ? `<button class="tavmus dtfid${m ? ' on' : ''}" aria-pressed="${!!m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(deskMusic)}>🎻</button>` : ''}</div>
       <button class="dtb dtstool${open ? ' on' : ''}" aria-expanded="${open}" ${on(() => setStool(!open))}>${STOOL}<span>${open ? 'Get up' : 'Pull up a stool'}</span></button></div>`;
     let body = '';
     if (open) {
@@ -3219,15 +3218,15 @@
   function tavBodyHtml(reg, fiddle, side) {
     const banned = tav.me && tav.me.banned;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '';
+    // desktop (Dec 9): Buy a Draught on top with the fiddle just to its right, then Matchmaking, the gauntlet and the open duels
     const bar = side
-      ? `<div class="tavbtns"><button class="tavbig tavbuy" ${reg(() => beerMenu())}>${mugHtml(favOf(ACCT.uid()) || 'ipa', 1, 26)}<span>Buy a Draught</span></button>${tavMusicBig(reg)}
-        <button class="link tavhow" ${reg(tavInfo)}>ⓘ How the Tavern works</button></div>`
+      ? `<div class="tavbuyrow"><button class="tavbig tavbuy" ${reg(() => beerMenu())}>${mugHtml(favOf(ACCT.uid()) || 'ipa', 1, 26)}<span>Buy a Draught</span></button>${fiddle || ''}</div>`
       : `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
         <button class="tavflt on tavcoins" aria-label="Your wallet" ${reg(showCrestFromTavern)}><span class="wbag">💰</span>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${fiddle || ''}</div>`;
     const duels = `<div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>`;
     // phones (Dec 9): no On tap pill in the top bar; a full-width Buy a Draught button sits under the gauntlet instead
     const buy = `<button class="tavbuym" ${reg(() => beerMenu())}>${mugHtml(favOf(ACCT.uid()) || 'ipa', 1, 26)}<span>Buy a Draught</span></button>`;
-    return `${side ? `<div class="tavright"><div class="tavmm">Matchmaking</div>${duels}${bar}</div>` : bar + '\n      ' + duels + buy}
+    return `${side ? `<div class="tavright">${bar}<div class="tavmm">Matchmaking</div>${duels}<button class="link tavhow" ${reg(tavInfo)}>ⓘ How the Tavern works</button></div>` : bar + '\n      ' + duels + buy}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
         : `<div class="tavdock">          <button class="tavmug" aria-label="Your draught" ${reg(() => beerMenu())}>${myMugHtml()}</button>
@@ -3287,16 +3286,9 @@
       <div class="pair"><button class="btn" ${son(() => pick(true))}>Aye, a tune!</button><button class="btn ghost" ${son(() => pick(false))}>Nay, quiet</button></div>
       <p class="muted"><small>Change it anytime with the 🎻 at the top of the Tavern.</small></p>`);
   }
-  // the big music button on the desktop Tavern page (Dec 9): "Naye, silence" while the fiddler plays
-  const musLabel = m => m ? 'Naye, silence' : 'Strike up a tune';
-  function tavMusicBig(reg) {
-    if (!window.Music) return '';
-    const m = Music.isOn();
-    return `<button class="tavbig tavmus tavmusbig${m ? ' on' : ''}" aria-pressed="${m}" ${reg(tavMusicToggle)}><span class="dti">🎻</span><span class="tmlbl">${musLabel(m)}</span></button>`;
-  }
   function tavMusicToggle() {
     const m = Music.toggle();
-    document.querySelectorAll('.tavmus').forEach(b => { b.classList.toggle('on', m); b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Stop the music' : 'Play some music'); const l = b.querySelector('.tmlbl'); if (l) l.textContent = musLabel(m); });
+    document.querySelectorAll('.tavmus').forEach(b => { b.classList.toggle('on', m); b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Stop the music' : 'Play some music'); });
     toast(m ? '🎻 The fiddler strikes up a tune.' : '🎻 The fiddler rests his bow.');
   }
   // keep the room exactly over what's visible, so the message bar sits right above the keyboard. The room is pinned

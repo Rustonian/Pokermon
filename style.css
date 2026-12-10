@@ -1618,3 +1618,12 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
   .tavern .rxb:hover { background: #ffffff1a; transform: scale(1.15); }
 }
 @media (prefers-reduced-motion: reduce) { .tavern .tmsg.rxpick .rxbar { animation: none; } }
+
+/* ---------- Dec 9: desktop Tavern column order: Buy a Draught (fiddle on its right), Matchmaking, the gauntlet, then the open duels.
+   The same draught-and-fiddle row beside the game board. No more "Strike up a tune" button on a computer ---------- */
+.tavdesk .tavbuyrow, .desk .dtrow { display: flex; align-items: center; gap: 8px; }
+.tavdesk .tavbuyrow .tavbuy, .desk .dtrow .dtbeer { flex: 1 1 auto; width: auto; min-width: 0; }
+.tavdesk .tavbuyrow .tavmus, .desk .dtrow .tavmus { flex: none; width: 50px; height: 50px; margin: 0; justify-self: auto; }
+.tavdesk .tavright > .tavmm { margin-top: 16px; }
+.tavdesk .tavright > .duelbox .gauntbtn, .tavdesk .tavright > .duelbox .drow.mine { order: -1; margin-bottom: 4px; }
+.tavdesk .tavright > .tavhow { display: block; margin: 12px auto 0; }
