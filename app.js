@@ -4201,11 +4201,18 @@
     if (!b) return esc(id);
     return `${b.icon} ${b.name}${b.tiers && m ? ' (' + TIER[m[2] - 1] + ')' : ''}`;
   }
+  // Win streak flames for the status icon, biggest first: [wins in a row, icon, name]
+  const STREAK_FIRES = [[50, '🔥🌈', 'Rainbow Flame'], [20, '🔥🟩', 'Green Flame'], [10, '🔥🟪', 'Eternal Flame'],
+    [7, '🔥🟦', 'White Hot'], [5, '🔥🟥', 'Blazing'], [3, '🔥', 'On Fire']];
   // Statuses come and go with a player's results. `p` needs rank, ranked (players on the board) and streak.
   function statuses(p) {
     const out = [];
     if (p.rank === 1) out.push(['👑', 'Champion', 'Number 1 on the leaderboard']);
-    if (p.streak >= 3) out.push(['🔥', 'On Fire', `Won ${p.streak} in a row`]);
+    // the flame changes color as the streak grows: 5, 7 and 10 match the Blazing, White Hot and Eternal Flame badges
+    if (p.streak >= 3) {
+      const f = STREAK_FIRES.find(x => p.streak >= x[0]);
+      out.push([f[1], f[2], `Won ${p.streak} in a row`]);
+    }
     if (p.streak <= -3) out.push(['🧊', 'Cold Streak', `Lost ${-p.streak} in a row`]);
     // pace is the player's usual time per turn; the quickest quarter of players are rabbits, the slowest quarter turtles
     if (p.pace != null && p.pace25 != null && p.pace < p.pace25) out.push(['🐇', 'Rabbit', 'One of the quickest players: about ' + paceText(p.pace) + ' a turn']);
