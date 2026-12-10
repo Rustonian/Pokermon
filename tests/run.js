@@ -663,6 +663,38 @@ rules();
     ok(st.players.every(P => Object.values(P.chars).every(c => c.x === 1)), 'Christmas deck', teams + ': a drafted Player is not marked as Christmas');
     Math.random = realRandom;
   }
+  // Gingerbread Man's Can't Catch Me: no lure, no Naughty List, Foresight only when nobody else can go, and he can always retreat
+  {
+    const begin = seed => { const rng = seeded(seed); Math.random = rng; const st = E.newGame(['A', 'B'], rng, { xmas: true });
+      while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
+      const p = st.turn, P = st.players[p], O = st.players[1 - p]; st.turnNo = 3; E.apply(st, p, { type: 'draw' }, rng);
+      for (const X of [P, O]) for (const c of Object.values(X.chars)) { c.cid = 'barbarian'; c.status = {}; c.dmg = 0; }
+      return { st, rng, p, P, O }; };
+    const pay = c => { c.energy = [{ id: 'z1', r: 'A', s: 'C' }, { id: 'z2', r: 'A', s: 'S' }, { id: 'z3', r: 'A', s: 'D' }]; };
+    { const { st, rng, p, P, O } = begin(41); const g = O.bench[0], other = O.bench[1]; O.chars[g].cid = 'gingerbread';
+      P.acts.push({ id: 'nb1', k: 'banish' });
+      const no = E.apply(st, p, { type: 'activity', actId: 'nb1', iid: g }, rng);
+      ok(!!no && O.arena !== g && P.acts.some(x => x.id === 'nb1'), "rule: Can't Catch Me", 'Naughty List pulled Gingerbread Man into the Arena');
+      const yes = E.apply(st, p, { type: 'activity', actId: 'nb1', iid: other }, rng);
+      ok(!yes && O.arena === other, "rule: Can't Catch Me", 'Naughty List could not pull an ordinary Bench Player: ' + yes); }
+    { const { st, rng, p, P, O } = begin(42); const g = O.bench[0], was = O.arena; O.chars[g].cid = 'gingerbread';
+      const me = P.chars[P.arena]; me.cid = 'frogzilla'; pay(me);
+      const no = E.apply(st, p, { type: 'attack', idx: 0, pull: g }, rng);
+      ok(!!no && O.arena === was, "rule: Can't Catch Me", 'a lure pulled Gingerbread Man into the Arena'); }
+    { const { st, rng, p, P, O } = begin(43); const me = P.chars[P.arena]; me.cid = 'hunchback'; pay(me);
+      const t = O.chars[O.arena]; t.cid = 'gingerbread';
+      const idx = E.BY_ID.hunchback.attacks.findIndex(a => a.effect === 'noretreat');
+      const err = E.apply(st, p, { type: 'attack', idx }, rng);
+      ok(idx >= 0 && !err && !t.status.noRetreat, "rule: Can't Catch Me", 'an attack locked Gingerbread Man in: ' + err); }
+    { const { st, rng, p, P, O } = begin(44); const me = P.chars[P.arena]; me.cid = 'gingerbread'; me.status.noRetreat = true; pay(me);
+      const err = E.apply(st, p, { type: 'retreat', to: P.bench[0], cardIds: ['z1'] }, rng);
+      ok(!err && P.arena !== me.iid, "rule: Can't Catch Me", 'Gingerbread Man could not retreat while locked in: ' + err); }
+    { const { O } = begin(45); const g = O.bench[0]; O.chars[g].cid = 'gingerbread';
+      ok(!E.pullable(O, g) && !E.pullable(O, g, true) && E.pullable(O, O.bench[1], true), "rule: Can't Catch Me", 'Foresight could choose Gingerbread Man while others were on the Bench');
+      O.bench = [g];
+      ok(E.pullable(O, g, true) && !E.pullable(O, g), "rule: Can't Catch Me", 'with nobody else on the Bench, Foresight must be able to send Gingerbread Man in'); }
+    Math.random = realRandom;
+  }
   // the season, in Central time: on from midnight Dec 16, off from midnight Dec 26
   const at = t => E.season(Date.parse(t));
   ok(at('2026-12-16T06:00:00Z') === 'xmas' && at('2026-12-16T05:59:00Z') === null && at('2026-12-26T05:59:00Z') === 'xmas' && at('2026-12-26T06:00:00Z') === null && at('2026-12-10T18:00:00Z') === null,

@@ -164,7 +164,7 @@
         case 'banish': {
           if (!me || !foe || !atk || atk.ko) break;
           const raw = Math.max(0, ...def(me).attacks.filter(a => canPay(me, a)).map(a => a.dmg));
-          const t = O.bench.map(i => O.chars[i]).find(c => hpLeft(c) <= raw);
+          const t = O.bench.map(i => O.chars[i]).find(c => hpLeft(c) <= raw && E.pullable(O, c.iid));
           if (t) return { ...base, iid: t.iid }; break;
         }
         case 'mirror': if (me && hpLeft(me) <= 50) return base; break;
@@ -211,7 +211,7 @@
     if (pd && pd.player === p) {
       if (pd.type === 'promote') { // its own replacement: the strongest. Foresight (pd.of): the other side's weakest
         const W = st.players[pd.of != null ? pd.of : p], sgn = W === P ? 1 : -1;
-        return { type: 'promote', iid: maxBy(W.bench.filter(i => !E.sunk(W, i)), i => sgn * (energyTotals(W.chars[i]).total * 2 + hpLeft(W.chars[i]))) };
+        return { type: 'promote', iid: maxBy(W.bench.filter(i => !E.sunk(W, i) && (W === P || E.pullable(W, i, true))), i => sgn * (energyTotals(W.chars[i]).total * 2 + hpLeft(W.chars[i]))) };
       }
       if (pd.type === 'map') {
         const me = P.arena && P.chars[P.arena];

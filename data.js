@@ -222,6 +222,12 @@
       ability: 'Sugar Coma: while she is in the Arena, the opposing Arena Player falls asleep at the start of every turn. It flips a coin: tails, it can\u2019t attack', attacks: [
       { name: 'Sweet Dreams', dmg: 20, total: 0, min: 0 },   // no sleep of its own: Sugar Coma already does that
       { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every card attached to her' } ] },
+    // Run, run, as fast as you can. `slippery: true` (Can't Catch Me): nothing the opponent does can pull him from the Bench into
+    // the Arena (a lure, Naughty List, or Follow the Star while they have anyone else to choose), and nothing can stop him retreating.
+    { id: 'gingerbread', icon: '🍪🧍', name: 'Gingerbread Man', short: 'Gingerbread', cls: 'cunning', hp: 70, retreat: 1, paper: 50, event: 'xmas', slippery: true,
+      ability: "Can't Catch Me: your opponent can't pull him from your Bench into the Arena, and nothing can stop him retreating", attacks: [
+      { name: 'Gumdrop Toss', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
+      { name: 'Candy Cane Shank', dmg: 50, total: 15, min: 8 } ] },
     { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, paper: 67, event: 'xmas_old', attacks: [
       { name: 'Bad Dreams', dmg: 20, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pestilence', dmg: 50, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target' } ] },
@@ -317,13 +323,8 @@
       grave:    { name: 'Leftovers', icon: '🍗', log: '{me} raided the leftovers and came back with {a}.' },
       trap:     { name: 'Icy Steps', icon: '⚠️', log: "{them}'s {a} slipped on the icy steps and takes 30." },
     },
-    only: ['grinch', 'sugar_plum', 'xmas_tree', 'coal'],
-    extras: [
-      { id: 'gingerbread', icon: '🍪🧍', name: 'Gingerbread Man', cls: 'cunning', hp: 70, retreat: 1,
-        ability: "Can't Catch Me: he can't be pulled into the Arena and can always retreat", attacks: [
-        { name: 'Gumdrop Toss', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
-        { name: 'Candy Cane Shank', dmg: 50, total: 15, min: 8 } ] },
-    ],
+    only: ['grinch', 'sugar_plum', 'xmas_tree', 'coal', 'gingerbread'],
+    extras: [],
   };
   const SKINS = { xmas };
   const data = { CLASSES, PLAYERS, ACTIVITIES, SKINS, SEASON };
