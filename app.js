@@ -1591,7 +1591,8 @@
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
   }
   function statusIcons(c) {
-    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${s[1]}</span>`).join('');
+    const x = app.view && app.view.xmas; // in a Christmas game an Activity card's status wears that card's Christmas icon
+    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${x && E.ACT_BY_ID[s[0]] ? E.act(app.view, s[0]).icon : s[1]}</span>`).join('');
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
   function liveDmg(v, owner, iid, a, targetIid, boost) {
@@ -1625,7 +1626,7 @@
   function retreatText(n) { return n ? `${n} card${n === 1 ? '' : 's'}` : 'free'; }
   function canRetreat(v) {
     const P = v.players[v.me], c = P.arena && P.chars[P.arena];
-    if (!c || v.t.retreated || !P.bench.length || c.status.noRetreat) return false;
+    if (!c || v.t.retreated || !P.bench.length || (c.status.noRetreat && !E.slippery(c))) return false;
     return c.energy.length >= E.retreatCost(P, c);
   }
   // Bench Players that can Teleport into the Arena right now (Mage)
@@ -1641,7 +1642,7 @@
     switch (card.k) {
       case 'potion': return alive(P).some(i => P.chars[i].dmg || P.chars[i].status.infect);
       case 'teleport': return !!P.arena && P.bench.length > 0 && !v.t.retreated;
-      case 'banish': return !!O.arena && O.bench.length > 0;
+      case 'banish': return !!O.arena && O.bench.some(i => E.pullable(O, i));
       case 'chest': case 'crystal': return room && (v.deckCount > 0 || v.discard.length > 0);
       case 'glove': return v.turnNo > 1 && O.handCount > 0; // playing cards only; no theft on the first turn of the game
       case 'surge': return P.hand.length > 0;
@@ -1683,7 +1684,7 @@
   // Is this Bench Player one you may send into the Arena right now (after a knockout, or Oracle's Foresight on the other Bench)?
   function canPromote(v, owner, iid) {
     const pd = v.pending[0];
-    return !!pd && pd.type === 'promote' && pd.player === v.me && owner === (pd.of != null ? pd.of : v.me) && v.players[owner].bench.includes(iid) && !E.sunk(v.players[owner], iid);
+    return !!pd && pd.type === 'promote' && pd.player === v.me && owner === (pd.of != null ? pd.of : v.me) && v.players[owner].bench.includes(iid) && !E.sunk(v.players[owner], iid) && (pd.of == null || E.pullable(v.players[owner], iid, true)); // Foresight can't pick a Player that can't be caught
   }
   function pcard(v, owner, iid, size) {
     const P = v.players[owner], c = P.chars[iid], d = E.def(c);
@@ -1694,7 +1695,7 @@
     const pick = canPromote(v, owner, iid) && !app.box;
     // status and power-up icons sit in the top right corner; the ability star sits under the class suit
     const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
-    const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="${esc(xs('Rage Draught'))}" data-tip="${esc(xs('Rage Draught'))}: its attack this turn does ${rage} more">🍺</span>` : '');
+    const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="${esc(xs('Rage Draught'))}" data-tip="${esc(xs('Rage Draught'))}: its attack this turn does ${rage} more">${E.act(v, 'rage').icon}</span>` : '');
     let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm">${esc(d.short || d.name)}</div>`;
     if (size !== 'small') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
@@ -2178,7 +2179,7 @@
     switch (card.k) {
       case 'potion': return { keys: mine(alive(P).filter(i => P.chars[i].dmg || P.chars[i].status.infect)), hint: 'one of your damaged or infected Players' };
       case 'teleport': return { keys: mine(P.arena ? P.bench.filter(i => !E.sunk(P, i)) : []), hint: 'one of your Bench Players' };
-      case 'banish': return { keys: theirs(O.arena ? O.bench : []), hint: 'an opposing Bench Player' };
+      case 'banish': return { keys: theirs(O.arena ? O.bench.filter(i => E.pullable(O, i)) : []), hint: 'an opposing Bench Player' };
       case 'dispel': return { keys: theirs(alive(O).filter(i => O.chars[i].energy.length)), hint: 'an opposing Player with attached cards' };
       case 'soullink': return { keys: mine(alive(P).filter(i => alive(P).some(j => j !== i && P.chars[j].energy.length))), hint: 'the Player who should receive the cards' };
       case 'mirror': return { keys: mine(P.arena ? [P.arena] : []), hint: 'your Arena Player' };
@@ -2401,9 +2402,9 @@
       const t = await choose('Hit which Player?', alive(O).map(i => ({ label: `${nameOf(O, i)}<b class="admg r">${liveDmg(v, me, P.arena, atk, i).text}</b>`, sub: hpText(O.chars[i]), value: i })));
       if (!t) return; action.target = t;
     }
-    if (atk.effect === 'lure' && O.bench.length) {
+    if (atk.effect === 'lure' && O.bench.some(i => E.pullable(O, i))) {
       const t = await choose('Lure which Player into the Arena?', [{ label: `Leave ${nameOf(O, O.arena)} in the Arena`, sub: hpText(foe), value: '-' },
-        ...O.bench.map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i }))]);
+        ...O.bench.filter(i => E.pullable(O, i)).map(i => ({ label: nameOf(O, i), sub: hpText(O.chars[i]), value: i }))]); // not one that can't be caught
       if (!t) return; if (t !== '-') action.pull = t;
     }
     if (atk.effect === 'nightraid') { // pick the energy card to steal from the opposing Bench
@@ -2457,7 +2458,7 @@
 
   async function doRetreat() {
     const v = app.view, P = v.players[v.me], c = P.chars[P.arena], d = E.def(c);
-    if (c.status.noRetreat) return toast(`${d.name} can't retreat this turn.`);
+    if (c.status.noRetreat && !E.slippery(c)) return toast(`${d.name} can't retreat this turn.`);
     const cost = E.retreatCost(P, c), open = P.bench.filter(i => !E.sunk(P, i)); // On the House makes it cheaper; a Player dragged under can't come back yet
     const to = await choose(`Retreat ${d.name} (${cost ? 'discard ' + retreatText(cost) : 'free'})`, open.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })), 'Choose who comes in.');
     if (!to) return;
@@ -4844,8 +4845,8 @@
     });
     groups.push(`<h4 class="rhead">🎄 Christmas only (${X.only.length}) <small>not in the Classic deck</small></h4>${X.only.map(row).join('')}`);
     openSheet(`<div class="detail"><h3>🎄 Christmas deck</h3>
-      <p>Only admins see this. A preview of the ${X.cards.length + X.only.length} Christmas Players: the ${X.cards.length} regular Players under their Christmas names, and ${X.only.length} that are Christmas only. Same cards, same numbers. Every game started ${XMAS.dates} is dealt from this deck (the ones marked not built yet are left out).</p>
-      <h4 class="rhead">Activity cards</h4>${E.DATA.ACTIVITIES.map(a => `<div class="nline"><span>${a.icon}</span><div><b>${esc(E.act({ xmas: true }, a.id).name)}</b> · Classic: ${esc(a.name)}</div></div>`).join('')}
+      <p>Only admins see this. A preview of the ${X.cards.length + X.only.length} Christmas Players: the ${X.cards.length} regular Players under their Christmas names, and ${X.only.length} that are Christmas only. Same cards, same numbers. Every game started ${XMAS.dates} is dealt from this deck.</p>
+      <h4 class="rhead">Activity cards</h4>${E.DATA.ACTIVITIES.map(a => `<div class="nline"><span>${E.act({ xmas: true }, a.id).icon}</span><div><b>${esc(E.act({ xmas: true }, a.id).name)}</b> · Classic: ${esc(a.name)}</div></div>`).join('')}
       ${groups.join('')}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }

@@ -36,12 +36,20 @@
       d.attacks = p.attacks.map((a, n) => Object.assign({}, a, { name: (x.attacks && x.attacks[n]) || a.name, base: a.name }, a.text ? { text: xtext(a.text) } : {}));
       XDEF[p.id] = d;
     }
-    for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, base: a.name });
+    for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
   }
   function poolFor(st) { const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas')).map(p => (x && XDEF[p.id]) || p); }
   // a Player by its id, as the game `st` names it (the draft pool, lists)
   // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck)
   function shellName(c) { const a = def(c).attacks.find(x => x.effect === 'shellup'); return a ? a.name : 'Shell Up'; }
+  // Gingerbread Man's Can't Catch Me (`slippery`): the opponent can't pull him from the Bench into the Arena.
+  function slippery(c) { return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].slippery; }
+  // May the other side send W's Bench Player `iid` into W's Arena? Always, unless it is slippery. Foresight is the one
+  // case with no way out (someone has to step in), so there a slippery Player may be sent only when nobody else can go.
+  function pullable(W, iid, forced) {
+    if (!slippery(W.chars[iid])) return true;
+    return !!forced && !W.bench.some(i => i !== iid && !sunk(W, i) && !slippery(W.chars[i]));
+  }
   function defOf(st, cid) { return (st && st.xmas && XDEF[cid]) || BY_ID[cid]; }
   // an ability's name, and an Activity card, as the game `st` names them
   function AB(st, name) { return (st && st.xmas && XAB[name]) || name; }
@@ -607,6 +615,7 @@
         const W = st.players[promoteOf(pd)]; // Foresight: the Oracle's owner chooses from the other side's Bench
         if (a.type !== 'promote' || !W.bench.includes(a.iid)) return W === P ? 'Choose a Bench Player to send into the Arena.' : `Choose which of ${W.name}'s Bench Players steps into the Arena.`;
         if (sunk(W, a.iid)) return `${shortName(W.chars[a.iid])} was dragged under and can't come back to the Arena yet.`;
+        if (W !== P && !pullable(W, a.iid, true)) return `${shortName(W.chars[a.iid])} can't be caught: choose another of ${W.name}'s Bench Players.`;
         W.bench = W.bench.filter(x => x !== a.iid); W.arena = a.iid;
         log(st, W === P ? `${shortName(W.chars[a.iid])} steps into the Arena.` : `${AB(st, 'Foresight')}: ${P.name} sends ${shortName(W.chars[a.iid])} into the Arena.`);
       } else if (pd.type === 'discardDown') {
@@ -696,7 +705,7 @@
       case 'retreat': {
         if (!arena) return 'No Arena Player.';
         if (T.retreated) return 'You can only retreat once per turn.';
-        if (arena.status.noRetreat) return `${shortName(arena)} can't retreat this turn.`;
+        if (arena.status.noRetreat && !slippery(arena)) return `${shortName(arena)} can't retreat this turn.`;
         if (!P.bench.includes(a.to)) return 'Choose a Bench Player.';
         if (sunk(P, a.to)) return `${shortName(P.chars[a.to])} was dragged under and can't come back to the Arena this turn.`;
         const ids = a.cardIds || [];
@@ -830,6 +839,7 @@
       }
       case 'banish': {
         if (!O.bench.includes(a.iid) || !O.arena) return 'Choose an opposing Bench Player.';
+        if (!pullable(O, a.iid)) return `${shortName(O.chars[a.iid])} can't be caught. Choose another Bench Player.`;
         const old = O.chars[O.arena]; moveToBench(old);
         O.bench = O.bench.filter(x => x !== a.iid); O.bench.push(old.iid); O.arena = a.iid;
         pestOf = [O, old]; xv = { a: shortName(O.chars[a.iid]) }; msg = `drags ${shortName(O.chars[a.iid])} into the Arena`; break;
@@ -975,6 +985,7 @@
     }
 
     if (atk.effect === 'lure' && a.pull && !O.bench.includes(a.pull)) return 'Choose an opposing Bench Player.';
+    if (atk.effect === 'lure' && a.pull && !pullable(O, a.pull)) return `${shortName(O.chars[a.pull])} can't be caught. Choose another Bench Player, or none.`;
     if (atk.effect === 'smokebomb' && a.swapTo && !P.bench.includes(a.swapTo)) return 'Choose one of your Bench Players.';
     if (atk.effect === 'smokebomb' && a.swapTo && sunk(P, a.swapTo)) return `${shortName(P.chars[a.swapTo])} was dragged under and can't come back to the Arena this turn.`;
     // Night Raid: the attacker picks which energy card to steal from the opposing Bench (the best one when none is named)
@@ -1132,7 +1143,7 @@
       else if (atk.effect === 'infect' || atk.effect === 'pestilence') { if (s.infect !== 2) { s.infect = true; s.infectBy = me.iid; } s.pest = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison') { s.poison = true; s.poisonBy = me.iid; log(st, `${shortName(target)} is poisoned.`); }
       if (atk.effect === 'burn') { s.burn = true; s.burnBy = me.iid; log(st, `${shortName(target)} is burned.`); }
-      if (atk.effect === 'noretreat') { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); }
+      if (atk.effect === 'noretreat') { if (slippery(target)) log(st, `${def(target).ability.split(':')[0]}: ${shortName(target)} can still retreat.`); else { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); } }
       if (atk.effect === 'undertow' && target === foe && O.arena === target.iid) {
         if (!O.bench.length) log(st, `${shortName(target)} has no Bench to be dragged to.`);
         else {
@@ -1383,7 +1394,7 @@
   }
 
   const api = { benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
+    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

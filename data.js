@@ -222,6 +222,12 @@
       ability: 'Sugar Coma: while she is in the Arena, the opposing Arena Player falls asleep at the start of every turn. It flips a coin: tails, it can\u2019t attack', attacks: [
       { name: 'Sweet Dreams', dmg: 20, total: 0, min: 0 },   // no sleep of its own: Sugar Coma already does that
       { name: 'Pirouette', dmg: 40, total: 14, min: 8, perOwnEnergy: 10, text: 'Does 10 more for every card attached to her' } ] },
+    // Run, run, as fast as you can. `slippery: true` (Can't Catch Me): nothing the opponent does can pull him from the Bench into
+    // the Arena (a lure, Naughty List, or Follow the Star while they have anyone else to choose), and nothing can stop him retreating.
+    { id: 'gingerbread', icon: '🍪🧍', name: 'Gingerbread Man', short: 'Gingerbread', cls: 'cunning', hp: 70, retreat: 1, paper: 50, event: 'xmas', slippery: true,
+      ability: "Can't Catch Me: your opponent can't pull him from your Bench into the Arena, and nothing can stop him retreating", attacks: [
+      { name: 'Gumdrop Toss', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
+      { name: 'Candy Cane Shank', dmg: 50, total: 15, min: 8 } ] },
     { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, paper: 67, event: 'xmas_old', attacks: [
       { name: 'Bad Dreams', dmg: 20, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pestilence', dmg: 50, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target' } ] },
@@ -248,8 +254,8 @@
 
   // ---- Deck skins: one deck, two looks. The Christmas deck is the regular 36 Players under Christmas names and icons
   // (same HP, costs and rules), plus the Christmas-only Players in `only`. A game dealt from it has st.xmas, and each
-  // of its Players carries x: 1, so engine.js names it from here (def). `activities` renames the Activity cards and
-  // gives each its game log line: {me} is the player, {them} the opponent, {a} and {b} the Players or cards named,
+  // of its Players carries x: 1, so engine.js names it from here (def). `activities` renames the Activity cards, gives
+  // each its Christmas icon and its game log line: {me} is the player, {them} the opponent, {a} and {b} the Players or cards named,
   // {n} a number. `extras` are Christmas-only Players that are planned but not built (not dealt).
   // SEASON: the Christmas deck is dealt in every game started from `from` through `to` (dates in Central time).
   const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' } };
@@ -300,30 +306,25 @@
     // Activity cards: Christmas name, and the game log line the Christmas deck should use when one is played.
     // {me} is the player, {them} the opponent, {a} and {b} the Players or cards named, {n} a number.
     activities: {
-      potion:   { name: 'Chicken Soup', log: '{me} fed {a} some chicken soup. Good as new.' },
-      teleport: { name: 'Magic Sleigh', log: '{me} called the magic sleigh: {a} rides out, {b} rides in.' },
-      banish:   { name: 'Naughty List', log: "{them}'s {a} was added to the naughty list and hauled into the Arena." },
-      chest:    { name: 'Stocking Stuffers', log: '{me} dug {n} cards out of the stocking.' },
-      glove:    { name: 'Sticky Mittens', log: "{me}'s sticky mittens swiped {a} from {them}." },
-      surge:    { name: 'Sugar Rush', log: '{me} is on a sugar rush: one more card this turn.' },
-      dispel:   { name: 'Gift in Fireplace', log: "{me} threw {them}'s {a} in the fire." },
-      rage:     { name: 'Spiked Eggnog', log: '{me} spiked the eggnog: +20 damage this turn.' },
-      crystal:  { name: 'Snow Globe', log: '{me} shook the snow globe and took a peek.' },
-      soullink: { name: 'Gift Exchange', log: '{me} held a gift exchange: {n} cards moved to {a}.' },
-      mirror:   { name: 'Snow Fort', log: '{me} built a snow fort around {a}. Nothing gets through until next turn.' },
-      phoenix:  { name: 'Christmas Miracle', log: "It's a Christmas miracle! {a} is back on the Bench with 30 HP." },
-      map:      { name: 'Letter to Santa', log: '{me} wrote a letter to Santa and got just what they asked for.' },
-      loaded:   { name: 'Chocolate Coin', log: '{me} unwrapped a chocolate coin. Every flip goes their way for 2 turns.' },
-      grave:    { name: 'Leftovers', log: '{me} raided the leftovers and came back with {a}.' },
-      trap:     { name: 'Icy Steps', log: "{them}'s {a} slipped on the icy steps and takes 30." },
+      potion:   { name: 'Chicken Soup', icon: '🍲', log: '{me} fed {a} some chicken soup. Good as new.' },
+      teleport: { name: 'Magic Sleigh', icon: '🛷', log: '{me} called the magic sleigh: {a} rides out, {b} rides in.' },
+      banish:   { name: 'Naughty List', icon: '📜', log: "{them}'s {a} was added to the naughty list and hauled into the Arena." },
+      chest:    { name: 'Stocking Stuffers', icon: '🧦', log: '{me} dug {n} cards out of the stocking.' },
+      glove:    { name: 'Sticky Mittens', icon: '🧤', log: "{me}'s sticky mittens swiped {a} from {them}." },
+      surge:    { name: 'Sugar Rush', icon: '🍭', log: '{me} is on a sugar rush: one more card this turn.' },
+      dispel:   { name: 'Gift in Fireplace', icon: '🔥', log: "{me} threw {them}'s {a} in the fire." },
+      rage:     { name: 'Spiked Eggnog', icon: '🥛', log: '{me} spiked the eggnog: +20 damage this turn.' },
+      crystal:  { name: 'Snow Globe', icon: '🔮', log: '{me} shook the snow globe and took a peek.' },
+      soullink: { name: 'Gift Exchange', icon: '🔄', log: '{me} held a gift exchange: {n} cards moved to {a}.' },
+      mirror:   { name: 'Snow Fort', icon: '🏰', log: '{me} built a snow fort around {a}. Nothing gets through until next turn.' },
+      phoenix:  { name: 'Christmas Miracle', icon: '🌟', log: "It's a Christmas miracle! {a} is back on the Bench with 30 HP." },
+      map:      { name: 'Letter to Santa', icon: '📬', log: '{me} wrote a letter to Santa and got just what they asked for.' },
+      loaded:   { name: 'Chocolate Coin', icon: '🪙', log: '{me} unwrapped a chocolate coin. Every flip goes their way for 2 turns.' },
+      grave:    { name: 'Leftovers', icon: '🍗', log: '{me} raided the leftovers and came back with {a}.' },
+      trap:     { name: 'Icy Steps', icon: '⚠️', log: "{them}'s {a} slipped on the icy steps and takes 30." },
     },
-    only: ['grinch', 'sugar_plum', 'xmas_tree', 'coal'],
-    extras: [
-      { id: 'gingerbread', icon: '🍪🧍', name: 'Gingerbread Man', cls: 'cunning', hp: 70, retreat: 1,
-        ability: "Can't Catch Me: he can't be pulled into the Arena and can always retreat", attacks: [
-        { name: 'Gumdrop Toss', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
-        { name: 'Candy Cane Shank', dmg: 50, total: 15, min: 8 } ] },
-    ],
+    only: ['grinch', 'sugar_plum', 'xmas_tree', 'coal', 'gingerbread'],
+    extras: [],
   };
   const SKINS = { xmas };
   const data = { CLASSES, PLAYERS, ACTIVITIES, SKINS, SEASON };
