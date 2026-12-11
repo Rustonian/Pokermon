@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#24130a">
+<meta name="robots" content="noindex">
+<title>Pizza Tavern · Motley52 Arcade</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pizza-tavern.css?v=7">
+<link rel="stylesheet" href="../../arcade/cabinet.css?v=2">
+</head>
+<body>
+<main id="pt">
+  <header>
+    <h1>Pizza Tavern</h1>
+    <div class="chips"><span class="chip" data-arc-credits>Credits -</span><button class="chip" id="sound" type="button" aria-pressed="true">Sound on</button></div>
+  </header>
+
+  <div class="hud">
+    <div><span>Served</span><b id="score">0</b></div>
+    <div><span>Level</span><b id="level">1</b></div>
+    <div><span>Lives</span><b id="lives" class="lives">♥♥♥♥</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+  </div>
+
+  <div class="stage">
+    <canvas id="room" aria-label="The tavern: four lanes of guests."></canvas>
+    <div class="overlay" id="startCard">
+      <div class="title">Open up</div>
+      <p>Tap a menu item to make it: 1 second to pour a beer, 2 to fire a pizza. When the ring is full, tap it again to send it up your lane.</p>
+      <p>Move with the two arrows. A wrong order, a send that reaches no one, or a guest at the counter costs a life.</p>
+      <div data-arc="Start"></div>
+    </div>
+    <div class="overlay hidden" id="overCard">
+      <div class="title lost">Closed for the night</div>
+      <div class="final" id="final"></div>
+      <div class="sub" id="finalSub"></div>
+      <div data-arc="Play again"></div>
+    </div>
+  </div>
+
+  <div class="pad" id="pad">
+    <button class="key beer" id="key-light" type="button" aria-label="Light beer"><canvas width="112" height="112"></canvas><b>Light</b><i>Pour</i></button>
+    <button class="key beer" id="key-dark" type="button" aria-label="Dark beer"><canvas width="112" height="112"></canvas><b>Dark</b><i>Pour</i></button>
+    <button class="key pizza" id="key-cheese" type="button" aria-label="Cheese pizza"><canvas width="112" height="112"></canvas><b>Cheese</b><i>Fire</i></button>
+    <button class="key pizza" id="key-pepperoni" type="button" aria-label="Pepperoni pizza"><canvas width="112" height="112"></canvas><b>Pepperoni</b><i>Fire</i></button>
+    <button class="key pizza" id="key-supreme" type="button" aria-label="Supreme pizza"><canvas width="112" height="112"></canvas><b>Supreme</b><i>Fire</i></button>
+  </div>
+  <div class="arrows">
+    <button class="arrow" id="left" type="button" aria-label="Move left">◀</button>
+    <button class="arrow" id="right" type="button" aria-label="Move right">▶</button>
+  </div>
+  <p class="keys">Keyboard: ← → move. Z light beer, X dark beer, C cheese, V pepperoni, B supreme.</p>
+
+  <details class="how">
+    <summary>How to play</summary>
+    <ol>
+      <li>Every guest shows what they want: a light beer, a dark beer, a cheese pizza, a pepperoni pizza or a supreme pizza. Now and then a guest wants a beer and a pizza, and needs both before they leave.</li>
+      <li>Tap an item on the menu to start it. A beer takes 1 second to pour and a pizza takes 2 seconds to fire. The ring fills clockwise.</li>
+      <li>You can have one beer and one pizza going at a time. Starting a different beer or pizza replaces the one you had.</li>
+      <li>The two arrows move you one lane left or right. Going right from the far right lane brings you round to the far left, and the other way too.</li>
+      <li>When an item's ring is full, tap it again to slide it up your lane.</li>
+      <li>The right order sends the guest back out happy. That is one point.</li>
+      <li>You lose a life for a wrong order, for anything that reaches no one, and for any guest who gets to the counter.</li>
+    </ol>
+    <p>Guests come in waves. Clear the room and you move on to the next level, in a new place, with a bigger crowd.</p>
+    <p><b>Trophies:</b> the three best scores on this machine hold the gold, silver and bronze Beer trophy. It sits in your Trophy Cabinet for as long as you stay in the top three.</p>
+  </details>
+  <div class="backs"><a class="back" href="../../arcade/">Back to the Arcade</a><a class="back" href="../../">Back to the card table</a></div>
+</main>
+<script src="../../config.js?v=1"></script>
+<script src="../../arcade/cabinet.js?v=2"></script>
+<script src="logic.js?v=7"></script>
+<script src="pizza-tavern.js?v=7"></script>
+</body>
+</html>

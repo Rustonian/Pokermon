@@ -4557,15 +4557,21 @@
   // ---------- the Trophy Cabinet ----------
   // Trophies are won in tournaments (section 10 of supabase/schema.sql) and are kept apart from badges.
   // A tournament's `trophy` names its set here; places are 1 gold, 2 silver, 3 bronze.
+  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern) go to the three best scores on a
+  // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' } };
+  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' } };
   function trophyIcon(kind, place) {
     const k = TROPHIES[kind], m = PLACE[place - 1];
     return k && m ? art(k.file + '-' + m.toLowerCase(), `${m} ${k.name}`) : '🏆';
   }
   // how a trophy was won, read by tapping or hovering it: "2026 Christmas Tournament champion"
   const PLACED = ['champion', 'runner-up', 'third place'];
-  function trophyTip(y) { const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim(); }
+  const HELD = ['high score', 'second best score', 'third best score'];
+  function trophyTip(y) {
+    if (y.held) return `${y.name || 'Arcade'} ${HELD[y.place - 1] || 'high score'}: ${num(y.score || 0)}`; // "Pizza Tavern high score: 212"
+    const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim();
+  }
   // the cabinet shows only the trophies a player has won, as icons with no words
   function trophyTile(y) { const tip = esc(trophyTip(y)); return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}">${trophyIcon(y.kind, y.place)}</span>`; }
   function cabinetHtml(p) {

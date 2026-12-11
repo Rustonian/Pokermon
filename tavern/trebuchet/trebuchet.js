@@ -1,0 +1,455 @@
+// Tavern trebuchet: the screen. Draws the field, reads the keys and buttons, plays the sounds.
+// The rules are in logic.js. Every shape here is drawn in code (no art files yet).
+(function () {
+  'use strict';
+  const G = window.TAVERN_TREBUCHET, F = G.FIELD, T = G.TUNE;
+  const $ = id => document.getElementById(id);
+  const canvas = $('field'), ctx = canvas.getContext('2d');
+  const BEST = 'tavern-trebuchet-best';
+
+  const startWave = 1; // every game starts at wave 1: scores go on the machine's high score board
+  let s = G.newGame({ wave: startWave });
+  let mode = 'start';           // start | play | over
+  let overAt = 0;               // when the game ended (so a held space does not restart it at once)
+  let firedAt = -9;             // for the arm swing
+  const held = { left: false, right: false, fire: false };
+  let craters = [], bits = [], floats = [], banner = null, hurtFlash = 0, shake = 0;
+
+  // ---------- best score: your own best on record at the Arcade (it follows your account, not the device) ----------
+  function best() { return tryStart.best(); }
+  function saveBest() { } // the Arcade saves every score when the game ends (tryStart.over)
+
+  // ---------- sizing ----------
+  let sx = 1, sy = 1;
+  function fit() {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
+    sx = canvas.width / F.w; sy = canvas.height / F.h;
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas); else window.addEventListener('resize', fit);
+  fit();
+
+  // ---------- the night field, drawn once ----------
+  const bg = document.createElement('canvas'); bg.width = F.w * 2; bg.height = F.h * 2;
+  (function paintField() {
+    const b = bg.getContext('2d'); b.scale(2, 2);
+    let seed = 42; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const sky = b.createLinearGradient(0, 0, 0, 36); sky.addColorStop(0, '#0b1222'); sky.addColorStop(1, '#16233a');
+    b.fillStyle = sky; b.fillRect(0, 0, F.w, 40);
+    for (let i = 0; i < 40; i++) { b.fillStyle = `rgba(255,255,230,${0.3 + r() * 0.6})`; b.fillRect(r() * F.w, r() * 30, 1, 1); }
+    b.fillStyle = '#e8e2c4'; b.beginPath(); b.arc(300, 15, 8, 0, 7); b.fill();
+    b.fillStyle = '#16233a'; b.beginPath(); b.arc(304, 13, 7, 0, 7); b.fill();
+    // far hills
+    b.fillStyle = '#1a2a24'; b.beginPath(); b.moveTo(0, 40);
+    for (let x = 0; x <= F.w; x += 20) b.lineTo(x, 30 + Math.sin(x * 0.03) * 5 + r() * 3); b.lineTo(F.w, 44); b.lineTo(0, 44); b.fill();
+    // the slope down to the trebuchet
+    const g = b.createLinearGradient(0, 36, 0, F.h); g.addColorStop(0, '#1c2e22'); g.addColorStop(1, '#2c3f26');
+    b.fillStyle = g; b.fillRect(0, 38, F.w, F.h - 38);
+    for (let i = 0; i < 260; i++) { const y = 40 + r() * (F.h - 40); b.fillStyle = r() < 0.5 ? '#ffffff08' : '#00000018'; b.fillRect(r() * F.w, y, 2 + r() * 5, 1); }
+    for (let i = 0; i < 90; i++) { const x = r() * F.w, y = 46 + r() * (F.wallY - 56); b.strokeStyle = '#3d5a30'; b.lineWidth = 1; b.beginPath(); b.moveTo(x, y); b.lineTo(x - 2, y - 4); b.moveTo(x, y); b.lineTo(x + 1, y - 5); b.stroke(); }
+    // the stakes the zombies must not pass
+    b.fillStyle = '#00000030'; b.fillRect(0, F.wallY + 2, F.w, 8);
+    for (let x = 4; x < F.w; x += 12) { b.fillStyle = '#6b4423'; b.fillRect(x, F.wallY - 6, 5, 12); b.fillStyle = '#8a5a30'; b.beginPath(); b.moveTo(x, F.wallY - 6); b.lineTo(x + 2.5, F.wallY - 11); b.lineTo(x + 5, F.wallY - 6); b.fill(); }
+    b.fillStyle = '#4a3018'; b.fillRect(0, F.wallY - 1, F.w, 3);
+    // the track the trebuchet rolls on
+    b.fillStyle = '#3a2f1c'; b.fillRect(0, F.trebY + 6, F.w, 12);
+    b.fillStyle = '#2a2214'; for (let x = 0; x < F.w; x += 9) b.fillRect(x, F.trebY + 8 + (x % 2), 4, 2);
+  })();
+
+  // ---------- drawing pieces ----------
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function ellipse(x, y, rx, ry, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); }
+  function circle(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+
+  function drawZombie(z) {
+    const sw = z.frozen > 0 ? 0 : Math.sin(z.wob) * 3;
+    ellipse(z.x, z.y + 9, 8, 3, '#00000055');
+    ctx.strokeStyle = '#3f4a36'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(z.x - 3, z.y + 2); ctx.lineTo(z.x - 3 + sw * 0.4, z.y + 8); ctx.moveTo(z.x + 3, z.y + 2); ctx.lineTo(z.x + 3 - sw * 0.4, z.y + 8); ctx.stroke();
+    ctx.fillStyle = '#5f6f4f'; ctx.fillRect(z.x - 6, z.y - 6, 12, 10);
+    ctx.fillStyle = '#4a5a3c'; ctx.fillRect(z.x - 6, z.y + 1, 4, 3); ctx.fillRect(z.x + 2, z.y - 2, 4, 2);
+    ctx.strokeStyle = '#8fa67a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(z.x - 6, z.y - 4); ctx.lineTo(z.x - 8 - sw * 0.3, z.y + 6); ctx.moveTo(z.x + 6, z.y - 4); ctx.lineTo(z.x + 8 + sw * 0.3, z.y + 6); ctx.stroke();
+    circle(z.x + sw * 0.2, z.y - 10, 5.5, '#a3b88c');
+    ctx.fillStyle = '#ff4a3a'; ctx.fillRect(z.x - 3 + sw * 0.2, z.y - 10, 2, 2); ctx.fillRect(z.x + 1 + sw * 0.2, z.y - 10, 2, 2);
+  }
+
+  function drawGhost(z) {
+    const bob = Math.sin(z.wob * 1.3) * 2.5, y = z.y + bob;
+    ellipse(z.x, z.y + 9, 6, 2, '#00000033');
+    ctx.save(); ctx.globalAlpha = 0.78;
+    const g = ctx.createRadialGradient(z.x, y - 6, 2, z.x, y - 4, 16); g.addColorStop(0, '#e8f4ff'); g.addColorStop(1, '#8fb4d888');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(z.x, y - 6, 8, Math.PI, 0);
+    for (let i = 0; i <= 4; i++) ctx.lineTo(z.x + 8 - i * 4, y + 5 + (i % 2 ? -3 : 0) + Math.sin(z.wob * 2 + i) * 1.5);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#1b2440'; ctx.beginPath(); ctx.ellipse(z.x - 3, y - 7, 1.6, 2.4, 0, 0, 7); ctx.ellipse(z.x + 3, y - 7, 1.6, 2.4, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(z.x, y - 2, 1.8, 1.4, 0, 0, 7); ctx.fill();
+  }
+
+  function drawSkeleton(z) {
+    // while rising, only the part above the ground shows, over a mound of dirt
+    const up = z.rise > 0 ? 1 - z.rise / T.riseTime : 1, sink = (1 - up) * 22;
+    const sw = z.rise > 0 || z.frozen > 0 ? 0 : Math.sin(z.wob) * 3;
+    ellipse(z.x, z.y + 9, 11, 4, '#2a1f12');
+    ellipse(z.x, z.y + 8, 8, 2.5, '#4a3820');
+    ctx.save(); ctx.beginPath(); ctx.rect(z.x - 20, z.y - 40, 40, 49); ctx.clip(); ctx.translate(0, sink);
+    if (z.rise > 0) ctx.translate(Math.sin(s.t * 40 + z.id) * 0.8, 0);
+    ctx.strokeStyle = '#e9e4d2'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(z.x - 2, z.y + 1); ctx.lineTo(z.x - 3 + sw * 0.4, z.y + 8); ctx.moveTo(z.x + 2, z.y + 1); ctx.lineTo(z.x + 3 - sw * 0.4, z.y + 8);
+    ctx.moveTo(z.x, z.y - 6); ctx.lineTo(z.x, z.y + 1);
+    ctx.moveTo(z.x - 4, z.y - 4); ctx.lineTo(z.x + 4, z.y - 4); ctx.moveTo(z.x - 3.5, z.y - 1.5); ctx.lineTo(z.x + 3.5, z.y - 1.5);
+    const reach = z.rise > 0 ? -6 : 4;
+    ctx.moveTo(z.x - 4, z.y - 5); ctx.lineTo(z.x - 7 - sw * 0.3, z.y + reach); ctx.moveTo(z.x + 4, z.y - 5); ctx.lineTo(z.x + 7 + sw * 0.3, z.y + reach); ctx.stroke();
+    circle(z.x, z.y - 11, 5, '#efe9d6'); ctx.fillStyle = '#efe9d6'; ctx.fillRect(z.x - 2.5, z.y - 8, 5, 3);
+    ctx.fillStyle = '#1a1208'; ctx.fillRect(z.x - 3, z.y - 12, 2, 2); ctx.fillRect(z.x + 1, z.y - 12, 2, 2);
+    ctx.fillStyle = '#7ee0ff'; ctx.fillRect(z.x - 2.5, z.y - 11.5, 1, 1); ctx.fillRect(z.x + 1.5, z.y - 11.5, 1, 1);
+    ctx.restore();
+  }
+
+  function drawTroll(z, stone) {
+    const sw = z.frozen > 0 ? 0 : Math.sin(z.wob * 0.7) * 3;
+    const skin = stone ? '#7d8aa6' : '#7a8a3c', dark = stone ? '#4d5872' : '#55602a', cloth = stone ? '#3a3550' : '#5a3a1c';
+    ellipse(z.x, z.y + 13, 15, 4.5, '#00000066');
+    ctx.fillStyle = dark; ctx.fillRect(z.x - 8, z.y + 4 + sw * 0.3, 6, 9 - sw * 0.3); ctx.fillRect(z.x + 2, z.y + 4 - sw * 0.3, 6, 9 + sw * 0.3);
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(z.x, z.y - 2, 12, 10, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = cloth; ctx.fillRect(z.x - 11, z.y + 1, 22, 6);
+    ctx.strokeStyle = skin; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(z.x - 11, z.y - 5); ctx.lineTo(z.x - 15 - sw * 0.3, z.y + 8); ctx.moveTo(z.x + 11, z.y - 5); ctx.lineTo(z.x + 15 + sw * 0.3, z.y + 8); ctx.stroke();
+    // club
+    ctx.strokeStyle = '#4a3018'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(z.x + 15, z.y + 8); ctx.lineTo(z.x + 20, z.y - 6); ctx.stroke();
+    circle(z.x + 20, z.y - 7, 3.5, '#5a3a1c');
+    circle(z.x, z.y - 13, 6.5, skin);
+    ctx.fillStyle = dark; ctx.fillRect(z.x - 5, z.y - 17, 10, 2);
+    ctx.fillStyle = stone ? '#ffd23a' : '#ff6a2a'; ctx.fillRect(z.x - 3.5, z.y - 14, 2, 2); ctx.fillRect(z.x + 1.5, z.y - 14, 2, 2);
+    ctx.fillStyle = '#f4efe0'; ctx.fillRect(z.x - 3, z.y - 9, 1.5, 2.5); ctx.fillRect(z.x + 1.5, z.y - 9, 1.5, 2.5);
+    if (stone) { ctx.fillStyle = '#9aa6c0'; ctx.fillRect(z.x - 6, z.y - 6, 3, 3); ctx.fillRect(z.x + 4, z.y - 3, 3, 2); ctx.fillRect(z.x - 1, z.y - 20, 2, 3); }
+  }
+
+  function drawEnemy(z) {
+    if (z.kind === 'ghost') drawGhost(z);
+    else if (z.kind === 'skeleton') drawSkeleton(z);
+    else if (z.kind === 'troll') drawTroll(z, false);
+    else if (z.kind === 'stoneTroll') drawTroll(z, true);
+    else drawZombie(z);
+    const top = z.y - (z.r || 10) - 12;
+    // health pips for the ones that take more than one hit
+    if (z.maxHp > 1) for (let i = 0; i < z.maxHp; i++) { ctx.fillStyle = '#000000aa'; ctx.fillRect(z.x - z.maxHp * 4 + i * 8, top - 4, 6, 4); ctx.fillStyle = i < z.hp ? '#e5484d' : '#3a1a1a'; ctx.fillRect(z.x - z.maxHp * 4 + i * 8 + 1, top - 3, 4, 2); }
+    if (z.frozen > 0) {
+      const a = Math.min(1, z.frozen / 0.5);
+      ctx.fillStyle = `rgba(150,210,255,${0.45 * a})`; ctx.beginPath(); ctx.ellipse(z.x, z.y - 3, (z.r || 10) + 3, (z.r || 10) + 8, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = `rgba(230,248,255,${0.9 * a})`; ctx.lineWidth = 1.2; ctx.beginPath();
+      for (const [dx, dy] of [[-6, -12], [7, -4], [-3, 4]]) { ctx.moveTo(z.x + dx - 3, z.y + dy); ctx.lineTo(z.x + dx + 3, z.y + dy); ctx.moveTo(z.x + dx, z.y + dy - 3); ctx.lineTo(z.x + dx, z.y + dy + 3); }
+      ctx.stroke();
+    }
+    if (z.burn > 0) flame(z.x, z.y - (z.r || 10) - 4, 4, z.id);
+  }
+
+  function flame(x, y, size, seed) {
+    const f = Math.sin(s.t * 18 + seed) * 0.25 + 1;
+    ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(x - size, y + size); ctx.quadraticCurveTo(x - size, y - size * f, x, y - size * 2.2 * f); ctx.quadraticCurveTo(x + size, y - size * f, x + size, y + size); ctx.fill();
+    ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.moveTo(x - size * 0.5, y + size); ctx.quadraticCurveTo(x, y - size * f, x + size * 0.5, y + size); ctx.fill();
+  }
+
+  // a power-up lying on the field: a glowing token with a ring on the ground that says "hit me"
+  function drawDrop(d) {
+    const left = d.life - d.t;
+    if (left < 3 && Math.floor(left * 6) % 2 === 0) return; // blinks before it fades
+    const c = POWER_COLOR[d.kind], pulse = 0.5 + 0.5 * Math.sin(s.t * 5 + d.id), bob = Math.sin(s.t * 3 + d.id) * 2.5;
+    const pop = Math.min(1, d.t / 0.25);
+    ctx.strokeStyle = c; ctx.globalAlpha = 0.35 + 0.35 * pulse; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(d.x, d.y + 4, 14 + 4 * pulse, 6 + 2 * pulse, 0, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 1;
+    const y = d.y - 10 + bob - (1 - pop) * 14;
+    circle(d.x, y, 11, '#0a0e18cc');
+    ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(d.x, y, 11, 0, 7); ctx.stroke();
+    drawAmmo(d.kind, d.x, y + (d.kind === 'bomb' ? 1.5 : 0), 5);
+  }
+
+  function drawFire(f) {
+    const a = Math.min(1, (f.life - f.t) / 0.8, f.t / 0.15);
+    ctx.save(); ctx.globalAlpha = a;
+    const g = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, f.r); g.addColorStop(0, '#ff9a2a88'); g.addColorStop(0.7, '#c8401a55'); g.addColorStop(1, '#c8401a00');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.6, 0, 0, 7); ctx.fill();
+    for (let i = 0; i < 9; i++) { const ang = i * 2.4, rr = (i % 3) * f.r * 0.28; flame(f.x + Math.cos(ang) * rr, f.y + Math.sin(ang) * rr * 0.55, 3.5 + (i % 2), i * 7); }
+    ctx.restore();
+  }
+
+  function drawOrc(x, y, face, walk) {
+    const step = Math.sin(walk) * 2.5;
+    ellipse(x, y + 9, 6, 2.5, '#00000055');
+    ctx.fillStyle = '#2a1c10'; ctx.fillRect(x - 4, y + 2 + step * 0.3, 3, 7 - step * 0.3); ctx.fillRect(x + 1, y + 2 - step * 0.3, 3, 7 + step * 0.3);
+    ctx.fillStyle = '#6b4a2a'; ctx.fillRect(x - 5, y - 6, 10, 9);
+    ctx.strokeStyle = '#4c7f2e'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + face * 3, y - 4); ctx.lineTo(x + face * 9, y - 1); ctx.stroke();
+    circle(x + face * 1.5, y - 10, 5, '#5c9a3a');
+    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(x + face * 3 - 1, y - 12, 2, 2);
+    ctx.fillStyle = '#f4efe0'; ctx.fillRect(x + face * 2, y - 7, 1.5, 2.5); ctx.fillRect(x + face * 4.5, y - 7, 1.5, 2.5);
+  }
+
+  function armAngle() {
+    const cocked = -2.4, up = 0.35, since = s.t - firedAt;
+    if (since < 0.18) return lerp(cocked, up, since / 0.18);
+    if (s.reload > 0) { const q = 1 - s.reload / s.reloadFull; return lerp(up, cocked, q * q * (3 - 2 * q)); }
+    return cocked;
+  }
+
+  function drawTrebuchet() {
+    const x = s.x, y = F.trebY, walk = s.t * 12;
+    const moving = s.moving !== 0 && mode === 'play';
+    // orcs behind first, then the frame, then orcs in front
+    drawOrc(x - 34, y - 2, 1, moving ? walk : 0); drawOrc(x + 34, y - 2, -1, moving ? walk + 1.5 : 0);
+    ellipse(x, y + 10, 30, 5, '#00000066');
+    ctx.fillStyle = '#5a3a1c'; ctx.fillRect(x - 26, y + 1, 52, 7);
+    ctx.fillStyle = '#7a5028'; ctx.fillRect(x - 26, y + 1, 52, 2);
+    const wheelTurn = s.x * 0.12;
+    for (const wx of [x - 19, x + 19]) {
+      circle(wx, y + 9, 6, '#3a2510'); ctx.strokeStyle = '#8a6238'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(wx, y + 9, 5, 0, 7); ctx.moveTo(wx + Math.cos(wheelTurn) * 5, y + 9 + Math.sin(wheelTurn) * 5); ctx.lineTo(wx - Math.cos(wheelTurn) * 5, y + 9 - Math.sin(wheelTurn) * 5); ctx.stroke();
+    }
+    // uprights
+    const px = x, py = y - 22;
+    ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 15, y + 2); ctx.lineTo(px, py); ctx.lineTo(x + 15, y + 2); ctx.stroke();
+    // the arm, with the counterweight on the short end
+    const a = armAngle(), dx = Math.sin(a), dy = -Math.cos(a);
+    const tipX = px + dx * 32, tipY = py + dy * 32, cwX = px - dx * 11, cwY = py - dy * 11;
+    ctx.strokeStyle = '#9a6a38'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(cwX, cwY); ctx.lineTo(tipX, tipY); ctx.stroke();
+    ctx.fillStyle = '#4a4a4a'; ctx.fillRect(cwX - 6, cwY - 5, 12, 10); ctx.fillStyle = '#5e5e5e'; ctx.fillRect(cwX - 6, cwY - 5, 12, 3);
+    circle(px, py, 2.5, '#d9b26a');
+    if (G.ready(s) && mode !== 'over') drawAmmo(G.ammo(s), tipX, tipY, 5);
+    // the lever: leans further forward the further it throws
+    const la = -0.9 + (s.notch - 1) * 0.45, lx = x + 24, ly = y + 2;
+    ctx.strokeStyle = '#2a1c10'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13); ctx.stroke();
+    circle(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13, 2.5, '#f2c14e');
+    drawOrc(x - 24, y + 6, 1, moving ? walk + 3 : 0); drawOrc(x + 24, y + 6, -1, moving ? walk + 4.5 : 0);
+    // reload bar
+    const p = s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, bw = 56;
+    ctx.fillStyle = '#000000aa'; ctx.fillRect(x - bw / 2 - 1, y + 19, bw + 2, 7);
+    ctx.fillStyle = p >= 1 ? POWER_COLOR[G.ammo(s)] : '#a8742a'; ctx.fillRect(x - bw / 2, y + 20, bw * p, 5);
+    if (p >= 1 && mode === 'play') { ctx.fillStyle = `rgba(255,240,180,${0.25 + 0.2 * Math.sin(s.t * 8)})`; ctx.fillRect(x - bw / 2, y + 20, bw, 5); }
+  }
+
+  const POWER_COLOR = { rock: '#f2c14e', fire: '#ff7a1a', ice: '#9ad8ff', bomb: '#c9c9c9' };
+  const POWER_NAME = { fire: 'Fire rocks', ice: 'Snowballs', bomb: 'Bombs' };
+  function drawAmmo(kind, x, y, rr) {
+    if (kind === 'ice') { circle(x, y, rr * 0.6, '#f4fbff'); circle(x - rr * 0.2, y - rr * 0.2, rr * 0.25, '#ffffff'); ctx.strokeStyle = '#9ad8ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, rr * 0.6, 0, 7); ctx.stroke(); }
+    else if (kind === 'bomb') { circle(x, y, rr * 1.05, '#1e1e24'); circle(x - rr * 0.35, y - rr * 0.35, rr * 0.3, '#4a4a58'); ctx.strokeStyle = '#a07a4a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + rr * 0.5, y - rr * 0.8); ctx.lineTo(x + rr * 0.9, y - rr * 1.4); ctx.stroke(); circle(x + rr * 0.95, y - rr * 1.5, 1.5 + Math.random() * 1.5, Math.random() < 0.5 ? '#ffd23a' : '#ff7a1a'); }
+    else if (kind === 'fire') { circle(x, y, rr * 1.5, '#ff7a1a44'); circle(x, y, rr, '#6a4a3a'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#ff9a2a'); flame(x, y - rr * 0.6, rr * 0.6, 3); }
+    else { circle(x, y, rr, '#7d7d7d'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#a5a5a5'); circle(x + rr * 0.35, y + rr * 0.3, rr * 0.25, '#5f5f5f'); }
+  }
+  function drawRock(r) {
+    const p = G.rockAt(r), k = Math.min(1, p.lift / 60);
+    ellipse(p.x, p.groundY, 5 + 3 * (1 - k), 2.5 + 1 * (1 - k), `rgba(0,0,0,${0.5 - 0.25 * k})`);
+    const y = p.groundY - p.lift, rr = 6 + 4 * k;
+    if (r.kind === 'fire') for (let i = 1; i <= 4; i++) { const q = G.rockAt({ ...r, t: Math.max(0, r.t - i * 0.03) }); circle(q.x, q.groundY - q.lift, rr * (1 - i * 0.18), `rgba(255,${120 + i * 20},40,${0.5 - i * 0.1})`); }
+    drawAmmo(r.kind, p.x, y, rr);
+  }
+
+  function drawBlast(b) {
+    const size = G.blastSize(b.kind), q = Math.min(1, b.t / 0.35), fade = 1 - b.t / 1.2;
+    const flash = b.kind === 'ice' ? '220,245,255' : b.kind === 'bomb' ? '255,240,200' : '255,230,150', ring = b.kind === 'ice' ? '170,225,255' : b.kind === 'fire' ? '255,120,40' : '255,190,90';
+    if (b.t < 0.12) circle(b.x, b.y, size * (b.kind === 'bomb' ? 0.9 : 0.7), `rgba(${flash},${0.75 * (1 - b.t / 0.12)})`);
+    ctx.strokeStyle = `rgba(${ring},${0.8 * fade})`; ctx.lineWidth = (b.kind === 'bomb' ? 5 : 3) * fade + 0.5;
+    ctx.beginPath(); ctx.arc(b.x, b.y, size * (0.3 + 0.7 * (1 - (1 - q) * (1 - q))), 0, 7); ctx.stroke();
+  }
+
+  function drawPowerBadge() {
+    if (!s.power || mode !== 'play') return;
+    const k = s.power.kind, w = 96, x = 6, y = F.h - 30;
+    ctx.fillStyle = '#0a0e18cc'; ctx.fillRect(x, y, w, 26); ctx.strokeStyle = POWER_COLOR[k]; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, 26);
+    drawAmmo(k, x + 12, y + 12, 5);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '800 11px Inter, sans-serif'; ctx.fillStyle = '#f8ecd6'; ctx.fillText(POWER_NAME[k], x + 23, y + 10);
+    ctx.fillStyle = '#00000088'; ctx.fillRect(x + 23, y + 18, w - 29, 3);
+    ctx.fillStyle = POWER_COLOR[k]; ctx.fillRect(x + 23, y + 18, (w - 29) * Math.max(0, s.power.left / T.powerTime), 3);
+  }
+
+  function drawBanner() {
+    if (!banner) return;
+    const a = Math.min(1, banner.t / 0.25, (banner.life - banner.t) / 0.4);
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 30px Cinzel, serif'; ctx.lineWidth = 5; ctx.strokeStyle = '#120904'; ctx.strokeText(banner.text, F.w / 2, 200); ctx.fillStyle = banner.color; ctx.fillText(banner.text, F.w / 2, 200);
+    if (banner.sub) { ctx.font = '700 14px Inter, sans-serif'; ctx.lineWidth = 4; ctx.strokeText(banner.sub, F.w / 2, 230); ctx.fillStyle = '#f8ecd6'; ctx.fillText(banner.sub, F.w / 2, 230); }
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const shx = shake > 0 ? (Math.random() - 0.5) * 6 * shake : 0, shy = shake > 0 ? (Math.random() - 0.5) * 6 * shake : 0;
+    ctx.setTransform(sx, 0, 0, sy, shx * sx, shy * sy);
+    ctx.drawImage(bg, 0, 0, F.w, F.h);
+    for (const c of craters) { const a = Math.min(1, c.life / 2), m = c.big ? 1.5 : 1; ellipse(c.x, c.y, 16 * m, 7 * m, `rgba(20,14,8,${0.55 * a})`); ellipse(c.x, c.y - 1, 11 * m, 4 * m, `rgba(60,44,26,${0.5 * a})`); }
+    for (const f of s.fires) drawFire(f);
+    for (const d of s.drops) drawDrop(d);
+    for (const b of s.blasts) drawBlast(b);
+    const zs = s.zombies.slice().sort((a, b) => a.y - b.y);
+    for (const z of zs) drawEnemy(z);
+    for (const p of bits) { ctx.fillStyle = p.c; ctx.fillRect(p.x - 1.5, p.y - p.h - 1.5, 3, 3); }
+    drawTrebuchet();
+    for (const r of s.rocks) drawRock(r);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life); ctx.font = `900 ${f.big ? 20 : 16}px Cinzel, serif`; ctx.lineWidth = 4; ctx.strokeStyle = '#120904'; ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }
+    ctx.globalAlpha = 1;
+    if (hurtFlash > 0) { const g = ctx.createLinearGradient(0, F.h, 0, F.h - 220); g.addColorStop(0, `rgba(229,72,77,${0.55 * hurtFlash})`); g.addColorStop(1, 'rgba(229,72,77,0)'); ctx.fillStyle = g; ctx.fillRect(0, F.h - 220, F.w, 220); }
+    drawPowerBadge();
+    drawBanner();
+  }
+
+  // ---------- what just happened ----------
+  const KILL_BITS = { zombie: '#8fa67a', ghost: '#dceeff', skeleton: '#efe9d6', troll: '#7a8a3c', stoneTroll: '#7d8aa6' };
+  function burst(x, y, n, colors, speed) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (0.3 + Math.random()) * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: colors[i % colors.length] }); } }
+  function handle(e) {
+    if (e.type === 'fire') { firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); }
+    else if (e.type === 'lever') { sfx('lever'); pipsUi(); }
+    else if (e.type === 'ready') { if (G.ammo(s) !== 'ice') sfx('ready'); }
+    else if (e.type === 'land') {
+      if (e.kind === 'ice') { burst(e.x, e.y, 10, ['#f4fbff', '#9ad8ff'], 50); sfx('ice'); }
+      else {
+        craters.push({ x: e.x, y: e.y, life: 6, big: e.kind === 'bomb' }); if (craters.length > 14) craters.shift();
+        burst(e.x, e.y, e.kind === 'bomb' ? 30 : 14, e.kind === 'fire' ? ['#ff7a1a', '#ffd23a', '#5a4630'] : ['#5a4630', '#6b5438'], e.kind === 'bomb' ? 150 : 90);
+        shake = Math.max(shake, e.kind === 'bomb' ? 1 : 0.5);
+        sfx(e.kind === 'bomb' ? 'bomb' : 'land');
+      }
+      if (e.kills >= 4) floats.push({ x: e.x, y: e.y - 42, text: 'Smash!', color: '#ffe08a', life: 1.1, big: true });
+    }
+    else if (e.type === 'kill') { burst(e.x, e.y, 8, [KILL_BITS[e.kind] || '#8fa67a'], 70); floats.push({ x: e.x, y: e.y - 20, text: '+' + e.points, color: '#f2c14e', life: 1.0, big: e.points >= 2 }); sfx('hit'); }
+    else if (e.type === 'rise') { burst(e.x, e.y + 6, 12, ['#4a3820', '#2a1f12'], 40); sfx('rise'); }
+    else if (e.type === 'power') { banner = { text: POWER_NAME[e.kind] + '!', sub: { fire: 'They leave the ground burning', ice: 'Auto-fire snowballs that freeze', bomb: 'Huge blast, double hit' }[e.kind], color: POWER_COLOR[e.kind], t: 0, life: 1.6 }; sfx('power'); }
+    else if (e.type === 'powerEnd') sfx('powerEnd');
+    else if (e.type === 'drop') sfx('drop');
+    else if (e.type === 'dropGone') burst(e.x, e.y - 10, 6, ['#ffffff88'], 30);
+    else if (e.type === 'hurt') { hurtFlash = 1; shake = 1; sfx('hurt'); const l = $('lives'); l.classList.remove('hit'); void l.offsetWidth; l.classList.add('hit'); }
+    else if (e.type === 'wave') { banner = { text: 'Wave ' + e.wave, sub: newcomers(e.wave) || (e.wave === 1 ? 'Here they come' : G.waveSize(e.wave) + ' coming'), color: '#f2c14e', t: 0, life: 1.8 }; sfx('wave'); }
+    else if (e.type === 'cleared') { banner = { text: 'Wave cleared', sub: 'Reload and get ready', color: '#9ad17a', t: 0, life: T.breakTime - 0.4 }; sfx('cleared'); }
+    else if (e.type === 'over') gameOver();
+  }
+  function newcomers(w) {
+    const names = { ghost: 'Ghosts are coming. They are fast.', troll: 'Trolls! Two hits each.', stoneTroll: 'Stone trolls! Three hits each.' };
+    for (const k of ['ghost', 'troll', 'stoneTroll']) if (G.KINDS[k].from === w) return names[k];
+    return '';
+  }
+
+  function hud() {
+    $('score').textContent = s.score;
+    $('wave').textContent = s.wave || '-';
+    $('lives').textContent = '♥'.repeat(s.lives) + '♡'.repeat(T.lives - s.lives);
+    $('best').textContent = Math.max(best(), s.score);
+    const p = s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, fb = $('fire');
+    fb.style.setProperty('--p', p.toFixed(3));
+    fb.classList.toggle('wait', p < 1);
+    const am = G.ammo(s); fb.dataset.ammo = am;
+    $('fireLabel').textContent = p < 1 && am !== 'ice' ? 'RELOADING' : { rock: 'FIRE', fire: 'FIRE ROCK', ice: 'AUTO SNOW', bomb: 'BOMB' }[am];
+  }
+  function pipsUi() { $('pips').innerHTML = Array.from({ length: T.notches }, (_, i) => `<i class="${i < s.notch ? 'on' : ''}"></i>`).join(''); }
+
+  function startGame() {
+    s = G.newGame({ wave: startWave }); craters = []; bits = []; floats = []; banner = null; firedAt = -9;
+    mode = 'play'; $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
+    pipsUi(); hud(); sfx('tap');
+  }
+  function gameOver() {
+    mode = 'over'; overAt = performance.now();
+    const old = best(), isBest = s.score > old; if (isBest) saveBest(s.score);
+    $('final').textContent = s.score + (s.score === 1 ? ' point' : ' points') + ', ' + s.kills + ' smashed';
+    $('finalSub').textContent = (isBest && s.score > 0 ? 'New best! ' : 'Best ' + Math.max(old, s.score) + '. ') + 'Waves cleared: ' + s.wavesCleared;
+    $('overCard').classList.remove('hidden'); hud(); sfx('over');
+    tryStart.over(s.score); // the Arcade saves the score and shows where it stands
+  }
+
+  // ---------- the loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!document.hidden) {
+      if (mode === 'play') {
+        if (held.fire) G.fire(s);
+        G.step(s, dt, held, Math.random);
+      }
+      const evs = s.events.splice(0); for (const e of evs) handle(e);
+      for (const p of bits) { p.x += p.vx * dt; p.y += p.vy * dt; p.vh -= 400 * dt; p.h = Math.max(0, p.h + p.vh * dt); p.life -= dt; }
+      bits = bits.filter(p => p.life > 0);
+      for (const f of floats) { f.y -= 26 * dt; f.life -= dt; } floats = floats.filter(f => f.life > 0);
+      for (const c of craters) c.life -= dt; craters = craters.filter(c => c.life > 0);
+      if (banner) { banner.t += dt; if (banner.t > banner.life) banner = null; }
+      hurtFlash = Math.max(0, hurtFlash - dt * 2.5); shake = Math.max(0, shake - dt * 3);
+      if (mode === 'play') hud();
+      draw();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- keyboard ----------
+  const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ' ': 'fire', Enter: 'fire' };
+  window.addEventListener('keydown', e => {
+    const k = KEYS[e.key]; if (!k) return;
+    e.preventDefault();
+    if (mode !== 'play') { if (k === 'fire' && !e.repeat && performance.now() - overAt > 800) tryStart(); return; }
+    if (k === 'left' || k === 'right') held[k] = true;
+    else if (k === 'up' && !e.repeat) G.lever(s, 1);
+    else if (k === 'down' && !e.repeat) G.lever(s, -1);
+    else if (k === 'fire') { held.fire = true; if (!e.repeat) G.fire(s); }
+  });
+  window.addEventListener('keyup', e => { const k = KEYS[e.key]; if (k === 'left' || k === 'right' || k === 'fire') held[k] = false; });
+  window.addEventListener('blur', () => { held.left = held.right = held.fire = false; });
+
+  // ---------- on-screen buttons ----------
+  function holdButton(id, key, onPress) {
+    const b = $(id);
+    const down = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { } b.classList.add('on'); if (key) held[key] = true; if (onPress && mode === 'play') onPress(); };
+    const up = () => { b.classList.remove('on'); if (key) held[key] = false; };
+    b.addEventListener('pointerdown', down);
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  holdButton('left', 'left'); holdButton('right', 'right');
+  holdButton('up', null, () => G.lever(s, 1)); holdButton('down', null, () => G.lever(s, -1));
+  holdButton('fire', 'fire', () => G.fire(s));
+  // The Arcade (arcade/cabinet.js) draws the Start and Play again buttons, and a game only starts once a credit is used.
+  const tryStart = window.ARCADE.cabinet('trebuchet', startGame);
+
+  // ---------- little sounds, made on the spot (no sound files) ----------
+  let ac = null, soundOn = true;
+  try { soundOn = localStorage.getItem('tavern-trebuchet-sound') !== 'off'; } catch (e) { }
+  function tone(type, f1, f2, dur, vol, delay) {
+    const t0 = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f1, t0); o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function noise(dur, vol, cutoff) {
+    const n = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.frequency.value = cutoff; g.gain.value = vol;
+    src.connect(f).connect(g).connect(ac.destination); src.start();
+  }
+  function sfx(kind) {
+    if (!soundOn) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      if (kind === 'fire') { tone('sine', 110, 45, 0.3, 0.5); noise(0.18, 0.25, 900); }
+      else if (kind === 'land') { tone('sine', 70, 30, 0.45, 0.6); noise(0.4, 0.45, 500); }
+      else if (kind === 'hit') tone('square', 220, 70, 0.18, 0.08);
+      else if (kind === 'hurt') tone('sawtooth', 140, 60, 0.35, 0.15);
+      else if (kind === 'wave') { tone('triangle', 392, 392, 0.18, 0.2); tone('triangle', 523, 523, 0.3, 0.2, 0.18); }
+      else if (kind === 'cleared') { tone('triangle', 523, 523, 0.14, 0.18); tone('triangle', 659, 659, 0.14, 0.18, 0.14); tone('triangle', 784, 784, 0.3, 0.18, 0.28); }
+      else if (kind === 'ready') tone('sine', 1200, 1100, 0.05, 0.08);
+      else if (kind === 'lever') tone('square', 700, 600, 0.03, 0.05);
+      else if (kind === 'over') tone('sawtooth', 300, 60, 0.9, 0.15);
+      else if (kind === 'bomb') { tone('sine', 55, 25, 0.7, 0.7); noise(0.6, 0.6, 700); }
+      else if (kind === 'ice') { noise(0.12, 0.2, 4000); tone('sine', 1500, 900, 0.12, 0.06); }
+      else if (kind === 'throwIce') tone('sine', 500, 300, 0.06, 0.06);
+      else if (kind === 'rise') { noise(0.5, 0.15, 300); tone('triangle', 180, 120, 0.5, 0.06); }
+      else if (kind === 'power') { tone('triangle', 523, 523, 0.1, 0.2); tone('triangle', 784, 784, 0.1, 0.2, 0.1); tone('triangle', 1046, 1046, 0.25, 0.2, 0.2); }
+      else if (kind === 'drop') { tone('sine', 880, 880, 0.08, 0.08); tone('sine', 1320, 1320, 0.12, 0.07, 0.07); }
+      else if (kind === 'powerEnd') tone('triangle', 600, 300, 0.25, 0.1);
+      else if (kind === 'tap') tone('sine', 900, 800, 0.04, 0.08);
+    } catch (e) { }
+  }
+  function soundUi() { const b = $('sound'); b.textContent = soundOn ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', soundOn); }
+  $('sound').addEventListener('click', () => { soundOn = !soundOn; try { localStorage.setItem('tavern-trebuchet-sound', soundOn ? 'on' : 'off'); } catch (e) { } soundUi(); sfx('tap'); });
+
+  soundUi(); pipsUi(); hud(); requestAnimationFrame(frame);
+})();

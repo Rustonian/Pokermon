@@ -905,6 +905,59 @@ revoke all on public.trophies from anon, authenticated;
 grant select on public.trophies to anon, authenticated;
 -- no insert/update/delete policies: only tourney_trophies() can hand out a trophy
 
+-- The Arcade's high score trophies (the rest of the Arcade is section 26; this part sits here because
+-- player_profile() below reads it). Every game started on a machine is a row in arcade_plays, and its score is
+-- written once when the game ends (arcade_score, section 26). The three players with the best scores on a
+-- machine hold its gold, silver and bronze trophy for as long as they stay in the top three: nothing is stored,
+-- the holders are worked out from the scores each time. A player counts once, by their best score, and a tie
+-- goes to whoever set the score first. Trebuchet of the Dead gives the zombie trophy, Pizza Tavern the beer.
+create or replace function public.arcade_machines() returns text[]
+language sql immutable set search_path = public
+as $$ select array['trebuchet', 'pizza'] $$;
+revoke all on function public.arcade_machines() from public, anon, authenticated;
+
+create table if not exists public.arcade_plays (
+  id bigserial primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  machine text not null check (machine in ('trebuchet', 'pizza')),
+  started_at timestamptz not null default now(),
+  score int check (score is null or score between 0 and 1000000),  -- null until the game ends
+  ended_at timestamptz
+);
+create index if not exists arcade_plays_top on public.arcade_plays (machine, score desc) where score > 0;
+create index if not exists arcade_plays_user on public.arcade_plays (user_id, machine);
+alter table public.arcade_plays enable row level security;
+revoke all on public.arcade_plays from anon, authenticated;   -- read and written through the arcade functions only
+
+-- the top three on one machine: place 1 gold, 2 silver, 3 bronze
+create or replace function public.arcade_top(p_machine text)
+returns table (place int, user_id uuid, username text, score int, at timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  with best as (
+    select distinct on (a.user_id) a.user_id, a.score, a.ended_at
+    from public.arcade_plays a where a.machine = p_machine and a.score > 0
+    order by a.user_id, a.score desc, a.ended_at asc, a.id asc
+  )
+  select (row_number() over (order by b.score desc, b.ended_at asc, b.user_id))::int, b.user_id, p.username, b.score, b.ended_at
+  from best b join public.profiles p on p.id = b.user_id
+  order by 1 limit 3
+$$;
+revoke all on function public.arcade_top(text) from public, anon, authenticated;
+
+-- the arcade trophies one player holds right now, in the shape the Trophy Cabinet reads
+create or replace function public.arcade_trophies(p_user uuid) returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'kind', case m when 'trebuchet' then 'zombie' else 'beer' end, 'place', t.place,
+      'name', case m when 'trebuchet' then 'Trebuchet of the Dead' else 'Pizza Tavern' end,
+      'at', t.at, 'score', t.score, 'held', true) order by t.place, m), '[]'::jsonb)
+  from unnest(public.arcade_machines()) m cross join lateral public.arcade_top(m) t
+  where t.user_id = p_user
+$$;
+revoke all on function public.arcade_trophies(uuid) from public, anon, authenticated;
+
 -- Everything a profile card shows about one player. "vs" is the viewer's own record against them.
 -- pace is the player's usual seconds per turn; pace25 and pace75 are the quartiles across all players
 -- with a pace (the game shows a rabbit below pace25 and a turtle above pace75).
@@ -931,7 +984,8 @@ as $$
     'won_with', to_jsonb(public.player_won_with(p.id)),
     'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
     'trophies', coalesce((select jsonb_agg(jsonb_build_object('kind', y.kind, 'place', y.place, 'name', t.name, 'at', y.earned_at) order by y.earned_at desc, y.place)
-                          from public.trophies y join public.tourneys t on t.id = y.tourney where y.user_id = p.id), '[]'::jsonb),  -- the Trophy Cabinet (section 10)
+                          from public.trophies y join public.tourneys t on t.id = y.tourney where y.user_id = p.id), '[]'::jsonb)
+                || public.arcade_trophies(p.id),  -- the Trophy Cabinet: tournament trophies are kept, arcade trophies only while held
     'vs', case when auth.uid() is not null and auth.uid() <> p.id then jsonb_build_object(
       'wins', (select count(*) from public.matches x where x.winner = auth.uid() and x.loser = p.id),
       'losses', (select count(*) from public.matches x where x.loser = auth.uid() and x.winner = p.id)) end)
@@ -1910,7 +1964,7 @@ grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 --   host   5 coins to a tournament's host when it fills (tourney_start)
 --   place  a tournament's prizes by place, set per tournament in tourneys.prizes (tourney_prizes)
 --   gift   anything handed out by hand in the SQL editor
--- Spending: buy, one row per item bought (shop_buy).
+-- Spending: buy, one row per item bought (shop_buy). Also beer (section 17) and arcade (section 26: a coin dropped in an arcade machine).
 -- Everyone starts with the starter crest pieces (price 0). Other pieces have a price in coins, or are symbols
 -- earned with a badge (badge set, price null). Change prices in the Table Editor (shop_items); running this
 -- file again adds new items but leaves prices alone. The item lists match crest.js.
@@ -2210,7 +2264,7 @@ create policy "signed-in players see the beers" on public.beers for select to au
 
 -- a coin spent on a beer is a coin line of its own
 alter table public.coins drop constraint if exists coins_reason_check;
-alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer'));
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade')); -- 'arcade': section 26
 
 -- the Tavern posts beer orders. Its old line kinds stay allowed so old lines keep their place.
 alter table public.tavern drop constraint if exists tavern_kind_check;
@@ -2813,3 +2867,121 @@ begin
 end $$;
 revoke all on function public.game_react(bigint, text) from public, anon;
 grant execute on function public.game_react(bigint, text) to authenticated;
+
+-- 26. The Arcade (Dec 11): two machines to start, Trebuchet of the Dead ('trebuchet') and Pizza Tavern ('pizza').
+--   A coin buys 3 credits on one machine, and starting a game there uses 1 credit. Credits are kept per player
+--   per machine and do not run out. Players never write the table directly: arcade_coin() and arcade_play()
+--   are the only ways in. Nothing here touches the card game. The page is /arcade/ (arcade/cabinet.js calls these).
+--   High scores: arcade_play() opens a row in arcade_plays and arcade_score() writes that game's score, once.
+--   The top three on each machine hold its trophies (see "The Arcade's high score trophies" in section 10).
+--   Scores come from the player's own device, the same trust as the rest of the site.
+--   To add a machine: add its id to both tables' checks and to arcade_machines() (section 10), and give it a
+--   trophy in arcade_trophies() (section 10) and TROPHIES in app.js.
+-- =====================================================================================================
+-- a coin dropped in a machine is a coin line of its own
+alter table public.coins drop constraint if exists coins_reason_check;
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade'));
+
+create table if not exists public.arcade_credits (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  machine text not null check (machine in ('trebuchet', 'pizza')),
+  credits int not null default 0 check (credits between 0 and 99),
+  plays int not null default 0,                 -- games started on this machine, ever
+  updated_at timestamptz not null default now(),
+  primary key (user_id, machine)
+);
+alter table public.arcade_credits enable row level security;
+revoke all on public.arcade_credits from anon, authenticated;
+grant select on public.arcade_credits to authenticated;
+drop policy if exists "own arcade credits" on public.arcade_credits;
+create policy "own arcade credits" on public.arcade_credits for select to authenticated using ((select auth.uid()) = user_id);
+
+-- the signed-in player's coins, their credits and best score on every machine, and each machine's top three:
+-- { coins, per_coin, credits: { trebuchet, pizza }, best: { trebuchet, pizza }, top: { trebuchet: [{ place, id, name, score }], pizza: [...] } }
+create or replace function public.arcade_state() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select case when auth.uid() is null then null else jsonb_build_object(
+    'coins', public.coin_balance(auth.uid()),
+    'per_coin', 3,
+    'credits', (select jsonb_object_agg(m, coalesce((select c.credits from public.arcade_credits c where c.user_id = auth.uid() and c.machine = m), 0))
+                from unnest(public.arcade_machines()) m),
+    'best', (select jsonb_object_agg(m, coalesce((select max(a.score) from public.arcade_plays a where a.user_id = auth.uid() and a.machine = m), 0))
+             from unnest(public.arcade_machines()) m),
+    'top', (select jsonb_object_agg(m, coalesce((select jsonb_agg(jsonb_build_object('place', t.place, 'id', t.user_id, 'name', t.username, 'score', t.score) order by t.place)
+                                                  from public.arcade_top(m) t), '[]'::jsonb))
+            from unnest(public.arcade_machines()) m)) end
+$$;
+revoke all on function public.arcade_state() from public, anon;
+grant execute on function public.arcade_state() to authenticated;
+
+-- drop a coin in a machine: 1 coin for 3 credits there
+create or replace function public.arcade_coin(p_machine text) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  have int;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'Sign in first.'; end if;
+  if p_machine is null or not (p_machine = any (public.arcade_machines())) then raise exception 'There is no such machine.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0)); -- one purchase at a time per player
+  select credits into have from public.arcade_credits where user_id = me and machine = p_machine;
+  if coalesce(have, 0) + 3 > 99 then raise exception 'That machine is full of credits. Play a few first.'; end if;
+  if public.coin_balance(me) < 1 then raise exception 'Not enough coins. Play at the card table to earn more.'; end if;
+  insert into public.coins (user_id, amount, reason, ref) values (me, -1, 'arcade', p_machine || ':' || gen_random_uuid());
+  insert into public.arcade_credits (user_id, machine, credits) values (me, p_machine, 3)
+    on conflict (user_id, machine) do update set credits = public.arcade_credits.credits + 3, updated_at = now();
+  return public.arcade_state();
+end $$;
+revoke all on function public.arcade_coin(text) from public, anon;
+grant execute on function public.arcade_coin(text) to authenticated;
+
+-- start a game on a machine: uses 1 credit there. "play" in the answer is the game's number, for arcade_score()
+create or replace function public.arcade_play(p_machine text) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  pid bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  update public.arcade_credits set credits = credits - 1, plays = plays + 1, updated_at = now()
+    where user_id = me and machine = p_machine and credits > 0;
+  if not found then raise exception 'No credits on this machine. Insert a coin.'; end if;
+  insert into public.arcade_plays (user_id, machine) values (me, p_machine) returning id into pid;
+  return public.arcade_state() || jsonb_build_object('play', pid);
+end $$;
+revoke all on function public.arcade_play(text) from public, anon;
+grant execute on function public.arcade_play(text) to authenticated;
+
+-- a game ended: write its score. Once per game, by the player who started it, within 6 hours of the start.
+-- The answer is arcade_state() plus { machine, score, place, was, new_best }: place is where the player now
+-- stands on that machine (1 to 3, or null) and was is where they stood before this game.
+create or replace function public.arcade_score(p_play bigint, p_score int) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  r public.arcade_plays;
+  was_place int;
+  old_best int;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_score is null or p_score < 0 or p_score > 1000000 then raise exception 'That score cannot be saved.'; end if;
+  select * into r from public.arcade_plays where id = p_play and user_id = me for update;
+  if not found then raise exception 'That game is not on record.'; end if;
+  if r.score is not null then                         -- already saved (a second send of the same game): change nothing
+    return public.arcade_state() || jsonb_build_object('machine', r.machine, 'score', r.score, 'again', true,
+      'place', (select t.place from public.arcade_top(r.machine) t where t.user_id = me));
+  end if;
+  if r.started_at < now() - interval '6 hours' then raise exception 'That game was started too long ago to count.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('arcade:' || r.machine, 0)); -- one score at a time per machine, so "was" and "place" are true
+  select t.place into was_place from public.arcade_top(r.machine) t where t.user_id = me;
+  select coalesce(max(a.score), 0) into old_best from public.arcade_plays a where a.user_id = me and a.machine = r.machine;
+  update public.arcade_plays set score = p_score, ended_at = now() where id = r.id;
+  return public.arcade_state() || jsonb_build_object('machine', r.machine, 'score', p_score, 'was', was_place, 'new_best', p_score > old_best,
+    'place', (select t.place from public.arcade_top(r.machine) t where t.user_id = me));
+end $$;
+revoke all on function public.arcade_score(bigint, int) from public, anon;
+grant execute on function public.arcade_score(bigint, int) to authenticated;
