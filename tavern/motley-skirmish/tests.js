@@ -120,7 +120,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.trainList(s, { home: 0 })[0].kind === 'peasant' && L.trainList(s, { home: 1 })[0].kind === 'zombie', 'the keeps make Peasants and Zombies');
   // the cap
   s.sides[0].money = 100000; s.sides[1].money = 100000;
-  for (var i = 0; i < 60; i++) { L.train(s, { home: 0 }, 'peasant'); L.train(s, { lot: gOut[0].id }, 'elf'); L.train(s, { home: 1 }, 'zombie'); run(s, 3); }
+  for (var i = 0; i < 60; i++) { L.train(s, { home: 0 }, 'peasant'); L.train(s, { lot: gOut[0].id }, 'barbarian'); L.train(s, { home: 1 }, 'zombie'); L.train(s, { lot: eIn.id }, 'troll'); run(s, 5); }
   check(alive(s, 0) === TUNE.maxUnits && alive(s, 1) === TUNE.maxUnits, 'a side stops at ' + TUNE.maxUnits + ' units: ' + alive(s, 0) + ' and ' + alive(s, 1));
   check(L.train(s, { home: 0 }, 'peasant') === false, 'no more once full');
   check(L.tearDown(s, gOut[0].id) === true && s.lots[gOut[0].id].building === null, 'tear down');
@@ -128,7 +128,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
 
 /* 5. Equal sides: every job is one set of numbers in two costumes. */
 (function equals() {
-  var PAIRS = [['peasant', 'zombie'], ['mob', 'skeleton'], ['idiot', 'necromancer'], ['barbarian', 'troll'], ['elf', 'goblin'], ['tank', 'cyclops'], ['trebuchet', 'firebuchet'], ['demigod', 'undead'], ['pixie', 'redmage']];
+  var PAIRS = [['peasant', 'zombie'], ['mob', 'skeleton'], ['idiot', 'necromancer'], ['barbarian', 'troll'], ['elf', 'goblin'], ['tank', 'cyclops'], ['trebuchet', 'firebuchet'], ['demigod', 'undead'], ['pixie', 'redmage'], ['knight', 'graveknight']];
   var FIELDS = ['cls', 'hp', 'speed', 'dmg', 'cd', 'range', 'cost', 'time', 'cleave', 'extra'];
   PAIRS.forEach(function (p) {
     FIELDS.forEach(function (f) { check(K[p[0]][f] === K[p[1]][f], p[0] + ' and ' + p[1] + ' have the same ' + f); });
@@ -418,6 +418,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
         var all = L.TRAIN.good.concat(L.TRAIN.evil, L.SHOP.good, L.SHOP.evil, ['elf', 'goblin'], ['peasant', 'zombie', 'blacksmith', 'alchemist', 'demigod', 'undead', 'wizard', 'ratking']);
         if (r < 0.12) L.build(s, lot, ['army', 'shop', 'tower'][Math.floor(rand() * 3)]);
         else if (r < 0.15) L.tearDown(s, lot);
+        else if (r < 0.2) L.equip(s, lot, rand() < 0.5 ? 'weapon' : 'armor');
         else if (r < 0.3) L.train(s, { home: side }, all[Math.floor(rand() * all.length)]);
         else if (r < 0.45) L.train(s, { lot: lot }, all[Math.floor(rand() * all.length)]);
         else if (r < 0.6) L.orderMove(s, ids, rand() * C, rand() * R, rand() < 0.2);
@@ -436,6 +437,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
       for (var k = 0; k < 2; k++) {
         check(s.sides[k].money >= 0, 'money never negative');
         check(L.unitCount(s, k) <= TUNE.maxUnits, 'never over the unit cap');
+        check(L.hordeCount(s, k) <= TUNE.hordeMax, 'never more than 15 of the horde');
         check(s.homes[k].hp >= 0 && s.homes[k].hp <= s.homes[k].maxHp, 'keep health in range');
         check(L.incomeShare(s, k) >= 0 && L.incomeShare(s, k) <= 1, 'income share in range');
       }
@@ -672,6 +674,48 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     var g = L.newGame(m[0], m[1]); run(g, TUNE.cometAt + 5);
     check(g.winner !== null, m.join(' vs ') + ': every match is over by ten minutes');
   });
+})();
+
+/* 23. Dec 11, 5:45pm: weapons and armor in packs of three make Knights and Grave Knights. 15 of the horde at most. */
+(function knights() {
+  [['good', 'peasant', 'knight', 'idiot', 'mob'], ['evil', 'zombie', 'graveknight', 'necromancer', 'skeleton']].forEach(function (t) {
+    var s = L.newGame(t[0], t[0] === 'good' ? 'evil' : 'good');
+    s.sides[0].money = 1000;
+    var lot = s.lots.filter(function (l) { return l.side === 0 && l.inside; })[0];
+    check(L.equipOptions(s, lot.id).length === 0, t[0] + ': nothing to buy on an empty lot');
+    L.build(s, lot.id, 'shop'); run(s, 13);
+    var opts = L.equipOptions(s, lot.id);
+    check(opts.map(function (o) { return o.what; }).join() === 'weapon,armor' && opts[0].cost === TUNE.packCost, t[0] + ': the shop sells weapons and armor as two separate packs');
+    var money = s.sides[0].money;
+    check(L.equip(s, lot.id, 'weapon') === 3 && s.sides[0].money === money - TUNE.packCost, t[0] + ': one pack kits out three');
+    var kn = s.units.filter(function (u) { return u.kind === t[2]; });
+    check(kn.length === 3 && kn.every(function (u) { return u.weapon && !u.armor && !u.haul && u.cls === 'knight' && u.maxHp === K[t[1]].hp; }), t[0] + ': three of the horde who were not tending a plot are now ' + t[2] + 's with a weapon');
+    check(L.haulerCount(s, 0) === TUNE.haulers, t[0] + ': the tenders stay at work');
+    for (var i = 0; i < 6; i++) L.equip(s, lot.id, 'armor');
+    var free = s.units.filter(function (u) { return u.side === 0 && !u.haul; });
+    check(free.every(function (u) { return u.armor && u.kind === t[2] && u.maxHp === K[t[1]].hp + TUNE.armorHp && u.hp === u.maxHp; }), t[0] + ': armor adds health, and everyone free ends up with it');
+    check(L.equipOptions(s, lot.id)[1].ok === false && L.equip(s, lot.id, 'armor') === 0, t[0] + ': no armor to sell once everyone has it');
+    check(free.filter(function (u) { return u.weapon; }).length === 3, t[0] + ': a unit can hold both, and the weapon pack went to three only');
+    // a weapon hits harder
+    var a = arena(t[0], t[0] === 'good' ? 'evil' : 'good');
+    var plain = L.spawn(a, 0, t[1], 30.5, 18.5), dummy = L.spawn(a, 1, 'barbarian', 31.3, 18.5); dummy.hp = dummy.maxHp = 100000;
+    L.orderAttack(a, [plain.id], { k: 'unit', id: dummy.id }); run(a, 9); var d1 = 100000 - dummy.hp;
+    var b = arena(t[0], t[0] === 'good' ? 'evil' : 'good');
+    var armed = L.spawn(b, 0, t[2], 30.5, 18.5), dummy2 = L.spawn(b, 1, 'barbarian', 31.3, 18.5); dummy2.hp = dummy2.maxHp = 100000; armed.weapon = true;
+    L.orderAttack(b, [armed.id], { k: 'unit', id: dummy2.id }); run(b, 9); var d2 = 100000 - dummy2.hp;
+    check(Math.abs(d2 / d1 - (K[t[1]].dmg + TUNE.weaponDmg) / K[t[1]].dmg) < 0.05, t[0] + ': a weapon adds ' + TUNE.weaponDmg + ' to every hit (' + d1 + ' against ' + d2 + ')');
+    // still one of the leader's
+    var ld = L.spawn(s, 0, t[3], 30.5, 18.5);
+    free.forEach(function (u) { u.x = ld.x + 0.3; u.y = ld.y; u.path = []; });
+    check(L.incite(s, ld.id) === free.length && free.every(function (u) { return u.kind === t[4] && u.charge && u.maxHp === K[t[4]].hp + TUNE.armorHp && u.armor; }), t[0] + ': a ' + t[2] + ' can still be turned, and keeps his kit');
+    // fifteen at most
+    var c = L.newGame(t[0], t[0] === 'good' ? 'evil' : 'good'); c.sides[0].money = 1000;
+    for (var n = 0; n < 12; n++) { L.train(c, { home: 0 }, t[1]); run(c, 4); }
+    check(L.hordeCount(c, 0) === TUNE.hordeMax && L.trainList(c, { home: 0 })[0].ok === false, t[0] + ': the keep stops at 15 of the horde');
+    var sh = c.lots.filter(function (l) { return l.side === 0 && l.inside; })[0]; L.build(c, sh.id, 'shop'); run(c, 13); L.equip(c, sh.id, 'weapon');
+    check(L.hordeCount(c, 0) === TUNE.hordeMax && L.train(c, { home: 0 }, t[1]) === false, t[0] + ': Knights still count toward the 15');
+  });
+  check(TUNE.hordeMax === 15 && TUNE.packSize === 3, '15 of the horde, packs of three');
 })();
 
 /* 22. Dec 11, 5:30pm: the towers train the shooters. */

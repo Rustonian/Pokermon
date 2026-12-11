@@ -14,6 +14,11 @@
 
     startMoney: 100,
     startHorde: 10,            // Peasants or Zombies each fort starts with
+    hordeMax: 15,              // Peasants or Zombies a side, counting the Knights, mob and skeletons they have become
+    packSize: 3,               // weapons and armor come in threes
+    packCost: 45,              // one pack of either
+    weaponDmg: 7,              // a weapon adds this to every hit
+    armorHp: 60,               // armor adds this much health
     maxUnits: 30,              // everything a side has on the map (20 until Dec 11, 5pm)
     trainQueueMax: 3,
 
@@ -88,6 +93,8 @@
     redmage:    twin(HEALER, { name: 'Red Mage', shot: 'ember' }),
     peasant:    twin(HORDE, { name: 'Peasant' }),
     zombie:     twin(HORDE, { name: 'Zombie' }),
+    knight:     twin(HORDE, { name: 'Knight', cls: 'knight', base: 'peasant', cost: 30 }),             // a Peasant given a weapon or armor at the Workshop
+    graveknight: twin(HORDE, { name: 'Grave Knight', cls: 'knight', base: 'zombie', cost: 30 }),     // a Zombie given the same at the Forge
     mob:        twin(HORDE2, { name: 'Angry mob' }),
     skeleton:   twin(HORDE2, { name: 'Black skeleton' }),
     idiot:      twin(LEADER, { name: 'Village Idiot', turns: 'peasant', into: 'mob', move: 'Incite the mob' }),
@@ -604,8 +611,10 @@
     }
     var sd = s.sides[side], team = TEAMS[sd.team];
     var full = unitCount(s, side) + queued(s, side) >= TUNE.maxUnits, busy = queue.length >= TUNE.trainQueueMax;
+    var crowd = hordeCount(s, side) >= TUNE.hordeMax;
     return kinds.map(function (kind) {
       var k = KINDS[kind], poor = sd.money < k.cost;
+      if (kind === team.basic && crowd) return { kind: kind, name: k.name, cost: k.cost, ok: false, why: TUNE.hordeMax + ' ' + k.name + 's at most' };
       var early = !!k.hero && s.time < TUNE.heroAt, used = !!k.hero && sd.heroUsed;
       return { kind: kind, name: k.name, cost: k.cost, ok: !full && !busy && !poor && !early && !used,
         why: used ? 'One hero a match' : early ? 'Not before ' + Math.floor(TUNE.heroAt / 60) + ':' + ('0' + TUNE.heroAt % 60).slice(-2) : full ? 'Army is full' : busy ? 'Three at a time' : poor ? 'Not enough ' + team.money : '' };
@@ -622,6 +631,48 @@
     if (KINDS[kind].hero) s.sides[side].heroUsed = true;
     queue.push({ kind: kind, timer: KINDS[kind].time });
     return true;
+  }
+
+  /* How many of the horde a side has: Peasants or Zombies, the Knights, mob and skeletons they became, and any still in training. */
+  function hordeCount(s, side) {
+    var basic = TEAMS[s.sides[side].team].basic, n = 0;
+    s.units.forEach(function (u) { if (u.side === side && u.hp > 0 && (u.kind === basic || KINDS[u.kind].base === basic || u.cls === 'swarm')) n++; });
+    s.homes[side].queue.forEach(function (q) { if (q.kind === basic) n++; });
+    return n;
+  }
+
+  /* Weapons and armor, sold at the Workshop or Forge in packs of three. Each one goes to a random Peasant (or Zombie)
+     who is not tending a plot and does not have it yet, and makes him a Knight (or Grave Knight).
+     A weapon makes him hit harder, armor gives him more health. He can have both. */
+  function equipWho(s, side, what) {
+    var basic = TEAMS[s.sides[side].team].basic;
+    return s.units.filter(function (u) { return u.side === side && u.hp > 0 && !u.haul && !u.charge && (u.kind === basic || KINDS[u.kind].base === basic) && !u[what]; });
+  }
+  function equipOptions(s, lotId) {
+    var lot = s.lots[lotId];
+    if (!lot || !lot.building || !lot.building.done || lot.building.type !== 'shop') return [];
+    var sd = s.sides[lot.side], team = TEAMS[sd.team];
+    return [['weapon', 'Weapons'], ['armor', 'Armor']].map(function (w) {
+      var n = equipWho(s, lot.side, w[0]).length, poor = sd.money < TUNE.packCost;
+      return { what: w[0], name: w[1] + ' for ' + TUNE.packSize, cost: TUNE.packCost, ready: n, ok: n > 0 && !poor,
+        why: !n ? 'Nobody free to take ' + (w[0] === 'weapon' ? 'a weapon' : 'armor') : poor ? 'Not enough ' + team.money : '' };
+    });
+  }
+  function equip(s, lotId, what) {
+    var opts = equipOptions(s, lotId), opt = null;
+    for (var i = 0; i < opts.length; i++) if (opts[i].what === what) opt = opts[i];
+    if (!opt || !opt.ok) return 0;
+    var lot = s.lots[lotId], side = lot.side, pool = equipWho(s, side, what), got = [], team = TEAMS[s.sides[side].team];
+    s.sides[side].money -= opt.cost;
+    while (pool.length && got.length < TUNE.packSize) {
+      var u = pool.splice(Math.floor(rnd(s) * pool.length), 1)[0];
+      u[what] = true;
+      if (u.kind === team.basic) { u.kind = team.key === 'good' ? 'knight' : 'graveknight'; u.cls = KINDS[u.kind].cls; }
+      if (what === 'armor') { u.maxHp += TUNE.armorHp; u.hp += TUNE.armorHp; }
+      got.push(u.id);
+      s.events.push({ type: 'equip', side: side, what: what, x: u.x, y: u.y });
+    }
+    return got.length;
   }
 
   function unitById(s, id) {
@@ -695,7 +746,7 @@
     var k = KINDS[leader.kind];
     if (!k.turns) return [];
     return s.units.filter(function (p) {
-      return p.side === leader.side && p.kind === k.turns && dist(p.x, p.y, leader.x, leader.y) <= TUNE.inciteRadius;
+      return p.side === leader.side && (p.kind === k.turns || KINDS[p.kind].base === k.turns) && dist(p.x, p.y, leader.x, leader.y) <= TUNE.inciteRadius;
     });
   }
   function incite(s, leaderId) {
@@ -703,7 +754,7 @@
     if (!u || !KINDS[u.kind].turns || u.inciteCd > 0) return 0;
     var near = inciteTargets(s, u), into = KINDS[u.kind].into;
     near.forEach(function (p) {
-      p.kind = into; p.cls = KINDS[into].cls; p.hp = p.maxHp = KINDS[into].hp;
+      p.kind = into; p.cls = KINDS[into].cls; p.hp = p.maxHp = KINDS[into].hp + (p.armor ? TUNE.armorHp : 0);      // a Knight keeps his armor and weapon in the mob
       p.path = []; p.target = null; p.dest = null; p.run = false; p.cd = 0; p.think = 0;
       p.haul = false; p.plot = null; p.carry = false; p.hstate = 0;
       p.charge = true; p.forced = false; p.repath = 0;       // from here on they make straight for the enemy keep, and nobody can call them back
@@ -806,7 +857,7 @@
     var k = KINDS[u.kind], m = (MULT[k.cls] && MULT[k.cls][info.cls]) || 1;
     if (k.extra && k.extra[info.cls]) m *= k.extra[info.cls];           // a unit's own edge on top of its class
     if (info.structure && k.cls !== 'siege') m *= TUNE.structureMult;
-    return k.dmg * m;
+    return (k.dmg + (u.weapon ? TUNE.weaponDmg : 0)) * m;        // a weapon from the Workshop or Forge stays with its owner
   }
 
   function acquire(s, u) {
@@ -1320,6 +1371,7 @@
     buildOptions: buildOptions, build: build, tearDown: tearDown,
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,
     orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
+    equipOptions: equipOptions, equip: equip, hordeCount: hordeCount,
     incite: incite, inciteTargets: inciteTargets, power: power, powerTargets: powerTargets, reachOf: reachOf, pirateShip: pirateShip,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,
     spawn: makeUnit, shotClear: shotClear,

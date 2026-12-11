@@ -540,6 +540,15 @@
   ];
   SPRITE.redmage = ['..hhhh..', '.hhhhhh.', '.hssssh.', '.hdssdh.', '..ssss..', '.rrrrrr.', 'srrrrrrs', '.rrrrrr.', '.rrrrrr.'];
   LEGS.redmage = [['.rrrrrr.', '..b..b..'], ['.rrrrrr.', '...bb...']];
+  /* Knights are the horde in new kit, so they share its drawing. Armor recolors them, a weapon swaps what they hold. */
+  SPRITE.knight = PEASANT; LEGS.knight = LEGS.peasant; PAL.knight = PAL.peasant;
+  SPRITE.graveknight = SPRITE.zombie; LEGS.graveknight = LEGS.zombie; PAL.graveknight = PAL.zombie;
+  var ARMOR = { knight: { h: '#c8ccd2', t: '#8a8f98', p: '#5f626a' }, graveknight: { r: '#3d3d46', m: '#2a2a30' } };
+  function kitPal(u, pal) {
+    if (!u.armor || !ARMOR[u.kind]) return pal;
+    var o = {}, a = ARMOR[u.kind], k; for (k in pal) o[k] = pal[k]; for (k in a) o[k] = a[k];
+    return o;
+  }
   var BIG = { barbarian: 3, troll: 3, cyclops: 3, demigod: 4, undead: 4, wizard: 4, ratking: 4 };      // drawn half as big again as everyone else
   function scaleOf(kind) { return BIG[kind] || 2; }
   function unitSize(u) {
@@ -597,7 +606,7 @@
 
   function drawUnit(u, chosen) {
     var cx = Math.round(u.x * CELL), cy = Math.round(u.y * CELL), z = unitSize(u);
-    var pal = PAL[u.kind] ? PAL[u.kind][altOf(u.side)] : null;
+    var pal = PAL[u.kind] ? kitPal(u, PAL[u.kind][altOf(u.side)]) : null;
     if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(cx - z.w / 2 - 1, cy - 2, z.w + 2, 6); }
     if (u.kind === 'tank') drawTank(u, pal, cx, cy);
     else if (u.kind === 'trebuchet' || u.kind === 'firebuchet') drawTrebuchet(u, pal, cx, cy);
@@ -625,6 +634,11 @@
       var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
       if (u.haul) {                                                          // at work: a hoe, or a shovel, on the plot
         if (u.hstate === 1) { var hoe = Math.floor(clock * 4 + u.id) % 2; px(ctx, '#7c5229', hx, Y + 6 + hoe * 4, 2, 12); px(ctx, '#c8ccd2', hx - 2, Y + 5 + hoe * 4, 6, 2); }
+      } else if (KINDS[u.kind].base) {                                       // a Knight or Grave Knight
+        if (u.armor) { px(ctx, trimOf(u.side), X + 3, Y + 11, wdt - 6, 2); if (u.kind === 'graveknight') { px(ctx, '#5f626a', X + 2, Y - 2, wdt - 4, 4); px(ctx, '#3d3d46', X + 4, Y - 4, wdt - 8, 2); } }
+        if (u.weapon) { px(ctx, '#d8dce2', hx + hit, Y - 2, 2, 14); px(ctx, '#e8c040', hx - 2 + hit, Y + 11, 6, 2); px(ctx, '#5a3d24', hx + hit, Y + 13, 2, 4); }
+        else if (u.kind === 'knight') { px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16); px(ctx, '#c8ccd2', hx - 2 + hit, Y + 2, 6, 2); }
+        if (u.armor) { var sx = f > 0 ? X - 3 : X + wdt - 3; px(ctx, '#8a8f98', sx, Y + 10, 6, 8); px(ctx, trimOf(u.side), sx + 2, Y + 12, 2, 4); }
       } else if (u.kind === 'peasant') {                                     // a pitchfork
         px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16);
         px(ctx, '#c8ccd2', hx - 2 + hit, Y + 2, 6, 2);
@@ -946,7 +960,14 @@
         h += '<span class="name">' + (b.type === 'tower' ? tm.tower : b.type === 'shop' ? tm.shop : tm.army) + '</span>';
         if (!b.done) h += '<span class="info">Building <span class="bar"><i style="width:' + Math.round(b.progress * 100) + '%"></i></span></span>';
         else if (b.type === 'tower') h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"') + queueText(b.queue) + '<span class="info">Health ' + Math.ceil(b.hp) + '/' + b.maxHp + '</span><span class="hint">Shoots the nearest enemy within ' + TUNE.towerRange + ' squares, and is best against a horde. It cannot shoot over a standing wall. Siege outranges it.</span>';
-        else { h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"'); h += queueText(b.queue); }
+        else {
+          h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"'); h += queueText(b.queue);
+          if (b.type === 'shop') {
+            var eq = L.equipOptions(state, lot.id), unit = KINDS[tm.basic].name, kn = KINDS[tm.key === 'good' ? 'knight' : 'graveknight'].name;
+            eq.forEach(function (o) { h += '<button data-act="equip" data-lot="' + lot.id + '" data-what="' + o.what + '"' + (o.ok ? '' : ' disabled title="' + esc(o.why) + '"') + '>' + esc(o.name) + ' (' + o.cost + ')</button>'; });
+            h += '<span class="hint">Each pack kits out ' + TUNE.packSize + ' random ' + unit + 's and makes them ' + kn + 's. Weapons: +' + TUNE.weaponDmg + ' to every hit. Armor: +' + TUNE.armorHp + ' health. One can have both.</span>';
+          }
+        }
         h += '<button data-act="tear" data-lot="' + lot.id + '">Tear down</button>';
       }
     } else if (sel.kind === 'grave') {
@@ -1027,6 +1048,7 @@
     }
     else if (act === 'build') L.build(state, +b.getAttribute('data-lot'), b.getAttribute('data-type'));
     else if (act === 'tear') L.tearDown(state, +b.getAttribute('data-lot'));
+    else if (act === 'equip') L.equip(state, +b.getAttribute('data-lot'), b.getAttribute('data-what'));
     else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.incite(state, id); });
     else if (act === 'power' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.power(state, id); });
     else if (act === 'haul' && sel && sel.kind === 'units') L.orderHaul(state, sel.ids);
@@ -1198,6 +1220,7 @@
         var pr = state.homes[ev.side].rect, pm = TEAMS[teamOf(ev.side)].money;
         say(pr.x + 1.5, pr.y - 1.2, ev.amount ? 'Plundered! -' + ev.amount + ' ' + pm : 'Pirates found nothing to take', '#ff7a4a', 3);
       }
+      else if (ev.type === 'equip') { effect('spark', ev.x, ev.y, 0.4); say(ev.x, ev.y, ev.what === 'weapon' ? 'Armed!' : 'Armored!', '#d8dce2', 1.4); }
       else if (ev.type === 'breach') {
         var cells = MAP.sectionCells[ev.sec], mid = cells[cells.length >> 1];
         for (k = 0; k < cells.length; k += 2) effect('dust', cells[k].x + 0.5, cells[k].y + 0.5, 0.9, 1.8);

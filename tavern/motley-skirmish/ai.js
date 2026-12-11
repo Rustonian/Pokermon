@@ -20,7 +20,8 @@
     workshopAt: 150,      // when the Workshop or Forge goes up, so the first engine is ready for the first siege
     firstTower: 60,       // a tower on an outside lot. Early, because the shooters come from it
     secondTower: 420,
-    chargeAt: 180,        // no sending the horde at the other keep before this
+    kitAt: 172,           // when the first pack of weapons is bought. Armor follows 30 seconds later, before the horde is sent
+    chargeAt: 240,        // no sending the horde at the other keep before this
     chargeWith: 6,        // and not with fewer of them than this
     want: { bruiser: 3, shooter: 3, siege: 2, healer: 1 }
   };
@@ -96,6 +97,13 @@
         else if (!s.homes[me].queue.length) L.train(s, { home: me }, TEAMS[team].basic);
       }
     }
+    // one pack of weapons for the horde once the shop is up, and one of armor 30 seconds later
+    b.kit = b.kit || 0;
+    if (!saving && b.kit < 2 && s.time >= PLAN.kitAt + 30 * b.kit && sd.money >= TUNE.packCost) ready.forEach(function (l) {
+      if (l.building.type !== 'shop' || b.kit >= 2 || sd.money < TUNE.packCost) return;
+      var pack = L.equipOptions(s, l.id)[b.kit];
+      if (pack.ok && pack.ready >= TUNE.packSize && L.equip(s, l.id, pack.what)) b.kit++;
+    });
     var have = { bruiser: 0, shooter: 0, siege: 0, healer: 0, leader: 0 };
     function count(kind) { var k = KINDS[kind]; if (k.turns) have.leader++; else if (have[k.cls] !== undefined && kind !== TEAMS[team].basic && !KINDS[kind].turns && kind !== 'mob' && kind !== 'skeleton') have[k.cls]++; }
     mine.forEach(function (u) { count(u.kind); });
@@ -125,7 +133,7 @@
     /* ----- the leader strengthens the horde ----- */
     leaders.forEach(function (ld) {
       var turns = KINDS[ld.kind].turns;
-      var pool = mine.filter(function (u) { return u.kind === turns && !u.haul; });
+      var pool = mine.filter(function (u) { return (u.kind === turns || KINDS[u.kind].base === turns) && !u.haul; });
       if (pool.length < 2) { tell(s, b, ld, 'home', function () { var r = rally(me); L.orderMove(s, [ld.id], r.x, r.y, false); }); return; }
       // turning the horde sends it at the other keep for good, so wait until there is a crowd worth sending
       if (s.time < PLAN.chargeAt || pool.length < PLAN.chargeWith) { tell(s, b, ld, 'home', function () { var r = rally(me); L.orderMove(s, [ld.id], r.x, r.y, false); }); return; }
