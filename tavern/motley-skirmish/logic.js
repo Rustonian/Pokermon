@@ -64,8 +64,8 @@
     alchemist:  { name: 'Alchemist',     cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     barbarian:  { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 },
     troll:      { name: 'Troll',         cls: 'bruiser', hp: 400, speed: 1.28, dmg: 40, cd: 1.5, range: 1.1, cost: 120, time: 10 },
-    elf:        { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 6,   cost: 45, time: 7, shot: 'arrow' },
-    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 3.2, range: 3, cost: 60, time: 9, shot: 'rock', extra: { bruiser: 1.25 } },
+    elf:        { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 3,   cost: 45, time: 7, shot: 'arrow' },
+    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 3.2, range: 6, cost: 60, time: 9, shot: 'rock', extra: { bruiser: 1.25 } },
     tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.9, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
     trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.0, dmg: 160, cd: 7,   range: 10,  cost: 150, time: 14, shot: 'boulder' }
   };

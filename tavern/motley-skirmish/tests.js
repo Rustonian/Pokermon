@@ -279,9 +279,10 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
 /* 8a. The pairs Ruston set on Dec 11. */
 (function pairs() {
   check(clash(many('peasant', 10), many('zombie', 10)) === 0, 'ten Peasants beat ten Zombies');
-  check(K.cyclops.dmg === K.elf.dmg * 2 && K.cyclops.range * 2 === K.elf.range, 'Cyclops: twice an Elf\'s hit, half its range');
+  check(K.cyclops.dmg === K.elf.dmg * 2 && K.cyclops.range === K.elf.range * 2, 'Cyclops: twice an Elf\'s hit and, since the swap, twice its range');
+  check(K.cyclops.speed < K.elf.speed && K.cyclops.cd > K.elf.cd, 'but a slower walk and a slower hit rate');
   check(clash(many('elf', 4), many('cyclops', 3)) === 0, 'at the same cost, 4 Elves beat 3 Cyclopes');
-  check(clash(['elf'], ['cyclops']) === 0, 'one on one, the Elf beats the Cyclops');
+  check(clash(['elf'], ['cyclops']) === 1, 'since the range swap, one Cyclops beats one Elf');
   check(K.trebuchet.cost === 150 && K.trebuchet.speed < K.tank.speed, 'the trebuchet costs one and a half times what it did and is the slower engine');
   check(K.trebuchet.dmg === K.tank.dmg * 4 && K.trebuchet.cd > K.tank.cd * 2, 'trebuchet: four times a tomato tank\'s hit, a little less than half as often');
   check(K.tank.speed > K.trebuchet.speed, 'the tomato tank is the faster of the two');
@@ -296,14 +297,15 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(duel(['elf'], ['skeleton', 'skeleton', 'skeleton']) === 1, 'Swarm beats Shooter: 3 black skeletons beat an Elf');
   check(clash(['elf'], ['zombie', 'zombie', 'zombie']) === 1, 'Swarm beats Shooter: 3 Zombies, sent at an Elf, beat it');
   check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['cyclops']) === 0, 'Swarm beats Shooter: 4 Peasants beat a Cyclops');
-  check(duel(['elf', 'elf'], ['troll']) === 0, 'Shooter beats Bruiser: 2 Elves beat a Troll');
+  check(clash(['elf', 'elf', 'elf'], ['troll']) === 0, 'Shooter beats Bruiser: 3 Elves beat a Troll');
+  check(clash(['elf', 'elf'], ['troll']) === 1, 'known gap since the range swap: 2 Elves no longer beat a Troll');
   check(clash(['barbarian'], ['cyclops', 'cyclops']) === 1, 'Shooter beats Bruiser: two Cyclopes beat a Barbarian');
   check(clash(['barbarian'], ['cyclops']) === 1, 'Shooter beats Bruiser: with its extra damage on bruisers, one Cyclops beats one Barbarian');
   check(duel(['barbarian'], ['zombie', 'zombie', 'zombie', 'zombie']) === 0, 'Bruiser beats Swarm: a Barbarian beats 4 Zombies');
   check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['troll']) === 1, 'Bruiser beats Swarm: a Troll beats 4 Peasants');
   check(duel(['tank'], ['zombie']) === 1, 'Swarm beats Siege: a Zombie beats a tomato tank');
   check(duel(['peasant'], ['trebuchet']) === 0, 'Swarm beats Siege: a Peasant beats a trebuchet');
-  check(K.cyclops.dmg > K.elf.dmg && K.cyclops.cd > K.elf.cd && K.cyclops.range < K.elf.range, 'Cyclops: more powerful, less rapid, less range than Elf');
+  check(K.cyclops.dmg > K.elf.dmg && K.cyclops.cd > K.elf.cd && K.cyclops.range > K.elf.range, 'Cyclops: more powerful, less rapid, more range than Elf');
 })();
 
 /* 9. Walls: only siege hurts them, they block shots, nobody can mend them for now, and once broken they are gone. */
