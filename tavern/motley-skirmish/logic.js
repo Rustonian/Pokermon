@@ -48,9 +48,9 @@
      Peasant and Zombie are the same unit in different clothes. */
   var KINDS = {
     peasant:    { name: 'Peasant',       cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
-    zombie:     { name: 'Zombie',        cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
-    mob:        { name: 'Angry mob',     cls: 'swarm',   hp: 45,  speed: 3.6, dmg: 6,  cd: 0.8, range: 0.9 },
-    skeleton:   { name: 'Black skeleton', cls: 'swarm',  hp: 45,  speed: 3.6, dmg: 6,  cd: 0.8, range: 0.9 },
+    zombie:     { name: 'Zombie',        cls: 'swarm',   hp: 40,  speed: 1.3, dmg: 5,  cd: 0.9, range: 0.9, cost: 30, time: 3 },
+    mob:        { name: 'Angry mob',     cls: 'swarm',   hp: 60,  speed: 2.6, dmg: 8,  cd: 0.9, range: 0.9 },
+    skeleton:   { name: 'Black skeleton', cls: 'swarm',  hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9 },
     idiot:      { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'peasant', into: 'mob', move: 'Incite the mob' },
     necromancer: { name: 'Necromancer',  cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'zombie', into: 'skeleton', move: 'Raise the black skeletons' },
     blacksmith: { name: 'Blacksmith',    cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },

@@ -125,14 +125,17 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.tearDown(s, gOut[0].id) === true && s.lots[gOut[0].id].building === null, 'tear down');
 })();
 
-/* 5. Peasants and Zombies are equals, and the cheapest thing to make. */
+/* 5. Zombies fight like Peasants but are half as fast and cost twice as much. */
 (function equals() {
-  ['cls', 'hp', 'speed', 'dmg', 'cd', 'range', 'cost', 'time'].forEach(function (f) { check(K.peasant[f] === K.zombie[f], 'Peasant and Zombie have the same ' + f); });
-  Object.keys(K).forEach(function (k) { if (K[k].cost && k !== 'peasant' && k !== 'zombie') check(K[k].cost > K.peasant.cost, k + ' costs more than a Peasant'); });
+  ['cls', 'hp', 'dmg', 'cd', 'range', 'time'].forEach(function (f) { check(K.peasant[f] === K.zombie[f], 'Peasant and Zombie have the same ' + f); });
+  check(K.zombie.speed * 2 === K.peasant.speed, 'a Zombie is half as fast as a Peasant');
+  check(K.zombie.cost === K.peasant.cost * 2, 'a Zombie costs twice as much as a Peasant');
+  Object.keys(K).forEach(function (k) { if (K[k].cost && k !== 'peasant') check(K[k].cost > K.peasant.cost, k + ' costs more than a Peasant'); });
   var s = L.newGame('good', 'evil');
   check(L.orderRepair(s, s.units.map(function (u) { return u.id; }), 1).length === s.units.length, 'Peasants and Zombies cannot repair');
   check(L.TRAIN.good.concat(L.TRAIN.evil).every(function (k) { return K[k].cls !== 'fixer'; }), 'no Blacksmith or Alchemist for now: nobody can be trained to mend a wall');
-  ['hp', 'speed', 'dmg', 'cd', 'range'].forEach(function (f) { check(K.mob[f] === K.skeleton[f], 'the mob and the black skeletons have the same ' + f); });
+  check(K.mob.hp > K.peasant.hp && K.mob.dmg > K.peasant.dmg && K.mob.speed === K.peasant.speed, 'the mob is stronger than Peasants, not faster');
+  check(K.skeleton.speed > K.zombie.speed && K.skeleton.hp === K.zombie.hp && K.skeleton.dmg === K.zombie.dmg && K.skeleton.cd === K.zombie.cd, 'black skeletons are faster than Zombies, not stronger');
   ['hp', 'speed', 'cost', 'time'].forEach(function (f) { check(K.idiot[f] === K.necromancer[f], 'the Village Idiot and the Necromancer have the same ' + f); });
   ['barbarian', 'troll', 'cyclops'].forEach(function (k) {
     check(K[k].speed < K.peasant.speed * 0.7 && K[k].speed < K.elf.speed * 0.6, 'the ' + k + ' is slow enough to see coming');
@@ -244,7 +247,9 @@ function duel(kindsA, kindsB) {
 
 /* 8. The counter loop, at roughly even cost. */
 (function counters() {
-  check(duel(['elf'], ['zombie', 'zombie', 'zombie']) === 1, 'Swarm beats Shooter: 3 Zombies beat an Elf');
+  check(duel(['elf'], ['peasant', 'peasant', 'peasant']) === 1, 'Swarm beats Shooter: 3 Peasants beat an Elf');
+  check(duel(['elf'], ['skeleton', 'skeleton', 'skeleton']) === 1, 'Swarm beats Shooter: 3 black skeletons beat an Elf');
+  check(duel(['elf'], ['zombie', 'zombie', 'zombie']) === 0, 'slow Zombies get shot on the way in: 3 lose to an Elf');
   check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['cyclops']) === 0, 'Swarm beats Shooter: 4 Peasants beat a Cyclops');
   check(duel(['elf', 'elf'], ['troll']) === 0, 'Shooter beats Bruiser: 2 Elves beat a Troll');
   check(duel(['barbarian'], ['cyclops']) === 1, 'Shooter beats Bruiser: a Cyclops beats a Barbarian');
@@ -312,7 +317,7 @@ function duel(kindsA, kindsB) {
   check(s.units.filter(function (u) { return u.kind === 'peasant'; }).length === 4, 'the ones out of earshot are still Peasants');
   check(Math.abs(L.incomeShare(s, 0) - 0.7) < 1e-9, 'and the six who joined have left the plot: income down to seven tenths');
   check(L.incite(s, idiot.id) === 0, 'he needs a breather before the next one');
-  check(K.mob.speed > K.peasant.speed && K.mob.dmg > K.peasant.dmg, 'the mob is quicker and angrier than Peasants');
+  check(K.mob.hp > K.peasant.hp && K.mob.dmg > K.peasant.dmg, 'the mob is tougher and angrier than Peasants');
   run(s, 60);
   check(s.units.filter(function (u) { return u.kind === 'mob'; }).length === 6, 'the mob never calms down');
   idiot.hp = 0; run(s, 0.1);

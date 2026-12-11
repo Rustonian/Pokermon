@@ -786,7 +786,7 @@
         var near = 0, ready = false, lk = KINDS[leaders[0].kind], who = KINDS[lk.turns].name;
         leaders.forEach(function (u) { near += L.inciteTargets(state, u).length; if (u.inciteCd <= 0) ready = true; });
         h += '<button data-act="incite"' + (near && ready ? '' : ' disabled') + '>' + esc(lk.move) + ' (' + near + ' ' + who + (near === 1 ? '' : 's') + ' near)</button>';
-        h += '<span class="hint">Walk him up to ' + who + 's first. ' + (leaders[0].kind === 'idiot' ? 'The mob is quicker and angrier than Peasants, never calms down, and never farms again.' : 'Black skeletons are quicker and nastier than Zombies, and stay that way.') + '</span>';
+        h += '<span class="hint">Walk him up to ' + who + 's first. ' + (leaders[0].kind === 'idiot' ? 'The mob is tougher and hits harder than Peasants, never calms down, and never farms again.' : 'Black skeletons are twice as fast as Zombies but no stronger, and stay that way.') + '</span>';
       } else if (peasants.length) {
         var idle = peasants.some(function (u) { return !u.haul; }), plot = state.fields[us[0].side].hp > 0;
         h += '<button data-act="haul"' + (idle && plot ? '' : ' disabled') + '>Back to the plot</button>';
