@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="arcade.css?v=1">
+<link rel="stylesheet" href="arcade.css?v=2">
 </head>
 <body>
 <main id="arcade">
@@ -20,7 +20,7 @@
 
   <div class="sign">
     <h1>The Arcade</h1>
-    <p>At the back of the Tavern. A coin buys 3 credits on a machine, and every game uses one.</p>
+    <p>At the back of the Tavern. A coin buys 3 credits on a machine, and every game uses one. The three best scores on each machine hold its trophies.</p>
   </div>
 
   <div class="notice hidden" id="notice"></div>
@@ -35,6 +35,7 @@
         <div class="led"><small>Credits</small><b class="n">--</b></div>
       </div>
       <p class="blurb">Four orcs, one trebuchet, and a horde coming down the hill.</p>
+      <div class="scores"><small>High scores</small><div class="board"></div></div>
       <div class="acts">
         <button class="act coin" type="button" disabled></button>
         <a class="act play off" href="../tavern/trebuchet/" aria-disabled="true">Play</a>
@@ -51,6 +52,7 @@
         <div class="led"><small>Credits</small><b class="n">--</b></div>
       </div>
       <p class="blurb">Pour the beers, fire the pizzas, and keep four lanes of guests fed.</p>
+      <div class="scores"><small>High scores</small><div class="board"></div></div>
       <div class="acts">
         <button class="act coin" type="button" disabled></button>
         <a class="act play off" href="../tavern/pizza-tavern/" aria-disabled="true">Play</a>
@@ -59,10 +61,10 @@
     </article>
   </section>
 
-  <p class="fine">Credits stay on the machine you bought them for and never run out. Coins are earned at the card table and can't be bought with real money.</p>
+  <p class="fine">A trophy sits in your Trophy Cabinet for as long as you hold a top three score. Credits stay on the machine you bought them for and never run out. Coins are earned at the card table and can't be bought with real money.</p>
 </main>
 <script src="../config.js?v=1"></script>
-<script src="cabinet.js?v=1"></script>
-<script src="arcade.js?v=1"></script>
+<script src="cabinet.js?v=2"></script>
+<script src="arcade.js?v=2"></script>
 </body>
 </html>

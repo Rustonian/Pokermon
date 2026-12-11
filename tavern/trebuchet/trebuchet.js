@@ -7,7 +7,7 @@
   const canvas = $('field'), ctx = canvas.getContext('2d');
   const BEST = 'tavern-trebuchet-best';
 
-  const startWave = (() => { try { return Math.max(1, Math.min(30, parseInt(new URLSearchParams(location.search).get('wave') || location.hash.replace(/\D/g, '') || '1', 10) || 1)); } catch (e) { return 1; } })();
+  const startWave = 1; // every game starts at wave 1: scores go on the machine's high score board
   let s = G.newGame({ wave: startWave });
   let mode = 'start';           // start | play | over
   let overAt = 0;               // when the game ended (so a held space does not restart it at once)
@@ -15,9 +15,9 @@
   const held = { left: false, right: false, fire: false };
   let craters = [], bits = [], floats = [], banner = null, hurtFlash = 0, shake = 0;
 
-  // ---------- best score (this device only, until trophies come) ----------
-  function best() { try { return +localStorage.getItem(BEST) || 0; } catch (e) { return 0; } }
-  function saveBest(n) { try { localStorage.setItem(BEST, String(n)); } catch (e) { } }
+  // ---------- best score: your own best on record at the Arcade (it follows your account, not the device) ----------
+  function best() { return tryStart.best(); }
+  function saveBest() { } // the Arcade saves every score when the game ends (tryStart.over)
 
   // ---------- sizing ----------
   let sx = 1, sy = 1;
@@ -354,6 +354,7 @@
     $('final').textContent = s.score + (s.score === 1 ? ' point' : ' points') + ', ' + s.kills + ' smashed';
     $('finalSub').textContent = (isBest && s.score > 0 ? 'New best! ' : 'Best ' + Math.max(old, s.score) + '. ') + 'Waves cleared: ' + s.wavesCleared;
     $('overCard').classList.remove('hidden'); hud(); sfx('over');
+    tryStart.over(s.score); // the Arcade saves the score and shows where it stands
   }
 
   // ---------- the loop ----------

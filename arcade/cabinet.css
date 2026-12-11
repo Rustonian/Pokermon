@@ -12,3 +12,19 @@ header .chips { display: flex; gap: 6px; align-items: center; }
 .backs { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
 /* a long name beside two chips: let the title shrink on narrow phones */
 header h1 { font-size: clamp(16px, 4.8vw, 23px); line-height: 1.1; text-align: left; }
+/* the game over card: how the score landed, and the machine's top three */
+.overlay .arc-note.win, .arc-note.win { color: var(--gold); font-weight: 800; font-size: 14px; }
+.arc-board { list-style: none; margin: 2px 0 0; padding: 4px 8px; display: grid; gap: 1px; width: 100%; max-width: 230px; background: #00000066; border-radius: 8px; }
+.arc-board li { display: flex; align-items: center; gap: 6px; font-size: 13px; text-align: left; min-width: 0; padding: 0 2px; border-radius: 4px; }
+.arc-board li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.arc-board li b { font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+.arc-board li.open span { color: var(--dim); opacity: .6; font-weight: 400; font-style: italic; }
+.arc-board li.me { background: #f2c14e26; }
+.arc-tro { width: 20px; height: 20px; flex: none; }
+/* the game over card grows downward over the buttons when it needs the room (small phones), instead of spilling out both ends */
+#overCard { bottom: auto; min-height: 100%; z-index: 5; background: #0a0e18f2; }
+@media (max-width: 380px), (max-height: 640px) {
+  .overlay { gap: 5px; padding: 12px; }
+  .overlay .title { font-size: 24px; line-height: 1.1; }
+  .overlay .final { font-size: 15px; }
+}

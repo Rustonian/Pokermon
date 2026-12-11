@@ -21,6 +21,8 @@
       var m = cab.getAttribute('data-machine'), n = A.credits[m] || 0;
       var coin = cab.querySelector('.act.coin'), play = cab.querySelector('.act.play'), hint = cab.querySelector('.hint');
       cab.querySelector('.led .n').textContent = ok ? two(n) : '--';
+      cab.querySelector('.board').innerHTML = ok ? A.boardHtml(m) : '';
+      cab.querySelector('.scores').classList.toggle('hidden', !ok);
       cab.querySelector('.blink').textContent = !ok ? '' : n > 0 ? 'PRESS PLAY' : 'INSERT COIN';
       coin.innerHTML = A.busy === 'coin:' + m ? 'Clink…' : A.coinSvg + ' Insert coin';
       coin.disabled = !ok || !!A.busy || A.coins < 1;

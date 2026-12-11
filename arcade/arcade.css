@@ -102,3 +102,14 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .fine { margin: 26px auto 0; max-width: 460px; text-align: center; font-size: 12px; color: #e3c9a499; }
 
 @media (prefers-reduced-motion: reduce) { .blink, .cab.paid .drop, .cab.paid .led b { animation: none; } }
+
+/* the top three on each machine, with the trophy each one holds */
+.scores { margin: 0 0 10px; background: #00000059; border: 2px solid #0b0603; border-radius: 8px; padding: 5px 6px 6px; }
+.scores small { display: block; font-size: 9px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); margin-bottom: 2px; }
+.arc-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.arc-board li { display: flex; align-items: center; gap: 6px; font-size: 13px; text-align: left; min-width: 0; padding: 1px 4px; border-radius: 5px; }
+.arc-board li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.arc-board li b { font: 800 13px var(--mono); color: var(--gold); }
+.arc-board li.open span { color: #f8ecd680; font-weight: 400; font-style: italic; }
+.arc-board li.me { background: #f2c14e26; }
+.arc-tro { width: 22px; height: 22px; flex: none; }

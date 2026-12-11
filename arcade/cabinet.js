@@ -8,16 +8,25 @@
 //
 //   ARCADE.insertCoin(machine)   spend 1 coin for 3 credits there
 //   ARCADE.play(machine)         use 1 credit; resolves when the game may start
+//   ARCADE.score(machine, n)     the game just ended with n points: save it and learn where it stands
 //   ARCADE.cabinet(machine, go)  for a machine's own page: draws its Start / Insert coin buttons and
-//                                returns the function to call when the player asks to start
+//                                returns the function to call when the player asks to start. Call its
+//                                .over(score) when the game ends.
+//
+// High scores: the three best players on a machine hold its gold, silver and bronze trophy (a zombie for
+// Trebuchet of the Dead, a beer for Pizza Tavern) in their Trophy Cabinet for as long as they stay in the top three.
 (function () {
   'use strict';
   var cfg = window.POKERMON_CONFIG || {};
   var MACHINES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern' };
+  var TROPHY = { trebuchet: 'zombie', pizza: 'beer' }, METAL = ['gold', 'silver', 'bronze'];
   var A = {
     machines: MACHINES, perCoin: 3,
     ready: false,        // the first answer from the server is in
-    signedIn: false, name: '', coins: 0, credits: { trebuchet: 0, pizza: 0 },
+    signedIn: false, name: '', uid: '', coins: 0, credits: { trebuchet: 0, pizza: 0 },
+    best: { trebuchet: 0, pizza: 0 },   // your own best score on each machine
+    top: { trebuchet: [], pizza: [] },  // each machine's top three: [{ place, id, name, score }]
+    last: {},            // machine -> how your last game there landed: { score, place, was, new_best } or { error }
     closed: '',          // why nobody can play right now (server unreachable, arcade not set up), or ''
     busy: '',            // 'coin:trebuchet', 'play:pizza' while a request is out
     listeners: [],
@@ -53,7 +62,8 @@
     A.coins = +d.coins || 0;
     A.perCoin = +d.per_coin || 3;
     var c = d.credits || {};
-    for (var k in MACHINES) A.credits[k] = +c[k] || 0;
+    var b = d.best || {}, t = d.top || {};
+    for (var k in MACHINES) { A.credits[k] = +c[k] || 0; A.best[k] = +b[k] || 0; A.top[k] = t[k] || []; }
   }
 
   var sb = null;
@@ -76,7 +86,40 @@
       function (e) { A.busy = ''; changed(); A.refresh(); throw e; });
   }
   A.insertCoin = function (machine) { return spend('coin', 'arcade_coin', machine); };
-  A.play = function (machine) { return spend('play', 'arcade_play', machine); };
+  var plays = {};      // machine -> the number of the game being played there (from arcade_play)
+  A.play = function (machine) {
+    if (!A.ready || !A.signedIn || A.busy || !MACHINES[machine]) return spend('play', 'arcade_play', machine);
+    A.busy = 'play:' + machine; changed();
+    return rpc('arcade_play', { p_machine: machine }).then(
+      function (d) { take(d); plays[machine] = d && d.play; delete A.last[machine]; A.busy = ''; changed(); return A; },
+      function (e) { A.busy = ''; changed(); A.refresh(); throw e; });
+  };
+  // the game on this machine just ended: save its score (one more try if the first send fails)
+  A.score = function (machine, n) {
+    var id = plays[machine]; if (!id) return Promise.resolve(null);
+    delete plays[machine];
+    n = Math.max(0, Math.round(+n || 0));
+    var send = function () { return rpc('arcade_score', { p_play: id, p_score: n }); };
+    return send().catch(function () { return new Promise(function (r) { setTimeout(r, 1500); }).then(send); }).then(
+      function (d) { take(d); A.last[machine] = { score: n, place: d.place || 0, was: d.was || 0, new_best: !!d.new_best }; changed(); return A.last[machine]; },
+      function (e) { A.last[machine] = { score: n, error: e.message }; changed(); return A.last[machine]; });
+  };
+  // ---------- trophies ----------
+  A.trophyName = function (machine, place) { var m = METAL[place - 1]; return m ? m + ' ' + (TROPHY[machine] === 'zombie' ? 'Zombie' : 'Beer') + ' trophy' : ''; };
+  A.trophyImg = function (machine, place) {
+    var m = METAL[place - 1]; if (!m) return '';
+    return '<img class="arc-tro" alt="' + m + '" draggable="false" src="/emoji/trophy-' + TROPHY[machine] + '-' + m + '.svg">';
+  };
+  // a machine's top three as rows; an empty place shows as open
+  A.boardHtml = function (machine) {
+    var rows = A.top[machine] || [], html = '';
+    for (var i = 1; i <= 3; i++) {
+      var r = null; for (var j = 0; j < rows.length; j++) if (rows[j].place === i) r = rows[j];
+      html += '<li class="' + (r && r.id === A.uid ? 'me' : '') + (r ? '' : ' open') + '">' + A.trophyImg(machine, i)
+        + '<span>' + (r ? esc(r.name) : 'Open') + '</span><b>' + (r ? r.score : '') + '</b></li>';
+    }
+    return '<ol class="arc-board">' + html + '</ol>';
+  };
 
   function boot() {
     try { sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); }
@@ -88,7 +131,7 @@
       return sb.from('profiles').select('username').eq('id', u.id).maybeSingle().then(function (p) {
         if (p.error) { A.closed = friendly(p.error); A.ready = true; changed(); return; }
         if (!p.data || !p.data.username) { A.ready = true; changed(); return; }
-        A.signedIn = true; A.name = p.data.username;
+        A.signedIn = true; A.name = p.data.username; A.uid = u.id;
         return A.refresh();
       });
     }).catch(function (e) { A.closed = friendly(e); A.ready = true; changed(); });
@@ -126,6 +169,17 @@
       note = '';
       A.insertCoin(machine).then(function () { blip(); }, function (e) { note = e.message; draw(); });
     }
+    // how the game that just ended landed, for the game over card
+    function landed() {
+      var l = A.last[machine]; if (!l) return '';
+      if (l.error) return '<p class="arc-note bad">Your score could not be saved: ' + esc(l.error) + '</p>';
+      var line;
+      if (l.place && l.place !== l.was) line = 'You take the ' + A.trophyName(machine, l.place) + '!';
+      else if (l.place && l.new_best) line = 'A new best. You keep the ' + A.trophyName(machine, l.place) + '.';
+      else if (l.place) line = 'You still hold the ' + A.trophyName(machine, l.place) + '.';
+      else { var third = (A.top[machine] || [])[2]; line = third ? 'Beat ' + third.score + ' to win a trophy.' : ''; }
+      return (line ? '<p class="arc-note' + (l.place ? ' win' : '') + '">' + line + '</p>' : '') + A.boardHtml(machine);
+    }
     function draw() {
       var n = A.credits[machine] || 0, html;
       if (chip) chip.textContent = !A.ready || !A.signedIn || A.closed ? 'Credits -' : 'Credits ' + n;
@@ -138,8 +192,9 @@
           + '<p class="arc-note">Uses 1 credit. You have ' + n + '.</p>';
         else if (A.coins > 0) html = '<button class="big" type="button" data-do="coin"' + (A.busy ? ' disabled' : '') + '>' + A.coinSvg + ' Insert coin</button>'
           + '<p class="arc-note">1 coin buys ' + A.plural(A.perCoin, 'credit', 'credits') + ' here. You have ' + A.plural(A.coins, 'coin', 'coins') + '.</p>';
-        else html = '<p class="arc-note">Out of credits, and your wallet is empty. Win a few games at the card table to earn coins.</p><a class="big arc-a" href="/">To the card table</a>';
+        else html = '<p class="arc-note">Out of credits and coins. Win at the card table to earn more.</p><a class="big arc-a" href="/">To the card table</a>';
         if (note && A.ready && !A.closed) html += '<p class="arc-note bad">' + esc(note) + '</p>';
+        if (label !== 'Start' && A.ready && A.signedIn && !A.closed) html += landed();
         el.innerHTML = html;
       });
     }
@@ -150,6 +205,8 @@
       });
     });
     A.onChange(draw);
+    asked.over = function (score) { return A.score(machine, score); };
+    asked.best = function () { return A.best[machine] || 0; };
     return asked;
   };
 

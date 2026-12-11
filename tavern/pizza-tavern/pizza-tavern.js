@@ -21,9 +21,9 @@
   const tableX = l => laneX(l) + 37;
   const cookAt = l => laneX(l) + 25;
 
-  // ---------- best score (this device only, until trophies come) ----------
-  function best() { try { return +localStorage.getItem(BEST) || 0; } catch (e) { return 0; } }
-  function saveBest(n) { try { localStorage.setItem(BEST, String(n)); } catch (e) { } }
+  // ---------- best score: your own best on record at the Arcade (it follows your account, not the device) ----------
+  function best() { return tryStart.best(); }
+  function saveBest() { } // the Arcade saves every score when the game ends (tryStart.over)
 
   // ---------- sounds: a few short beeps, made in code ----------
   let audio = null, soundOn = true;
@@ -325,12 +325,12 @@
       if (navigator.vibrate) try { navigator.vibrate(60); } catch (err) { }
       if (e.why !== 'angry') { float(WHY[e.why], e.why === 'wasted' ? tableX(e.lane) - 10 : guestX(e.lane) + 8, Math.max(52, e.y + (e.why === 'wasted' ? 26 : -6)), '#ff6b70', 9, 1.1); splats.push({ x: e.why === 'wasted' ? tableX(e.lane) : guestX(e.lane) + 6, y: e.why === 'wasted' ? F.topY + 2 : e.y - 14, t: 0, color: SPLAT[e.kind] }); }
     }
-    else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); setTimeout(showOver, 1100); }
+    else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); setTimeout(showOver, 1100); tryStart.over(s.score); } // the Arcade saves the score
   }
   function showOver() {
     const old = best(), n = s.score; if (n > old) saveBest(n);
     $('final').textContent = (n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests') + ' and reached level ' + Math.max(1, s.level);
-    $('finalSub').textContent = n > old && n > 0 ? 'A new best for this cabinet!' : 'Best on this cabinet: ' + Math.max(old, n);
+    $('finalSub').textContent = n > old && n > 0 ? 'A new best for you!' : 'Your best: ' + Math.max(old, n);
     $('overCard').classList.remove('hidden');
   }
 
