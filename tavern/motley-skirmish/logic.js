@@ -10,6 +10,8 @@
   var TUNE = {
     cell: 20, cols: 64, rows: 36,
 
+    slow: 3,                   // the whole game runs this many times slower than the numbers below say, so players can watch and think. Money is not slowed.
+
     startMoney: 100,
     startHorde: 10,            // Peasants or Zombies each fort starts with
     maxUnits: 20,              // everything a side has on the map
@@ -17,7 +19,10 @@
 
     incomeRate: 2,             // money per second, the same for both teams
     incomeLoad: 10,            // it arrives in lumps of this size
-    gardenHp: 500,             // Good's one protected plot. Destroy it and Good earns nothing.
+    gardenHp: 500,             // Good's protected plot inside the walls. It pays half of Good's income by itself.
+    fieldHp: 500,              // Good's second plot, outside the walls. Peasants carry the other half home from it.
+    haulers: 10,               // Peasants needed on the field for the full outside half
+    haulTime: 2,               // seconds a Peasant spends picking before walking back
     graveHp: 900,              // each graveyard. Evil's income is shared out across the ones still standing.
 
     armyCost: 80,
@@ -45,7 +50,9 @@
     peasant:    { name: 'Peasant',       cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
     zombie:     { name: 'Zombie',        cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
     mob:        { name: 'Angry mob',     cls: 'swarm',   hp: 45,  speed: 3.6, dmg: 6,  cd: 0.8, range: 0.9 },
-    idiot:      { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5 },
+    skeleton:   { name: 'Black skeleton', cls: 'swarm',  hp: 45,  speed: 3.6, dmg: 6,  cd: 0.8, range: 0.9 },
+    idiot:      { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'peasant', into: 'mob', move: 'Incite the mob' },
+    necromancer: { name: 'Necromancer',  cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'zombie', into: 'skeleton', move: 'Raise the black skeletons' },
     blacksmith: { name: 'Blacksmith',    cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     alchemist:  { name: 'Alchemist',     cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     barbarian:  { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 },
@@ -55,7 +62,8 @@
     tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.6, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
     trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.3, dmg: 70, cd: 5,   range: 10,  cost: 100, time: 14, shot: 'boulder' }
   };
-  var TRAIN = { good: ['idiot', 'blacksmith', 'barbarian', 'elf', 'tank'], evil: ['alchemist', 'troll', 'cyclops', 'trebuchet'] };
+  /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
+  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank'], evil: ['necromancer', 'troll', 'cyclops', 'trebuchet'] };
 
   /* Who is strong against whom. Swarm beats Shooter, Shooter beats Bruiser, Bruiser beats Swarm, Swarm beats Siege. */
   var MULT = {
@@ -75,6 +83,7 @@
     gate: [{ x: 16, y: 26 }, { x: 16, y: 27 }],
     home: { x: 8, y: 26, w: 3, h: 3 },
     garden: { x: 12, y: 29, w: 3, h: 3 },      // the fourth corner of the yard: a Good keep's protected plot
+    field: { x: 23, y: 26, w: 3, h: 3 },       // a Good keep's second plot, out in the open in front of the gate
     inside: [
       { x: 4, y: 23, w: 3, h: 3 },
       { x: 12, y: 23, w: 3, h: 3 },
@@ -127,6 +136,7 @@
         gate: FORT0.gate.map(rotCell),
         home: rotRect(FORT0.home),
         garden: rotRect(FORT0.garden),
+        field: rotRect(FORT0.field),
         inside: FORT0.inside.map(rotRect),
         outside: FORT0.outside.map(rotRect)
       }
@@ -191,6 +201,7 @@
       lots: [],
       graves: [],
       gardens: [],
+      fields: [],
       sections: [],
       units: [],
       shots: [],
@@ -202,6 +213,7 @@
       var f = MAP.forts[side], good = s.sides[side].team === 'good';
       s.homes.push({ side: side, rect: f.home, queue: [], hp: TUNE.keepHp, maxHp: TUNE.keepHp });
       s.gardens.push({ side: side, rect: f.garden, exists: good, hp: good ? TUNE.gardenHp : 0, maxHp: TUNE.gardenHp });
+      s.fields.push({ side: side, rect: f.field, exists: good, hp: good ? TUNE.fieldHp : 0, maxHp: TUNE.fieldHp });
       for (i = 0; i < f.inside.length; i++) s.lots.push({ id: s.lots.length, side: side, inside: true, rect: f.inside[i], building: null });
       for (i = 0; i < f.outside.length; i++) s.lots.push({ id: s.lots.length, side: side, inside: false, rect: f.outside[i], building: null });
       for (i = 0; i < 4; i++) s.sections.push({ id: side * 4 + i, side: side, k: i, hp: TUNE.wallHp, maxHp: TUNE.wallHp, broken: false });
@@ -210,7 +222,10 @@
     rebuildBlocked(s);
     for (side = 0; side < 2; side++) {
       var gate = MAP.forts[side].gate[0];
-      for (i = 0; i < TUNE.startHorde; i++) spawnNear(s, side, s.homes[side].rect, gate.x, gate.y, TEAMS[s.sides[side].team].basic, 2);
+      for (i = 0; i < TUNE.startHorde; i++) {
+        var made = spawnNear(s, side, s.homes[side].rect, gate.x, gate.y, TEAMS[s.sides[side].team].basic, 2);
+        if (made.kind === 'peasant') made.haul = true;     // Good's Peasants start out working the outside plot
+      }
     }
     s.events.length = 0;
     return s;
@@ -235,10 +250,21 @@
     return n;
   }
 
+  function haulerCount(s, side) {
+    var n = 0;
+    for (var i = 0; i < s.units.length; i++) if (s.units[i].side === side && s.units[i].haul && s.units[i].hp > 0) n++;
+    return n;
+  }
+
   /* How much of the full income a side is getting, from 0 to 1.
-     Good: all of it while the garden stands. Evil: a fifth for every graveyard still standing. */
+     Good: half from the plot inside the walls, which pays by itself, and half from the plot outside,
+     in step with how many of 10 Peasants are working it. Evil: a fifth for every graveyard still standing. */
   function incomeShare(s, side) {
-    if (s.sides[side].team === 'good') return s.gardens[side].hp > 0 ? 1 : 0;
+    if (s.sides[side].team === 'good') {
+      var inside = s.gardens[side].hp > 0 ? 0.5 : 0;
+      var outside = s.fields[side].hp > 0 ? 0.5 * Math.min(1, haulerCount(s, side) / TUNE.haulers) : 0;
+      return inside + outside;
+    }
     var n = 0;
     for (var i = 0; i < s.graves.length; i++) if (s.graves[i].hp > 0) n++;
     return n / s.graves.length;
@@ -268,7 +294,8 @@
       id: s.nextId++, side: side, kind: kind, cls: k.cls, hp: k.hp, maxHp: k.hp,
       x: x, y: y, path: [], face: side === 0 ? 1 : -1,
       cd: 0, think: 0, repath: 0, target: null, forced: false, dest: null, run: false, anim: 0, inciteCd: 0, skip: {},
-      job: null, hold: false, fixing: false
+      job: null, hold: false, fixing: false,
+      haul: false, carry: false, hstate: 0, htimer: 0
     };
     s.units.push(u);
     return u;
@@ -476,6 +503,7 @@
       var many = ids.length > 1;
       var tx = x + (many ? (k % 4 - 1.5) * 0.9 : 0), ty = y + (many ? (Math.floor(k / 4) % 5) * 0.9 : 0);
       u.target = null; u.forced = false; u.path = []; u.repath = 0; u.job = null; u.fixing = false;
+      u.haul = false; u.carry = false; u.hstate = 0;       // a Peasant given marching orders leaves the field
       u.hold = true;                                       // a Blacksmith told to move stays put until given a wall
       u.dest = { x: tx, y: ty }; u.run = !!run;
       if (u.run) { var p = findPath(s, u.side, u.x, u.y, tx, ty); u.path = p || []; if (!p) { u.dest = null; u.run = false; } }
@@ -507,25 +535,44 @@
       var info = targetInfo(s, ref, u.x, u.y);
       if (!info || !canHit(s, u, info)) { refused.push(uid); return; }
       u.target = { k: ref.k, id: ref.id }; u.forced = true; u.dest = null; u.run = false; u.path = []; u.repath = 0; u.skip = {};
+      u.haul = false; u.carry = false; u.hstate = 0;
     });
     return refused;
   }
 
-  /* The Village Idiot's one move: every Peasant near him picks up a torch. There is no going back. */
-  function inciteTargets(s, idiot) {
+  /* Send Peasants back to work the outside plot. Returns the ids that cannot. */
+  function orderHaul(s, ids) {
+    var refused = [];
+    ids.forEach(function (uid) {
+      var u = unitById(s, uid);
+      if (!u) return;
+      var f = s.fields[u.side];
+      if (u.kind !== 'peasant' || !f.exists || f.hp <= 0) { refused.push(uid); return; }
+      u.haul = true; u.carry = false; u.hstate = 0; u.target = null; u.forced = false; u.dest = null; u.run = false; u.path = []; u.repath = 0;
+    });
+    return refused;
+  }
+
+  /* The Village Idiot's one move: every Peasant near him picks up a torch and joins the mob.
+     The Necromancer's is the same thing for Evil: every Zombie near him rises as a black skeleton.
+     There is no going back from either. */
+  function inciteTargets(s, leader) {
+    var k = KINDS[leader.kind];
+    if (!k.turns) return [];
     return s.units.filter(function (p) {
-      return p.side === idiot.side && p.kind === 'peasant' && dist(p.x, p.y, idiot.x, idiot.y) <= TUNE.inciteRadius;
+      return p.side === leader.side && p.kind === k.turns && dist(p.x, p.y, leader.x, leader.y) <= TUNE.inciteRadius;
     });
   }
-  function incite(s, idiotId) {
-    var u = unitById(s, idiotId);
-    if (!u || u.kind !== 'idiot' || u.inciteCd > 0) return 0;
-    var near = inciteTargets(s, u);
+  function incite(s, leaderId) {
+    var u = unitById(s, leaderId);
+    if (!u || !KINDS[u.kind].turns || u.inciteCd > 0) return 0;
+    var near = inciteTargets(s, u), into = KINDS[u.kind].into;
     near.forEach(function (p) {
-      p.kind = 'mob'; p.cls = 'swarm'; p.hp = p.maxHp = KINDS.mob.hp;
+      p.kind = into; p.cls = KINDS[into].cls; p.hp = p.maxHp = KINDS[into].hp;
       p.path = []; p.target = null; p.dest = null; p.run = false; p.cd = 0; p.think = 0;
+      p.haul = false; p.carry = false; p.hstate = 0;
     });
-    if (near.length) { u.inciteCd = TUNE.inciteCooldown; s.events.push({ type: 'incite', side: u.side, x: u.x, y: u.y, n: near.length }); }
+    if (near.length) { u.inciteCd = TUNE.inciteCooldown; s.events.push({ type: 'incite', side: u.side, x: u.x, y: u.y, n: near.length, kind: u.kind }); }
     return near.length;
   }
 
@@ -541,6 +588,7 @@
     s.units.forEach(function (u) {
       if (!u.path.length) return;
       u.path = []; u.repath = 0; u.run = false; u.fixing = false;
+      if (u.haul) u.hstate = u.carry ? 5 : 0;
     });
   }
 
@@ -572,6 +620,7 @@
     if (ref.k === 'lot') { o = s.lots[ref.id]; if (!o || !o.building) return null; owner = o.side; }
     else if (ref.k === 'home') { o = s.homes[ref.id]; if (!o || o.hp <= 0) return null; owner = o.side; }
     else if (ref.k === 'garden') { o = s.gardens[ref.id]; if (!o || !o.exists || o.hp <= 0) return null; owner = o.side; }
+    else if (ref.k === 'field') { o = s.fields[ref.id]; if (!o || !o.exists || o.hp <= 0) return null; owner = o.side; }
     else if (ref.k === 'grave') { o = s.graves[ref.id]; if (!o || o.hp <= 0) return null; owner = -1; }
     else return null;
     p = nearestOnRect(o.rect, fx, fy);
@@ -615,6 +664,7 @@
     for (i = 0; i < s.lots.length; i++) if (s.lots[i].side === foe && s.lots[i].building) consider({ k: 'lot', id: i }, pen);
     consider({ k: 'home', id: foe }, pen);
     consider({ k: 'garden', id: foe }, pen);
+    consider({ k: 'field', id: foe }, pen);
     // nobody goes for a graveyard on their own: that takes an order, so armies do not stop at every headstone they pass
     if (k.cls === 'siege') for (i = 0; i < 4; i++) consider({ k: 'wall', id: foe * 4 + i }, 0);
     return best;
@@ -642,8 +692,8 @@
       o.hp -= dmg;
       s.events.push({ type: 'hit', x: o.rect.x + 1.5, y: o.rect.y + 1.5 });
       if (o.hp <= 0) { o.hp = 0; s.winner = 1 - ref.id; s.events.push({ type: 'win', side: 1 - ref.id }); }
-    } else if (ref.k === 'garden' || ref.k === 'grave') {
-      o = ref.k === 'garden' ? s.gardens[ref.id] : s.graves[ref.id];
+    } else if (ref.k === 'garden' || ref.k === 'grave' || ref.k === 'field') {
+      o = ref.k === 'garden' ? s.gardens[ref.id] : ref.k === 'field' ? s.fields[ref.id] : s.graves[ref.id];
       if (!o || o.hp <= 0) return;
       o.hp -= dmg;
       s.events.push({ type: 'hit', x: o.rect.x + o.rect.w / 2, y: o.rect.y + o.rect.h / 2 });
@@ -718,8 +768,34 @@
     return true;
   }
 
+  /* A Peasant on the outside plot: walk out, pick, carry it home, again. They do not fight while they work. */
+  function haulHome(s, u) {
+    var ring = ringCells(s, s.homes[u.side].rect, u.side, 1), best = null, bd = 1e9;
+    for (var i = 0; i < ring.length; i++) {
+      var d = dist(ring[i].x + 0.5, ring[i].y + 0.5, u.x, u.y);
+      if (d < bd) { bd = d; best = ring[i]; }
+    }
+    var p = best ? findPath(s, u.side, u.x, u.y, best.x + 0.5, best.y + 0.5) : null;
+    if (p) { u.path = p; u.hstate = 2; } else u.hstate = 5;
+  }
+  function stepHauler(s, u, dt) {
+    var k = KINDS[u.kind], f = s.fields[u.side];
+    if (!f.exists || f.hp <= 0) { u.haul = false; u.carry = false; u.hstate = 0; u.path = []; return; }
+    u.repath -= dt;
+    if (u.path.length) { moveAlong(u, dt, k.speed); return; }
+    if (u.hstate === 3) { u.hstate = 1; u.htimer = TUNE.haulTime; return; }                 // reached the plot
+    if (u.hstate === 1) { u.htimer -= dt; if (u.htimer <= 0) { u.carry = true; haulHome(s, u); } return; }
+    if (u.hstate === 5) { if (u.repath <= 0) { u.repath = 1; haulHome(s, u); } return; }
+    if (u.hstate === 2) { u.carry = false; u.hstate = 0; }                                  // dropped it at the keep
+    if (u.repath > 0) return;
+    u.repath = 1;
+    var p = findPath(s, u.side, u.x, u.y, f.rect.x + 0.5 + (u.id % 3) * 0.9, f.rect.y + 0.6 + (Math.floor(u.id / 3) % 3) * 0.8);
+    if (p) { u.path = p; u.hstate = 3; }
+  }
+
   function stepFighter(s, u, dt) {
     var k = KINDS[u.kind];
+    if (u.haul) { stepHauler(s, u, dt); return; }
     u.cd -= dt; u.think -= dt; u.repath -= dt;
     if (u.anim > 0) u.anim -= dt;
     if (u.inciteCd > 0) u.inciteCd -= dt;
@@ -758,7 +834,7 @@
         var p = findPath(s, u.side, u.x, u.y, info.x, info.y);
         if (!p && k.range > 2) p = standoff(s, u, info, k.range);
         if (!p) {                                       // cannot get there: leave it alone for a few seconds
-          u.skip[u.target.k + ':' + u.target.id] = s.time + 3;
+          u.skip[u.target.k + ':' + u.target.id] = s.time + 3 * TUNE.slow;
           u.target = null; u.forced = false; u.path = [];
           return;
         }
@@ -872,7 +948,11 @@
     queue[0].timer -= dt;
     if (queue[0].timer > 0) return;
     var made = spawnNear(s, side, rect, C / 2, R / 2, queue[0].kind, depth);
-    if (made) { queue.shift(); s.events.push({ type: 'trained', side: side, id: made.id }); }
+    if (made) {
+      queue.shift(); s.events.push({ type: 'trained', side: side, id: made.id });
+      // a new Peasant goes to the outside plot if it is short of hands
+      if (made.kind === 'peasant' && s.fields[side].hp > 0 && haulerCount(s, side) < TUNE.haulers) made.haul = true;
+    }
     else queue[0].timer = 0.5;
   }
 
@@ -880,7 +960,8 @@
     if (!(dt > 0) || s.winner !== null) return;
     if (dt > 0.1) dt = 0.1;
     s.time += dt;
-    var i;
+    var real = dt, i;
+    dt = dt / TUNE.slow;                                     // building, training, walking and fighting all run slow
     for (i = 0; i < s.lots.length; i++) {
       var lot = s.lots[i], b = lot.building;
       if (!b) continue;
@@ -892,7 +973,7 @@
     for (i = 0; i < 2; i++) {
       stepQueue(s, s.homes[i].queue, i, s.homes[i].rect, dt, 2);
       var sd = s.sides[i];                                  // income: automatic, and the same for both teams
-      sd.purse += TUNE.incomeRate * incomeShare(s, i) * dt;
+      sd.purse += TUNE.incomeRate * incomeShare(s, i) * real;   // money keeps its own pace
       if (sd.purse >= TUNE.incomeLoad) {
         sd.purse -= TUNE.incomeLoad; sd.money += TUNE.incomeLoad; sd.earned += TUNE.incomeLoad;
         s.events.push({ type: 'deposit', side: i, amount: TUNE.incomeLoad });
@@ -912,7 +993,7 @@
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, MULT: MULT, T: T, MAP: MAP,
     newGame: newGame, step: step,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
-    trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare,
+    trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul,
     orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
     incite: incite, inciteTargets: inciteTargets,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,
