@@ -14,6 +14,7 @@
   let firedAt = -9;             // for the arm swing
   const held = { left: false, right: false, fire: false };
   let craters = [], bits = [], floats = [], banner = null, hurtFlash = 0, shake = 0;
+  let paused = false;           // true while the How to play card is open
 
   // ---------- best score: your own best on record at the Arcade (it follows your account, not the device) ----------
   function best() { return tryStart.best(); }
@@ -162,7 +163,17 @@
     const y = d.y - 10 + bob - (1 - pop) * 14;
     circle(d.x, y, 11, '#0a0e18cc');
     ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(d.x, y, 11, 0, 7); ctx.stroke();
-    drawAmmo(d.kind, d.x, y + (d.kind === 'bomb' ? 1.5 : 0), 5);
+    drawAmmo(d.kind, d.x, y, 5);
+  }
+
+  // mud left by a water balloon: a wet brown patch that dries at the end
+  function drawMud(m) {
+    const a = Math.min(1, (m.life - m.t) / 1.2, m.t / 0.2);
+    ctx.save(); ctx.globalAlpha = a;
+    ellipse(m.x, m.y, m.r, m.r * 0.6, '#3b2a17'); ellipse(m.x - 3, m.y - 2, m.r * 0.86, m.r * 0.5, '#4d3820');
+    for (let i = 0; i < 7; i++) { const ang = i * 0.9 + 0.4, rr = m.r * (0.35 + (i % 3) * 0.17); ellipse(m.x + Math.cos(ang) * rr, m.y + Math.sin(ang) * rr * 0.55, 6 + (i % 2) * 3, 2.5 + (i % 2), i % 2 ? '#2c1f10' : '#6a4f2e'); }
+    ellipse(m.x - m.r * 0.3, m.y - m.r * 0.18, m.r * 0.22, m.r * 0.07, '#9a7a4a66'); // a wet shine
+    ctx.restore();
   }
 
   function drawFire(f) {
@@ -230,11 +241,12 @@
     if (p >= 1 && mode === 'play') { ctx.fillStyle = `rgba(255,240,180,${0.25 + 0.2 * Math.sin(s.t * 8)})`; ctx.fillRect(x - bw / 2, y + 20, bw, 5); }
   }
 
-  const POWER_COLOR = { rock: '#f2c14e', fire: '#ff7a1a', ice: '#9ad8ff', bomb: '#c9c9c9' };
-  const POWER_NAME = { fire: 'Fire rocks', ice: 'Snowballs', bomb: 'Bombs' };
+  const POWER_COLOR = { rock: '#f2c14e', fire: '#ff7a1a', ice: '#9ad8ff', water: '#4aa3ff', bomb: '#c9c9c9' };
+  const POWER_NAME = { fire: 'Fire rocks', ice: 'Snowballs', water: 'Water balloons' };
   function drawAmmo(kind, x, y, rr) {
     if (kind === 'ice') { circle(x, y, rr * 0.6, '#f4fbff'); circle(x - rr * 0.2, y - rr * 0.2, rr * 0.25, '#ffffff'); ctx.strokeStyle = '#9ad8ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, rr * 0.6, 0, 7); ctx.stroke(); }
     else if (kind === 'bomb') { circle(x, y, rr * 1.05, '#1e1e24'); circle(x - rr * 0.35, y - rr * 0.35, rr * 0.3, '#4a4a58'); ctx.strokeStyle = '#a07a4a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + rr * 0.5, y - rr * 0.8); ctx.lineTo(x + rr * 0.9, y - rr * 1.4); ctx.stroke(); circle(x + rr * 0.95, y - rr * 1.5, 1.5 + Math.random() * 1.5, Math.random() < 0.5 ? '#ffd23a' : '#ff7a1a'); }
+    else if (kind === 'water') { circle(x, y, rr * 1.05, '#2f7fe0'); circle(x - rr * 0.35, y - rr * 0.35, rr * 0.35, '#bfe0ff'); ctx.fillStyle = '#2f7fe0'; ctx.beginPath(); ctx.moveTo(x - rr * 0.3, y - rr * 0.95); ctx.lineTo(x + rr * 0.3, y - rr * 0.95); ctx.lineTo(x, y - rr * 1.5); ctx.fill(); }
     else if (kind === 'fire') { circle(x, y, rr * 1.5, '#ff7a1a44'); circle(x, y, rr, '#6a4a3a'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#ff9a2a'); flame(x, y - rr * 0.6, rr * 0.6, 3); }
     else { circle(x, y, rr, '#7d7d7d'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#a5a5a5'); circle(x + rr * 0.35, y + rr * 0.3, rr * 0.25, '#5f5f5f'); }
   }
@@ -248,7 +260,7 @@
 
   function drawBlast(b) {
     const size = G.blastSize(b.kind), q = Math.min(1, b.t / 0.35), fade = 1 - b.t / 1.2;
-    const flash = b.kind === 'ice' ? '220,245,255' : b.kind === 'bomb' ? '255,240,200' : '255,230,150', ring = b.kind === 'ice' ? '170,225,255' : b.kind === 'fire' ? '255,120,40' : '255,190,90';
+    const flash = b.kind === 'ice' ? '220,245,255' : b.kind === 'water' ? '190,225,255' : b.kind === 'bomb' ? '255,240,200' : '255,230,150', ring = b.kind === 'ice' ? '170,225,255' : b.kind === 'water' ? '90,165,255' : b.kind === 'fire' ? '255,120,40' : '255,190,90';
     if (b.t < 0.12) circle(b.x, b.y, size * (b.kind === 'bomb' ? 0.9 : 0.7), `rgba(${flash},${0.75 * (1 - b.t / 0.12)})`);
     ctx.strokeStyle = `rgba(${ring},${0.8 * fade})`; ctx.lineWidth = (b.kind === 'bomb' ? 5 : 3) * fade + 0.5;
     ctx.beginPath(); ctx.arc(b.x, b.y, size * (0.3 + 0.7 * (1 - (1 - q) * (1 - q))), 0, 7); ctx.stroke();
@@ -280,6 +292,7 @@
     ctx.setTransform(sx, 0, 0, sy, shx * sx, shy * sy);
     ctx.drawImage(bg, 0, 0, F.w, F.h);
     for (const c of craters) { const a = Math.min(1, c.life / 2), m = c.big ? 1.5 : 1; ellipse(c.x, c.y, 16 * m, 7 * m, `rgba(20,14,8,${0.55 * a})`); ellipse(c.x, c.y - 1, 11 * m, 4 * m, `rgba(60,44,26,${0.5 * a})`); }
+    for (const m of s.muds) drawMud(m);
     for (const f of s.fires) drawFire(f);
     for (const d of s.drops) drawDrop(d);
     for (const b of s.blasts) drawBlast(b);
@@ -300,11 +313,12 @@
   const KILL_BITS = { zombie: '#8fa67a', ghost: '#dceeff', skeleton: '#efe9d6', troll: '#7a8a3c', stoneTroll: '#7d8aa6' };
   function burst(x, y, n, colors, speed) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (0.3 + Math.random()) * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: colors[i % colors.length] }); } }
   function handle(e) {
-    if (e.type === 'fire') { firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); }
+    if (e.type === 'fire') { firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); if (e.kind === 'bomb') bombUi(); }
     else if (e.type === 'lever') { sfx('lever'); leverUi(); if (navigator.vibrate) try { navigator.vibrate(8); } catch (err) { } }
     else if (e.type === 'ready') { if (G.ammo(s) !== 'ice') sfx('ready'); }
     else if (e.type === 'land') {
       if (e.kind === 'ice') { burst(e.x, e.y, 10, ['#f4fbff', '#9ad8ff'], 50); sfx('ice'); }
+      else if (e.kind === 'water') { burst(e.x, e.y, 22, ['#bfe0ff', '#4aa3ff', '#4d3820'], 110); shake = Math.max(shake, 0.3); sfx('splash'); }
       else {
         craters.push({ x: e.x, y: e.y, life: 6, big: e.kind === 'bomb' }); if (craters.length > 14) craters.shift();
         burst(e.x, e.y, e.kind === 'bomb' ? 30 : 14, e.kind === 'fire' ? ['#ff7a1a', '#ffd23a', '#5a4630'] : ['#5a4630', '#6b5438'], e.kind === 'bomb' ? 150 : 90);
@@ -315,12 +329,12 @@
     }
     else if (e.type === 'kill') { burst(e.x, e.y, 8, [KILL_BITS[e.kind] || '#8fa67a'], 70); floats.push({ x: e.x, y: e.y - 20, text: '+' + e.points, color: '#f2c14e', life: 1.0, big: e.points >= 2 }); sfx('hit'); }
     else if (e.type === 'rise') { burst(e.x, e.y + 6, 12, ['#4a3820', '#2a1f12'], 40); sfx('rise'); }
-    else if (e.type === 'power') { banner = { text: POWER_NAME[e.kind] + '!', sub: { fire: 'They leave the ground burning', ice: 'Auto-fire snowballs that freeze', bomb: 'Huge blast, double hit' }[e.kind], color: POWER_COLOR[e.kind], t: 0, life: 1.6 }; sfx('power'); }
+    else if (e.type === 'power') { banner = { text: POWER_NAME[e.kind] + '!', sub: { fire: 'They leave the ground burning', ice: 'Auto-fire snowballs that freeze', water: 'They leave mud that slows the horde' }[e.kind], color: POWER_COLOR[e.kind], t: 0, life: 1.6 }; sfx('power'); }
     else if (e.type === 'powerEnd') sfx('powerEnd');
     else if (e.type === 'drop') sfx('drop');
     else if (e.type === 'dropGone') burst(e.x, e.y - 10, 6, ['#ffffff88'], 30);
     else if (e.type === 'hurt') { hurtFlash = 1; shake = 1; sfx('hurt'); const l = $('lives'); l.classList.remove('hit'); void l.offsetWidth; l.classList.add('hit'); }
-    else if (e.type === 'wave') { banner = { text: 'Wave ' + e.wave, sub: newcomers(e.wave) || (e.wave === 1 ? 'Here they come' : G.waveSize(e.wave) + ' coming'), color: '#f2c14e', t: 0, life: 1.8 }; sfx('wave'); }
+    else if (e.type === 'wave') { banner = { text: 'Wave ' + e.wave, sub: newcomers(e.wave) || (e.wave === 1 ? 'Here they come' : G.waveSize(e.wave) + ' coming'), color: '#f2c14e', t: 0, life: 1.8 }; sfx('wave'); bombUi(); }
     else if (e.type === 'cleared') { banner = { text: 'Wave cleared', sub: 'Reload and get ready', color: '#9ad17a', t: 0, life: T.breakTime - 0.4 }; sfx('cleared'); }
     else if (e.type === 'over') gameOver();
   }
@@ -339,7 +353,14 @@
     fb.style.setProperty('--p', p.toFixed(3));
     fb.classList.toggle('wait', p < 1);
     const am = G.ammo(s); fb.dataset.ammo = am;
-    $('fireLabel').textContent = p < 1 && am !== 'ice' ? 'RELOADING' : { rock: 'FIRE', fire: 'FIRE ROCK', ice: 'AUTO SNOW', bomb: 'BOMB' }[am];
+    $('fireLabel').textContent = p < 1 && am !== 'ice' ? 'RELOADING' : { rock: 'FIRE', fire: 'FIRE ROCK', ice: 'AUTO SNOW', water: 'BALLOON' }[am];
+    const bb = $('bomb'), can = G.canBomb(s) && mode === 'play';
+    if (bb.classList.contains('off') === can) bb.classList.toggle('off', !can);
+  }
+  // the bomb button: one black dot for every bomb still in hand this wave
+  function bombUi() {
+    $('bombLeft').innerHTML = Array.from({ length: T.bombsPerWave }, (_, i) => `<i class="${i < s.bombs ? 'on' : ''}"></i>`).join('');
+    $('bomb').setAttribute('aria-label', 'Throw a bomb. ' + s.bombs + ' left this wave.');
   }
   // the lever on the right: its handle sits on one of the notches, top is furthest
   function leverUi() {
@@ -351,7 +372,7 @@
   function startGame() {
     s = G.newGame({ wave: startWave }); craters = []; bits = []; floats = []; banner = null; firedAt = -9;
     mode = 'play'; $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
-    leverUi(); hud(); sfx('tap');
+    leverUi(); bombUi(); hud(); sfx('tap');
   }
   function gameOver() {
     mode = 'over'; overAt = performance.now();
@@ -367,7 +388,7 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!document.hidden) {
-      if (mode === 'play') {
+      if (mode === 'play' && !paused) {
         if (held.fire) G.fire(s);
         G.step(s, dt, held, Math.random);
       }
@@ -385,15 +406,17 @@
   }
 
   // ---------- keyboard ----------
-  const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ' ': 'fire', Enter: 'fire' };
+  const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ' ': 'fire', Enter: 'fire', b: 'bomb', B: 'bomb' };
   window.addEventListener('keydown', e => {
     const k = KEYS[e.key]; if (!k) return;
+    if (paused) { return; }
     e.preventDefault();
     if (mode !== 'play') { if (k === 'fire' && !e.repeat && performance.now() - overAt > 800) tryStart(); return; }
     if (k === 'left' || k === 'right') held[k] = true;
     else if (k === 'up' && !e.repeat) G.lever(s, 1);
     else if (k === 'down' && !e.repeat) G.lever(s, -1);
     else if (k === 'fire') { held.fire = true; if (!e.repeat) G.fire(s); }
+    else if (k === 'bomb' && !e.repeat) G.bomb(s);
   });
   window.addEventListener('keyup', e => { const k = KEYS[e.key]; if (k === 'left' || k === 'right' || k === 'fire') held[k] = false; });
   window.addEventListener('blur', () => { held.left = held.right = held.fire = false; });
@@ -426,6 +449,12 @@
     lv.addEventListener('contextmenu', e => e.preventDefault());
   })();
   holdButton('fire', 'fire', () => G.fire(s));
+  holdButton('bomb', null, () => G.bomb(s));
+  // How to play: the small i at the top opens it over the field, and the game waits while it is open
+  function info(open) { paused = open; held.left = held.right = held.fire = false; $('infoCard').classList.toggle('hidden', !open); if (open) $('infoCard').scrollTop = 0; }
+  $('info').addEventListener('click', () => info(!paused));
+  $('infoClose').addEventListener('click', () => info(false));
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && paused) info(false); });
   // The Arcade (arcade/cabinet.js) draws the Start and Play again buttons, and a game only starts once a credit is used.
   const tryStart = window.ARCADE.cabinet('trebuchet', startGame);
 
@@ -461,6 +490,7 @@
       else if (kind === 'over') tone('sawtooth', 300, 60, 0.9, 0.15);
       else if (kind === 'bomb') { tone('sine', 55, 25, 0.7, 0.7); noise(0.6, 0.6, 700); }
       else if (kind === 'ice') { noise(0.12, 0.2, 4000); tone('sine', 1500, 900, 0.12, 0.06); }
+      else if (kind === 'splash') { noise(0.35, 0.35, 1800); tone('sine', 420, 140, 0.25, 0.12); }
       else if (kind === 'throwIce') tone('sine', 500, 300, 0.06, 0.06);
       else if (kind === 'rise') { noise(0.5, 0.15, 300); tone('triangle', 180, 120, 0.5, 0.06); }
       else if (kind === 'power') { tone('triangle', 523, 523, 0.1, 0.2); tone('triangle', 784, 784, 0.1, 0.2, 0.1); tone('triangle', 1046, 1046, 0.25, 0.2, 0.2); }
@@ -469,8 +499,12 @@
       else if (kind === 'tap') tone('sine', 900, 800, 0.04, 0.08);
     } catch (e) { }
   }
-  function soundUi() { const b = $('sound'); b.textContent = soundOn ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', soundOn); }
+  const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
+  function soundUi() {
+    const b = $('sound'); b.setAttribute('aria-pressed', soundOn); b.setAttribute('aria-label', soundOn ? 'Sound is on' : 'Sound is off');
+    b.innerHTML = SPEAKER + (soundOn ? '<path d="M13 7a4.5 4.5 0 010 6M15 4.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' : '<path d="M13 7.5l5 5M18 7.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>');
+  }
   $('sound').addEventListener('click', () => { soundOn = !soundOn; try { localStorage.setItem('tavern-trebuchet-sound', soundOn ? 'on' : 'off'); } catch (e) { } soundUi(); sfx('tap'); });
 
-  soundUi(); leverUi(); hud(); requestAnimationFrame(frame);
+  soundUi(); leverUi(); bombUi(); hud(); requestAnimationFrame(frame);
 })();
