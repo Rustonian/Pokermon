@@ -72,8 +72,8 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(s.gardens[0].exists && s.gardens[0].hp === TUNE.gardenHp, 'Good has its protected plot');
   check(!s.gardens[1].exists, 'Evil has no plot');
   check(s.fields[0].exists && !s.fields[1].exists, 'Good has a second plot, Evil does not');
-  check(MAP.terrain[MAP.forts[0].field.y * C + MAP.forts[0].field.x] === T.GRASS, 'the second plot is outside the walls');
-  check(L.haulerCount(s, 0) === TUNE.startHorde && L.haulerCount(s, 1) === 0, 'Good starts with its Peasants on the outside plot');
+  check(MAP.terrain[MAP.forts[0].field.y * C + MAP.forts[0].field.x] === T.YARD && MAP.terrain[MAP.forts[1].field.y * C + MAP.forts[1].field.x] === T.YARD, 'the second plot is inside the walls too');
+  check(L.haulerCount(s, 0) === 2 && L.haulerCount(s, 1) === 0, 'Good starts with two Peasants on its plots and eight free');
   check(MAP.terrain[MAP.forts[0].garden.y * C + MAP.forts[0].garden.x] === T.YARD, 'the plot is inside the walls');
   var rects = s.lots.map(function (l) { return l.rect; }).concat(s.homes.map(function (h) { return h.rect; }), s.graves.map(function (g) { return g.rect; }), s.gardens.map(function (g) { return g.rect; }), s.fields.map(function (g) { return g.rect; }));
   for (var i = 0; i < rects.length; i++) for (var j = i + 1; j < rects.length; j++) {
@@ -153,36 +153,43 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
     check(Math.abs(s.sides[0].earned - 120 * TUNE.incomeRate) <= TUNE.incomeLoad, 'at the set rate: ' + s.sides[0].earned + ' in two minutes');
     check(s.sides[0].money === TUNE.startMoney + s.sides[0].earned, 'and it all lands in the purse');
   });
-  // Good: half from the plot inside, half carried in from the plot outside
+  // Good: two plots inside the walls, each worth half, and half of that with nobody tending it
   var s = L.newGame('good', 'evil');
-  var peasants = s.units.filter(function (u) { return u.side === 0; });
-  check(L.incomeShare(s, 0) === 1, 'ten Peasants on the outside plot, full income');
-  peasants.slice(0, 5).forEach(function (u) { u.hp = 0; }); run(s, 0.1);
-  check(Math.abs(L.incomeShare(s, 0) - 0.75) < 1e-9, 'lose five Peasants, lose a quarter of the income');
-  peasants.forEach(function (u) { u.hp = 0; }); run(s, 0.1);
-  check(L.incomeShare(s, 0) === 0.5, 'lose all ten, lose half: the inside plot keeps paying');
+  var tenders = s.units.filter(function (u) { return u.haul; }), free = s.units.filter(function (u) { return u.side === 0 && !u.haul; });
+  check(L.incomeShare(s, 0) === 1, 'a Peasant on each plot, full income');
+  check(tenders.length === 2 && tenders[0].plot !== tenders[1].plot, 'one Peasant to a plot');
+  check(tenders.every(function (u) { return L.inRect(u.plot === 'field' ? s.fields[0].rect : s.gardens[0].rect, u.x, u.y); }), 'and they start out standing on them');
+  free.forEach(function (u) { u.hp = 0; }); run(s, 0.1);
+  check(L.incomeShare(s, 0) === 1, 'losing the eight free Peasants costs no income');
+  tenders[0].hp = 0; run(s, 0.1);
+  check(L.incomeShare(s, 0) === 0.75, 'lose one tender: three quarters');
+  tenders[1].hp = 0; run(s, 0.1);
+  check(L.incomeShare(s, 0) === 0.5, 'no Peasants at all: half the rate of two tending');
   var e0 = s.sides[0].earned; run(s, 60);
-  check(Math.abs((s.sides[0].earned - e0) - 60 * TUNE.incomeRate / 2) <= TUNE.incomeLoad, 'which is half the rate: ' + (s.sides[0].earned - e0) + ' a minute');
+  check(Math.abs((s.sides[0].earned - e0) - 60 * TUNE.incomeRate / 2) <= TUNE.incomeLoad, 'which is half the money: ' + (s.sides[0].earned - e0) + ' a minute');
   s.gardens[0].hp = 0;
-  check(L.incomeShare(s, 0) === 0, 'inside plot destroyed and no Peasants: nothing');
-  // pulling Peasants off the plot costs income too, and they can be sent back
-  var t = L.newGame('good', 'evil'), ids = t.units.filter(function (u) { return u.side === 0; }).map(function (u) { return u.id; });
-  L.orderMove(t, ids.slice(0, 4), 10, 30);
-  check(Math.abs(L.incomeShare(t, 0) - 0.8) < 1e-9, 'four Peasants marched off, a fifth of the income gone');
-  check(L.orderHaul(t, ids.slice(0, 4)).length === 0 && L.incomeShare(t, 0) === 1, 'send them back and it returns');
+  check(L.incomeShare(s, 0) === 0.25, 'one plot destroyed and nobody tending: a quarter');
+  s.fields[0].hp = 0;
+  check(L.incomeShare(s, 0) === 0, 'both plots destroyed: nothing');
+  // pulling a tender off his plot costs income, and any Peasant can take his place
+  var t = L.newGame('good', 'evil'), mine = t.units.filter(function (u) { return u.side === 0; });
+  var on = mine.filter(function (u) { return u.haul; }), off = mine.filter(function (u) { return !u.haul; });
+  L.orderMove(t, [on[0].id], 10, 24);
+  check(L.incomeShare(t, 0) === 0.75 && L.haulerCount(t, 0) === 1, 'a tender marched off: his plot drops to half');
+  check(L.orderHaul(t, [off[0].id, off[1].id]).length === 1, 'one free Peasant takes the empty plot, the second has nowhere to go');
+  check(L.incomeShare(t, 0) === 0.75, 'the plot pays in full only once he gets there');
+  run(t, 30);
+  check(L.incomeShare(t, 0) === 1 && off[0].hstate === 1, 'and then it does');
   check(L.orderHaul(t, t.units.filter(function (u) { return u.side === 1; }).map(function (u) { return u.id; })).length === TUNE.startHorde, 'Zombies do not farm');
-  var seen = t.units.filter(function (u) { return u.side === 0; }), full = false, empty = false, onPlot = false, f = MAP.forts[0].field;
-  run(t, 40, function () { seen.forEach(function (u) { if (u.carry) full = true; else empty = true; if (L.inRect(f, u.x, u.y)) onPlot = true; }); });
-  check(full && empty && onPlot, 'Peasants walk out to the plot empty and come back carrying');
-  check(seen.every(function (u) { return MAP.owner[Math.floor(u.y) * C + Math.floor(u.x)] !== 1; }), 'and stay on their own side of the map');
+  check(mine.every(function (u) { return MAP.owner[Math.floor(u.y) * C + Math.floor(u.x)] !== 1; }), 'Peasants stay on their own side of the map');
   t.fields[0].hp = 0; run(t, 1);
-  check(L.incomeShare(t, 0) === 0.5 && L.haulerCount(t, 0) === 0, 'outside plot destroyed: half the income, and the Peasants down tools');
-  check(L.orderHaul(t, ids).length === ids.length, 'no plot, nothing to go back to');
-  // a new Peasant fills a gap on the plot
+  check(L.incomeShare(t, 0) === 0.5 && L.haulerCount(t, 0) === 1, 'a plot destroyed: its half is gone and its Peasant downs tools');
+  // a new Peasant fills an empty plot
   var n = L.newGame('good', 'evil');
-  n.units.filter(function (u) { return u.side === 0; })[0].hp = 0; run(n, 0.1);
+  n.units.filter(function (u) { return u.haul; })[0].hp = 0; run(n, 0.1);
+  n.units.filter(function (u) { return u.side === 0 && !u.haul; }).forEach(function (u) { u.hp = 0; }); run(n, 0.1);
   L.train(n, { home: 0 }, 'peasant'); run(n, K.peasant.time + 1);
-  check(L.haulerCount(n, 0) === TUNE.haulers, 'a newly trained Peasant goes to the outside plot when it is short of hands');
+  check(L.haulerCount(n, 0) === 2, 'a newly trained Peasant goes to a plot that has nobody on it');
   // Evil: the graveyards
   var v = arena('good', 'evil');
   check(L.incomeShare(v, 1) === 1, 'Evil earns in full with every graveyard standing');
@@ -221,11 +228,15 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   L.orderAttack(s, gang, { k: 'garden', id: 0 });
   run(s, 120);
   check(s.gardens[0].hp === 0, 'through a broken wall, Zombies trample the plot');
-  check(L.incomeShare(s, 0) === 0, 'and with no Peasants hauling either, Good is cut off');
+  check(L.incomeShare(s, 0) === 0.25, 'and with nobody tending the other one, Good is down to a quarter');
   var f2 = arena('good', 'evil');
-  var raid = [0, 1, 2, 3].map(function (i) { return L.spawn(f2, 1, 'zombie', 27.5, 26.5 + i * 0.5).id; });
-  run(f2, 90);
-  check(f2.fields[0].hp === 0, 'Zombies who find the outside plot trample it without being told');
+  var raid = [0, 1, 2, 3].map(function (i) { return L.spawn(f2, 1, 'zombie', 20.5, 26.5 + i * 0.5).id; });
+  run(f2, 120);
+  check(f2.fields[0].hp === TUNE.fieldHp && f2.gardens[0].hp === TUNE.gardenHp, 'with the walls standing, Zombies outside cannot reach either plot');
+  f2.sections[1].hp = 0; f2.sections[1].broken = true;
+  L.orderMove(f2, raid, 11.5, 30.5);
+  run(f2, 240);
+  check(f2.fields[0].hp === 0 || f2.gardens[0].hp === 0, 'once inside, Zombies who find a plot trample it without being told');
   // mirror matches
   var ee = arena('evil', 'evil');
   var a = L.spawn(ee, 0, 'zombie', 31.5, 21.5);
@@ -341,7 +352,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(L.incite(s, idiot.id) === 6, 'Incite the mob turns every Peasant near him');
   check(s.units.filter(function (u) { return u.kind === 'mob'; }).length === 6, 'they are the mob now');
   check(s.units.filter(function (u) { return u.kind === 'peasant'; }).length === 4, 'the ones out of earshot are still Peasants');
-  check(Math.abs(L.incomeShare(s, 0) - 0.7) < 1e-9, 'and the six who joined have left the plot: income down to seven tenths');
+  check(L.incomeShare(s, 0) <= 1 && s.units.filter(function (u) { return u.kind === 'mob' && u.haul; }).length === 0, 'nobody in the mob is still tending a plot');
   check(L.incite(s, idiot.id) === 0, 'he needs a breather before the next one');
   check(K.mob.hp > K.peasant.hp && K.mob.dmg > K.peasant.dmg, 'the mob is tougher and angrier than Peasants');
   run(s, 60);

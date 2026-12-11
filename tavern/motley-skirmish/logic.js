@@ -19,10 +19,10 @@
 
     incomeRate: 2,             // money per second, the same for both teams
     incomeLoad: 10,            // it arrives in lumps of this size
-    gardenHp: 500,             // Good's protected plot inside the walls. It pays half of Good's income by itself.
-    fieldHp: 500,              // Good's second plot, outside the walls. Peasants carry the other half home from it.
-    haulers: 10,               // Peasants needed on the field for the full outside half
-    haulTime: 2,               // seconds a Peasant spends picking before walking back
+    gardenHp: 500,             // Good has two plots inside its walls. Each pays half of Good's income when a Peasant tends it,
+    fieldHp: 500,              // and half of that when nobody does. (The second one is called the field in the code.)
+    haulers: 2,                // one Peasant to a plot
+    untended: 0.5,             // what a plot with nobody on it pays, next to a tended one
     graveHp: 900,              // each graveyard. Evil's income is shared out across the ones still standing.
 
     armyCost: 80,
@@ -83,7 +83,7 @@
     gate: [{ x: 16, y: 26 }, { x: 16, y: 27 }],
     home: { x: 8, y: 26, w: 3, h: 3 },
     garden: { x: 12, y: 29, w: 3, h: 3 },      // the fourth corner of the yard: a Good keep's protected plot
-    field: { x: 23, y: 26, w: 3, h: 3 },       // a Good keep's second plot, out in the open in front of the gate
+    field: { x: 8, y: 30, w: 3, h: 3 },        // a Good keep's second plot, also inside the walls
     inside: [
       { x: 4, y: 23, w: 3, h: 3 },
       { x: 12, y: 23, w: 3, h: 3 },
@@ -224,7 +224,12 @@
       var gate = MAP.forts[side].gate[0];
       for (i = 0; i < TUNE.startHorde; i++) {
         var made = spawnNear(s, side, s.homes[side].rect, gate.x, gate.y, TEAMS[s.sides[side].team].basic, 2);
-        if (made.kind === 'peasant') made.haul = true;     // Good's Peasants start out working the outside plot
+      }
+      if (s.sides[side].team === 'good') {                 // two of Good's Peasants start out on the plots, already at work
+        s.units.filter(function (u) { return u.side === side; }).slice(0, TUNE.haulers).forEach(function (u) {
+          if (!takePlot(s, u)) return;
+          var r = plotOf(s, u).rect; u.x = r.x + 0.7; u.y = r.y + 1.0; u.hstate = 1;
+        });
       }
     }
     s.events.length = 0;
@@ -256,14 +261,40 @@
     return n;
   }
 
+  /* Good's two plots, and who is on them. */
+  var PLOTS = ['garden', 'field'];
+  function plotOf(s, u) { return u.plot === 'field' ? s.fields[u.side] : s.gardens[u.side]; }
+  function plotByName(s, side, name) { return name === 'field' ? s.fields[side] : s.gardens[side]; }
+  function tenderOf(s, side, name) {
+    for (var i = 0; i < s.units.length; i++) { var u = s.units[i]; if (u.side === side && u.haul && u.plot === name && u.hp > 0) return u; }
+    return null;
+  }
+  function takePlot(s, u, want) {
+    var names = want ? [want].concat(PLOTS) : PLOTS;
+    for (var i = 0; i < names.length; i++) {
+      var pl = plotByName(s, u.side, names[i]);
+      if (pl.exists && pl.hp > 0 && !tenderOf(s, u.side, names[i])) {
+        u.haul = true; u.plot = names[i]; u.carry = false; u.hstate = 0;
+        u.target = null; u.forced = false; u.dest = null; u.run = false; u.path = []; u.repath = 0;
+        return true;
+      }
+    }
+    return false;
+  }
+
   /* How much of the full income a side is getting, from 0 to 1.
-     Good: half from the plot inside the walls, which pays by itself, and half from the plot outside,
-     in step with how many of 10 Peasants are working it. Evil: a fifth for every graveyard still standing. */
+     Good: half from each of its two plots when a Peasant is tending it, and half of that when nobody is.
+     Evil: a fifth for every graveyard still standing. */
   function incomeShare(s, side) {
     if (s.sides[side].team === 'good') {
-      var inside = s.gardens[side].hp > 0 ? 0.5 : 0;
-      var outside = s.fields[side].hp > 0 ? 0.5 * Math.min(1, haulerCount(s, side) / TUNE.haulers) : 0;
-      return inside + outside;
+      var share = 0;
+      PLOTS.forEach(function (name) {
+        var pl = plotByName(s, side, name), t;
+        if (!pl.exists || pl.hp <= 0) return;
+        t = tenderOf(s, side, name);
+        share += 0.5 * (t && t.hstate === 1 ? 1 : TUNE.untended);
+      });
+      return share;
     }
     var n = 0;
     for (var i = 0; i < s.graves.length; i++) if (s.graves[i].hp > 0) n++;
@@ -295,7 +326,7 @@
       x: x, y: y, path: [], face: side === 0 ? 1 : -1,
       cd: 0, think: 0, repath: 0, target: null, forced: false, dest: null, run: false, anim: 0, inciteCd: 0, skip: {},
       job: null, hold: false, fixing: false,
-      haul: false, carry: false, hstate: 0, htimer: 0
+      haul: false, plot: null, carry: false, hstate: 0, htimer: 0
     };
     s.units.push(u);
     return u;
@@ -503,7 +534,7 @@
       var many = ids.length > 1;
       var tx = x + (many ? (k % 4 - 1.5) * 0.9 : 0), ty = y + (many ? (Math.floor(k / 4) % 5) * 0.9 : 0);
       u.target = null; u.forced = false; u.path = []; u.repath = 0; u.job = null; u.fixing = false;
-      u.haul = false; u.carry = false; u.hstate = 0;       // a Peasant given marching orders leaves the field
+      u.haul = false; u.plot = null; u.carry = false; u.hstate = 0;       // a Peasant given marching orders leaves the field
       u.hold = true;                                       // a Blacksmith told to move stays put until given a wall
       u.dest = { x: tx, y: ty }; u.run = !!run;
       if (u.run) { var p = findPath(s, u.side, u.x, u.y, tx, ty); u.path = p || []; if (!p) { u.dest = null; u.run = false; } }
@@ -535,20 +566,19 @@
       var info = targetInfo(s, ref, u.x, u.y);
       if (!info || !canHit(s, u, info)) { refused.push(uid); return; }
       u.target = { k: ref.k, id: ref.id }; u.forced = true; u.dest = null; u.run = false; u.path = []; u.repath = 0; u.skip = {};
-      u.haul = false; u.carry = false; u.hstate = 0;
+      u.haul = false; u.plot = null; u.carry = false; u.hstate = 0;
     });
     return refused;
   }
 
-  /* Send Peasants back to work the outside plot. Returns the ids that cannot. */
-  function orderHaul(s, ids) {
+  /* Send Peasants to tend a plot, one to a plot. want names the plot clicked, if any. Returns the ids that cannot. */
+  function orderHaul(s, ids, want) {
     var refused = [];
     ids.forEach(function (uid) {
       var u = unitById(s, uid);
       if (!u) return;
-      var f = s.fields[u.side];
-      if (u.kind !== 'peasant' || !f.exists || f.hp <= 0) { refused.push(uid); return; }
-      u.haul = true; u.carry = false; u.hstate = 0; u.target = null; u.forced = false; u.dest = null; u.run = false; u.path = []; u.repath = 0;
+      if (u.kind !== 'peasant' || (u.haul && u.hstate === 1)) { if (u.kind !== 'peasant') refused.push(uid); return; }
+      if (!takePlot(s, u, want)) refused.push(uid);
     });
     return refused;
   }
@@ -570,7 +600,7 @@
     near.forEach(function (p) {
       p.kind = into; p.cls = KINDS[into].cls; p.hp = p.maxHp = KINDS[into].hp;
       p.path = []; p.target = null; p.dest = null; p.run = false; p.cd = 0; p.think = 0;
-      p.haul = false; p.carry = false; p.hstate = 0;
+      p.haul = false; p.plot = null; p.carry = false; p.hstate = 0;
     });
     if (near.length) { u.inciteCd = TUNE.inciteCooldown; s.events.push({ type: 'incite', side: u.side, x: u.x, y: u.y, n: near.length, kind: u.kind }); }
     return near.length;
@@ -588,7 +618,7 @@
     s.units.forEach(function (u) {
       if (!u.path.length) return;
       u.path = []; u.repath = 0; u.run = false; u.fixing = false;
-      if (u.haul) u.hstate = u.carry ? 5 : 0;
+      if (u.haul) u.hstate = 0;
     });
   }
 
@@ -768,28 +798,17 @@
     return true;
   }
 
-  /* A Peasant on the outside plot: walk out, pick, carry it home, again. They do not fight while they work. */
-  function haulHome(s, u) {
-    var ring = ringCells(s, s.homes[u.side].rect, u.side, 1), best = null, bd = 1e9;
-    for (var i = 0; i < ring.length; i++) {
-      var d = dist(ring[i].x + 0.5, ring[i].y + 0.5, u.x, u.y);
-      if (d < bd) { bd = d; best = ring[i]; }
-    }
-    var p = best ? findPath(s, u.side, u.x, u.y, best.x + 0.5, best.y + 0.5) : null;
-    if (p) { u.path = p; u.hstate = 2; } else u.hstate = 5;
-  }
+  /* A Peasant tending a plot: walk there and stay. They do not fight while they work. */
   function stepHauler(s, u, dt) {
-    var k = KINDS[u.kind], f = s.fields[u.side];
-    if (!f.exists || f.hp <= 0) { u.haul = false; u.carry = false; u.hstate = 0; u.path = []; return; }
+    var k = KINDS[u.kind], f = plotOf(s, u);
+    if (!f.exists || f.hp <= 0) { u.haul = false; u.plot = null; u.hstate = 0; u.path = []; return; }
     u.repath -= dt;
     if (u.path.length) { moveAlong(u, dt, k.speed); return; }
-    if (u.hstate === 3) { u.hstate = 1; u.htimer = TUNE.haulTime; return; }                 // reached the plot
-    if (u.hstate === 1) { u.htimer -= dt; if (u.htimer <= 0) { u.carry = true; haulHome(s, u); } return; }
-    if (u.hstate === 5) { if (u.repath <= 0) { u.repath = 1; haulHome(s, u); } return; }
-    if (u.hstate === 2) { u.carry = false; u.hstate = 0; }                                  // dropped it at the keep
+    if (u.hstate === 3) { u.hstate = 1; return; }                                           // reached the plot
+    if (u.hstate === 1) return;                                                             // tending
     if (u.repath > 0) return;
     u.repath = 1;
-    var p = findPath(s, u.side, u.x, u.y, f.rect.x + 0.5 + (u.id % 3) * 0.9, f.rect.y + 0.6 + (Math.floor(u.id / 3) % 3) * 0.8);
+    var p = findPath(s, u.side, u.x, u.y, f.rect.x + 0.7, f.rect.y + 1.0);
     if (p) { u.path = p; u.hstate = 3; }
   }
 
@@ -950,8 +969,7 @@
     var made = spawnNear(s, side, rect, C / 2, R / 2, queue[0].kind, depth);
     if (made) {
       queue.shift(); s.events.push({ type: 'trained', side: side, id: made.id });
-      // a new Peasant goes to the outside plot if it is short of hands
-      if (made.kind === 'peasant' && s.fields[side].hp > 0 && haulerCount(s, side) < TUNE.haulers) made.haul = true;
+      if (made.kind === 'peasant') takePlot(s, made);      // a new Peasant goes to a plot if one has nobody on it
     }
     else queue[0].timer = 0.5;
   }
@@ -993,7 +1011,7 @@
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, MULT: MULT, T: T, MAP: MAP,
     newGame: newGame, step: step,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
-    trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul,
+    trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,
     orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
     incite: incite, inciteTargets: inciteTargets,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,

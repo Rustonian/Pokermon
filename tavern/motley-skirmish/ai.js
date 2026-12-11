@@ -64,8 +64,13 @@
       var free = lots.filter(function (l) { return !l.building; }).sort(function (a, c) { return (c.inside ? 1 : 0) - (a.inside ? 1 : 0); });
       if (free.length) L.build(s, free[0].id, 'army');
     }
-    if (team === 'good' && s.fields[me].hp > 0 && L.haulerCount(s, me) + s.homes[me].queue.length < TUNE.haulers) {
-      L.train(s, { home: me }, 'peasant');                 // keep ten pairs of hands on the outside plot
+    if (team === 'good') {                                 // keep a Peasant on each plot that is still standing
+      var plots = (s.gardens[me].hp > 0 ? 1 : 0) + (s.fields[me].hp > 0 ? 1 : 0);
+      if (L.haulerCount(s, me) < plots) {
+        var spare = mine.filter(function (u) { return u.kind === 'peasant' && !u.haul; });
+        if (spare.length) L.orderHaul(s, [spare[0].id]);
+        else if (!s.homes[me].queue.length) L.train(s, { home: me }, 'peasant');
+      }
     }
     var have = { bruiser: 0, shooter: 0, siege: 0, leader: 0 };
     function count(kind) { var k = KINDS[kind]; if (k.turns) have.leader++; else if (have[k.cls] !== undefined && kind !== TEAMS[team].basic && !KINDS[kind].turns && kind !== 'mob' && kind !== 'skeleton') have[k.cls]++; }
@@ -73,7 +78,7 @@
     built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
     var byCls = {};
     L.TRAIN[team].forEach(function (kind) { byCls[KINDS[kind].turns ? 'leader' : KINDS[kind].cls] = kind; });
-    var wantLeader = team === 'evil' ? 1 : (s.fields[me].hp <= 0 && basics.length >= 3 ? 1 : 0);
+    var wantLeader = 1;
     ready.forEach(function (l) {
       if (l.building.queue.length) return;
       var pickKind = null;
@@ -102,7 +107,6 @@
 
     /* ----- what is out there ----- */
     var fort = MAP.forts[me].wall, watch = [fort];
-    if (s.fields[me].hp > 0) watch.push(s.fields[me].rect);
     lots.forEach(function (l) { if (l.building && !l.inside) watch.push(l.rect); });
     var threats = theirs.filter(function (u) {
       if (!KINDS[u.kind].dmg) return false;
@@ -111,7 +115,6 @@
     });
     var breach = s.sections.some(function (sec) { return sec.side === foe && sec.broken; });
     var supply = [];                                       // the other side's money, where it can be reached
-    if (foeTeam === 'good' && s.fields[foe].hp > 0) supply.push({ ref: { k: 'field', id: foe }, at: mid(s.fields[foe].rect) });
     if (foeTeam === 'evil' && team !== 'evil') s.graves.forEach(function (g) { if (g.hp > 0) supply.push({ ref: { k: 'grave', id: g.id }, at: mid(g.rect) }); });
     var home = rally(me);
     supply.sort(function (a, c) { return dist(a.at.x, a.at.y, home.x, home.y) - dist(c.at.x, c.at.y, home.x, home.y); });

@@ -342,9 +342,9 @@
     px(ctx, trim, X + 8, Y + 30, 3, 10); px(ctx, trim, X + 49, Y + 30, 3, 10);
   }
 
-  /* A Good keep's protected plot, in the fourth corner of the yard. All of Good's crops come from here. */
-  function drawGarden(side) {
-    var gd = state.gardens[side], r = gd.rect, X = r.x * CELL, Y = r.y * CELL, i, j;
+  /* A Good keep's two plots, inside the walls. A Peasant on each brings in the full crop. */
+  function drawGarden(side, name) {
+    var gd = name === 'field' ? state.fields[side] : state.gardens[side], r = gd.rect, X = r.x * CELL, Y = r.y * CELL, i, j;
     if (gd.hp <= 0) {                               // trampled
       px(ctx, '#4d3a24', X + 6, Y + 8, 48, 46);
       for (i = 0; i < 9; i++) px(ctx, '#33261a', X + 9 + (hash(i, 31 + side) * 38 | 0), Y + 11 + (hash(37 + side, i) * 36 | 0), 6, 4);
@@ -363,25 +363,7 @@
     for (i = 0; i < 6; i++) { px(ctx, '#a8814f', X + 4 + i * 10, Y + 2, 3, 8); px(ctx, '#a8814f', X + 4 + i * 10, Y + 50, 3, 8); }
     px(ctx, '#c9a06a', X + 4, Y + 5, 3, 50); px(ctx, '#c9a06a', X + 53, Y + 5, 3, 50);
     if (gd.hp < gd.maxHp) bar(X + 8, Y - 6, 44, gd.hp / gd.maxHp);
-    if (sel && sel.kind === 'garden' && sel.side === side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
-  }
-
-  /* A Good keep's second plot, outside the walls. Peasants carry half of Good's crops home from here. */
-  function drawField(side) {
-    var fd = state.fields[side], r = fd.rect, X = r.x * CELL, Y = r.y * CELL, row, col;
-    if (fd.hp <= 0) {
-      px(ctx, '#5a4530', X + 2, Y + 2, 56, 56);
-      for (row = 0; row < 10; row++) px(ctx, '#3d2e1f', X + 5 + (hash(row, 51 + side) * 46 | 0), Y + 5 + (hash(53 + side, row) * 46 | 0), 7, 4);
-      return;
-    }
-    px(ctx, '#7a5a36', X + 2, Y + 2, 56, 56);
-    for (row = 0; row < 5; row++) px(ctx, '#684a2b', X + 2, Y + 11 + row * 11, 56, 2);
-    for (row = 0; row < 5; row++) for (col = 0; col < 6; col++) {
-      var gx = X + 6 + col * 9, gy = Y + 3 + row * 11, sw = Math.sin(clock * 2 + col + row) > 0.5 ? 1 : 0;
-      px(ctx, '#c9a52e', gx + 1, gy + 3, 2, 5); px(ctx, '#f0d04e', gx + sw, gy, 4, 4);
-    }
-    if (fd.hp < fd.maxHp) bar(X + 8, Y - 6, 44, fd.hp / fd.maxHp);
-    if (sel && sel.kind === 'field' && sel.side === side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
+    if (sel && sel.kind === (name || 'garden') && sel.side === side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
   }
 
   function drawLot(lot, hover) {
@@ -500,9 +482,8 @@
       drawSprite(rows, pal, X, Y, sc);
       drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * sc, sc);
       var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
-      if (u.kind === 'peasant' && u.haul) {                                  // at work: a sack on the way home, a hoe on the plot
-        if (u.carry) { px(ctx, '#c9a52e', X + (f > 0 ? -4 : 14), Y + 9, 7, 8); px(ctx, '#f0d04e', X + (f > 0 ? -4 : 14), Y + 6, 7, 4); px(ctx, '#7c5229', X + (f > 0 ? -4 : 14), Y + 11, 7, 1); }
-        else if (u.hstate === 1) { var hoe = Math.floor(clock * 4 + u.id) % 2; px(ctx, '#7c5229', hx, Y + 6 + hoe * 4, 2, 12); px(ctx, '#c8ccd2', hx - 2, Y + 5 + hoe * 4, 6, 2); }
+      if (u.kind === 'peasant' && u.haul) {                                  // at work: a hoe on the plot
+        if (u.hstate === 1) { var hoe = Math.floor(clock * 4 + u.id) % 2; px(ctx, '#7c5229', hx, Y + 6 + hoe * 4, 2, 12); px(ctx, '#c8ccd2', hx - 2, Y + 5 + hoe * 4, 6, 2); }
       } else if (u.kind === 'peasant') {                                     // a pitchfork
         px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16);
         px(ctx, '#c8ccd2', hx - 2 + hit, Y + 2, 6, 2);
@@ -631,7 +612,7 @@
     for (i = 0; i < decals.length; i++) { ctx.globalAlpha = Math.min(1, (25 - decals[i].age) / 5); drawBone(decals[i].x * CELL - 4, decals[i].y * CELL - 2); }
     ctx.globalAlpha = 1;
     for (i = 0; i < state.lots.length; i++) drawLot(state.lots[i], hov && hov.kind === 'lot' && hov.id === i && !state.lots[i].building);
-    for (i = 0; i < 2; i++) if (state.gardens[i].exists) { drawGarden(i); drawField(i); }
+    for (i = 0; i < 2; i++) if (state.gardens[i].exists) { drawGarden(i, 'garden'); drawGarden(i, 'field'); }
     drawWalls(hov);
 
     var things = [];
@@ -705,7 +686,7 @@
       if (u.dest) return 'walking';
       return u.hold ? 'waiting where you sent him' : 'no wall needs mending';
     }
-    if (u.haul) return u.carry ? 'carrying food home' : u.hstate === 1 ? 'picking' : 'walking to the outside plot';
+    if (u.haul) return u.hstate === 1 ? 'tending a plot' : 'walking to a plot';
     if (KINDS[u.kind].turns) return u.inciteCd > 0 ? 'catching his breath' : 'ready';
     if (u.target) return u.path.length ? 'closing in' : 'fighting';
     return u.dest ? 'marching' : 'standing guard';
@@ -756,18 +737,12 @@
       if (g.hp <= 0) h += '<span class="why">Destroyed. Gone for the match.</span>';
       else h += '<span class="info">Health ' + Math.ceil(g.hp) + '/' + g.maxHp + '</span>';
       h += '<span class="hint">Evil\'s bones come from the graveyards. ' + standing + ' of ' + state.graves.length + ' are standing, and each one lost costs Evil a fifth of its income. Select fighters and right-click a graveyard to attack it.</span>';
-    } else if (sel.kind === 'garden') {
-      var gd = state.gardens[sel.side];
-      h += '<span class="name">' + FORT_NAME[sel.side] + ': the plot</span>';
-      if (gd.hp <= 0) h += '<span class="why">Ruined. No more crops this match.</span>';
-      else h += '<span class="info">Health ' + Math.ceil(gd.hp) + '/' + gd.maxHp + '</span>';
-      h += '<span class="hint">Half of Good\'s crops grow here by themselves, safe behind the walls. If an enemy breaks in and destroys it, that half stops.</span>';
-    } else if (sel.kind === 'field') {
-      var fd = state.fields[sel.side], hands = L.haulerCount(state, sel.side);
-      h += '<span class="name">' + FORT_NAME[sel.side] + ': the outside plot</span>';
-      if (fd.hp <= 0) h += '<span class="why">Ruined. No more crops from here this match.</span>';
-      else h += '<span class="info">Health ' + Math.ceil(fd.hp) + '/' + fd.maxHp + '. Peasants working it: ' + hands + '/' + TUNE.haulers + '</span>';
-      h += '<span class="hint">The other half of Good\'s crops. Peasants have to carry it home, so it pays in step with how many of ' + TUNE.haulers + ' are working it. Select Peasants and right-click here to send them.</span>';
+    } else if (sel.kind === 'garden' || sel.kind === 'field') {
+      var gd = sel.kind === 'field' ? state.fields[sel.side] : state.gardens[sel.side], tender = L.tenderOf(state, sel.side, sel.kind);
+      h += '<span class="name">' + FORT_NAME[sel.side] + ': a plot</span>';
+      if (gd.hp <= 0) h += '<span class="why">Ruined. No more crops from here this match.</span>';
+      else h += '<span class="info">Health ' + Math.ceil(gd.hp) + '/' + gd.maxHp + '. ' + (tender ? (tender.hstate === 1 ? 'A Peasant is tending it: full crop.' : 'A Peasant is on the way.') : 'Nobody is tending it: half crop.') + '</span>';
+      h += '<span class="hint">Good has two plots. Each brings in half of Good\'s crops with a Peasant on it, and half of that with nobody. Select a Peasant and right-click a plot to put him to work. An enemy who breaks in can destroy it.</span>';
     } else if (sel.kind === 'wall') {
       var sec = state.sections[sel.id], hasGate = MAP.sectionCells[sel.id].some(function (c) { return MAP.terrain[c.y * COLS + c.x] === T.GATE; });
       h += '<span class="name">' + FORT_NAME[sec.side] + ': ' + WALL_NAME[sec.k] + (hasGate ? ' and gate' : '') + '</span>';
@@ -790,9 +765,10 @@
         h += '<button data-act="incite"' + (near && ready ? '' : ' disabled') + '>' + esc(lk.move) + ' (' + near + ' ' + who + (near === 1 ? '' : 's') + ' near)</button>';
         h += '<span class="hint">Walk him up to ' + who + 's first. ' + (leaders[0].kind === 'idiot' ? 'The mob is tougher and hits harder than Peasants, never calms down, and never farms again.' : 'Black skeletons are twice as fast as Zombies but no stronger, and stay that way.') + '</span>';
       } else if (peasants.length) {
-        var idle = peasants.some(function (u) { return !u.haul; }), plot = state.fields[us[0].side].hp > 0;
-        h += '<button data-act="haul"' + (idle && plot ? '' : ' disabled') + '>Back to the plot</button>';
-        h += '<span class="hint">Peasants on the outside plot bring in half of Good\'s crops and do not fight. Right-click the ground or an enemy to send them to war instead: the income drops while they are away.</span>';
+        var sd0 = us[0].side, idle = peasants.some(function (u) { return !u.haul; });
+        var vacant = ['garden', 'field'].some(function (nm) { var pl = nm === 'field' ? state.fields[sd0] : state.gardens[sd0]; return pl.exists && pl.hp > 0 && !L.tenderOf(state, sd0, nm); });
+        h += '<button data-act="haul"' + (idle && vacant ? '' : ' disabled') + '>Tend a plot</button>';
+        h += '<span class="hint">A Peasant on each of the two plots brings in the full crop and does not fight. The rest are free to fight. Pull a tender off his plot and it drops to half.</span>';
       } else h += '<span class="hint">Right-click the ground to march: they fight what they meet. Hold Shift to run without stopping. Right-click an enemy, a building, a graveyard or a plot to attack it.</span>';
     }
     return h;
@@ -882,8 +858,8 @@
       else if (h.kind === 'home' && h.side !== side) ref = { k: 'home', id: h.side };
       else if (h.kind === 'lot' && state.lots[h.id].building && state.lots[h.id].side !== side) ref = { k: 'lot', id: h.id };
       else if (h.kind === 'grave' && state.graves[h.id].hp > 0) ref = { k: 'grave', id: h.id };
-      else if (h.kind === 'garden' && h.side !== side) ref = { k: 'garden', id: h.side };
-      else if (h.kind === 'field') { if (h.side !== side) ref = { k: 'field', id: h.side }; else left = L.orderHaul(state, left); }
+      else if (h.kind === 'garden') { if (h.side !== side) ref = { k: 'garden', id: h.side }; else left = L.orderHaul(state, left, 'garden'); }
+      else if (h.kind === 'field') { if (h.side !== side) ref = { k: 'field', id: h.side }; else left = L.orderHaul(state, left, 'field'); }
       else if (h.kind === 'wall') {
         if (state.sections[h.id].side !== side) ref = { k: 'wall', id: h.id };
         else left = L.orderRepair(state, left, h.id);
@@ -944,7 +920,7 @@
       else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); }
       else if (ev.type === 'destroyed') {
         effect('dust', ev.x, ev.y, 0.8, 2.2);
-        say(ev.x, ev.y, ev.what === 'grave' ? 'Graveyard destroyed' : ev.what === 'garden' ? 'The plot is ruined' : ev.what === 'field' ? 'The outside plot is ruined' : 'Destroyed', '#e0503a', 2);
+        say(ev.x, ev.y, ev.what === 'grave' ? 'Graveyard destroyed' : ev.what === 'garden' || ev.what === 'field' ? 'A plot is ruined' : 'Destroyed', '#e0503a', 2);
         if (sel && ((sel.kind === 'grave' && ev.what === 'grave') || (sel.kind === 'garden' && ev.what === 'garden'))) lastPanel = '';
       }
       else if (ev.type === 'incite') { effect('ring', ev.x, ev.y, 0.5); say(ev.x, ev.y - 0.6, ev.kind === 'necromancer' ? 'Rise!' : 'Incite the mob!', ev.kind === 'necromancer' ? '#7dff6a' : '#ffd76a', 1.8); }
