@@ -58,9 +58,9 @@
     barbarian:  { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 },
     troll:      { name: 'Troll',         cls: 'bruiser', hp: 400, speed: 1.28, dmg: 40, cd: 1.5, range: 1.1, cost: 120, time: 10 },
     elf:        { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 6,   cost: 45, time: 7, shot: 'arrow' },
-    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 2.4, range: 3, cost: 60, time: 9, shot: 'rock' },
+    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 3.2, range: 3, cost: 60, time: 9, shot: 'rock' },
     tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.6, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
-    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.3, dmg: 160, cd: 6,   range: 10,  cost: 100, time: 14, shot: 'boulder' }
+    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.0, dmg: 160, cd: 6,   range: 10,  cost: 150, time: 14, shot: 'boulder' }
   };
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
   var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank'], evil: ['necromancer', 'troll', 'cyclops', 'trebuchet'] };
