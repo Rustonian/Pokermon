@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="pizza-tavern.css?v=1">
+<link rel="stylesheet" href="pizza-tavern.css?v=2">
 </head>
 <body>
 <main id="pt">
@@ -28,8 +28,8 @@
     <canvas id="room" aria-label="The tavern: four lanes of guests. Tap a lane to stand in it."></canvas>
     <div class="overlay" id="startCard">
       <div class="title">Open up</div>
-      <p>Guests come down four lanes. Tap a lane to stand in it, then send each guest the beer or pizza shown over their head.</p>
-      <p>A wrong order, a send that reaches no one, or a guest at the counter costs a life. You have four.</p>
+      <p>Tap a menu item to make it: 2 seconds to pour a beer, 4 to fire a pizza. When the ring is full, tap it again to send it up your lane.</p>
+      <p>Tap a lane to stand in it. A wrong order, a send that reaches no one, or a guest at the counter costs a life.</p>
       <button class="big" id="start" type="button">Start</button>
     </div>
     <div class="overlay hidden" id="overCard">
@@ -41,19 +41,21 @@
   </div>
 
   <div class="pad" id="pad">
-    <button class="key swap beer" id="beerToggle" type="button" aria-label="Switch beer"><canvas width="96" height="96"></canvas><b id="beerName">Light</b><i>switch</i></button>
-    <button class="key send beer" id="beerSend" type="button" aria-label="Send beer"><em>▲</em><b>Send beer</b></button>
-    <button class="key swap pizza" id="pizzaToggle" type="button" aria-label="Switch pizza"><canvas width="96" height="96"></canvas><b id="pizzaName">Cheese</b><i>switch</i></button>
-    <button class="key send pizza" id="pizzaSend" type="button" aria-label="Send pizza"><em>▲</em><b>Send pizza</b></button>
+    <button class="key beer" id="key-light" type="button" aria-label="Light beer"><canvas width="112" height="112"></canvas><b>Light</b><i>Pour</i></button>
+    <button class="key beer" id="key-dark" type="button" aria-label="Dark beer"><canvas width="112" height="112"></canvas><b>Dark</b><i>Pour</i></button>
+    <button class="key pizza" id="key-cheese" type="button" aria-label="Cheese pizza"><canvas width="112" height="112"></canvas><b>Cheese</b><i>Fire</i></button>
+    <button class="key pizza" id="key-pepperoni" type="button" aria-label="Pepperoni pizza"><canvas width="112" height="112"></canvas><b>Pepperoni</b><i>Fire</i></button>
+    <button class="key pizza" id="key-supreme" type="button" aria-label="Supreme pizza"><canvas width="112" height="112"></canvas><b>Supreme</b><i>Fire</i></button>
   </div>
-  <p class="keys">Keyboard: ← → or 1 to 4 pick a lane. Z switches beer, X sends it. C switches pizza, V sends it.</p>
+  <p class="keys">Keyboard: ← → pick a lane. Z light beer, X dark beer, C cheese, V pepperoni, B supreme.</p>
 
   <details class="how">
     <summary>How to play</summary>
     <ol>
       <li>Every guest shows what they want: a light beer, a dark beer, a cheese pizza, a pepperoni pizza or a supreme pizza.</li>
-      <li>Tap a lane to jump to it.</li>
-      <li>The two switch buttons pick which beer and which pizza you have ready. The two send buttons slide it up your lane.</li>
+      <li>Tap an item on the menu to start it. A beer takes 2 seconds to pour and a pizza takes 4 seconds to fire. The ring fills clockwise.</li>
+      <li>You can have one beer and one pizza going at a time. Starting a different beer or pizza replaces the one you had.</li>
+      <li>Tap a lane to jump to it. When an item's ring is full, tap it again to slide it up your lane.</li>
       <li>The right order sends the guest back out happy. That is one point.</li>
       <li>You lose a life for a wrong order, for anything that reaches no one, and for any guest who gets to the counter.</li>
     </ol>
@@ -61,7 +63,7 @@
   </details>
   <a class="back" href="../../">Back to the card table</a>
 </main>
-<script src="logic.js?v=1"></script>
-<script src="pizza-tavern.js?v=1"></script>
+<script src="logic.js?v=2"></script>
+<script src="pizza-tavern.js?v=2"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Pizza Tavern checks. Run before a merge:  node tavern/pizza-tavern/tests.js
-// Checks moving, the four buttons, right and wrong orders, wasted sends, angry guests, lives, pace and game over.
+// Checks moving, the five menu items (pour and cook times), right and wrong orders, wasted sends, angry guests, lives, pace and game over.
 // It does not open a browser. Nothing here is loaded by the site.
 'use strict';
 const L = require('./logic.js'), T = L.TUNE, F = L.FIELD;
@@ -18,19 +18,41 @@ const hits = s => s.events.filter(e => e.type === 'hit');
 { const s = L.newGame();
   ok(s.lives === 4 && T.lives === 4, 'a new game should start with 4 lives');
   ok(s.score === 0 && !s.over && s.guests.length === 0 && s.items.length === 0, 'a new game should start empty with no score');
-  ok(s.beer === 'light' && s.pizza === 'cheese', 'a new game should start with light beer and cheese pizza loaded');
+  ok(s.beer.kind === null && s.pizza.kind === null && L.ORDERS.every(o => L.itemState(s, o) === 'idle'), 'a new game should start with nothing poured or fired');
+  ok(T.pourTime === 2 && T.cookTime === 4, 'a beer should take 2 seconds and a pizza 4');
   ok(F.lanes === 4 && F.laneW * F.lanes === F.w, 'four lanes should fill the room');
   ok(L.BEERS.join() === 'light,dark' && L.PIZZAS.join() === 'cheese,pepperoni,supreme' && L.ORDERS.length === 5, 'there should be two beers and three pizzas');
   ok(L.ORDERS.every(o => L.ORDER_NAMES[o]), 'every order needs a name');
 }
 
-// 2. the two toggles
+// 2. the menu: tap to start, wait for it, tap again to send
+for (const kind of L.ORDERS) { const s = quiet(), need = L.loadTime(kind); L.moveTo(s, 2); guest(s, 2, 60, kind);
+  ok(need === (L.isBeer(kind) ? T.pourTime : T.cookTime), kind + ' has the wrong load time');
+  ok(L.tap(s, kind) === 'load' && L.itemState(s, kind) === 'loading' && L.progress(s, kind) === 0, kind + ': the first tap should start it');
+  ok(s.items.length === 0, kind + ': nothing should be sent by the first tap');
+  run(s, need / 2); ok(Math.abs(L.progress(s, kind) - 0.5) < 0.02, kind + ': the clock should be half way at half time');
+  ok(L.tap(s, kind) === 'wait' && s.items.length === 0 && L.itemState(s, kind) === 'loading', kind + ': a tap while loading should do nothing');
+  ok(Math.abs(L.progress(s, kind) - 0.5) < 0.02, kind + ': a tap while loading should not restart the clock');
+  run(s, need / 2 - 0.1); ok(L.itemState(s, kind) === 'loading', kind + ': not ready just before its time');
+  s.events.length = 0; run(s, 0.2); ok(L.itemState(s, kind) === 'ready' && L.progress(s, kind) === 1, kind + ': ready after its time');
+  ok(s.events.filter(e => e.type === 'ready' && e.kind === kind).length === 1, kind + ': it should say once when it is ready');
+  run(s, 3); ok(L.itemState(s, kind) === 'ready', kind + ': a ready item should wait for you');
+  ok(L.tap(s, kind) === 'send' && s.items.length === 1 && s.items[0].kind === kind && s.items[0].lane === 2, kind + ': a tap when ready should send it up your lane');
+  ok(L.itemState(s, kind) === 'idle', kind + ': after sending, it has to be made again');
+  run(s, 1); ok(s.score === 1 && s.lives === 4, kind + ': the guest should be served');
+}
+// one beer and one pizza at a time
 { const s = quiet();
-  L.toggleBeer(s); ok(s.beer === 'dark', 'beer toggle should switch light to dark');
-  L.toggleBeer(s); ok(s.beer === 'light', 'beer toggle should switch back to light');
-  const seen = [s.pizza]; for (let i = 0; i < 3; i++) { L.togglePizza(s); seen.push(s.pizza); }
-  ok(seen.join() === 'cheese,pepperoni,supreme,cheese', 'pizza toggle should step cheese, pepperoni, supreme and back to cheese');
-  ok(s.pizza === 'cheese' && s.beer === 'light', 'toggling one should not change the other');
+  L.tap(s, 'light'); L.tap(s, 'cheese'); run(s, 1);
+  ok(L.itemState(s, 'light') === 'loading' && L.itemState(s, 'cheese') === 'loading', 'a beer and a pizza should load side by side');
+  run(s, 1.1); ok(L.itemState(s, 'light') === 'ready' && L.itemState(s, 'cheese') === 'loading', 'the beer should be ready first');
+  ok(L.tap(s, 'dark') === 'load' && L.itemState(s, 'light') === 'idle' && L.itemState(s, 'dark') === 'loading', 'starting the other beer should replace the one you had');
+  ok(s.lives === 4 && s.items.length === 0, 'swapping costs time, not a life');
+  ok(L.itemState(s, 'cheese') === 'loading', 'swapping beers should not touch the pizza');
+  L.tap(s, 'supreme'); ok(L.itemState(s, 'cheese') === 'idle' && L.progress(s, 'supreme') === 0 && L.itemState(s, 'dark') === 'loading', 'starting another pizza should replace the one in the oven, from the start');
+  L.tap(s, 'pepperoni'); run(s, 4.1);
+  ok(L.ORDERS.filter(o => L.itemState(s, o) !== 'idle').join() === 'dark,pepperoni', 'only one beer and one pizza should ever be held');
+  ok(L.tap(s, 'nonsense') === 'none', 'a tap on something not on the menu does nothing');
 }
 
 // 3. moving: tap a lane to jump to it, arrows step, edges hold
@@ -51,13 +73,6 @@ for (const order of L.ORDERS) {
   ok(s.items.length === 0, order + ': the item should be used up');
   ok(s.events.some(e => e.type === 'served' && e.kind === order), order + ': serving should be announced');
   run(s, 3); ok(s.guests.length === 0 && s.lives === 4, order + ': a happy guest should leave without costing a life');
-}
-
-// 5. the buttons send what is loaded, up the lane you are in
-{ const s = quiet(); L.moveTo(s, 3); guest(s, 3, 100, 'dark'); guest(s, 0, 100, 'supreme');
-  L.toggleBeer(s); L.sendBeer(s); ok(s.items[0].kind === 'dark' && s.items[0].lane === 3, 'beer send should send the loaded beer up your lane');
-  L.moveTo(s, 0); L.togglePizza(s); L.togglePizza(s); L.sendPizza(s); ok(s.items[1].kind === 'supreme' && s.items[1].lane === 0, 'pizza send should send the loaded pizza up your lane');
-  run(s, 1); ok(s.score === 2 && s.lives === 4, 'both guests should be served');
 }
 
 // 6. a wrong order costs a life and the guest keeps coming
@@ -120,7 +135,7 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   ok(s.over && s.lives === 0, 'the fourth hit should end the game, and lives should not go below zero');
   ok(s.events.filter(e => e.type === 'over').length === 1, 'the game should end exactly once');
   const before = JSON.stringify([s.lane, s.beer, s.pizza, s.items.length, s.t]);
-  L.moveTo(s, 3); L.toggleBeer(s); L.togglePizza(s); ok(L.sendBeer(s) === false && L.sendPizza(s) === false, 'no sending after the game ends');
+  L.moveTo(s, 3); ok(L.tap(s, 'dark') === 'none' && L.tap(s, 'cheese') === 'none' && L.send(s, 'light') === false, 'no pouring, firing or sending after the game ends');
   run(s, 2); ok(JSON.stringify([s.lane, s.beer, s.pizza, s.items.length, s.t]) === before, 'nothing should change after the game ends');
 }
 
@@ -132,13 +147,14 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   }
   ok(L.walkSpeed(60) > L.walkSpeed(0) && L.spawnGap(60) < L.spawnGap(0), 'a minute in, guests should walk faster and arrive closer together');
   ok(L.walkSpeed(600) === T.walkSpeedMax && L.spawnGap(600) === T.gapMin, 'the pace should top out in the end');
-  ok((F.counterY - F.doorY) / (T.walkSpeed * 1.15) > 9, 'the first guests should take more than 9 seconds to reach the counter');
+  ok((F.counterY - F.doorY) / (T.walkSpeed * 1.15) > 4 * T.cookTime, 'the first guests should give you time for several pizzas before they reach the counter');
+  ok(T.gapMin >= T.pourTime, 'guests should never arrive faster than a beer pours');
 }
 
 // 11. guests coming in: all four lanes, all five orders, all guest types, never stacked on the door
 { const s = L.newGame(), rnd = seeded(11); const lanes = new Set(), orders = new Set(), types = new Set(); let entered = 0;
   s.lives = 1e9; // let it run
-  for (let t = 0; t < 240; t += DT) {
+  for (let t = 0; t < 480; t += DT) {
     L.step(s, DT, rnd);
     for (const e of s.events) if (e.type === 'enter') { entered++; lanes.add(e.lane); orders.add(e.order); }
     s.events.length = 0;
@@ -148,8 +164,8 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
     for (let l = 0; l < F.lanes; l++) { const ys = s.guests.filter(g => g.lane === l && g.state === 'walk').map(g => g.y).sort((a, b) => a - b);
       for (let i = 1; i < ys.length; i++) ok(ys[i] - ys[i - 1] >= T.follow - 1e-6, 'two guests in lane ' + l + ' are on top of each other'); }
   }
-  ok(lanes.size === 4 && orders.size === 5 && types.size === L.GUEST_TYPES.length, 'four minutes should bring guests to every lane, with every order, of every type');
-  ok(entered > 100, 'four minutes should bring well over 100 guests (got ' + entered + ')');
+  ok(lanes.size === 4 && orders.size === 5 && types.size === L.GUEST_TYPES.length, 'eight minutes should bring guests to every lane, with every order, of every type');
+  ok(entered > 100, 'eight minutes should bring well over 100 guests (got ' + entered + ')');
 }
 // the first guest comes in after the start delay, and the door stays busy
 { const s = L.newGame(), rnd = seeded(5);
@@ -164,38 +180,39 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   for (let t = 0; t < 300 && !s.over; t += DT) { L.step(s, DT, rnd); for (const e of s.events) if (e.type === 'hit') yells.push(e); s.events.length = 0; }
   ok(s.over && s.score === 0 && s.hits.angry === 4 && yells.length === 4, 'an empty counter should lose all 4 lives to angry guests');
   ok(yells.every(e => e.why === 'angry' && e.yell), 'every angry guest should yell something');
-  ok(s.t > 12 && s.t < 60, 'an empty counter should last between 12 and 60 seconds (lasted ' + s.t.toFixed(1) + ')');
+  ok(s.t > 25 && s.t < 90, 'an empty counter should last between 25 and 90 seconds (lasted ' + s.t.toFixed(1) + ')');
 }
 
 // 13. a long pause does not teleport guests
 { const s = quiet(); const g = guest(s, 0, 100, 'light'); L.step(s, 30); ok(g.y < 110, 'a 30 second gap between frames should move things 0.1 seconds at most'); }
 
-// 14. a player who taps about three times a second and never makes a mistake should have a good long game,
-//     and the pace should beat them in the end
-function bot(s, state) {
-  // one action at a time: go to the guest nearest the counter that has nothing on its way, load the order, send it
-  const coming = g => s.items.filter(i => i.lane === g.lane && i.kind === g.order).length;
-  const byLane = {}; for (const g of s.guests.filter(g => g.state === 'walk').sort((a, b) => b.y - a.y)) (byLane[g.lane] = byLane[g.lane] || []).push(g);
-  let target = null;
-  for (const l in byLane) { const list = byLane[l]; const sentHere = s.items.filter(i => i.lane === +l).length; const g = list[sentHere]; // items in flight are for the ones in front
-    if (g && (!target || g.y > target.y)) target = g; }
-  if (!target) return;
-  if (s.lane !== target.lane) return L.moveTo(s, target.lane);
-  const beer = L.BEERS.includes(target.order);
-  if (beer && s.beer !== target.order) return L.toggleBeer(s);
-  if (!beer && s.pizza !== target.order) return L.togglePizza(s);
-  return beer ? L.sendBeer(s) : L.sendPizza(s);
+// 14. a steady player (about three taps a second, always making the next thing the line needs) should have a
+//     good long game, and the pace should beat them in the end
+function bot(s) {
+  const walkers = s.guests.filter(g => g.state === 'walk').sort((a, b) => b.y - a.y);
+  // guests who have nothing on its way yet, nearest the counter first
+  const flying = {}; for (const i of s.items) flying[i.lane] = (flying[i.lane] || 0) + 1;
+  const seen = {}, waiting = [];
+  for (const g of walkers) { seen[g.lane] = (seen[g.lane] || 0) + 1; if (seen[g.lane] > (flying[g.lane] || 0)) waiting.push(g); }
+  // the front guest of each lane is the only one an item can reach
+  const front = waiting.filter(g => !waiting.some(o => o.lane === g.lane && o.y > g.y));
+  // 1. something ready that a front guest wants: go there and send it
+  const can = front.filter(g => L.itemState(s, g.order) === 'ready');
+  if (can.length) { const g = can[0]; return s.lane !== g.lane ? L.moveTo(s, g.lane) : L.tap(s, g.order); }
+  // 2. otherwise start what the nearest guests need: one beer and one pizza
+  for (const beer of [true, false]) { const sl = beer ? s.beer : s.pizza; const g = waiting.find(g => L.isBeer(g.order) === beer);
+    if (g && sl.kind !== g.order && !(sl.kind && waiting.some(o => o.order === sl.kind))) return L.tap(s, g.order); }
 }
 { const scores = [], times = [];
   for (let seed = 1; seed <= 40; seed++) { const s = L.newGame(), rnd = seeded(seed * 31); let next = 0;
-    for (let t = 0; t < 1200 && !s.over; t += DT) { if (t >= next) { bot(s); next = t + 0.33; } L.step(s, DT, rnd); s.events.length = 0; }
+    for (let t = 0; t < 2400 && !s.over; t += DT) { if (t >= next) { bot(s); next = t + 0.33; } L.step(s, DT, rnd); s.events.length = 0; }
     ok(s.over, 'the pace should win in the end (seed ' + seed + ')');
     ok(s.lives === 0 && s.hits.wrong + s.hits.wasted + s.hits.angry === T.lives, 'every lost life should be a wrong order, a wasted item or an angry guest (seed ' + seed + ')');
     scores.push(s.score); times.push(s.t); }
   const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
-  ok(avg(scores) > 40, 'a steady player should serve more than 40 guests on average (bot served ' + avg(scores).toFixed(1) + ')');
-  ok(avg(times) > 60 && avg(times) < 400, 'a steady player should last between 1 and about 6 minutes (bot lasted ' + avg(times).toFixed(0) + 's)');
-  console.log('  steady player (3 taps a second): ' + avg(scores).toFixed(1) + ' served on average, best ' + Math.max(...scores) + ', lasting ' + avg(times).toFixed(0) + 's');
+  ok(avg(scores) > 30, 'a steady player should serve more than 30 guests on average (bot served ' + avg(scores).toFixed(1) + ')');
+  ok(avg(times) > 120 && avg(times) < 600, 'a steady player should last between 2 and 10 minutes (bot lasted ' + avg(times).toFixed(0) + 's)');
+  console.log('  steady player: ' + avg(scores).toFixed(1) + ' served on average, best ' + Math.max(...scores) + ', worst ' + Math.min(...scores) + ', lasting ' + avg(times).toFixed(0) + 's');
 }
 
 if (problems.length) { console.log('PROBLEMS (' + problems.length + '):'); for (const p of [...new Set(problems)]) console.log('  - ' + p); process.exit(1); }

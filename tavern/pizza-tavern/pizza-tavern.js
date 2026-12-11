@@ -1,4 +1,4 @@
-// Pizza Tavern: the screen. Draws the room, reads taps, keys and the four buttons, plays the sounds.
+// Pizza Tavern: the screen. Draws the room, reads taps, keys and the five menu buttons, plays the sounds.
 // The rules are in logic.js. Every shape here is drawn in code (no art files), and all of it is our own.
 (function () {
   'use strict';
@@ -224,9 +224,10 @@
     rect(c, x - 3.2, y - 3.4, 1.6, 1.8, K); rect(c, x + 1.6, y - 3.4, 1.6, 1.8, K);
     c.fillStyle = '#4a2c16'; c.beginPath(); c.ellipse(x - 2.2, y + 1.2, 2.6, 1.3, -0.2, 0, 7); c.ellipse(x + 2.2, y + 1.2, 2.6, 1.3, 0.2, 0, 7); c.fill();
     c.fillStyle = '#fffaf0'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.ellipse(x + 1, y - 9, 7, 4, -0.15, 0, 7); c.fill(); c.stroke(); rect(c, x - 6, y - 7.4, 12, 2.2, '#e9dcc0');
-    // what is loaded, sitting ready on the counter
-    drawOrder(c, s.beer, beerSide, top - (sendKind === 'beer' ? push : 0), 0.72);
-    drawOrder(c, s.pizza, pieSide, top - (sendKind === 'pizza' ? push : 0), 0.72);
+    // what you are holding, on the counter: faint while it pours or fires, solid when it is ready
+    if (s.beer.kind) { c.globalAlpha = s.beer.left > 0 ? 0.4 : 1; drawOrder(c, s.beer.kind, beerSide, top, 0.72); }
+    if (s.pizza.kind) { c.globalAlpha = s.pizza.left > 0 ? 0.4 : 1; drawOrder(c, s.pizza.kind, pieSide, top, 0.72); }
+    c.globalAlpha = 1;
   }
 
   // ---------- one frame ----------
@@ -257,13 +258,26 @@
   }
 
   // ---------- the bar across the top and the buttons ----------
-  const shown = { score: -1, lives: -1, best: -1, beer: '', pizza: '' };
-  const short = { light: 'Light', dark: 'Dark', cheese: 'Cheese', pepperoni: 'Pepperoni', supreme: 'Supreme' };
-  function paintKey(id, kind) {
-    const btn = $(id), cv = btn.querySelector('canvas'), c = cv.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
-    drawOrder(c, kind, cv.width / 2 - (kind === 'light' || kind === 'dark' ? 2 : 0), cv.height / 2 + 2, cv.width / 20);
-    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+  const shown = { score: -1, lives: -1, best: -1, keys: {} };
+  // one menu button: the item, with a ring that fills clockwise while it pours or fires
+  function paintKey(kind) {
+    const st = G.itemState(s, kind), p = G.progress(s, kind), sig = st + (st === 'loading' ? p.toFixed(3) : '');
+    if (shown.keys[kind] === sig) return; shown.keys[kind] = sig;
+    const btn = $('key-' + kind), cv = btn.querySelector('canvas'), c = cv.getContext('2d'), W = cv.width, m = W / 2, k = W / 27;
+    const icon = () => drawOrder(c, kind, m - (G.isBeer(kind) ? 1.5 * k : 0), m + (G.isBeer(kind) ? k : 0), k);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W);
+    const R = m - 7, from = -Math.PI / 2, to = from + p * Math.PI * 2;
+    c.lineWidth = 9; c.strokeStyle = '#ffffff24'; c.beginPath(); c.arc(m, m, R, 0, 7); c.stroke();
+    if (st === 'idle') { c.globalAlpha = 0.8; icon(); c.globalAlpha = 1; }
+    else if (st === 'loading') {
+      c.globalAlpha = 0.28; icon(); c.globalAlpha = 1;
+      c.save(); c.beginPath(); c.moveTo(m, m); c.arc(m, m, W, from, to); c.closePath(); c.clip(); icon(); c.restore(); // the item fills in clockwise
+      c.strokeStyle = '#f2c14e'; c.lineCap = 'butt'; c.beginPath(); c.arc(m, m, R, from, to); c.stroke();
+    } else { icon(); c.strokeStyle = '#3fbf5f'; c.beginPath(); c.arc(m, m, R, 0, 7); c.stroke(); }
+    btn.classList.toggle('loading', st === 'loading'); btn.classList.toggle('ready', st === 'ready');
+    const sl = G.isBeer(kind) ? s.beer : s.pizza;
+    const label = st === 'ready' ? 'Send' : st === 'loading' ? Math.ceil(sl.left) + 's' : G.isBeer(kind) ? 'Pour' : 'Fire';
+    const i = btn.querySelector('i'); if (i.textContent !== label) i.textContent = label;
   }
   function hud() {
     if (shown.score !== s.score) { shown.score = s.score; $('score').textContent = s.score; }
@@ -273,8 +287,7 @@
       shown.lives = s.lives;
     }
     const b = Math.max(best(), s.score); if (shown.best !== b) { shown.best = b; $('best').textContent = b; }
-    if (shown.beer !== s.beer) { shown.beer = s.beer; $('beerName').textContent = short[s.beer]; paintKey('beerToggle', s.beer); }
-    if (shown.pizza !== s.pizza) { shown.pizza = s.pizza; $('pizzaName').textContent = short[s.pizza]; paintKey('pizzaToggle', s.pizza); }
+    for (const kind of G.ORDERS) paintKey(kind);
   }
 
   // ---------- what just happened: sounds and pop-ups ----------
@@ -283,7 +296,9 @@
   function float(text, x, y, color, size, T_) { floats.push({ text, x: Math.max(28, Math.min(F.w - 28, x)), y, color, size: size || 9, t: 0, T: T_ || 0.9 }); }
   function handle(e) {
     if (e.type === 'send') { lastSend = clock; sendKind = (e.kind === 'light' || e.kind === 'dark') ? 'beer' : 'pizza'; tone(sendKind === 'beer' ? 520 : 390, 0.09, 'triangle', 0.07, sendKind === 'beer' ? 780 : 590); }
-    else if (e.type === 'toggle') tone(660, 0.04, 'square', 0.03);
+    else if (e.type === 'load') { if (G.isBeer(e.kind)) tone(240, 0.25, 'sine', 0.05, 520); else tone(120, 0.3, 'sawtooth', 0.03, 180); }
+    else if (e.type === 'ready') { tone(G.isBeer(e.kind) ? 990 : 740, 0.1, 'triangle', 0.07); }
+    else if (e.type === 'wait') tone(200, 0.05, 'square', 0.025);
     else if (e.type === 'move') tone(300, 0.03, 'square', 0.02);
     else if (e.type === 'served') { float('+1', guestX(e.lane) + 4, e.y - 30, '#8ff0a4', 11); tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1320, 0.12, 'triangle', 0.07), 70); }
     else if (e.type === 'hit') {
@@ -326,17 +341,15 @@
     e.preventDefault(); if (mode !== 'play') return;
     const r = canvas.getBoundingClientRect(); G.moveTo(s, Math.floor((e.clientX - r.left) / r.width * F.lanes));
   });
-  const ACTIONS = { beerToggle: () => G.toggleBeer(s), beerSend: () => G.sendBeer(s), pizzaToggle: () => G.togglePizza(s), pizzaSend: () => G.sendPizza(s) };
-  function press(id) { if (mode !== 'play') return; ACTIONS[id](); const b = $(id); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 90); }
-  for (const id in ACTIONS) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); press(id); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
-  const KEYS = { z: 'beerToggle', x: 'beerSend', c: 'pizzaToggle', v: 'pizzaSend' };
+  function press(kind) { if (mode !== 'play') return; G.tap(s, kind); const b = $('key-' + kind); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 90); }
+  for (const kind of G.ORDERS) { const b = $('key-' + kind); b.addEventListener('pointerdown', e => { e.preventDefault(); press(kind); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
+  const KEYS = { z: 'light', x: 'dark', c: 'cheese', v: 'pepperoni', b: 'supreme' };
   window.addEventListener('keydown', e => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (mode !== 'play') { if ((k === ' ' || k === 'Enter') && (mode === 'start' || performance.now() - overAt > 1300)) { e.preventDefault(); start(); } return; }
     if (k === 'ArrowLeft') { e.preventDefault(); G.move(s, -1); }
     else if (k === 'ArrowRight') { e.preventDefault(); G.move(s, 1); }
-    else if (k >= '1' && k <= '4') G.moveTo(s, +k - 1);
     else if (KEYS[k]) press(KEYS[k]);
   });
   $('start').addEventListener('click', start); $('again').addEventListener('click', start);
