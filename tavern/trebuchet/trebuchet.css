@@ -1,68 +1,86 @@
-/* Tavern trebuchet. Same tavern colors as darts, copied here so this page stands alone. */
+/* Trebuchet of the Dead: the page is one arcade cabinet. Navigation and coins along the top, the lit title on its
+   own, a row of lit readouts, the screen in its bezel, and the control deck. Same tavern colors as the other
+   machines, copied here so this page stands alone. */
 :root {
-  --bg: #24130a; --panel: #33200f; --line: #8a6238;
+  --bg: #170c06; --panel: #33200f; --line: #8a6238;
   --text: #f8ecd6; --dim: #e3c9a4; --gold: #f2c14e; --on-gold: #2a1d00; --red: #e5484d;
-  --font: Inter, system-ui, sans-serif; --display: Cinzel, serif;
+  --body: #2c3a2a; --body2: #1a2419; --glow: #9be36a; /* this cabinet's paint, the same as its picture in the Arcade */
+  --font: Inter, system-ui, sans-serif; --display: Cinzel, serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 var(--font); }
 body { min-height: 100dvh; overscroll-behavior: none;
-  background: repeating-linear-gradient(90deg, transparent 0 94px, #00000059 94px 96px, #ffffff0a 96px 97px), var(--bg); }
+  background: radial-gradient(90% 50% at 50% -10%, #000000b0, transparent 70%), repeating-linear-gradient(90deg, transparent 0 94px, #00000066 94px 96px, #ffffff08 96px 97px), var(--bg); }
 button { font: inherit; color: inherit; cursor: pointer; }
 .hidden { display: none !important; }
 
-#treb { max-width: 460px; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom)); text-align: center; }
-/* the ways out, along the top: back to cards on the left, add a coin and back to arcade on the right */
+/* the cabinet */
+#treb { max-width: 460px; min-height: 100dvh; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 9px calc(8px + env(safe-area-inset-bottom)); text-align: center;
+  background: linear-gradient(180deg, var(--body), var(--body2)); border-left: 3px solid #0b0603; border-right: 3px solid #0b0603;
+  box-shadow: 0 0 60px -10px var(--glow), inset 0 0 0 2px #ffffff10; }
+
+/* navigation and coins, above the title: back to cards on the left; sound, add a coin and back to arcade on the right */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
-.topbar .tbr { display: flex; gap: 6px; }
-.tb { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--dim);
+.topbar .tbr { display: flex; gap: 5px; }
+.tb { display: inline-flex; align-items: center; gap: 4px; height: 27px; padding: 0 8px; border-radius: 8px; border: 1px solid #0b0603; background: #00000059; color: var(--dim);
   font: 600 12px var(--font); text-decoration: none; white-space: nowrap; touch-action: manipulation; }
 .tb.gold { color: var(--gold); border-color: #8a5a12; font-weight: 800; }
+.tb.icon { width: 27px; padding: 0; justify-content: center; } .tb.icon svg { width: 16px; height: 16px; }
+.tb[aria-pressed="false"] { opacity: .55; }
 .tb[disabled] { opacity: .45; }
 .tb .arc-coin { width: 15px; height: 15px; }
-@media (max-width: 350px) { .tb { padding: 0 6px; font-size: 11px; } .topbar, .topbar .tbr { gap: 4px; } }
-.chip.round { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font: italic 800 14px Georgia, serif; color: var(--dim); }
-.chip.round svg { width: 16px; height: 16px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
-  background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; color: var(--dim); }
-.chip[aria-pressed="false"] { opacity: .6; }
+@media (max-width: 400px) { .tb .w { display: none; } .tb .c { text-transform: capitalize; } }
 
-.hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 6px; }
-.hud div { background: var(--panel); border: 2px solid #00000055; border-radius: 8px; padding: 3px 4px; }
-.hud span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
-.hud b { font-family: var(--display); font-weight: 900; font-size: 20px; line-height: 1.1; }
-.hud .lives { color: var(--red); letter-spacing: 2px; }
+/* the title, centered and lit, with nothing else beside it */
+.marquee { margin: 0 0 6px; padding: 5px 6px 4px; border: 2px solid #0b0603; border-radius: 9px; line-height: 1;
+  background: linear-gradient(180deg, #fffbe6, #cfd8b8); box-shadow: 0 0 18px var(--glow), inset 0 -7px 12px #00000029; }
+h1 { margin: 0; font: inherit; color: #1a0f06; }
+h1 b { display: block; font: 900 clamp(22px, 7.4vw, 32px)/1 var(--display); letter-spacing: 1px; }
+h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1 var(--display); letter-spacing: 4px; text-transform: uppercase; color: #8a1418; }
+
+/* lit readouts */
+.hud { display: grid; grid-template-columns: 1.15fr .8fr 1.05fr 1.15fr .95fr; gap: 4px; margin: 0 0 6px; }
+.hud div { background: #0d0303; border: 2px solid #0b0603; border-radius: 6px; padding: 2px 2px 3px; box-shadow: inset 0 0 8px #000; min-width: 0; }
+.hud span { display: block; font-size: 8.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: #b98a7a; }
+.hud b { display: block; font: 800 18px/1.05 var(--mono); color: #ffb23c; text-shadow: 0 0 7px #ff8a1fa0; letter-spacing: .5px; }
+.hud .lives { color: #ff4a3c; text-shadow: 0 0 7px #ff3b1fa0; letter-spacing: 1px; font-size: 16px; line-height: 1.18; }
+.hud .cr b { color: #ff5a3c; text-shadow: 0 0 8px #ff3b1fb0; }
 .hud .lives.hit { animation: shake .35s; }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
-/* the field keeps its shape and shrinks to leave room for the buttons on short phones */
-.stage { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - var(--chrome, 304px)) * 360 / 560)); min-width: 160px; aspect-ratio: 360 / 560; }
-#field { display: block; width: 100%; height: 100%; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; background: #0c1424; }
-.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
-  background: #0a0e18cc; border-radius: 6px; animation: fade .3s ease-out; }
+/* the screen in its bezel. The field keeps its shape and shrinks to leave room for the controls on short phones */
+.bezel { width: fit-content; margin: 0 auto; padding: 6px; background: #0b0603; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff14, 0 3px 0 #00000066; }
+.stage { position: relative; width: min(calc(100vw - 36px), 424px, calc((100dvh - var(--chrome, 351px)) * 360 / 560)); min-width: 130px; aspect-ratio: 360 / 560; }
+#field { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 5px; background: #0c1424; }
+/* scan lines and a shine on the glass, under the cards */
+.stage::after { content: ''; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; z-index: 1;
+  background: repeating-linear-gradient(180deg, transparent 0 3px, #0000001f 3px 4px), radial-gradient(120% 80% at 25% 0, #ffffff14, transparent 45%); }
+.overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
+  background: #0a0e18cc; border-radius: 5px; animation: fade .3s ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-.overlay .title { font-family: var(--display); font-weight: 900; font-size: 32px; color: var(--gold); }
-.overlay .title.lost { color: var(--red); }
+.overlay .title { font-family: var(--display); font-weight: 900; font-size: 32px; color: var(--gold); margin-bottom: 4px; }
 .overlay p { margin: 0 0 6px; color: var(--dim); max-width: 260px; }
-.overlay .final { font-weight: 800; font-size: 18px; }
-.overlay .sub { color: var(--dim); margin-bottom: 6px; }
 .overlay .big { max-width: 220px; }
-/* How to play, opened by the small i at the top. It scrolls, and the game waits behind it */
-.overlay.info { z-index: 6; justify-content: flex-start; align-items: stretch; text-align: left; overflow-y: auto; background: #0a0e18; animation: none; padding: 14px 16px; gap: 4px; font-size: 13.5px; color: var(--dim); }
-.overlay.info .title.small { font-size: 22px; text-align: center; }
-.overlay.info ol, .overlay.info ul { margin: 4px 0; padding-left: 20px; }
-.overlay.info p { margin: 5px 0 0; max-width: none; }
-.overlay.info b { color: var(--text); }
-.overlay.info .big { align-self: center; margin-top: 10px; flex: none; font-size: 16px; padding: 11px; }
+
+/* the end: a tombstone comes up with who fell and what they smashed */
+.tomb { width: min(210px, 86%); padding: 16px 12px 12px; margin-bottom: 4px; color: #1c2028; text-align: center;
+  background: linear-gradient(180deg, #a9b1bf, #7b8494 70%, #646c7a); border: 3px solid #2d323c; border-bottom-width: 5px;
+  border-radius: 105px 105px 8px 8px / 70px 70px 8px 8px; box-shadow: 0 8px 0 -2px #2a1f12, 0 10px 0 -2px #4a3820, inset 0 3px 0 #ffffff40, inset 0 -10px 16px #00000030; }
+.tomb.rise { animation: rise .7s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes rise { from { transform: translateY(70%) scaleY(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.tomb small { display: block; font: 700 10px var(--display); letter-spacing: 3px; text-transform: uppercase; color: #3a404c; }
+.tomb b { display: block; margin: 1px 0 5px; font: 900 17px/1.1 var(--display); text-shadow: 0 1px 0 #ffffff55; overflow-wrap: anywhere; }
+.overlay .tomb .final { font: 800 22px/1 var(--mono); color: #1c2028; text-shadow: 0 1px 0 #ffffff55; }
+.overlay .tomb .sub { margin: 3px 0 5px; font-size: 11.5px; font-weight: 700; color: #2d323c; }
+.tomb i { display: block; font: italic 600 11px Georgia, serif; color: #3a404c; }
 
 .big { width: 100%; padding: 14px; font: 900 20px var(--display); letter-spacing: 1px; color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d);
   border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
 
-/* the buttons under the field */
-.pad { display: grid; grid-template-columns: auto 1fr auto; height: 156px; gap: 10px; align-items: stretch; margin-top: 10px; user-select: none; -webkit-user-select: none; }
+/* the control deck */
+.deck { margin-top: 8px; padding: 8px 7px 9px; border: 2px solid #0b0603; border-radius: 10px; background: linear-gradient(180deg, #3a2a1a, #24170c); box-shadow: inset 0 2px 0 #ffffff1c, inset 0 0 0 1px #00000040; }
+.pad { display: grid; grid-template-columns: auto 1fr auto; height: 150px; gap: 9px; align-items: stretch; user-select: none; -webkit-user-select: none; }
 .move { display: flex; gap: 6px; }
 .key { width: 58px; min-height: 58px; font-size: 22px; background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 10px;
   box-shadow: 0 4px 0 #00000066; touch-action: none; color: var(--text); }
@@ -105,15 +123,20 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .fire[data-ammo="water"] .fill { background: linear-gradient(180deg, #bfe0ff, #2f7fe0); }
 .fire.wait .label { color: var(--text); text-shadow: 0 1px 3px #000; font-size: 18px; }
 .fire.on, .fire:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
-@media (hover: none) { .keys { display: none; } }
 
-
-/* narrow phones: keep the title on one line and the button words inside their buttons */
-.chip { white-space: nowrap; }
+/* narrow phones: keep the button words inside their buttons */
 @media (max-width: 350px) {
-  header h1 { font-size: 15px; white-space: nowrap; }
-  header .chips { gap: 4px; } .chip { padding: 4px 8px; } .chip.round { width: 24px; height: 24px; }
-  .pad { gap: 7px; } .move { gap: 5px; } .key { width: 50px; } .lever { width: 60px; }
-  .fire .label { font-size: 18px; letter-spacing: 1px; } .fire.wait .label { font-size: 12px; letter-spacing: .5px; }
+  .tb { padding: 0 6px; font-size: 11.5px; } .topbar .tbr { gap: 4px; }
+  .hud b { font-size: 16px; } .hud .lives { font-size: 14px; } .hud span { font-size: 7.5px; letter-spacing: .4px; }
+  .pad { gap: 6px; } .move { gap: 5px; } .key { width: 48px; } .lever { width: 58px; }
+  .fire .label { font-size: 18px; letter-spacing: 1px; } .fire.wait .label { font-size: 11.5px; letter-spacing: .3px; }
   .bomb { gap: 5px; } .bomb .label { font-size: 12px; letter-spacing: .5px; } .bomb .left { gap: 3px; } .bomb .left i { width: 11px; height: 11px; }
 }
+/* a short screen: the title goes on one line and the controls are a little shorter, so the field keeps its size */
+@media (max-height: 700px) {
+  :root { --chrome: 306px; }
+  .marquee { padding: 4px 6px 3px; } h1 b, h1 small { display: inline; } h1 b { font-size: clamp(15px, 5vw, 20px); letter-spacing: .5px; } h1 small { font-size: clamp(9px, 2.9vw, 12px); letter-spacing: 2px; margin-left: 5px; }
+  .pad { height: 134px; } .bomb { height: 40px; } .mid { gap: 7px; }
+}
+/* a short screen: a smaller tombstone */
+@media (max-height: 700px) { .tomb { padding: 12px 10px 8px; } .tomb b { font-size: 15px; } .overlay .tomb .final { font-size: 18px; } }
