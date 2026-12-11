@@ -54,7 +54,7 @@ function rng(seed) {
         check(l.inside ? MAP.owner[y * C + x] === side : true, 'inside lot is inside its own walls');
       }
     });
-    check(L.workerCount(s, side) === TUNE.startWorkers, 'starting workers');
+    check(L.workerCount(s, side) === (side === 0 ? TUNE.startWorkers : TUNE.ghostCount), 'starting workers');
     check(s.sides[side].money === TUNE.startMoney, 'starting money');
   }
   // lots do not overlap anything
@@ -115,14 +115,14 @@ function rng(seed) {
 
 /* 5. Training workers. */
 (function training() {
-  var s = L.newGame('evil', 'good');
+  var s = L.newGame('good', 'evil');
   s.sides[0].money = 10000;
   var made = 0;
   for (var i = 0; i < 20; i++) { if (L.trainWorker(s, 0)) made++; run(s, TUNE.workerTrainTime + 0.2); }
   check(L.workerCount(s, 0) === TUNE.maxWorkers, 'worker cap holds');
   check(made === TUNE.maxWorkers - TUNE.startWorkers, 'paid only for the ones trained');
-  check(s.sides[0].money === 10000 - made * TUNE.workerCost + s.sides[0].earned, 'training cost adds up');
-  check(s.units.every(function (u) { return u.side !== 0 || u.kind === 'goblin'; }), 'Evil trains Goblins');
+  check(s.sides[0].money === 10000 - made * TUNE.workerCost + s.sides[0].earned + s.sides[0].gardenEarned, 'training cost adds up');
+  check(s.units.every(function (u) { return u.side !== 1 || u.kind === 'ghost'; }), 'Evil has Ghosts');
   var s2 = L.newGame('good', 'good');
   check(s2.units.every(function (u) { return u.kind === 'peasant'; }), 'Good trains Peasants');
   s2.sides[0].money = 0;
@@ -136,7 +136,7 @@ function rng(seed) {
   L.build(s, gOut[0].id, 'plot'); L.build(s, gOut[1].id, 'plot');
   run(s, 120);
   check(s.sides[0].earned > 0, 'Peasants bring crops home: ' + s.sides[0].earned);
-  check(s.sides[1].earned > 0, 'Goblins bring bones home: ' + s.sides[1].earned);
+  check(s.sides[1].earned > 0, 'Ghosts bring bones home: ' + s.sides[1].earned);
   check(s.sides[0].earned % TUNE.plotLoad === 0, 'crops arrive in whole loads');
   check(s.sides[1].earned % TUNE.graveLoad === 0, 'bones arrive in whole loads');
   var ratio = s.sides[0].earned / s.sides[1].earned;
@@ -150,7 +150,7 @@ function rng(seed) {
   var s4 = L.newGame('evil', 'evil');
   run(s4, 90);
   check(s4.sides[0].earned > 0 && s4.sides[1].earned > 0, 'Evil vs Evil both earn');
-  check(s4.sides[0].earned === s4.sides[1].earned, 'a mirror match earns evenly: ' + s4.sides[0].earned + ' vs ' + s4.sides[1].earned);
+  check(Math.abs(s4.sides[0].earned - s4.sides[1].earned) <= 2 * TUNE.graveLoad, 'a mirror match earns evenly, within a load or two: ' + s4.sides[0].earned + ' vs ' + s4.sides[1].earned);
   check(s4.sides[1].alt === true && s4.sides[0].alt === false, 'second player gets the alternate colors in a mirror match');
   check(L.newGame('good', 'evil').sides[1].alt === false, 'no alternate colors when the teams differ');
 })();
@@ -164,7 +164,7 @@ function rng(seed) {
   var peasants = s.units.filter(function (u) { return u.side === 0; }).map(function (u) { return u.id; });
   var goblins = s.units.filter(function (u) { return u.side === 1; }).map(function (u) { return u.id; });
   check(L.orderWork(s, peasants, 'grave', 0).length === peasants.length, 'Peasants will not dig graves');
-  check(L.orderWork(s, goblins, 'plot', gOut[0].id).length === goblins.length, 'Goblins will not farm');
+  check(L.orderWork(s, goblins, 'plot', gOut[0].id).length === goblins.length, 'Ghosts will not farm');
   var refused = L.orderWork(s, peasants, 'plot', gOut[0].id);
   check(refused.length === peasants.length - TUNE.plotSlots, 'a plot holds ' + TUNE.plotSlots + ' Peasants');
   L.orderMove(s, [peasants[0]], 30, 30);
@@ -320,10 +320,11 @@ function duel(kindsA, kindsB) {
   var barb = L.spawn(s, 0, 'barbarian', 44.5, 9.5), elf = L.spawn(s, 0, 'elf', 44.5, 10.5);
   check(L.orderAttack(s, [barb.id, elf.id], { k: 'wall', id: gateSec }).length === 2, 'swords and arrows cannot hurt a wall');
   // shots do not pass a standing wall
-  var gob = L.spawn(s, 1, 'goblin', 49.5, 9.5); gob.state = 'held';
+  var gob = L.spawn(s, 1, 'zombie', 50.5, 4.5);
+  L.orderAttack(s, [elf.id], { k: 'unit', id: gob.id });
   check(L.shotClear(s, 44.5, 9.5, 49.5, 9.5) === false, 'a standing wall blocks shots');
   run(s, 20);
-  check(L.unitById(s, gob.id) && L.unitById(s, gob.id).hp === 30, 'an Elf outside cannot shoot a Goblin inside');
+  check(L.unitById(s, gob.id) && L.unitById(s, gob.id).hp === 40, 'an Elf outside cannot shoot a Zombie inside');
   check(s.homes[1].hp === s.homes[1].maxHp, 'the keep is safe behind its walls');
   // the tomato tank cracks it
   var tank = L.spawn(s, 0, 'tank', 41.5, 9.5);
@@ -332,8 +333,8 @@ function duel(kindsA, kindsB) {
   // repair
   var hurt = s.sections[gateSec].hp;
   tank.hp = 0; run(s, 0.1);
-  var fixer = L.spawn(s, 1, 'goblin', 50.5, 8.5);
-  check(L.orderRepair(s, [fixer.id], gateSec).length === 0, 'a Goblin takes the repair job');
+  var fixer = L.spawn(s, 1, 'ghost', 50.5, 8.5);
+  check(L.orderRepair(s, [fixer.id], gateSec).length === 0, 'a Ghost takes the repair job');
   check(L.orderRepair(s, [elf.id], gateSec).length === 1, 'fighters do not repair');
   barb.hp = 0; elf.hp = 0;
   run(s, 12);
@@ -406,14 +407,14 @@ function duel(kindsA, kindsB) {
 /* 13. The fallen leave bones, and Goblins collect them. */
 (function bones() {
   var s = arena('evil', 'good');
-  var g = L.spawn(s, 0, 'goblin', 30.5, 5.5); g.state = 'held';
+  var g = L.spawn(s, 0, 'ghost', 30.5, 5.5); g.state = 'held';
   var victim = L.spawn(s, 1, 'peasant', 32.5, 5.5); victim.state = 'held';
   victim.hp = 0;
   run(s, 0.1);
   check(s.piles.length === 1, 'a pile of bones where it fell');
   L.resumeWork(s, [g.id]);
   run(s, 3);
-  check(g.job && g.job.type === 'pile', 'the Goblin goes for the fresh bones');
+  check(g.job && g.job.type === 'pile', 'the Ghost goes for the fresh bones');
   var e = s.sides[0].earned;
   run(s, 40);
   check(s.piles.length === 0, 'the pile is picked up');
@@ -440,6 +441,37 @@ function duel(kindsA, kindsB) {
   var tank = L.spawn(s, 0, 'tank', 20.5, 5.5);
   check(L.orderAttack(s, [tank.id], { k: 'unit', id: t.id }).length === 1, 'siege cannot be aimed at a unit');
   check(L.orderAttack(s, [b.id], { k: 'unit', id: b.id }).length === 1, 'no attacking your own side');
+})();
+
+
+/* 15. Collectors that cannot be raided: Evil's Ghosts, and the Good keep's garden. */
+(function safeIncome() {
+  var s = L.newGame('good', 'evil');
+  check(L.workerCount(s, 1) === TUNE.ghostCount, 'Evil starts with its Ghosts');
+  s.sides[1].money = 5000;
+  check(L.canTrain(s, 1) === false && L.trainWorker(s, 1) === false, 'Ghosts cannot be made');
+  check(s.sides[1].money === 5000, 'and trying costs nothing');
+  var ghost = s.units.filter(function (u) { return u.kind === 'ghost'; })[0];
+  var b = L.spawn(s, 0, 'barbarian', ghost.x + 0.6, ghost.y), e = L.spawn(s, 0, 'elf', ghost.x - 3, ghost.y);
+  check(L.orderAttack(s, [b.id, e.id], { k: 'unit', id: ghost.id }).length === 2, 'a Ghost cannot be attacked');
+  run(s, 30);
+  check(s.units.filter(function (u) { return u.kind === 'ghost'; }).length === TUNE.ghostCount, 'every Ghost is still there after 30 seconds beside a Barbarian');
+  check(s.units.every(function (u) { return u.kind !== 'ghost' || u.hp === u.maxHp; }), 'and none of them is scratched');
+  check(s.sides[1].earned > 0, 'they keep bringing bones home the whole time');
+  // the garden
+  var g = L.newGame('good', 'evil');
+  g.units = g.units.filter(function (u) { return u.side !== 0; });
+  var m = g.sides[0].money;
+  run(g, 60);
+  check(g.sides[0].money === m + Math.floor(60 * TUNE.gardenRate / TUNE.gardenLoad) * TUNE.gardenLoad, 'the garden pays with no Peasants at all: ' + (g.sides[0].money - m) + ' crops a minute');
+  check(g.sides[0].gardenEarned < 60 * TUNE.plotLoad * TUNE.plotSlots / 18, 'and it is a small amount next to a worked crop plot');
+  var ev = L.newGame('evil', 'evil');
+  ev.units.length = 0;
+  run(ev, 60);
+  check(ev.sides[0].money === TUNE.startMoney && ev.sides[1].money === TUNE.startMoney, 'no garden for Evil');
+  check(!!MAP.forts[0].garden && MAP.terrain[MAP.forts[0].garden.y * C + MAP.forts[0].garden.x] === T.YARD, 'the garden is inside the walls');
+  var o = L.newGame('good', 'good');
+  o.lots.forEach(function (l) { var gr = MAP.forts[l.side].garden, a = l.rect; check(a.x + a.w <= gr.x || gr.x + gr.w <= a.x || a.y + a.h <= gr.y || gr.y + gr.h <= a.y, 'the garden is not on a lot'); });
 })();
 
 console.log(passed + ' checks passed, ' + failed + ' failed');

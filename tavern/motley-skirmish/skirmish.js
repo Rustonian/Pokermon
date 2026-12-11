@@ -13,7 +13,7 @@
 
   var state = null, ground = null;
   var pick = ['good', 'evil'];
-  var sel = null;                 // {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id} | {kind:'wall', id}
+  var sel = null;                 // {kind:'garden', side} | {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id} | {kind:'wall', id}
   var paused = false, speed = 1, clock = 0;
   var mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, drag: false, inside: false };
   var floaters = [], pings = [], fx = [];
@@ -44,9 +44,9 @@
       { g: '#2f8f4f', s: '#f4d0a8', d: INK, b: '#5a3d24' },
       { g: '#b0508a', s: '#f4d0a8', d: INK, b: '#3a2a40' }
     ],
-    goblin: [
-      { g: '#6fbf4a', e: '#58a338', d: '#1c2a14', r: '#7a46a0', b: INK },
-      { g: '#4fb5a5', e: '#3b9989', d: '#14262a', r: '#c9742a', b: '#2a2a30' }
+    ghost: [
+      { w: '#e8f0f4', d: '#2a2a3a', m: '#55607a', t: '#b9a6e0' },
+      { w: '#d8f4dc', d: '#2a2a3a', m: '#55607a', t: '#f0b070' }
     ],
     zombie: [
       { z: '#8fae7a', d: '#2a1c1c', m: '#4a2a2a', r: '#6a5a48' },
@@ -74,7 +74,7 @@
     idiot: ['..kkkk..', '.kkkkkk.', '..ssss..', '..dssd..', '..srrs..', '.tttttt.', 'stttttts', 'stttttts', '.tttttt.', '..pppp..'],
     barbarian: ['...hhhh...', '..hhhhhh..', '..hssssh..', '..sdssds..', '..ssssss..', '.ssbbbbss.', 'sssbbbbsss', 'ss.bbbb.ss', 'ss.ffff.ss', '...ffff...'],
     elf: ['..gggg..', '.gggggg.', '.gssssg.', '..dssd..', '..ssss..', '.gggggg.', 'sggggggs', '.gggggg.', '..gggg..'],
-    goblin: ['e.gggg.e', 'eeggggee', '.gdggdg.', '..gggg..', '..rrrr..', '.grrrrg.', '.grrrrg.', '..rrrr..'],
+    ghost: ['..wwww..', '.wwwwww.', '.wdwwdw.', '.wwwwww.', '.wwmmww.', '.wwwwww.', 'twwwwwwt', '.wwwwww.'],
     zombie: ['..zzzz..', '.zzzzzz.', '.zdzzdz.', '..zmmz..', '..rrrr..', 'zzrrrrzz', '..rrrr..', '..rrrr..'],
     troll: ['...tttt...', '..tttttt..', '..tdttdt..', '..twttwt..', '.tttttttt.', 'tttllllttt', 'tt.llll.tt', 'tt.llll.tt', 'tt.llll.tt', '...llll...'],
     cyclops: ['...cccc...', '..cccccc..', '..cwwwwc..', '..cwddwc..', '..cccccc..', '.cccmmccc.', 'cccvvvvccc', 'cc.vvvv.cc', 'cc.vvvv.cc', '...vvvv...']
@@ -85,7 +85,7 @@
     idiot: [['..p..p..', '..b..b..'], ['...pp...', '..b..b..']],
     barbarian: [['...s..s...', '...o..o...'], ['....ss....', '...o..o...']],
     elf: [['..g..g..', '..b..b..'], ['...gg...', '..b..b..']],
-    goblin: [['..g..g..', '..b..b..'], ['...gg...', '..b..b..']],
+    ghost: [['.ww.ww.w', '.w...w..'], ['w.ww.ww.', '..w...w.']],
     zombie: [['..z..z..', '..z..z..'], ['...zz...', '..z..z..']],
     troll: [['...t..t...', '..tt..tt..'], ['....tt....', '..tt..tt..']],
     cyclops: [['...c..c...', '..cc..cc..'], ['....cc....', '..cc..cc..']]
@@ -313,6 +313,22 @@
     }
   }
 
+  /* A Good keep's own little plot in the fourth corner of the yard. It pays a few crops by itself. */
+  function drawGarden(side) {
+    var r = MAP.forts[side].garden, X = r.x * CELL, Y = r.y * CELL, i, j;
+    px(ctx, '#6f5230', X + 6, Y + 8, 48, 46);
+    for (i = 0; i < 4; i++) px(ctx, '#5e4426', X + 6, Y + 17 + i * 10, 48, 2);
+    for (i = 0; i < 4; i++) for (j = 0; j < 5; j++) {
+      var gx = X + 10 + j * 9, gy = Y + 10 + i * 10, sway = Math.sin(clock * 2 + i + j) > 0.6 ? 1 : 0;
+      if ((i + j) % 3 === 0) { px(ctx, '#e8862a', gx + 1, gy + 3, 3, 3); px(ctx, '#4f9a3a', gx + 1 + sway, gy, 3, 3); }
+      else { px(ctx, '#4f9a3a', gx, gy + 1, 5, 5); px(ctx, '#7fc45a', gx + 1 + sway, gy + 2, 2, 2); }
+    }
+    px(ctx, '#c9a06a', X + 4, Y + 5, 52, 3); px(ctx, '#c9a06a', X + 4, Y + 53, 52, 3);
+    for (i = 0; i < 6; i++) { px(ctx, '#a8814f', X + 4 + i * 10, Y + 2, 3, 8); px(ctx, '#a8814f', X + 4 + i * 10, Y + 50, 3, 8); }
+    px(ctx, '#c9a06a', X + 4, Y + 5, 3, 50); px(ctx, '#c9a06a', X + 53, Y + 5, 3, 50);
+    if (sel && sel.kind === 'garden' && sel.side === side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
+  }
+
   function drawLot(lot, hover) {
     var r = lot.rect, X = r.x * CELL, Y = r.y * CELL, b = lot.building, trim = trimOf(lot.side);
     var chosen = sel && sel.kind === 'lot' && sel.id === lot.id;
@@ -419,8 +435,14 @@
       var bob = working ? (Math.floor(clock * 4 + u.id) % 2) : 0;
       var wdt = rows[0].length * 2, hgt = (rows.length + 2) * 2, X = cx - wdt / 2, Y = cy - hgt + 3 + bob, f = u.face, hit = u.anim > 0 ? 3 * f : 0;
       ctx.fillStyle = '#0000003a'; ctx.fillRect(X + 2, cy + 1, wdt - 4, 3);
+      if (u.kind === 'ghost') {                                              // Ghosts float, flicker and cannot be hurt
+        Y -= 4 + Math.round(Math.sin(clock * 3 + u.id) * 2);
+        frame = Math.floor(clock * 4 + u.id) % 2;
+        ctx.globalAlpha = 0.82;
+      }
       drawSprite(rows, pal, X, Y, 2);
       drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * 2, 2);
+      ctx.globalAlpha = 1;
       var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
       if (u.kind === 'mob') {
         px(ctx, '#7c5229', hx + hit, Y + 4, 2, 12);
@@ -447,7 +469,7 @@
           var up = Math.floor(clock * 4 + u.id) % 2;
           if (u.state === 'repairing') { px(ctx, '#7c5229', hx, Y + 8 + up * 3, 2, 8); px(ctx, '#8a8f98', hx - 2, Y + 6 + up * 3, 6, 3); }
           else if (u.kind === 'peasant') { px(ctx, '#7c5229', hx, Y + 6 + up * 4, 2, 12); px(ctx, '#c8ccd2', hx - 2, Y + 5 + up * 4, 6, 2); }
-          else { px(ctx, '#7c5229', hx, Y + 4 + up * 4, 2, 10); px(ctx, '#9aa0aa', hx - 1, Y + 13 + up * 4, 4, 4); }
+          else { px(ctx, '#7c5229', hx, Y + 6 + up * 4, 2, 10); px(ctx, '#9aa0aa', hx - 1, Y + 15 + up * 4, 4, 4); }
         }
         if (u.state === 'held') { px(ctx, '#efe6d2', X + 5, Y - 7, 2, 5); px(ctx, '#efe6d2', X + 9, Y - 7, 2, 5); }
         else if (u.state === 'idle' && !u.job && u.carrying === 0) { px(ctx, '#ffd76a', X + 6, Y - 9, 4, 2); px(ctx, '#ffd76a', X + 9, Y - 7, 2, 2); px(ctx, '#ffd76a', X + 7, Y - 5, 2, 2); px(ctx, '#ffd76a', X + 7, Y - 2, 2, 1); }
@@ -498,6 +520,7 @@
     for (i = 0; i < state.homes.length; i++) if (L.inRect(state.homes[i].rect, cx, cy)) return { kind: 'home', side: i };
     for (i = 0; i < state.lots.length; i++) if (L.inRect(state.lots[i].rect, cx, cy)) return { kind: 'lot', id: i };
     for (i = 0; i < state.graves.length; i++) if (L.inRect(state.graves[i].rect, cx, cy)) return { kind: 'grave', id: i };
+    for (i = 0; i < 2; i++) if (teamOf(i) === 'good' && L.inRect(MAP.forts[i].garden, cx, cy)) return { kind: 'garden', side: i };
     var gx = Math.floor(cx), gy = Math.floor(cy);
     if (gx >= 0 && gy >= 0 && gx < COLS && gy < ROWS) {
       var sec = MAP.section[gy * COLS + gx];
@@ -516,6 +539,7 @@
     for (i = 0; i < state.graves.length; i++) drawGrave(state.graves[i], hov && hov.kind === 'grave' && hov.id === i);
     for (i = 0; i < state.piles.length; i++) { var p = state.piles[i]; drawBone(p.x * CELL - 5, p.y * CELL - 3); drawBone(p.x * CELL - 1, p.y * CELL + 1); }
     for (i = 0; i < state.lots.length; i++) drawLot(state.lots[i], hov && hov.kind === 'lot' && hov.id === i && !state.lots[i].building);
+    for (i = 0; i < 2; i++) if (teamOf(i) === 'good') drawGarden(i);
     drawWalls(hov);
 
     var things = [];
@@ -575,7 +599,7 @@
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
         '<span class="fort">' + FORT_NAME[side] + ': ' + tm.name + '</span>' +
         '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span></span>' +
-        '<span class="chip">' + tm.workerName + 's ' + L.workerCount(state, side) + '/' + TUNE.maxWorkers + '</span>' +
+        '<span class="chip">' + tm.workerName + 's ' + L.workerCount(state, side) + '/' + L.maxWorkersFor(state, side) + '</span>' +
         '<span class="chip">Army ' + L.fighterCount(state, side) + '/' + TUNE.maxFighters + '</span>';
       if (html !== lastHud[side]) { hudEls[side].innerHTML = html; hudEls[side].className = 'sidebox ' + sd.team + (side ? ' right' : ''); lastHud[side] = html; }
     }
@@ -593,7 +617,7 @@
     if (u.carrying > 0) return 'carrying ' + u.carrying + ' home';
     if (u.state === 'working') return u.kind === 'peasant' ? 'farming' : 'digging';
     if (u.state === 'toWork') return 'walking to work';
-    return u.kind === 'peasant' ? 'idle: needs a crop plot' : 'idle: looking for bones';
+    return u.kind === 'peasant' ? 'idle: needs a crop plot outside the walls' : 'idle: looking for bones';
   }
 
   function panelHtml() {
@@ -604,9 +628,14 @@
       side = sel.side; sd = state.sides[side]; tm = TEAMS[sd.team];
       var home = state.homes[side], n = L.workerCount(state, side), can = L.canTrain(state, side);
       h += '<span class="name">' + FORT_NAME[side] + ': ' + tm.home + '</span>';
-      h += '<button data-act="train" data-side="' + side + '"' + (can ? '' : ' disabled') + '>Train ' + tm.workerName + ' (' + TUNE.workerCost + ' ' + tm.money + ')</button>';
-      h += '<span class="info">Health ' + Math.ceil(home.hp) + '/' + home.maxHp + '. ' + tm.workerName + 's ' + n + '/' + TUNE.maxWorkers + (home.queue ? ', ' + home.queue + ' on the way' : '') + '</span>';
-      if (!can) h += '<span class="why">' + (n + home.queue >= TUNE.maxWorkers ? 'That is the most you can have' : home.queue >= TUNE.trainQueueMax ? 'Three at a time' : 'Not enough ' + tm.money) + '</span>';
+      if (sd.team === 'evil') {
+        h += '<span class="info">Health ' + Math.ceil(home.hp) + '/' + home.maxHp + '. Ghosts ' + n + '/' + TUNE.ghostCount + '</span>';
+        h += '<span class="why">Ghosts cannot be made or destroyed. You always have ' + TUNE.ghostCount + '.</span>';
+      } else {
+        h += '<button data-act="train" data-side="' + side + '"' + (can ? '' : ' disabled') + '>Train ' + tm.workerName + ' (' + TUNE.workerCost + ' ' + tm.money + ')</button>';
+        h += '<span class="info">Health ' + Math.ceil(home.hp) + '/' + home.maxHp + '. ' + tm.workerName + 's ' + n + '/' + TUNE.maxWorkers + (home.queue ? ', ' + home.queue + ' on the way' : '') + '</span>';
+        if (!can) h += '<span class="why">' + (n + home.queue >= TUNE.maxWorkers ? 'That is the most you can have' : home.queue >= TUNE.trainQueueMax ? 'Three at a time' : 'Not enough ' + tm.money) + '</span>';
+      }
       h += '<span class="hint">Lose this and you lose the match.</span>';
     } else if (sel.kind === 'lot') {
       var lot = state.lots[sel.id]; side = lot.side; sd = state.sides[side]; tm = TEAMS[sd.team];
@@ -617,7 +646,7 @@
           h += '<button data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"' + (o.ok ? '' : ' disabled') + '>' + esc(o.name) + ' (' + o.cost + ' ' + tm.money + ')</button>';
           if (!o.ok && o.why) h += '<span class="why">' + esc(o.why) + '</span>';
         });
-        if (sd.team === 'evil') h += '<span class="hint">Evil needs no lots for money: Goblins dig the graveyards and pick up bones from the fallen.</span>';
+        if (sd.team === 'evil') h += '<span class="hint">Evil needs no lots for money: its Ghosts dig the graveyards and pick up bones from the fallen.</span>';
       } else {
         var b = lot.building, nm = b.type === 'plot' ? 'Crop plot' : tm.army;
         h += '<span class="name">' + nm + '</span>';
@@ -639,8 +668,12 @@
     } else if (sel.kind === 'grave') {
       var g = state.graves[sel.id];
       h += '<span class="name">' + (g.big ? 'Big graveyard' : 'Graveyard') + '</span>';
-      h += '<span class="info">Bones: ' + Math.floor(g.stock) + '/' + g.maxStock + '. Goblins here: ' + g.slots.filter(function (x) { return x; }).length + '/' + g.slots.length + '. Refills slowly.</span>';
-      h += '<span class="hint">Select Goblins and right-click here to send them.</span>';
+      h += '<span class="info">Bones: ' + Math.floor(g.stock) + '/' + g.maxStock + '. Ghosts here: ' + g.slots.filter(function (x) { return x; }).length + '/' + g.slots.length + '. Refills slowly.</span>';
+      h += '<span class="hint">Select Ghosts and right-click here to send them.</span>';
+    } else if (sel.kind === 'garden') {
+      h += '<span class="name">' + FORT_NAME[sel.side] + ': keep garden</span>';
+      h += '<span class="info">Pays ' + TUNE.gardenLoad + ' crops every ' + Math.round(TUNE.gardenLoad / TUNE.gardenRate) + ' seconds, all by itself.</span>';
+      h += '<span class="hint">Safe inside the walls, and small. For more, train Peasants and send them to crop plots outside, where they can be attacked.</span>';
     } else if (sel.kind === 'wall') {
       var sec = state.sections[sel.id], hasGate = MAP.sectionCells[sel.id].some(function (c) { return MAP.terrain[c.y * COLS + c.x] === T.GATE; });
       h += '<span class="name">' + FORT_NAME[sec.side] + ': ' + WALL_NAME[sec.k] + (hasGate ? ' and gate' : '') + '</span>';
@@ -727,6 +760,7 @@
     }
     var h = hoverThing();
     if (!h || h.kind === 'pile') sel = null;
+    else if (h.kind === 'garden') sel = h;
     else if (h.kind === 'unit') {
       var first = sel && sel.kind === 'units' ? L.unitById(state, sel.ids[0]) : null, me = L.unitById(state, h.id);
       if (e.shiftKey && first && me && first.side === me.side) { if (sel.ids.indexOf(h.id) < 0) sel.ids.push(h.id); }

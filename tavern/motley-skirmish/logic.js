@@ -12,7 +12,10 @@
     cell: 20, cols: 64, rows: 36,
 
     startMoney: 100,
-    startWorkers: 3,
+    startWorkers: 3,           // Peasants a Good fort starts with
+    ghostCount: 4,             // an Evil fort always has exactly this many Ghosts: they cannot be made or destroyed
+    gardenRate: 0.5,           // crops per second from a Good keep's garden, with nobody working it
+    gardenLoad: 5,             // the garden pays out in lumps of this size
     maxWorkers: 8,
     maxFighters: 12,           // 8 workers + 12 fighters = 20 a side
     trainQueueMax: 3,
@@ -29,7 +32,7 @@
     plotLoad: 10,              // crops per trip
     plotWorkTime: 4,           // seconds to harvest a load
 
-    graveSlots: 3,             // Goblins per graveyard
+    graveSlots: 3,             // Ghosts per graveyard
     graveMaxStock: 60,
     graveStartStock: 40,
     graveRefill: 0.8,          // bones per second
@@ -59,13 +62,13 @@
 
   var TEAMS = {
     good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', worker: 'peasant', workerName: 'Peasant', home: 'Keep', army: 'Tavern' },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', worker: 'goblin', workerName: 'Goblin', home: 'Dark keep', army: 'Crypt' }
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', worker: 'ghost', workerName: 'Ghost', home: 'Dark keep', army: 'Crypt' }
   };
 
   /* Every unit. cls is the job it does: worker, swarm, bruiser, shooter, siege, idiot. */
   var KINDS = {
     peasant:   { name: 'Peasant',       cls: 'worker',  hp: 30,  speed: 3.2 },
-    goblin:    { name: 'Goblin',        cls: 'worker',  hp: 30,  speed: 3.2 },
+    ghost:     { name: 'Ghost',         cls: 'worker',  hp: 30,  speed: 3.2, immortal: true },   // Evil's collectors cannot be hurt
     idiot:     { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5 },
     mob:       { name: 'Angry mob',     cls: 'swarm',   hp: 45,  speed: 3.6, dmg: 6,  cd: 0.8, range: 0.9 },
     barbarian: { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 2.4, dmg: 20, cd: 1.2, range: 1.0, cost: 60, time: 9 },
@@ -95,6 +98,7 @@
     wall: { x: 2, y: 21, w: 15, h: 13 },
     gate: [{ x: 16, y: 26 }, { x: 16, y: 27 }],
     home: { x: 8, y: 26, w: 3, h: 3 },
+    garden: { x: 12, y: 29, w: 3, h: 3 },      // the fourth corner of the yard: a Good keep's own little plot
     inside: [
       { x: 4, y: 23, w: 3, h: 3 },
       { x: 12, y: 23, w: 3, h: 3 },
@@ -147,6 +151,7 @@
         wall: rotRect(FORT0.wall),
         gate: FORT0.gate.map(rotCell),
         home: rotRect(FORT0.home),
+        garden: rotRect(FORT0.garden),
         inside: FORT0.inside.map(rotRect),
         outside: FORT0.outside.map(rotRect)
       }
@@ -204,8 +209,8 @@
       nextId: 1,
       winner: null,
       sides: [
-        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0 },
-        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0 }   // alternate colors in a mirror match
+        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, garden: 0, gardenEarned: 0 },
+        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, garden: 0, gardenEarned: 0 }   // alternate colors in a mirror match
       ],
       homes: [],
       lots: [],
@@ -236,7 +241,10 @@
       });
     });
     rebuildBlocked(s);
-    for (side = 0; side < 2; side++) for (i = 0; i < TUNE.startWorkers; i++) spawnWorker(s, side);
+    for (side = 0; side < 2; side++) {
+      var n0 = s.sides[side].team === 'evil' ? TUNE.ghostCount : TUNE.startWorkers;
+      for (i = 0; i < n0; i++) spawnWorker(s, side);
+    }
     s.events.length = 0;
     return s;
   }
@@ -482,11 +490,11 @@
       if (!canWorkPlot(s, u, lot)) return false;
       src = lot.building;
     } else if (type === 'grave') {
-      if (u.kind !== 'goblin' || !s.graves[id]) return false;
+      if (u.kind !== 'ghost' || !s.graves[id]) return false;
       src = s.graves[id];
     } else if (type === 'pile') {
       src = pileById(s, id);
-      if (u.kind !== 'goblin' || !src || src.stock <= 0) return false;
+      if (u.kind !== 'ghost' || !src || src.stock <= 0) return false;
     } else return false;
     if (u.job && u.job.type === type && u.job.id === id) return true;
     k = freeSlot(src.slots);
@@ -617,8 +625,11 @@
     return true;
   }
 
+  function maxWorkersFor(s, side) { return s.sides[side].team === 'evil' ? TUNE.ghostCount : TUNE.maxWorkers; }
+
   function canTrain(s, side) {
     var home = s.homes[side];
+    if (s.sides[side].team === 'evil') return false;       // Ghosts cannot be made
     return s.sides[side].money >= TUNE.workerCost &&
       workerCount(s, side) + home.queue < TUNE.maxWorkers &&
       home.queue < TUNE.trainQueueMax;
@@ -785,7 +796,7 @@
     if (ref.k === 'unit') {
       o = unitById(s, ref.id);
       if (!o || o.hp <= 0) return null;
-      return { x: o.x, y: o.y, cls: o.cls, side: o.side, structure: false, d: dist(fx, fy, o.x, o.y) };
+      return { x: o.x, y: o.y, cls: o.cls, side: o.side, structure: false, immortal: !!KINDS[o.kind].immortal, d: dist(fx, fy, o.x, o.y) };
     }
     if (ref.k === 'lot') {
       o = s.lots[ref.id];
@@ -815,7 +826,7 @@
   /* Siege only hurts walls and buildings. Nothing else can hurt a wall. */
   function canHit(u, info) {
     var k = KINDS[u.kind];
-    if (!k.dmg) return false;
+    if (!k.dmg || info.immortal) return false;
     if (k.cls === 'siege') return info.structure;
     return info.cls !== 'wall';
   }
@@ -832,7 +843,7 @@
     if (k.cls !== 'siege') {
       for (i = 0; i < s.units.length; i++) {
         o = s.units[i];
-        if (o.side === u.side || o.hp <= 0) continue;
+        if (o.side === u.side || o.hp <= 0 || KINDS[o.kind].immortal) continue;
         d = dist(u.x, u.y, o.x, o.y);
         if (d <= sight && d < bs && !skipped('unit:' + o.id)) { bs = d; best = { k: 'unit', id: o.id }; }
       }
@@ -870,7 +881,7 @@
     var o;
     if (ref.k === 'unit') {
       o = unitById(s, ref.id);
-      if (!o || o.hp <= 0) return;
+      if (!o || o.hp <= 0 || KINDS[o.kind].immortal) return;
       o.hp -= dmg;
       s.events.push({ type: 'hit', x: o.x, y: o.y });
     } else if (ref.k === 'lot') {
@@ -1019,7 +1030,7 @@
     }
   }
 
-  /* The fallen leave bones. Only Goblins care. */
+  /* The fallen leave bones. Only Ghosts care. */
   function bury(s) {
     for (var i = s.units.length - 1; i >= 0; i--) {
       var u = s.units[i];
@@ -1086,7 +1097,7 @@
         }
         var again = jobSource(s, u);
         if (again && u.job.type === 'plot') goWork(s, u);
-        else { releaseJob(s, u); u.state = 'idle'; u.retry = 0; }   // Goblins look again each trip: the nearest bones, fresh piles first
+        else { releaseJob(s, u); u.state = 'idle'; u.retry = 0; }   // Ghosts look again each trip: the nearest bones, fresh piles first
         break;
     }
   }
@@ -1117,6 +1128,16 @@
       var g = s.graves[i];
       g.stock = Math.min(g.maxStock, g.stock + g.refill * dt);
     }
+    for (i = 0; i < 2; i++) {                             // a Good keep's garden pays a little, all by itself
+      var sd = s.sides[i];
+      if (sd.team !== 'good') continue;
+      sd.garden += TUNE.gardenRate * dt;
+      if (sd.garden >= TUNE.gardenLoad) {
+        sd.garden -= TUNE.gardenLoad; sd.money += TUNE.gardenLoad; sd.gardenEarned += TUNE.gardenLoad;
+        var gr = MAP.forts[i].garden;
+        s.events.push({ type: 'deposit', side: i, x: gr.x + 1.5, y: gr.y + 1.2, amount: TUNE.gardenLoad });
+      }
+    }
     for (i = 0; i < s.homes.length; i++) {
       var h = s.homes[i];
       if (h.queue > 0) {
@@ -1143,7 +1164,7 @@
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, MULT: MULT, T: T, MAP: MAP,
     newGame: newGame, step: step,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
-    canTrain: canTrain, trainWorker: trainWorker, workerCount: workerCount, fighterCount: fighterCount,
+    canTrain: canTrain, trainWorker: trainWorker, workerCount: workerCount, maxWorkersFor: maxWorkersFor, fighterCount: fighterCount,
     trainOptions: trainOptions, trainUnit: trainUnit,
     orderMove: orderMove, orderWork: orderWork, orderRepair: orderRepair, orderAttack: orderAttack, resumeWork: resumeWork,
     incite: incite, inciteTargets: inciteTargets,
