@@ -223,6 +223,55 @@
     return asked;
   };
 
+  // ---------- your move at the card table ----------
+  // A card game can come back to you while you are in the Arcade. Every half minute, and when the page comes
+  // back to the front, this asks which of your saved games wait on you. The count sits on the link back to the
+  // cards, and a game that turns to you while you are here says so once in a small note at the top (tap it to
+  // open that game). Nothing stops or pauses the machine. Reads only; the card game does not load this.
+  var mv = { known: null, note: null, tm: 0 };
+  function cardLinks() { return [].slice.call(document.querySelectorAll('a[href="../"], a[href="../../"]')); }
+  function mvStyle() {
+    if (document.getElementById('arc-mv-css')) return;
+    var st = document.createElement('style'); st.id = 'arc-mv-css';
+    st.textContent = '.arc-mvh{position:relative}.arc-mv{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;font-style:normal;box-shadow:0 0 0 2px #0d0906;border-radius:9px;background:#f2c14e;color:#1a1206;font:800 12px/18px Inter,sans-serif;text-align:center;box-sizing:border-box}'
+      + '.arc-nudge{position:fixed;z-index:60;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translate(-50%,-140%);max-width:min(320px,92vw);padding:9px 14px;border-radius:999px;background:#0d0906f2;border:1px solid #f2c14e;color:#ffe9b0;font:700 14px/1.2 Inter,sans-serif;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 18px #000a;transition:transform .35s ease}'
+      + '.arc-nudge.in{transform:translate(-50%,0)}@media (prefers-reduced-motion:reduce){.arc-nudge{transition:none}}';
+    document.head.appendChild(st);
+  }
+  function mvDraw(n) {
+    mvStyle();
+    cardLinks().forEach(function (a) {
+      var b = a.querySelector('.arc-mv');
+      if (!n) { if (b) b.remove(); a.removeAttribute('title'); return; }
+      if (!b) { b = document.createElement('i'); b.className = 'arc-mv'; a.classList.add('arc-mvh'); a.appendChild(b); } // a corner badge: it takes no room in the row
+      b.textContent = n; a.title = 'Your move in ' + A.plural(n, 'game', 'games');
+    });
+  }
+  function mvSay(g, more) {
+    mvStyle();
+    var el = mv.note;
+    if (!el) { el = mv.note = document.createElement('a'); el.className = 'arc-nudge'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    var opp = g.host === A.uid ? g.guest_name : g.host_name;
+    el.href = '/?game=' + encodeURIComponent(g.id);
+    el.textContent = more ? 'Your move in ' + (more + 1) + ' card games ▸' : 'Your move' + (opp ? ' against ' + opp : ' at the card table') + ' ▸';
+    void el.offsetWidth; el.classList.add('in');
+    clearTimeout(mv.tm); mv.tm = setTimeout(function () { el.classList.remove('in'); }, 7000);
+  }
+  A.checkMoves = function () {
+    if (!sb || !A.signedIn || document.hidden) return Promise.resolve();
+    return sb.from('games').select('id, host, guest, host_name, guest_name, waiting_on').eq('status', 'active')
+      .or('host.eq.' + A.uid + ',guest.eq.' + A.uid).then(function (r) {
+        if (!r || r.error || !r.data) return;
+        var mine = r.data.filter(function (g) { var seat = g.host === A.uid ? 0 : 1; return g.waiting_on === seat || g.waiting_on === 2; });
+        var fresh = mv.known ? mine.filter(function (g) { return !mv.known[g.id]; }) : []; // games already waiting when you walked in are not news
+        mv.known = {}; mine.forEach(function (g) { mv.known[g.id] = 1; });
+        mvDraw(mine.length);
+        if (fresh.length) mvSay(fresh[0], fresh.length - 1);
+      }, function () { });
+  };
+  A.onChange(function () { if (A.signedIn && !mv.started) { mv.started = true; A.checkMoves(); setInterval(A.checkMoves, 30000); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && mv.started) A.checkMoves(); });
+
   // the coin drop sound, made on the spot (no sound files)
   var ac = null;
   function blip() {

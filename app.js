@@ -87,6 +87,8 @@
   let suppressClick = 0; // set when a drag ends, so the drop doesn't also count as a tap
   document.addEventListener('click', e => {
     if (Date.now() - suppressClick < 80) return;
+    const tg = e.target.closest('#tip [data-go]'); // "Think you can beat it?" under an Arcade trophy's score
+    if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
@@ -104,10 +106,14 @@
     let t = $('#tip');
     if (!t) { t = document.createElement('div'); t.id = 'tip'; t.className = 'tip'; document.body.appendChild(t); }
     t.textContent = el.dataset.tip; t.classList.remove('hidden'); tipFor = el; tipTap = !!timed;
+    // an Arcade trophy, tapped: the score, and a way to that machine (a hover tip can't be reached, so it stays words only)
+    const go = !!(timed && el.dataset.go && arcadeOk());
+    t.classList.toggle('golink', go);
+    if (go) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.go = el.dataset.go; b.textContent = el.dataset.gotext || 'Play it'; t.appendChild(b); }
     const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
     t.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
     t.style.top = (r.bottom + h + 14 > window.innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
-    clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, 5000);
+    clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, go ? 8000 : 5000);
   }
   function hideTip() { const t = $('#tip'); if (t) t.classList.add('hidden'); tipFor = null; clearTimeout(tipTm); }
   document.addEventListener('mouseover', e => { const ab = e.target.closest && e.target.closest(TIPS); if (ab && ab !== tipFor) showTip(ab); });
@@ -1192,7 +1198,26 @@
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
       : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
       <div style="height:10px"></div>
-      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the Games tab.</p>` : ''}`;
+      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the Games tab.</p>` : ''}
+      ${betweenTurns() ? `<p class="arclink"><button class="link" ${son(() => goArcade())}>🕹️ Between turns? Check out the Tavern arcade</button></p>` : ''}`;
+  }
+  // ---------- the Arcade (Dec 11): quiet ways in ----------
+  // The Arcade is its own page (/arcade/). A saved game waits for you there and back; any other kind of game
+  // (a room, the computer, pass and play) would end on leaving, so no link shows during one of those.
+  function arcadeOk() { return signedIn() && (!app.mode || app.mode === 'cloud'); }
+  function goArcade(to, tries) {
+    if (app.mode === 'cloud' && (cloud.saving || cloud.dirty) && (tries || 0) < 12) { // let a move on its way to the server finish saving
+      if (!tries) toast('Saving your move…');
+      return setTimeout(() => goArcade(to, (tries || 0) + 1), 400);
+    }
+    location.href = '/' + (to || 'arcade/');
+  }
+  // the in-game menu only points at the Arcade when no game is waiting on me: not this one, not any other
+  function betweenTurns() {
+    if (!arcadeOk() || app.mode !== 'cloud' || !cloud.list || otherTurns()) return false;
+    const v = app.view, g = cloud.list.find(x => x.id === cloud.id);
+    if (g && myMove(g)) return false;
+    return !(v && v.phase !== 'over' && (v.turn === v.me || (v.pending && v.pending.length) || v.phase !== 'play'));
   }
   // let a move that is still on its way to the server finish saving before leaving this game
   function switchGame(id, tries) {
@@ -3377,7 +3402,7 @@
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo"><span></span><h1 class="tavttl">The Tavern</h1>${tavMusicBtn()}</div>`
+    const top = n => signedIn() ? `<div class="tavtop solo"><span></span><h1 class="tavttl">The Tavern</h1><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -3388,7 +3413,7 @@
     if (!tav.feed) tavernStart(); else { tavernRoom(); if (!tav.tracked) tavernTrack(true); }
     const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = desk()
-      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn(), true)}</div></div></div>`
+      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn() + tavArcadeBtn(), true)}</div></div></div>`
       : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
     tavWire(typed);
@@ -3400,6 +3425,16 @@
     if (!window.Music) return '<span></span>';
     const m = Music.isOn();
     return `<button class="tavmus${m ? ' on' : ''}" aria-pressed="${m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(tavMusicToggle)}>🎻</button>`;
+  }
+  // the Arcade's door, beside the fiddle: a joystick that stays still and plain (the fiddle is the one that glows).
+  // The first tap on a device, the Tavern Keep says what is back there; after that it goes straight in.
+  function tavArcadeBtn() { return `<button class="tavmus tavarc" aria-label="The Arcade" title="The Arcade" ${on(tavArcade)}>🕹️</button>`; }
+  function tavArcade() {
+    if (store.get('pkm-arcade-seen') === 1) return goArcade();
+    store.set('pkm-arcade-seen', 1);
+    openSheet(`<h3>🍻 The Tavern Keep</h3>
+      <p>The back room has machines, traveler. A coin buys 3 credits, and the best scores win a trophy.</p>
+      <div class="pair"><button class="btn" ${son(() => goArcade())}>🕹️ To the Arcade</button><button class="btn ghost" ${son(closeSheet)}>Not now</button></div>`);
   }
   // the first time someone walks into the Tavern (on this device), the Tavern Keep offers a tune. Asked once only;
   // after that the fiddle at the top is the way to change it. Saying aye is a tap, so the phone lets the music start.
@@ -3417,7 +3452,7 @@
   }
   function tavMusicToggle() {
     const m = Music.toggle();
-    document.querySelectorAll('.tavmus').forEach(b => { b.classList.toggle('on', m); b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Stop the music' : 'Play some music'); });
+    document.querySelectorAll('.tavmus:not(.tavarc)').forEach(b => { b.classList.toggle('on', m); b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Stop the music' : 'Play some music'); });
     toast(m ? '🎻 The fiddler strikes up a tune.' : '🎻 The fiddler rests his bow.');
   }
   // keep the room exactly over what's visible, so the message bar sits right above the keyboard. The room is pinned
@@ -4470,6 +4505,7 @@
       <p class="step">Spending coins</p>
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on Customize Crest)</li>
         <li>🍺 A draught for 🪙 1, or a round for you and your opponent for 🪙 2</li>
+        <li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>
         <li>Coins can't be bought with real money, and nothing they buy changes how the game plays.</li></ul>`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
@@ -4479,7 +4515,8 @@
       <div class="purse slim"><b>${w ? coinTxt(w.coins) : '🪙 …'}</b><small>${err ? esc(err) : 'only you can see this'}</small></div>
       ${coinRulesHtml()}
       ${app.mode ? '' : `<button class="btn" ${son(showCrest)}>🛡️ Customize Crest</button>`}
-      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>`, back); };
+      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>
+      ${w && arcadeOk() ? `<p class="arclink"><button class="link" ${son(() => goArcade())}>🕹️ ${w.coins > 0 ? 'Coins burning a hole in your wallet? Spend them in the arcade' : 'Win coins at the table, spend them in the arcade'}</button></p>` : ''}`, back); };
     draw(shop.w && shop.uid === me ? shop.w : null);
     loadWallet(true).then(w => { if (sheetOpen() && $('#sheet .wallet')) draw(w); }, e => draw(null, e.message));
   }
@@ -4573,11 +4610,16 @@
     const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim();
   }
   // the cabinet shows only the trophies a player has won, as icons with no words
-  function trophyTile(y) { const tip = esc(trophyTip(y)); return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}">${trophyIcon(y.kind, y.place)}</span>`; }
+  // an Arcade trophy also knows its machine, so its tip can lead there ("Think you can beat it?")
+  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/' };
+  function trophyTile(y, mine) {
+    const tip = esc(trophyTip(y)), go = y.held && MACHINE[y.kind];
+    return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}"${go ? ` data-go="${go}" data-gotext="${mine ? 'Go defend it' : 'Think you can beat it?'}"` : ''}>${trophyIcon(y.kind, y.place)}</span>`;
+  }
   function cabinetHtml(p) {
     const ts = p.trophies || [];
     return `<p class="step">Trophy Cabinet</p>
-      ${ts.length ? `<div class="tros">${ts.map(trophyTile).join('')}</div>` : '<p class="muted cabempty">Win a tournament to earn a trophy.</p>'}`;
+      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament or hold an Arcade high score to earn a trophy.</p>'}`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
