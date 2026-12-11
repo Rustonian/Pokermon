@@ -1,8 +1,9 @@
 // Tavern trebuchet: the rules and the numbers. No drawing here, so tests.js can check it without a browser.
 //
 // The field is FIELD.w wide and FIELD.h tall, in "field units". (0, 0) is the top left, y grows downward.
-// Zombies come in at the top and walk down. The trebuchet rolls left and right along FIELD.trebY near the bottom.
-// A zombie that reaches FIELD.wallY gets to the trebuchet and costs a life.
+// Enemies come in at the top and walk down (skeletons rise out of the ground instead).
+// The trebuchet rolls left and right along FIELD.trebY near the bottom.
+// An enemy that reaches FIELD.wallY gets to the trebuchet and costs a life.
 //
 // Nothing in this file is loaded by the card game.
 (function () {
@@ -17,20 +18,49 @@
     step: 88,         // how much further each notch throws
     flightBase: 0.55, // seconds in the air for the shortest throw
     flightPer: 0.0012,// extra seconds per field unit of distance
-    blast: 40,        // blast radius of a landing rock
-    zombieR: 10,      // how big a zombie is (counts toward being caught in the blast)
+    blast: 40,        // blast radius of a plain rock
+    zombieR: 10,      // how big a zombie is (kept for older checks; see KINDS)
     lives: 3,
-    firstWave: 5,     // zombies in wave 1
-    perWave: 2,       // extra zombies each wave
-    gap: 1.6,         // seconds between zombies coming in, wave 1
+    firstWave: 5,     // enemies in wave 1
+    perWave: 2,       // extra enemies each wave
+    gap: 1.6,         // seconds between enemies coming in, wave 1
     minGap: 0.55,     // never closer than this
     gapShrink: 0.1,   // each wave brings them in this much faster
-    speed: 20,        // zombie walking speed, wave 1
+    speed: 20,        // zombie walking speed, wave 1. Other kinds walk at a multiple of this.
     speedPerWave: 2.2,
     maxSpeed: 48,
     breakTime: 3,     // seconds between waves
     startDelay: 1.5,  // seconds before wave 1
+
+    // skeletons
+    skeletonFirst: 6,     // seconds into wave 1 before the first skeleton
+    skeletonMin: 9,       // then one every 9 to 15 seconds while a wave is on
+    skeletonMax: 15,
+    riseTime: 1.2,        // seconds to climb out of the ground
+    riseTop: 90,          // skeletons rise somewhere between these two lines
+    riseBottom: 310,
+
+    // power-ups (from skeletons). One at a time; a new one replaces the old and restarts the clock.
+    powerTime: 10,        // seconds a power-up lasts
+    fireR: 34,            // size of the burning patch a fire rock leaves
+    fireLife: 5,          // seconds the patch burns
+    burnEvery: 0.6,       // an enemy standing in fire loses 1 health this often
+    iceReload: 0.55,      // snowballs reload this fast
+    iceBlast: 22,         // snowball hit size
+    freezeTime: 3,        // seconds an enemy stays frozen
+    bombBlast: 66,        // bomb hit size
+    bombDamage: 2,        // bombs hit twice as hard
   };
+
+  // the enemies. speed is a multiple of the wave's zombie speed. points = health.
+  const KINDS = {
+    zombie:     { hp: 1, r: 10, speed: 1,    from: 1 },
+    ghost:      { hp: 1, r: 9,  speed: 1.5,  from: 2, weight: 0.25 },
+    troll:      { hp: 2, r: 15, speed: 0.55, from: 3, weight: 0.2 },
+    stoneTroll: { hp: 3, r: 17, speed: 0.45, from: 6, weight: 0.12 },
+    skeleton:   { hp: 1, r: 9,  speed: 0.9 }, // never walks in from the top: rises on its own timer
+  };
+  const POWERS = ['fire', 'ice', 'bomb'];
 
   // where a rock thrown from the trebuchet lands, for each lever notch (1 to 5)
   function throwDistance(notch) { return TUNE.nearest + (notch - 1) * TUNE.step; }
@@ -41,25 +71,45 @@
   function waveSize(n) { return TUNE.firstWave + TUNE.perWave * (n - 1); }
   function waveSpeed(n) { return Math.min(TUNE.maxSpeed, TUNE.speed + TUNE.speedPerWave * (n - 1)); }
   function waveGap(n) { return Math.max(TUNE.minGap, TUNE.gap - TUNE.gapShrink * (n - 1)); }
+  // which kind walks in next. Zombies always weigh 1; the others join from their wave.
+  function pickKind(wave, rnd) {
+    const opts = [['zombie', 1]];
+    for (const k of ['ghost', 'troll', 'stoneTroll']) if (wave >= KINDS[k].from) opts.push([k, KINDS[k].weight]);
+    let x = rnd() * opts.reduce((a, o) => a + o[1], 0);
+    for (const [k, w] of opts) { if (x < w) return k; x -= w; }
+    return 'zombie';
+  }
+
+  // what the trebuchet throws right now
+  function ammo(s) { return s.power ? s.power.kind : 'rock'; }
+  function reloadTime(s) { return ammo(s) === 'ice' ? TUNE.iceReload : TUNE.reload; }
+  function blastSize(kind) { return kind === 'bomb' ? TUNE.bombBlast : kind === 'ice' ? TUNE.iceBlast : TUNE.blast; }
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  function newGame() {
+  function newGame(opts) {
+    opts = opts || {};
+    const startWave = Math.max(1, Math.floor(opts.wave || 1));
     return {
       t: 0,
       x: FIELD.w / 2,        // trebuchet position
       moving: 0,             // -1 left, 0 still, 1 right (for the orcs' legs)
       notch: 3,
-      reload: 0,             // seconds left until the next rock is ready
-      rocks: [],             // { x, fromY, toY, t, T }
-      zombies: [],           // { id, x, y, speed, wob }
-      blasts: [],            // { x, y, t, hits } for the screen
+      reload: 0,             // seconds left until the next shot is ready
+      reloadFull: TUNE.reload, // how long this reload is (for the bar)
+      rocks: [],             // { x, fromY, toY, t, T, kind }
+      zombies: [],           // every enemy: { id, kind, x, y, speed, hp, maxHp, r, wob, frozen, rise, burn }
+      blasts: [],            // { x, y, t, kills, kind } for the screen
+      fires: [],             // burning patches { x, y, r, t, life }
+      power: null,           // { kind, left }
       lives: TUNE.lives,
-      score: 0,              // zombies destroyed
-      wave: 0,               // the wave now playing (0 before the first)
-      wavesCleared: 0,
-      toSpawn: 0,            // zombies of this wave still to come in
+      score: 0,              // points: 1 per health point of each enemy destroyed
+      kills: 0,
+      wave: startWave - 1,   // the wave now playing (0 before the first)
+      wavesCleared: startWave - 1,
+      toSpawn: 0,            // enemies of this wave still to walk in
       spawnIn: 0,            // seconds until the next one does
+      skeletonIn: TUNE.skeletonFirst,
       breakIn: TUNE.startDelay, // seconds until the next wave starts (when > 0, we are between waves)
       nextId: 1,
       over: false,
@@ -77,27 +127,71 @@
 
   function fire(s) {
     if (!ready(s)) return false;
-    s.rocks.push({ x: s.x, fromY: FIELD.trebY, toY: landY(s.notch), t: 0, T: flightTime(s.notch), notch: s.notch });
-    s.reload = TUNE.reload;
-    s.events.push({ type: 'fire' });
+    const kind = ammo(s);
+    s.rocks.push({ x: s.x, fromY: FIELD.trebY, toY: landY(s.notch), t: 0, T: flightTime(s.notch), notch: s.notch, kind });
+    s.reload = s.reloadFull = reloadTime(s);
+    s.events.push({ type: 'fire', kind });
     return true;
   }
 
-  // a rock lands at (x, y): every zombie inside the blast is gone
-  function blast(s, x, y) {
-    const reach = TUNE.blast + TUNE.zombieR;
-    const before = s.zombies.length;
-    s.zombies = s.zombies.filter(z => Math.hypot(z.x - x, z.y - y) > reach);
-    const hits = before - s.zombies.length;
-    s.score += hits;
-    s.blasts.push({ x, y, t: 0, hits });
-    s.events.push({ type: 'land', x, y, hits });
-    return hits;
+  function makeEnemy(s, kind, x, y) {
+    const k = KINDS[kind];
+    return { id: s.nextId++, kind, x, y, speed: 0, hp: k.hp, maxHp: k.hp, r: k.r, wob: 0, frozen: 0, rise: 0, burn: 0 };
   }
 
-  function spawnZombie(s, rnd) {
+  function givePower(s, rnd, x, y) {
+    const kind = POWERS[Math.floor(rnd() * POWERS.length) % POWERS.length];
+    s.power = { kind, left: TUNE.powerTime };
+    if (s.reload > reloadTime(s)) s.reload = s.reloadFull = reloadTime(s);
+    s.events.push({ type: 'power', kind, x, y });
+  }
+
+  // take health off one enemy. Returns true if that finished it.
+  function hurt(s, z, dmg, rnd) {
+    z.hp -= dmg;
+    if (z.hp > 0) return false;
+    s.score += z.maxHp; s.kills++;
+    s.events.push({ type: 'kill', kind: z.kind, x: z.x, y: z.y, points: z.maxHp });
+    if (z.kind === 'skeleton') givePower(s, rnd || Math.random, z.x, z.y);
+    return true;
+  }
+
+  // a shot lands at (x, y). kind is 'rock', 'fire', 'ice' or 'bomb'. Returns how many enemies it finished.
+  function blast(s, x, y, kind, rnd) {
+    kind = kind || 'rock';
+    const size = blastSize(kind), dmg = kind === 'bomb' ? TUNE.bombDamage : 1;
+    let kills = 0, hit = 0;
+    const left = [];
+    for (const z of s.zombies) {
+      const r = z.r != null ? z.r : TUNE.zombieR;
+      if (Math.hypot(z.x - x, z.y - y) > size + r) { left.push(z); continue; }
+      hit++;
+      if (z.hp == null) { z.hp = z.maxHp = 1; }
+      if (hurt(s, z, dmg, rnd)) kills++;
+      else { left.push(z); if (kind === 'ice') z.frozen = TUNE.freezeTime; }
+    }
+    s.zombies = left;
+    if (kind === 'fire') s.fires.push({ x, y, r: TUNE.fireR, t: 0, life: TUNE.fireLife });
+    s.blasts.push({ x, y, t: 0, kills, kind });
+    s.events.push({ type: 'land', x, y, kind, kills, hits: kills, hit });
+    return kills;
+  }
+
+  function spawnWalker(s, rnd) {
+    const m = FIELD.edge, kind = pickKind(s.wave, rnd);
+    const z = makeEnemy(s, kind, m + rnd() * (FIELD.w - 2 * m), -14);
+    z.speed = waveSpeed(s.wave) * KINDS[kind].speed * (0.85 + rnd() * 0.3);
+    z.wob = rnd() * 6.28;
+    s.zombies.push(z);
+  }
+
+  function raiseSkeleton(s, rnd) {
     const m = FIELD.edge;
-    s.zombies.push({ id: s.nextId++, x: m + rnd() * (FIELD.w - 2 * m), y: -14, speed: waveSpeed(s.wave) * (0.85 + rnd() * 0.3), wob: rnd() * 6.28 });
+    const z = makeEnemy(s, 'skeleton', m + rnd() * (FIELD.w - 2 * m), TUNE.riseTop + rnd() * (TUNE.riseBottom - TUNE.riseTop));
+    z.speed = waveSpeed(s.wave) * KINDS.skeleton.speed;
+    z.rise = TUNE.riseTime; z.wob = rnd() * 6.28;
+    s.zombies.push(z);
+    s.events.push({ type: 'rise', x: z.x, y: z.y });
   }
 
   // move the game on by dt seconds. input: { left, right } held this frame.
@@ -105,6 +199,7 @@
     if (s.over) return s;
     dt = Math.min(dt, 0.1); // a long pause (tab in the background) should not teleport anything
     input = input || {};
+    rnd = rnd || Math.random;
     s.t += dt;
 
     // the orcs push
@@ -112,18 +207,23 @@
     s.moving = dir;
     s.x = clamp(s.x + dir * TUNE.moveSpeed * dt, FIELD.edge, FIELD.w - FIELD.edge);
 
+    // power-up clock
+    if (s.power) { s.power.left -= dt; if (s.power.left <= 0) { s.events.push({ type: 'powerEnd', kind: s.power.kind }); s.power = null; } }
+
     // reloading
     if (s.reload > 0) { s.reload = Math.max(0, s.reload - dt); if (s.reload === 0) s.events.push({ type: 'ready' }); }
 
-    // rocks in the air
+    // shots in the air
     for (const r of s.rocks) r.t += dt;
     const landed = s.rocks.filter(r => r.t >= r.T);
     s.rocks = s.rocks.filter(r => r.t < r.T);
-    for (const r of landed) blast(s, r.x, r.toY);
+    for (const r of landed) blast(s, r.x, r.toY, r.kind, rnd);
 
-    // blasts fade (screen only)
+    // blasts fade (screen only), fires burn out
     for (const b of s.blasts) b.t += dt;
     s.blasts = s.blasts.filter(b => b.t < 1.2);
+    for (const f of s.fires) f.t += dt;
+    s.fires = s.fires.filter(f => f.t < f.life);
 
     // waves
     if (s.breakIn > 0) {
@@ -134,17 +234,35 @@
       }
     } else {
       s.spawnIn -= dt;
-      while (s.toSpawn > 0 && s.spawnIn <= 0) { spawnZombie(s, rnd); s.toSpawn--; s.spawnIn += waveGap(s.wave); }
+      while (s.toSpawn > 0 && s.spawnIn <= 0) { spawnWalker(s, rnd); s.toSpawn--; s.spawnIn += waveGap(s.wave); }
+      // skeletons climb out while the wave is still coming in
+      if (s.toSpawn > 0) {
+        s.skeletonIn -= dt;
+        if (s.skeletonIn <= 0) { raiseSkeleton(s, rnd); s.skeletonIn = TUNE.skeletonMin + rnd() * (TUNE.skeletonMax - TUNE.skeletonMin); }
+      }
     }
 
-    // zombies walk
-    for (const z of s.zombies) { z.y += z.speed * dt; z.wob += dt * 6; }
+    // enemies move, freeze, rise and burn
+    const alive = [];
+    for (const z of s.zombies) {
+      if (z.rise > 0) { z.rise = Math.max(0, z.rise - dt); }
+      else if (z.frozen > 0) { z.frozen = Math.max(0, z.frozen - dt); }
+      else { z.y += z.speed * dt; z.wob += dt * (z.kind === 'ghost' ? 4 : 6); }
+      const inFire = s.fires.some(f => Math.hypot(z.x - f.x, z.y - f.y) <= f.r + (z.r || TUNE.zombieR) * 0.5);
+      if (inFire) {
+        z.burn = (z.burn || 0) + dt;
+        if (z.burn >= TUNE.burnEvery) { z.burn -= TUNE.burnEvery; z.frozen = 0; if (hurt(s, z, 1, rnd)) continue; }
+      } else z.burn = 0;
+      alive.push(z);
+    }
+    s.zombies = alive;
+
     const through = s.zombies.filter(z => z.y >= FIELD.wallY);
     if (through.length) {
       s.zombies = s.zombies.filter(z => z.y < FIELD.wallY);
       s.lives = Math.max(0, s.lives - through.length);
-      for (const z of through) s.events.push({ type: 'hurt', x: z.x });
-      if (s.lives === 0) { s.over = true; s.rocks = []; s.events.push({ type: 'over', score: s.score, waves: s.wavesCleared }); return s; }
+      for (const z of through) s.events.push({ type: 'hurt', x: z.x, kind: z.kind });
+      if (s.lives === 0) { s.over = true; s.rocks = []; s.power = null; s.events.push({ type: 'over', score: s.score, waves: s.wavesCleared }); return s; }
     }
 
     // wave cleared?
@@ -156,7 +274,7 @@
     return s;
   }
 
-  // where a rock in the air is, for drawing. p goes 0 to 1. lift is how high above the ground it is.
+  // where a shot in the air is, for drawing. p goes 0 to 1. lift is how high above the ground it is.
   function rockAt(r) {
     const p = clamp(r.t / r.T, 0, 1);
     const groundY = r.fromY + (r.toY - r.fromY) * p;
@@ -164,7 +282,8 @@
     return { x: r.x, groundY, lift, p };
   }
 
-  const api = { FIELD, TUNE, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, newGame, ready, lever, fire, blast, step, rockAt };
+  const api = { FIELD, TUNE, KINDS, POWERS, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, pickKind, ammo, reloadTime, blastSize,
+    newGame, ready, lever, fire, blast, hurt, givePower, makeEnemy, raiseSkeleton, step, rockAt };
   if (typeof window !== 'undefined') window.TAVERN_TREBUCHET = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

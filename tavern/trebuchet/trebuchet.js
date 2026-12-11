@@ -7,7 +7,8 @@
   const canvas = $('field'), ctx = canvas.getContext('2d');
   const BEST = 'tavern-trebuchet-best';
 
-  let s = G.newGame();
+  const startWave = (() => { try { return Math.max(1, Math.min(30, parseInt(new URLSearchParams(location.search).get('wave') || location.hash.replace(/\D/g, '') || '1', 10) || 1)); } catch (e) { return 1; } })();
+  let s = G.newGame({ wave: startWave });
   let mode = 'start';           // start | play | over
   let overAt = 0;               // when the game ended (so a held space does not restart it at once)
   let firedAt = -9;             // for the arm swing
@@ -61,7 +62,7 @@
   function circle(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
 
   function drawZombie(z) {
-    const sw = Math.sin(z.wob) * 3;
+    const sw = z.frozen > 0 ? 0 : Math.sin(z.wob) * 3;
     ellipse(z.x, z.y + 9, 8, 3, '#00000055');
     ctx.strokeStyle = '#3f4a36'; ctx.lineWidth = 3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(z.x - 3, z.y + 2); ctx.lineTo(z.x - 3 + sw * 0.4, z.y + 8); ctx.moveTo(z.x + 3, z.y + 2); ctx.lineTo(z.x + 3 - sw * 0.4, z.y + 8); ctx.stroke();
@@ -71,6 +72,93 @@
     ctx.beginPath(); ctx.moveTo(z.x - 6, z.y - 4); ctx.lineTo(z.x - 8 - sw * 0.3, z.y + 6); ctx.moveTo(z.x + 6, z.y - 4); ctx.lineTo(z.x + 8 + sw * 0.3, z.y + 6); ctx.stroke();
     circle(z.x + sw * 0.2, z.y - 10, 5.5, '#a3b88c');
     ctx.fillStyle = '#ff4a3a'; ctx.fillRect(z.x - 3 + sw * 0.2, z.y - 10, 2, 2); ctx.fillRect(z.x + 1 + sw * 0.2, z.y - 10, 2, 2);
+  }
+
+  function drawGhost(z) {
+    const bob = Math.sin(z.wob * 1.3) * 2.5, y = z.y + bob;
+    ellipse(z.x, z.y + 9, 6, 2, '#00000033');
+    ctx.save(); ctx.globalAlpha = 0.78;
+    const g = ctx.createRadialGradient(z.x, y - 6, 2, z.x, y - 4, 16); g.addColorStop(0, '#e8f4ff'); g.addColorStop(1, '#8fb4d888');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(z.x, y - 6, 8, Math.PI, 0);
+    for (let i = 0; i <= 4; i++) ctx.lineTo(z.x + 8 - i * 4, y + 5 + (i % 2 ? -3 : 0) + Math.sin(z.wob * 2 + i) * 1.5);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#1b2440'; ctx.beginPath(); ctx.ellipse(z.x - 3, y - 7, 1.6, 2.4, 0, 0, 7); ctx.ellipse(z.x + 3, y - 7, 1.6, 2.4, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(z.x, y - 2, 1.8, 1.4, 0, 0, 7); ctx.fill();
+  }
+
+  function drawSkeleton(z) {
+    // while rising, only the part above the ground shows, over a mound of dirt
+    const up = z.rise > 0 ? 1 - z.rise / T.riseTime : 1, sink = (1 - up) * 22;
+    const sw = z.rise > 0 || z.frozen > 0 ? 0 : Math.sin(z.wob) * 3;
+    ellipse(z.x, z.y + 9, 11, 4, '#2a1f12');
+    ellipse(z.x, z.y + 8, 8, 2.5, '#4a3820');
+    ctx.save(); ctx.beginPath(); ctx.rect(z.x - 20, z.y - 40, 40, 49); ctx.clip(); ctx.translate(0, sink);
+    if (z.rise > 0) ctx.translate(Math.sin(s.t * 40 + z.id) * 0.8, 0);
+    ctx.strokeStyle = '#e9e4d2'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(z.x - 2, z.y + 1); ctx.lineTo(z.x - 3 + sw * 0.4, z.y + 8); ctx.moveTo(z.x + 2, z.y + 1); ctx.lineTo(z.x + 3 - sw * 0.4, z.y + 8);
+    ctx.moveTo(z.x, z.y - 6); ctx.lineTo(z.x, z.y + 1);
+    ctx.moveTo(z.x - 4, z.y - 4); ctx.lineTo(z.x + 4, z.y - 4); ctx.moveTo(z.x - 3.5, z.y - 1.5); ctx.lineTo(z.x + 3.5, z.y - 1.5);
+    const reach = z.rise > 0 ? -6 : 4;
+    ctx.moveTo(z.x - 4, z.y - 5); ctx.lineTo(z.x - 7 - sw * 0.3, z.y + reach); ctx.moveTo(z.x + 4, z.y - 5); ctx.lineTo(z.x + 7 + sw * 0.3, z.y + reach); ctx.stroke();
+    circle(z.x, z.y - 11, 5, '#efe9d6'); ctx.fillStyle = '#efe9d6'; ctx.fillRect(z.x - 2.5, z.y - 8, 5, 3);
+    ctx.fillStyle = '#1a1208'; ctx.fillRect(z.x - 3, z.y - 12, 2, 2); ctx.fillRect(z.x + 1, z.y - 12, 2, 2);
+    ctx.fillStyle = '#7ee0ff'; ctx.fillRect(z.x - 2.5, z.y - 11.5, 1, 1); ctx.fillRect(z.x + 1.5, z.y - 11.5, 1, 1);
+    ctx.restore();
+    // a little glow says "this one carries a power-up"
+    if (z.rise <= 0) { ctx.fillStyle = `rgba(126,224,255,${0.25 + 0.2 * Math.sin(s.t * 6)})`; ctx.beginPath(); ctx.arc(z.x, z.y - 11, 8, 0, 7); ctx.fill(); }
+  }
+
+  function drawTroll(z, stone) {
+    const sw = z.frozen > 0 ? 0 : Math.sin(z.wob * 0.7) * 3;
+    const skin = stone ? '#7d8aa6' : '#7a8a3c', dark = stone ? '#4d5872' : '#55602a', cloth = stone ? '#3a3550' : '#5a3a1c';
+    ellipse(z.x, z.y + 13, 15, 4.5, '#00000066');
+    ctx.fillStyle = dark; ctx.fillRect(z.x - 8, z.y + 4 + sw * 0.3, 6, 9 - sw * 0.3); ctx.fillRect(z.x + 2, z.y + 4 - sw * 0.3, 6, 9 + sw * 0.3);
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(z.x, z.y - 2, 12, 10, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = cloth; ctx.fillRect(z.x - 11, z.y + 1, 22, 6);
+    ctx.strokeStyle = skin; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(z.x - 11, z.y - 5); ctx.lineTo(z.x - 15 - sw * 0.3, z.y + 8); ctx.moveTo(z.x + 11, z.y - 5); ctx.lineTo(z.x + 15 + sw * 0.3, z.y + 8); ctx.stroke();
+    // club
+    ctx.strokeStyle = '#4a3018'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(z.x + 15, z.y + 8); ctx.lineTo(z.x + 20, z.y - 6); ctx.stroke();
+    circle(z.x + 20, z.y - 7, 3.5, '#5a3a1c');
+    circle(z.x, z.y - 13, 6.5, skin);
+    ctx.fillStyle = dark; ctx.fillRect(z.x - 5, z.y - 17, 10, 2);
+    ctx.fillStyle = stone ? '#ffd23a' : '#ff6a2a'; ctx.fillRect(z.x - 3.5, z.y - 14, 2, 2); ctx.fillRect(z.x + 1.5, z.y - 14, 2, 2);
+    ctx.fillStyle = '#f4efe0'; ctx.fillRect(z.x - 3, z.y - 9, 1.5, 2.5); ctx.fillRect(z.x + 1.5, z.y - 9, 1.5, 2.5);
+    if (stone) { ctx.fillStyle = '#9aa6c0'; ctx.fillRect(z.x - 6, z.y - 6, 3, 3); ctx.fillRect(z.x + 4, z.y - 3, 3, 2); ctx.fillRect(z.x - 1, z.y - 20, 2, 3); }
+  }
+
+  function drawEnemy(z) {
+    if (z.kind === 'ghost') drawGhost(z);
+    else if (z.kind === 'skeleton') drawSkeleton(z);
+    else if (z.kind === 'troll') drawTroll(z, false);
+    else if (z.kind === 'stoneTroll') drawTroll(z, true);
+    else drawZombie(z);
+    const top = z.y - (z.r || 10) - 12;
+    // health pips for the ones that take more than one hit
+    if (z.maxHp > 1) for (let i = 0; i < z.maxHp; i++) { ctx.fillStyle = '#000000aa'; ctx.fillRect(z.x - z.maxHp * 4 + i * 8, top - 4, 6, 4); ctx.fillStyle = i < z.hp ? '#e5484d' : '#3a1a1a'; ctx.fillRect(z.x - z.maxHp * 4 + i * 8 + 1, top - 3, 4, 2); }
+    if (z.frozen > 0) {
+      const a = Math.min(1, z.frozen / 0.5);
+      ctx.fillStyle = `rgba(150,210,255,${0.45 * a})`; ctx.beginPath(); ctx.ellipse(z.x, z.y - 3, (z.r || 10) + 3, (z.r || 10) + 8, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = `rgba(230,248,255,${0.9 * a})`; ctx.lineWidth = 1.2; ctx.beginPath();
+      for (const [dx, dy] of [[-6, -12], [7, -4], [-3, 4]]) { ctx.moveTo(z.x + dx - 3, z.y + dy); ctx.lineTo(z.x + dx + 3, z.y + dy); ctx.moveTo(z.x + dx, z.y + dy - 3); ctx.lineTo(z.x + dx, z.y + dy + 3); }
+      ctx.stroke();
+    }
+    if (z.burn > 0) flame(z.x, z.y - (z.r || 10) - 4, 4, z.id);
+  }
+
+  function flame(x, y, size, seed) {
+    const f = Math.sin(s.t * 18 + seed) * 0.25 + 1;
+    ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(x - size, y + size); ctx.quadraticCurveTo(x - size, y - size * f, x, y - size * 2.2 * f); ctx.quadraticCurveTo(x + size, y - size * f, x + size, y + size); ctx.fill();
+    ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.moveTo(x - size * 0.5, y + size); ctx.quadraticCurveTo(x, y - size * f, x + size * 0.5, y + size); ctx.fill();
+  }
+
+  function drawFire(f) {
+    const a = Math.min(1, (f.life - f.t) / 0.8, f.t / 0.15);
+    ctx.save(); ctx.globalAlpha = a;
+    const g = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, f.r); g.addColorStop(0, '#ff9a2a88'); g.addColorStop(0.7, '#c8401a55'); g.addColorStop(1, '#c8401a00');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.6, 0, 0, 7); ctx.fill();
+    for (let i = 0; i < 9; i++) { const ang = i * 2.4, rr = (i % 3) * f.r * 0.28; flame(f.x + Math.cos(ang) * rr, f.y + Math.sin(ang) * rr * 0.55, 3.5 + (i % 2), i * 7); }
+    ctx.restore();
   }
 
   function drawOrc(x, y, face, walk) {
@@ -88,7 +176,7 @@
   function armAngle() {
     const cocked = -2.4, up = 0.35, since = s.t - firedAt;
     if (since < 0.18) return lerp(cocked, up, since / 0.18);
-    if (s.reload > 0) { const q = 1 - s.reload / T.reload; return lerp(up, cocked, q * q * (3 - 2 * q)); }
+    if (s.reload > 0) { const q = 1 - s.reload / s.reloadFull; return lerp(up, cocked, q * q * (3 - 2 * q)); }
     return cocked;
   }
 
@@ -116,31 +204,51 @@
     ctx.beginPath(); ctx.moveTo(cwX, cwY); ctx.lineTo(tipX, tipY); ctx.stroke();
     ctx.fillStyle = '#4a4a4a'; ctx.fillRect(cwX - 6, cwY - 5, 12, 10); ctx.fillStyle = '#5e5e5e'; ctx.fillRect(cwX - 6, cwY - 5, 12, 3);
     circle(px, py, 2.5, '#d9b26a');
-    if (G.ready(s) && mode !== 'over') { circle(tipX, tipY, 5, '#8a8a8a'); circle(tipX - 1.5, tipY - 1.5, 2, '#b0b0b0'); }
+    if (G.ready(s) && mode !== 'over') drawAmmo(G.ammo(s), tipX, tipY, 5);
     // the lever: leans further forward the further it throws
     const la = -0.9 + (s.notch - 1) * 0.45, lx = x + 24, ly = y + 2;
     ctx.strokeStyle = '#2a1c10'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13); ctx.stroke();
     circle(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13, 2.5, '#f2c14e');
     drawOrc(x - 24, y + 6, 1, moving ? walk + 3 : 0); drawOrc(x + 24, y + 6, -1, moving ? walk + 4.5 : 0);
     // reload bar
-    const p = s.reload > 0 ? 1 - s.reload / T.reload : 1, bw = 56;
+    const p = s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, bw = 56;
     ctx.fillStyle = '#000000aa'; ctx.fillRect(x - bw / 2 - 1, y + 19, bw + 2, 7);
-    ctx.fillStyle = p >= 1 ? '#f2c14e' : '#a8742a'; ctx.fillRect(x - bw / 2, y + 20, bw * p, 5);
+    ctx.fillStyle = p >= 1 ? POWER_COLOR[G.ammo(s)] : '#a8742a'; ctx.fillRect(x - bw / 2, y + 20, bw * p, 5);
     if (p >= 1 && mode === 'play') { ctx.fillStyle = `rgba(255,240,180,${0.25 + 0.2 * Math.sin(s.t * 8)})`; ctx.fillRect(x - bw / 2, y + 20, bw, 5); }
   }
 
+  const POWER_COLOR = { rock: '#f2c14e', fire: '#ff7a1a', ice: '#9ad8ff', bomb: '#c9c9c9' };
+  const POWER_NAME = { fire: 'Fire rocks', ice: 'Snowballs', bomb: 'Bombs' };
+  function drawAmmo(kind, x, y, rr) {
+    if (kind === 'ice') { circle(x, y, rr * 0.6, '#f4fbff'); circle(x - rr * 0.2, y - rr * 0.2, rr * 0.25, '#ffffff'); ctx.strokeStyle = '#9ad8ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, rr * 0.6, 0, 7); ctx.stroke(); }
+    else if (kind === 'bomb') { circle(x, y, rr * 1.05, '#1e1e24'); circle(x - rr * 0.35, y - rr * 0.35, rr * 0.3, '#4a4a58'); ctx.strokeStyle = '#a07a4a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + rr * 0.5, y - rr * 0.8); ctx.lineTo(x + rr * 0.9, y - rr * 1.4); ctx.stroke(); circle(x + rr * 0.95, y - rr * 1.5, 1.5 + Math.random() * 1.5, Math.random() < 0.5 ? '#ffd23a' : '#ff7a1a'); }
+    else if (kind === 'fire') { circle(x, y, rr * 1.5, '#ff7a1a44'); circle(x, y, rr, '#6a4a3a'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#ff9a2a'); flame(x, y - rr * 0.6, rr * 0.6, 3); }
+    else { circle(x, y, rr, '#7d7d7d'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#a5a5a5'); circle(x + rr * 0.35, y + rr * 0.3, rr * 0.25, '#5f5f5f'); }
+  }
   function drawRock(r) {
     const p = G.rockAt(r), k = Math.min(1, p.lift / 60);
     ellipse(p.x, p.groundY, 5 + 3 * (1 - k), 2.5 + 1 * (1 - k), `rgba(0,0,0,${0.5 - 0.25 * k})`);
     const y = p.groundY - p.lift, rr = 6 + 4 * k;
-    circle(p.x, y, rr, '#7d7d7d'); circle(p.x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#a5a5a5'); circle(p.x + rr * 0.35, y + rr * 0.3, rr * 0.25, '#5f5f5f');
+    if (r.kind === 'fire') for (let i = 1; i <= 4; i++) { const q = G.rockAt({ ...r, t: Math.max(0, r.t - i * 0.03) }); circle(q.x, q.groundY - q.lift, rr * (1 - i * 0.18), `rgba(255,${120 + i * 20},40,${0.5 - i * 0.1})`); }
+    drawAmmo(r.kind, p.x, y, rr);
   }
 
   function drawBlast(b) {
-    const q = Math.min(1, b.t / 0.35), fade = 1 - b.t / 1.2;
-    if (b.t < 0.12) circle(b.x, b.y, T.blast * 0.7, `rgba(255,230,150,${0.7 * (1 - b.t / 0.12)})`);
-    ctx.strokeStyle = `rgba(255,190,90,${0.8 * fade})`; ctx.lineWidth = 3 * fade + 0.5;
-    ctx.beginPath(); ctx.arc(b.x, b.y, T.blast * (0.3 + 0.7 * (1 - (1 - q) * (1 - q))), 0, 7); ctx.stroke();
+    const size = G.blastSize(b.kind), q = Math.min(1, b.t / 0.35), fade = 1 - b.t / 1.2;
+    const flash = b.kind === 'ice' ? '220,245,255' : b.kind === 'bomb' ? '255,240,200' : '255,230,150', ring = b.kind === 'ice' ? '170,225,255' : b.kind === 'fire' ? '255,120,40' : '255,190,90';
+    if (b.t < 0.12) circle(b.x, b.y, size * (b.kind === 'bomb' ? 0.9 : 0.7), `rgba(${flash},${0.75 * (1 - b.t / 0.12)})`);
+    ctx.strokeStyle = `rgba(${ring},${0.8 * fade})`; ctx.lineWidth = (b.kind === 'bomb' ? 5 : 3) * fade + 0.5;
+    ctx.beginPath(); ctx.arc(b.x, b.y, size * (0.3 + 0.7 * (1 - (1 - q) * (1 - q))), 0, 7); ctx.stroke();
+  }
+
+  function drawPowerBadge() {
+    if (!s.power || mode !== 'play') return;
+    const k = s.power.kind, w = 96, x = 6, y = F.h - 30;
+    ctx.fillStyle = '#0a0e18cc'; ctx.fillRect(x, y, w, 26); ctx.strokeStyle = POWER_COLOR[k]; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, 26);
+    drawAmmo(k, x + 12, y + 12, 5);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '800 11px Inter, sans-serif'; ctx.fillStyle = '#f8ecd6'; ctx.fillText(POWER_NAME[k], x + 23, y + 10);
+    ctx.fillStyle = '#00000088'; ctx.fillRect(x + 23, y + 18, w - 29, 3);
+    ctx.fillStyle = POWER_COLOR[k]; ctx.fillRect(x + 23, y + 18, (w - 29) * Math.max(0, s.power.left / T.powerTime), 3);
   }
 
   function drawBanner() {
@@ -158,10 +266,11 @@
     const shx = shake > 0 ? (Math.random() - 0.5) * 6 * shake : 0, shy = shake > 0 ? (Math.random() - 0.5) * 6 * shake : 0;
     ctx.setTransform(sx, 0, 0, sy, shx * sx, shy * sy);
     ctx.drawImage(bg, 0, 0, F.w, F.h);
-    for (const c of craters) { const a = Math.min(1, c.life / 2); ellipse(c.x, c.y, 16, 7, `rgba(20,14,8,${0.55 * a})`); ellipse(c.x, c.y - 1, 11, 4, `rgba(60,44,26,${0.5 * a})`); }
+    for (const c of craters) { const a = Math.min(1, c.life / 2), m = c.big ? 1.5 : 1; ellipse(c.x, c.y, 16 * m, 7 * m, `rgba(20,14,8,${0.55 * a})`); ellipse(c.x, c.y - 1, 11 * m, 4 * m, `rgba(60,44,26,${0.5 * a})`); }
+    for (const f of s.fires) drawFire(f);
     for (const b of s.blasts) drawBlast(b);
     const zs = s.zombies.slice().sort((a, b) => a.y - b.y);
-    for (const z of zs) drawZombie(z);
+    for (const z of zs) drawEnemy(z);
     for (const p of bits) { ctx.fillStyle = p.c; ctx.fillRect(p.x - 1.5, p.y - p.h - 1.5, 3, 3); }
     drawTrebuchet();
     for (const r of s.rocks) drawRock(r);
@@ -169,25 +278,40 @@
     for (const f of floats) { ctx.globalAlpha = Math.min(1, f.life); ctx.font = `900 ${f.big ? 20 : 16}px Cinzel, serif`; ctx.lineWidth = 4; ctx.strokeStyle = '#120904'; ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }
     ctx.globalAlpha = 1;
     if (hurtFlash > 0) { const g = ctx.createLinearGradient(0, F.h, 0, F.h - 220); g.addColorStop(0, `rgba(229,72,77,${0.55 * hurtFlash})`); g.addColorStop(1, 'rgba(229,72,77,0)'); ctx.fillStyle = g; ctx.fillRect(0, F.h - 220, F.w, 220); }
+    drawPowerBadge();
     drawBanner();
   }
 
   // ---------- what just happened ----------
+  const KILL_BITS = { zombie: '#8fa67a', ghost: '#dceeff', skeleton: '#efe9d6', troll: '#7a8a3c', stoneTroll: '#7d8aa6' };
+  function burst(x, y, n, colors, speed) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (0.3 + Math.random()) * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: colors[i % colors.length] }); } }
   function handle(e) {
-    if (e.type === 'fire') { firedAt = s.t; sfx('fire'); }
+    if (e.type === 'fire') { firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); }
     else if (e.type === 'lever') { sfx('lever'); pipsUi(); }
-    else if (e.type === 'ready') sfx('ready');
+    else if (e.type === 'ready') { if (G.ammo(s) !== 'ice') sfx('ready'); }
     else if (e.type === 'land') {
-      craters.push({ x: e.x, y: e.y, life: 6 }); if (craters.length > 14) craters.shift();
-      for (let i = 0; i < 14 + e.hits * 8; i++) { const a = Math.random() * 6.28, v = 30 + Math.random() * 90; bits.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: i < e.hits * 8 ? '#8fa67a' : '#5a4630' }); }
-      shake = Math.max(shake, 0.5);
-      sfx('land');
-      if (e.hits) { sfx('hit'); floats.push({ x: e.x, y: e.y - 20, text: '+' + e.hits, color: '#f2c14e', life: 1.1, big: e.hits >= 3 }); if (e.hits >= 4) floats.push({ x: e.x, y: e.y - 42, text: 'Smash!', color: '#ffe08a', life: 1.1, big: true }); }
+      if (e.kind === 'ice') { burst(e.x, e.y, 10, ['#f4fbff', '#9ad8ff'], 50); sfx('ice'); }
+      else {
+        craters.push({ x: e.x, y: e.y, life: 6, big: e.kind === 'bomb' }); if (craters.length > 14) craters.shift();
+        burst(e.x, e.y, e.kind === 'bomb' ? 30 : 14, e.kind === 'fire' ? ['#ff7a1a', '#ffd23a', '#5a4630'] : ['#5a4630', '#6b5438'], e.kind === 'bomb' ? 150 : 90);
+        shake = Math.max(shake, e.kind === 'bomb' ? 1 : 0.5);
+        sfx(e.kind === 'bomb' ? 'bomb' : 'land');
+      }
+      if (e.kills >= 4) floats.push({ x: e.x, y: e.y - 42, text: 'Smash!', color: '#ffe08a', life: 1.1, big: true });
     }
+    else if (e.type === 'kill') { burst(e.x, e.y, 8, [KILL_BITS[e.kind] || '#8fa67a'], 70); floats.push({ x: e.x, y: e.y - 20, text: '+' + e.points, color: '#f2c14e', life: 1.0, big: e.points >= 2 }); sfx('hit'); }
+    else if (e.type === 'rise') { burst(e.x, e.y + 6, 12, ['#4a3820', '#2a1f12'], 40); sfx('rise'); }
+    else if (e.type === 'power') { banner = { text: POWER_NAME[e.kind] + '!', sub: { fire: 'They leave the ground burning', ice: 'Fast shots that freeze', bomb: 'Bigger blast, double hit' }[e.kind], color: POWER_COLOR[e.kind], t: 0, life: 1.6 }; sfx('power'); }
+    else if (e.type === 'powerEnd') sfx('powerEnd');
     else if (e.type === 'hurt') { hurtFlash = 1; shake = 1; sfx('hurt'); const l = $('lives'); l.classList.remove('hit'); void l.offsetWidth; l.classList.add('hit'); }
-    else if (e.type === 'wave') { banner = { text: 'Wave ' + e.wave, sub: e.wave === 1 ? 'Here they come' : G.waveSize(e.wave) + ' zombies', color: '#f2c14e', t: 0, life: 1.8 }; sfx('wave'); }
+    else if (e.type === 'wave') { banner = { text: 'Wave ' + e.wave, sub: newcomers(e.wave) || (e.wave === 1 ? 'Here they come' : G.waveSize(e.wave) + ' coming'), color: '#f2c14e', t: 0, life: 1.8 }; sfx('wave'); }
     else if (e.type === 'cleared') { banner = { text: 'Wave cleared', sub: 'Reload and get ready', color: '#9ad17a', t: 0, life: T.breakTime - 0.4 }; sfx('cleared'); }
     else if (e.type === 'over') gameOver();
+  }
+  function newcomers(w) {
+    const names = { ghost: 'Ghosts are coming. They are fast.', troll: 'Trolls! Two hits each.', stoneTroll: 'Stone trolls! Three hits each.' };
+    for (const k of ['ghost', 'troll', 'stoneTroll']) if (G.KINDS[k].from === w) return names[k];
+    return '';
   }
 
   function hud() {
@@ -195,22 +319,23 @@
     $('wave').textContent = s.wave || '-';
     $('lives').textContent = '♥'.repeat(s.lives) + '♡'.repeat(T.lives - s.lives);
     $('best').textContent = Math.max(best(), s.score);
-    const p = s.reload > 0 ? 1 - s.reload / T.reload : 1, fb = $('fire');
+    const p = s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, fb = $('fire');
     fb.style.setProperty('--p', p.toFixed(3));
     fb.classList.toggle('wait', p < 1);
-    $('fireLabel').textContent = p < 1 ? 'RELOADING' : 'FIRE';
+    const am = G.ammo(s); fb.dataset.ammo = am;
+    $('fireLabel').textContent = p < 1 && am !== 'ice' ? 'RELOADING' : { rock: 'FIRE', fire: 'FIRE ROCK', ice: 'SNOWBALL', bomb: 'BOMB' }[am];
   }
   function pipsUi() { $('pips').innerHTML = Array.from({ length: T.notches }, (_, i) => `<i class="${i < s.notch ? 'on' : ''}"></i>`).join(''); }
 
   function startGame() {
-    s = G.newGame(); craters = []; bits = []; floats = []; banner = null; firedAt = -9;
+    s = G.newGame({ wave: startWave }); craters = []; bits = []; floats = []; banner = null; firedAt = -9;
     mode = 'play'; $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
     pipsUi(); hud(); sfx('tap');
   }
   function gameOver() {
     mode = 'over'; overAt = performance.now();
     const old = best(), isBest = s.score > old; if (isBest) saveBest(s.score);
-    $('final').textContent = s.score + (s.score === 1 ? ' zombie' : ' zombies') + ' smashed';
+    $('final').textContent = s.score + (s.score === 1 ? ' point' : ' points') + ', ' + s.kills + ' smashed';
     $('finalSub').textContent = (isBest && s.score > 0 ? 'New best! ' : 'Best ' + Math.max(old, s.score) + '. ') + 'Waves cleared: ' + s.wavesCleared;
     $('overCard').classList.remove('hidden'); hud(); sfx('over');
   }
@@ -296,6 +421,12 @@
       else if (kind === 'ready') tone('sine', 1200, 1100, 0.05, 0.08);
       else if (kind === 'lever') tone('square', 700, 600, 0.03, 0.05);
       else if (kind === 'over') tone('sawtooth', 300, 60, 0.9, 0.15);
+      else if (kind === 'bomb') { tone('sine', 55, 25, 0.7, 0.7); noise(0.6, 0.6, 700); }
+      else if (kind === 'ice') { noise(0.12, 0.2, 4000); tone('sine', 1500, 900, 0.12, 0.06); }
+      else if (kind === 'throwIce') tone('sine', 500, 300, 0.08, 0.12);
+      else if (kind === 'rise') { noise(0.5, 0.15, 300); tone('triangle', 180, 120, 0.5, 0.06); }
+      else if (kind === 'power') { tone('triangle', 523, 523, 0.1, 0.2); tone('triangle', 784, 784, 0.1, 0.2, 0.1); tone('triangle', 1046, 1046, 0.25, 0.2, 0.2); }
+      else if (kind === 'powerEnd') tone('triangle', 600, 300, 0.25, 0.1);
       else if (kind === 'tap') tone('sine', 900, 800, 0.04, 0.08);
     } catch (e) { }
   }

@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="trebuchet.css?v=1">
+<link rel="stylesheet" href="trebuchet.css?v=2">
 </head>
 <body>
 <main id="treb">
@@ -59,14 +59,21 @@
     <ol>
       <li>Hold left or right and the orcs push the trebuchet along the bottom.</li>
       <li>The lever sets how far the rock flies. Up throws further, down throws shorter. There are 5 notches and no crosshair, so learn where each one lands.</li>
-      <li>Fire when the bar on the trebuchet is full. The rock lands straight ahead of where you fired it and takes out every zombie near where it hits.</li>
-      <li>A zombie that reaches the trebuchet costs a life. Lose all 3 and the horde wins.</li>
+      <li>Fire when the bar on the trebuchet is full. The rock lands straight ahead of where you fired it and hits everything near where it lands.</li>
+      <li>Anything that reaches the trebuchet costs a life. Lose all 3 and the horde wins.</li>
     </ol>
-    <p>One point for every zombie. Each wave brings more of them, a little faster.</p>
+    <p><b>The horde:</b> zombies take one hit. Ghosts (from wave 2) are half again as fast. Trolls (from wave 3) are big and slow and take two hits. Stone trolls (from wave 6) take three.</p>
+    <p><b>Skeletons</b> climb out of the ground in the middle of the field. Smash one for a power-up that lasts 10 seconds:</p>
+    <ul>
+      <li><b>Fire rocks</b> leave the ground burning, and anything that walks into it burns.</li>
+      <li><b>Snowballs</b> are small and fire fast, and freeze anything they don't finish.</li>
+      <li><b>Bombs</b> blast a wider area and hit twice as hard.</li>
+    </ul>
+    <p>Points: 1 for each hit it takes to finish something, so a troll is worth 2 and a stone troll 3.</p>
   </details>
   <a class="back" href="../../">Back to the card table</a>
 </main>
-<script src="logic.js?v=1"></script>
-<script src="trebuchet.js?v=1"></script>
+<script src="logic.js?v=2"></script>
+<script src="trebuchet.js?v=2"></script>
 </body>
 </html>

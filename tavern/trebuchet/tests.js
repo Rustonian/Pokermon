@@ -93,8 +93,66 @@ function bot(s) {
     scores.push(s.score); }
   const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
   ok(avg > 15, 'a decent player should take out more than 15 zombies on average (bot got ' + avg.toFixed(1) + ')');
-  console.log('  bot average: ' + avg.toFixed(1) + ' zombies, best ' + Math.max(...scores));
+  console.log('  bot average: ' + avg.toFixed(1) + ' points, best ' + Math.max(...scores));
 }
+
+// 8. enemy kinds by wave
+{ const rnd = seeded(8), count = w => { const c = {}; for (let i = 0; i < 4000; i++) { const k = L.pickKind(w, rnd); c[k] = (c[k] || 0) + 1; } return c; };
+  const w1 = count(1), w2 = count(2), w3 = count(3), w6 = count(6);
+  ok(Object.keys(w1).join() === 'zombie', 'wave 1 should be zombies only');
+  ok(w2.ghost > 400 && !w2.troll && !w2.stoneTroll, 'ghosts join in wave 2, trolls not yet');
+  ok(w3.troll > 300 && !w3.stoneTroll, 'trolls join in wave 3, stone trolls not yet');
+  ok(w6.stoneTroll > 200 && w6.zombie > w6.ghost && w6.zombie > w6.troll, 'stone trolls join in wave 6, zombies still the most');
+  ok(!Object.keys(count(20)).includes('skeleton'), 'skeletons never walk in from the top');
+}
+ok(L.KINDS.ghost.speed === 1.5 * L.KINDS.zombie.speed, 'a ghost should be 1.5 times as fast as a zombie');
+ok(L.KINDS.troll.hp === 2 && L.KINDS.stoneTroll.hp === 3 && L.KINDS.troll.speed < 1 && L.KINDS.troll.r > L.KINDS.zombie.r, 'trolls are big and slow: 2 hits, stone trolls 3');
+// ghosts really do walk 1.5 times as fast once spawned
+{ const s = L.newGame({ wave: 4 }), rnd = seeded(9); let z = 0, g = 0, nz = 0, ng = 0;
+  for (let t = 0; t < 400; t += 1 / 30) { L.step(s, 1 / 30, {}, rnd); for (const e of s.zombies) if (!e.seen) { e.seen = 1; if (e.kind === 'zombie') { z += e.speed; nz++; } if (e.kind === 'ghost') { g += e.speed; ng++; } } s.events.length = 0; if (s.over) { s.lives = 3; s.over = false; } }
+  ok(nz > 20 && ng > 5 && Math.abs((g / ng) / (z / nz) - 1.5) < 0.12, 'ghost speed came out ' + ((g / ng) / (z / nz)).toFixed(2) + ' times a zombie'); }
+
+// 9. trolls take more than one hit
+{ const s = L.newGame(), rnd = seeded(10);
+  const tr = L.makeEnemy(s, 'troll', 100, 200), st = L.makeEnemy(s, 'stoneTroll', 250, 200); s.zombies = [tr, st];
+  ok(L.blast(s, 100, 200, 'rock', rnd) === 0 && tr.hp === 1 && s.zombies.length === 2, 'one rock should only crack a troll');
+  ok(L.blast(s, 100, 200, 'rock', rnd) === 1 && s.score === 2, 'the second rock finishes the troll for 2 points');
+  L.blast(s, 250, 200, 'rock', rnd); L.blast(s, 250, 200, 'rock', rnd); ok(s.zombies.length === 1 && st.hp === 1, 'a stone troll survives 2 rocks');
+  L.blast(s, 250, 200, 'rock', rnd); ok(s.zombies.length === 0 && s.score === 5, 'the third rock finishes it for 3 points'); }
+
+// 10. skeletons rise out of the ground and stand still while they do
+{ const s = L.newGame(), rnd = seeded(11); let rose = null;
+  for (let t = 0; t < T.startDelay + T.skeletonFirst + 0.5 && !rose; t += 1 / 60) { L.step(s, 1 / 60, {}, rnd); rose = s.zombies.find(z => z.kind === 'skeleton'); }
+  ok(rose && rose.rise > 0 && rose.y >= T.riseTop && rose.y <= T.riseBottom, 'a skeleton should rise in the middle of the field early in wave 1');
+  if (rose) { const y = rose.y; run(s, T.riseTime * 0.8, {}, rnd); ok(rose.y === y, 'a rising skeleton should not walk yet'); run(s, 1, {}, rnd); ok(rose.y > y, 'once up, it walks'); } }
+
+// 11. a skeleton gives a power-up, and each one works
+function withPower(kind) { const s = L.newGame(); s.breakIn = 999; s.power = { kind, left: T.powerTime }; return s; }
+{ const s = L.newGame(), rnd = seeded(12); s.breakIn = 999; s.zombies = [L.makeEnemy(s, 'skeleton', 100, 200)];
+  L.blast(s, 100, 200, 'rock', rnd);
+  ok(s.power && L.POWERS.includes(s.power.kind) && s.power.left === T.powerTime && s.events.some(e => e.type === 'power'), 'smashing a skeleton should give a power-up');
+  run(s, T.powerTime + 0.1, {}, rnd); ok(!s.power && L.ammo(s) === 'rock', 'the power-up should run out');
+  const seen = new Set(); for (let i = 0; i < 300; i++) { const q = L.newGame(); L.givePower(q, seeded(i)); seen.add(q.power.kind); } ok(seen.size === 3, 'all three power-ups should come up'); }
+{ const s = withPower('ice'), rnd = seeded(13);
+  ok(L.fire(s) && s.rocks[0].kind === 'ice' && s.reload === T.iceReload, 'ice throws snowballs that reload fast');
+  const tr = L.makeEnemy(s, 'troll', 100, 200); tr.speed = 30; s.zombies = [tr, L.makeEnemy(s, 'zombie', 100 + T.iceBlast + 5, 200), L.makeEnemy(s, 'zombie', 100 + T.iceBlast + 20, 200)];
+  L.blast(s, 100, 200, 'ice', rnd);
+  ok(tr.hp === 1 && tr.frozen === T.freezeTime, 'a snowball should hurt and freeze a troll');
+  ok(s.zombies.length === 2, 'a snowball is small: it should get the zombie at its edge but not the one past it');
+  run(s, T.freezeTime - 0.2, {}, rnd); ok(tr.y === 200, 'a frozen troll should not move'); run(s, 0.5, {}, rnd); ok(tr.y > 200, 'it thaws and walks again'); }
+{ const s = withPower('bomb'), rnd = seeded(14);
+  const far = L.makeEnemy(s, 'zombie', 100 + T.blast + 20, 200), st = L.makeEnemy(s, 'stoneTroll', 100, 200); s.zombies = [far, st];
+  L.blast(s, 100, 200, 'bomb', rnd);
+  ok(!s.zombies.includes(far), 'a bomb reaches further than a rock');
+  ok(st.hp === 1, 'a bomb hits twice as hard'); }
+{ const s = withPower('fire'), rnd = seeded(15);
+  L.blast(s, 100, 200, 'fire', rnd); ok(s.fires.length === 1, 'a fire rock leaves a burning patch');
+  const z = L.makeEnemy(s, 'zombie', 100, 150); z.speed = 20; const tr = L.makeEnemy(s, 'troll', 100, 200); tr.speed = 0; s.zombies = [z, tr];
+  run(s, 3, {}, rnd); ok(!s.zombies.includes(z), 'a zombie that walks into the fire should burn up');
+  ok(!s.zombies.includes(tr), 'a troll standing in the fire should burn up too');
+  run(s, T.fireLife, {}, rnd); ok(s.fires.length === 0, 'the fire should burn out'); }
+{ const s = withPower('fire'), rnd = seeded(16); L.givePower(s, () => 0.99); ok(s.power.kind === 'bomb' && s.power.left === T.powerTime, 'a new power-up replaces the old one and restarts the clock'); }
+{ const s = L.newGame({ wave: 6 }), rnd = seeded(17); run(s, T.startDelay + 0.1, {}, rnd); ok(s.wave === 6 && s.wavesCleared === 5, 'the playtest start at a later wave should work'); }
 
 if (problems.length) { console.log('PROBLEMS (' + problems.length + '):'); for (const p of [...new Set(problems)]) console.log('  - ' + p); process.exit(1); }
 console.log('ALL GOOD: ' + checks + ' trebuchet checks passed');
