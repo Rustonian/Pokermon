@@ -12,6 +12,8 @@
   const ROOM = { cols: 15, rows: 11 };
   const DOOR = { c: 7, r: 0 };
   const START = { c: 7, r: 9 };
+  // the 3 chests always sit in a row in the middle of the room, one tile apart (Dec 10)
+  const CHEST_SPOTS = [[5, 5], [7, 5], [9, 5]];
 
   // tile kinds in room.grid
   const FLOOR = 0, WALL = 1, CHEST = 2, DOORT = 3;
@@ -32,7 +34,7 @@
     knockback: 0.9,    // tiles an enemy is pushed back after it hits Pip
     spawnDistance: 5,  // enemies start at least this many steps from the door Pip came in by
     rocksExtra: 5,     // most extra loose rocks added to a layout
-    dropChance: 0.25,  // chance a beaten enemy leaves a power-up behind
+    dropChance: 0.2,   // chance a beaten enemy leaves a power-up behind (Dec 10: 20%)
     pickupLife: 10,    // seconds a power-up waits on the floor (it blinks for the last 3)
     magicTime: 12,     // seconds of magic a power-up gives. When it runs out, Pip is back to plain arrows.
     blastR: 1.3,       // explosive arrows: blast radius in tiles
@@ -129,6 +131,7 @@
   function keepClear(c, r) {
     if (r >= START.r - 1 && Math.abs(c - START.c) <= 1) return true;
     if (c === DOOR.c && r <= 2) return true;
+    if (r >= 4 && r <= 6 && c >= 4 && c <= 10) return true; // the chest row and the walkway round it
     return false;
   }
 
@@ -141,7 +144,7 @@
   function drawLayout(g, name, rnd) {
     const W = (c, r) => setWall(g, c, r);
     if (name === 'pillars') {
-      for (const [c, r] of [[3, 3], [3, 7], [11, 3], [11, 7], [7, 5], [5, 5], [9, 5]]) W(c, r);
+      for (const [c, r] of [[3, 3], [3, 7], [11, 3], [11, 7], [5, 2], [9, 2], [5, 8], [9, 8]]) W(c, r);
     } else if (name === 'blocks') {
       for (const [c, r] of [[3, 2], [10, 2], [3, 6], [10, 6]]) { W(c, r); W(c + 1, r); W(c, r + 1); W(c + 1, r + 1); }
     } else if (name === 'halls') {
@@ -199,20 +202,13 @@
       if (g[r][c] === FLOOR && !reach.has(key(c, r))) g[r][c] = WALL;
     if (!reach.has(key(DOOR.c, DOOR.r + 1))) return null;
 
-    // three chests, each one leaving the rest of the room walkable
+    // three chests in a row in the middle, each one leaving the rest of the room walkable
     const chests = [];
-    const spots = [];
-    for (let r = 1; r < ROOM.rows - 1; r++) for (let c = 1; c < ROOM.cols - 1; c++)
-      if (g[r][c] === FLOOR && !keepClear(c, r) && !(c === DOOR.c && r <= 3)) spots.push([c, r]);
-    for (let tries = 0; chests.length < 3 && tries < 60 && spots.length; tries++) {
-      const i = Math.floor(rnd() * spots.length);
-      const [c, r] = spots[i];
-      spots.splice(i, 1);
-      if (chests.some(ch => Math.abs(ch.c - c) + Math.abs(ch.r - r) < 3)) continue;
+    for (const [c, r] of CHEST_SPOTS) {
       const before = floorCount(g);
       g[r][c] = CHEST;
       const after = distances(g, START.c, START.r);
-      if (after.size !== before - 1 || !hasOpenSide(g, c, r)) { g[r][c] = FLOOR; continue; }
+      if (after.size !== before - 1 || !hasOpenSide(g, c, r)) return null;
       chests.push({ c, r, item: null, opened: false, lost: false });
     }
     if (chests.length < 3) return null;
@@ -625,7 +621,7 @@
   }
 
   const api = {
-    ROOM, DOOR, START, TUNE, KINDS, POWERS, CHEST_ODDS, PALETTES, LAYOUTS, DIRS, OPPOSITE,
+    ROOM, DOOR, START, CHEST_SPOTS, TUNE, KINDS, POWERS, CHEST_ODDS, PALETTES, LAYOUTS, DIRS, OPPOSITE,
     FLOOR, WALL, CHEST, DOORT,
     rollChestItem, pickKind, pickPower, makeEnemy, newRoom, newGame, step, shotDirection, distances, solid, touchingChest,
   };

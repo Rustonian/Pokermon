@@ -41,6 +41,7 @@ function bump(s, ch) {
     ok(reach.size === floors, `room ${i}: every floor tile should be walkable from the start`);
     ok(reach.has((L.DOOR.r + 1) * R.cols + L.DOOR.c), `room ${i}: Pip should be able to walk to the door`);
     ok(room.chests.length === 3, `room ${i}: there should be 3 chests`);
+    ok(room.chests.every((ch, j) => ch.c === L.CHEST_SPOTS[j][0] && ch.r === L.CHEST_SPOTS[j][1]), `room ${i}: the chests should sit in a row in the middle of the room`);
     ok(room.chests.filter(ch => ch.item === 'key').length === 1, `room ${i}: exactly one chest should hold the key`);
     for (const ch of room.chests) {
       ok(g[ch.r][ch.c] === L.CHEST, `room ${i}: a chest should sit on its tile`);
