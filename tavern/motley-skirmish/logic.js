@@ -48,19 +48,19 @@
      Peasant and Zombie are the same unit in different clothes. */
   var KINDS = {
     peasant:    { name: 'Peasant',       cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
-    zombie:     { name: 'Zombie',        cls: 'swarm',   hp: 40,  speed: 1.3, dmg: 5,  cd: 0.9, range: 0.9, cost: 30, time: 3 },
+    zombie:     { name: 'Zombie',        cls: 'swarm',   hp: 80,  speed: 1.3, dmg: 2.5,  cd: 0.9, range: 0.9, cost: 30, time: 3 },
     mob:        { name: 'Angry mob',     cls: 'swarm',   hp: 60,  speed: 2.6, dmg: 8,  cd: 0.9, range: 0.9 },
-    skeleton:   { name: 'Black skeleton', cls: 'swarm',  hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9 },
+    skeleton:   { name: 'Black skeleton', cls: 'swarm',  hp: 80,  speed: 2.6, dmg: 2.5,  cd: 0.9, range: 0.9 },
     idiot:      { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'peasant', into: 'mob', move: 'Incite the mob' },
     necromancer: { name: 'Necromancer',  cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'zombie', into: 'skeleton', move: 'Raise the black skeletons' },
     blacksmith: { name: 'Blacksmith',    cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     alchemist:  { name: 'Alchemist',     cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     barbarian:  { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 },
-    troll:      { name: 'Troll',         cls: 'bruiser', hp: 280, speed: 1.4, dmg: 26, cd: 1.5, range: 1.1, cost: 70, time: 10 },
+    troll:      { name: 'Troll',         cls: 'bruiser', hp: 400, speed: 1.28, dmg: 40, cd: 1.5, range: 1.1, cost: 120, time: 10 },
     elf:        { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 6,   cost: 45, time: 7, shot: 'arrow' },
-    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 30, cd: 2.4, range: 4.5, cost: 60, time: 9, shot: 'rock' },
+    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 2.4, range: 3, cost: 60, time: 9, shot: 'rock' },
     tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.6, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
-    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.3, dmg: 70, cd: 5,   range: 10,  cost: 100, time: 14, shot: 'boulder' }
+    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.3, dmg: 160, cd: 6,   range: 10,  cost: 100, time: 14, shot: 'boulder' }
   };
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
   var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank'], evil: ['necromancer', 'troll', 'cyclops', 'trebuchet'] };

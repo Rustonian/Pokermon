@@ -125,9 +125,11 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.tearDown(s, gOut[0].id) === true && s.lots[gOut[0].id].building === null, 'tear down');
 })();
 
-/* 5. Zombies fight like Peasants but are half as fast and cost twice as much. */
+/* 5. Zombies are slow, weak and hard to kill: half a Peasant's speed and hit, twice the health and cost. */
 (function equals() {
-  ['cls', 'hp', 'dmg', 'cd', 'range', 'time'].forEach(function (f) { check(K.peasant[f] === K.zombie[f], 'Peasant and Zombie have the same ' + f); });
+  ['cls', 'cd', 'range', 'time'].forEach(function (f) { check(K.peasant[f] === K.zombie[f], 'Peasant and Zombie have the same ' + f); });
+  check(K.zombie.hp === K.peasant.hp * 2, 'a Zombie takes half damage: twice a Peasant\'s health');
+  check(K.zombie.dmg * 2 === K.peasant.dmg, 'a Zombie gives half damage');
   check(K.zombie.speed * 2 === K.peasant.speed, 'a Zombie is half as fast as a Peasant');
   check(K.zombie.cost === K.peasant.cost * 2, 'a Zombie costs twice as much as a Peasant');
   Object.keys(K).forEach(function (k) { if (K[k].cost && k !== 'peasant') check(K[k].cost > K.peasant.cost, k + ' costs more than a Peasant'); });
@@ -245,11 +247,35 @@ function duel(kindsA, kindsB) {
   return a && !b ? 0 : b && !a ? 1 : -1;
 }
 
-/* 8. The counter loop, at roughly even cost. */
+/* Both little armies are ordered at each other, so slow units do not stand about out of sight. */
+function clash(kindsA, kindsB) {
+  var s = arena('good', 'good'), a = [], b = [];
+  kindsA.forEach(function (k, i) { a.push(L.spawn(s, 0, k, 24.5, 2.5 + i * 0.9).id); });
+  kindsB.forEach(function (k, i) { b.push(L.spawn(s, 1, k, 33.5, 2.5 + i * 0.9).id); });
+  L.orderAttack(s, a, { k: 'unit', id: b[0] }); L.orderAttack(s, b, { k: 'unit', id: a[0] });
+  run(s, 300, null);
+  var x = alive(s, 0), y = alive(s, 1);
+  return x && !y ? 0 : y && !x ? 1 : -1;
+}
+function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); return out; }
+
+/* 8a. The pairs Ruston set on Dec 11. */
+(function pairs() {
+  check(clash(many('peasant', 10), many('zombie', 10)) === 0, 'ten Peasants beat ten Zombies');
+  check(K.cyclops.dmg === K.elf.dmg * 2 && K.cyclops.range * 2 === K.elf.range, 'Cyclops: twice an Elf\'s hit, half its range');
+  check(clash(many('elf', 4), many('cyclops', 3)) === 0, 'at the same cost, 4 Elves beat 3 Cyclopes');
+  check(K.trebuchet.dmg === K.tank.dmg * 4 && K.trebuchet.cd === K.tank.cd * 2, 'trebuchet: four times a tomato tank\'s hit, half as often');
+  check(K.tank.speed > K.trebuchet.speed, 'the tomato tank is the faster of the two');
+  check(K.troll.hp === K.barbarian.hp * 2 && K.troll.dmg === K.barbarian.dmg * 2 && Math.abs(K.troll.speed - K.barbarian.speed * 0.8) < 1e-9 && K.troll.cost === K.barbarian.cost * 2, 'Troll: twice a Barbarian\'s health, hit and cost, four fifths of its speed');
+  check(clash(['barbarian'], ['troll']) === 1, 'a Troll beats a Barbarian');
+  check(clash(['barbarian', 'barbarian'], ['troll']) === 1, 'a Troll beats two Barbarians');
+})();
+
+/* 8. The counter loop. */
 (function counters() {
   check(duel(['elf'], ['peasant', 'peasant', 'peasant']) === 1, 'Swarm beats Shooter: 3 Peasants beat an Elf');
   check(duel(['elf'], ['skeleton', 'skeleton', 'skeleton']) === 1, 'Swarm beats Shooter: 3 black skeletons beat an Elf');
-  check(duel(['elf'], ['zombie', 'zombie', 'zombie']) === 0, 'slow Zombies get shot on the way in: 3 lose to an Elf');
+  check(clash(['elf'], ['zombie', 'zombie', 'zombie']) === 1, 'Swarm beats Shooter: 3 Zombies, sent at an Elf, beat it');
   check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['cyclops']) === 0, 'Swarm beats Shooter: 4 Peasants beat a Cyclops');
   check(duel(['elf', 'elf'], ['troll']) === 0, 'Shooter beats Bruiser: 2 Elves beat a Troll');
   check(duel(['barbarian'], ['cyclops']) === 1, 'Shooter beats Bruiser: a Cyclops beats a Barbarian');
