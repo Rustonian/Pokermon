@@ -15,7 +15,7 @@ body { min-height: 100dvh; overscroll-behavior: none;
 button { font: inherit; color: inherit; cursor: pointer; }
 .hidden { display: none !important; }
 
-#arcade { max-width: 640px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom)); }
+#arcade { max-width: 640px; margin: 0 auto; padding: calc(8px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)); }
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
 .back { color: var(--dim); text-decoration: none; font-weight: 600; font-size: 14px; padding: 6px 2px; }
 .back:hover { color: var(--text); }
@@ -26,11 +26,11 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .arc-coin { width: 20px; height: 20px; flex: none; }
 
 /* the hanging sign */
-.sign { text-align: center; margin: 10px 0 14px; }
-.sign h1 { font-family: var(--display); font-weight: 900; font-size: clamp(34px, 10vw, 52px); line-height: 1; margin: 0 0 6px; letter-spacing: 1px;
+.sign { text-align: center; margin: 4px 0 10px; }
+.sign h1 { font-family: var(--display); font-weight: 900; font-size: clamp(30px, min(10vw, 6.5dvh), 52px); line-height: 1; margin: 0 0 6px; letter-spacing: 1px;
   background: linear-gradient(180deg, #fff1b8, #f2c14e 45%, #e2801d); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 14px #f2a53a66); }
-.sign p { margin: 0 auto; max-width: 420px; color: var(--dim); font-size: 14px; }
+.sign p { margin: 0 auto; max-width: 420px; color: var(--dim); font-size: 13px; }
 
 .notice { margin: 0 auto 14px; max-width: 460px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; color: var(--dim); }
 .notice b { display: block; color: var(--text); margin-bottom: 2px; }
@@ -38,7 +38,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d); box-shadow: 0 3px 0 #8a5a12; }
 
 /* ---------- the machines ---------- */
-.floor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 4vw, 28px); align-items: start; }
+.floor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 4vw, 28px); align-items: stretch; }
 @media (max-width: 319px) { .floor { grid-template-columns: 1fr; } }
 .cab { --body: #2c3a2a; --body2: #1a2419; --trim: #cfd8b8; --glow: #9be36a;
   position: relative; display: flex; flex-direction: column; align-items: stretch; text-align: center;
@@ -53,7 +53,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .treb .marquee small { color: #7a1418; }
 .pizza .marquee small { color: #7a3a08; }
 
-.bezel { position: relative; margin: 8px 0 0; padding: 6px; background: #0b0603; border-radius: 8px; box-shadow: inset 0 0 0 2px #ffffff14; }
+/* the screen shrinks on short displays so the whole room fits without scrolling */
+.bezel { position: relative; margin: 8px auto 0; padding: 6px; width: min(100%, calc((100dvh - var(--room, 488px)) * 96 / 112 + 12px)); min-width: 84px; background: #0b0603; border-radius: 8px; box-shadow: inset 0 0 0 2px #ffffff14; }
 .screen { display: block; width: 100%; aspect-ratio: 96 / 112; height: auto; border-radius: 4px; image-rendering: pixelated; background: #0c1424; }
 /* scan lines over the glass */
 .bezel::after { content: ''; position: absolute; inset: 6px; border-radius: 4px; pointer-events: none;
@@ -69,7 +70,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .knob { width: 14px; height: 9px; border-radius: 50% 50% 3px 3px; border: 1px solid #0b0603; background: #f2c14e; }
 .knob.b { background: #7ec4f0; }
 
-.door { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 2px; }
+.door { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 10px; }
 .slot { position: relative; width: 26px; height: 34px; border: 2px solid #0b0603; border-radius: 5px; background: linear-gradient(180deg, #8f8f9a, #55555f); flex: none; }
 .slot i { position: absolute; left: 50%; top: 7px; width: 4px; height: 18px; margin-left: -2px; background: #0b0603; border-radius: 2px; box-shadow: 0 0 0 1px #ffffff33; }
 .drop { position: absolute; left: 50%; top: -26px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; opacity: 0;
@@ -82,8 +83,6 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .cab.paid .led b { animation: flash .6s steps(2) 1; }
 @keyframes flash { 50% { color: #fff; text-shadow: 0 0 12px #fff; } }
 
-.blurb { margin: 8px 2px 10px; font-size: 13px; color: #f8ecd6cc; min-height: 3.9em; }
-@media (min-width: 520px) { .blurb { min-height: 2.6em; } }
 
 .acts { display: grid; gap: 8px; }
 .act { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 44px; padding: 8px 6px; border-radius: 10px; border: 0;
@@ -96,20 +95,29 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .act.coin[disabled] { box-shadow: 0 4px 0 #8a5a12; }
 .act.play.off { box-shadow: 0 4px 0 #0f2a0c; }
 .act:focus-visible, .back:focus-visible, .notice a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.hint { margin: 8px 0 0; min-height: 1.4em; font-size: 12px; color: var(--dim); }
+.hint { margin: 7px 0 0; min-height: 1.4em; font-size: 12px; line-height: 1.2; color: var(--dim); }
 .hint.bad { color: #ffb3b5; font-weight: 600; }
 
-.fine { margin: 26px auto 0; max-width: 460px; text-align: center; font-size: 12px; color: #e3c9a499; }
 
 @media (prefers-reduced-motion: reduce) { .blink, .cab.paid .drop, .cab.paid .led b { animation: none; } }
 
-/* the top three on each machine, with the trophy each one holds */
-.scores { margin: 0 0 10px; background: #00000059; border: 2px solid #0b0603; border-radius: 8px; padding: 5px 6px 6px; }
-.scores small { display: block; font-size: 9px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); margin-bottom: 2px; }
-.arc-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.arc-board li { display: flex; align-items: center; gap: 6px; font-size: 13px; text-align: left; min-width: 0; padding: 1px 4px; border-radius: 5px; }
-.arc-board li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.arc-board li b { font: 800 13px var(--mono); color: var(--gold); }
-.arc-board li.open span { color: #f8ecd680; font-weight: 400; font-style: italic; }
-.arc-board li.me { background: #f2c14e26; }
-.arc-tro { width: 22px; height: 22px; flex: none; }
+/* the high scores, on the machine's own screen: they cut in for about 3 seconds out of every 9 (arcade.js) */
+.hs { position: absolute; inset: 6px; z-index: 2; border-radius: 4px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 6px 5px;
+  background: #05070cf2; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.floor.showscores .cab:not(.noscores) .hs { opacity: 1; visibility: visible; }
+.floor.showscores .cab:not(.noscores) .blink { visibility: hidden; }
+.hs small { font: 800 clamp(9px, 2.9vw, 13px) var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); text-shadow: 0 0 6px var(--glow); margin-bottom: 2px; }
+.arc-board { list-style: none; margin: 0; padding: 0; display: grid; gap: clamp(3px, 1.2dvh, 9px); }
+.arc-board li { display: flex; align-items: center; gap: 5px; min-width: 0; text-align: left; font: 800 clamp(10px, 3vw, 14px) var(--mono); color: #fff; padding: 1px 3px; border-radius: 4px; }
+.arc-board li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arc-board li b { color: var(--gold); }
+.arc-board li.open span { color: #ffffff66; font-weight: 700; }
+.arc-board li.me { background: #f2c14e2e; }
+.arc-tro { width: clamp(16px, 5vw, 24px); height: clamp(16px, 5vw, 24px); flex: none; }
+@media (prefers-reduced-motion: reduce) { .hs { transition: none; } }
+/* a short phone: drop the line under the sign and the joystick strip, and slim the buttons, so the screens stay a good size */
+@media (max-height: 620px) {
+  :root { --room: 404px; }
+  .sign { margin-bottom: 6px; } .sign p, .deck { display: none; }
+  .door { margin: 6px 0 8px; } .act { min-height: 38px; padding: 6px; } .acts { gap: 6px; }
+}
