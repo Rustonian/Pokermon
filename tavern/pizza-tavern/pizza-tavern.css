@@ -1,0 +1,73 @@
+/* Pizza Tavern. Same tavern colors as darts and trebuchet, copied here so this page stands alone. */
+:root {
+  --bg: #24130a; --panel: #33200f; --line: #8a6238;
+  --text: #f8ecd6; --dim: #e3c9a4; --gold: #f2c14e; --on-gold: #2a1d00; --red: #e5484d;
+  --font: Inter, system-ui, sans-serif; --display: Cinzel, Georgia, serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 var(--font); }
+body { min-height: 100dvh; overscroll-behavior: none;
+  background: repeating-linear-gradient(90deg, transparent 0 94px, #00000059 94px 96px, #ffffff0a 96px 97px), var(--bg); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.hidden { display: none !important; }
+
+#pt { max-width: 460px; margin: 0 auto; padding: 8px 12px calc(14px + env(safe-area-inset-bottom)); text-align: center; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
+  background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; color: var(--dim); }
+.chip[aria-pressed="false"] { opacity: .6; }
+
+.hud { display: grid; grid-template-columns: 1fr 1fr 1.25fr 1fr; gap: 6px; margin: 6px 0; }
+.hud div { background: var(--panel); border: 2px solid #00000055; border-radius: 8px; padding: 2px 4px; }
+.hud span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
+.hud b { font-family: var(--display); font-weight: 900; font-size: 20px; line-height: 1.1; }
+.hud .lives { color: var(--red); letter-spacing: 2px; font-family: var(--font); }
+.hud .lives s { color: #00000066; text-decoration: none; }
+.hud .lives.hit { animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+/* the room keeps its shape and shrinks to leave room for the buttons on short phones */
+.stage { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - 312px) * 200 / 300)); min-width: 200px; aspect-ratio: 200 / 300; }
+#room { display: block; width: 100%; height: 100%; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; background: #2e1c0f; }
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
+  background: #140a04d9; border-radius: 6px; animation: fade .3s ease-out; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.overlay .title { font-family: var(--display); font-weight: 900; font-size: 30px; line-height: 1.1; color: var(--gold); }
+.overlay .title.lost { color: var(--red); font-size: 26px; }
+.overlay p { margin: 0 0 4px; color: var(--dim); max-width: 270px; }
+.overlay .final { font-weight: 800; font-size: 17px; max-width: 250px; }
+.overlay .sub { color: var(--dim); margin-bottom: 6px; }
+.overlay .big { max-width: 220px; }
+
+.big { width: 100%; padding: 14px; font: 900 20px var(--display); letter-spacing: 1px; color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d);
+  border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
+
+/* the menu under the counter: two beers, three pizzas. Tap to make, tap again when ready to send. */
+.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; user-select: none; -webkit-user-select: none; }
+.key { position: relative; min-height: 84px; padding: 4px 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 12px; box-shadow: 0 4px 0 #00000077; touch-action: none; color: var(--text); }
+.key b { font-size: 11px; font-weight: 800; line-height: 1.1; letter-spacing: -.2px; }
+.key i { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
+.key canvas { width: 48px; height: 48px; display: block; }
+.key.beer { border-bottom-color: #e2a52d; }
+.key.pizza { border-bottom-color: #e2692d; }
+.key.pizza:nth-child(3) { margin-left: 4px; }
+.key.loading i { color: var(--gold); }
+.key.ready { color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e2a52d); border-color: #5a3a08; box-shadow: 0 4px 0 #8a5a12, 0 0 14px #ffe08a88; animation: ready .7s ease-in-out infinite alternate; }
+.key.ready i { color: var(--on-gold); }
+@keyframes ready { to { box-shadow: 0 4px 0 #8a5a12, 0 0 4px #ffe08a44; } }
+.key.on, .key:active { transform: translateY(3px); box-shadow: 0 1px 0 #00000077; }
+/* the two arrows that move you, under the menu */
+.arrows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; user-select: none; -webkit-user-select: none; }
+.arrow { min-height: 56px; font-size: 26px; line-height: 1; color: var(--text); background: linear-gradient(180deg, #5a3a1c, #3d2612); border: 2px solid #120904; border-radius: 12px; box-shadow: 0 4px 0 #00000077; touch-action: none; }
+.arrow.on, .arrow:active { transform: translateY(3px); box-shadow: 0 1px 0 #00000077; background: #6b4423; }
+.keys { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
+@media (hover: none) { .keys { display: none; } }
+
+.how { margin: 12px 0 6px; text-align: left; background: var(--panel); border-radius: 10px; padding: 8px 12px; color: var(--dim); }
+.how summary { cursor: pointer; font-weight: 800; color: var(--text); }
+.how ol { margin: 8px 0; padding-left: 20px; }
+.how p { margin: 6px 0 2px; }
+.back { display: inline-block; margin-top: 8px; color: var(--dim); }

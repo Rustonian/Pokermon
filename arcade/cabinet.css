@@ -1,0 +1,14 @@
+/* The Arcade: the Start / Insert coin block a machine's page shows on its start and game over cards (see cabinet.js). */
+[data-arc] { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+[data-arc] .big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; max-width: 240px; text-decoration: none; }
+[data-arc] .big[disabled] { opacity: .6; }
+[data-arc] .arc-a { font-size: 16px; }
+.overlay .arc-note, .arc-note { margin: 0; font-size: 13px; color: var(--dim); max-width: 260px; }
+.overlay .arc-note.bad, .arc-note.bad { color: #ff9a9d; font-weight: 600; }
+.arc-link { color: var(--dim); font-size: 13px; }
+.arc-coin { width: 20px; height: 20px; flex: none; }
+.chip[data-arc-credits] { color: var(--gold); border-color: #8a5a12; font-variant-numeric: tabular-nums; }
+header .chips { display: flex; gap: 6px; align-items: center; }
+.backs { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+/* a long name beside two chips: let the title shrink on narrow phones */
+header h1 { font-size: clamp(16px, 4.8vw, 23px); line-height: 1.1; text-align: left; }

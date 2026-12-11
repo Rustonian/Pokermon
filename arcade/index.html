@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#170c06">
+<meta name="robots" content="noindex">
+<title>The Arcade · Motley52</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="arcade.css?v=1">
+</head>
+<body>
+<main id="arcade">
+  <header>
+    <a class="back" href="../">◀ Card table</a>
+    <div class="wallet" id="wallet" aria-live="polite"></div>
+  </header>
+
+  <div class="sign">
+    <h1>The Arcade</h1>
+    <p>At the back of the Tavern. A coin buys 3 credits on a machine, and every game uses one.</p>
+  </div>
+
+  <div class="notice hidden" id="notice"></div>
+
+  <section class="floor" aria-label="The machines">
+    <article class="cab treb" data-machine="trebuchet">
+      <div class="marquee"><b>Trebuchet</b><small>of the Dead</small></div>
+      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span></div>
+      <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
+      <div class="door">
+        <div class="slot" aria-hidden="true"><i></i><span class="drop"></span></div>
+        <div class="led"><small>Credits</small><b class="n">--</b></div>
+      </div>
+      <p class="blurb">Four orcs, one trebuchet, and a horde coming down the hill.</p>
+      <div class="acts">
+        <button class="act coin" type="button" disabled></button>
+        <a class="act play off" href="../tavern/trebuchet/" aria-disabled="true">Play</a>
+      </div>
+      <p class="hint" aria-live="polite"></p>
+    </article>
+
+    <article class="cab pizza" data-machine="pizza">
+      <div class="marquee"><b>Pizza</b><small>Tavern</small></div>
+      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span></div>
+      <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
+      <div class="door">
+        <div class="slot" aria-hidden="true"><i></i><span class="drop"></span></div>
+        <div class="led"><small>Credits</small><b class="n">--</b></div>
+      </div>
+      <p class="blurb">Pour the beers, fire the pizzas, and keep four lanes of guests fed.</p>
+      <div class="acts">
+        <button class="act coin" type="button" disabled></button>
+        <a class="act play off" href="../tavern/pizza-tavern/" aria-disabled="true">Play</a>
+      </div>
+      <p class="hint" aria-live="polite"></p>
+    </article>
+  </section>
+
+  <p class="fine">Credits stay on the machine you bought them for and never run out. Coins are earned at the card table and can't be bought with real money.</p>
+</main>
+<script src="../config.js?v=1"></script>
+<script src="cabinet.js?v=1"></script>
+<script src="arcade.js?v=1"></script>
+</body>
+</html>

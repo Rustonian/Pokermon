@@ -1,0 +1,119 @@
+// The Arcade page: the room with the machines. Shows your coins, takes a coin for 3 credits on a machine,
+// and sends you to that machine's own page to play. Coins and credits are handled by cabinet.js.
+// Every picture on the screens is drawn in code (no art files), and all of it is our own.
+(function () {
+  'use strict';
+  var A = window.ARCADE; if (!A || !A.onChange) return; // a phone browser is on its way to the home page
+  var $ = function (id) { return document.getElementById(id); };
+  var cabs = [].slice.call(document.querySelectorAll('.cab'));
+  var errs = {};         // machine -> what went wrong with the last coin
+  var two = function (n) { return (n < 10 ? '0' : '') + n; };
+
+  function render() {
+    var ok = A.ready && A.signedIn && !A.closed;
+    $('wallet').innerHTML = ok ? A.coinSvg + A.coins + ' <small>' + (A.coins === 1 ? 'coin' : 'coins') + '</small>' : '';
+    var note = $('notice');
+    if (A.ready && A.closed) note.innerHTML = '<b>The machines are dark</b>' + A.esc(A.closed);
+    else if (A.ready && !A.signedIn) note.innerHTML = '<b>Sign in to play</b>The machines take Motley52 coins, so you need an account at the card table.<br><a href="../">To the card table</a>';
+    note.classList.toggle('hidden', !A.ready || ok);
+
+    cabs.forEach(function (cab) {
+      var m = cab.getAttribute('data-machine'), n = A.credits[m] || 0;
+      var coin = cab.querySelector('.act.coin'), play = cab.querySelector('.act.play'), hint = cab.querySelector('.hint');
+      cab.querySelector('.led .n').textContent = ok ? two(n) : '--';
+      cab.querySelector('.blink').textContent = !ok ? '' : n > 0 ? 'PRESS PLAY' : 'INSERT COIN';
+      coin.innerHTML = A.busy === 'coin:' + m ? 'Clink…' : A.coinSvg + ' Insert coin';
+      coin.disabled = !ok || !!A.busy || A.coins < 1;
+      var off = !ok || n < 1;
+      play.classList.toggle('off', off); play.setAttribute('aria-disabled', String(off));
+      var text = '';
+      if (errs[m]) text = errs[m];
+      else if (!A.ready) text = 'Warming up…';
+      else if (!ok) text = '';
+      else if (n > 0) text = A.plural(n, 'credit', 'credits') + ' on this machine.';
+      else if (A.coins < 1) text = 'Your wallet is empty. Win at the card table to earn coins.';
+      else text = '1 coin buys ' + A.plural(A.perCoin, 'credit', 'credits') + ' here.';
+      hint.textContent = text; hint.classList.toggle('bad', !!errs[m]);
+    });
+  }
+
+  cabs.forEach(function (cab) {
+    var m = cab.getAttribute('data-machine');
+    cab.querySelector('.act.coin').addEventListener('click', function () {
+      errs[m] = '';
+      A.insertCoin(m).then(function () {
+        A.blip();
+        cab.classList.remove('paid'); void cab.offsetWidth; cab.classList.add('paid'); // play the coin drop again from the top
+        setTimeout(function () { cab.classList.remove('paid'); }, 900);
+      }, function (e) { errs[m] = e.message; render(); });
+    });
+    cab.querySelector('.act.play').addEventListener('click', function (e) { if (this.classList.contains('off')) e.preventDefault(); });
+  });
+  A.onChange(render);
+
+  // ---------- the screens: a little of each game, looping ----------
+  var W = 96, H = 112;
+  function px(c, x, y, w, h, color) { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), w, h); }
+
+  function trebuchet(c, t) {
+    px(c, 0, 0, W, 30, '#0c1424'); px(c, 0, 18, W, 12, '#141f38');
+    px(c, 72, 6, 9, 9, '#f3edd2'); px(c, 75, 8, 3, 3, '#d8d0ae');                       // the moon
+    for (var i = 0; i < 9; i++) px(c, (i * 37) % W, (i * 13) % 16, 1, 1, '#ffffffaa'); // stars
+    px(c, 0, 30, W, 68, '#1c3323');
+    for (var r = 0; r < 7; r++) px(c, 0, 36 + r * 10, W, 1, '#22402b');
+    [[10, 34], [44, 32], [80, 36], [26, 44], [62, 42]].forEach(function (g) { px(c, g[0], g[1], 5, 6, '#6c7280'); px(c, g[0] + 1, g[1] - 1, 3, 1, '#6c7280'); });
+    // the horde shuffles down the hill
+    for (var z = 0; z < 8; z++) {
+      var x = 6 + ((z * 29) % 84), y = 34 + ((t * (5 + z % 3) + z * 17) % 58), sway = Math.sin(t * 3 + z) > 0 ? 1 : 0;
+      px(c, x, y, 3, 3, '#8fd06a'); px(c, x, y + 3, 3, 4, '#3d2f4a'); px(c, x - 2 + sway, y + 3, 2, 1, '#8fd06a'); px(c, x + 3 - sway, y + 4, 2, 1, '#8fd06a');
+      px(c, x, y + 7, 1, 2, '#2a2033'); px(c, x + 2, y + 7, 1, 2, '#2a2033');
+    }
+    // the wall and the trebuchet
+    px(c, 0, 98, W, 14, '#4f4a45'); for (var b = 0; b < 8; b++) px(c, b * 12 + 5, 98, 1, 14, '#3a3632');
+    px(c, 0, 98, W, 1, '#7b746c');
+    var tx = 48 + Math.sin(t * 0.7) * 24, cyc = (t % 2.8) / 2.8, arm = cyc < 0.15 ? -1 : 1;
+    px(c, tx - 7, 104, 14, 3, '#7a4a22'); px(c, tx - 1, 96, 2, 9, '#5a3416');
+    px(c, tx - 6 * arm, 94, 7, 2, '#a86a34'); px(c, tx + (arm > 0 ? 1 : -6), 96, 5, 2, '#a86a34');
+    px(c, tx - 11, 103, 3, 4, '#5f8f3a'); px(c, tx + 8, 103, 3, 4, '#5f8f3a');          // the orcs
+    // one rock, up the hill and down again
+    if (cyc >= 0.15 && cyc < 0.6) {
+      var p = (cyc - 0.15) / 0.45, ry = 94 - p * 42, s = 2 + Math.round(Math.sin(p * Math.PI) * 3);
+      px(c, tx - s / 2, ry - Math.sin(p * Math.PI) * 10, s, s, '#b9b2a6');
+    } else if (cyc >= 0.6 && cyc < 0.75) {
+      var q = (cyc - 0.6) / 0.15, rad = 3 + q * 9;
+      c.strokeStyle = 'rgba(255,224,138,' + (1 - q) + ')'; c.lineWidth = 2; c.beginPath(); c.arc(tx, 52, rad, 0, 7); c.stroke();
+    }
+  }
+
+  function pizza(c, t) {
+    px(c, 0, 0, W, H, '#3a2212'); px(c, 0, 0, W, 12, '#1d0f07');
+    for (var l = 0; l < 4; l++) {
+      var x = l * 24;
+      px(c, x + 6, 2, 12, 10, '#0b0603'); px(c, x + 7, 3, 10, 9, '#f2c14e33');           // the doors
+      px(c, x + 13, 14, 8, 80, '#7a4f2a'); px(c, x + 13, 14, 1, 80, '#9a6a3a');           // the tables
+      if (l) px(c, x, 12, 1, 84, '#2a1709');
+      // a guest walking down, with what they want over their head
+      var gy = 14 + ((t * 6 + l * 31) % 70), hue = ['#7ec4f0', '#e5484d', '#9be36a', '#d9a3ff'][l];
+      px(c, x + 5, gy, 4, 4, '#f1c9a0'); px(c, x + 4, gy + 4, 6, 6, hue); px(c, x + 5, gy + 10, 1, 2, '#1d0f07'); px(c, x + 8, gy + 10, 1, 2, '#1d0f07');
+      if (l % 2) { px(c, x + 5, gy - 6, 4, 4, '#e8b04a'); px(c, x + 6, gy - 5, 1, 1, '#b81e23'); px(c, x + 7, gy - 3, 1, 1, '#b81e23'); }
+      else { px(c, x + 5, gy - 6, 3, 4, '#f2c14e'); px(c, x + 5, gy - 7, 3, 1, '#fff'); px(c, x + 8, gy - 5, 1, 2, '#f2c14e'); }
+    }
+    px(c, 0, 96, W, 16, '#5a3a1c'); px(c, 0, 96, W, 2, '#a8763c');
+    var lane = Math.floor(t / 1.6) % 4, f = (t % 1.6) / 1.6, cx = lane * 24 + 14;
+    px(c, cx, 100, 5, 4, '#f1c9a0'); px(c, cx - 1, 96, 7, 4, '#fff'); px(c, cx - 1, 104, 7, 6, '#f8ecd6'); // the cook
+    if (f > 0.25) { var py = 92 - (f - 0.25) / 0.75 * 60; px(c, cx, py, 6, 6, '#e8b04a'); px(c, cx + 1, py + 1, 1, 1, '#b81e23'); px(c, cx + 3, py + 3, 1, 1, '#b81e23'); px(c, cx + 4, py + 1, 1, 1, '#b81e23'); }
+  }
+
+  var scenes = { trebuchet: trebuchet, pizza: pizza };
+  var screens = cabs.map(function (cab) { return { c: cab.querySelector('.screen').getContext('2d'), draw: scenes[cab.getAttribute('data-machine')] }; });
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var lastDraw = 0;
+  function frame(now) {
+    if (!document.hidden && now - lastDraw > 80) { // about 12 pictures a second, like an old cabinet
+      lastDraw = now;
+      for (var i = 0; i < screens.length; i++) if (screens[i].draw) screens[i].draw(screens[i].c, still ? 1.2 : now / 1000);
+    }
+    if (!still) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
