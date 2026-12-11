@@ -301,7 +301,7 @@
   function burst(x, y, n, colors, speed) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (0.3 + Math.random()) * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: colors[i % colors.length] }); } }
   function handle(e) {
     if (e.type === 'fire') { firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); }
-    else if (e.type === 'lever') { sfx('lever'); pipsUi(); }
+    else if (e.type === 'lever') { sfx('lever'); leverUi(); if (navigator.vibrate) try { navigator.vibrate(8); } catch (err) { } }
     else if (e.type === 'ready') { if (G.ammo(s) !== 'ice') sfx('ready'); }
     else if (e.type === 'land') {
       if (e.kind === 'ice') { burst(e.x, e.y, 10, ['#f4fbff', '#9ad8ff'], 50); sfx('ice'); }
@@ -341,12 +341,17 @@
     const am = G.ammo(s); fb.dataset.ammo = am;
     $('fireLabel').textContent = p < 1 && am !== 'ice' ? 'RELOADING' : { rock: 'FIRE', fire: 'FIRE ROCK', ice: 'AUTO SNOW', bomb: 'BOMB' }[am];
   }
-  function pipsUi() { $('pips').innerHTML = Array.from({ length: T.notches }, (_, i) => `<i class="${i < s.notch ? 'on' : ''}"></i>`).join(''); }
+  // the lever on the right: its handle sits on one of the notches, top is furthest
+  function leverUi() {
+    $('ticks').innerHTML = Array.from({ length: T.notches }, (_, i) => `<i class="${T.notches - i === s.notch ? 'on' : ''}"></i>`).join('');
+    $('handle').style.setProperty('--at', (T.notches - s.notch) / (T.notches - 1));
+    $('lever').setAttribute('aria-valuenow', s.notch);
+  }
 
   function startGame() {
     s = G.newGame({ wave: startWave }); craters = []; bits = []; floats = []; banner = null; firedAt = -9;
     mode = 'play'; $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
-    pipsUi(); hud(); sfx('tap');
+    leverUi(); hud(); sfx('tap');
   }
   function gameOver() {
     mode = 'over'; overAt = performance.now();
@@ -403,7 +408,23 @@
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
   holdButton('left', 'left'); holdButton('right', 'right');
-  holdButton('up', null, () => G.lever(s, 1)); holdButton('down', null, () => G.lever(s, -1));
+  // the lever: press or drag anywhere on it and the handle goes to the nearest notch
+  (function () {
+    const lv = $('lever'), slot = $('slot');
+    let dragging = false;
+    const to = y => {
+      if (mode !== 'play') return;
+      const r = slot.getBoundingClientRect(), pad = r.height / (T.notches * 2); // the notches sit a half step in from each end
+      const f = Math.max(0, Math.min(1, (y - r.top - pad) / (r.height - pad * 2)));
+      const want = T.notches - Math.round(f * (T.notches - 1));
+      while (s.notch !== want) G.lever(s, want > s.notch ? 1 : -1);
+      leverUi(); // the handle follows the finger at once; the click sound comes with the next frame
+    };
+    lv.addEventListener('pointerdown', e => { e.preventDefault(); dragging = true; try { lv.setPointerCapture(e.pointerId); } catch (x) { } lv.classList.add('on'); to(e.clientY); });
+    lv.addEventListener('pointermove', e => { if (dragging) to(e.clientY); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) lv.addEventListener(ev, () => { dragging = false; lv.classList.remove('on'); });
+    lv.addEventListener('contextmenu', e => e.preventDefault());
+  })();
   holdButton('fire', 'fire', () => G.fire(s));
   // The Arcade (arcade/cabinet.js) draws the Start and Play again buttons, and a game only starts once a credit is used.
   const tryStart = window.ARCADE.cabinet('trebuchet', startGame);
@@ -451,5 +472,5 @@
   function soundUi() { const b = $('sound'); b.textContent = soundOn ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', soundOn); }
   $('sound').addEventListener('click', () => { soundOn = !soundOn; try { localStorage.setItem('tavern-trebuchet-sound', soundOn ? 'on' : 'off'); } catch (e) { } soundUi(); sfx('tap'); });
 
-  soundUi(); pipsUi(); hud(); requestAnimationFrame(frame);
+  soundUi(); leverUi(); hud(); requestAnimationFrame(frame);
 })();
