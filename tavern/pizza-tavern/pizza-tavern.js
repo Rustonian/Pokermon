@@ -1,0 +1,349 @@
+// Pizza Tavern: the screen. Draws the room, reads taps, keys and the four buttons, plays the sounds.
+// The rules are in logic.js. Every shape here is drawn in code (no art files), and all of it is our own.
+(function () {
+  'use strict';
+  const G = window.TAVERN_PIZZA, F = G.FIELD, T = G.TUNE;
+  const $ = id => document.getElementById(id);
+  const canvas = $('room'), ctx = canvas.getContext('2d');
+  const BEST = 'tavern-pizza-tavern-best';
+  const K = '#120904'; // the outline color
+
+  let s = G.newGame();
+  let mode = 'start';            // start | play | over
+  let overAt = 0, cookX = 0, lastSend = -9, sendKind = '';
+  let floats = [], splats = [], hurtFlash = 0, shake = 0, clock = 0;
+
+  // where things sit in a lane: the guest walks down the left side, their table runs down the right
+  const laneX = l => l * F.laneW;
+  const guestX = l => laneX(l) + 17;
+  const tableX = l => laneX(l) + 37;
+  const cookAt = l => laneX(l) + 25;
+
+  // ---------- best score (this device only, until trophies come) ----------
+  function best() { try { return +localStorage.getItem(BEST) || 0; } catch (e) { return 0; } }
+  function saveBest(n) { try { localStorage.setItem(BEST, String(n)); } catch (e) { } }
+
+  // ---------- sounds: a few short beeps, made in code ----------
+  let audio = null, soundOn = true;
+  function tone(freq, dur, type, vol, slide) {
+    if (!soundOn) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+      o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+      g.gain.setValueAtTime(vol || 0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + dur);
+    } catch (e) { }
+  }
+
+  // ---------- sizing ----------
+  let sx = 1, sy = 1;
+  function fit() {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
+    sx = canvas.width / F.w; sy = canvas.height / F.h;
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas); else window.addEventListener('resize', fit);
+  fit();
+
+  // ---------- small drawing helpers (c is whichever canvas we are drawing on) ----------
+  function circle(c, x, y, r, fill, stroke, lw) { c.beginPath(); c.arc(x, y, r, 0, 7); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1; c.stroke(); } }
+  function ellipse(c, x, y, rx, ry, fill) { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); }
+  function rect(c, x, y, w, h, fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
+  function poly(c, pts, fill, stroke, lw) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1; c.stroke(); } }
+  function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+  // ---------- the five orders. Each one has its own shape and colors so they read at a glance. ----------
+  // (x, y) is the middle, k is the size (k = 1 is about 16 room units across)
+  function drawMug(c, x, y, k, dark) {
+    const body = dark ? '#3b1d0c' : '#f6cf3e', shine = dark ? '#6a3a1a' : '#fff1a8', foam = dark ? '#e3c48e' : '#ffffff', glass = dark ? '#8a5a30' : '#f1ead6';
+    c.lineJoin = 'round';
+    c.strokeStyle = K; c.lineWidth = 3.2 * k; c.beginPath(); c.arc(x + 4.2 * k, y + 1.5 * k, 3.4 * k, -1.3, 1.3); c.stroke();
+    c.strokeStyle = glass; c.lineWidth = 1.6 * k; c.beginPath(); c.arc(x + 4.2 * k, y + 1.5 * k, 3.4 * k, -1.3, 1.3); c.stroke();
+    c.fillStyle = body; c.strokeStyle = K; c.lineWidth = 0.9 * k;
+    c.beginPath(); c.rect(x - 6 * k, y - 4.5 * k, 10.5 * k, 11.5 * k); c.fill(); c.stroke();
+    rect(c, x - 4.6 * k, y - 2.5 * k, 1.8 * k, 8 * k, shine);
+    if (dark) { rect(c, x - 6 * k, y - 1 * k, 10.5 * k, 1.2 * k, '#1c0c04'); rect(c, x - 6 * k, y + 4 * k, 10.5 * k, 1.2 * k, '#1c0c04'); } // tankard bands
+    c.fillStyle = foam; c.strokeStyle = K; c.lineWidth = 0.9 * k;
+    c.beginPath(); c.arc(x - 4.4 * k, y - 4.8 * k, 2.3 * k, 0, 7); c.arc(x - 0.8 * k, y - 5.6 * k, 2.7 * k, 0, 7); c.arc(x + 2.9 * k, y - 4.8 * k, 2.3 * k, 0, 7); c.stroke(); c.fill();
+    rect(c, x - 6 * k, y - 4.6 * k, 10.5 * k, 1.4 * k, foam);
+  }
+  function drawPie(c, x, y, k, kind) {
+    circle(c, x, y, 8 * k, '#c4812f', K, 0.9 * k);
+    circle(c, x, y, 6.5 * k, kind === 'cheese' ? '#ffdc5e' : '#ffd24a');
+    if (kind === 'cheese') {
+      // plain pie: only the cut lines and a little shine
+      c.strokeStyle = '#e0a52c'; c.lineWidth = 0.7 * k; c.beginPath();
+      for (let i = 0; i < 3; i++) { const a = i * 1.047 + 0.3; c.moveTo(x - Math.cos(a) * 6.3 * k, y - Math.sin(a) * 6.3 * k); c.lineTo(x + Math.cos(a) * 6.3 * k, y + Math.sin(a) * 6.3 * k); }
+      c.stroke();
+      circle(c, x - 2.4 * k, y - 2.6 * k, 1.1 * k, '#fff3b8'); circle(c, x + 2.8 * k, y + 1.6 * k, 0.8 * k, '#fff3b8');
+    } else if (kind === 'pepperoni') {
+      // five big red rounds
+      const at = [[0, 0], [-3.3, -3], [3.4, -2.6], [-2.8, 3.4], [3.2, 3.3]];
+      for (const p of at) circle(c, x + p[0] * k, y + p[1] * k, 2 * k, '#c81e1e', '#7a0f0f', 0.5 * k);
+    } else {
+      // supreme: green pepper strips, black olive rings and red bits, all mixed up
+      c.lineCap = 'round'; c.strokeStyle = '#2f9e3a'; c.lineWidth = 1.5 * k; c.beginPath();
+      c.moveTo(x - 4.6 * k, y - 2.2 * k); c.lineTo(x - 1.6 * k, y - 4.2 * k); c.moveTo(x + 1.2 * k, y + 4.6 * k); c.lineTo(x + 4.4 * k, y + 2.4 * k); c.moveTo(x - 4.4 * k, y + 2.6 * k); c.lineTo(x - 1.4 * k, y + 3.6 * k); c.moveTo(x + 1.6 * k, y - 4.6 * k); c.lineTo(x + 4.6 * k, y - 2.4 * k); c.stroke();
+      for (const p of [[-0.6, -0.8], [3.6, 0.2], [-3.4, 0.6]]) circle(c, x + p[0] * k, y + p[1] * k, 1.3 * k, null, '#141414', 1 * k);
+      for (const p of [[1.2, -2.2], [-1.6, 1.8], [1.6, 1.8], [-2.6, -4.6]]) circle(c, x + p[0] * k, y + p[1] * k, 0.9 * k, '#c81e1e');
+    }
+  }
+  function drawOrder(c, kind, x, y, k) { if (kind === 'light' || kind === 'dark') drawMug(c, x, y, k, kind === 'dark'); else drawPie(c, x, y, k, kind); }
+
+  // ---------- the room, drawn once ----------
+  const BG = 3, bg = document.createElement('canvas'); bg.width = F.w * BG; bg.height = F.h * BG;
+  (function paintRoom() {
+    const b = bg.getContext('2d'); b.scale(BG, BG);
+    let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // floorboards
+    rect(b, 0, 0, F.w, F.h, '#3a2414');
+    for (let y = F.topY; y < F.counterY; y += 11) { rect(b, 0, y, F.w, 1, '#00000035'); for (let i = 0; i < 4; i++) rect(b, r() * F.w, y + 1, 1, 10, '#00000028'); }
+    for (let i = 0; i < 160; i++) rect(b, r() * F.w, F.topY + r() * (F.counterY - F.topY), 2 + r() * 5, 1, r() < 0.5 ? '#ffffff0a' : '#00000020');
+    // the four long tables
+    for (let l = 0; l < F.lanes; l++) {
+      const x = tableX(l) - 8;
+      rect(b, x + 2, F.topY + 6, 16, F.counterY - F.topY - 2, '#00000040');
+      rect(b, x, F.topY + 4, 16, F.counterY - F.topY - 2, '#8f5e31');
+      rect(b, x, F.topY + 4, 2, F.counterY - F.topY - 2, '#b07a44'); rect(b, x + 14, F.topY + 4, 2, F.counterY - F.topY - 2, '#5e3a1a');
+      for (let y = F.topY + 20; y < F.counterY; y += 22) rect(b, x + 2, y, 12, 1, '#5e3a1a88');
+      if (l > 0) rect(b, laneX(l), F.topY, 1, F.counterY - F.topY, '#00000030');
+    }
+    // the back wall with a doorway for each lane
+    rect(b, 0, 0, F.w, F.topY, '#51463c');
+    for (let y = 0; y < F.topY; y += 7) { rect(b, 0, y, F.w, 1, '#00000040'); for (let x = (y / 7 % 2) * 9; x < F.w; x += 18) rect(b, x, y, 1, 7, '#00000040'); }
+    for (let l = 0; l < F.lanes; l++) {
+      const x = guestX(l);
+      b.fillStyle = '#2a2019'; b.beginPath(); b.moveTo(x - 12, F.topY); b.lineTo(x - 12, 14); b.arc(x, 14, 12, Math.PI, 0); b.lineTo(x + 12, F.topY); b.fill();
+      const glow = b.createLinearGradient(0, 4, 0, F.topY); glow.addColorStop(0, '#0a0604'); glow.addColorStop(1, '#4a2a10');
+      b.fillStyle = glow; b.beginPath(); b.moveTo(x - 9.5, F.topY); b.lineTo(x - 9.5, 14); b.arc(x, 14, 9.5, Math.PI, 0); b.lineTo(x + 9.5, F.topY); b.fill();
+      // a torch beside each door
+      const tx = tableX(l);
+      rect(b, tx - 1, 16, 2, 9, '#3d2a14'); circle(b, tx, 13, 6, '#ffb03a22'); circle(b, tx, 14, 3, '#ff8a1e'); circle(b, tx, 14.8, 1.6, '#ffe08a');
+    }
+    rect(b, 0, F.topY, F.w, 3, '#00000055');
+    // the counter and the kitchen behind it
+    rect(b, 0, F.counterY + 18, F.w, F.h - F.counterY - 18, '#2a1a0e');
+    for (let x = 0; x < F.w; x += 12) rect(b, x, F.counterY + 18, 1, F.h, '#00000030');
+    for (let y = F.counterY + 18; y < F.h; y += 12) rect(b, 0, y, F.w, 1, '#00000030');
+    rect(b, 0, F.counterY + 3, F.w, 15, '#6b4423'); rect(b, 0, F.counterY + 3, F.w, 3, '#b07a44'); rect(b, 0, F.counterY + 14, F.w, 4, '#4a2c16');
+    for (let x = 12; x < F.w; x += 25) rect(b, x, F.counterY + 6, 1, 8, '#4a2c1688');
+    rect(b, 0, F.counterY + 1, F.w, 2, '#00000050');
+  })();
+
+  // ---------- the guests ----------
+  function drawGuest(g) {
+    const walking = g.state === 'walk', angry = g.state === 'angry';
+    let x = guestX(g.lane), y = g.y;
+    if (angry) x += Math.sin(clock * 45) * 1.2;
+    const sw = walking ? Math.sin(g.wob) * 1.6 : 0, bob = walking ? Math.abs(Math.cos(g.wob)) * 1 : 0;
+    const c = ctx;
+    ellipse(c, x, y, 8, 2.6, '#00000055');
+    const legs = col => { rect(c, x - 4, y - 6 - Math.max(0, sw), 3, 6, col); rect(c, x + 1, y - 6 - Math.max(0, -sw), 3, 6, col); };
+    if (g.type === 'goblin') {
+      legs('#3d2a14');
+      c.fillStyle = '#8a5a2b'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 6, y - 16 - bob, 12, 11); c.fill(); c.stroke();
+      rect(c, x - 6, y - 9 - bob, 12, 2, '#3d2a14');
+      const hy = y - 21 - bob;
+      poly(c, [x - 5, hy - 3, x - 13, hy - 5, x - 5, hy + 2], '#5c9a3a', K, 0.8); poly(c, [x + 5, hy - 3, x + 13, hy - 5, x + 5, hy + 2], '#5c9a3a', K, 0.8);
+      circle(c, x, hy, 6, '#5c9a3a', K, 0.8);
+      rect(c, x - 4.5, hy - 2.5, 3.2, 3, '#f2d14e'); rect(c, x + 1.3, hy - 2.5, 3.2, 3, '#f2d14e'); rect(c, x - 3, hy - 1.6, 1.3, 1.8, K); rect(c, x + 2.5, hy - 1.6, 1.3, 1.8, K);
+      rect(c, x - 3, hy + 2.4, 6, 1.6, '#3a0d12'); rect(c, x - 3, hy + 2.4, 1.2, 2.2, '#fff8e8'); rect(c, x + 1.8, hy + 2.4, 1.2, 2.2, '#fff8e8');
+    } else if (g.type === 'village_idiot') {
+      legs('#5a4630');
+      c.fillStyle = '#7a8f4a'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 6, y - 16 - bob, 12, 11); c.fill(); c.stroke();
+      const hy = y - 21 - bob;
+      circle(c, x, hy, 6, '#f0b890', K, 0.8);
+      poly(c, [x - 4.5, hy - 10, x + 4.5, hy - 10, x + 6, hy - 3.5, x - 6, hy - 3.5], '#9aa3ad', K, 0.8); rect(c, x - 7.5, hy - 4.2, 15, 2, '#6b737c'); // the bucket
+      circle(c, x - 2.6, hy - 0.2, 1.9, '#fff'); circle(c, x + 2.6, hy - 0.2, 1.9, '#fff'); circle(c, x - 3.3, hy + 0.3, 0.9, K); circle(c, x + 3.2, hy - 0.8, 0.9, K);
+      c.fillStyle = '#8a1f2b'; c.beginPath(); c.arc(x, hy + 2.4, 3, 0, Math.PI); c.fill(); rect(c, x - 1.5, hy + 2.4, 3, 1, '#fff8e8');
+    } else if (g.type === 'rogue') {
+      const hy = y - 21 - bob;
+      poly(c, [x - 5, hy + 3, x + 5, hy + 3, x + 8.5, y - 1, x - 8.5, y - 1], '#4a3570', K, 0.8);
+      c.strokeStyle = '#2e2148'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 2 + sw * 0.5, hy + 8); c.lineTo(x - 4 + sw, y - 2); c.moveTo(x + 2 + sw * 0.5, hy + 8); c.lineTo(x + 4 + sw, y - 2); c.stroke();
+      poly(c, [x - 4, hy - 4, x + 1.5, hy - 10, x + 4.5, hy - 4], '#4a3570', K, 0.8);
+      circle(c, x, hy, 6.6, '#4a3570', K, 0.8);
+      ellipse(c, x, hy + 0.6, 4.2, 4.4, '#0d0a14');
+      rect(c, x - 3, hy - 0.6, 2, 1.5, '#f2c14e'); rect(c, x + 1, hy - 0.6, 2, 1.5, '#f2c14e');
+    } else { // hunchback
+      legs('#3d2a14');
+      circle(c, x + 3.5, y - 16 - bob, 6.2, '#6a4c30', K, 0.8); // the hump
+      c.fillStyle = '#7a5a3a'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 6, y - 15 - bob, 12, 10); c.fill(); c.stroke();
+      rect(c, x - 6, y - 9 - bob, 12, 1.5, '#c9a86a'); // rope belt
+      const hx = x - 2.5, hy = y - 19 - bob;
+      circle(c, hx, hy, 5.2, '#e8b48c', K, 0.8);
+      rect(c, hx - 4, hy - 5.4, 6, 2, '#8a4a1a'); rect(c, hx - 5, hy - 4, 2, 3, '#8a4a1a');
+      rect(c, hx - 3.2, hy - 1, 1.5, 1.5, K); circle(c, hx + 1.6, hy - 0.6, 1.5, '#fff'); circle(c, hx + 1.8, hy - 0.5, 0.8, K);
+      rect(c, hx - 2, hy + 2.4, 4, 1, '#7a3a2a');
+    }
+    if (angry) { // red in the face
+      c.fillStyle = '#e5484d'; c.font = '900 9px Inter, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('!!', x + 10, y - 22);
+    }
+    if (g.state === 'happy') drawOrder(c, g.order, x + 9, y - 11, 0.62);
+  }
+  // what a walking guest wants, in a bubble over their head
+  function drawWant(g) {
+    const x = guestX(g.lane) + 1, top = Math.max(1.5, g.y - 51), w = 25, h = 21;
+    const c = ctx;
+    c.fillStyle = '#fffaf0'; c.strokeStyle = K; c.lineWidth = 1;
+    rrect(c, x - w / 2, top, w, h, 5); c.fill(); c.stroke();
+    poly(c, [x - 3, top + h - 0.5, x + 3, top + h - 0.5, x - 1, top + h + 4], '#fffaf0'); c.beginPath(); c.moveTo(x - 3, top + h); c.lineTo(x - 1, top + h + 4); c.lineTo(x + 3, top + h); c.stroke();
+    drawOrder(c, g.order, x + (g.order === 'light' || g.order === 'dark' ? 0.6 : 0), top + h / 2 + (g.order === 'light' || g.order === 'dark' ? 0.9 : 0), 1);
+  }
+  function drawYell(g) {
+    const c = ctx, words = g.yell.split(' '); let lines = [g.yell];
+    if (g.yell.length > 14 && words.length > 1) { // two lines, split near the middle
+      let bestI = 1, bestD = 99; for (let i = 1; i < words.length; i++) { const d = Math.abs(words.slice(0, i).join(' ').length - g.yell.length / 2); if (d < bestD) { bestD = d; bestI = i; } }
+      lines = [words.slice(0, bestI).join(' '), words.slice(bestI).join(' ')];
+    }
+    c.font = '800 7.5px Inter, system-ui, sans-serif'; c.textAlign = 'center';
+    const w = Math.max(...lines.map(l => c.measureText(l).width)) + 10, h = lines.length * 9 + 6;
+    const gx = guestX(g.lane), x = Math.max(w / 2 + 2, Math.min(F.w - w / 2 - 2, gx + 6)), y = g.y - 36 - h;
+    const pop = Math.min(1, g.t / 0.12);
+    c.save(); c.translate(x, y + h); c.scale(pop, pop); c.translate(-x, -(y + h));
+    c.fillStyle = '#fff'; c.strokeStyle = '#e5484d'; c.lineWidth = 1.5; rrect(c, x - w / 2, y, w, h, 4); c.fill(); c.stroke();
+    poly(c, [gx - 1, y + h - 0.5, gx + 6, y + h - 0.5, gx + 1, y + h + 5], '#fff'); c.beginPath(); c.moveTo(gx - 1, y + h); c.lineTo(gx + 1, y + h + 5); c.lineTo(gx + 6, y + h); c.stroke();
+    c.fillStyle = '#7a0f14'; lines.forEach((l, i) => c.fillText(l, x, y + 10 + i * 9));
+    c.restore();
+  }
+
+  // ---------- you: the tavern's pizza cook, with the loaded beer and pizza on the counter ----------
+  function drawCook() {
+    const c = ctx, x = cookX, y = F.cookY, push = Math.max(0, 1 - (clock - lastSend) / 0.15) * 3;
+    const beerSide = x - 13, pieSide = x + 13, top = F.counterY + 9;
+    // arms out to the counter
+    c.strokeStyle = '#f0b890'; c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x - 6, y + 6); c.lineTo(beerSide + 3, top + 4 - (sendKind === 'beer' ? push : 0)); c.moveTo(x + 6, y + 6); c.lineTo(pieSide - 3, top + 4 - (sendKind === 'pizza' ? push : 0)); c.stroke();
+    // body: red shirt, white apron
+    c.fillStyle = '#b3262b'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 7, y + 3, 14, 14); c.fill(); c.stroke();
+    rect(c, x - 4.5, y + 6, 9, 11, '#fffaf0'); rect(c, x - 4.5, y + 6, 9, 1, '#d8cdb8');
+    // head, moustache and a floppy baker's cap
+    circle(c, x, y - 2, 6, '#f0b890', K, 0.8);
+    rect(c, x - 3.2, y - 3.4, 1.6, 1.8, K); rect(c, x + 1.6, y - 3.4, 1.6, 1.8, K);
+    c.fillStyle = '#4a2c16'; c.beginPath(); c.ellipse(x - 2.2, y + 1.2, 2.6, 1.3, -0.2, 0, 7); c.ellipse(x + 2.2, y + 1.2, 2.6, 1.3, 0.2, 0, 7); c.fill();
+    c.fillStyle = '#fffaf0'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.ellipse(x + 1, y - 9, 7, 4, -0.15, 0, 7); c.fill(); c.stroke(); rect(c, x - 6, y - 7.4, 12, 2.2, '#e9dcc0');
+    // what is loaded, sitting ready on the counter
+    drawOrder(c, s.beer, beerSide, top - (sendKind === 'beer' ? push : 0), 0.72);
+    drawOrder(c, s.pizza, pieSide, top - (sendKind === 'pizza' ? push : 0), 0.72);
+  }
+
+  // ---------- one frame ----------
+  function draw() {
+    const c = ctx;
+    c.setTransform(sx, 0, 0, sy, 0, 0);
+    if (shake > 0) c.translate((Math.random() - 0.5) * shake * 6, (Math.random() - 0.5) * shake * 6);
+    c.drawImage(bg, 0, 0, F.w, F.h);
+    // the lane you are standing in
+    const lx = laneX(s.lane);
+    rect(c, lx, F.topY + 3, F.laneW, F.counterY - F.topY, '#ffe08a1c');
+    rect(c, tableX(s.lane) - 8, F.topY + 4, 16, F.counterY - F.topY - 2, '#ffe08a26');
+    rect(c, lx, F.counterY + 3, F.laneW, 3, '#ffe08a');
+    // crashes on the back wall
+    for (const p of splats) { c.globalAlpha = Math.max(0, 1 - p.t / 0.7); for (let i = 0; i < 6; i++) circle(c, p.x + Math.cos(i * 1.05) * p.t * 26, p.y + Math.sin(i * 1.05) * p.t * 14 + p.t * p.t * 30, 1.8, p.color); c.globalAlpha = 1; }
+    // things sliding up the tables
+    for (const it of s.items) drawOrder(c, it.kind, tableX(it.lane), it.y, 0.85);
+    // guests, the far ones first
+    const gs = s.guests.slice().sort((a, b) => a.y - b.y);
+    for (const g of gs) drawGuest(g);
+    for (const g of gs) if (g.state === 'walk') drawWant(g);
+    drawCook();
+    for (const g of gs) if (g.state === 'angry') drawYell(g);
+    // pop-ups
+    c.textAlign = 'center';
+    for (const f of floats) { c.globalAlpha = Math.max(0, 1 - f.t / f.T); c.font = '900 ' + f.size + 'px Inter, system-ui, sans-serif'; c.lineWidth = 2.2; c.strokeStyle = K; c.strokeText(f.text, f.x, f.y - f.t * 18); c.fillStyle = f.color; c.fillText(f.text, f.x, f.y - f.t * 18); c.globalAlpha = 1; }
+    if (hurtFlash > 0) { c.setTransform(sx, 0, 0, sy, 0, 0); rect(c, 0, 0, F.w, F.h, 'rgba(229,72,77,' + (hurtFlash * 0.35).toFixed(3) + ')'); }
+  }
+
+  // ---------- the bar across the top and the buttons ----------
+  const shown = { score: -1, lives: -1, best: -1, beer: '', pizza: '' };
+  const short = { light: 'Light', dark: 'Dark', cheese: 'Cheese', pepperoni: 'Pepperoni', supreme: 'Supreme' };
+  function paintKey(id, kind) {
+    const btn = $(id), cv = btn.querySelector('canvas'), c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+    drawOrder(c, kind, cv.width / 2 - (kind === 'light' || kind === 'dark' ? 2 : 0), cv.height / 2 + 2, cv.width / 20);
+    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+  }
+  function hud() {
+    if (shown.score !== s.score) { shown.score = s.score; $('score').textContent = s.score; }
+    if (shown.lives !== s.lives) {
+      const el = $('lives'); el.innerHTML = '♥'.repeat(s.lives) + '<s>' + '♥'.repeat(T.lives - s.lives) + '</s>';
+      if (shown.lives > s.lives) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+      shown.lives = s.lives;
+    }
+    const b = Math.max(best(), s.score); if (shown.best !== b) { shown.best = b; $('best').textContent = b; }
+    if (shown.beer !== s.beer) { shown.beer = s.beer; $('beerName').textContent = short[s.beer]; paintKey('beerToggle', s.beer); }
+    if (shown.pizza !== s.pizza) { shown.pizza = s.pizza; $('pizzaName').textContent = short[s.pizza]; paintKey('pizzaToggle', s.pizza); }
+  }
+
+  // ---------- what just happened: sounds and pop-ups ----------
+  const WHY = { wrong: 'Wrong order!', wasted: 'Wasted!', angry: '' };
+  const SPLAT = { light: '#f6cf3e', dark: '#6a3a1a', cheese: '#ffd24a', pepperoni: '#c81e1e', supreme: '#2f9e3a' };
+  function float(text, x, y, color, size, T_) { floats.push({ text, x: Math.max(28, Math.min(F.w - 28, x)), y, color, size: size || 9, t: 0, T: T_ || 0.9 }); }
+  function handle(e) {
+    if (e.type === 'send') { lastSend = clock; sendKind = (e.kind === 'light' || e.kind === 'dark') ? 'beer' : 'pizza'; tone(sendKind === 'beer' ? 520 : 390, 0.09, 'triangle', 0.07, sendKind === 'beer' ? 780 : 590); }
+    else if (e.type === 'toggle') tone(660, 0.04, 'square', 0.03);
+    else if (e.type === 'move') tone(300, 0.03, 'square', 0.02);
+    else if (e.type === 'served') { float('+1', guestX(e.lane) + 4, e.y - 30, '#8ff0a4', 11); tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1320, 0.12, 'triangle', 0.07), 70); }
+    else if (e.type === 'hit') {
+      hurtFlash = 1; shake = 1; tone(160, 0.3, 'sawtooth', 0.08, 70);
+      if (navigator.vibrate) try { navigator.vibrate(60); } catch (err) { }
+      if (e.why !== 'angry') { float(WHY[e.why], e.why === 'wasted' ? tableX(e.lane) - 10 : guestX(e.lane) + 8, Math.max(52, e.y + (e.why === 'wasted' ? 26 : -6)), '#ff6b70', 9, 1.1); splats.push({ x: e.why === 'wasted' ? tableX(e.lane) : guestX(e.lane) + 6, y: e.why === 'wasted' ? F.topY + 2 : e.y - 14, t: 0, color: SPLAT[e.kind] }); }
+    }
+    else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); setTimeout(showOver, 1100); }
+  }
+  function showOver() {
+    const old = best(), n = s.score; if (n > old) saveBest(n);
+    $('final').textContent = n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests';
+    $('finalSub').textContent = n > old && n > 0 ? 'A new best for this cabinet!' : 'Best on this cabinet: ' + Math.max(old, n);
+    $('overCard').classList.remove('hidden');
+  }
+
+  // ---------- the loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt;
+    if (mode === 'play') G.step(s, dt);
+    for (const e of s.events) handle(e); s.events.length = 0;
+    cookX += (cookAt(s.lane) - cookX) * Math.min(1, dt * 28);
+    for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < f.T);
+    for (const p of splats) p.t += dt; splats = splats.filter(p => p.t < 0.7);
+    if (mode === 'over') for (const g of s.guests) if (g.state === 'angry') g.t = Math.min(g.t + dt, T.angryTime - 0.01); // the last one keeps yelling
+    hurtFlash = Math.max(0, hurtFlash - dt * 3); shake = Math.max(0, shake - dt * 4);
+    hud(); draw();
+    requestAnimationFrame(frame);
+  }
+
+  function start() {
+    s = G.newGame(); mode = 'play'; floats = []; splats = []; hurtFlash = shake = 0; cookX = cookAt(s.lane);
+    $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
+    tone(440, 0.08, 'triangle', 0.06); setTimeout(() => tone(660, 0.12, 'triangle', 0.06), 90);
+  }
+
+  // ---------- taps, buttons and keys ----------
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (mode !== 'play') return;
+    const r = canvas.getBoundingClientRect(); G.moveTo(s, Math.floor((e.clientX - r.left) / r.width * F.lanes));
+  });
+  const ACTIONS = { beerToggle: () => G.toggleBeer(s), beerSend: () => G.sendBeer(s), pizzaToggle: () => G.togglePizza(s), pizzaSend: () => G.sendPizza(s) };
+  function press(id) { if (mode !== 'play') return; ACTIONS[id](); const b = $(id); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 90); }
+  for (const id in ACTIONS) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); press(id); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
+  const KEYS = { z: 'beerToggle', x: 'beerSend', c: 'pizzaToggle', v: 'pizzaSend' };
+  window.addEventListener('keydown', e => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (mode !== 'play') { if ((k === ' ' || k === 'Enter') && (mode === 'start' || performance.now() - overAt > 1300)) { e.preventDefault(); start(); } return; }
+    if (k === 'ArrowLeft') { e.preventDefault(); G.move(s, -1); }
+    else if (k === 'ArrowRight') { e.preventDefault(); G.move(s, 1); }
+    else if (k >= '1' && k <= '4') G.moveTo(s, +k - 1);
+    else if (KEYS[k]) press(KEYS[k]);
+  });
+  $('start').addEventListener('click', start); $('again').addEventListener('click', start);
+  $('sound').addEventListener('click', () => { soundOn = !soundOn; $('sound').setAttribute('aria-pressed', String(soundOn)); $('sound').textContent = soundOn ? 'Sound on' : 'Sound off'; });
+
+  cookX = cookAt(s.lane);
+  // for checking the screen by hand or from a test browser. The card game does not use this.
+  window.TAVERN_PIZZA_SCREEN = { state: () => s, mode: () => mode, start };
+  requestAnimationFrame(frame);
+})();
