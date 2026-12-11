@@ -1,6 +1,5 @@
 /* Motley Skirmish: rules and numbers. No drawing in here.
-   Round 1: the map, two forts, lots, workers and money.
-   Round 2: fighting units, the Village Idiot and the mob, walls that crack, repairs.
+   The map, two forts, lots, automatic income, units, fighting, walls and repairs.
    Knobs live in TUNE and KINDS. Positions are in cells (one cell = TUNE.cell pixels). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -12,74 +11,51 @@
     cell: 20, cols: 64, rows: 36,
 
     startMoney: 100,
-    startWorkers: 3,           // Peasants a Good fort starts with
-    ghostCount: 4,             // an Evil fort always has exactly this many Ghosts: they cannot be made or destroyed
-    gardenRate: 0.5,           // crops per second from a Good keep's garden, with nobody working it
-    gardenLoad: 5,             // the garden pays out in lumps of this size
-    maxWorkers: 8,
-    maxFighters: 12,           // 8 workers + 12 fighters = 20 a side
+    startHorde: 10,            // Peasants or Zombies each fort starts with
+    maxUnits: 20,              // everything a side has on the map
     trainQueueMax: 3,
-    workerCost: 25,
-    workerTrainTime: 6,
-    workerSpeed: 3.2,          // cells per second
 
-    plotCost: 40,
-    plotBuildTime: 8,
-    plotSlots: 2,              // Peasants per crop plot
-    plotMaxStock: 30,
-    plotStartStock: 10,
-    plotRegrow: 2,             // crops per second
-    plotLoad: 10,              // crops per trip
-    plotWorkTime: 4,           // seconds to harvest a load
-
-    graveSlots: 3,             // Ghosts per graveyard
-    graveMaxStock: 60,
-    graveStartStock: 40,
-    graveRefill: 0.8,          // bones per second
-    graveLoad: 12,             // bones per trip
-    graveWorkTime: 5,          // seconds to dig a load
-    bigGraveSlots: 4,
-    bigGraveMaxStock: 100,
-    bigGraveStartStock: 60,
-    bigGraveRefill: 1.2,
+    incomeRate: 2,             // money per second, the same for both teams
+    incomeLoad: 10,            // it arrives in lumps of this size
+    gardenHp: 500,             // Good's one protected plot. Destroy it and Good earns nothing.
+    graveHp: 900,              // each graveyard. Evil's income is shared out across the ones still standing.
 
     armyCost: 80,
     armyBuildTime: 12,
 
     wallHp: 900,               // each of a fort's four walls (the gate is part of its wall)
     crackAt: 0.66,             // a wall shows cracks below this share of its health
-    repairRate: 10,            // health per second, per worker
+    repairRate: 12,            // health per second, per Blacksmith or Alchemist
     keepHp: 1200,
-    plotHp: 150,
     armyHp: 450,
     structureMult: 0.5,        // swords and arrows are poor at knocking down buildings
     sight: 6.5,                // how far a fighter notices an enemy
-    pileTime: 45,              // seconds a pile of bones lies on the field
-    pileWorkTime: 1.5,
     inciteRadius: 3.5,
     inciteCooldown: 8
   };
 
   var TEAMS = {
-    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', worker: 'peasant', workerName: 'Peasant', home: 'Keep', army: 'Tavern' },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', worker: 'ghost', workerName: 'Ghost', home: 'Dark keep', army: 'Crypt' }
+    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern' },
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt' }
   };
 
-  /* Every unit. cls is the job it does: worker, swarm, bruiser, shooter, siege, idiot. */
+  /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
+     Peasant and Zombie are the same unit in different clothes. */
   var KINDS = {
-    peasant:   { name: 'Peasant',       cls: 'worker',  hp: 30,  speed: 3.2 },
-    ghost:     { name: 'Ghost',         cls: 'worker',  hp: 30,  speed: 3.2, immortal: true },   // Evil's collectors cannot be hurt
-    idiot:     { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5 },
-    mob:       { name: 'Angry mob',     cls: 'swarm',   hp: 45,  speed: 3.6, dmg: 6,  cd: 0.8, range: 0.9 },
-    barbarian: { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 2.4, dmg: 20, cd: 1.2, range: 1.0, cost: 60, time: 9 },
-    elf:       { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 6,   cost: 45, time: 7, shot: 'arrow' },
-    tank:      { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.6, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
-    zombie:    { name: 'Zombie',        cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
-    troll:     { name: 'Troll',         cls: 'bruiser', hp: 280, speed: 2.0, dmg: 26, cd: 1.5, range: 1.0, cost: 70, time: 10 },
-    cyclops:   { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 2.2, dmg: 30, cd: 2.4, range: 4.5, cost: 60, time: 9, shot: 'rock' },
-    trebuchet: { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.3, dmg: 70, cd: 5,   range: 10,  cost: 100, time: 14, shot: 'boulder' }
+    peasant:    { name: 'Peasant',       cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
+    zombie:     { name: 'Zombie',        cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
+    mob:        { name: 'Angry mob',     cls: 'swarm',   hp: 45,  speed: 3.6, dmg: 6,  cd: 0.8, range: 0.9 },
+    idiot:      { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5 },
+    blacksmith: { name: 'Blacksmith',    cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
+    alchemist:  { name: 'Alchemist',     cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
+    barbarian:  { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 },
+    troll:      { name: 'Troll',         cls: 'bruiser', hp: 280, speed: 1.4, dmg: 26, cd: 1.5, range: 1.1, cost: 70, time: 10 },
+    elf:        { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 6,   cost: 45, time: 7, shot: 'arrow' },
+    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 30, cd: 2.4, range: 4.5, cost: 60, time: 9, shot: 'rock' },
+    tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.6, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
+    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.3, dmg: 70, cd: 5,   range: 10,  cost: 100, time: 14, shot: 'boulder' }
   };
-  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank'], evil: ['zombie', 'troll', 'cyclops', 'trebuchet'] };
+  var TRAIN = { good: ['idiot', 'blacksmith', 'barbarian', 'elf', 'tank'], evil: ['alchemist', 'troll', 'cyclops', 'trebuchet'] };
 
   /* Who is strong against whom. Swarm beats Shooter, Shooter beats Bruiser, Bruiser beats Swarm, Swarm beats Siege. */
   var MULT = {
@@ -98,7 +74,7 @@
     wall: { x: 2, y: 21, w: 15, h: 13 },
     gate: [{ x: 16, y: 26 }, { x: 16, y: 27 }],
     home: { x: 8, y: 26, w: 3, h: 3 },
-    garden: { x: 12, y: 29, w: 3, h: 3 },      // the fourth corner of the yard: a Good keep's own little plot
+    garden: { x: 12, y: 29, w: 3, h: 3 },      // the fourth corner of the yard: a Good keep's protected plot
     inside: [
       { x: 4, y: 23, w: 3, h: 3 },
       { x: 12, y: 23, w: 3, h: 3 },
@@ -123,7 +99,6 @@
   function rotCell(c) { return { x: C - 1 - c.x, y: R - 1 - c.y }; }
   function idx(x, y) { return y * C + x; }
   function inRect(r, x, y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
-  function rectCenter(r) { return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
   function dist(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return Math.sqrt(dx * dx + dy * dy); }
   function nearestOnRect(r, x, y) {
     return { x: Math.max(r.x + 0.01, Math.min(r.x + r.w - 0.01, x)), y: Math.max(r.y + 0.01, Math.min(r.y + r.h - 0.01, y)) };
@@ -209,76 +184,70 @@
       nextId: 1,
       winner: null,
       sides: [
-        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, garden: 0, gardenEarned: 0 },
-        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, garden: 0, gardenEarned: 0 }   // alternate colors in a mirror match
+        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0 },
+        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0 }   // alternate colors in a mirror match
       ],
       homes: [],
       lots: [],
       graves: [],
+      gardens: [],
       sections: [],
       units: [],
       shots: [],
-      piles: [],
       events: [],
       blocked: new Uint8Array(C * R)
     };
     var side, i;
     for (side = 0; side < 2; side++) {
-      var f = MAP.forts[side];
-      s.homes.push({ side: side, rect: f.home, queue: 0, timer: 0, hp: TUNE.keepHp, maxHp: TUNE.keepHp });
+      var f = MAP.forts[side], good = s.sides[side].team === 'good';
+      s.homes.push({ side: side, rect: f.home, queue: [], hp: TUNE.keepHp, maxHp: TUNE.keepHp });
+      s.gardens.push({ side: side, rect: f.garden, exists: good, hp: good ? TUNE.gardenHp : 0, maxHp: TUNE.gardenHp });
       for (i = 0; i < f.inside.length; i++) s.lots.push({ id: s.lots.length, side: side, inside: true, rect: f.inside[i], building: null });
       for (i = 0; i < f.outside.length; i++) s.lots.push({ id: s.lots.length, side: side, inside: false, rect: f.outside[i], building: null });
       for (i = 0; i < 4; i++) s.sections.push({ id: side * 4 + i, side: side, k: i, hp: TUNE.wallHp, maxHp: TUNE.wallHp, broken: false });
     }
-    MAP.graves.forEach(function (g, n) {
-      var big = !!g.big;
-      s.graves.push({
-        id: n, rect: g, big: big,
-        stock: big ? TUNE.bigGraveStartStock : TUNE.graveStartStock,
-        maxStock: big ? TUNE.bigGraveMaxStock : TUNE.graveMaxStock,
-        refill: big ? TUNE.bigGraveRefill : TUNE.graveRefill,
-        slots: newSlots(big ? TUNE.bigGraveSlots : TUNE.graveSlots)
-      });
-    });
+    MAP.graves.forEach(function (g, n) { s.graves.push({ id: n, rect: g, big: !!g.big, hp: TUNE.graveHp, maxHp: TUNE.graveHp }); });
     rebuildBlocked(s);
     for (side = 0; side < 2; side++) {
-      var n0 = s.sides[side].team === 'evil' ? TUNE.ghostCount : TUNE.startWorkers;
-      for (i = 0; i < n0; i++) spawnWorker(s, side);
+      var gate = MAP.forts[side].gate[0];
+      for (i = 0; i < TUNE.startHorde; i++) spawnNear(s, side, s.homes[side].rect, gate.x, gate.y, TEAMS[s.sides[side].team].basic, 2);
     }
     s.events.length = 0;
     return s;
   }
-
-  function newSlots(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); return a; }
 
   function rebuildBlocked(s) {
     var b = s.blocked, i, x, y;
     for (i = 0; i < b.length; i++) b[i] = 0;
     function fill(r) { for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) b[idx(x, y)] = 1; }
     s.homes.forEach(function (h) { fill(h.rect); });
-    s.lots.forEach(function (l) { if (l.building && l.building.type === 'army') fill(l.rect); });
+    s.lots.forEach(function (l) { if (l.building) fill(l.rect); });
   }
 
-  function workerCount(s, side) {
+  function unitCount(s, side) {
     var n = 0;
-    for (var i = 0; i < s.units.length; i++) if (s.units[i].side === side && s.units[i].cls === 'worker') n++;
+    for (var i = 0; i < s.units.length; i++) if (s.units[i].side === side) n++;
     return n;
   }
-  function fighterCount(s, side) {
-    var n = 0;
-    for (var i = 0; i < s.units.length; i++) if (s.units[i].side === side && s.units[i].cls !== 'worker') n++;
-    return n;
-  }
-  function queuedFighters(s, side) {
-    var n = 0;
-    s.lots.forEach(function (l) { if (l.side === side && l.building && l.building.queue) n += l.building.queue.length; });
+  function queued(s, side) {
+    var n = s.homes[side].queue.length;
+    s.lots.forEach(function (l) { if (l.side === side && l.building) n += l.building.queue.length; });
     return n;
   }
 
-  /* The open cells in a ring around a rectangle. */
-  function ringCells(s, r, side) {
-    var out = [], x, y;
-    for (y = r.y - 1; y <= r.y + r.h; y++) for (x = r.x - 1; x <= r.x + r.w; x++) {
+  /* How much of the full income a side is getting, from 0 to 1.
+     Good: all of it while the garden stands. Evil: a fifth for every graveyard still standing. */
+  function incomeShare(s, side) {
+    if (s.sides[side].team === 'good') return s.gardens[side].hp > 0 ? 1 : 0;
+    var n = 0;
+    for (var i = 0; i < s.graves.length; i++) if (s.graves[i].hp > 0) n++;
+    return n / s.graves.length;
+  }
+
+  /* The open cells in rings around a rectangle, out to a given depth. */
+  function ringCells(s, r, side, depth) {
+    var out = [], x, y, d = depth || 1;
+    for (y = r.y - d; y < r.y + r.h + d; y++) for (x = r.x - d; x < r.x + r.w + d; x++) {
       if (inRect(r, x, y)) continue;
       if (isOpen(s, x, y, side)) out.push({ x: x, y: y });
     }
@@ -297,27 +266,21 @@
     var k = KINDS[kind];
     var u = {
       id: s.nextId++, side: side, kind: kind, cls: k.cls, hp: k.hp, maxHp: k.hp,
-      x: x, y: y, path: [], state: 'idle', job: null, carrying: 0, timer: 0, retry: 0, face: side === 0 ? 1 : -1,
-      cd: 0, think: 0, repath: 0, target: null, forced: false, dest: null, run: false, anim: 0, inciteCd: 0, skip: {}
+      x: x, y: y, path: [], face: side === 0 ? 1 : -1,
+      cd: 0, think: 0, repath: 0, target: null, forced: false, dest: null, run: false, anim: 0, inciteCd: 0, skip: {},
+      job: null, hold: false, fixing: false
     };
     s.units.push(u);
     return u;
   }
 
-  function spawnNear(s, side, rect, tx, ty, kind) {
-    var ring = ringCells(s, rect, side);
+  function spawnNear(s, side, rect, tx, ty, kind, depth) {
+    var ring = ringCells(s, rect, side, depth);
     if (!ring.length) return null;
     ring.sort(function (a, b) { return dist(a.x, a.y, tx, ty) - dist(b.x, b.y, tx, ty); });
     var spot = ring[0];
     for (var i = 0; i < ring.length; i++) if (!cellTaken(s, ring[i].x, ring[i].y)) { spot = ring[i]; break; }
     return makeUnit(s, side, kind, spot.x + 0.5, spot.y + 0.5);
-  }
-
-  function spawnWorker(s, side) {
-    var gate = MAP.forts[side].gate[0];
-    var u = spawnNear(s, side, s.homes[side].rect, gate.x, gate.y, TEAMS[s.sides[side].team].worker);
-    s.events.push({ type: 'trained', side: side, id: u.id });
-    return u;
   }
 
   /* ---------- finding a way ---------- */
@@ -434,164 +397,17 @@
     return out;
   }
 
-  /* ---------- worker jobs ---------- */
-
-  function plotSlotPos(lot, k) { return { x: lot.rect.x + 0.8 + k * 1.4, y: lot.rect.y + 1.6 }; }
-  function graveSlotPos(g, k) {
-    var n = g.slots.length;
-    return { x: g.rect.x + 0.6 + k * ((g.rect.w - 1.2) / Math.max(1, n - 1)), y: g.rect.y + (k % 2 ? 1.1 : g.rect.h - 0.9) };
-  }
-  function pileById(s, id) {
-    for (var i = 0; i < s.piles.length; i++) if (s.piles[i].id === id) return s.piles[i];
-    return null;
-  }
-
-  /* Where a worker's load comes from: a crop plot, a graveyard, or a pile of bones left by the fallen. */
-  function jobSource(s, u) {
-    if (!u.job) return null;
-    if (u.job.type === 'plot') {
-      var lot = s.lots[u.job.id];
-      return (lot && lot.building && lot.building.type === 'plot' && lot.building.done) ? lot.building : null;
-    }
-    if (u.job.type === 'grave') return s.graves[u.job.id] || null;
-    if (u.job.type === 'pile') { var p = pileById(s, u.job.id); return p && p.stock > 0 ? p : null; }
-    return null;
-  }
-  function jobPos(s, u) {
-    if (u.job.type === 'plot') return plotSlotPos(s.lots[u.job.id], u.job.slot);
-    if (u.job.type === 'pile') { var p = pileById(s, u.job.id); return { x: p.x, y: p.y }; }
-    return graveSlotPos(s.graves[u.job.id], u.job.slot);
-  }
-  function jobLoad(u) { return u.job.type === 'plot' ? TUNE.plotLoad : TUNE.graveLoad; }
-  function jobTime(u) { return u.job.type === 'plot' ? TUNE.plotWorkTime : u.job.type === 'pile' ? TUNE.pileWorkTime : TUNE.graveWorkTime; }
-
-  function releaseJob(s, u) {
-    if (!u.job) return;
-    var src = null;
-    if (u.job.type === 'plot') src = s.lots[u.job.id] && s.lots[u.job.id].building;
-    else if (u.job.type === 'grave') src = s.graves[u.job.id];
-    else if (u.job.type === 'pile') src = pileById(s, u.job.id);
-    if (src && src.slots && src.slots[u.job.slot] === u.id) src.slots[u.job.slot] = 0;
-    u.job = null;
-  }
-
-  function freeSlot(slots) { for (var i = 0; i < slots.length; i++) if (!slots[i]) return i; return -1; }
-
-  function canWorkPlot(s, u, lot) {
-    return u.kind === 'peasant' && lot && lot.side === u.side && lot.building &&
-      lot.building.type === 'plot' && lot.building.done;
-  }
-
-  function takeJob(s, u, type, id) {
-    var src, k;
-    if (u.cls !== 'worker') return false;
-    if (type === 'plot') {
-      var lot = s.lots[id];
-      if (!canWorkPlot(s, u, lot)) return false;
-      src = lot.building;
-    } else if (type === 'grave') {
-      if (u.kind !== 'ghost' || !s.graves[id]) return false;
-      src = s.graves[id];
-    } else if (type === 'pile') {
-      src = pileById(s, id);
-      if (u.kind !== 'ghost' || !src || src.stock <= 0) return false;
-    } else return false;
-    if (u.job && u.job.type === type && u.job.id === id) return true;
-    k = freeSlot(src.slots);
-    if (k < 0) return false;
-    releaseJob(s, u);
-    src.slots[k] = u.id;
-    u.job = { type: type, id: id, slot: k };
-    return true;
-  }
-
-  function pickJob(s, u) {
-    var best = -1, bestType = '', bestScore = 1e9, i, c, sc;
-    if (u.kind === 'peasant') {
-      for (i = 0; i < s.lots.length; i++) {
-        var lot = s.lots[i];
-        if (!canWorkPlot(s, u, lot) || freeSlot(lot.building.slots) < 0) continue;
-        c = rectCenter(lot.rect); sc = dist(u.x, u.y, c.x, c.y);
-        if (sc < bestScore) { bestScore = sc; best = i; }
-      }
-      return best >= 0 && takeJob(s, u, 'plot', best);
-    }
-    for (i = 0; i < s.graves.length; i++) {
-      var g = s.graves[i];
-      if (freeSlot(g.slots) < 0) continue;
-      c = rectCenter(g.rect);
-      sc = dist(u.x, u.y, c.x, c.y) + (g.stock >= TUNE.graveLoad ? 0 : 40);
-      if (sc < bestScore) { bestScore = sc; best = i; bestType = 'grave'; }
-    }
-    for (i = 0; i < s.piles.length; i++) {
-      var p = s.piles[i];
-      if (p.stock <= 0 || p.slots[0]) continue;
-      sc = dist(u.x, u.y, p.x, p.y) - 3;           // fresh bones are worth a short detour
-      if (sc < bestScore) { bestScore = sc; best = p.id; bestType = 'pile'; }
-    }
-    return best >= 0 && takeJob(s, u, bestType, best);
-  }
-
-  function goTo(s, u, x, y) {
-    var p = findPath(s, u.side, u.x, u.y, x, y);
-    if (!p) return false;
-    u.path = p;
-    return true;
-  }
-
-  function goWork(s, u) {
-    var p = jobPos(s, u);
-    if (!goTo(s, u, p.x, p.y)) { releaseJob(s, u); u.state = 'idle'; u.retry = 1; return false; }
-    u.state = 'toWork';
-    return true;
-  }
-
-  function goHome(s, u) {
-    var home = s.homes[u.side], ring = ringCells(s, home.rect, u.side), best = null, bd = 1e9;
-    for (var i = 0; i < ring.length; i++) {
-      var d = dist(ring[i].x + 0.5, ring[i].y + 0.5, u.x, u.y);
-      if (d < bd) { bd = d; best = ring[i]; }
-    }
-    if (!best || !goTo(s, u, best.x + 0.5, best.y + 0.5)) { u.state = 'held'; return false; }
-    u.state = 'toHome';
-    return true;
-  }
-
-  /* Walk to the nearest spot beside a wall that this worker can reach. */
-  function goRepair(s, u, secId) {
-    var cells = MAP.sectionCells[secId], spots = [], seen = {}, i, d;
-    for (i = 0; i < cells.length; i++) for (d = 0; d < 4; d++) {
-      var x = cells[i].x + DIRS[d][0], y = cells[i].y + DIRS[d][1], key = x + ',' + y;
-      if (seen[key] || !isOpen(s, x, y, u.side)) continue;
-      seen[key] = 1;
-      spots.push({ x: x + 0.5, y: y + 0.5, d: dist(x + 0.5, y + 0.5, u.x, u.y) });
-    }
-    spots.sort(function (a, b) { return a.d - b.d; });
-    for (i = 0; i < spots.length && i < 4; i++) {
-      if (goTo(s, u, spots[i].x, spots[i].y)) { u.state = 'toRepair'; return true; }
-    }
-    return false;
-  }
-
   /* ---------- what the player can do ---------- */
 
   function buildOptions(s, lotId) {
     var lot = s.lots[lotId];
     if (!lot || lot.building) return [];
-    var side = s.sides[lot.side], team = TEAMS[side.team], out = [];
-    if (side.team === 'good') {
-      out.push({
-        type: 'plot', name: 'Crop plot', cost: TUNE.plotCost,
-        ok: !lot.inside && side.money >= TUNE.plotCost,
-        why: lot.inside ? 'Crops only grow outside the walls' : (side.money < TUNE.plotCost ? 'Not enough ' + team.money : '')
-      });
-    }
-    out.push({
+    var side = s.sides[lot.side], team = TEAMS[side.team];
+    return [{
       type: 'army', name: team.army, cost: TUNE.armyCost,
       ok: side.money >= TUNE.armyCost,
       why: side.money < TUNE.armyCost ? 'Not enough ' + team.money : ''
-    });
-    return out;
+    }];
   }
 
   function build(s, lotId, type) {
@@ -600,10 +416,8 @@
     if (!opt || !opt.ok) return false;
     var lot = s.lots[lotId];
     s.sides[lot.side].money -= opt.cost;
-    var hp = type === 'plot' ? TUNE.plotHp : TUNE.armyHp;
-    lot.building = { type: type, progress: 0, done: false, time: type === 'plot' ? TUNE.plotBuildTime : TUNE.armyBuildTime, hp: hp, maxHp: hp };
-    if (type === 'plot') { lot.building.stock = TUNE.plotStartStock; lot.building.slots = newSlots(TUNE.plotSlots); }
-    if (type === 'army') { lot.building.queue = []; rebuildBlocked(s); nudgeOut(s); repathAll(s); }
+    lot.building = { type: type, progress: 0, done: false, time: TUNE.armyBuildTime, hp: TUNE.armyHp, maxHp: TUNE.armyHp, queue: [] };
+    rebuildBlocked(s); nudgeOut(s); repathAll(s);
     s.events.push({ type: 'build', side: lot.side, lot: lotId });
     return true;
   }
@@ -611,60 +425,40 @@
   function tearDown(s, lotId) {
     var lot = s.lots[lotId];
     if (!lot || !lot.building) return false;
-    var wasArmy = lot.building.type === 'army';
-    if (lot.building.type === 'plot') {
-      s.units.forEach(function (u) {
-        if (u.job && u.job.type === 'plot' && u.job.id === lotId) {
-          u.job = null;
-          if (u.state === 'toWork' || u.state === 'working') { u.state = 'idle'; u.path = []; }
-        }
-      });
-    }
     lot.building = null;
-    if (wasArmy) { rebuildBlocked(s); repathAll(s); }
+    rebuildBlocked(s); repathAll(s);
     return true;
   }
 
-  function maxWorkersFor(s, side) { return s.sides[side].team === 'evil' ? TUNE.ghostCount : TUNE.maxWorkers; }
-
-  function canTrain(s, side) {
-    var home = s.homes[side];
-    if (s.sides[side].team === 'evil') return false;       // Ghosts cannot be made
-    return s.sides[side].money >= TUNE.workerCost &&
-      workerCount(s, side) + home.queue < TUNE.maxWorkers &&
-      home.queue < TUNE.trainQueueMax;
-  }
-
-  function trainWorker(s, side) {
-    if (!canTrain(s, side)) return false;
-    var home = s.homes[side];
-    s.sides[side].money -= TUNE.workerCost;
-    if (home.queue === 0) home.timer = TUNE.workerTrainTime;
-    home.queue++;
-    return true;
-  }
-
-  /* What a Tavern or Crypt can train, and whether it can right now. */
-  function trainOptions(s, lotId) {
-    var lot = s.lots[lotId];
-    if (!lot || !lot.building || lot.building.type !== 'army' || !lot.building.done) return [];
-    var side = s.sides[lot.side], team = TEAMS[side.team];
-    var full = fighterCount(s, lot.side) + queuedFighters(s, lot.side) >= TUNE.maxFighters;
-    var busy = lot.building.queue.length >= TUNE.trainQueueMax;
-    return TRAIN[side.team].map(function (kind) {
-      var k = KINDS[kind], poor = side.money < k.cost;
+  /* What a building can train right now. where is {home: side} or {lot: id}. */
+  function trainList(s, where) {
+    var side, kinds, queue;
+    if (where.home !== undefined) {
+      side = where.home; queue = s.homes[side].queue;
+      kinds = [TEAMS[s.sides[side].team].basic];          // the keep makes the horde: Peasants or Zombies
+    } else {
+      var lot = s.lots[where.lot];
+      if (!lot || !lot.building || !lot.building.done) return [];
+      side = lot.side; queue = lot.building.queue;
+      kinds = TRAIN[s.sides[side].team];
+    }
+    var sd = s.sides[side], team = TEAMS[sd.team];
+    var full = unitCount(s, side) + queued(s, side) >= TUNE.maxUnits, busy = queue.length >= TUNE.trainQueueMax;
+    return kinds.map(function (kind) {
+      var k = KINDS[kind], poor = sd.money < k.cost;
       return { kind: kind, name: k.name, cost: k.cost, ok: !full && !busy && !poor,
         why: full ? 'Army is full' : busy ? 'Three at a time' : poor ? 'Not enough ' + team.money : '' };
     });
   }
 
-  function trainUnit(s, lotId, kind) {
-    var opts = trainOptions(s, lotId), opt = null;
+  function train(s, where, kind) {
+    var opts = trainList(s, where), opt = null;
     for (var i = 0; i < opts.length; i++) if (opts[i].kind === kind) opt = opts[i];
     if (!opt || !opt.ok) return false;
-    var lot = s.lots[lotId];
-    s.sides[lot.side].money -= opt.cost;
-    lot.building.queue.push({ kind: kind, timer: KINDS[kind].time });
+    var side = where.home !== undefined ? where.home : s.lots[where.lot].side;
+    var queue = where.home !== undefined ? s.homes[side].queue : s.lots[where.lot].building.queue;
+    s.sides[side].money -= opt.cost;
+    queue.push({ kind: kind, timer: KINDS[kind].time });
     return true;
   }
 
@@ -673,21 +467,16 @@
     return null;
   }
 
-  /* Walk somewhere. Workers stand there until told to work again.
-     Fighters fight anything they meet on the way, unless run is true. */
+  /* March somewhere. Units fight anything they meet on the way, unless run is true. */
   function orderMove(s, ids, x, y, run) {
     var n = 0;
     ids.forEach(function (id, k) {
       var u = unitById(s, id);
       if (!u) return;
       var many = ids.length > 1;
-      var tx = x + (many ? (k % 3 - 1) * 0.9 : 0), ty = y + (many ? (Math.floor(k / 3) % 4) * 0.9 : 0);
-      if (u.cls === 'worker') {
-        releaseJob(s, u);
-        if (goTo(s, u, tx, ty)) { u.state = 'moving'; n++; }
-        return;
-      }
-      u.target = null; u.forced = false; u.path = []; u.repath = 0;
+      var tx = x + (many ? (k % 4 - 1.5) * 0.9 : 0), ty = y + (many ? (Math.floor(k / 4) % 5) * 0.9 : 0);
+      u.target = null; u.forced = false; u.path = []; u.repath = 0; u.job = null; u.fixing = false;
+      u.hold = true;                                       // a Blacksmith told to move stays put until given a wall
       u.dest = { x: tx, y: ty }; u.run = !!run;
       if (u.run) { var p = findPath(s, u.side, u.x, u.y, tx, ty); u.path = p || []; if (!p) { u.dest = null; u.run = false; } }
       n++;
@@ -695,55 +484,31 @@
     return n;
   }
 
-  /* Send workers to a crop plot, a graveyard or a pile of bones. Returns the ids that could not take the job. */
-  function orderWork(s, ids, type, id) {
-    var refused = [];
-    ids.forEach(function (uid) {
-      var u = unitById(s, uid);
-      if (!u) return;
-      if (!takeJob(s, u, type, id)) { refused.push(uid); return; }
-      u.path = [];
-      if (u.carrying > 0) goHome(s, u); else goWork(s, u);
-    });
-    return refused;
-  }
-
-  /* Send workers to mend one of their own cracked walls. Returns the ids that could not. */
+  /* Send a Blacksmith or Alchemist to mend one of their own cracked walls. Returns the ids that could not. */
   function orderRepair(s, ids, secId) {
     var sec = s.sections[secId], refused = [];
     ids.forEach(function (uid) {
       var u = unitById(s, uid);
       if (!u) return;
-      if (!sec || u.cls !== 'worker' || sec.side !== u.side || sec.broken || sec.hp >= sec.maxHp) { refused.push(uid); return; }
-      releaseJob(s, u);
-      u.path = [];
-      u.job = { type: 'repair', id: secId };
-      if (!goRepair(s, u, secId)) { u.job = null; u.state = 'idle'; refused.push(uid); }
+      if (!sec || u.cls !== 'fixer' || sec.side !== u.side || sec.broken || sec.hp >= sec.maxHp) { refused.push(uid); return; }
+      u.hold = false; u.dest = null; u.run = false; u.path = []; u.fixing = false;
+      u.job = secId;
+      if (!goRepair(s, u, secId)) { u.job = null; refused.push(uid); }
     });
     return refused;
   }
 
-  /* Tell fighters to attack one thing: {k:'unit'|'lot'|'home'|'wall', id}. Returns the ids that cannot hurt it. */
+  /* Tell fighters to attack one thing: {k:'unit'|'lot'|'home'|'wall'|'garden'|'grave', id}. Returns the ids that cannot hurt it. */
   function orderAttack(s, ids, ref) {
     var refused = [];
     ids.forEach(function (uid) {
       var u = unitById(s, uid);
       if (!u) return;
       var info = targetInfo(s, ref, u.x, u.y);
-      if (!info || info.side === u.side || !canHit(u, info)) { refused.push(uid); return; }
+      if (!info || !canHit(s, u, info)) { refused.push(uid); return; }
       u.target = { k: ref.k, id: ref.id }; u.forced = true; u.dest = null; u.run = false; u.path = []; u.repath = 0; u.skip = {};
     });
     return refused;
-  }
-
-  function resumeWork(s, ids) {
-    ids.forEach(function (uid) {
-      var u = unitById(s, uid);
-      if (!u || u.cls !== 'worker' || (u.state !== 'held' && u.state !== 'moving')) return;
-      u.path = [];
-      u.state = 'idle'; u.retry = 0;
-      if (u.carrying > 0) goHome(s, u);
-    });
   }
 
   /* The Village Idiot's one move: every Peasant near him picks up a torch. There is no going back. */
@@ -755,17 +520,13 @@
   function incite(s, idiotId) {
     var u = unitById(s, idiotId);
     if (!u || u.kind !== 'idiot' || u.inciteCd > 0) return 0;
-    var near = inciteTargets(s, u), n = 0;
-    for (var i = 0; i < near.length; i++) {
-      if (fighterCount(s, u.side) + queuedFighters(s, u.side) >= TUNE.maxFighters) break;
-      var p = near[i];
-      releaseJob(s, p);
+    var near = inciteTargets(s, u);
+    near.forEach(function (p) {
       p.kind = 'mob'; p.cls = 'swarm'; p.hp = p.maxHp = KINDS.mob.hp;
-      p.carrying = 0; p.path = []; p.state = 'idle'; p.target = null; p.dest = null; p.run = false; p.cd = 0; p.think = 0;
-      n++;
-    }
-    if (n) { u.inciteCd = TUNE.inciteCooldown; s.events.push({ type: 'incite', side: u.side, x: u.x, y: u.y, n: n }); }
-    return n;
+      p.path = []; p.target = null; p.dest = null; p.run = false; p.cd = 0; p.think = 0;
+    });
+    if (near.length) { u.inciteCd = TUNE.inciteCooldown; s.events.push({ type: 'incite', side: u.side, x: u.x, y: u.y, n: near.length }); }
+    return near.length;
   }
 
   function nudgeOut(s) {
@@ -779,36 +540,23 @@
   function repathAll(s) {
     s.units.forEach(function (u) {
       if (!u.path.length) return;
-      if (u.cls !== 'worker') { u.path = []; u.repath = 0; if (u.run) { u.run = false; } return; }
-      var end = u.path[u.path.length - 1];
-      var p = findPath(s, u.side, u.x, u.y, end.x, end.y);
-      u.path = p || [];
-      if (!p && (u.state === 'toWork' || u.state === 'toHome' || u.state === 'toRepair')) { releaseJob(s, u); u.state = 'idle'; u.retry = 1; }
+      u.path = []; u.repath = 0; u.run = false; u.fixing = false;
     });
   }
 
   /* ---------- fighting ---------- */
 
-  /* Where a target is and what it is, seen from one spot. Null when it is gone. */
+  function enemyOf(side) { return 1 - side; }
+
+  /* Where a target is and what it is, seen from one spot. Null when it is gone.
+     owner is the side it belongs to, or -1 for a graveyard, which belongs to nobody. */
   function targetInfo(s, ref, fx, fy) {
     var o, p;
     if (!ref) return null;
     if (ref.k === 'unit') {
       o = unitById(s, ref.id);
       if (!o || o.hp <= 0) return null;
-      return { x: o.x, y: o.y, cls: o.cls, side: o.side, structure: false, immortal: !!KINDS[o.kind].immortal, d: dist(fx, fy, o.x, o.y) };
-    }
-    if (ref.k === 'lot') {
-      o = s.lots[ref.id];
-      if (!o || !o.building) return null;
-      p = nearestOnRect(o.rect, fx, fy);
-      return { x: p.x, y: p.y, cls: 'building', side: o.side, structure: true, d: dist(fx, fy, p.x, p.y) };
-    }
-    if (ref.k === 'home') {
-      o = s.homes[ref.id];
-      if (!o || o.hp <= 0) return null;
-      p = nearestOnRect(o.rect, fx, fy);
-      return { x: p.x, y: p.y, cls: 'building', side: o.side, structure: true, d: dist(fx, fy, p.x, p.y) };
+      return { x: o.x, y: o.y, cls: o.cls, owner: o.side, structure: false, d: dist(fx, fy, o.x, o.y) };
     }
     if (ref.k === 'wall') {
       o = s.sections[ref.id];
@@ -818,15 +566,25 @@
         var d = dist(fx, fy, cells[i].x + 0.5, cells[i].y + 0.5);
         if (d < bd) { bd = d; best = cells[i]; }
       }
-      return { x: best.x + 0.5, y: best.y + 0.5, cls: 'wall', side: o.side, structure: true, d: bd };
+      return { x: best.x + 0.5, y: best.y + 0.5, cls: 'wall', owner: o.side, structure: true, d: bd };
     }
-    return null;
+    var owner;
+    if (ref.k === 'lot') { o = s.lots[ref.id]; if (!o || !o.building) return null; owner = o.side; }
+    else if (ref.k === 'home') { o = s.homes[ref.id]; if (!o || o.hp <= 0) return null; owner = o.side; }
+    else if (ref.k === 'garden') { o = s.gardens[ref.id]; if (!o || !o.exists || o.hp <= 0) return null; owner = o.side; }
+    else if (ref.k === 'grave') { o = s.graves[ref.id]; if (!o || o.hp <= 0) return null; owner = -1; }
+    else return null;
+    p = nearestOnRect(o.rect, fx, fy);
+    return { x: p.x, y: p.y, cls: 'building', owner: owner, structure: true, d: dist(fx, fy, p.x, p.y), grave: ref.k === 'grave' };
   }
 
-  /* Siege only hurts walls and buildings. Nothing else can hurt a wall. */
-  function canHit(u, info) {
+  /* Siege only hurts walls and buildings. Nothing else can hurt a wall.
+     A graveyard can be attacked by anyone whose enemy is Evil, because that is where Evil's bones come from. */
+  function canHit(s, u, info) {
     var k = KINDS[u.kind];
-    if (!k.dmg || info.immortal) return false;
+    if (!k.dmg) return false;
+    if (info.grave) { if (s.sides[enemyOf(u.side)].team !== 'evil') return false; }
+    else if (info.owner === u.side) return false;
     if (k.cls === 'siege') return info.structure;
     return info.cls !== 'wall';
   }
@@ -838,50 +596,35 @@
   }
 
   function acquire(s, u) {
-    var k = KINDS[u.kind], sight = Math.max(TUNE.sight, k.range + 1.5), best = null, bs = 1e9, i, d, o, info;
+    var k = KINDS[u.kind], sight = Math.max(TUNE.sight, k.range + 1.5), best = null, bs = 1e9, i, d, o, info, foe = enemyOf(u.side);
     function skipped(key) { return u.skip[key] > s.time; }
+    function consider(ref, pen) {
+      if (skipped(ref.k + ':' + ref.id)) return;
+      info = targetInfo(s, ref, u.x, u.y);
+      if (info && info.d <= sight && info.d + pen < bs) { bs = info.d + pen; best = ref; }
+    }
     if (k.cls !== 'siege') {
       for (i = 0; i < s.units.length; i++) {
         o = s.units[i];
-        if (o.side === u.side || o.hp <= 0 || KINDS[o.kind].immortal) continue;
+        if (o.side === u.side || o.hp <= 0) continue;
         d = dist(u.x, u.y, o.x, o.y);
         if (d <= sight && d < bs && !skipped('unit:' + o.id)) { bs = d; best = { k: 'unit', id: o.id }; }
       }
     }
     var pen = k.cls === 'siege' ? 0 : 100;          // fighters deal with enemy units before buildings
-    for (i = 0; i < s.lots.length; i++) {
-      o = s.lots[i];
-      if (o.side === u.side || !o.building || skipped('lot:' + i)) continue;
-      info = targetInfo(s, { k: 'lot', id: i }, u.x, u.y);
-      if (info.d <= sight && info.d + pen < bs) { bs = info.d + pen; best = { k: 'lot', id: i }; }
-    }
-    for (i = 0; i < 2; i++) {
-      if (i === u.side || s.homes[i].hp <= 0 || skipped('home:' + i)) continue;
-      info = targetInfo(s, { k: 'home', id: i }, u.x, u.y);
-      if (info.d <= sight && info.d + pen < bs) { bs = info.d + pen; best = { k: 'home', id: i }; }
-    }
-    if (k.cls === 'siege') {
-      for (i = 0; i < s.sections.length; i++) {
-        o = s.sections[i];
-        if (o.side === u.side || o.broken || skipped('wall:' + i)) continue;
-        info = targetInfo(s, { k: 'wall', id: i }, u.x, u.y);
-        if (info.d <= sight && info.d < bs) { bs = info.d; best = { k: 'wall', id: i }; }
-      }
-    }
+    for (i = 0; i < s.lots.length; i++) if (s.lots[i].side === foe && s.lots[i].building) consider({ k: 'lot', id: i }, pen);
+    consider({ k: 'home', id: foe }, pen);
+    consider({ k: 'garden', id: foe }, pen);
+    // nobody goes for a graveyard on their own: that takes an order, so armies do not stop at every headstone they pass
+    if (k.cls === 'siege') for (i = 0; i < 4; i++) consider({ k: 'wall', id: foe * 4 + i }, 0);
     return best;
-  }
-
-  function destroyBuilding(s, lotId) {
-    var lot = s.lots[lotId];
-    s.events.push({ type: 'destroyed', side: lot.side, lot: lotId, x: lot.rect.x + 1.5, y: lot.rect.y + 1.5 });
-    tearDown(s, lotId);
   }
 
   function applyDamage(s, ref, dmg) {
     var o;
     if (ref.k === 'unit') {
       o = unitById(s, ref.id);
-      if (!o || o.hp <= 0 || KINDS[o.kind].immortal) return;
+      if (!o || o.hp <= 0) return;
       o.hp -= dmg;
       s.events.push({ type: 'hit', x: o.x, y: o.y });
     } else if (ref.k === 'lot') {
@@ -889,13 +632,25 @@
       if (!o || !o.building) return;
       o.building.hp -= dmg;
       s.events.push({ type: 'hit', x: o.rect.x + 1.5, y: o.rect.y + 1.5 });
-      if (o.building.hp <= 0) destroyBuilding(s, ref.id);
+      if (o.building.hp <= 0) {
+        s.events.push({ type: 'destroyed', side: o.side, x: o.rect.x + 1.5, y: o.rect.y + 1.5, what: 'building' });
+        tearDown(s, ref.id);
+      }
     } else if (ref.k === 'home') {
       o = s.homes[ref.id];
       if (!o || o.hp <= 0) return;
       o.hp -= dmg;
       s.events.push({ type: 'hit', x: o.rect.x + 1.5, y: o.rect.y + 1.5 });
       if (o.hp <= 0) { o.hp = 0; s.winner = 1 - ref.id; s.events.push({ type: 'win', side: 1 - ref.id }); }
+    } else if (ref.k === 'garden' || ref.k === 'grave') {
+      o = ref.k === 'garden' ? s.gardens[ref.id] : s.graves[ref.id];
+      if (!o || o.hp <= 0) return;
+      o.hp -= dmg;
+      s.events.push({ type: 'hit', x: o.rect.x + o.rect.w / 2, y: o.rect.y + o.rect.h / 2 });
+      if (o.hp <= 0) {                                 // gone for the match, and the income goes with it
+        o.hp = 0;
+        s.events.push({ type: 'destroyed', x: o.rect.x + o.rect.w / 2, y: o.rect.y + o.rect.h / 2, what: ref.k });
+      }
     } else if (ref.k === 'wall') {
       o = s.sections[ref.id];
       if (!o || o.broken) return;
@@ -934,6 +689,33 @@
       if (d < bd) { var p = findPath(s, u.side, u.x, u.y, x, y); if (p) { bd = d; best = p; } }
     }
     return best;
+  }
+
+  function moveAlong(u, dt, speed) {
+    var left = speed * dt;
+    while (left > 0 && u.path.length) {
+      var p = u.path[0], d = dist(u.x, u.y, p.x, p.y);
+      if (Math.abs(p.x - u.x) > 0.01) u.face = p.x > u.x ? 1 : -1;
+      if (d <= left) { u.x = p.x; u.y = p.y; u.path.shift(); left -= d; }
+      else { u.x += (p.x - u.x) / d * left; u.y += (p.y - u.y) / d * left; left = 0; }
+    }
+  }
+
+  /* Walk to where the player pointed. Returns true while still on the way. */
+  function march(s, u, dt, speed) {
+    if (!u.dest) return false;
+    if (!u.path.length) {
+      if (dist(u.x, u.y, u.dest.x, u.dest.y) < 0.7) { u.dest = null; return false; }
+      if (u.repath > 0) return true;
+      u.repath = 0.5;
+      var q = findPath(s, u.side, u.x, u.y, u.dest.x, u.dest.y);
+      if (!q) { u.dest = null; return false; }
+      u.path = q;
+      var end = q[q.length - 1];
+      u.dest = { x: end.x, y: end.y };
+    }
+    moveAlong(u, dt, speed);
+    return true;
   }
 
   function stepFighter(s, u, dt) {
@@ -985,20 +767,64 @@
       moveAlong(u, dt, k.speed);
       return;
     }
+    march(s, u, dt, k.speed);
+  }
 
-    if (u.dest) {
-      if (!u.path.length) {
-        if (dist(u.x, u.y, u.dest.x, u.dest.y) < 0.7) { u.dest = null; return; }
-        if (u.repath > 0) return;
-        u.repath = 0.5;
-        var q = findPath(s, u.side, u.x, u.y, u.dest.x, u.dest.y);
-        if (!q) { u.dest = null; return; }
-        u.path = q;
-        var end = q[q.length - 1];
-        u.dest = { x: end.x, y: end.y };
-      }
-      moveAlong(u, dt, k.speed);
+  /* ---------- repairs: the Blacksmith and the Alchemist ---------- */
+
+  /* Walk to the nearest spot beside a wall that this unit can reach. */
+  function goRepair(s, u, secId) {
+    var cells = MAP.sectionCells[secId], spots = [], seen = {}, i, d;
+    for (i = 0; i < cells.length; i++) for (d = 0; d < 4; d++) {
+      var x = cells[i].x + DIRS[d][0], y = cells[i].y + DIRS[d][1], key = x + ',' + y;
+      if (seen[key] || !isOpen(s, x, y, u.side)) continue;
+      seen[key] = 1;
+      spots.push({ x: x + 0.5, y: y + 0.5, d: dist(x + 0.5, y + 0.5, u.x, u.y) });
     }
+    spots.sort(function (a, b) { return a.d - b.d; });
+    for (i = 0; i < spots.length && i < 4; i++) {
+      var p = findPath(s, u.side, u.x, u.y, spots[i].x, spots[i].y);
+      if (p) { u.path = p; u.fixing = false; return true; }
+    }
+    return false;
+  }
+
+  function besideWall(u, secId) {
+    var cells = MAP.sectionCells[secId];
+    for (var i = 0; i < cells.length; i++) if (dist(u.x, u.y, cells[i].x + 0.5, cells[i].y + 0.5) < 1.6) return true;
+    return false;
+  }
+
+  /* Left alone, a Blacksmith or Alchemist walks to their side's most damaged wall and mends it. */
+  function stepFixer(s, u, dt) {
+    var k = KINDS[u.kind];
+    u.think -= dt; u.repath -= dt;
+    if (u.run) { moveAlong(u, dt, k.speed); if (!u.path.length) { u.run = false; u.dest = null; } return; }
+    if (u.dest) { u.fixing = false; if (march(s, u, dt, k.speed)) return; }
+    var sec = u.job !== null ? s.sections[u.job] : null;
+    if (sec && (sec.broken || sec.hp >= sec.maxHp)) { u.job = null; u.fixing = false; u.path = []; sec = null; }
+    if (!sec) {
+      if (u.hold || u.think > 0) return;
+      u.think = 1;
+      var best = -1, worst = 1;
+      for (var i = 0; i < 4; i++) {
+        var c = s.sections[u.side * 4 + i];
+        if (!c.broken && c.hp / c.maxHp < worst) { worst = c.hp / c.maxHp; best = c.id; }
+      }
+      if (best < 0) return;
+      u.job = best;
+      if (!goRepair(s, u, best)) u.job = null;
+      return;
+    }
+    if (u.path.length) { moveAlong(u, dt, k.speed); return; }
+    if (!besideWall(u, u.job)) {
+      if (u.repath > 0) return;
+      u.repath = 1;
+      if (!goRepair(s, u, u.job)) u.job = null;
+      return;
+    }
+    u.fixing = true;
+    sec.hp = Math.min(sec.maxHp, sec.hp + TUNE.repairRate * dt);
   }
 
   function stepShots(s, dt) {
@@ -1012,14 +838,14 @@
     }
   }
 
-  /* Fighters standing on top of each other shuffle apart. */
+  /* Units standing on top of each other shuffle apart. */
   function spread(s, dt) {
     for (var i = 0; i < s.units.length; i++) {
       var a = s.units[i];
-      if (a.cls === 'worker' || a.path.length) continue;
+      if (a.path.length) continue;
       for (var j = i + 1; j < s.units.length; j++) {
         var b = s.units[j];
-        if (b.cls === 'worker' || b.path.length) continue;
+        if (b.path.length) continue;
         var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy);
         if (d >= 0.6) continue;
         if (d < 0.001) { dx = ((a.id * 7 + b.id) % 5) - 2 || 1; dy = ((a.id + b.id * 3) % 5) - 2; d = Math.sqrt(dx * dx + dy * dy); }
@@ -1030,13 +856,10 @@
     }
   }
 
-  /* The fallen leave bones. Only Ghosts care. */
   function bury(s) {
     for (var i = s.units.length - 1; i >= 0; i--) {
       var u = s.units[i];
       if (u.hp > 0) continue;
-      releaseJob(s, u);
-      s.piles.push({ id: s.nextId++, x: u.x, y: u.y, stock: TUNE.graveLoad, slots: [0], ttl: TUNE.pileTime });
       s.events.push({ type: 'death', side: u.side, kind: u.kind, x: u.x, y: u.y });
       s.units.splice(i, 1);
     }
@@ -1044,62 +867,13 @@
 
   /* ---------- the clock ---------- */
 
-  function moveAlong(u, dt, speed) {
-    var left = (speed || TUNE.workerSpeed) * dt;
-    while (left > 0 && u.path.length) {
-      var p = u.path[0], d = dist(u.x, u.y, p.x, p.y);
-      if (Math.abs(p.x - u.x) > 0.01) u.face = p.x > u.x ? 1 : -1;
-      if (d <= left) { u.x = p.x; u.y = p.y; u.path.shift(); left -= d; }
-      else { u.x += (p.x - u.x) / d * left; u.y += (p.y - u.y) / d * left; left = 0; }
-    }
-  }
-
-  function stepWorker(s, u, dt) {
-    if (u.path.length) { moveAlong(u, dt); if (u.path.length) return; }
-    switch (u.state) {
-      case 'idle':
-        if (u.carrying > 0) { goHome(s, u); break; }
-        u.retry -= dt;
-        if (u.retry > 0) break;
-        u.retry = 1;
-        if (pickJob(s, u)) goWork(s, u);
-        break;
-      case 'moving':
-        u.state = 'held';
-        break;
-      case 'held':
-        break;
-      case 'toRepair':
-        u.state = 'repairing';
-        break;
-      case 'repairing':
-        var sec = u.job && u.job.type === 'repair' ? s.sections[u.job.id] : null;
-        if (!sec || sec.broken || sec.hp >= sec.maxHp) { u.job = null; u.state = 'idle'; u.retry = 0; break; }
-        sec.hp = Math.min(sec.maxHp, sec.hp + TUNE.repairRate * dt);
-        break;
-      case 'toWork':
-        if (!jobSource(s, u)) { releaseJob(s, u); u.state = 'idle'; break; }
-        u.state = 'working'; u.timer = jobTime(u);
-        break;
-      case 'working':
-        var src = jobSource(s, u);
-        if (!src) { releaseJob(s, u); u.state = 'idle'; break; }
-        if (src.stock < jobLoad(u)) break;                 // wait for it to grow back
-        u.timer -= dt;
-        if (u.timer <= 0) { src.stock -= jobLoad(u); u.carrying = jobLoad(u); goHome(s, u); }
-        break;
-      case 'toHome':
-        if (u.carrying > 0) {
-          s.sides[u.side].money += u.carrying;
-          s.sides[u.side].earned += u.carrying;
-          s.events.push({ type: 'deposit', side: u.side, x: u.x, y: u.y, amount: u.carrying });
-          u.carrying = 0;
-        }
-        var again = jobSource(s, u);
-        if (again && u.job.type === 'plot') goWork(s, u);
-        else { releaseJob(s, u); u.state = 'idle'; u.retry = 0; }   // Ghosts look again each trip: the nearest bones, fresh piles first
-        break;
-    }
+  function stepQueue(s, queue, side, rect, dt, depth) {
+    if (!queue.length) return;
+    queue[0].timer -= dt;
+    if (queue[0].timer > 0) return;
+    var made = spawnNear(s, side, rect, C / 2, R / 2, queue[0].kind, depth);
+    if (made) { queue.shift(); s.events.push({ type: 'trained', side: side, id: made.id }); }
+    else queue[0].timer = 0.5;
   }
 
   function step(s, dt) {
@@ -1113,63 +887,36 @@
       if (!b.done) {
         b.progress += dt / b.time;
         if (b.progress >= 1) { b.progress = 1; b.done = true; s.events.push({ type: 'built', side: lot.side, lot: i }); }
-      } else if (b.type === 'plot') {
-        b.stock = Math.min(TUNE.plotMaxStock, b.stock + TUNE.plotRegrow * dt);
-      } else if (b.queue.length) {
-        b.queue[0].timer -= dt;
-        if (b.queue[0].timer <= 0) {
-          var made = spawnNear(s, lot.side, lot.rect, C / 2, R / 2, b.queue[0].kind);
-          if (made) { b.queue.shift(); s.events.push({ type: 'trained', side: lot.side, id: made.id }); }
-          else b.queue[0].timer = 0.5;
-        }
-      }
+      } else stepQueue(s, b.queue, lot.side, lot.rect, dt, 1);
     }
-    for (i = 0; i < s.graves.length; i++) {
-      var g = s.graves[i];
-      g.stock = Math.min(g.maxStock, g.stock + g.refill * dt);
-    }
-    for (i = 0; i < 2; i++) {                             // a Good keep's garden pays a little, all by itself
-      var sd = s.sides[i];
-      if (sd.team !== 'good') continue;
-      sd.garden += TUNE.gardenRate * dt;
-      if (sd.garden >= TUNE.gardenLoad) {
-        sd.garden -= TUNE.gardenLoad; sd.money += TUNE.gardenLoad; sd.gardenEarned += TUNE.gardenLoad;
-        var gr = MAP.forts[i].garden;
-        s.events.push({ type: 'deposit', side: i, x: gr.x + 1.5, y: gr.y + 1.2, amount: TUNE.gardenLoad });
-      }
-    }
-    for (i = 0; i < s.homes.length; i++) {
-      var h = s.homes[i];
-      if (h.queue > 0) {
-        h.timer -= dt;
-        if (h.timer <= 0) { spawnWorker(s, h.side); h.queue--; h.timer = h.queue > 0 ? TUNE.workerTrainTime : 0; }
+    for (i = 0; i < 2; i++) {
+      stepQueue(s, s.homes[i].queue, i, s.homes[i].rect, dt, 2);
+      var sd = s.sides[i];                                  // income: automatic, and the same for both teams
+      sd.purse += TUNE.incomeRate * incomeShare(s, i) * dt;
+      if (sd.purse >= TUNE.incomeLoad) {
+        sd.purse -= TUNE.incomeLoad; sd.money += TUNE.incomeLoad; sd.earned += TUNE.incomeLoad;
+        s.events.push({ type: 'deposit', side: i, amount: TUNE.incomeLoad });
       }
     }
     for (i = 0; i < s.units.length; i++) {
       var u = s.units[i];
       if (u.hp <= 0) continue;
-      if (u.cls === 'worker') stepWorker(s, u, dt); else stepFighter(s, u, dt);
+      if (u.cls === 'fixer') stepFixer(s, u, dt); else stepFighter(s, u, dt);
     }
     stepShots(s, dt);
     spread(s, dt);
     bury(s);
-    for (i = s.piles.length - 1; i >= 0; i--) {
-      var p = s.piles[i];
-      p.ttl -= dt;
-      if (p.stock <= 0 || (p.ttl <= 0 && !p.slots[0])) s.piles.splice(i, 1);
-    }
   }
 
   return {
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, MULT: MULT, T: T, MAP: MAP,
     newGame: newGame, step: step,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
-    canTrain: canTrain, trainWorker: trainWorker, workerCount: workerCount, maxWorkersFor: maxWorkersFor, fighterCount: fighterCount,
-    trainOptions: trainOptions, trainUnit: trainUnit,
-    orderMove: orderMove, orderWork: orderWork, orderRepair: orderRepair, orderAttack: orderAttack, resumeWork: resumeWork,
+    trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare,
+    orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
     incite: incite, inciteTargets: inciteTargets,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,
     spawn: makeUnit, shotClear: shotClear,
-    plotSlotPos: plotSlotPos, graveSlotPos: graveSlotPos, inRect: inRect, rotRect: rotRect
+    inRect: inRect, rotRect: rotRect
   };
 });
