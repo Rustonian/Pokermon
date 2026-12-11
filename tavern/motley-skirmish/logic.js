@@ -53,36 +53,47 @@
 
   /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
      Peasant and Zombie are the same unit in different clothes. */
+  /* Equal sides (Dec 11): every job has one set of numbers and two costumes, one Good and one Evil. */
+  function twin(a, b) { var o = {}; Object.keys(a).forEach(function (k) { o[k] = a[k]; }); Object.keys(b).forEach(function (k) { o[k] = b[k]; }); return o; }
+  var HORDE = { cls: 'swarm', hp: 40, speed: 2.6, dmg: 5, cd: 0.9, range: 0.9, cost: 15, time: 3 };
+  var HORDE2 = { cls: 'swarm', hp: 60, speed: 2.6, dmg: 8, cd: 0.9, range: 0.9 };
+  var LEADER = { cls: 'idiot', hp: 50, speed: 3.0, cost: 30, time: 5 };
+  var BRUISER = { cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 };
+  var SHOOTER = { cls: 'shooter', hp: 60, speed: 3.0, dmg: 14, cd: 0.9, range: 5, cost: 45, time: 7 };
+  var LIGHT = { cls: 'siege', hp: 160, speed: 1.9, dmg: 40, cd: 3, range: 8, cost: 90, time: 12 };
+  var HEAVY = { cls: 'siege', hp: 200, speed: 1.0, dmg: 160, cd: 7, range: 10, cost: 150, time: 14 };
   var KINDS = {
-    peasant:    { name: 'Peasant',       cls: 'swarm',   hp: 40,  speed: 2.6, dmg: 5,  cd: 0.9, range: 0.9, cost: 15, time: 3 },
-    zombie:     { name: 'Zombie',        cls: 'swarm',   hp: 80,  speed: 1.3, dmg: 2.5,  cd: 0.9, range: 0.9, cost: 30, time: 3 },
-    mob:        { name: 'Angry mob',     cls: 'swarm',   hp: 60,  speed: 2.6, dmg: 8,  cd: 0.9, range: 0.9 },
-    skeleton:   { name: 'Black skeleton', cls: 'swarm',  hp: 80,  speed: 2.6, dmg: 2.5,  cd: 0.9, range: 0.9 },
-    idiot:      { name: 'Village Idiot', cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'peasant', into: 'mob', move: 'Incite the mob' },
-    necromancer: { name: 'Necromancer',  cls: 'idiot',   hp: 50,  speed: 3.0, cost: 30, time: 5, turns: 'zombie', into: 'skeleton', move: 'Raise the black skeletons' },
+    peasant:    twin(HORDE, { name: 'Peasant' }),
+    zombie:     twin(HORDE, { name: 'Zombie' }),
+    mob:        twin(HORDE2, { name: 'Angry mob' }),
+    skeleton:   twin(HORDE2, { name: 'Black skeleton' }),
+    idiot:      twin(LEADER, { name: 'Village Idiot', turns: 'peasant', into: 'mob', move: 'Incite the mob' }),
+    necromancer: twin(LEADER, { name: 'Necromancer', turns: 'zombie', into: 'skeleton', move: 'Raise the black skeletons' }),
     blacksmith: { name: 'Blacksmith',    cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     alchemist:  { name: 'Alchemist',     cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
-    barbarian:  { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 },
-    troll:      { name: 'Troll',         cls: 'bruiser', hp: 400, speed: 1.28, dmg: 40, cd: 1.5, range: 1.1, cost: 120, time: 10 },
-    elf:        { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 3,   cost: 45, time: 7, shot: 'arrow' },
-    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 3.2, range: 6, cost: 60, time: 9, shot: 'rock', extra: { bruiser: 1.25 } },
-    tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.9, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
-    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.0, dmg: 160, cd: 7,   range: 10,  cost: 150, time: 14, shot: 'boulder' }
+    barbarian:  twin(BRUISER, { name: 'Barbarian' }),
+    troll:      twin(BRUISER, { name: 'Troll' }),
+    elf:        twin(SHOOTER, { name: 'Elf', shot: 'arrow' }),
+    goblin:     twin(SHOOTER, { name: 'Goblin', shot: 'knife' }),
+    tank:       twin(LIGHT, { name: 'Tomato tank', shot: 'tomato' }),
+    cyclops:    twin(LIGHT, { name: 'Cyclops', shot: 'rock' }),
+    trebuchet:  twin(HEAVY, { name: 'Trebuchet', shot: 'boulder' }),
+    firebuchet: twin(HEAVY, { name: 'Trebuchet', shot: 'fireball' })
   };
   /* The heroes. One a side a match, trained at the keep, gone for good once dead. Same numbers for both.
      A class of their own: nobody gets a bonus against them and they get none back. Every swing hits everyone in reach. */
   KINDS.demigod = { name: 'Demi God', cls: 'hero', hero: true, hp: 1500, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15 };
   KINDS.undead = { name: 'Undead Barbarian', cls: 'hero', hero: true, hp: 1500, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15 };
 
-  /* The towers. The dark one hits harder but less often and is a little easier to knock down: the Good tower is the better of the two. */
+  /* The towers: the same tower in two costumes. */
   var TOWERS = {
     good: { hp: 500, dmg: 12, cd: 1.0, shot: 'beam' },
-    evil: { hp: 420, dmg: 22, cd: 2.0, shot: 'laser' }
+    evil: { hp: 500, dmg: 12, cd: 1.0, shot: 'laser' }
   };
   var TOWER_MULT = { swarm: 1.6 };       // towers are best against a horde
 
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
-  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank'], evil: ['necromancer', 'troll', 'cyclops', 'trebuchet'] };
+  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank', 'trebuchet'], evil: ['necromancer', 'troll', 'goblin', 'cyclops', 'firebuchet'] };
 
   /* Who is strong against whom. Swarm beats Shooter, Shooter beats Bruiser, Bruiser beats Swarm, Swarm beats Siege. */
   var MULT = {
@@ -90,7 +101,7 @@
     shooter: { bruiser: 2.2 },
     bruiser: { swarm: 1.6 }
   };
-  var SHOT_SPEED = { arrow: 16, rock: 9, tomato: 7, boulder: 7, beam: 30, laser: 30 };   // cells per second
+  var SHOT_SPEED = { arrow: 16, knife: 16, rock: 7, tomato: 7, boulder: 7, fireball: 7, beam: 30, laser: 30 };   // cells per second
 
   var C = TUNE.cols, R = TUNE.rows;
   var T = { GRASS: 0, WATER: 1, ROCK: 2, WALL: 3, GATE: 4, YARD: 5 };
@@ -226,12 +237,13 @@
       sections: [],
       units: [],
       shots: [],
+      blows: [],             // melee hits struck this tick, applied together
       events: [],
       blocked: new Uint8Array(C * R)
     };
     var side, i;
     for (side = 0; side < 2; side++) {
-      var f = MAP.forts[side], good = s.sides[side].team === 'good';
+      var f = MAP.forts[side], good = true;                 // both teams have two plots now: crops for Good, boneyards for Evil
       s.homes.push({ side: side, rect: f.home, queue: [], hp: TUNE.keepHp, maxHp: TUNE.keepHp });
       s.gardens.push({ side: side, rect: f.garden, exists: good, hp: good ? TUNE.gardenHp : 0, maxHp: TUNE.gardenHp });
       s.fields.push({ side: side, rect: f.field, exists: good, hp: good ? TUNE.fieldHp : 0, maxHp: TUNE.fieldHp });
@@ -241,17 +253,13 @@
     }
     function grave(rect, owner, inside) { s.graves.push({ id: s.graves.length, rect: rect, big: false, owner: owner, inside: inside, hp: TUNE.graveHp, maxHp: TUNE.graveHp }); }
     MAP.graves.forEach(function (g) { grave(g, -1, false); });
-    for (side = 0; side < 2; side++) if (s.sides[side].team === 'evil') {   // each Evil keep brings two more: one close by, one inside its walls
-      grave(MAP.forts[side].graveNear, side, false);
-      grave(MAP.forts[side].garden, side, true);
-    }
     rebuildBlocked(s);
     for (side = 0; side < 2; side++) {
       var gate = MAP.forts[side].gate[0];
       for (i = 0; i < TUNE.startHorde; i++) {
         var made = spawnNear(s, side, s.homes[side].rect, gate.x, gate.y, TEAMS[s.sides[side].team].basic, 2);
       }
-      if (s.sides[side].team === 'good') {                 // two of Good's Peasants start out on the plots, already at work
+      {                                                    // two of the horde start out on the plots, already at work
         s.units.filter(function (u) { return u.side === side; }).slice(0, TUNE.haulers).forEach(function (u) {
           if (!takePlot(s, u)) return;
           var r = plotOf(s, u).rect; u.x = r.x + 0.7; u.y = r.y + 1.0; u.hstate = 1;
@@ -312,7 +320,7 @@
      Good: half from each of its two plots when a Peasant is tending it, and half of that when nobody is.
      Evil: an equal share for every graveyard still standing. */
   function incomeShare(s, side) {
-    if (s.sides[side].team === 'good') {
+    {
       var share = 0;
       PLOTS.forEach(function (name) {
         var pl = plotByName(s, side, name), t;
@@ -322,9 +330,6 @@
       });
       return share;
     }
-    var n = 0;
-    for (var i = 0; i < s.graves.length; i++) if (s.graves[i].hp > 0) n++;
-    return n / s.graves.length;
   }
 
   /* The open cells in rings around a rectangle, out to a given depth. */
@@ -614,7 +619,8 @@
     ids.forEach(function (uid) {
       var u = unitById(s, uid);
       if (!u) return;
-      if (u.kind !== 'peasant' || (u.haul && u.hstate === 1)) { if (u.kind !== 'peasant') refused.push(uid); return; }
+      var basic = TEAMS[s.sides[u.side].team].basic;
+      if (u.kind !== basic || (u.haul && u.hstate === 1)) { if (u.kind !== basic) refused.push(uid); return; }
       if (!takePlot(s, u, want)) refused.push(uid);
     });
     return refused;
@@ -699,7 +705,7 @@
   function canHit(s, u, info) {
     var k = KINDS[u.kind];
     if (!k.dmg) return false;
-    if (info.grave) { if (s.sides[enemyOf(u.side)].team !== 'evil') return false; }
+    if (info.grave) return false;                          // the graveyards are scenery now
     else if (info.owner === u.side) return false;
     if (k.cls === 'siege') return info.structure;
     return info.cls !== 'wall';
@@ -851,14 +857,19 @@
     if (p) { u.path = p; u.hstate = 3; }
   }
 
-  function stepFighter(s, u, dt) {
+  /* Every tick has two passes so neither fort gets the first blow: first everyone who can strike does, all at once,
+     then everyone else thinks and walks. strike says which pass this is. */
+  function stepFighter(s, u, dt, strike) {
     var k = KINDS[u.kind];
-    if (u.haul) { stepHauler(s, u, dt); return; }
-    u.cd -= dt; u.think -= dt; u.repath -= dt;
-    if (u.anim > 0) u.anim -= dt;
-    if (u.inciteCd > 0) u.inciteCd -= dt;
+    if (u.haul) { if (!strike) stepHauler(s, u, dt); return; }
+    if (strike) {
+      u.cd -= dt; u.think -= dt; u.repath -= dt;
+      if (u.anim > 0) u.anim -= dt;
+      if (u.inciteCd > 0) u.inciteCd -= dt;
+    }
 
     if (u.run) {                                        // running: no stopping to fight
+      if (strike) return;
       moveAlong(u, dt, k.speed);
       if (!u.path.length) { u.run = false; u.dest = null; }
       return;
@@ -877,7 +888,7 @@
       if (info.d <= reach && (!k.shot || info.cls === 'wall' || shotClear(s, u.x, u.y, info.x, info.y))) {
         u.path = [];
         if (Math.abs(info.x - u.x) > 0.05) u.face = info.x > u.x ? 1 : -1;
-        if (u.cd <= 0) {
+        if (strike && u.cd <= 0) {
           u.cd = k.cd; u.anim = 0.25;
           var dmg = damageFor(u, info);
           if (k.shot) {
@@ -886,12 +897,13 @@
           } else if (k.cleave && u.target.k === 'unit') {      // a hero's swing hits every enemy in reach
             for (var ci = 0; ci < s.units.length; ci++) {
               var o2 = s.units[ci];
-              if (o2.side !== u.side && o2.hp > 0 && dist(u.x, u.y, o2.x, o2.y) <= k.cleave) applyDamage(s, { k: 'unit', id: o2.id }, k.dmg);
+              if (o2.side !== u.side && o2.hp > 0 && dist(u.x, u.y, o2.x, o2.y) <= k.cleave) s.blows.push({ ref: { k: 'unit', id: o2.id }, dmg: k.dmg });
             }
-          } else applyDamage(s, u.target, dmg);
+          } else s.blows.push({ ref: { k: u.target.k, id: u.target.id }, dmg: dmg });
         }
         return;
       }
+      if (strike) return;
       if (u.repath <= 0 || !u.path.length) {
         u.repath = info.structure ? 2 : 0.5;
         var p = findPath(s, u.side, u.x, u.y, info.x, info.y);
@@ -906,6 +918,7 @@
       moveAlong(u, dt, k.speed);
       return;
     }
+    if (strike) return;
     march(s, u, dt, k.speed);
   }
 
@@ -1059,7 +1072,7 @@
     var made = spawnNear(s, side, rect, C / 2, R / 2, queue[0].kind, depth);
     if (made) {
       queue.shift(); s.events.push({ type: 'trained', side: side, id: made.id });
-      if (made.kind === 'peasant') takePlot(s, made);      // a new Peasant goes to a plot if one has nobody on it
+      if (made.kind === TEAMS[s.sides[side].team].basic) takePlot(s, made);      // a new Peasant or Zombie goes to a plot if one has nobody on it
     }
     else queue[0].timer = 0.5;
   }
@@ -1090,7 +1103,14 @@
     for (i = 0; i < s.units.length; i++) {
       var u = s.units[i];
       if (u.hp <= 0) continue;
-      if (u.cls === 'fixer') stepFixer(s, u, dt); else stepFighter(s, u, dt);
+      if (u.cls !== 'fixer') stepFighter(s, u, dt, true);
+    }
+    for (i = 0; i < s.blows.length; i++) applyDamage(s, s.blows[i].ref, s.blows[i].dmg);     // every blow of this tick lands together
+    s.blows.length = 0;
+    for (i = 0; i < s.units.length; i++) {
+      u = s.units[i];
+      if (u.hp <= 0) continue;
+      if (u.cls === 'fixer') stepFixer(s, u, dt); else stepFighter(s, u, dt, false);
     }
     stepTowers(s, dt);
     stepShots(s, dt);

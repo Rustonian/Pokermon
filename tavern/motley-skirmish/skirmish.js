@@ -342,9 +342,25 @@
     px(ctx, trim, X + 8, Y + 30, 3, 10); px(ctx, trim, X + 49, Y + 30, 3, 10);
   }
 
+  /* An Evil keep's two plots are boneyards: the same thing as Good's crops, dug not grown. */
+  function drawBoneyard(gd, X, Y, side, name) {
+    var dead = gd.hp <= 0, i, seed = name === 'field' ? 61 : 67;
+    px(ctx, dead ? '#2e2a26' : '#3d3a36', X + 6, Y + 8, 48, 46);
+    for (i = 0; i < 5; i++) px(ctx, '#2b2826', X + 9 + (hash(i, seed + side) * 38 | 0), Y + 12 + (hash(seed + side, i) * 34 | 0), 8, 5);
+    if (!dead) {
+      for (i = 0; i < 4; i++) { var sx = X + 10 + i * 11, sy = Y + 11 + (i % 2) * 16; px(ctx, '#a9adb6', sx, sy, 6, 9); px(ctx, '#8a8f98', sx, sy + 7, 6, 2); px(ctx, '#c8ccd2', sx + 1, sy + 1, 2, 2); }
+      var bones = Math.round(7 * gd.hp / gd.maxHp);
+      for (i = 0; i < bones; i++) drawBone(X + 9 + (hash(i, seed + 9) * 36 | 0), Y + 30 + (hash(seed + 5, i) * 18 | 0));
+    } else for (i = 0; i < 3; i++) px(ctx, '#5f626a', X + 12 + i * 13, Y + 40 - (i % 2) * 14, 7, 3);
+    px(ctx, '#5f626a', X + 4, Y + 5, 52, 2); px(ctx, '#5f626a', X + 4, Y + 54, 52, 2); px(ctx, '#5f626a', X + 4, Y + 5, 2, 50); px(ctx, '#5f626a', X + 54, Y + 5, 2, 50);
+    if (!dead && gd.hp < gd.maxHp) bar(X + 8, Y - 6, 44, gd.hp / gd.maxHp);
+    if (sel && sel.kind === (name || 'garden') && sel.side === side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
+  }
+
   /* A Good keep's two plots, inside the walls. A Peasant on each brings in the full crop. */
   function drawGarden(side, name) {
     var gd = name === 'field' ? state.fields[side] : state.gardens[side], r = gd.rect, X = r.x * CELL, Y = r.y * CELL, i, j;
+    if (teamOf(side) === 'evil') { drawBoneyard(gd, X, Y, side, name); return; }
     if (gd.hp <= 0) {                               // trampled
       px(ctx, '#4d3a24', X + 6, Y + 8, 48, 46);
       for (i = 0; i < 9; i++) px(ctx, '#33261a', X + 9 + (hash(i, 31 + side) * 38 | 0), Y + 11 + (hash(37 + side, i) * 36 | 0), 6, 4);
@@ -444,6 +460,12 @@
   function drawBone(bx, by) { px(ctx, '#efeadc', bx, by + 1, 7, 2); px(ctx, '#efeadc', bx - 1, by, 2, 4); px(ctx, '#efeadc', bx + 6, by, 2, 4); }
 
   /* ---------- units ---------- */
+  PAL.goblin = [
+    { g: '#6fbf4a', s: '#6fbf4a', d: '#1c2a14', j: '#6b4a2b', b: '#2a2118' },
+    { g: '#c9a52e', s: '#c9a52e', d: '#1c2a14', j: '#5a2a2a', b: '#2a2118' }
+  ];
+  SPRITE.goblin = ['........', 'g.gggg.g', 'gggggggg', '.gdggdg.', '..gggg..', '.jjjjjj.', 'gjjjjjjg', '.jjjjjj.', '..jjjj..'];
+  LEGS.goblin = [['..g..g..', '..b..b..'], ['...gg...', '..b..b..']];
   PAL.demigod = [
     { h: '#f2d25a', s: '#f4d2a8', d: INK, b: '#f5f1e4', f: '#e8c040', o: '#b8892a' },
     { h: '#f5f1e4', s: '#f4d2a8', d: INK, b: '#e8c040', f: '#c0504d', o: '#8a3a30' }
@@ -458,7 +480,7 @@
   function scaleOf(kind) { return BIG[kind] || 2; }
   function unitSize(u) {
     if (u.kind === 'tank') return { w: 30, h: 26 };
-    if (u.kind === 'trebuchet') return { w: 40, h: 34 };
+    if (u.kind === 'trebuchet' || u.kind === 'firebuchet') return { w: 40, h: 34 };
     var rows = SPRITE[u.kind], sc = scaleOf(u.kind);
     return { w: rows[0].length * sc + 2, h: (rows.length + 2) * sc + 2 };
   }
@@ -480,6 +502,10 @@
     px(ctx, '#8a8f98', X - 10, cy - 2, 3, 2); px(ctx, '#8a8f98', X + 7, cy - 2, 3, 2);
   }
 
+  function drawCrew(x, y, trim) {                              // Good's trebuchet is worked by two soldiers in tin hats
+    px(ctx, '#a9adb6', x, y - 13, 6, 3); px(ctx, SKIN, x + 1, y - 10, 4, 3); px(ctx, INK, x + 1, y - 9, 1, 1); px(ctx, INK, x + 4, y - 9, 1, 1);
+    px(ctx, trim, x, y - 7, 6, 5); px(ctx, INK, x + 1, y - 2, 1, 2); px(ctx, INK, x + 4, y - 2, 1, 2);
+  }
   function drawOrc(x, y, trim) {
     px(ctx, '#6fbf4a', x, y - 12, 6, 5); px(ctx, '#1c2a14', x + 1, y - 10, 1, 1); px(ctx, '#1c2a14', x + 4, y - 10, 1, 1);
     px(ctx, '#efeadc', x + 1, y - 8, 1, 2); px(ctx, '#efeadc', x + 4, y - 8, 1, 2);
@@ -487,7 +513,7 @@
   }
 
   function drawTrebuchet(u, pal, cx, cy) {
-    var f = u.face, trim = trimOf(u.side), k = KINDS.trebuchet;
+    var f = u.face, trim = trimOf(u.side), k = KINDS[u.kind];
     var loaded = u.cd <= 0.6, swing = u.anim > 0 ? 1 : (loaded ? 0 : Math.max(0, 1 - (k.cd - Math.max(0, u.cd)) / 1.2));
     px(ctx, '#0000003a', cx - 18, cy, 36, 4);
     px(ctx, '#7c5229', cx - 16, cy - 5, 32, 4);
@@ -499,8 +525,10 @@
     ctx.strokeStyle = '#5a3a20'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(px0 - ax * 0.35, py0 - ay * 0.35 + 6); ctx.lineTo(px0 + ax, py0 + ay * -0.9); ctx.stroke();
     px(ctx, '#3a3a40', px0 - ax * 0.35 - 3, py0 - ay * 0.35 + 4, 6, 6);        // counterweight
-    if (loaded) px(ctx, '#8a8f98', px0 + ax - 3, py0 - ay * 0.9 - 3, 6, 6);
-    drawOrc(cx - 22, cy + 2, trim); drawOrc(cx + 16, cy + 2, trim);
+    var fire = u.kind === 'firebuchet';
+    if (loaded) { px(ctx, fire ? '#e8622a' : '#8a8f98', px0 + ax - 3, py0 - ay * 0.9 - 3, 6, 6); if (fire) px(ctx, '#ffd76a', px0 + ax - 1, py0 - ay * 0.9 - 6 - Math.floor(clock * 8) % 2, 3, 4); }
+    if (fire) { drawOrc(cx - 22, cy + 2, trim); drawOrc(cx + 16, cy + 2, trim); }
+    else { drawCrew(cx - 22, cy + 2, trim); drawCrew(cx + 16, cy + 2, trim); }
   }
 
   function drawUnit(u, chosen) {
@@ -508,7 +536,7 @@
     var pal = PAL[u.kind] ? PAL[u.kind][altOf(u.side)] : null;
     if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(cx - z.w / 2 - 1, cy - 2, z.w + 2, 6); }
     if (u.kind === 'tank') drawTank(u, pal, cx, cy);
-    else if (u.kind === 'trebuchet') drawTrebuchet(u, pal, cx, cy);
+    else if (u.kind === 'trebuchet' || u.kind === 'firebuchet') drawTrebuchet(u, pal, cx, cy);
     else {
       var rows = SPRITE[u.kind], sc = scaleOf(u.kind), walking = u.path.length > 0;
       var frame = walking ? (Math.floor(clock * (sc === 3 ? 4 : 7) + u.id) % 2) : 0;
@@ -519,7 +547,7 @@
       drawSprite(rows, pal, X, Y, sc);
       drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * sc, sc);
       var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
-      if (u.kind === 'peasant' && u.haul) {                                  // at work: a hoe on the plot
+      if (u.haul) {                                                          // at work: a hoe, or a shovel, on the plot
         if (u.hstate === 1) { var hoe = Math.floor(clock * 4 + u.id) % 2; px(ctx, '#7c5229', hx, Y + 6 + hoe * 4, 2, 12); px(ctx, '#c8ccd2', hx - 2, Y + 5 + hoe * 4, 6, 2); }
       } else if (u.kind === 'peasant') {                                     // a pitchfork
         px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16);
@@ -532,6 +560,8 @@
       } else if (u.kind === 'barbarian' || KINDS[u.kind].hero) {            // a big axe
         px(ctx, '#7c5229', hx + hit, Y + 4, 3, 26);
         px(ctx, '#c8ccd2', hx - 5 + hit, Y, 12, 9); px(ctx, '#8a8f98', hx - 5 + hit, Y + 6, 12, 3);
+      } else if (u.kind === 'goblin') {                                      // a knife, drawn back to throw
+        px(ctx, '#c8ccd2', hx + f * 2 + hit, Y + 7, 2, 7); px(ctx, '#5a3d24', hx + f * 2 + hit, Y + 13, 2, 3);
       } else if (u.kind === 'elf') {                                         // a bow
         px(ctx, '#7c5229', hx + f * 2, Y + 4, 2, 14); px(ctx, '#7c5229', hx + f, Y + 3, 2, 2); px(ctx, '#7c5229', hx + f, Y + 17, 2, 2);
         px(ctx, '#efeadc', hx, Y + 5, 1, 12);
@@ -591,13 +621,19 @@
     for (var i = 0; i < state.shots.length; i++) {
       var sh = state.shots[i], t = Math.min(1, sh.t / sh.dur);
       var x = (sh.x0 + (sh.x1 - sh.x0) * t) * CELL, y = (sh.y0 + (sh.y1 - sh.y0) * t) * CELL - 12;
-      var arc = sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' ? 44 : sh.kind === 'rock' ? 8 : 0;
+      var arc = sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' || sh.kind === 'fireball' ? 44 : sh.kind === 'rock' ? 30 : 0;
       var lift = Math.sin(t * Math.PI) * arc;
       if (arc > 10) { ctx.fillStyle = '#00000030'; ctx.fillRect(x - 3, y + 12, 6, 3); }
       if (sh.kind === 'beam' || sh.kind === 'laser') {
         ctx.strokeStyle = sh.kind === 'beam' ? '#bfe9ff' : '#ff4a3a'; ctx.lineWidth = sh.kind === 'beam' ? 2 : 3; ctx.globalAlpha = 0.9;
         ctx.beginPath(); ctx.moveTo(sh.x0 * CELL, sh.y0 * CELL); ctx.lineTo(x, y + 6); ctx.stroke(); ctx.globalAlpha = 1;
         px(ctx, '#ffffff', x - 2, y + 4, 4, 4);
+      } else if (sh.kind === 'knife') {
+        var spin = Math.floor(clock * 20) % 2;
+        px(ctx, '#c8ccd2', x - (spin ? 3 : 1), y - (spin ? 1 : 3), spin ? 6 : 2, spin ? 2 : 6);
+      } else if (sh.kind === 'fireball') {
+        px(ctx, '#ffb14a', x - 7, y - lift - 7, 14, 14); px(ctx, '#e8622a', x - 5, y - lift - 5, 10, 10); px(ctx, '#ffd76a', x - 2, y - lift - 3, 4, 4);
+        ctx.globalAlpha = 0.5; px(ctx, '#e8622a', x - 3 - (sh.x1 > sh.x0 ? 8 : -8), y - lift - 2, 6, 5); ctx.globalAlpha = 1;
       } else if (sh.kind === 'arrow') {
         var dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0, d = Math.sqrt(dx * dx + dy * dy) || 1;
         ctx.strokeStyle = '#f2ecd8'; ctx.lineWidth = 2;
@@ -750,7 +786,7 @@
       if (u.dest) return 'walking';
       return u.hold ? 'waiting where you sent him' : 'no wall needs mending';
     }
-    if (u.haul) return u.hstate === 1 ? 'tending a plot' : 'walking to a plot';
+    if (u.haul) return u.hstate === 1 ? 'tending' : 'walking to work';
     if (KINDS[u.kind].turns) return u.inciteCd > 0 ? 'catching his breath' : 'ready';
     if (u.target) return u.path.length ? 'closing in' : 'fighting';
     return u.dest ? 'marching' : 'standing guard';
@@ -802,13 +838,14 @@
       h += '<span class="name">' + (g.inside ? 'Graveyard inside the walls' : g.owner >= 0 ? 'Graveyard by the keep' : 'Graveyard') + '</span>';
       if (g.hp <= 0) h += '<span class="why">Destroyed. Gone for the match.</span>';
       else h += '<span class="info">Health ' + Math.ceil(g.hp) + '/' + g.maxHp + '</span>';
-      h += '<span class="hint">Evil\'s bones come from the graveyards. ' + standing + ' of ' + state.graves.length + ' are standing, and each one lost costs Evil an equal share of its income. Select fighters and right-click a graveyard to attack it.</span>';
+      h += '<span class="hint">Scenery. Both keeps earn from the two plots inside their own walls now.</span>';
     } else if (sel.kind === 'garden' || sel.kind === 'field') {
       var gd = sel.kind === 'field' ? state.fields[sel.side] : state.gardens[sel.side], tender = L.tenderOf(state, sel.side, sel.kind);
-      h += '<span class="name">' + FORT_NAME[sel.side] + ': a plot</span>';
-      if (gd.hp <= 0) h += '<span class="why">Ruined. No more crops from here this match.</span>';
-      else h += '<span class="info">Health ' + Math.ceil(gd.hp) + '/' + gd.maxHp + '. ' + (tender ? (tender.hstate === 1 ? 'A Peasant is tending it: full crop.' : 'A Peasant is on the way.') : 'Nobody is tending it: half crop.') + '</span>';
-      h += '<span class="hint">Good has two plots. Each brings in half of Good\'s crops with a Peasant on it, and half of that with nobody. Select a Peasant and right-click a plot to put him to work. An enemy who breaks in can destroy it.</span>';
+      var ptm = TEAMS[teamOf(sel.side)], evilPlot = ptm.key === 'evil', worker = KINDS[ptm.basic].name, crop = evilPlot ? 'bones' : 'crop';
+      h += '<span class="name">' + FORT_NAME[sel.side] + ': ' + (evilPlot ? 'a boneyard' : 'a plot') + '</span>';
+      if (gd.hp <= 0) h += '<span class="why">Ruined. Nothing more from here this match.</span>';
+      else h += '<span class="info">Health ' + Math.ceil(gd.hp) + '/' + gd.maxHp + '. ' + (tender ? (tender.hstate === 1 ? 'A ' + worker + ' is tending it: full ' + crop + '.' : 'A ' + worker + ' is on the way.') : 'Nobody is tending it: half ' + crop + '.') + '</span>';
+      h += '<span class="hint">Each keep has two of these. Each brings in half the income with a ' + worker + ' on it, and half of that with nobody. Select a ' + worker + ' and right-click one to put him to work. An enemy who breaks in can destroy it.</span>';
     } else if (sel.kind === 'wall') {
       var sec = state.sections[sel.id], hasGate = MAP.sectionCells[sel.id].some(function (c) { return MAP.terrain[c.y * COLS + c.x] === T.GATE; });
       h += '<span class="name">' + FORT_NAME[sec.side] + ': ' + WALL_NAME[sec.k] + (hasGate ? ' and gate' : '') + '</span>';
@@ -824,7 +861,7 @@
       var label = Object.keys(kinds).map(function (k) { return kinds[k] + ' ' + KINDS[k].name + (kinds[k] > 1 && k !== 'mob' ? 's' : ''); }).join(', ');
       h += '<span class="name">' + esc(label) + '</span>';
       if (us.length === 1) h += '<span class="info">' + unitStatus(us[0]) + '. Health ' + Math.ceil(us[0].hp) + '/' + us[0].maxHp + '</span>';
-      var leaders = us.filter(function (u) { return KINDS[u.kind].turns; }), peasants = us.filter(function (u) { return u.kind === 'peasant'; });
+      var leaders = us.filter(function (u) { return KINDS[u.kind].turns; }), peasants = us.filter(function (u) { return u.kind === 'peasant' || u.kind === 'zombie'; });
       if (leaders.length) {
         var near = 0, ready = false, lk = KINDS[leaders[0].kind], who = KINDS[lk.turns].name;
         leaders.forEach(function (u) { near += L.inciteTargets(state, u).length; if (u.inciteCd <= 0) ready = true; });
@@ -833,8 +870,8 @@
       } else if (peasants.length) {
         var sd0 = us[0].side, idle = peasants.some(function (u) { return !u.haul; });
         var vacant = ['garden', 'field'].some(function (nm) { var pl = nm === 'field' ? state.fields[sd0] : state.gardens[sd0]; return pl.exists && pl.hp > 0 && !L.tenderOf(state, sd0, nm); });
-        h += '<button data-act="haul"' + (idle && vacant ? '' : ' disabled') + '>Tend a plot</button>';
-        h += '<span class="hint">A Peasant on each of the two plots brings in the full crop and does not fight. The rest are free to fight. Pull a tender off his plot and it drops to half.</span>';
+        h += '<button data-act="haul"' + (idle && vacant ? '' : ' disabled') + '>Tend ' + (teamOf(sd0) === 'evil' ? 'a boneyard' : 'a plot') + '</button>';
+        h += '<span class="hint">One on each of the two plots brings in full income and does not fight. The rest are free to fight. Pull a tender off and that plot drops to half.</span>';
       } else h += '<span class="hint">Right-click the ground to march: they fight what they meet. Hold Shift to run without stopping. Right-click an enemy, a building, a graveyard or a plot to attack it.</span>';
     }
     return h;
@@ -992,7 +1029,7 @@
       if (ev.type === 'deposit') { var hr = state.homes[ev.side].rect; say(hr.x + 1.5, hr.y - 0.2, '+' + ev.amount, teamOf(ev.side) === 'good' ? '#ffd76a' : '#efeadc'); }
       else if (ev.type === 'hit') effect('spark', ev.x, ev.y, 0.18);
       else if (ev.type === 'comet') { flash = 1; sel = null; for (k = 0; k < 14; k++) effect('dust', 8 + (k * 37) % 48, 4 + (k * 23) % 28, 1.2, 2.5); }
-      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'beam' || ev.kind === 'laser') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
+      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'beam' || ev.kind === 'laser') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow' && ev.kind !== 'knife') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
       else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); }
       else if (ev.type === 'destroyed') {
         effect('dust', ev.x, ev.y, 0.8, 2.2);

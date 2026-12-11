@@ -70,18 +70,13 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(kinds(s, 0).every(function (k) { return k === 'peasant'; }), 'Good starts with Peasants');
   check(kinds(s, 1).every(function (k) { return k === 'zombie'; }), 'Evil starts with Zombies');
   check(s.gardens[0].exists && s.gardens[0].hp === TUNE.gardenHp, 'Good has its protected plot');
-  check(!s.gardens[1].exists, 'Evil has no plot');
-  check(s.fields[0].exists && !s.fields[1].exists, 'Good has a second plot, Evil does not');
+  check(s.gardens[1].exists && s.fields[1].exists, 'Evil has the same two plots, as boneyards');
+  check(s.fields[0].exists, 'Good has a second plot');
   check(MAP.terrain[MAP.forts[0].field.y * C + MAP.forts[0].field.x] === T.YARD && MAP.terrain[MAP.forts[1].field.y * C + MAP.forts[1].field.x] === T.YARD, 'the second plot is inside the walls too');
-  check(L.haulerCount(s, 0) === 2 && L.haulerCount(s, 1) === 0, 'Good starts with two Peasants on its plots and eight free');
+  check(L.haulerCount(s, 0) === 2 && L.haulerCount(s, 1) === 2, 'each side starts with two of its horde on the plots and eight free');
   check(MAP.terrain[MAP.forts[0].garden.y * C + MAP.forts[0].garden.x] === T.YARD, 'the plot is inside the walls');
   var rects = s.lots.map(function (l) { return l.rect; }).concat(s.homes.map(function (h) { return h.rect; }), s.graves.map(function (g) { return g.rect; }), s.gardens.filter(function (g) { return g.exists; }).map(function (g) { return g.rect; }), s.fields.filter(function (g) { return g.exists; }).map(function (g) { return g.rect; }));
-  check(s.graves.length === 6 && L.newGame('good', 'good').graves.length === 4 && L.newGame('evil', 'evil').graves.length === 8, 'an Evil keep brings two graveyards of its own');
-  var own = s.graves.filter(function (g) { return g.owner === 1; });
-  check(own.length === 2 && own.filter(function (g) { return g.inside; }).length === 1, 'one close by and one inside its walls');
-  check(own.every(function (g) { return g.inside ? MAP.terrain[g.rect.y * C + g.rect.x] === T.YARD && MAP.owner[g.rect.y * C + g.rect.x] === 1 : MAP.terrain[g.rect.y * C + g.rect.x] === T.GRASS; }), 'the inside one is in the yard, the near one is on open grass');
-  var nearG = own.filter(function (g) { return !g.inside; })[0], wl = MAP.forts[1].wall;
-  check(nearG.rect.y > wl.y + wl.h && nearG.rect.x >= wl.x && nearG.rect.x < wl.x + wl.w, 'the near one sits below the right-hand keep');
+  check(s.graves.length === 4 && L.newGame('evil', 'evil').graves.length === 4, 'four graveyards, the same in every match: scenery now');
   for (var i = 0; i < rects.length; i++) for (var j = i + 1; j < rects.length; j++) {
     var a = rects[i], b = rects[j];
     check(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'nothing overlaps ' + i + '/' + j);
@@ -101,7 +96,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
       check(L.staticOpen(g.x, g.y, side) === true, 'gate open for owner');
       check(L.staticOpen(g.x, g.y, other) === false, 'gate shut for enemy');
     });
-    s.graves.forEach(function (g) { if (!g.inside || g.owner === side) check(!!L.findPath(s, side, inX, inY, g.rect.x + 1.5, g.rect.y + 1.5), 'can reach graveyard ' + g.id); else check(!L.findPath(s, side, inX, inY, g.rect.x + 1.5, g.rect.y + 1.5), 'the enemy cannot walk to the graveyard inside the walls'); });
+    s.graves.forEach(function (g) { check(!!L.findPath(s, side, inX, inY, g.rect.x + 1.5, g.rect.y + 1.5), 'can reach graveyard ' + g.id); });
   }
 })();
 
@@ -118,10 +113,10 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.trainList(s, { lot: gOut[0].id }).length === 0, 'nothing trains until it is built');
   run(s, TUNE.armyBuildTime + 0.5);
   check(s.lots[gOut[0].id].building.done === true, 'the Tavern finishes');
-  check(L.trainList(s, { lot: gOut[0].id }).map(function (o) { return o.kind; }).join() === 'idiot,barbarian,elf,tank', 'the Tavern trains Good units');
+  check(L.trainList(s, { lot: gOut[0].id }).map(function (o) { return o.kind; }).join() === 'idiot,barbarian,elf,tank,trebuchet', 'the Tavern trains Good units');
   check(L.train(s, { lot: gOut[0].id }, 'troll') === false, 'the Tavern does not train Trolls');
   s.sides[1].money = 1000; L.build(s, eIn.id, 'army'); run(s, TUNE.armyBuildTime + 0.5);
-  check(L.trainList(s, { lot: eIn.id }).map(function (o) { return o.kind; }).join() === 'necromancer,troll,cyclops,trebuchet', 'the Crypt trains Evil units');
+  check(L.trainList(s, { lot: eIn.id }).map(function (o) { return o.kind; }).join() === 'necromancer,troll,goblin,cyclops,firebuchet', 'the Crypt trains Evil units');
   check(L.trainList(s, { home: 0 })[0].kind === 'peasant' && L.trainList(s, { home: 1 })[0].kind === 'zombie', 'the keeps make Peasants and Zombies');
   // the cap
   s.sides[0].money = 100000; s.sides[1].money = 100000;
@@ -131,22 +126,34 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.tearDown(s, gOut[0].id) === true && s.lots[gOut[0].id].building === null, 'tear down');
 })();
 
-/* 5. Zombies are slow, weak and hard to kill: half a Peasant's speed and hit, twice the health and cost. */
+/* 5. Equal sides: every job is one set of numbers in two costumes. */
 (function equals() {
-  ['cls', 'cd', 'range', 'time'].forEach(function (f) { check(K.peasant[f] === K.zombie[f], 'Peasant and Zombie have the same ' + f); });
-  check(K.zombie.hp === K.peasant.hp * 2, 'a Zombie takes half damage: twice a Peasant\'s health');
-  check(K.zombie.dmg * 2 === K.peasant.dmg, 'a Zombie gives half damage');
-  check(K.zombie.speed * 2 === K.peasant.speed, 'a Zombie is half as fast as a Peasant');
-  check(K.zombie.cost === K.peasant.cost * 2, 'a Zombie costs twice as much as a Peasant');
-  Object.keys(K).forEach(function (k) { if (K[k].cost && k !== 'peasant') check(K[k].cost > K.peasant.cost, k + ' costs more than a Peasant'); });
+  var PAIRS = [['peasant', 'zombie'], ['mob', 'skeleton'], ['idiot', 'necromancer'], ['barbarian', 'troll'], ['elf', 'goblin'], ['tank', 'cyclops'], ['trebuchet', 'firebuchet'], ['demigod', 'undead']];
+  var FIELDS = ['cls', 'hp', 'speed', 'dmg', 'cd', 'range', 'cost', 'time', 'cleave', 'extra'];
+  PAIRS.forEach(function (p) {
+    FIELDS.forEach(function (f) { check(K[p[0]][f] === K[p[1]][f], p[0] + ' and ' + p[1] + ' have the same ' + f); });
+    check(K[p[0]].name !== K[p[1]].name || p[0] === 'trebuchet', p[0] + ' and ' + p[1] + ' are different characters');
+  });
+  check(K.elf.shot === 'arrow' && K.goblin.shot === 'knife', 'Elves shoot arrows, Goblins throw knives');
+  check(K.trebuchet.shot === 'boulder' && K.firebuchet.shot === 'fireball', 'Good\'s trebuchet throws rocks, Evil\'s throws flaming balls');
+  check(K.cyclops.cls === 'siege' && K.tank.cls === 'siege', 'the tomato tank and the Cyclops are the light artillery');
+  check(K.tank.cost < K.trebuchet.cost && K.tank.speed > K.trebuchet.speed && K.tank.range < K.trebuchet.range && K.tank.dmg < K.trebuchet.dmg, 'light artillery is cheaper and faster, heavy reaches further and hits harder');
+  ['hp', 'dmg', 'cd'].forEach(function (f) { check(L.TOWERS.good[f] === L.TOWERS.evil[f], 'both towers have the same ' + f); });
+  check(L.TRAIN.good.length === L.TRAIN.evil.length && L.TRAIN.good.every(function (k, i) { return PAIRS.some(function (p) { return p[0] === k && p[1] === L.TRAIN.evil[i]; }); }), 'the Tavern and the Crypt train the same line-up');
+  Object.keys(K).forEach(function (k) { if (K[k].cost && k !== 'peasant' && k !== 'zombie') check(K[k].cost > K.peasant.cost, k + ' costs more than the horde'); });
   var s = L.newGame('good', 'evil');
   check(L.orderRepair(s, s.units.map(function (u) { return u.id; }), 1).length === s.units.length, 'Peasants and Zombies cannot repair');
   check(L.TRAIN.good.concat(L.TRAIN.evil).every(function (k) { return K[k].cls !== 'fixer'; }), 'no Blacksmith or Alchemist for now: nobody can be trained to mend a wall');
-  check(K.mob.hp > K.peasant.hp && K.mob.dmg > K.peasant.dmg && K.mob.speed === K.peasant.speed, 'the mob is stronger than Peasants, not faster');
-  check(K.skeleton.speed > K.zombie.speed && K.skeleton.hp === K.zombie.hp && K.skeleton.dmg === K.zombie.dmg && K.skeleton.cd === K.zombie.cd, 'black skeletons are faster than Zombies, not stronger');
-  ['hp', 'speed', 'cost', 'time'].forEach(function (f) { check(K.idiot[f] === K.necromancer[f], 'the Village Idiot and the Necromancer have the same ' + f); });
-  ['barbarian', 'troll', 'cyclops'].forEach(function (k) {
-    check(K[k].speed < K.peasant.speed * 0.7 && K[k].speed < K.elf.speed * 0.6, 'the ' + k + ' is slow enough to see coming');
+  check(K.mob.hp > K.peasant.hp && K.mob.dmg > K.peasant.dmg && K.mob.speed === K.peasant.speed, 'the stronger horde is tougher and hits harder, not faster');
+  // the same army on both sides plays out the same whichever costume it wears
+  function mirror(a, b) { return clash(a, b) === clash(b.map(twinOf), a.map(twinOf)); }
+  function twinOf(k) { for (var i = 0; i < PAIRS.length; i++) { if (PAIRS[i][0] === k) return PAIRS[i][1]; if (PAIRS[i][1] === k) return PAIRS[i][0]; } return k; }
+  check(clash(['barbarian'], ['troll']) === -1, 'a Barbarian and a Troll kill each other: a dead heat');
+  check(clash(['peasant'], ['zombie']) === -1 && clash(['mob'], ['skeleton']) === -1 && clash(['demigod'], ['undead']) === -1, 'so do Peasant and Zombie, mob and skeleton, and the two heroes');
+  check(clash(['elf'], ['goblin']) === -1, 'and an Elf and a Goblin');
+  [[['elf', 'elf', 'elf', 'elf'], ['troll', 'troll', 'troll']], [['barbarian'], ['zombie', 'zombie', 'zombie', 'zombie']], [['peasant', 'peasant', 'peasant'], ['goblin']]].forEach(function (m) {
+    var twinned = [m[0].map(twinOf), m[1].map(twinOf)];
+    check(clash(m[0], m[1]) === clash(twinned[0], twinned[1]), 'the same fight in the other costumes ends the same way: ' + m[0][0] + ' against ' + m[1][0]);
   });
 })();
 
@@ -161,7 +168,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   });
   // Good: two plots inside the walls, each worth half, and half of that with nobody tending it
   var s = L.newGame('good', 'evil');
-  var tenders = s.units.filter(function (u) { return u.haul; }), free = s.units.filter(function (u) { return u.side === 0 && !u.haul; });
+  var tenders = s.units.filter(function (u) { return u.haul && u.side === 0; }), free = s.units.filter(function (u) { return u.side === 0 && !u.haul; });
   check(L.incomeShare(s, 0) === 1, 'a Peasant on each plot, full income');
   check(tenders.length === 2 && tenders[0].plot !== tenders[1].plot, 'one Peasant to a plot');
   check(tenders.every(function (u) { return L.inRect(u.plot === 'field' ? s.fields[0].rect : s.gardens[0].rect, u.x, u.y); }), 'and they start out standing on them');
@@ -186,45 +193,41 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.incomeShare(t, 0) === 0.75, 'the plot pays in full only once he gets there');
   run(t, 30);
   check(L.incomeShare(t, 0) === 1 && off[0].hstate === 1, 'and then it does');
-  check(L.orderHaul(t, t.units.filter(function (u) { return u.side === 1; }).map(function (u) { return u.id; })).length === TUNE.startHorde, 'Zombies do not farm');
+  var zs = t.units.filter(function (u) { return u.side === 1 && !u.haul; }).map(function (u) { return u.id; });
+  check(L.orderHaul(t, zs).length === zs.length, 'spare Zombies have nowhere to go while both boneyards are tended');
   check(mine.every(function (u) { return MAP.owner[Math.floor(u.y) * C + Math.floor(u.x)] !== 1; }), 'Peasants stay on their own side of the map');
   t.fields[0].hp = 0; run(t, 1);
   check(L.incomeShare(t, 0) === 0.5 && L.haulerCount(t, 0) === 1, 'a plot destroyed: its half is gone and its Peasant downs tools');
   // a new Peasant fills an empty plot
   var n = L.newGame('good', 'evil');
-  n.units.filter(function (u) { return u.haul; })[0].hp = 0; run(n, 0.1);
+  n.units.filter(function (u) { return u.haul && u.side === 0; })[0].hp = 0; run(n, 0.1);
   n.units.filter(function (u) { return u.side === 0 && !u.haul; }).forEach(function (u) { u.hp = 0; }); run(n, 0.1);
   L.train(n, { home: 0 }, 'peasant'); run(n, K.peasant.time + 1);
   check(L.haulerCount(n, 0) === 2, 'a newly trained Peasant goes to a plot that has nobody on it');
-  // Evil: the graveyards
-  var v = arena('good', 'evil');
-  check(L.incomeShare(v, 1) === 1, 'Evil earns in full with every graveyard standing');
-  v.graves[0].hp = 0; v.graves[1].hp = 0;
-  check(Math.abs(L.incomeShare(v, 1) - 4 / 6) < 1e-9, 'two of six graveyards down, two thirds of the bones');
+  // Evil earns exactly the same way, from two boneyards
+  var v = L.newGame('good', 'evil'), vt = v.units.filter(function (u) { return u.side === 1 && u.haul; });
+  check(L.incomeShare(v, 1) === 1 && vt.length === 2 && vt.every(function (u) { return u.kind === 'zombie'; }), 'two Zombies tending two boneyards: full income');
+  vt[0].hp = 0; run(v, 0.1);
+  check(L.incomeShare(v, 1) === 0.75, 'one Zombie tender lost: three quarters, the same as Good');
+  v.gardens[1].hp = 0; v.fields[1].hp = 0;
+  var e = v.sides[1].earned; run(v, 30);
+  check(L.incomeShare(v, 1) === 0 && v.sides[1].earned === e, 'both boneyards destroyed: no bones at all');
   v.graves.forEach(function (g) { g.hp = 0; });
-  var e = v.sides[1].earned; run(v, 60);
-  check(L.incomeShare(v, 1) === 0 && v.sides[1].earned === e, 'every graveyard down, no bones at all');
+  check(L.incomeShare(L.newGame('evil', 'good'), 0) === 1, 'the graveyards in the open no longer matter to anyone\'s income');
   var m = L.newGame('evil', 'evil');
   check(m.sides[1].alt === true && m.sides[0].alt === false, 'second player gets the alternate colors in a mirror match');
   check(L.newGame('good', 'evil').sides[1].alt === false, 'no alternate colors when the teams differ');
 })();
 
-/* 7. Graveyards and the plot can be attacked, by the right people. */
+/* 7. The plots can be attacked once the walls are down. The graveyards are scenery. */
 (function supply() {
   var s = arena('good', 'evil');
-  var p = [0, 1, 2, 3].map(function (i) { return L.spawn(s, 0, 'peasant', 31 + i * 0.7, 21.5).id; });
+  var p = [0, 1, 2, 3].map(function (i) { return L.spawn(s, 0, 'peasant', 28 + i * 0.7, 23.5).id; });
   run(s, 20);
-  check(s.graves[0].hp === TUNE.graveHp, 'nobody attacks a graveyard without being told');
-  check(L.orderAttack(s, p, { k: 'grave', id: 0 }).length === 0, 'Good can be ordered to, when the enemy is Evil');
-  run(s, 30);
-  check(s.graves[0].hp < TUNE.graveHp && s.graves[0].hp > 0, 'and the headstones start to fall: ' + s.graves[0].hp.toFixed(0));
-  run(s, 120);
-  check(s.graves[0].hp === 0 && Math.abs(L.incomeShare(s, 1) - 5 / 6) < 1e-9, 'one graveyard destroyed, Evil down to five sixths');
+  check(s.graves.every(function (g) { return g.hp === TUNE.graveHp; }), 'nobody attacks a graveyard');
+  check(L.orderAttack(s, p, { k: 'grave', id: 0 }).length === 4, 'not even on an order: they are scenery now');
   var z = L.spawn(s, 1, 'zombie', 40.5, 30.5);
-  check(L.orderAttack(s, [z.id], { k: 'grave', id: 3 }).length === 1, 'Evil cannot hurt graveyards when its enemy is Good');
-  check(L.orderAttack(s, [z.id], { k: 'garden', id: 1 }).length === 1, 'there is no plot in an Evil fort to attack');
   check(L.orderAttack(s, p, { k: 'garden', id: 0 }).length === 4, 'no attacking your own plot');
-  // the plot is safe behind the walls
   check(L.orderAttack(s, [z.id], { k: 'garden', id: 0 }).length === 0, 'the enemy can be told to go for the plot');
   run(s, 40);
   check(s.gardens[0].hp === TUNE.gardenHp, 'but cannot reach it while the walls stand');
@@ -232,9 +235,16 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   var gang = [0, 1, 2, 3, 4, 5].map(function (i) { return L.spawn(s, 1, 'zombie', 19.5, 24.5 + i * 0.6).id; });
   s.units = s.units.filter(function (u) { return u.side === 1; });
   L.orderAttack(s, gang, { k: 'garden', id: 0 });
-  run(s, 120);
+  run(s, 240);
   check(s.gardens[0].hp === 0, 'through a broken wall, Zombies trample the plot');
   check(L.incomeShare(s, 0) === 0.25, 'and with nobody tending the other one, Good is down to a quarter');
+  // the same the other way round: Peasants wreck a boneyard
+  var e = arena('good', 'evil');
+  e.sections[7].hp = 0; e.sections[7].broken = true;
+  var mobs = [0, 1, 2, 3, 4, 5].map(function (i) { return L.spawn(e, 0, 'peasant', 44.5, 8.5 + i * 0.6).id; });
+  check(L.orderAttack(e, mobs, { k: 'garden', id: 1 }).length === 0, 'Peasants can be sent at a boneyard');
+  run(e, 240);
+  check(e.gardens[1].hp === 0 && L.incomeShare(e, 1) === 0.25, 'and Evil loses the same share Good would');
   var f2 = arena('good', 'evil');
   var raid = [0, 1, 2, 3].map(function (i) { return L.spawn(f2, 1, 'zombie', 20.5, 26.5 + i * 0.5).id; });
   run(f2, 120);
@@ -243,15 +253,6 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   L.orderMove(f2, raid, 11.5, 30.5);
   run(f2, 240);
   check(f2.fields[0].hp === 0 || f2.gardens[0].hp === 0, 'once inside, Zombies who find a plot trample it without being told');
-  // mirror matches
-  var ee = arena('evil', 'evil');
-  var a = L.spawn(ee, 0, 'zombie', 31.5, 21.5);
-  run(ee, 30);
-  check(ee.graves.every(function (g) { return g.hp === TUNE.graveHp; }), 'Evil does not wreck graveyards by accident in Evil vs Evil');
-  check(L.orderAttack(ee, [a.id], { k: 'grave', id: 0 }).length === 0, 'but can be ordered to, since it starves the enemy too');
-  var gg = arena('good', 'good');
-  var b = L.spawn(gg, 0, 'peasant', 31.5, 21.5);
-  check(L.orderAttack(gg, [b.id], { k: 'grave', id: 0 }).length === 1, 'in Good vs Good nobody needs the graveyards');
 })();
 
 /* Line up two little armies in the open field and let them at it. Returns the side left standing. */
@@ -276,36 +277,15 @@ function clash(kindsA, kindsB) {
 }
 function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); return out; }
 
-/* 8a. The pairs Ruston set on Dec 11. */
-(function pairs() {
-  check(clash(many('peasant', 10), many('zombie', 10)) === 0, 'ten Peasants beat ten Zombies');
-  check(K.cyclops.dmg === K.elf.dmg * 2 && K.cyclops.range === K.elf.range * 2, 'Cyclops: twice an Elf\'s hit and, since the swap, twice its range');
-  check(K.cyclops.speed < K.elf.speed && K.cyclops.cd > K.elf.cd, 'but a slower walk and a slower hit rate');
-  check(clash(many('elf', 4), many('cyclops', 3)) === 0, 'at the same cost, 4 Elves beat 3 Cyclopes');
-  check(clash(['elf'], ['cyclops']) === 1, 'since the range swap, one Cyclops beats one Elf');
-  check(K.trebuchet.cost === 150 && K.trebuchet.speed < K.tank.speed, 'the trebuchet costs one and a half times what it did and is the slower engine');
-  check(K.trebuchet.dmg === K.tank.dmg * 4 && K.trebuchet.cd > K.tank.cd * 2, 'trebuchet: four times a tomato tank\'s hit, a little less than half as often');
-  check(K.tank.speed > K.trebuchet.speed, 'the tomato tank is the faster of the two');
-  check(K.troll.hp === K.barbarian.hp * 2 && K.troll.dmg === K.barbarian.dmg * 2 && Math.abs(K.troll.speed - K.barbarian.speed * 0.8) < 1e-9 && K.troll.cost === K.barbarian.cost * 2, 'Troll: twice a Barbarian\'s health, hit and cost, four fifths of its speed');
-  check(clash(['barbarian'], ['troll']) === 1, 'a Troll beats a Barbarian');
-  check(clash(['barbarian', 'barbarian'], ['troll']) === 1, 'a Troll beats two Barbarians');
-})();
-
-/* 8. The counter loop. */
+/* 8. The counter loop, the same for both teams. */
 (function counters() {
-  check(duel(['elf'], ['peasant', 'peasant', 'peasant']) === 1, 'Swarm beats Shooter: 3 Peasants beat an Elf');
-  check(duel(['elf'], ['skeleton', 'skeleton', 'skeleton']) === 1, 'Swarm beats Shooter: 3 black skeletons beat an Elf');
-  check(clash(['elf'], ['zombie', 'zombie', 'zombie']) === 1, 'Swarm beats Shooter: 3 Zombies, sent at an Elf, beat it');
-  check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['cyclops']) === 0, 'Swarm beats Shooter: 4 Peasants beat a Cyclops');
-  check(clash(['elf', 'elf', 'elf'], ['troll']) === 0, 'Shooter beats Bruiser: 3 Elves beat a Troll');
-  check(clash(['elf', 'elf'], ['troll']) === 1, 'known gap since the range swap: 2 Elves no longer beat a Troll');
-  check(clash(['barbarian'], ['cyclops', 'cyclops']) === 1, 'Shooter beats Bruiser: two Cyclopes beat a Barbarian');
-  check(clash(['barbarian'], ['cyclops']) === 1, 'Shooter beats Bruiser: with its extra damage on bruisers, one Cyclops beats one Barbarian');
-  check(duel(['barbarian'], ['zombie', 'zombie', 'zombie', 'zombie']) === 0, 'Bruiser beats Swarm: a Barbarian beats 4 Zombies');
-  check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['troll']) === 1, 'Bruiser beats Swarm: a Troll beats 4 Peasants');
-  check(duel(['tank'], ['zombie']) === 1, 'Swarm beats Siege: a Zombie beats a tomato tank');
-  check(duel(['peasant'], ['trebuchet']) === 0, 'Swarm beats Siege: a Peasant beats a trebuchet');
-  check(K.cyclops.dmg > K.elf.dmg && K.cyclops.cd > K.elf.cd && K.cyclops.range > K.elf.range, 'Cyclops: more powerful, less rapid, more range than Elf');
+  [['good', ['peasant', 'barbarian', 'elf', 'tank', 'trebuchet', 'mob']], ['evil', ['zombie', 'troll', 'goblin', 'cyclops', 'firebuchet', 'skeleton']]].forEach(function (t) {
+    var h = t[1][0], b = t[1][1], sh = t[1][2], light = t[1][3], heavy = t[1][4], name = t[0] + ': ';
+    check(clash(many(h, 9), many(sh, 3)) === 0, name + 'horde beats shooter at the same cost (9 against 3)');
+    check(clash(many(sh, 4), many(b, 3)) === 0, name + 'shooter beats bruiser at the same cost (4 against 3)');
+    check(clash(many(b, 1), many(h, 4)) === 0, name + 'bruiser beats horde at the same cost (1 against 4)');
+    check(clash([h], [light]) === 0 && clash([h], [heavy]) === 0, name + 'the horde beats artillery, which cannot hit back');
+  });
 })();
 
 /* 9. Walls: only siege hurts them, they block shots, nobody can mend them for now, and once broken they are gone. */
@@ -385,6 +365,8 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(L.incite(v, necro.id) === 7, 'he strengthens every Zombie near him');
   check(v.units.filter(function (u) { return u.kind === 'skeleton'; }).length === 7, 'into black skeletons');
   check(v.units.filter(function (u) { return u.kind === 'peasant'; }).length === 10, 'and Peasants are not his to command');
+  var sk = v.units.filter(function (u) { return u.kind === 'skeleton'; })[0];
+  check(sk.maxHp === K.mob.hp && K.skeleton.dmg === K.mob.dmg, 'a black skeleton is exactly as strong as one of the mob');
   check(L.incite(v, necro.id) === 0, 'he needs a breather too');
   run(v, 60);
   check(v.units.filter(function (u) { return u.kind === 'skeleton'; }).length === 7, 'a black skeleton stays a black skeleton');
@@ -462,7 +444,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
         check(u.hp > 0 && u.hp <= u.maxHp, 'the living have health');
         check(u.cls === K[u.kind].cls, 'unit class matches its kind');
         check(u.cls !== 'fixer', 'no Blacksmith or Alchemist ever appears');
-        check(!u.haul || u.kind === 'peasant', 'only Peasants work the plot');
+        check(!u.haul || u.kind === 'peasant' || u.kind === 'zombie', 'only the horde works a plot');
         var cell = Math.floor(u.y) * C + Math.floor(u.x);
         var inEnemyYard = MAP.owner[cell] === 1 - u.side && MAP.terrain[cell] === T.YARD;
         var breached = s.sections.some(function (x) { return x.side === 1 - u.side && x.broken; });
@@ -546,6 +528,12 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     var r = match(m[0], m[1], true, true, 45);
     check(r.s.winner !== null, 'computer ' + m[0] + ' against computer ' + m[1] + ' finishes (' + (r.s.time / 60).toFixed(1) + ' minutes)');
   });
+  // equal sides: the costumes change nothing. Every matchup of computer against computer plays out the same.
+  var outcomes = [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']].map(function (m) {
+    var r = match(m[0], m[1], true, true, 11).s;
+    return r.winner + ':' + (r.comet ? r.comet.scores.join('-') : 'keep') + ':' + Math.round(r.time);
+  });
+  check(outcomes.every(function (o) { return o === outcomes[0]; }), 'all four matchups end identically: ' + outcomes[0]);
   // the same match twice plays out the same way
   var one = match('good', 'evil', true, true, 6).s, two = match('good', 'evil', true, true, 6).s;
   check(one.units.length === two.units.length && one.sides[0].money === two.sides[0].money && one.sides[1].money === two.sides[1].money, 'the computer plays the same match the same way twice');
@@ -569,9 +557,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
 /* 16. Towers. */
 (function towers() {
   var TW = L.TOWERS;
-  check(TW.evil.hp < TW.good.hp && TW.evil.hp >= TW.good.hp * 0.8, 'the dark tower takes a little less to kill');
-  check(TW.evil.dmg > TW.good.dmg && TW.evil.cd > TW.good.cd, 'it hits harder, less often');
-  check(TW.good.dmg / TW.good.cd > TW.evil.dmg / TW.evil.cd, 'and the Good tower does more damage over time: Good tower beats dark');
+  check(TW.evil.hp === TW.good.hp && TW.evil.dmg === TW.good.dmg && TW.evil.cd === TW.good.cd && TW.evil.shot !== TW.good.shot, 'the two towers are the same tower with different shots');
   check(TUNE.towerRange < K.tank.range && TUNE.towerRange < K.trebuchet.range, 'both siege engines outrange a tower');
   var s = arena('good', 'evil'); s.sides[0].money = 1000; s.sides[1].money = 1000;
   var out0 = s.lots.filter(function (l) { return l.side === 0 && !l.inside; }), in0 = s.lots.filter(function (l) { return l.side === 0 && l.inside; });
@@ -663,7 +649,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   s.gardens[0].hp = 0;
   check(L.scoreParts(s, 0).supply < 25, 'lost income costs points too');
   var z = s.units.filter(function (u) { return u.side === 1; })[0]; z.hp = 0; run(s, 0.1);
-  check(s.sides[0].kills === K.zombie.cost && L.scoreParts(s, 0).kills === 3, 'a dead Zombie is worth 3 to the other side');
+  check(s.sides[0].kills === K.zombie.cost && L.scoreParts(s, 0).kills === K.zombie.cost / 10, 'a dead Zombie is worth a tenth of its price to the other side');
   // the comet
   var c = L.newGame('good', 'evil');
   c.homes[1].hp = 900;

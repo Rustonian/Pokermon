@@ -71,7 +71,7 @@
     // a tower on an outside lot once the first building is up, and a second one later
     var wantTowers = s.time > PLAN.secondTower ? 2 : s.time > PLAN.firstTower ? 1 : 0;
     if (armies.length && !due && towers < Math.min(wantTowers, TUNE.towerMax) && sd.money >= TUNE.towerCost) {
-      var spot = team === 'evil' ? mid(MAP.forts[me].graveNear) : rally(me);
+      var spot = rally(me);
       var open = lots.filter(function (l) { return !l.building && !l.inside; }).sort(function (a, c) { var ma = mid(a.rect), mc = mid(c.rect); return dist(ma.x, ma.y, spot.x, spot.y) - dist(mc.x, mc.y, spot.x, spot.y); });
       if (open.length) L.build(s, open[0].id, 'tower');
     }
@@ -80,12 +80,12 @@
     built.forEach(function (l) { booked += l.building.queue.length; });
     if (due || (!sd.heroUsed && booked >= TUNE.maxUnits - 1)) saving = true;      // keep a place in the army for him
     if (!sd.heroUsed && s.time >= TUNE.heroAt) { if (!L.train(s, { home: me }, TEAMS[team].hero)) saving = true; }
-    if (team === 'good') {                                 // keep a Peasant on each plot that is still standing
+    {                                                      // keep one of the horde on each plot that is still standing
       var plots = (s.gardens[me].hp > 0 ? 1 : 0) + (s.fields[me].hp > 0 ? 1 : 0);
       if (L.haulerCount(s, me) < plots) {
-        var spare = mine.filter(function (u) { return u.kind === 'peasant' && !u.haul; });
+        var spare = mine.filter(function (u) { return u.kind === TEAMS[team].basic && !u.haul; });
         if (spare.length) L.orderHaul(s, [spare[0].id]);
-        else if (!s.homes[me].queue.length) L.train(s, { home: me }, 'peasant');
+        else if (!s.homes[me].queue.length) L.train(s, { home: me }, TEAMS[team].basic);
       }
     }
     var have = { bruiser: 0, shooter: 0, siege: 0, leader: 0 };
@@ -94,7 +94,7 @@
     built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
     s.homes[me].queue.forEach(function (q) { count(q.kind); });
     var byCls = {};
-    L.TRAIN[team].forEach(function (kind) { byCls[KINDS[kind].turns ? 'leader' : KINDS[kind].cls] = kind; });
+    L.TRAIN[team].forEach(function (kind) { var c = KINDS[kind].turns ? 'leader' : KINDS[kind].cls; if (c === 'siege') c = byCls.light ? 'heavy' : 'light'; byCls[c] = kind; });
     var wantLeader = 1;
     ready.forEach(function (l) {
       if (saving || l.building.type !== 'army' || l.building.queue.length) return;
@@ -105,12 +105,12 @@
         order.forEach(function (c) {
           var need = (PLAN.want[c] - have[c]) / PLAN.want[c];
           if (c === 'siege' && have.bruiser + have.shooter < 2) need -= 1;      // some muscle before the first siege engine
-          if (need > 0 && need > best) { best = need; pickKind = byCls[c]; }
+          if (need > 0 && need > best) { best = need; pickKind = c === 'siege' ? (have.siege ? byCls.heavy : byCls.light) : byCls[c]; }   // the light engine first, then the heavy one
         });
       }
       if (pickKind && L.train(s, { lot: l.id }, pickKind)) count(pickKind);
     });
-    if (team === 'evil' && !saving && ready.length && sd.money >= 200 && !s.homes[me].queue.length) L.train(s, { home: me }, 'zombie');
+    if (!saving && ready.length && sd.money >= 200 && !s.homes[me].queue.length) L.train(s, { home: me }, TEAMS[team].basic);
 
     /* ----- the leader strengthens the horde ----- */
     leaders.forEach(function (ld) {
@@ -132,12 +132,11 @@
     });
     var breach = s.sections.some(function (sec) { return sec.side === foe && sec.broken; });
     var supply = [];                                       // the other side's money, where it can be reached
-    if (foeTeam === 'evil' && team !== 'evil') s.graves.forEach(function (g) { if (g.hp > 0 && (!g.inside || breach)) supply.push({ ref: { k: 'grave', id: g.id }, at: mid(g.rect) }); });
     var home = rally(me);
     supply.sort(function (a, c) { return dist(a.at.x, a.at.y, home.x, home.y) - dist(c.at.x, c.at.y, home.x, home.y); });
 
     /* ----- choosing a plan ----- */
-    var quick = fighters.filter(function (u) { return u.kind !== 'zombie'; }).length;   // plain Zombies are too slow to go raiding
+    var quick = fighters.length;
     function power(list) { var p = 0; list.forEach(function (u) { var k = KINDS[u.kind]; if (k.dmg && k.cls !== 'siege' && !u.haul) p += u.hp * k.dmg / k.cd; }); return p; }
     var edge = Math.max(0.6, 1.3 - Math.max(0, s.time - 300) / 900);      // it gets bolder as the match goes on
     var stronger = power(mine) >= edge * power(theirs);
