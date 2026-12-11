@@ -10,8 +10,11 @@
 
   let s = G.newGame();
   let mode = 'start';            // start | play | over
-  let overAt = 0, cookX = 0, lastSend = -9, sendKind = '';
+  let overAt = 0, cookX = 0, lastSend = -9, sendKind = '', bestBefore = 0; // bestBefore: your best when this game ended, before its score was saved
   let floats = [], splats = [], hurtFlash = 0, shake = 0, clock = 0, banner = null;
+  let poured = 0, fired = 0;         // beers and pizzas sent this game, for the tab at the end
+  let cookSay = null, cookCool = 0, lastCook = ''; // what the cook is saying, and when he may speak again
+  let says = [], bells = [];         // what served guests say on their way out, and the bells the Hunchback tips with
   // each place has its own light, laid over the same room
   const TINTS = ['#00000000', '#2f9e3a26', '#2a6fd026', '#8a4ad02b', '#d0a02a24'];
 
@@ -215,6 +218,82 @@
     c.restore();
   }
 
+  // ---------- talk ----------
+  // a speech bubble with its tail at (ax, ay), wrapped to a few short rows and kept inside the room
+  function bubble(text, ax, ay, pop, edge, ink) {
+    const c = ctx; c.font = '800 7.5px Inter, system-ui, sans-serif'; c.textAlign = 'center';
+    const rows = []; let row = '';
+    for (const w of text.split(' ')) { const t = row ? row + ' ' + w : w; if (row && c.measureText(t).width > 104) { rows.push(row); row = w; } else row = t; }
+    rows.push(row);
+    const w = Math.max(...rows.map(l => c.measureText(l).width)) + 10, h = rows.length * 9 + 6;
+    const x = Math.max(w / 2 + 2, Math.min(F.w - w / 2 - 2, ax + 4)), y = Math.max(2, ay - 5 - h), tx = Math.max(x - w / 2 + 5, Math.min(x + w / 2 - 5, ax));
+    c.save(); c.translate(ax, ay); c.scale(pop, pop); c.translate(-ax, -ay);
+    c.fillStyle = '#fffaf0'; c.strokeStyle = edge; c.lineWidth = 1.5; rrect(c, x - w / 2, y, w, h, 4); c.fill(); c.stroke();
+    poly(c, [tx - 3, y + h - 0.5, tx + 3, y + h - 0.5, ax, ay], '#fffaf0'); c.beginPath(); c.moveTo(tx - 3, y + h); c.lineTo(ax, ay); c.lineTo(tx + 3, y + h); c.stroke();
+    c.fillStyle = ink; rows.forEach((l, i) => c.fillText(l, x, y + 10 + i * 9));
+    c.restore();
+  }
+  // The cook has opinions. The big moments (a wrong order, a waste, a guest at the counter, a cleared room)
+  // always get a line; the small ones are a roll of the dice so they stay a surprise.
+  const COOK = {
+    open: ['Apron on. Regret pending.', 'We are open! Sadly.', 'Nobody order the soup. There is no soup.'],
+    send: ['Order up!', 'Mind the foam!', 'Hot pie coming through!', 'Slide, my beauty!', 'Catch!'],
+    wrong: ['That is not what you ordered. That is what you get.', 'Close enough. Eat it.', 'Read the order? In this economy?', 'It is all food if you are brave.'],
+    wasted: ['That beer had a name.', 'There goes the profit.', 'The wall was thirsty.', 'I meant to do that. For the wall.'],
+    angry: ['I only have two hands!', 'Take a number!', 'Complaints go in the oven.', 'I am one moustache!'],
+    busy: ['I only have two hands!', 'Did someone tell the whole town?', 'One at a time! Or four. Fine.'],
+    supreme: ['Who orders supreme during a siege?', 'Everything on it. Everything.', 'A supreme. For a supreme pain.'],
+    combo: ['A beer AND a pizza? Royalty.', 'Two things? Look at moneybags.'],
+    cleared: ['Empty room. Beautiful.', 'Nobody touch anything.', 'Five minutes. I need five minutes.', 'We did a lunch!'],
+    last: ['One more and I am closing.', 'I can hear the sign flipping.'],
+    over: ['That is it. We are closed.', 'Everybody out. Especially you.', 'I am going back to soup.'],
+  };
+  const COOK_ODDS = { send: 0.07, supreme: 0.3, combo: 0.5, busy: 0.5 };
+  function cookSays(key, must) {
+    const set = COOK[key]; if (!set) return;
+    if (!must && (cookCool > 0 || Math.random() > (COOK_ODDS[key] == null ? 1 : COOK_ODDS[key]))) return;
+    let text = set[Math.floor(Math.random() * set.length)]; if (text === lastCook) text = set[(set.indexOf(text) + 1) % set.length];
+    lastCook = text; cookSay = { text, t: 0, T: 1.5 + text.length * 0.05 }; cookCool = cookSay.T + 2.5;
+  }
+  // Guests talk back when they are served too, not only when they are angry. Some lines belong to one kind of
+  // guest, some to what they got. The Hunchback sometimes leaves a bell as a tip.
+  const THANKS = {
+    any: ['Finally.', '*burp*', 'Keep the change. There is none.', 'I take back half of what I said.', 'Oh. It is actually good.'],
+    beer: ['Foam! My favorite part.', 'To my health! And only mine.', 'It is wet. I approve.'],
+    cheese: ['Cheese. My one weakness.'],
+    pepperoni: ['Little meat circles! Yes!'],
+    supreme: ['It has everything. Even hope.'],
+    goblin: ['Goblin approve!', 'Me pay in buttons.', 'Good pie man! Bad prices!'],
+    village_idiot: ['Is this soup?', 'I love bread circles!', 'My goat says thanks.', 'I will eat it hat first.'],
+    rogue: ['You saw nothing. Especially this.', 'Acceptable.', 'I was never fed here.'],
+    hunchback: ['Worth the stairs.', 'The bells shall hear of this.'],
+  };
+  function guestSays(g, kind) {
+    if (says.length >= 2 || Math.random() > 0.45) return;
+    let text;
+    if (g.type === 'hunchback' && Math.random() < 0.4) { text = 'A bell for your trouble.'; bells.push({ x: tableX(g.lane), y: Math.min(F.counterY - 8, g.y + 14), t: 0 }); tone(1568, 0.5, 'sine', 0.06); setTimeout(() => tone(2093, 0.4, 'sine', 0.04), 60); }
+    else { const pool = (THANKS[g.type] || []).concat(THANKS[g.type] || [], THANKS.any, THANKS[G.isBeer(kind) ? 'beer' : kind] || []); text = pool[Math.floor(Math.random() * pool.length)]; }
+    says.push({ text, x: guestX(g.lane) + 1, y: Math.max(46, g.y - 34), t: 0, T: 1.4 + text.length * 0.04 });
+  }
+  function drawBell(b) {
+    const c = ctx, drop = Math.min(1, b.t / 0.18), y = b.y - (1 - drop) * 10, a = Math.max(0, Math.min(1, (3 - b.t) / 0.4));
+    c.globalAlpha = a; c.fillStyle = '#e8b04a'; c.strokeStyle = K; c.lineWidth = 0.7;
+    c.beginPath(); c.moveTo(x0(b) - 4, y + 3); c.quadraticCurveTo(x0(b) - 4, y - 5, x0(b), y - 5); c.quadraticCurveTo(x0(b) + 4, y - 5, x0(b) + 4, y + 3); c.closePath(); c.fill(); c.stroke();
+    rect(c, x0(b) - 5, y + 2.5, 10, 1.6, '#c98a2a'); circle(c, x0(b), y + 5, 1.2, '#8a5a12'); circle(c, x0(b), y - 5.6, 1, '#c98a2a');
+    c.globalAlpha = 1;
+  }
+  function x0(b) { return b.x + (b.t < 0.6 ? Math.sin(b.t * 40) * (0.6 - b.t) * 2 : 0); } // it rings as it lands
+
+  // every place has its own welcome. After the fifth they come round again, busier.
+  const PUNCH = {
+    'Motley Tavern': ['Home. The roof mostly holds.', 'The regulars are back. Sadly.'],
+    'Goblin Market': ['They do not tip.', 'Count your fingers after.'],
+    'Harbor Inn': ['Everything smells of fish. Even the beer.', 'The pirates say they will pay tomorrow.'],
+    'Wizard Tower': ['Do not ask what is in the dark beer.', 'The pizza was a frog an hour ago.'],
+    'Castle Hall': ['The King says the pizza is fine. Just fine.', 'Use the good mugs. We have no good mugs.'],
+  };
+  function punchline(place, level) { const set = PUNCH[place] || ['']; return set[Math.floor((level - 1) / G.PLACES.length) % set.length]; }
+
   // ---------- you: the tavern's pizza cook, with the loaded beer and pizza on the counter ----------
   function drawCook() {
     const c = ctx, x = cookX, y = F.cookY, push = Math.max(0, 1 - (clock - lastSend) / 0.15) * 3;
@@ -257,16 +336,30 @@
     const gs = s.guests.slice().sort((a, b) => a.y - b.y);
     for (const g of gs) drawGuest(g);
     for (const g of gs) if (g.state === 'walk') drawWant(g);
+    for (const b of bells) drawBell(b);
     drawCook();
     for (const g of gs) if (g.state === 'angry') drawYell(g);
+    for (const q of says) { c.globalAlpha = Math.max(0, Math.min(1, (q.T - q.t) / 0.25)); bubble(q.text, q.x, q.y, Math.min(1, q.t / 0.12), '#2f9e3a', '#14401a'); c.globalAlpha = 1; }
+    if (cookSay) { c.globalAlpha = Math.max(0, Math.min(1, (cookSay.T - cookSay.t) / 0.25)); bubble(cookSay.text, cookX, F.cookY - 15, Math.min(1, cookSay.t / 0.12), K, '#1a0f06'); c.globalAlpha = 1; }
     // pop-ups
     c.textAlign = 'center';
     for (const f of floats) { c.globalAlpha = Math.max(0, 1 - f.t / f.T); c.font = '900 ' + f.size + 'px Inter, system-ui, sans-serif'; c.lineWidth = 2.2; c.strokeStyle = K; c.strokeText(f.text, f.x, f.y - f.t * 18); c.fillStyle = f.color; c.fillText(f.text, f.x, f.y - f.t * 18); c.globalAlpha = 1; }
     if (banner) { // level start and level cleared, across the middle of the room
       const a = Math.min(1, banner.t / 0.2, (banner.T - banner.t) / 0.3);
-      c.globalAlpha = Math.max(0, a); rect(c, 0, 112, F.w, banner.sub ? 46 : 34, '#140a04d0'); rect(c, 0, 112, F.w, 1.5, '#f2c14e'); rect(c, 0, (banner.sub ? 158 : 146) - 1.5, F.w, 1.5, '#f2c14e');
-      c.textAlign = 'center'; c.fillStyle = banner.color; c.font = '900 17px Cinzel, Georgia, serif'; c.fillText(banner.text, F.w / 2, 134);
-      if (banner.sub) { c.fillStyle = '#f8ecd6'; c.font = '800 9px Inter, system-ui, sans-serif'; c.fillText(banner.sub, F.w / 2, 149); }
+      c.globalAlpha = Math.max(0, a); c.textAlign = 'center';
+      if (banner.place) { // a new level: its number, the place, and what to expect there
+        c.font = '700 8px Inter, system-ui, sans-serif';
+        const rows = []; let row = ''; for (const w of banner.sub.split(' ')) { const t = row ? row + ' ' + w : w; if (row && c.measureText(t).width > 176) { rows.push(row); row = w; } else row = t; } rows.push(row);
+        const h = 44 + rows.length * 10;
+        rect(c, 0, 104, F.w, h, '#140a04e0'); rect(c, 0, 104, F.w, 1.5, '#f2c14e'); rect(c, 0, 104 + h - 1.5, F.w, 1.5, '#f2c14e');
+        c.fillStyle = '#e3c9a4'; c.font = '800 8px Inter, system-ui, sans-serif'; c.fillText(banner.text.toUpperCase(), F.w / 2, 117);
+        c.fillStyle = banner.color; c.font = '900 17px Cinzel, Georgia, serif'; c.fillText(banner.place, F.w / 2, 135);
+        c.fillStyle = '#f8ecd6'; c.font = 'italic 700 8px Inter, system-ui, sans-serif'; rows.forEach((l, i) => c.fillText(l, F.w / 2, 148 + i * 10));
+      } else {
+        rect(c, 0, 112, F.w, banner.sub ? 46 : 34, '#140a04d0'); rect(c, 0, 112, F.w, 1.5, '#f2c14e'); rect(c, 0, (banner.sub ? 158 : 146) - 1.5, F.w, 1.5, '#f2c14e');
+        c.fillStyle = banner.color; c.font = '900 17px Cinzel, Georgia, serif'; c.fillText(banner.text, F.w / 2, 134);
+        if (banner.sub) { c.fillStyle = '#f8ecd6'; c.font = '800 9px Inter, system-ui, sans-serif'; c.fillText(banner.sub, F.w / 2, 149); }
+      }
       c.globalAlpha = 1;
     }
     if (hurtFlash > 0) { c.setTransform(sx, 0, 0, sy, 0, 0); rect(c, 0, 0, F.w, F.h, 'rgba(229,72,77,' + (hurtFlash * 0.35).toFixed(3) + ')'); }
@@ -311,27 +404,44 @@
   const SPLAT = { light: '#f6cf3e', dark: '#6a3a1a', cheese: '#ffd24a', pepperoni: '#c81e1e', supreme: '#2f9e3a' };
   function float(text, x, y, color, size, T_) { floats.push({ text, x: Math.max(28, Math.min(F.w - 28, x)), y, color, size: size || 9, t: 0, T: T_ || 0.9 }); }
   function handle(e) {
-    if (e.type === 'send') { lastSend = clock; sendKind = (e.kind === 'light' || e.kind === 'dark') ? 'beer' : 'pizza'; tone(sendKind === 'beer' ? 520 : 390, 0.09, 'triangle', 0.07, sendKind === 'beer' ? 780 : 590); }
-    else if (e.type === 'load') { if (G.isBeer(e.kind)) tone(240, 0.25, 'sine', 0.05, 520); else tone(120, 0.3, 'sawtooth', 0.03, 180); }
+    if (e.type === 'send') { if (G.isBeer(e.kind)) poured++; else fired++; cookSays('send'); lastSend = clock; sendKind = (e.kind === 'light' || e.kind === 'dark') ? 'beer' : 'pizza'; tone(sendKind === 'beer' ? 520 : 390, 0.09, 'triangle', 0.07, sendKind === 'beer' ? 780 : 590); }
+    else if (e.type === 'load') { if (e.kind === 'supreme') cookSays('supreme'); if (G.isBeer(e.kind)) tone(240, 0.25, 'sine', 0.05, 520); else tone(120, 0.3, 'sawtooth', 0.03, 180); }
     else if (e.type === 'ready') { tone(G.isBeer(e.kind) ? 990 : 740, 0.1, 'triangle', 0.07); }
     else if (e.type === 'wait') tone(200, 0.05, 'square', 0.025);
     else if (e.type === 'move') tone(300, 0.03, 'square', 0.02);
-    else if (e.type === 'level') { banner = { text: 'Level ' + e.level, sub: e.place + ' · ' + e.guests + ' guests', color: '#f2c14e', t: 0, T: 2.2 }; tone(392, 0.1, 'triangle', 0.06); setTimeout(() => tone(523, 0.1, 'triangle', 0.06), 110); setTimeout(() => tone(659, 0.16, 'triangle', 0.06), 220); }
-    else if (e.type === 'cleared') { banner = { text: 'Cleared!', sub: '', color: '#8ff0a4', t: 0, T: T.breakTime - 0.4 }; for (let i = 0; i < 4; i++) setTimeout(() => tone(523 * Math.pow(1.26, i), 0.12, 'triangle', 0.07), i * 90); }
+    else if (e.type === 'enter') { if (e.wants.length > 1) cookSays('combo'); else if (s.guests.filter(g => g.state === 'walk').length >= 6) cookSays('busy'); }
+    else if (e.type === 'level') { banner = { text: 'Level ' + e.level, place: e.place, sub: punchline(e.place, e.level), color: '#f2c14e', t: 0, T: 3 }; if (e.level === 1) cookSays('open', true); tone(392, 0.1, 'triangle', 0.06); setTimeout(() => tone(523, 0.1, 'triangle', 0.06), 110); setTimeout(() => tone(659, 0.16, 'triangle', 0.06), 220); }
+    else if (e.type === 'cleared') { cookSays('cleared', true); banner = { text: 'Cleared!', sub: '', color: '#8ff0a4', t: 0, T: T.breakTime - 0.4 }; for (let i = 0; i < 4; i++) setTimeout(() => tone(523 * Math.pow(1.26, i), 0.12, 'triangle', 0.07), i * 90); }
     else if (e.type === 'part') tone(700, 0.07, 'triangle', 0.06);
-    else if (e.type === 'served') { float('+1', guestX(e.lane) + 4, e.y - 30, '#8ff0a4', 11); tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1320, 0.12, 'triangle', 0.07), 70); }
+    else if (e.type === 'served') { const who = s.guests.find(g => g.id === e.id); if (who) guestSays(who, e.kind); float('+1', guestX(e.lane) + 4, e.y - 30, '#8ff0a4', 11); tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1320, 0.12, 'triangle', 0.07), 70); }
     else if (e.type === 'hit') {
       hurtFlash = 1; shake = 1; tone(160, 0.3, 'sawtooth', 0.08, 70);
+      if (s.lives > 0) cookSays(s.lives === 1 && Math.random() < 0.5 ? 'last' : e.why, true);
       if (navigator.vibrate) try { navigator.vibrate(60); } catch (err) { }
       if (e.why !== 'angry') { float(WHY[e.why], e.why === 'wasted' ? tableX(e.lane) - 10 : guestX(e.lane) + 8, Math.max(52, e.y + (e.why === 'wasted' ? 26 : -6)), '#ff6b70', 9, 1.1); splats.push({ x: e.why === 'wasted' ? tableX(e.lane) : guestX(e.lane) + 6, y: e.why === 'wasted' ? F.topY + 2 : e.y - 14, t: 0, color: SPLAT[e.kind] }); }
     }
-    else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); setTimeout(showOver, 1100); tryStart.over(s.score); } // the Arcade saves the score
+    else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); bestBefore = best(); cookSays('over', true); setTimeout(showOver, 1500); tryStart.over(s.score); } // the Arcade saves the score
   }
+  // one review under the tab. The stars go by guests served: under 5, 5, 15, 35, and 70 or more
+  const REVIEWS = {
+    1: ['Waited forever. Goblin ate my shoe. One star.', 'I ordered a beer and got a lecture. One star.', 'The cook cried. Then I cried. One star.', 'My pizza hit the wall. The wall liked it. One star.'],
+    2: ['Pizza arrived. Not mine, but it arrived. Two stars.', 'The dark beer was mostly foam and regret. Two stars.', 'I have had worse. In prison. Two stars.'],
+    3: ['Fine. It was fine. Everyone calm down. Three stars.', 'Got my order on the second try. Three stars.', 'The moustache was the best part. Three stars.'],
+    4: ['Fast, hot, and only slightly thrown at me. Four stars.', 'Would bring my goat again. Four stars.', 'Nobody stabbed me. Lovely evening. Four stars.'],
+    5: ['Would be haunted here again. Five stars.', 'I have never been served so hard. Five stars.', 'Tell the cook I love him. Five stars.', 'I came for a beer and left a better man. Five stars.'],
+  };
   function showOver() {
-    const old = best(), n = s.score; if (n > old) saveBest(n);
-    $('final').textContent = (n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests') + ' and reached level ' + Math.max(1, s.level);
+    const old = bestBefore, n = s.score; if (n > old) saveBest(n);
+    // the tab: four lines, then what one guest thought of the place
+    $('rServed').textContent = n; $('rLevel').textContent = Math.max(1, s.level); $('rBeers').textContent = poured; $('rPizzas').textContent = fired;
+    const stars = n >= 70 ? 5 : n >= 35 ? 4 : n >= 15 ? 3 : n >= 5 ? 2 : 1, set = REVIEWS[stars];
+    $('stars').textContent = '★'.repeat(stars) + '☆'.repeat(5 - stars); $('stars').setAttribute('aria-label', stars + ' out of 5 stars');
+    $('review').textContent = '"' + set[Math.floor(Math.random() * set.length)] + '"';
+    $('reviewer').textContent = ['The Goblin', 'A Cloaked Stranger', 'The Village Idiot', 'The Hunchback'][Math.floor(Math.random() * 4)];
     $('finalSub').textContent = n > old && n > 0 ? 'A new best for you!' : 'Your best: ' + Math.max(old, n);
-    $('overCard').classList.remove('hidden');
+    const r = $('receipt'); r.classList.remove('print'); void r.offsetWidth; r.classList.add('print');
+    $('overCard').classList.remove('hidden'); $('pt').classList.add('closed');
+    for (let i = 0; i < 7; i++) setTimeout(() => tone(1800 + (i % 2) * 300, 0.03, 'square', 0.02), i * 110); // the printer
   }
 
   // ---------- the loop ----------
@@ -343,6 +453,9 @@
     if (Math.abs(cookAt(s.lane) - cookX) > F.laneW * 1.5) cookX = cookAt(s.lane); // going round the end: no slide across the room
     cookX += (cookAt(s.lane) - cookX) * Math.min(1, dt * 28);
     if (banner) { banner.t += dt; if (banner.t >= banner.T) banner = null; }
+    if (cookSay) { cookSay.t += dt; if (cookSay.t >= cookSay.T) cookSay = null; } cookCool = Math.max(0, cookCool - dt);
+    for (const q of says) q.t += dt; says = says.filter(q => q.t < q.T);
+    for (const b of bells) b.t += dt; bells = bells.filter(b => b.t < 3);
     for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < f.T);
     for (const p of splats) p.t += dt; splats = splats.filter(p => p.t < 0.7);
     if (mode === 'over') for (const g of s.guests) if (g.state === 'angry') g.t = Math.min(g.t + dt, T.angryTime - 0.01); // the last one keeps yelling
@@ -353,7 +466,8 @@
 
   function start() {
     s = G.newGame(); mode = 'play'; floats = []; splats = []; banner = null; hurtFlash = shake = 0; cookX = cookAt(s.lane);
-    $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
+    poured = fired = 0; cookSay = null; cookCool = 0; says = []; bells = [];
+    $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden'); $('pt').classList.remove('closed');
     tone(440, 0.08, 'triangle', 0.06); setTimeout(() => tone(660, 0.12, 'triangle', 0.06), 90);
   }
 
@@ -368,14 +482,21 @@
   window.addEventListener('keydown', e => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (mode !== 'play') { if ((k === ' ' || k === 'Enter') && (mode === 'start' || performance.now() - overAt > 1300)) { e.preventDefault(); tryStart(); } return; }
+    if (mode !== 'play') { if ((k === ' ' || k === 'Enter') && (mode === 'start' || performance.now() - overAt > 2600)) { e.preventDefault(); tryStart(); } return; }
     if (k === 'ArrowLeft') { e.preventDefault(); step('left', -1); }
     else if (k === 'ArrowRight') { e.preventDefault(); step('right', 1); }
     else if (KEYS[k]) press(KEYS[k]);
   });
   // The Arcade (arcade/cabinet.js) draws the Start and Play again buttons, and a game only starts once a credit is used.
   const tryStart = window.ARCADE.cabinet('pizza', start);
-  $('sound').addEventListener('click', () => { soundOn = !soundOn; $('sound').setAttribute('aria-pressed', String(soundOn)); $('sound').textContent = soundOn ? 'Sound on' : 'Sound off'; });
+  // the sound button is a small speaker in the top row
+  const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
+  function soundUi() {
+    const b = $('sound'); b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', soundOn ? 'Sound is on' : 'Sound is off');
+    b.innerHTML = SPEAKER + (soundOn ? '<path d="M13 7a4.5 4.5 0 010 6M15 4.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' : '<path d="M13 7.5l5 5M18 7.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>');
+  }
+  $('sound').addEventListener('click', () => { soundOn = !soundOn; soundUi(); });
+  soundUi();
 
   cookX = cookAt(s.lane);
   // for checking the screen by hand or from a test browser. The card game does not use this.

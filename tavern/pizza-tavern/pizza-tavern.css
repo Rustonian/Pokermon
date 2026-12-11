@@ -1,41 +1,67 @@
-/* Pizza Tavern. Same tavern colors as darts and trebuchet, copied here so this page stands alone. */
+/* Pizza Tavern: the page is one arcade cabinet, framed the same way as Trebuchet of the Dead. Navigation and coins
+   along the top, the lit title on its own, a row of lit readouts, the screen in its bezel, and the control deck.
+   Same tavern colors as the other machines, copied here so this page stands alone. */
 :root {
-  --bg: #24130a; --panel: #33200f; --line: #8a6238;
+  --bg: #170c06; --panel: #33200f; --line: #8a6238;
   --text: #f8ecd6; --dim: #e3c9a4; --gold: #f2c14e; --on-gold: #2a1d00; --red: #e5484d;
-  --font: Inter, system-ui, sans-serif; --display: Cinzel, Georgia, serif;
+  --body: #6b1f1a; --body2: #3d100d; --glow: #ffb35a; /* this cabinet's paint, the same as its picture in the Arcade */
+  --font: Inter, system-ui, sans-serif; --display: Cinzel, Georgia, serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 var(--font); }
 body { min-height: 100dvh; overscroll-behavior: none;
-  background: repeating-linear-gradient(90deg, transparent 0 94px, #00000059 94px 96px, #ffffff0a 96px 97px), var(--bg); }
+  background: radial-gradient(90% 50% at 50% -10%, #000000b0, transparent 70%), repeating-linear-gradient(90deg, transparent 0 94px, #00000066 94px 96px, #ffffff08 96px 97px), var(--bg); }
 button { font: inherit; color: inherit; cursor: pointer; }
 .hidden { display: none !important; }
 
-#pt { max-width: 460px; margin: 0 auto; padding: 8px 12px calc(14px + env(safe-area-inset-bottom)); text-align: center; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
-  background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; color: var(--dim); }
-.chip[aria-pressed="false"] { opacity: .6; }
+/* the cabinet */
+#pt { max-width: 460px; min-height: 100dvh; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 9px calc(8px + env(safe-area-inset-bottom)); text-align: center;
+  background: linear-gradient(180deg, var(--body), var(--body2)); border-left: 3px solid #0b0603; border-right: 3px solid #0b0603;
+  box-shadow: 0 0 60px -10px var(--glow), inset 0 0 0 2px #ffffff10; }
 
-.hud { display: grid; grid-template-columns: 1fr 1fr 1.25fr 1fr; gap: 6px; margin: 6px 0; }
-.hud div { background: var(--panel); border: 2px solid #00000055; border-radius: 8px; padding: 2px 4px; }
-.hud span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
-.hud b { font-family: var(--display); font-weight: 900; font-size: 20px; line-height: 1.1; }
-.hud .lives { color: var(--red); letter-spacing: 2px; font-family: var(--font); }
-.hud .lives s { color: #00000066; text-decoration: none; }
+/* navigation and coins, above the title: back to cards on the left; sound, add a coin and back to arcade on the right */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.topbar .tbr { display: flex; gap: 5px; }
+.tb { display: inline-flex; align-items: center; gap: 4px; height: 27px; padding: 0 8px; border-radius: 8px; border: 1px solid #0b0603; background: #00000059; color: var(--dim);
+  font: 600 12px var(--font); text-decoration: none; white-space: nowrap; touch-action: manipulation; }
+.tb.gold { color: var(--gold); border-color: #8a5a12; font-weight: 800; }
+.tb.icon { width: 27px; padding: 0; justify-content: center; } .tb.icon svg { width: 16px; height: 16px; }
+.tb[aria-pressed="false"] { opacity: .55; }
+.tb[disabled] { opacity: .45; }
+.tb .arc-coin { width: 15px; height: 15px; }
+@media (max-width: 400px) { .tb .w { display: none; } .tb .c { text-transform: capitalize; } }
+
+/* the title, centered and lit, with nothing else beside it */
+.marquee { margin: 0 0 6px; padding: 5px 6px 4px; border: 2px solid #0b0603; border-radius: 9px; line-height: 1;
+  background: linear-gradient(180deg, #fffbe6, #ffe9c4); box-shadow: 0 0 18px var(--glow), inset 0 -7px 12px #00000029; }
+h1 { margin: 0; font: inherit; color: #1a0f06; }
+h1 b { display: block; font: 900 clamp(22px, 7.4vw, 32px)/1 var(--display); letter-spacing: 1px; }
+h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1 var(--display); letter-spacing: 4px; text-transform: uppercase; color: #7a3a08; }
+
+/* lit readouts */
+.hud { display: grid; grid-template-columns: 1.05fr .8fr 1.3fr 1.05fr .95fr; gap: 4px; margin: 0 0 6px; }
+.hud div { background: #0d0303; border: 2px solid #0b0603; border-radius: 6px; padding: 2px 2px 3px; box-shadow: inset 0 0 8px #000; min-width: 0; }
+.hud span { display: block; font-size: 8.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: #b98a7a; }
+.hud b { display: block; font: 800 18px/1.05 var(--mono); color: #ffb23c; text-shadow: 0 0 7px #ff8a1fa0; letter-spacing: .5px; }
+.hud .lives { color: #ff4a3c; text-shadow: 0 0 7px #ff3b1fa0; letter-spacing: 1px; font-size: 15px; line-height: 1.26; font-family: var(--font); }
+.hud .lives s { color: #ffffff2e; text-shadow: none; text-decoration: none; }
+.hud .cr b { color: #ff5a3c; text-shadow: 0 0 8px #ff3b1fb0; }
 .hud .lives.hit { animation: shake .35s; }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
-/* the room keeps its shape and shrinks to leave room for the buttons on short phones */
-.stage { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - 312px) * 200 / 300)); min-width: 200px; aspect-ratio: 200 / 300; }
-#room { display: block; width: 100%; height: 100%; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; background: #2e1c0f; }
-.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
-  background: #140a04d9; border-radius: 6px; animation: fade .3s ease-out; }
+/* the screen in its bezel. The room keeps its shape and shrinks to leave room for the controls on short phones */
+.bezel { width: fit-content; margin: 0 auto; padding: 6px; background: #0b0603; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff14, 0 3px 0 #00000066; }
+.stage { position: relative; width: min(calc(100vw - 36px), 424px, calc((100dvh - var(--chrome, 350px)) * 200 / 300)); min-width: 130px; aspect-ratio: 200 / 300; }
+#room { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 5px; background: #2e1c0f; }
+/* scan lines and a shine on the glass, under the cards */
+.stage::after { content: ''; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; z-index: 1;
+  background: repeating-linear-gradient(180deg, transparent 0 3px, #0000001f 3px 4px), radial-gradient(120% 80% at 25% 0, #ffffff14, transparent 45%); }
+.overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px;
+  background: #140a04e0; border-radius: 5px; animation: fade .3s ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .overlay .title { font-family: var(--display); font-weight: 900; font-size: 30px; line-height: 1.1; color: var(--gold); }
 .overlay .title.lost { color: var(--red); font-size: 26px; }
-.overlay p { margin: 0 0 4px; color: var(--dim); max-width: 270px; }
+.overlay p { margin: 0 0 4px; color: var(--dim); max-width: 270px; font-size: 14px; }
 .overlay .final { font-weight: 800; font-size: 17px; max-width: 250px; }
 .overlay .sub { color: var(--dim); margin-bottom: 6px; }
 .overlay .big { max-width: 220px; }
@@ -44,9 +70,10 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
   border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
 
-/* the menu under the counter: two beers, three pizzas. Tap to make, tap again when ready to send. */
-.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; user-select: none; -webkit-user-select: none; }
-.key { position: relative; min-height: 84px; padding: 4px 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+/* the control deck: the menu (two beers, three pizzas; tap to make, tap again when ready to send) over the two arrows */
+.deck { margin-top: 8px; padding: 8px 7px 9px; border: 2px solid #0b0603; border-radius: 10px; background: linear-gradient(180deg, #3a2a1a, #24170c); box-shadow: inset 0 2px 0 #ffffff1c, inset 0 0 0 1px #00000040; }
+.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; user-select: none; -webkit-user-select: none; }
+.key { position: relative; min-height: 80px; min-width: 0; padding: 4px 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 12px; box-shadow: 0 4px 0 #00000077; touch-action: none; color: var(--text); }
 .key b { font-size: 11px; font-weight: 800; line-height: 1.1; letter-spacing: -.2px; }
 .key i { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
@@ -61,13 +88,61 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .key.on, .key:active { transform: translateY(3px); box-shadow: 0 1px 0 #00000077; }
 /* the two arrows that move you, under the menu */
 .arrows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; user-select: none; -webkit-user-select: none; }
-.arrow { min-height: 56px; font-size: 26px; line-height: 1; color: var(--text); background: linear-gradient(180deg, #5a3a1c, #3d2612); border: 2px solid #120904; border-radius: 12px; box-shadow: 0 4px 0 #00000077; touch-action: none; }
+.arrow { min-height: 52px; font-size: 26px; line-height: 1; color: var(--text); background: linear-gradient(180deg, #5a3a1c, #3d2612); border: 2px solid #120904; border-radius: 12px; box-shadow: 0 4px 0 #00000077; touch-action: none; }
 .arrow.on, .arrow:active { transform: translateY(3px); box-shadow: 0 1px 0 #00000077; background: #6b4423; }
-.keys { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
-@media (hover: none) { .keys { display: none; } }
+/* narrow phones */
+@media (max-width: 350px) {
+  .tb { padding: 0 6px; font-size: 11.5px; } .topbar .tbr { gap: 4px; }
+  .hud b { font-size: 16px; } .hud .lives { font-size: 12px; line-height: 1.4; letter-spacing: 0; } .hud span { font-size: 7.5px; letter-spacing: .4px; }
+  .key b { font-size: 9.5px; } .key canvas { width: 40px; height: 40px; } .pad { gap: 4px; } .key.pizza:nth-child(3) { margin-left: 2px; }
+  .overlay p { font-size: 12.5px; }
+}
+/* a short screen: the title goes on one line and the controls are a little shorter, so the room keeps its size */
+@media (max-height: 700px) {
+  :root { --chrome: 300px; }
+  .marquee { padding: 4px 6px 3px; } h1 b, h1 small { display: inline; } h1 b { font-size: clamp(15px, 5vw, 20px); letter-spacing: .5px; } h1 small { font-size: clamp(9px, 2.9vw, 12px); letter-spacing: 2px; margin-left: 5px; }
+  .key { min-height: 70px; } .key canvas { width: 40px; height: 40px; } .arrow { min-height: 44px; font-size: 22px; } .arrows { margin-top: 6px; }
+  .overlay { gap: 5px; padding: 10px; } .overlay p { font-size: 12.5px; line-height: 1.25; }
+}
+/* when the place has closed, the controls step back so a long ending on a small phone has a clean place to run onto */
+#pt.closed .deck { visibility: hidden; }
+/* the start card may run a little past the screen on the smallest phones rather than spill out both ends */
+#startCard { bottom: auto; min-height: 100%; z-index: 4; }
+@media (max-width: 350px) { .overlay .title { font-size: 22px; } .overlay p { font-size: 12px; line-height: 1.25; } .overlay { padding: 10px 9px; gap: 4px; } }
+#pt #overCard { background: #140a04f2; } /* the tavern's own dark, not the night field's */
 
-.how { margin: 12px 0 6px; text-align: left; background: var(--panel); border-radius: 10px; padding: 8px 12px; color: var(--dim); }
-.how summary { cursor: pointer; font-weight: 800; color: var(--text); }
-.how ol { margin: 8px 0; padding-left: 20px; }
-.how p { margin: 6px 0 2px; }
-.back { display: inline-block; margin-top: 8px; color: var(--dim); }
+/* ---------- opening: the sign on the door flips from Closed to Open, then Start flashes and waits ---------- */
+.doorsign { position: relative; width: 150px; height: 84px; perspective: 500px; margin-bottom: 2px; }
+.doorsign .chain { position: absolute; left: 50%; top: 0; width: 96px; height: 26px; margin-left: -48px; border: 2px solid #8a8a94; border-bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+.doorsign .board { position: absolute; left: 0; right: 0; top: 24px; height: 58px; transform-style: preserve-3d; transform-origin: 50% 0; animation: signflip 1.5s .5s cubic-bezier(.3, .1, .3, 1.25) both, signswing 2.6s 2s ease-in-out infinite alternate; }
+.doorsign b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  font: 900 26px var(--display); letter-spacing: 3px; text-transform: uppercase; border: 3px solid #120904; border-radius: 8px; box-shadow: inset 0 0 0 2px #ffffff30, 0 4px 0 #00000066; }
+.doorsign .shut { background: linear-gradient(180deg, #8a2a22, #5a1612); color: #ffe9c4; }
+.doorsign .open { background: linear-gradient(180deg, #3d7a34, #24521f); color: #fffbe6; transform: rotateY(180deg); text-shadow: 0 0 10px #9be36a; }
+@keyframes signflip { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
+@keyframes signswing { from { rotate: -2.5deg; } to { rotate: 2.5deg; } }
+#startCard .title { font-size: 22px; opacity: .9; }
+#startCard [data-arc] { animation: fade .4s 1.9s both; }
+#startCard [data-arc] .big { animation: flash .55s 2.3s steps(1) infinite; }
+@keyframes flash { 50% { filter: brightness(1.5); box-shadow: 0 4px 0 #8a5a12, 0 0 22px #ffe08a; } }
+
+/* ---------- closing: the tab prints out, with one guest's review under it ---------- */
+.receipt { width: min(214px, 92%); padding: 10px 12px 12px; color: #2a2118; text-align: center; background: #fbf6e9; font-family: var(--mono);
+  box-shadow: 0 3px 10px #00000080; transform-origin: 50% 0;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat, conic-gradient(from -45deg at 50% 0, #000 90deg, #0000 0) bottom / 10px 6px repeat-x;
+          mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat, conic-gradient(from -45deg at 50% 0, #000 90deg, #0000 0) bottom / 10px 6px repeat-x; }
+.receipt.print { animation: print .9s steps(9) both; }
+@keyframes print { from { clip-path: inset(0 0 100% 0); translate: 0 -12px; } to { clip-path: inset(0 0 0 0); translate: 0 0; } }
+.receipt .shop { display: block; font: 900 16px var(--display); letter-spacing: 1px; }
+.receipt small { display: block; font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #7a6a55; padding-bottom: 6px; border-bottom: 1px dashed #2a211880; }
+.receipt dl { margin: 6px 0; padding: 0 0 6px; border-bottom: 1px dashed #2a211880; }
+.receipt dl div { display: flex; align-items: baseline; gap: 4px; font-size: 12px; font-weight: 700; line-height: 1.5; }
+.receipt dt { white-space: nowrap; } .receipt dl div::after { content: ''; order: 1; flex: 1; border-bottom: 1px dotted #2a211899; translate: 0 -3px; }
+.receipt dd { order: 2; margin: 0; font-weight: 800; font-size: 14px; }
+.receipt .stars { font-size: 17px; letter-spacing: 2px; color: #c98a12; line-height: 1.1; }
+.receipt q { display: block; margin: 3px 0 2px; font: italic 600 11.5px/1.3 Georgia, serif; quotes: none; }
+.receipt cite { display: block; font: 700 9px var(--font); letter-spacing: .5px; text-transform: uppercase; color: #7a6a55; }
+.receipt cite::before { content: 'signed, '; text-transform: none; font-style: italic; font-weight: 600; }
+.overlay .sub { margin: 2px 0 2px; font-size: 13px; }
+@media (max-width: 350px), (max-height: 600px) { .doorsign { scale: .8; margin: -8px 0 -6px; } .receipt { padding: 8px 9px 10px; } .receipt dl div { font-size: 11px; } .receipt q { font-size: 10.5px; } }
+@media (prefers-reduced-motion: reduce) { .doorsign .board { animation: signflip .01s both; } #startCard [data-arc] .big { animation: none; } .receipt.print { animation: none; } }

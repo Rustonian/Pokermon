@@ -8,71 +8,53 @@
 <title>Trebuchet of the Dead · Motley52 Arcade</title>
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="trebuchet.css?v=7">
-<link rel="stylesheet" href="../../arcade/cabinet.css?v=3">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="trebuchet.css?v=9">
+<link rel="stylesheet" href="../../arcade/cabinet.css?v=4">
 </head>
 <body>
 <main id="treb">
-  <nav class="topbar" aria-label="Ways out">
-    <a class="tb" href="../../"><span aria-hidden="true">◀</span> Back to cards</a>
+  <nav class="topbar" aria-label="Ways out and coins">
+    <a class="tb" href="../../"><span aria-hidden="true">◀</span> <span class="w">Back to </span><span class="c">cards</span></a>
     <span class="tbr">
+      <button class="tb icon" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
       <button class="tb gold" type="button" data-arc-coin disabled>Add a coin</button>
-      <a class="tb" href="../../arcade/">Back to arcade</a>
+      <a class="tb" href="../../arcade/"><span class="w">Back to </span><span class="c">arcade</span></a>
     </span>
   </nav>
-  <header>
-    <h1>Trebuchet of the Dead</h1>
-    <div class="chips">
-      <button class="chip round" id="info" type="button" aria-label="How to play">i</button>
-      <span class="chip" data-arc-credits>Credits -</span>
-      <button class="chip round" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
-    </div>
-  </header>
+
+  <div class="marquee"><h1><b>Trebuchet</b><small>of the Dead</small></h1></div>
 
   <div class="hud">
     <div><span>Score</span><b id="score">0</b></div>
     <div><span>Wave</span><b id="wave">-</b></div>
     <div><span>Lives</span><b id="lives" class="lives">♥♥♥</b></div>
     <div><span>Best</span><b id="best">0</b></div>
+    <div class="cr"><span>Credits</span><b data-arc-credits="n">--</b></div>
   </div>
 
-  <div class="stage">
-    <canvas id="field" aria-label="The field"></canvas>
-    <div class="overlay" id="startCard">
-      <div class="title">Hold the line</div>
-      <p>The horde is coming down the hill. Four orcs, one trebuchet, three lives.</p>
-      <div data-arc="Start"></div>
-    </div>
-    <div class="overlay hidden" id="overCard">
-      <div class="title lost">Overrun</div>
-      <div class="final" id="final"></div>
-      <div class="sub" id="finalSub"></div>
-      <div data-arc="Play again"></div>
-    </div>
-    <div class="overlay info hidden" id="infoCard" role="dialog" aria-label="How to play">
-      <div class="title small">How to play</div>
-      <ol>
-        <li>Hold left or right and the orcs push the trebuchet along the bottom.</li>
-        <li>The lever on the right sets how far the rock flies. Drag it up to throw further and down to throw shorter. There are 5 notches and no crosshair, so learn where each one lands.</li>
-        <li>Fire when the bar on the button is full. The rock lands straight ahead of where you fired it and hits everything near where it lands.</li>
-        <li>Anything that reaches the trebuchet costs a life. Lose all 3 and the horde wins.</li>
-      </ol>
-      <p><b>Bombs:</b> you get 3 at the start of every wave, thrown with the Bomb button. A bomb blasts more than twice as wide as a rock and hits twice as hard. Unused bombs are not carried over.</p>
-      <p><b>The horde:</b> zombies take one hit. Ghosts (from wave 2) are half again as fast. Trolls (from wave 3) are big and slow and take two hits. Stone trolls (from wave 6) take three. Skeletons climb out of the ground in the middle of the field.</p>
-      <p><b>Power-ups:</b> every ghost, troll, stone troll and skeleton drops one where it falls. Land a shot on it to take it, before it fades. Each lasts 15 seconds:</p>
-      <ul>
-        <li><b>Fire rocks</b> leave a wide patch of ground burning for 10 seconds, and anything that walks into it burns.</li>
-        <li><b>Snowballs</b> fire on their own, fast, wherever the lever points, and freeze anything they don't finish.</li>
-        <li><b>Water balloons</b> hit as hard as a rock and leave mud for 10 seconds. Everything that wades through the mud moves at half speed.</li>
-      </ul>
-      <p>Points: 1 for each hit it takes to finish something, so a troll is worth 2 and a stone troll 3.</p>
-      <p><b>Trophies:</b> the three best scores on this machine hold the gold, silver and bronze Zombie trophy. It sits in your Trophy Cabinet for as long as you stay in the top three.</p>
-      <p class="keys">Keyboard: ← → push, ↑ ↓ lever, space fires, B throws a bomb.</p>
-      <button class="big" id="infoClose" type="button">Back to the fight</button>
+  <div class="bezel">
+    <div class="stage">
+      <canvas id="field" aria-label="The field"></canvas>
+      <div class="overlay" id="startCard">
+        <div class="title">Hold the line</div>
+        <div data-arc="Start"></div>
+      </div>
+      <div class="overlay hidden" id="overCard">
+        <div class="fell"><small>Here fell</small><b id="tombName"></b></div>
+        <div class="graves" id="graves">
+          <div class="tomb"><small>Points</small><b id="tPoints">0</b></div>
+          <div class="tomb"><small>Smashed</small><b id="tSmashed">0</b></div>
+          <div class="tomb"><small>Waves held</small><b id="tWaves">0</b></div>
+          <div class="tomb"><small>Rocks flung</small><b id="tFlung">0</b></div>
+        </div>
+        <i class="epitaph" id="epitaph"></i>
+        <div data-arc="Play again"></div>
+      </div>
     </div>
   </div>
 
+  <div class="deck">
   <div class="pad" id="pad">
     <div class="move">
       <button class="key" id="left" type="button" aria-label="Push left">◀</button>
@@ -88,11 +70,12 @@
       <small>Near</small>
     </div>
   </div>
+  </div>
 
 </main>
 <script src="../../config.js?v=1"></script>
-<script src="../../arcade/cabinet.js?v=3"></script>
-<script src="logic.js?v=7"></script>
-<script src="trebuchet.js?v=7"></script>
+<script src="../../arcade/cabinet.js?v=4"></script>
+<script src="logic.js?v=8"></script>
+<script src="trebuchet.js?v=9"></script>
 </body>
 </html>

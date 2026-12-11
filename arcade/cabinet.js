@@ -184,7 +184,11 @@
     }
     function draw() {
       var n = A.credits[machine] || 0, html;
-      if (chip) chip.textContent = !A.ready || !A.signedIn || A.closed ? 'Credits -' : 'Credits ' + n;
+      if (chip) {
+        var none = !A.ready || !A.signedIn || A.closed;
+        if (chip.getAttribute('data-arc-credits') === 'n') chip.textContent = none ? '--' : (n < 10 ? '0' : '') + n; // just the number, for a machine that shows it as a lit readout
+        else chip.textContent = none ? 'Credits -' : 'Credits ' + n;
+      }
       if (coinBtn) {
         var can = A.ready && A.signedIn && !A.closed;
         coinBtn.disabled = !can || !!A.busy || A.coins < 1;
