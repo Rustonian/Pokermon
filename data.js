@@ -14,7 +14,7 @@
 // `selfKO: true` (The Plague) knocks the attacker out after the attack resolves. Effect `plague` infects the opposing Arena Player and every opposing Bench Player.
 // `benchTeleport: true` (Mage) lets a Player on the Bench swap into the Arena for free, as the turn's retreat.
 // `event: 'xmas'` marks a Christmas-only Player: it is dealt only in the Christmas deck, and only if SKINS.xmas.only lists it
-// (see SKINS and SEASON at the bottom; Lump of Coal and Gingerbread Man are built but not listed).
+// (see SKINS and SEASON at the bottom; Gingerbread Man is built but not listed).
 // It is left out of the regular roster count, the Collector badge and Classic games. `event: 'xmas_old'` is a Christmas
 // Player from before the Christmas deck that became a regular Player's Christmas look: kept so old games open, never dealt.
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
@@ -204,7 +204,7 @@
     { id: 'snowman', icon: '☃️', name: 'Abominable Snowman', short: 'Snowman', cls: 'brute', hp: 140, retreat: 2, paper: 65, event: 'xmas_old', attacks: [
       { name: 'Snowball', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Deep Freeze', dmg: 50, total: 22, min: 12, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
-    { id: 'grinch', icon: '🎅🟩', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, paper: 69, event: 'xmas', revives: true, reviveName: 'Change of Heart',
+    { id: 'grinch', icon: '👿', name: 'Mr Grinch', cls: 'cunning', hp: 90, retreat: 1, paper: 69, event: 'xmas', revives: true, reviveName: 'Change of Heart',
       ability: 'Change of Heart: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Garlic Breath', dmg: 40, total: 8, min: 4 },
       { name: 'Steal Christmas', dmg: 0, total: 24, min: 14, effect: 'stealxmas', once: true, text: 'Steals the highest attached card from every opposing Player and attaches them to him. Once per game' } ] },
@@ -271,9 +271,10 @@
       good_king:        { name: 'Jolly St Nick', icon: '🎅', attacks: ['Christmas Feast', 'The Bag'] },
       stressed_mom:     { name: 'Stressed Mom', icon: '🤦‍♀️', ability: "Mom's Taxi", attacks: ['Hot Cocoa', 'Anxiety Attack'] },
       kraken:           { name: 'Kraumpus', icon: '👹', attacks: ['Birch Slap', 'Into the Sack'] },
+      street_rat:       { name: 'Ugly Sweater', icon: '👕🎄', attacks: ['Scratchy Wool', 'Party Pooper'] },
     },
     activities: {},
-    only: ['grinch', 'xmas_tree', 'sugar_plum'],
+    only: ['grinch', 'xmas_tree', 'sugar_plum', 'coal'],
     extras: [],
     // Dec 10: the full Christmas deck (every Player and Activity card renamed) was tried and dropped the same day. Its
     // names are kept here, unused, in case any are wanted again: move a line up into `players` or `activities` to use it.

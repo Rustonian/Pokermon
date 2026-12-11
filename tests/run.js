@@ -649,11 +649,11 @@ rules();
     ok(!p.ability === !x.ability, 'Christmas deck', `${x.name}: ability mismatch`);
   }
   for (const a of D.ACTIVITIES) ok(E.act({ xmas: true }, a.id).name === (X.activities[a.id] ? X.activities[a.id].name : a.name) && E.act(null, a.id).name === a.name, 'Christmas deck', `Activity card ${a.name} is named wrongly`);
-  ok(Object.keys(X.players).length === 8 && X.only.join() === 'grinch,xmas_tree,sugar_plum', 'Christmas deck', 'the Christmas deck is not the eight swaps and three additions Ruston chose on Dec 10');
+  ok(Object.keys(X.players).length === 9 && X.only.join() === 'grinch,xmas_tree,sugar_plum,coal', 'Christmas deck', 'the Christmas deck is not the nine swaps and four additions Ruston chose on Dec 10');
   ok(E.poolFor({ xmas: true }).length === E.REGULAR.length + X.only.length && !E.poolFor({ xmas: true }).some(p => p.event && !X.only.includes(p.id)), 'Christmas deck', 'the Christmas pool is not the 36 plus the listed Christmas-only Players');
   for (let s = 1; s <= 300; s++) {
     const st = E.newGame(['A', 'B'], seeded(s), { xmas: true }), cs = st.players.flatMap(P => Object.values(P.chars));
-    ok(st.xmas && cs.every(c => c.x === 1 && !old.includes(c.cid) && c.cid !== 'coal' && c.cid !== 'gingerbread'), 'Christmas deck', `seed ${s}: a Christmas game dealt an old or unmarked Player`);
+    ok(st.xmas && cs.every(c => c.x === 1 && !old.includes(c.cid) && c.cid !== 'gingerbread'), 'Christmas deck', `seed ${s}: a Christmas game dealt an old or unmarked Player`);
     ok(cs.every(c => E.def(c).name === (E.XDEF[c.cid] || E.BY_ID[c.cid]).name), 'Christmas deck', `seed ${s}: a Player is not under its Christmas name`);
     const reg = E.newGame(['A', 'B'], seeded(s), {});
     ok(!reg.xmas && reg.players.every(P => Object.values(P.chars).every(c => !c.x && !D.PLAYERS.find(p => p.id === c.cid).event && E.def(c) === E.BY_ID[c.cid])), 'Christmas deck', `seed ${s}: a Classic game was touched by the Christmas deck`);
