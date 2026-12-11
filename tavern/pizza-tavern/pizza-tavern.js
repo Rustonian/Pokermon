@@ -10,7 +10,7 @@
 
   let s = G.newGame();
   let mode = 'start';            // start | play | over
-  let overAt = 0, cookX = 0, lastSend = -9, sendKind = '';
+  let overAt = 0, cookX = 0, lastSend = -9, sendKind = '', bestBefore = 0; // bestBefore: your best when this game ended, before its score was saved
   let floats = [], splats = [], hurtFlash = 0, shake = 0, clock = 0, banner = null;
   // each place has its own light, laid over the same room
   const TINTS = ['#00000000', '#2f9e3a26', '#2a6fd026', '#8a4ad02b', '#d0a02a24'];
@@ -325,13 +325,13 @@
       if (navigator.vibrate) try { navigator.vibrate(60); } catch (err) { }
       if (e.why !== 'angry') { float(WHY[e.why], e.why === 'wasted' ? tableX(e.lane) - 10 : guestX(e.lane) + 8, Math.max(52, e.y + (e.why === 'wasted' ? 26 : -6)), '#ff6b70', 9, 1.1); splats.push({ x: e.why === 'wasted' ? tableX(e.lane) : guestX(e.lane) + 6, y: e.why === 'wasted' ? F.topY + 2 : e.y - 14, t: 0, color: SPLAT[e.kind] }); }
     }
-    else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); setTimeout(showOver, 1100); tryStart.over(s.score); } // the Arcade saves the score
+    else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); bestBefore = best(); setTimeout(showOver, 1100); tryStart.over(s.score); } // the Arcade saves the score
   }
   function showOver() {
-    const old = best(), n = s.score; if (n > old) saveBest(n);
+    const old = bestBefore, n = s.score; if (n > old) saveBest(n);
     $('final').textContent = (n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests') + ' and reached level ' + Math.max(1, s.level);
     $('finalSub').textContent = n > old && n > 0 ? 'A new best for you!' : 'Your best: ' + Math.max(old, n);
-    $('overCard').classList.remove('hidden');
+    $('overCard').classList.remove('hidden'); $('pt').classList.add('closed');
   }
 
   // ---------- the loop ----------
@@ -353,7 +353,7 @@
 
   function start() {
     s = G.newGame(); mode = 'play'; floats = []; splats = []; banner = null; hurtFlash = shake = 0; cookX = cookAt(s.lane);
-    $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
+    $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden'); $('pt').classList.remove('closed');
     tone(440, 0.08, 'triangle', 0.06); setTimeout(() => tone(660, 0.12, 'triangle', 0.06), 90);
   }
 
@@ -375,7 +375,14 @@
   });
   // The Arcade (arcade/cabinet.js) draws the Start and Play again buttons, and a game only starts once a credit is used.
   const tryStart = window.ARCADE.cabinet('pizza', start);
-  $('sound').addEventListener('click', () => { soundOn = !soundOn; $('sound').setAttribute('aria-pressed', String(soundOn)); $('sound').textContent = soundOn ? 'Sound on' : 'Sound off'; });
+  // the sound button is a small speaker in the top row
+  const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
+  function soundUi() {
+    const b = $('sound'); b.setAttribute('aria-pressed', String(soundOn)); b.setAttribute('aria-label', soundOn ? 'Sound is on' : 'Sound is off');
+    b.innerHTML = SPEAKER + (soundOn ? '<path d="M13 7a4.5 4.5 0 010 6M15 4.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' : '<path d="M13 7.5l5 5M18 7.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>');
+  }
+  $('sound').addEventListener('click', () => { soundOn = !soundOn; soundUi(); });
+  soundUi();
 
   cookX = cookAt(s.lane);
   // for checking the screen by hand or from a test browser. The card game does not use this.
