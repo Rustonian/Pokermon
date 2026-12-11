@@ -62,17 +62,22 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 .overlay p { margin: 0 0 6px; color: var(--dim); max-width: 260px; }
 .overlay .big { max-width: 220px; }
 
-/* the end: a tombstone comes up with who fell and what they smashed */
-.tomb { width: min(210px, 86%); padding: 16px 12px 12px; margin-bottom: 4px; color: #1c2028; text-align: center;
-  background: linear-gradient(180deg, #a9b1bf, #7b8494 70%, #646c7a); border: 3px solid #2d323c; border-bottom-width: 5px;
-  border-radius: 105px 105px 8px 8px / 70px 70px 8px 8px; box-shadow: 0 8px 0 -2px #2a1f12, 0 10px 0 -2px #4a3820, inset 0 3px 0 #ffffff40, inset 0 -10px 16px #00000030; }
-.tomb.rise { animation: rise .7s cubic-bezier(.2, .9, .3, 1.15); }
-@keyframes rise { from { transform: translateY(70%) scaleY(.6); opacity: 0; } to { transform: none; opacity: 1; } }
-.tomb small { display: block; font: 700 10px var(--display); letter-spacing: 3px; text-transform: uppercase; color: #3a404c; }
-.tomb b { display: block; margin: 1px 0 5px; font: 900 17px/1.1 var(--display); text-shadow: 0 1px 0 #ffffff55; overflow-wrap: anywhere; }
-.overlay .tomb .final { font: 800 22px/1 var(--mono); color: #1c2028; text-shadow: 0 1px 0 #ffffff55; }
-.overlay .tomb .sub { margin: 3px 0 5px; font-size: 11.5px; font-weight: 700; color: #2d323c; }
-.tomb i { display: block; font: italic 600 11px Georgia, serif; color: #3a404c; }
+/* the end: four tombstones come up in a row, one for each number, under the name of who fell */
+.fell small { display: block; font: 700 10px var(--display); letter-spacing: 3px; text-transform: uppercase; color: var(--dim); }
+.fell b { display: block; font: 900 20px/1.1 var(--display); color: var(--text); overflow-wrap: anywhere; }
+.graves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; max-width: 330px; margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 4px solid #33401f; }
+.tomb { min-width: 0; padding: 14px 2px 7px; color: #1c2028; text-align: center;
+  background: linear-gradient(180deg, #a9b1bf, #7b8494 70%, #646c7a); border: 2px solid #2d323c; border-bottom-width: 4px;
+  border-radius: 46% 46% 5px 5px / 30px 30px 5px 5px; box-shadow: 0 6px 0 -2px #2a1f12, inset 0 2px 0 #ffffff40, inset 0 -8px 12px #00000030; }
+.tomb:nth-child(2) { transform: rotate(-2deg); } .tomb:nth-child(3) { transform: rotate(1.5deg) translateY(2px); }
+.graves.rise .tomb { animation: rise .6s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+.graves.rise .tomb:nth-child(2) { animation-delay: .22s; } .graves.rise .tomb:nth-child(3) { animation-delay: .44s; } .graves.rise .tomb:nth-child(4) { animation-delay: .66s; }
+@keyframes rise { from { translate: 0 80%; scale: 1 .5; opacity: 0; } to { translate: 0 0; scale: 1 1; opacity: 1; } }
+.tomb small { display: block; font: 800 8px/1.15 var(--font); letter-spacing: .6px; text-transform: uppercase; color: #333945; min-height: 2.3em; }
+.tomb b { display: block; font: 800 clamp(15px, 5.4vw, 23px)/1 var(--mono); text-shadow: 0 1px 0 #ffffff55; }
+.epitaph { display: block; margin: 2px 0 4px; font: italic 600 12px Georgia, serif; color: var(--dim); max-width: 280px; }
+/* a narrow field: two rows of two */
+@media (max-width: 350px), (max-height: 600px) { .graves { grid-template-columns: repeat(2, 1fr); max-width: 150px; gap: 5px 8px; } .tomb { padding-top: 10px; } .fell b { font-size: 16px; } }
 
 .big { width: 100%; padding: 14px; font: 900 20px var(--display); letter-spacing: 1px; color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d);
   border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
@@ -138,5 +143,5 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
   .marquee { padding: 4px 6px 3px; } h1 b, h1 small { display: inline; } h1 b { font-size: clamp(15px, 5vw, 20px); letter-spacing: .5px; } h1 small { font-size: clamp(9px, 2.9vw, 12px); letter-spacing: 2px; margin-left: 5px; }
   .pad { height: 134px; } .bomb { height: 40px; } .mid { gap: 7px; }
 }
-/* a short screen: a smaller tombstone */
-@media (max-height: 700px) { .tomb { padding: 12px 10px 8px; } .tomb b { font-size: 15px; } .overlay .tomb .final { font-size: 18px; } }
+/* when the stones are up, the controls step back so a long ending on a small phone has a clean place to run onto */
+#treb.fallen .deck { visibility: hidden; }

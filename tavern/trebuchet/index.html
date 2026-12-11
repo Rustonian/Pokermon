@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="trebuchet.css?v=8">
+<link rel="stylesheet" href="trebuchet.css?v=9">
 <link rel="stylesheet" href="../../arcade/cabinet.css?v=4">
 </head>
 <body>
@@ -41,13 +41,14 @@
         <div data-arc="Start"></div>
       </div>
       <div class="overlay hidden" id="overCard">
-        <div class="tomb" id="tomb">
-          <small>Here fell</small>
-          <b id="tombName"></b>
-          <div class="final" id="final"></div>
-          <div class="sub" id="finalSub"></div>
-          <i id="epitaph"></i>
+        <div class="fell"><small>Here fell</small><b id="tombName"></b></div>
+        <div class="graves" id="graves">
+          <div class="tomb"><small>Points</small><b id="tPoints">0</b></div>
+          <div class="tomb"><small>Smashed</small><b id="tSmashed">0</b></div>
+          <div class="tomb"><small>Waves held</small><b id="tWaves">0</b></div>
+          <div class="tomb"><small>Rocks flung</small><b id="tFlung">0</b></div>
         </div>
+        <i class="epitaph" id="epitaph"></i>
         <div data-arc="Play again"></div>
       </div>
     </div>
@@ -75,6 +76,6 @@
 <script src="../../config.js?v=1"></script>
 <script src="../../arcade/cabinet.js?v=4"></script>
 <script src="logic.js?v=8"></script>
-<script src="trebuchet.js?v=8"></script>
+<script src="trebuchet.js?v=9"></script>
 </body>
 </html>

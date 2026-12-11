@@ -15,6 +15,7 @@
   const held = { left: false, right: false, fire: false };
   let craters = [], bits = [], floats = [], banner = null, hurtFlash = 0, shake = 0;
   let intro = null;             // the cold open before a game: { t, long }
+  let flung = 0;                // rocks, balloons, snowballs and bombs thrown this game (for its tombstone)
   let fleeT = 0;                // seconds since the line fell (the orcs run, the arm drops)
   let bubble = null, bubbleCool = 0, lastLine = '', leverFuss = []; // what an orc is saying, and when they may speak again
 
@@ -444,7 +445,7 @@
   const KILL_BITS = { zombie: '#8fa67a', ghost: '#dceeff', skeleton: '#efe9d6', troll: '#7a8a3c', stoneTroll: '#7d8aa6' };
   function burst(x, y, n, colors, speed) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (0.3 + Math.random()) * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: colors[i % colors.length] }); } }
   function handle(e) {
-    if (e.type === 'fire') { firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); if (e.kind === 'bomb') { bombUi(); say(s.bombs === 0 ? 'noBombs' : 'bomb'); } else if (e.kind !== 'ice') say('fire'); }
+    if (e.type === 'fire') { flung++; firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); if (e.kind === 'bomb') { bombUi(); say(s.bombs === 0 ? 'noBombs' : 'bomb'); } else if (e.kind !== 'ice') say('fire'); }
     else if (e.type === 'lever') { sfx('lever'); leverUi(); if (navigator.vibrate) try { navigator.vibrate(8); } catch (err) { }
       leverFuss = leverFuss.filter(t => s.t - t < 2.5); leverFuss.push(s.t); if (leverFuss.length >= 8) { leverFuss = []; say('lever'); } }
     else if (e.type === 'ready') { if (G.ammo(s) !== 'ice') sfx('ready'); }
@@ -505,7 +506,7 @@
 
   function startGame() {
     s = G.newGame({ wave: startWave }); craters = []; bits = []; floats = []; banner = null; firedAt = -9;
-    bubble = null; bubbleCool = 0; fleeT = 0; leverFuss = [];
+    bubble = null; bubbleCool = 0; fleeT = 0; leverFuss = []; flung = 0; $('treb').classList.remove('fallen');
     $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
     // the cold open: the long one the first time on this device, then just the roll in and START!
     let seen = false; try { seen = localStorage.getItem(INTRO_SEEN) === '1'; localStorage.setItem(INTRO_SEEN, '1'); } catch (e) { }
@@ -517,15 +518,18 @@
     mode = 'over'; overAt = performance.now();
     const old = best(), isBest = s.score > old; if (isBest) saveBest(s.score);
     fleeT = 0; say('over', true);
-    // the tombstone: who fell, what they smashed, and a few kind words
+    // four tombstones, one for each number: points, smashed, waves held and rocks flung. And a few kind words.
     const who = (window.ARCADE && window.ARCADE.name) || '';
     $('tombName').textContent = who ? who + (/s$/i.test(who) ? "' line" : "'s line") : 'the line';
-    $('final').textContent = s.score + (s.score === 1 ? ' point' : ' points');
-    $('finalSub').textContent = s.kills + ' smashed · ' + (s.wavesCleared === 1 ? '1 wave' : s.wavesCleared + ' waves') + ' held' + (isBest && s.score > 0 ? ' · new best' : '');
-    $('epitaph').textContent = EPITAPHS[Math.floor(Math.random() * EPITAPHS.length)];
+    $('tPoints').textContent = s.score; $('tSmashed').textContent = s.kills; $('tWaves').textContent = s.wavesCleared; $('tFlung').textContent = flung;
+    $('epitaph').textContent = (isBest && s.score > 0 ? 'A new best. ' : '') + EPITAPHS[Math.floor(Math.random() * EPITAPHS.length)];
     hud(); sfx('over');
-    // the orcs run and the arm drops first; then the stone comes up
-    const fallen = s; setTimeout(() => { if (mode === 'over' && s === fallen) { const t = $('tomb'); t.classList.remove('rise'); void t.offsetWidth; t.classList.add('rise'); $('overCard').classList.remove('hidden'); sfx('stone'); } }, 1700);
+    // the orcs run and the arm drops first; then the stones come up one after another
+    const fallen = s; setTimeout(() => {
+      if (mode !== 'over' || s !== fallen) return;
+      const g = $('graves'); g.classList.remove('rise'); void g.offsetWidth; g.classList.add('rise'); $('overCard').classList.remove('hidden'); $('treb').classList.add('fallen');
+      for (let i = 0; i < 4; i++) setTimeout(() => { if (mode === 'over' && s === fallen) sfx('stone'); }, i * 220);
+    }, 1700);
     tryStart.over(s.score); // the Arcade saves the score and shows where it stands
   }
 
@@ -646,7 +650,7 @@
       else if (kind === 'bell') { tone('sine', 196, 194, 2.2, 0.22); tone('sine', 392, 390, 1.6, 0.1); tone('sine', 587, 585, 0.9, 0.05); }
       else if (kind === 'slam') { tone('sine', 90, 40, 0.3, 0.5); noise(0.2, 0.3, 600); }
       else if (kind === 'start') { tone('square', 523, 523, 0.09, 0.1); tone('square', 659, 659, 0.09, 0.1, 0.09); tone('square', 784, 784, 0.09, 0.1, 0.18); tone('square', 1046, 1046, 0.3, 0.1, 0.27); }
-      else if (kind === 'stone') { tone('sine', 60, 45, 0.5, 0.35); noise(0.5, 0.2, 300); }
+      else if (kind === 'stone') { tone('sine', 70, 45, 0.3, 0.3); noise(0.25, 0.18, 300); }
     } catch (e) { }
   }
   const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
