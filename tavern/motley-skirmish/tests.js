@@ -198,10 +198,22 @@ function rng(seed) {
   var pairs = [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']];
   pairs.forEach(function (p, pi) {
     var s = L.newGame(p[0], p[1]), rand = rng(1234 + pi);
+    function lot2() { return Math.floor(rand() * s.lots.length); }
     run(s, 600, function (i) {
       if (i % 7 === 0) {
         var r = rand(), side = rand() < 0.5 ? 0 : 1;
         var ids = s.units.filter(function () { return rand() < 0.4; }).map(function (u) { return u.id; });
+        if (i % 210 === 0) { for (var z = 0; z < 2; z++) s.sides[z].money += 300; }
+        if (i % 14 === 0) {
+          var r2 = rand(), any = s.units.length ? s.units[Math.floor(rand() * s.units.length)] : null;
+          if (r2 < 0.3) L.trainUnit(s, lot2(), L.TRAIN[s.sides[side].team][Math.floor(rand() * 4)]);
+          else if (r2 < 0.45 && any) L.orderAttack(s, ids, { k: 'unit', id: any.id });
+          else if (r2 < 0.6) L.orderAttack(s, ids, { k: 'wall', id: Math.floor(rand() * 8) });
+          else if (r2 < 0.7) L.orderAttack(s, ids, { k: 'home', id: side });
+          else if (r2 < 0.8) L.orderAttack(s, ids, { k: 'lot', id: Math.floor(rand() * s.lots.length) });
+          else if (r2 < 0.9) L.orderRepair(s, ids, Math.floor(rand() * 8));
+          else s.units.forEach(function (u) { if (u.kind === 'idiot') L.incite(s, u.id); });
+        }
         var lot = Math.floor(rand() * s.lots.length);
         if (r < 0.2) L.build(s, lot, rand() < 0.6 ? 'plot' : 'army');
         else if (r < 0.27) L.tearDown(s, lot);
@@ -215,13 +227,18 @@ function rng(seed) {
       for (var k = 0; k < 2; k++) {
         check(s.sides[k].money >= 0, 'money never negative');
         check(L.workerCount(s, k) + s.homes[k].queue <= TUNE.maxWorkers, 'never over the worker cap');
+        check(L.fighterCount(s, k) <= TUNE.maxFighters, 'never over the army cap');
+        check(s.homes[k].hp >= 0 && s.homes[k].hp <= s.homes[k].maxHp, 'keep health in range');
       }
       s.units.forEach(function (u) {
         check(isFinite(u.x) && isFinite(u.y), 'worker position is a number');
         check(L.isOpen(s, Math.floor(u.x), Math.floor(u.y), u.side), 'worker ' + u.id + ' is never inside a wall, building or the bay (' + u.x.toFixed(1) + ',' + u.y.toFixed(1) + ' ' + u.state + ')');
         check(u.carrying === 0 || u.carrying === TUNE.plotLoad || u.carrying === TUNE.graveLoad, 'carries a whole load or nothing');
-        var enemyYard = MAP.owner[Math.floor(u.y) * C + Math.floor(u.x)] === 1 - u.side;
-        check(!enemyYard, 'worker never ends up inside the enemy fort');
+        check(u.hp > 0 && u.hp <= u.maxHp, 'the living have health');
+        check(u.cls === L.KINDS[u.kind].cls, 'unit class matches its kind');
+        var enemyYard = MAP.owner[Math.floor(u.y) * C + Math.floor(u.x)] === 1 - u.side && MAP.terrain[Math.floor(u.y) * C + Math.floor(u.x)] === T.YARD;
+        var breached = s.sections.some(function (x) { return x.side === 1 - u.side && x.broken; });
+        check(!enemyYard || breached, 'nobody is inside the enemy fort while its walls stand');
       });
       s.lots.forEach(function (l) {
         var b = l.building;
@@ -245,14 +262,184 @@ function rng(seed) {
           check(!!u && u.job && u.job.type === 'grave' && u.job.id === g.id && u.job.slot === n, 'grave slot matches its Goblin');
         });
       });
+      s.sections.forEach(function (x) {
+        check(x.hp >= 0 && x.hp <= x.maxHp, 'wall health in range');
+        check(x.broken === (x.hp <= 0), 'a wall is broken exactly when its health is gone');
+      });
       s.units.forEach(function (u) {
-        if (!u.job) return;
+        if (!u.job || u.job.type === 'repair' || u.job.type === 'pile') return;
         var src = u.job.type === 'plot' ? (s.lots[u.job.id].building || {}) : s.graves[u.job.id];
         check(src.slots && src.slots[u.job.slot] === u.id, 'worker job matches a real slot');
       });
     });
     s.events.length = 0;
   });
+})();
+
+
+/* ---------- round 2: the fighting ---------- */
+
+function arena(a, b) {
+  var s = L.newGame(a || 'good', b || 'evil');
+  s.units.length = 0;
+  return s;
+}
+function alive(s, side) { return s.units.filter(function (u) { return u.side === side; }).length; }
+/* Line up two little armies in the open field and let them at it. Returns the side left standing. */
+function duel(kindsA, kindsB) {
+  var s = arena('good', 'evil');
+  kindsA.forEach(function (k, i) { L.spawn(s, 0, k, 28.5, 3.5 + i * 0.9); });
+  kindsB.forEach(function (k, i) { L.spawn(s, 1, k, 34.5, 3.5 + i * 0.9); });
+  run(s, 90, null);
+  var a = alive(s, 0), b = alive(s, 1);
+  return a && !b ? 0 : b && !a ? 1 : -1;
+}
+
+/* 10. The counter loop, at roughly even cost. */
+(function counters() {
+  check(duel(['elf'], ['zombie', 'zombie', 'zombie']) === 1, 'Swarm beats Shooter: 3 Zombies beat an Elf');
+  check(duel(['mob', 'mob', 'mob'], ['cyclops']) === 0, 'Swarm beats Shooter: 3 of the mob beat a Cyclops');
+  check(duel(['elf', 'elf'], ['troll']) === 0, 'Shooter beats Bruiser: 2 Elves beat a Troll');
+  check(duel(['barbarian'], ['cyclops']) === 1, 'Shooter beats Bruiser: a Cyclops beats a Barbarian');
+  check(duel(['barbarian'], ['zombie', 'zombie', 'zombie', 'zombie']) === 0, 'Bruiser beats Swarm: a Barbarian beats 4 Zombies');
+  check(duel(['mob', 'mob', 'mob'], ['troll']) === 1, 'Bruiser beats Swarm: a Troll beats 3 of the mob');
+  check(duel(['tank'], ['zombie']) === 1, 'Swarm beats Siege: a Zombie beats a tomato tank');
+  check(duel(['mob'], ['trebuchet']) === 0, 'Swarm beats Siege: one of the mob beats a trebuchet');
+  var K = L.KINDS;
+  check(K.cyclops.dmg > K.elf.dmg && K.cyclops.cd > K.elf.cd && K.cyclops.range < K.elf.range, 'Cyclops: more powerful, less rapid, less range than Elf');
+  check(K.tank.cls === 'siege' && K.trebuchet.cls === 'siege', 'tomato tank and trebuchet are the siege units');
+})();
+
+/* 11. Walls: only siege hurts them, they block shots, they can be repaired until they break, and then they are gone. */
+(function walls() {
+  var s = arena('good', 'evil');
+  check(s.sections.length === 8, 'four walls a fort');
+  s.sections.forEach(function (x) { check(MAP.sectionCells[x.id].length > 5, 'wall ' + x.id + ' has cells'); });
+  var gateSec = MAP.section[MAP.forts[1].gate[0].y * C + MAP.forts[1].gate[0].x];
+  check(gateSec >= 4, 'the gate is part of a wall, with the same health');
+  var barb = L.spawn(s, 0, 'barbarian', 44.5, 9.5), elf = L.spawn(s, 0, 'elf', 44.5, 10.5);
+  check(L.orderAttack(s, [barb.id, elf.id], { k: 'wall', id: gateSec }).length === 2, 'swords and arrows cannot hurt a wall');
+  // shots do not pass a standing wall
+  var gob = L.spawn(s, 1, 'goblin', 49.5, 9.5); gob.state = 'held';
+  check(L.shotClear(s, 44.5, 9.5, 49.5, 9.5) === false, 'a standing wall blocks shots');
+  run(s, 20);
+  check(L.unitById(s, gob.id) && L.unitById(s, gob.id).hp === 30, 'an Elf outside cannot shoot a Goblin inside');
+  check(s.homes[1].hp === s.homes[1].maxHp, 'the keep is safe behind its walls');
+  // the tomato tank cracks it
+  var tank = L.spawn(s, 0, 'tank', 41.5, 9.5);
+  run(s, 12);
+  check(s.sections[gateSec].hp < TUNE.wallHp && !s.sections[gateSec].broken, 'tomatoes crack the wall');
+  // repair
+  var hurt = s.sections[gateSec].hp;
+  tank.hp = 0; run(s, 0.1);
+  var fixer = L.spawn(s, 1, 'goblin', 50.5, 8.5);
+  check(L.orderRepair(s, [fixer.id], gateSec).length === 0, 'a Goblin takes the repair job');
+  check(L.orderRepair(s, [elf.id], gateSec).length === 1, 'fighters do not repair');
+  barb.hp = 0; elf.hp = 0;
+  run(s, 12);
+  check(s.sections[gateSec].hp > hurt, 'a worker mends a cracked wall: ' + hurt + ' to ' + s.sections[gateSec].hp.toFixed(0));
+  run(s, 80);
+  check(s.sections[gateSec].hp === TUNE.wallHp, 'all the way back to full');
+  check(L.unitById(s, fixer.id).state !== 'repairing', 'and then the worker stops');
+  check(L.orderRepair(s, [fixer.id], gateSec).length === 1, 'nothing to repair on a whole wall');
+  // break it for good
+  L.orderMove(s, [fixer.id], 52.5, 5.5);
+  var tanks = [L.spawn(s, 0, 'tank', 41.5, 9.5).id, L.spawn(s, 0, 'tank', 41.5, 8.5).id, L.spawn(s, 0, 'tank', 41.5, 7.5).id];
+  L.orderAttack(s, tanks, { k: 'wall', id: gateSec });
+  check(L.findPath(s, 0, 44.5, 9.5, 52.5, 8.5) === null, 'no way in while the walls stand');
+  run(s, 40);
+  check(s.sections[gateSec].broken === true, 'enough tomatoes break the wall');
+  check(L.orderRepair(s, [fixer.id], gateSec).length === 1, 'a broken wall cannot be repaired');
+  check(!!L.findPath(s, 0, 44.5, 9.5, 52.5, 8.5), 'the enemy can walk in through the gap');
+  check(L.shotClear(s, 44.5, 8.5, 49.5, 8.5) === true, 'and shots fly through it');
+  check(L.orderAttack(s, tanks, { k: 'home', id: 1 }).length === 0, 'now the tanks can be aimed at the keep');
+  run(s, 200);
+  check(s.sections[gateSec].broken === true && s.sections[gateSec].hp === 0, 'gone for the match');
+  check(s.winner === 0, 'with the wall down the tanks roll on and level the keep: the left fort wins');
+  var before = s.time; L.step(s, 0.05);
+  check(s.time === before, 'the match stops when a keep falls');
+})();
+
+/* 12. The Village Idiot and the mob. */
+(function mob() {
+  var s = L.newGame('good', 'evil');
+  s.sides[0].money = 1000;
+  var out = s.lots.filter(function (l) { return l.side === 0 && !l.inside; });
+  L.build(s, out[0].id, 'plot'); L.build(s, out[3].id, 'army');
+  run(s, 14);
+  check(L.trainOptions(s, out[3].id).map(function (o) { return o.kind; }).join() === 'idiot,barbarian,elf,tank', 'the Tavern trains Good units');
+  check(L.trainUnit(s, out[3].id, 'troll') === false, 'the Tavern does not train Trolls');
+  check(L.trainUnit(s, out[3].id, 'idiot') === true, 'train a Village Idiot');
+  run(s, 6);
+  var idiot = s.units.filter(function (u) { return u.kind === 'idiot'; })[0];
+  check(!!idiot, 'the Village Idiot walks out of the Tavern');
+  check(L.incite(s, idiot.id) === 0, 'nobody near him yet');
+  var peasants = s.units.filter(function (u) { return u.kind === 'peasant'; });
+  peasants.forEach(function (p, i) { p.x = idiot.x + 0.5 + i * 0.5; p.y = idiot.y; p.path = []; });
+  var earned = s.sides[0].earned;
+  check(L.incite(s, idiot.id) === peasants.length, 'Incite the mob turns every Peasant near him');
+  check(s.units.filter(function (u) { return u.kind === 'mob'; }).length === peasants.length, 'they are the mob now');
+  check(L.workerCount(s, 0) === 0, 'and they are not workers any more');
+  check(L.incite(s, idiot.id) === 0, 'he needs a breather before the next one');
+  run(s, 60);
+  check(s.sides[0].earned <= earned + TUNE.plotLoad * peasants.length, 'the fields stop paying');
+  check(s.units.filter(function (u) { return u.kind === 'peasant'; }).length === 0, 'a Peasant who joins the mob never goes back');
+  check(L.orderWork(s, s.units.map(function (u) { return u.id; }), 'plot', out[0].id).length === s.units.length, 'the mob will not farm');
+  // he can be replaced
+  idiot.hp = 0; run(s, 0.1);
+  check(L.trainUnit(s, out[3].id, 'idiot') === true, 'if he dies, Good can train another');
+  // army cap
+  s.sides[0].money = 100000;
+  for (var i = 0; i < 40; i++) { L.trainUnit(s, out[3].id, 'elf'); run(s, 8); }
+  check(L.fighterCount(s, 0) === TUNE.maxFighters, 'the army stops at ' + TUNE.maxFighters);
+  // Evil
+  var s2 = L.newGame('evil', 'good');
+  s2.sides[0].money = 1000;
+  L.build(s2, 0, 'army'); run(s2, 14);
+  check(L.trainOptions(s2, 0).map(function (o) { return o.kind; }).join() === 'zombie,troll,cyclops,trebuchet', 'the Crypt trains Evil units');
+  var m = s2.sides[0].money;
+  L.trainUnit(s2, 0, 'zombie'); run(s2, 4);
+  check(s2.units.some(function (u) { return u.kind === 'zombie'; }), 'a Zombie shambles out');
+  check(s2.sides[0].money <= m - L.KINDS.zombie.cost + 200, 'and it cost bones');
+})();
+
+/* 13. The fallen leave bones, and Goblins collect them. */
+(function bones() {
+  var s = arena('evil', 'good');
+  var g = L.spawn(s, 0, 'goblin', 30.5, 5.5); g.state = 'held';
+  var victim = L.spawn(s, 1, 'peasant', 32.5, 5.5); victim.state = 'held';
+  victim.hp = 0;
+  run(s, 0.1);
+  check(s.piles.length === 1, 'a pile of bones where it fell');
+  L.resumeWork(s, [g.id]);
+  run(s, 3);
+  check(g.job && g.job.type === 'pile', 'the Goblin goes for the fresh bones');
+  var e = s.sides[0].earned;
+  run(s, 40);
+  check(s.piles.length === 0, 'the pile is picked up');
+  check(s.sides[0].earned >= e + TUNE.graveLoad, 'and carried home');
+  var s2 = arena('good', 'good');
+  var v2 = L.spawn(s2, 1, 'peasant', 32.5, 5.5); v2.hp = 0;
+  run(s2, TUNE.pileTime + 2);
+  check(s2.piles.length === 0, 'bones nobody wants fade away');
+})();
+
+/* 14. Orders for fighters. */
+(function fighterOrders() {
+  var s = arena('good', 'evil');
+  var b = L.spawn(s, 0, 'barbarian', 25.5, 5.5), z = L.spawn(s, 1, 'zombie', 40.5, 5.5);
+  run(s, 3);
+  check(Math.abs(b.x - 25.5) < 0.01, 'fighters stand their ground when nothing is near');
+  L.orderMove(s, [b.id], 38.5, 5.5);
+  run(s, 30);
+  check(L.unitById(s, z.id) === null, 'marching fighters deal with what they meet');
+  var t = L.spawn(s, 1, 'troll', 44.5, 5.5);
+  L.orderMove(s, [b.id], 25.5, 5.5, true);
+  run(s, 2);
+  check(L.unitById(s, t.id).hp === L.KINDS.troll.hp || b.x < 37, 'a running fighter does not stop to fight');
+  var tank = L.spawn(s, 0, 'tank', 20.5, 5.5);
+  check(L.orderAttack(s, [tank.id], { k: 'unit', id: t.id }).length === 1, 'siege cannot be aimed at a unit');
+  check(L.orderAttack(s, [b.id], { k: 'unit', id: b.id }).length === 1, 'no attacking your own side');
 })();
 
 console.log(passed + ' checks passed, ' + failed + ' failed');

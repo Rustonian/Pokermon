@@ -2,7 +2,7 @@
    Rules and numbers live in logic.js. */
 (function () {
   'use strict';
-  var L = window.SkirmishLogic, TUNE = L.TUNE, TEAMS = L.TEAMS, MAP = L.MAP, T = L.T;
+  var L = window.SkirmishLogic, TUNE = L.TUNE, TEAMS = L.TEAMS, KINDS = L.KINDS, MAP = L.MAP, T = L.T;
   var CELL = TUNE.cell, COLS = TUNE.cols, ROWS = TUNE.rows, W = COLS * CELL, H = ROWS * CELL;
 
   var canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
@@ -13,22 +13,52 @@
 
   var state = null, ground = null;
   var pick = ['good', 'evil'];
-  var sel = null;                 // {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id}
+  var sel = null;                 // {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id} | {kind:'wall', id}
   var paused = false, speed = 1, clock = 0;
   var mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, drag: false, inside: false };
-  var floaters = [], pings = [];
+  var floaters = [], pings = [], fx = [];
   var lastPanel = '', lastHud = ['', ''];
   var FORT_NAME = ['Left fort', 'Right fort'];
+  var WALL_NAME = ['top wall', 'right wall', 'bottom wall', 'left wall'];
 
-  /* ---------- colors: every character has a main set and an alternate set ---------- */
+  /* ---------- colors: every character has a main set [0] and an alternate set [1] ---------- */
+  var SKIN = '#f0c49a', INK = '#3a2a1c';
   var PAL = {
     peasant: [
-      { h: '#d9b45a', s: '#f0c49a', d: '#3a2a1c', t: '#3f7fbf', p: '#6b4a2b', b: '#3a2a1c' },
-      { h: '#a9b0ba', s: '#f0c49a', d: '#3a2a1c', t: '#c0504d', p: '#4a4a55', b: '#2a2a30' }
+      { h: '#d9b45a', s: SKIN, d: INK, t: '#3f7fbf', p: '#6b4a2b', b: INK },
+      { h: '#a9b0ba', s: SKIN, d: INK, t: '#c0504d', p: '#4a4a55', b: '#2a2a30' }
+    ],
+    mob: [
+      { h: '#6b4a2b', s: '#f0b48a', d: '#c01818', t: '#3f7fbf', p: '#6b4a2b', b: INK },
+      { h: '#55555f', s: '#f0b48a', d: '#c01818', t: '#c0504d', p: '#4a4a55', b: '#2a2a30' }
+    ],
+    idiot: [
+      { k: '#9aa0aa', s: SKIN, d: INK, r: '#d0405a', t: '#e8c030', p: '#6b4a2b', b: INK },
+      { k: '#b08a5a', s: SKIN, d: INK, r: '#d0405a', t: '#40c0a0', p: '#4a4a55', b: '#2a2a30' }
+    ],
+    barbarian: [
+      { h: '#8a4a1c', s: '#e0a878', d: INK, b: '#6b4a2b', f: '#3f7fbf', o: INK },
+      { h: '#2a2a30', s: '#e0a878', d: INK, b: '#4a4a55', f: '#c0504d', o: '#2a2a30' }
+    ],
+    elf: [
+      { g: '#2f8f4f', s: '#f4d0a8', d: INK, b: '#5a3d24' },
+      { g: '#b0508a', s: '#f4d0a8', d: INK, b: '#3a2a40' }
     ],
     goblin: [
-      { g: '#6fbf4a', e: '#58a338', d: '#1c2a14', r: '#7a46a0', b: '#3a2a1c' },
+      { g: '#6fbf4a', e: '#58a338', d: '#1c2a14', r: '#7a46a0', b: INK },
       { g: '#4fb5a5', e: '#3b9989', d: '#14262a', r: '#c9742a', b: '#2a2a30' }
+    ],
+    zombie: [
+      { z: '#8fae7a', d: '#2a1c1c', m: '#4a2a2a', r: '#6a5a48' },
+      { z: '#b0a8c8', d: '#2a1c1c', m: '#4a2a2a', r: '#3f5a8a' }
+    ],
+    troll: [
+      { t: '#6f8fa8', d: '#1c1c2a', w: '#efeadc', l: '#7a46a0' },
+      { t: '#a8906f', d: '#1c1c2a', w: '#efeadc', l: '#c9742a' }
+    ],
+    cyclops: [
+      { c: '#d9a066', w: '#ffffff', d: '#1c1c2a', m: '#6a3020', v: '#7a46a0' },
+      { c: '#c98aa8', w: '#ffffff', d: '#1c1c2a', m: '#6a3020', v: '#c9742a' }
     ]
   };
   var TRIM = { good: ['#3f7fbf', '#c0504d'], evil: ['#8a4fbf', '#c9742a'] };
@@ -37,33 +67,28 @@
     evil: { base: '#5d566a', dark: '#3f3a4b', light: '#7d768c', yard: '#5f5665', yard2: '#574e5d' }
   };
 
+  var PEASANT = ['..hhhh..', '.hhhhhh.', '..ssss..', '..dssd..', '..ssss..', '.tttttt.', 'stttttts', 'stttttts', '.tttttt.', '..pppp..'];
   var SPRITE = {
-    peasant: [
-      '..hhhh..',
-      '.hhhhhh.',
-      '..ssss..',
-      '..dssd..',
-      '..ssss..',
-      '.tttttt.',
-      'stttttts',
-      'stttttts',
-      '.tttttt.',
-      '..pppp..'
-    ],
-    goblin: [
-      'e.gggg.e',
-      'eeggggee',
-      '.gdggdg.',
-      '..gggg..',
-      '..rrrr..',
-      '.grrrrg.',
-      '.grrrrg.',
-      '..rrrr..'
-    ]
+    peasant: PEASANT,
+    mob: PEASANT,
+    idiot: ['..kkkk..', '.kkkkkk.', '..ssss..', '..dssd..', '..srrs..', '.tttttt.', 'stttttts', 'stttttts', '.tttttt.', '..pppp..'],
+    barbarian: ['...hhhh...', '..hhhhhh..', '..hssssh..', '..sdssds..', '..ssssss..', '.ssbbbbss.', 'sssbbbbsss', 'ss.bbbb.ss', 'ss.ffff.ss', '...ffff...'],
+    elf: ['..gggg..', '.gggggg.', '.gssssg.', '..dssd..', '..ssss..', '.gggggg.', 'sggggggs', '.gggggg.', '..gggg..'],
+    goblin: ['e.gggg.e', 'eeggggee', '.gdggdg.', '..gggg..', '..rrrr..', '.grrrrg.', '.grrrrg.', '..rrrr..'],
+    zombie: ['..zzzz..', '.zzzzzz.', '.zdzzdz.', '..zmmz..', '..rrrr..', 'zzrrrrzz', '..rrrr..', '..rrrr..'],
+    troll: ['...tttt...', '..tttttt..', '..tdttdt..', '..twttwt..', '.tttttttt.', 'tttllllttt', 'tt.llll.tt', 'tt.llll.tt', 'tt.llll.tt', '...llll...'],
+    cyclops: ['...cccc...', '..cccccc..', '..cwwwwc..', '..cwddwc..', '..cccccc..', '.cccmmccc.', 'cccvvvvccc', 'cc.vvvv.cc', 'cc.vvvv.cc', '...vvvv...']
   };
   var LEGS = {
     peasant: [['..p..p..', '..b..b..'], ['...pp...', '..b..b..']],
-    goblin: [['..g..g..', '..b..b..'], ['...gg...', '..b..b..']]
+    mob: [['..p..p..', '..b..b..'], ['...pp...', '..b..b..']],
+    idiot: [['..p..p..', '..b..b..'], ['...pp...', '..b..b..']],
+    barbarian: [['...s..s...', '...o..o...'], ['....ss....', '...o..o...']],
+    elf: [['..g..g..', '..b..b..'], ['...gg...', '..b..b..']],
+    goblin: [['..g..g..', '..b..b..'], ['...gg...', '..b..b..']],
+    zombie: [['..z..z..', '..z..z..'], ['...zz...', '..z..z..']],
+    troll: [['...t..t...', '..tt..tt..'], ['....tt....', '..tt..tt..']],
+    cyclops: [['...c..c...', '..cc..cc..'], ['....cc....', '..cc..cc..']]
   };
 
   function hash(x, y) {
@@ -73,7 +98,8 @@
   }
   function px(g, c, x, y, w, h) { g.fillStyle = c; g.fillRect(x | 0, y | 0, w | 0, h | 0); }
   function teamOf(side) { return state.sides[side].team; }
-  function trimOf(side) { return TRIM[teamOf(side)][state.sides[side].alt ? 1 : 0]; }
+  function altOf(side) { return state.sides[side].alt ? 1 : 0; }
+  function trimOf(side) { return TRIM[teamOf(side)][altOf(side)]; }
 
   /* ---------- ground: drawn once per match ---------- */
   function terrainAt(x, y) { return (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? -1 : MAP.terrain[y * COLS + x]; }
@@ -107,16 +133,15 @@
         }
       }
     }
-    // the rocky wood in the far corner, twin of the bay
-    for (y = 0; y < ROWS; y++) for (x = 0; x < COLS; x++) {
+    for (y = 0; y < ROWS; y++) for (x = 0; x < COLS; x++) {      // the rocky wood, twin of the bay
       if (terrainAt(x, y) !== T.ROCK) continue;
       var X2 = x * CELL, Y2 = y * CELL, k = hash(x * 3 + 1, y * 9 + 2);
-      if (k < 0.45) {            // pine
+      if (k < 0.45) {
         px(g, '#5a3d24', X2 + 9, Y2 + 14, 2, 5);
         px(g, '#24502a', X2 + 4, Y2 + 10, 12, 5);
         px(g, '#2b5e31', X2 + 6, Y2 + 5, 8, 6);
         px(g, '#33703a', X2 + 8, Y2 + 1, 4, 5);
-      } else if (k < 0.7) {      // rock
+      } else if (k < 0.7) {
         px(g, '#7d8088', X2 + 4, Y2 + 8, 12, 8);
         px(g, '#999ca6', X2 + 6, Y2 + 6, 8, 4);
         px(g, '#5f626a', X2 + 4, Y2 + 14, 12, 2);
@@ -138,6 +163,11 @@
     }
   }
 
+  function bar(x, y, w, ratio, color) {
+    px(ctx, '#14110f', x - 1, y - 1, w + 2, 5);
+    px(ctx, color || (ratio > 0.5 ? '#6fd24a' : ratio > 0.25 ? '#ffd76a' : '#e0503a'), x, y, Math.max(0, w * ratio), 3);
+  }
+
   function drawWater() {
     for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) {
       if (terrainAt(x, y) !== T.WATER) continue;
@@ -157,11 +187,18 @@
     return false;
   }
 
-  function drawWalls() {
+  function drawWalls(hov) {
     for (var side = 0; side < 2; side++) {
       var st = STONE[teamOf(side)], w = MAP.forts[side].wall, open = gateOpen(side);
       for (var y = w.y; y < w.y + w.h; y++) for (var x = w.x; x < w.x + w.w; x++) {
         var t = terrainAt(x, y), X = x * CELL, Y = y * CELL;
+        if (t !== T.WALL && t !== T.GATE) continue;
+        var secId = MAP.section[y * COLS + x], sec = secId >= 0 ? state.sections[secId] : null, r = hash(x * 5 + 3, y * 7 + 1);
+        if (sec && sec.broken) {                        // rubble
+          px(ctx, st.dark, X + 2 + (r * 8 | 0), Y + 10, 7, 5); px(ctx, st.base, X + 3 + (r * 8 | 0), Y + 9, 5, 3);
+          px(ctx, st.dark, X + 11, Y + 3 + (r * 6 | 0), 5, 4); px(ctx, st.base, X + 5, Y + 15, 4, 3);
+          continue;
+        }
         if (t === T.WALL) {
           px(ctx, st.base, X, Y, CELL, CELL);
           px(ctx, st.light, X, Y, CELL, 3);
@@ -169,25 +206,40 @@
           px(ctx, st.dark, X, Y + 9, CELL, 1);
           px(ctx, st.dark, X + ((x + y) % 2 ? 5 : 13), Y + 3, 1, 6);
           px(ctx, st.dark, X + ((x + y) % 2 ? 13 : 5), Y + 10, 1, 7);
-          if ((x + y) % 2 === 0) px(ctx, st.light, X + 6, Y - 3, 8, 3);       // battlements
-        } else if (t === T.GATE) {
-          if (open) {
-            px(ctx, '#2a2019', X, Y, CELL, CELL);
-            var top = terrainAt(x, y - 1) !== T.GATE;
-            px(ctx, '#8a5a2b', X, top ? Y : Y + CELL - 4, CELL, 4);
-          } else {
-            px(ctx, '#8a5a2b', X, Y, CELL, CELL);
-            px(ctx, '#6b4420', X + 4, Y, 1, CELL); px(ctx, '#6b4420', X + 10, Y, 1, CELL); px(ctx, '#6b4420', X + 16, Y, 1, CELL);
-            px(ctx, '#3a3a40', X, Y + 8, CELL, 3);
-            px(ctx, trimOf(side), X + 8, Y + 3, 4, 4);
-          }
+          if ((x + y) % 2 === 0) px(ctx, st.light, X + 6, Y - 3, 8, 3);
+        } else if (open) {
+          px(ctx, '#2a2019', X, Y, CELL, CELL);
+          var top = terrainAt(x, y - 1) !== T.GATE;
+          px(ctx, '#8a5a2b', X, top ? Y : Y + CELL - 4, CELL, 4);
+        } else {
+          px(ctx, '#8a5a2b', X, Y, CELL, CELL);
+          px(ctx, '#6b4420', X + 4, Y, 1, CELL); px(ctx, '#6b4420', X + 10, Y, 1, CELL); px(ctx, '#6b4420', X + 16, Y, 1, CELL);
+          px(ctx, '#3a3a40', X, Y + 8, CELL, 3);
+          px(ctx, trimOf(side), X + 8, Y + 3, 4, 4);
         }
+        if (sec && sec.hp < sec.maxHp) {                // cracks get worse as the wall weakens
+          var hurt = 1 - sec.hp / sec.maxHp;
+          if (r < hurt * 1.6) { px(ctx, '#1a1512', X + 4 + (r * 30 | 0) % 8, Y + 2, 2, 7); px(ctx, '#1a1512', X + 6 + (r * 30 | 0) % 8, Y + 8, 2, 6); }
+          if (hurt > 1 - TUNE.crackAt && r > 0.45) { px(ctx, '#1a1512', X + 12, Y + 5, 2, 9); px(ctx, '#1a1512', X + 9, Y + 12, 5, 2); }
+        }
+      }
+    }
+    for (var i = 0; i < state.sections.length; i++) {
+      var s2 = state.sections[i];
+      var show = !s2.broken && (s2.hp < s2.maxHp || (hov && hov.kind === 'wall' && hov.id === i) || (sel && sel.kind === 'wall' && sel.id === i));
+      if (!show) continue;
+      var cells = MAP.sectionCells[i], mid = cells[cells.length >> 1];
+      bar(mid.x * CELL - 14, mid.y * CELL - 10, 48, s2.hp / s2.maxHp);
+      if (sel && sel.kind === 'wall' && sel.id === i) {
+        var a = cells[0], b = cells[cells.length - 1];
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.strokeRect(a.x * CELL + 1, a.y * CELL + 1, (b.x - a.x + 1) * CELL - 2, (b.y - a.y + 1) * CELL - 2);
       }
     }
   }
 
   function drawFlag(x, y, color) {
-    px(ctx, '#3a2a1c', x, y, 2, 14);
+    px(ctx, INK, x, y, 2, 14);
     var wv = Math.sin(clock * 5) > 0 ? 1 : 0;
     px(ctx, color, x + 2, y + wv, 8, 5);
     px(ctx, color, x + 10, y + 1 - wv, 3, 3);
@@ -231,8 +283,8 @@
     px(ctx, '#5a3a20', X + 24, Y + 40, 12, 16); px(ctx, '#ffd76a', X + 33, Y + 47, 2, 2);
     px(ctx, '#ffd76a', X + 11, Y + 31, 8, 8); px(ctx, '#ffd76a', X + 41, Y + 31, 8, 8);
     px(ctx, '#7c5229', X + 14, Y + 31, 1, 8); px(ctx, '#7c5229', X + 44, Y + 31, 1, 8);
-    px(ctx, '#3a2a1c', X + 50, Y + 2, 2, 12); px(ctx, trim, X + 40, Y, 12, 10);            // sign in team color
-    px(ctx, '#f6f1e0', X + 43, Y + 2, 6, 2); px(ctx, '#e0a030', X + 43, Y + 4, 6, 4);      // a mug of ale
+    px(ctx, INK, X + 50, Y + 2, 2, 12); px(ctx, trim, X + 40, Y, 12, 10);
+    px(ctx, '#f6f1e0', X + 43, Y + 2, 6, 2); px(ctx, '#e0a030', X + 43, Y + 4, 6, 4);
   }
 
   function drawCrypt(X, Y, trim) {
@@ -284,7 +336,10 @@
     if (!b.done) {
       px(ctx, '#c9a06a', X + 4, Y + 8, 2, 50); px(ctx, '#c9a06a', X + 54, Y + 8, 2, 50); px(ctx, '#c9a06a', X + 4, Y + 30, 52, 2);
       px(ctx, '#14110f', X + 8, Y - 8, 44, 6); px(ctx, '#ffd76a', X + 9, Y - 7, 42 * b.progress, 4);
+    } else if (b.queue && b.queue.length) {
+      px(ctx, '#14110f', X + 8, Y - 8, 44, 6); px(ctx, '#ffd76a', X + 9, Y - 7, 42 * (1 - Math.max(0, b.queue[0].timer) / KINDS[b.queue[0].kind].time), 4);
     }
+    if (b.hp < b.maxHp) bar(X + 8, Y + 60, 44, b.hp / b.maxHp);
     if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
   }
 
@@ -299,54 +354,158 @@
       px(ctx, '#a9a9b0', sx, sy + 2, 8, 9); px(ctx, '#bdbdc4', sx + 1, sy, 6, 3); px(ctx, '#7d7d86', sx + 3, sy + 4, 2, 4); px(ctx, '#7d7d86', sx + 2, sy + 5, 4, 1);
     }
     var bones = Math.round((g.big ? 14 : 9) * g.stock / g.maxStock);
-    for (i = 0; i < bones; i++) {
-      var bx = X + 5 + (hash(i * 3 + 2, g.id + 11) * (w - 16) | 0), by = Y + 8 + (hash(g.id + 4, i * 9 + 5) * (h - 16) | 0);
-      px(ctx, '#efeadc', bx, by + 1, 7, 2); px(ctx, '#efeadc', bx - 1, by, 2, 4); px(ctx, '#efeadc', bx + 6, by, 2, 4);
-    }
+    for (i = 0; i < bones; i++) drawBone(X + 5 + (hash(i * 3 + 2, g.id + 11) * (w - 16) | 0), Y + 8 + (hash(g.id + 4, i * 9 + 5) * (h - 16) | 0));
     if (hover || (sel && sel.kind === 'grave' && sel.id === g.id)) { ctx.strokeStyle = '#efe6d2'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, w - 2, h - 2); }
   }
+  function drawBone(bx, by) { px(ctx, '#efeadc', bx, by + 1, 7, 2); px(ctx, '#efeadc', bx - 1, by, 2, 4); px(ctx, '#efeadc', bx + 6, by, 2, 4); }
 
+  /* ---------- units ---------- */
+  function unitSize(u) {
+    if (u.kind === 'tank') return { w: 30, h: 26 };
+    if (u.kind === 'trebuchet') return { w: 40, h: 34 };
+    var rows = SPRITE[u.kind];
+    return { w: rows[0].length * 2 + 2, h: (rows.length + 2) * 2 + 2 };
+  }
   function unitBox(u) {
-    var hgt = u.kind === 'peasant' ? 24 : 20;
-    return { x: u.x * CELL - 9, y: u.y * CELL - hgt + 2, w: 18, h: hgt + 2 };
+    var z = unitSize(u);
+    return { x: u.x * CELL - z.w / 2, y: u.y * CELL - z.h + 3, w: z.w, h: z.h };
+  }
+
+  function drawTank(u, pal, cx, cy) {
+    var f = u.face, kick = u.anim > 0 ? -f * 2 : 0, X = cx + kick, trim = trimOf(u.side);
+    px(ctx, '#0000003a', cx - 14, cy, 28, 4);
+    px(ctx, '#7c5229', X + f * 3 - 2, cy - 24, 5, 12);                       // the spout
+    px(ctx, '#5a3a20', X + f * 3 - 3, cy - 26, 7, 3);
+    px(ctx, '#9b6a3c', X - 13, cy - 14, 26, 12);
+    px(ctx, '#7c5229', X - 13, cy - 14, 26, 2); px(ctx, '#7c5229', X - 5, cy - 14, 1, 12); px(ctx, '#7c5229', X + 4, cy - 14, 1, 12);
+    px(ctx, trim, X - 13, cy - 8, 26, 3);
+    px(ctx, '#d83a2a', X - f * 8 - 3, cy - 19, 6, 6); px(ctx, '#e85a48', X - f * 8 - 2, cy - 18, 2, 2); px(ctx, '#3f8f3a', X - f * 8 - 1, cy - 21, 3, 2);   // a tomato waiting its turn
+    px(ctx, INK, X - 12, cy - 4, 7, 6); px(ctx, INK, X + 5, cy - 4, 7, 6);
+    px(ctx, '#8a8f98', X - 10, cy - 2, 3, 2); px(ctx, '#8a8f98', X + 7, cy - 2, 3, 2);
+  }
+
+  function drawOrc(x, y, trim) {
+    px(ctx, '#6fbf4a', x, y - 12, 6, 5); px(ctx, '#1c2a14', x + 1, y - 10, 1, 1); px(ctx, '#1c2a14', x + 4, y - 10, 1, 1);
+    px(ctx, '#efeadc', x + 1, y - 8, 1, 2); px(ctx, '#efeadc', x + 4, y - 8, 1, 2);
+    px(ctx, trim, x, y - 7, 6, 5); px(ctx, INK, x + 1, y - 2, 1, 2); px(ctx, INK, x + 4, y - 2, 1, 2);
+  }
+
+  function drawTrebuchet(u, pal, cx, cy) {
+    var f = u.face, trim = trimOf(u.side), k = KINDS.trebuchet;
+    var loaded = u.cd <= 0.6, swing = u.anim > 0 ? 1 : (loaded ? 0 : Math.max(0, 1 - (k.cd - Math.max(0, u.cd)) / 1.2));
+    px(ctx, '#0000003a', cx - 18, cy, 36, 4);
+    px(ctx, '#7c5229', cx - 16, cy - 5, 32, 4);
+    px(ctx, INK, cx - 15, cy - 3, 6, 6); px(ctx, INK, cx + 9, cy - 3, 6, 6);
+    px(ctx, '#9b6a3c', cx - 5, cy - 20, 3, 16); px(ctx, '#9b6a3c', cx + 2, cy - 20, 3, 16);
+    px(ctx, trim, cx - 6, cy - 22, 12, 3);
+    var ang = (loaded ? -0.5 : -0.5 + 2.1 * swing) * f;                      // the arm rests back, whips forward when it fires
+    var px0 = cx, py0 = cy - 20, ax = Math.sin(ang) * -18 * 1, ay = Math.cos(ang) * 18;
+    ctx.strokeStyle = '#5a3a20'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px0 - ax * 0.35, py0 - ay * 0.35 + 6); ctx.lineTo(px0 + ax, py0 + ay * -0.9); ctx.stroke();
+    px(ctx, '#3a3a40', px0 - ax * 0.35 - 3, py0 - ay * 0.35 + 4, 6, 6);        // counterweight
+    if (loaded) px(ctx, '#8a8f98', px0 + ax - 3, py0 - ay * 0.9 - 3, 6, 6);
+    drawOrc(cx - 22, cy + 2, trim); drawOrc(cx + 16, cy + 2, trim);
   }
 
   function drawUnit(u, chosen) {
-    var pal = PAL[u.kind][state.sides[u.side].alt ? 1 : 0];
-    var rows = SPRITE[u.kind], walking = u.path.length > 0, working = u.state === 'working';
-    var frame = walking ? (Math.floor(clock * 7 + u.id) % 2) : 0;
-    var bob = working ? (Math.floor(clock * 4 + u.id) % 2) : 0;
-    var hgt = (rows.length + 2) * 2, X = Math.round(u.x * CELL) - 8, Y = Math.round(u.y * CELL) - hgt + 3 + bob;
-    ctx.fillStyle = '#0000003a'; ctx.fillRect(X + 2, Math.round(u.y * CELL) + 1, 12, 3);
-    if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X - 2, Math.round(u.y * CELL) - 1, 20, 6); }
-    drawSprite(rows, pal, X, Y, 2);
-    drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * 2, 2);
-    var f = u.face;
-    if (u.carrying > 0) {
-      if (u.kind === 'peasant') { px(ctx, '#c9a52e', X + (f > 0 ? -4 : 14), Y + 10, 6, 7); px(ctx, '#f0d04e', X + (f > 0 ? -4 : 14), Y + 7, 6, 4); px(ctx, '#7c5229', X + (f > 0 ? -4 : 14), Y + 12, 6, 1); }
-      else { px(ctx, '#efeadc', X + 3, Y - 5, 10, 2); px(ctx, '#efeadc', X + 2, Y - 6, 2, 4); px(ctx, '#efeadc', X + 12, Y - 6, 2, 4); }
-    } else if (working) {
-      var up = Math.floor(clock * 4 + u.id) % 2;
-      if (u.kind === 'peasant') { px(ctx, '#7c5229', X + (f > 0 ? 15 : -1), Y + 6 + up * 4, 2, 12); px(ctx, '#c8ccd2', X + (f > 0 ? 13 : -3), Y + 5 + up * 4, 6, 2); }
-      else { px(ctx, '#7c5229', X + (f > 0 ? 14 : 0), Y + 4 + up * 4, 2, 10); px(ctx, '#9aa0aa', X + (f > 0 ? 13 : -1), Y + 13 + up * 4, 4, 4); }
+    var cx = Math.round(u.x * CELL), cy = Math.round(u.y * CELL), z = unitSize(u);
+    var pal = PAL[u.kind] ? PAL[u.kind][altOf(u.side)] : null;
+    if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(cx - z.w / 2 - 1, cy - 2, z.w + 2, 6); }
+    if (u.kind === 'tank') drawTank(u, pal, cx, cy);
+    else if (u.kind === 'trebuchet') drawTrebuchet(u, pal, cx, cy);
+    else {
+      var rows = SPRITE[u.kind], walking = u.path.length > 0, working = u.state === 'working' || u.state === 'repairing';
+      var frame = walking ? (Math.floor(clock * 7 + u.id) % 2) : 0;
+      var bob = working ? (Math.floor(clock * 4 + u.id) % 2) : 0;
+      var wdt = rows[0].length * 2, hgt = (rows.length + 2) * 2, X = cx - wdt / 2, Y = cy - hgt + 3 + bob, f = u.face, hit = u.anim > 0 ? 3 * f : 0;
+      ctx.fillStyle = '#0000003a'; ctx.fillRect(X + 2, cy + 1, wdt - 4, 3);
+      drawSprite(rows, pal, X, Y, 2);
+      drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * 2, 2);
+      var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
+      if (u.kind === 'mob') {
+        px(ctx, '#7c5229', hx + hit, Y + 4, 2, 12);
+        var fl = Math.floor(clock * 10 + u.id) % 2;
+        px(ctx, '#e8622a', hx - 1 + hit, Y - 2 - fl, 4, 6); px(ctx, '#ffd76a', hx + hit, Y - fl, 2, 3);
+      } else if (u.kind === 'barbarian') {
+        px(ctx, '#7c5229', hx + hit, Y + 2, 2, 18);
+        px(ctx, '#c8ccd2', hx - 3 + hit, Y, 8, 6); px(ctx, '#8a8f98', hx - 3 + hit, Y + 4, 8, 2);
+      } else if (u.kind === 'elf') {
+        px(ctx, '#7c5229', hx + f * 2, Y + 4, 2, 14); px(ctx, '#7c5229', hx + f, Y + 3, 2, 2); px(ctx, '#7c5229', hx + f, Y + 17, 2, 2);
+        px(ctx, '#efeadc', hx, Y + 5, 1, 12);
+      } else if (u.kind === 'troll') {
+        px(ctx, '#5a3d24', hx + hit, Y + 6, 3, 16); px(ctx, '#6b4a2b', hx - 2 + hit, Y, 7, 9); px(ctx, '#efeadc', hx - 3 + hit, Y + 2, 2, 2); px(ctx, '#efeadc', hx + 4 + hit, Y + 5, 2, 2);
+      } else if (u.kind === 'cyclops') {
+        if (u.cd <= 0.8) { px(ctx, '#8a8f98', hx - 2, Y + 4, 7, 6); px(ctx, '#a9adb6', hx - 1, Y + 4, 4, 2); }
+      } else if (u.kind === 'idiot') {
+        if (u.inciteCd > TUNE.inciteCooldown - 1) { px(ctx, '#ffd76a', X + 4, Y - 9, 2, 6); px(ctx, '#ffd76a', X + 10, Y - 9, 2, 6); px(ctx, '#ffd76a', X + 7, Y - 11, 2, 6); }
+      }
+      if (u.cls === 'worker') {
+        if (u.carrying > 0) {
+          if (u.kind === 'peasant') { px(ctx, '#c9a52e', X + (f > 0 ? -4 : 14), Y + 10, 6, 7); px(ctx, '#f0d04e', X + (f > 0 ? -4 : 14), Y + 7, 6, 4); px(ctx, '#7c5229', X + (f > 0 ? -4 : 14), Y + 12, 6, 1); }
+          else drawBone(X + 4, Y - 6);
+        } else if (working) {
+          var up = Math.floor(clock * 4 + u.id) % 2;
+          if (u.state === 'repairing') { px(ctx, '#7c5229', hx, Y + 8 + up * 3, 2, 8); px(ctx, '#8a8f98', hx - 2, Y + 6 + up * 3, 6, 3); }
+          else if (u.kind === 'peasant') { px(ctx, '#7c5229', hx, Y + 6 + up * 4, 2, 12); px(ctx, '#c8ccd2', hx - 2, Y + 5 + up * 4, 6, 2); }
+          else { px(ctx, '#7c5229', hx, Y + 4 + up * 4, 2, 10); px(ctx, '#9aa0aa', hx - 1, Y + 13 + up * 4, 4, 4); }
+        }
+        if (u.state === 'held') { px(ctx, '#efe6d2', X + 5, Y - 7, 2, 5); px(ctx, '#efe6d2', X + 9, Y - 7, 2, 5); }
+        else if (u.state === 'idle' && !u.job && u.carrying === 0) { px(ctx, '#ffd76a', X + 6, Y - 9, 4, 2); px(ctx, '#ffd76a', X + 9, Y - 7, 2, 2); px(ctx, '#ffd76a', X + 7, Y - 5, 2, 2); px(ctx, '#ffd76a', X + 7, Y - 2, 2, 1); }
+      }
     }
-    if (u.state === 'held') { px(ctx, '#efe6d2', X + 5, Y - 7, 2, 5); px(ctx, '#efe6d2', X + 9, Y - 7, 2, 5); }
-    else if (u.state === 'idle' && !u.job && u.carrying === 0) { px(ctx, '#ffd76a', X + 6, Y - 9, 4, 2); px(ctx, '#ffd76a', X + 9, Y - 7, 2, 2); px(ctx, '#ffd76a', X + 7, Y - 5, 2, 2); px(ctx, '#ffd76a', X + 7, Y - 2, 2, 1); }
+    if (u.hp < u.maxHp || (chosen && u.cls !== 'worker')) bar(cx - 9, cy - z.h - 3, 18, u.hp / u.maxHp);
+  }
+
+  function drawShots() {
+    for (var i = 0; i < state.shots.length; i++) {
+      var sh = state.shots[i], t = Math.min(1, sh.t / sh.dur);
+      var x = (sh.x0 + (sh.x1 - sh.x0) * t) * CELL, y = (sh.y0 + (sh.y1 - sh.y0) * t) * CELL - 12;
+      var arc = sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' ? 44 : sh.kind === 'rock' ? 8 : 0;
+      var lift = Math.sin(t * Math.PI) * arc;
+      if (arc > 10) { ctx.fillStyle = '#00000030'; ctx.fillRect(x - 3, y + 12, 6, 3); }
+      if (sh.kind === 'arrow') {
+        var dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0, d = Math.sqrt(dx * dx + dy * dy) || 1;
+        ctx.strokeStyle = '#f2ecd8'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x - dx / d * 7, y - dy / d * 7); ctx.lineTo(x, y); ctx.stroke();
+      } else if (sh.kind === 'tomato') { px(ctx, '#d83a2a', x - 4, y - lift - 4, 8, 8); px(ctx, '#f07060', x - 3, y - lift - 3, 3, 3); px(ctx, '#3f8f3a', x - 1, y - lift - 6, 3, 2); }
+      else if (sh.kind === 'boulder') { px(ctx, '#8a8f98', x - 5, y - lift - 5, 10, 10); px(ctx, '#a9adb6', x - 4, y - lift - 4, 5, 4); px(ctx, '#5f626a', x - 5, y - lift + 3, 10, 2); }
+      else { px(ctx, '#8a8f98', x - 3, y - lift - 3, 6, 6); px(ctx, '#a9adb6', x - 2, y - lift - 2, 3, 2); }
+    }
+  }
+
+  function drawFx() {
+    for (var i = 0; i < fx.length; i++) {
+      var e = fx[i], t = e.age / e.life, X = e.x * CELL, Y = e.y * CELL, k;
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      if (e.type === 'spark') { px(ctx, '#ffffff', X - 2 - t * 6, Y - 14, 3, 3); px(ctx, '#ffd76a', X + 2 + t * 6, Y - 10 - t * 4, 3, 3); px(ctx, '#ffffff', X, Y - 16 - t * 6, 2, 2); }
+      else if (e.type === 'splat') { for (k = 0; k < 7; k++) { var a = k * 0.9 + e.seed; px(ctx, k % 2 ? '#d83a2a' : '#b82a1e', X + Math.cos(a) * (4 + t * 14) - 3, Y + Math.sin(a) * (3 + t * 9) - 3, 6 - t * 3, 6 - t * 3); } px(ctx, '#d83a2a', X - 5, Y - 4, 10, 8); }
+      else if (e.type === 'dust') { for (k = 0; k < 6; k++) { var b = k * 1.05 + e.seed; px(ctx, k % 2 ? '#cfc7b4' : '#9a927f', X + Math.cos(b) * (3 + t * 12 * e.size) - 3, Y + Math.sin(b) * (2 + t * 7 * e.size) - 6 - t * 8, 6, 6); } }
+      else if (e.type === 'puff') { for (k = 0; k < 5; k++) px(ctx, '#f2efe6', X + Math.cos(k * 1.3 + e.seed) * (2 + t * 9) - 3, Y - 10 - t * 12 + Math.sin(k * 2) * 4, 6, 6); }
+      else if (e.type === 'ring') { ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, t * TUNE.inciteRadius * CELL, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
   }
 
   /* ---------- one frame ---------- */
-  function hoverThing() {
-    if (!mouse.inside || !state) return null;
-    var cx = mouse.x / CELL, cy = mouse.y / CELL, i;
+  function thingAt(mx, my) {
+    if (!state) return null;
+    var cx = mx / CELL, cy = my / CELL, i;
     for (i = state.units.length - 1; i >= 0; i--) {
       var b = unitBox(state.units[i]);
-      if (mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h) return { kind: 'unit', id: state.units[i].id };
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return { kind: 'unit', id: state.units[i].id };
     }
+    for (i = 0; i < state.piles.length; i++) if (Math.abs(state.piles[i].x - cx) < 0.6 && Math.abs(state.piles[i].y - cy) < 0.6) return { kind: 'pile', id: state.piles[i].id };
     for (i = 0; i < state.homes.length; i++) if (L.inRect(state.homes[i].rect, cx, cy)) return { kind: 'home', side: i };
     for (i = 0; i < state.lots.length; i++) if (L.inRect(state.lots[i].rect, cx, cy)) return { kind: 'lot', id: i };
     for (i = 0; i < state.graves.length; i++) if (L.inRect(state.graves[i].rect, cx, cy)) return { kind: 'grave', id: i };
+    var gx = Math.floor(cx), gy = Math.floor(cy);
+    if (gx >= 0 && gy >= 0 && gx < COLS && gy < ROWS) {
+      var sec = MAP.section[gy * COLS + gx];
+      if (sec >= 0 && !state.sections[sec].broken) return { kind: 'wall', id: sec };
+    }
     return null;
   }
+  function hoverThing() { return mouse.inside ? thingAt(mouse.x, mouse.y) : null; }
 
   function draw() {
     ctx.imageSmoothingEnabled = false;
@@ -355,8 +514,9 @@
     ctx.drawImage(ground, 0, 0);
     drawWater();
     for (i = 0; i < state.graves.length; i++) drawGrave(state.graves[i], hov && hov.kind === 'grave' && hov.id === i);
+    for (i = 0; i < state.piles.length; i++) { var p = state.piles[i]; drawBone(p.x * CELL - 5, p.y * CELL - 3); drawBone(p.x * CELL - 1, p.y * CELL + 1); }
     for (i = 0; i < state.lots.length; i++) drawLot(state.lots[i], hov && hov.kind === 'lot' && hov.id === i && !state.lots[i].building);
-    drawWalls();
+    drawWalls(hov);
 
     var things = [];
     state.homes.forEach(function (h) { things.push({ y: h.rect.y + h.rect.h, home: h }); });
@@ -365,24 +525,25 @@
     var ids = sel && sel.kind === 'units' ? sel.ids : [];
     things.forEach(function (t) {
       if (t.home) {
+        var X = t.home.rect.x * CELL, Y = t.home.rect.y * CELL;
         drawKeep(t.home.side, t.home.rect);
-        if (sel && sel.kind === 'home' && sel.side === t.home.side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(t.home.rect.x * CELL + 1, t.home.rect.y * CELL + 1, 58, 58); }
-        if (t.home.queue > 0) {
-          var X = t.home.rect.x * CELL, Y = t.home.rect.y * CELL;
-          px(ctx, '#14110f', X + 8, Y + 58, 44, 6); px(ctx, '#ffd76a', X + 9, Y + 59, 42 * (1 - t.home.timer / TUNE.workerTrainTime), 4);
-        }
+        if (sel && sel.kind === 'home' && sel.side === t.home.side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
+        if (t.home.queue > 0) { px(ctx, '#14110f', X + 8, Y + 58, 44, 6); px(ctx, '#ffd76a', X + 9, Y + 59, 42 * (1 - t.home.timer / TUNE.workerTrainTime), 4); }
+        if (t.home.hp < t.home.maxHp) bar(X + 8, Y - 22, 44, t.home.hp / t.home.maxHp);
       } else drawUnit(t.unit, ids.indexOf(t.unit.id) >= 0);
     });
+    drawShots();
+    drawFx();
 
     for (i = 0; i < pings.length; i++) {
-      var p = pings[i], a = 1 - p.age / 0.5;
-      ctx.strokeStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')'; ctx.lineWidth = 2;
-      ctx.strokeRect(p.x - 4 - p.age * 20, p.y - 4 - p.age * 20, 8 + p.age * 40, 8 + p.age * 40);
+      var pg = pings[i], a = 1 - pg.age / 0.5;
+      ctx.strokeStyle = (pg.red ? 'rgba(255,90,70,' : 'rgba(255,255,255,') + a.toFixed(2) + ')'; ctx.lineWidth = 2;
+      ctx.strokeRect(pg.x - 4 - pg.age * 20, pg.y - 4 - pg.age * 20, 8 + pg.age * 40, 8 + pg.age * 40);
     }
     ctx.font = 'bold 13px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
     for (i = 0; i < floaters.length; i++) {
       var f = floaters[i];
-      ctx.globalAlpha = Math.max(0, 1 - f.age / 1.2);
+      ctx.globalAlpha = Math.max(0, 1 - f.age / f.life);
       ctx.fillStyle = '#14110f'; ctx.fillText(f.text, f.x + 1, f.y - f.age * 26 + 1);
       ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y - f.age * 26);
     }
@@ -392,11 +553,17 @@
       var bx = Math.min(mouse.sx, mouse.x), by = Math.min(mouse.sy, mouse.y), bw = Math.abs(mouse.x - mouse.sx), bh = Math.abs(mouse.y - mouse.sy);
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
     }
-    if (paused) {
+    if (state.winner !== null) {
+      ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(0, H / 2 - 60, W, 120);
+      ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 40px "Trebuchet MS", sans-serif';
+      ctx.fillText(FORT_NAME[state.winner] + ' wins', W / 2, H / 2 + 2);
+      ctx.fillStyle = '#efe6d2'; ctx.font = '16px "Trebuchet MS", sans-serif';
+      ctx.fillText('The ' + TEAMS[teamOf(1 - state.winner)].home.toLowerCase() + ' of the ' + FORT_NAME[1 - state.winner].toLowerCase() + ' has fallen. Press New match to play again.', W / 2, H / 2 + 34);
+    } else if (paused) {
       ctx.fillStyle = '#0d0b0a99'; ctx.fillRect(W / 2 - 80, 14, 160, 30);
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.fillText('Paused', W / 2, 35);
     }
-    canvas.style.cursor = hov && (hov.kind !== 'lot' || !state.lots[hov.id].building || true) ? 'pointer' : 'default';
+    canvas.style.cursor = hov ? 'pointer' : 'default';
   }
 
   /* ---------- the bars above and below the map ---------- */
@@ -408,13 +575,21 @@
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
         '<span class="fort">' + FORT_NAME[side] + ': ' + tm.name + '</span>' +
         '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span></span>' +
-        '<span class="chip">' + tm.workerName + 's ' + L.workerCount(state, side) + '/' + TUNE.maxWorkers + '</span>';
+        '<span class="chip">' + tm.workerName + 's ' + L.workerCount(state, side) + '/' + TUNE.maxWorkers + '</span>' +
+        '<span class="chip">Army ' + L.fighterCount(state, side) + '/' + TUNE.maxFighters + '</span>';
       if (html !== lastHud[side]) { hudEls[side].innerHTML = html; hudEls[side].className = 'sidebox ' + sd.team + (side ? ' right' : ''); lastHud[side] = html; }
     }
   }
 
   function unitStatus(u) {
+    if (u.cls !== 'worker') {
+      if (u.kind === 'idiot') return u.inciteCd > 0 ? 'catching his breath' : 'ready to incite';
+      if (u.run) return 'running';
+      if (u.target) return u.path.length ? 'closing in' : 'fighting';
+      return u.dest ? 'marching' : 'standing guard';
+    }
     if (u.state === 'held' || u.state === 'moving') return 'waiting for orders';
+    if (u.state === 'toRepair' || u.state === 'repairing') return 'mending the wall';
     if (u.carrying > 0) return 'carrying ' + u.carrying + ' home';
     if (u.state === 'working') return u.kind === 'peasant' ? 'farming' : 'digging';
     if (u.state === 'toWork') return 'walking to work';
@@ -423,16 +598,16 @@
 
   function panelHtml() {
     if (!state) return '';
-    if (!sel) return '<span class="hint">Click a lot to build. Click a keep to train workers. Drag a box around workers, then right-click to send them. Gold dashed lots are safe inside the walls.</span>';
+    if (!sel) return '<span class="hint">Click a lot to build. Click a keep, Tavern or Crypt to train. Drag a box around units, then right-click to send them: the ground to march, an enemy to attack, your own cracked wall to repair.</span>';
     var h = '', side, tm, sd;
     if (sel.kind === 'home') {
       side = sel.side; sd = state.sides[side]; tm = TEAMS[sd.team];
       var home = state.homes[side], n = L.workerCount(state, side), can = L.canTrain(state, side);
       h += '<span class="name">' + FORT_NAME[side] + ': ' + tm.home + '</span>';
       h += '<button data-act="train" data-side="' + side + '"' + (can ? '' : ' disabled') + '>Train ' + tm.workerName + ' (' + TUNE.workerCost + ' ' + tm.money + ')</button>';
-      h += '<span class="info">' + tm.workerName + 's ' + n + '/' + TUNE.maxWorkers + (home.queue ? ', ' + home.queue + ' on the way' : '') + '</span>';
+      h += '<span class="info">Health ' + Math.ceil(home.hp) + '/' + home.maxHp + '. ' + tm.workerName + 's ' + n + '/' + TUNE.maxWorkers + (home.queue ? ', ' + home.queue + ' on the way' : '') + '</span>';
       if (!can) h += '<span class="why">' + (n + home.queue >= TUNE.maxWorkers ? 'That is the most you can have' : home.queue >= TUNE.trainQueueMax ? 'Three at a time' : 'Not enough ' + tm.money) + '</span>';
-      h += '<span class="hint">Lose this and you lose the match (from round 3).</span>';
+      h += '<span class="hint">Lose this and you lose the match.</span>';
     } else if (sel.kind === 'lot') {
       var lot = state.lots[sel.id]; side = lot.side; sd = state.sides[side]; tm = TEAMS[sd.team];
       var where = lot.inside ? 'inside the walls' : 'outside the walls';
@@ -442,32 +617,58 @@
           h += '<button data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"' + (o.ok ? '' : ' disabled') + '>' + esc(o.name) + ' (' + o.cost + ' ' + tm.money + ')</button>';
           if (!o.ok && o.why) h += '<span class="why">' + esc(o.why) + '</span>';
         });
-        if (sd.team === 'evil') h += '<span class="hint">Evil needs no lots for money: Goblins dig the graveyards.</span>';
+        if (sd.team === 'evil') h += '<span class="hint">Evil needs no lots for money: Goblins dig the graveyards and pick up bones from the fallen.</span>';
       } else {
         var b = lot.building, nm = b.type === 'plot' ? 'Crop plot' : tm.army;
-        h += '<span class="name">' + nm + ', ' + where + '</span>';
+        h += '<span class="name">' + nm + '</span>';
         if (!b.done) h += '<span class="info">Building <span class="bar"><i style="width:' + Math.round(b.progress * 100) + '%"></i></span></span>';
         else if (b.type === 'plot') {
           var working = b.slots.filter(function (x) { return x; }).length;
           h += '<span class="info">Crops ready: ' + Math.floor(b.stock) + '/' + TUNE.plotMaxStock + '. Peasants here: ' + working + '/' + TUNE.plotSlots + '</span>';
-        } else h += '<span class="info">Fighters are trained here from round 2.</span>';
-        h += '<button data-act="tear" data-lot="' + lot.id + '">Tear down (no refund)</button>';
+        } else {
+          var why = '';
+          L.trainOptions(state, lot.id).forEach(function (o) {
+            h += '<button data-act="unit" data-lot="' + lot.id + '" data-kind="' + o.kind + '"' + (o.ok ? '' : ' disabled') + '>' + esc(o.name) + ' (' + o.cost + ')</button>';
+            if (!o.ok && o.why && (o.why === 'Army is full' || o.why === 'Three at a time')) why = o.why;
+          });
+          if (b.queue.length) h += '<span class="info">Training ' + esc(KINDS[b.queue[0].kind].name) + (b.queue.length > 1 ? ' +' + (b.queue.length - 1) : '') + '</span>';
+          if (why) h += '<span class="why">' + why + '</span>';
+        }
+        h += '<button data-act="tear" data-lot="' + lot.id + '">Tear down</button>';
       }
     } else if (sel.kind === 'grave') {
       var g = state.graves[sel.id];
       h += '<span class="name">' + (g.big ? 'Big graveyard' : 'Graveyard') + '</span>';
       h += '<span class="info">Bones: ' + Math.floor(g.stock) + '/' + g.maxStock + '. Goblins here: ' + g.slots.filter(function (x) { return x; }).length + '/' + g.slots.length + '. Refills slowly.</span>';
       h += '<span class="hint">Select Goblins and right-click here to send them.</span>';
+    } else if (sel.kind === 'wall') {
+      var sec = state.sections[sel.id], hasGate = MAP.sectionCells[sel.id].some(function (c) { return MAP.terrain[c.y * COLS + c.x] === T.GATE; });
+      h += '<span class="name">' + FORT_NAME[sec.side] + ': ' + WALL_NAME[sec.k] + (hasGate ? ' and gate' : '') + '</span>';
+      if (sec.broken) h += '<span class="why">Broken. Gone for the match.</span>';
+      else {
+        h += '<span class="info">Health ' + Math.ceil(sec.hp) + '/' + sec.maxHp + (sec.hp < sec.maxHp * TUNE.crackAt ? '. Cracked' : '') + '</span>';
+        h += '<span class="hint">' + (sec.hp < sec.maxHp ? 'Select this fort\'s workers and right-click the wall to repair it. ' : '') + 'Only the tomato tank and the trebuchet can hurt a wall. Standing walls stop shots.</span>';
+      }
     } else if (sel.kind === 'units') {
       var us = sel.ids.map(function (id) { return L.unitById(state, id); }).filter(Boolean);
       if (!us.length) return '';
       var kinds = {}; us.forEach(function (u) { kinds[u.kind] = (kinds[u.kind] || 0) + 1; });
-      var label = Object.keys(kinds).map(function (k) { return kinds[k] + ' ' + (k === 'peasant' ? 'Peasant' : 'Goblin') + (kinds[k] > 1 ? 's' : ''); }).join(', ');
-      h += '<span class="name">' + label + '</span>';
-      if (us.length === 1) h += '<span class="info">' + unitStatus(us[0]) + '</span>';
-      var held = us.some(function (u) { return u.state === 'held' || u.state === 'moving'; });
-      h += '<button data-act="resume"' + (held ? '' : ' disabled') + '>Back to work</button>';
-      h += '<span class="hint">Right-click the ground to move. Right-click a crop plot or graveyard to work there.</span>';
+      var label = Object.keys(kinds).map(function (k) { return kinds[k] + ' ' + KINDS[k].name + (kinds[k] > 1 && k !== 'mob' ? 's' : ''); }).join(', ');
+      h += '<span class="name">' + esc(label) + '</span>';
+      if (us.length === 1) h += '<span class="info">' + unitStatus(us[0]) + (us[0].cls !== 'worker' ? '. Health ' + Math.ceil(us[0].hp) + '/' + us[0].maxHp : '') + '</span>';
+      var idiots = us.filter(function (u) { return u.kind === 'idiot'; });
+      if (idiots.length) {
+        var near = 0, ready = false;
+        idiots.forEach(function (u) { near += L.inciteTargets(state, u).length; if (u.inciteCd <= 0) ready = true; });
+        h += '<button data-act="incite"' + (near && ready ? '' : ' disabled') + '>Incite the mob (' + near + ' Peasant' + (near === 1 ? '' : 's') + ' near)</button>';
+        h += '<span class="hint">Walk him up to Peasants first. A Peasant who joins the mob never farms again.</span>';
+      }
+      var workers = us.filter(function (u) { return u.cls === 'worker'; });
+      if (workers.length) {
+        var held = workers.some(function (u) { return u.state === 'held' || u.state === 'moving'; });
+        h += '<button data-act="resume"' + (held ? '' : ' disabled') + '>Back to work</button>';
+        if (workers.length === us.length) h += '<span class="hint">Right-click the ground to move, a crop plot or graveyard to work, your own cracked wall to repair.</span>';
+      } else if (!idiots.length) h += '<span class="hint">Right-click the ground to march: they fight what they meet. Hold Shift to run without stopping. Right-click an enemy to attack it.</span>';
     }
     return h;
   }
@@ -483,8 +684,10 @@
     var act = b.getAttribute('data-act');
     if (act === 'train') L.trainWorker(state, +b.getAttribute('data-side'));
     else if (act === 'build') L.build(state, +b.getAttribute('data-lot'), b.getAttribute('data-type'));
+    else if (act === 'unit') L.trainUnit(state, +b.getAttribute('data-lot'), b.getAttribute('data-kind'));
     else if (act === 'tear') L.tearDown(state, +b.getAttribute('data-lot'));
     else if (act === 'resume' && sel && sel.kind === 'units') L.resumeWork(state, sel.ids);
+    else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.incite(state, id); });
     drawPanel();
   });
 
@@ -502,7 +705,7 @@
     if (!state) return;
     var p = toCanvas(e); mouse.x = p.x; mouse.y = p.y;
     if (e.button === 0) { mouse.down = true; mouse.sx = p.x; mouse.sy = p.y; mouse.drag = false; }
-    else if (e.button === 2) { e.preventDefault(); order(p.x, p.y); }
+    else if (e.button === 2) { e.preventDefault(); order(p.x, p.y, e.shiftKey); }
   });
 
   window.addEventListener('mousemove', function (e) {
@@ -515,31 +718,46 @@
     mouse.down = false;
     if (mouse.drag) {
       var x0 = Math.min(mouse.sx, mouse.x), x1 = Math.max(mouse.sx, mouse.x), y0 = Math.min(mouse.sy, mouse.y), y1 = Math.max(mouse.sy, mouse.y);
-      var ids = state.units.filter(function (u) { var X = u.x * CELL, Y = u.y * CELL - 8; return X >= x0 && X <= x1 && Y >= y0 && Y <= y1; }).map(function (u) { return u.id; });
-      sel = ids.length ? { kind: 'units', ids: ids } : null;
+      var got = state.units.filter(function (u) { var X = u.x * CELL, Y = u.y * CELL - 8; return X >= x0 && X <= x1 && Y >= y0 && Y <= y1; });
+      if (got.some(function (u) { return u.cls !== 'worker'; })) got = got.filter(function (u) { return u.cls !== 'worker'; });   // fighters first
+      if (got.length) { var s0 = got[0].side; got = got.filter(function (u) { return u.side === s0; }); }                         // one fort at a time
+      sel = got.length ? { kind: 'units', ids: got.map(function (u) { return u.id; }) } : null;
       mouse.drag = false;
       return;
     }
     var h = hoverThing();
-    if (!h) sel = null;
+    if (!h || h.kind === 'pile') sel = null;
     else if (h.kind === 'unit') {
-      if (e.shiftKey && sel && sel.kind === 'units') { if (sel.ids.indexOf(h.id) < 0) sel.ids.push(h.id); }
+      var first = sel && sel.kind === 'units' ? L.unitById(state, sel.ids[0]) : null, me = L.unitById(state, h.id);
+      if (e.shiftKey && first && me && first.side === me.side) { if (sel.ids.indexOf(h.id) < 0) sel.ids.push(h.id); }
       else sel = { kind: 'units', ids: [h.id] };
     } else sel = h;
   });
 
-  function order(mx, my) {
+  function order(mx, my, run) {
     if (!sel || sel.kind !== 'units' || !sel.ids.length) return;
-    var cx = mx / CELL, cy = my / CELL, i, left = sel.ids.slice();
-    for (i = 0; i < state.lots.length; i++) {
-      var lot = state.lots[i];
-      if (L.inRect(lot.rect, cx, cy) && lot.building && lot.building.type === 'plot' && lot.building.done) { left = L.orderWork(state, left, 'plot', i); break; }
+    var first = L.unitById(state, sel.ids[0]);
+    if (!first) return;
+    var side = first.side, cx = mx / CELL, cy = my / CELL, left = sel.ids.slice(), h = thingAt(mx, my), red = false;
+    if (h) {
+      if (h.kind === 'unit') {
+        var tgt = L.unitById(state, h.id);
+        if (tgt && tgt.side !== side) { left = L.orderAttack(state, left, { k: 'unit', id: h.id }); red = true; }
+      } else if (h.kind === 'home') {
+        if (h.side !== side) { left = L.orderAttack(state, left, { k: 'home', id: h.side }); red = true; }
+      } else if (h.kind === 'lot') {
+        var lot = state.lots[h.id];
+        if (lot.building && lot.side !== side) { left = L.orderAttack(state, left, { k: 'lot', id: h.id }); red = true; }
+        else if (lot.building && lot.building.type === 'plot' && lot.building.done) left = L.orderWork(state, left, 'plot', h.id);
+      } else if (h.kind === 'grave') left = L.orderWork(state, left, 'grave', h.id);
+      else if (h.kind === 'pile') left = L.orderWork(state, left, 'pile', h.id);
+      else if (h.kind === 'wall') {
+        if (state.sections[h.id].side !== side) { left = L.orderAttack(state, left, { k: 'wall', id: h.id }); red = true; }
+        else { L.orderRepair(state, left, h.id); left = []; }
+      }
     }
-    for (i = 0; i < state.graves.length; i++) {
-      if (L.inRect(state.graves[i].rect, cx, cy)) { left = L.orderWork(state, left, 'grave', i); break; }
-    }
-    if (left.length) L.orderMove(state, left, cx, cy);
-    pings.push({ x: mx, y: my, age: 0 });
+    if (left.length) L.orderMove(state, left, cx, cy, run);
+    pings.push({ x: mx, y: my, age: 0, red: red });
   }
 
   window.addEventListener('keydown', function (e) {
@@ -564,7 +782,7 @@
   function start() {
     state = L.newGame(pick[0], pick[1]);
     ground = makeGround();
-    sel = null; floaters = []; pings = []; lastPanel = ''; lastHud = ['', ''];
+    sel = null; floaters = []; pings = []; fx = []; lastPanel = ''; lastHud = ['', ''];
     paused = false; btnPause.textContent = 'Pause';
     setupEl.classList.add('hidden');
   }
@@ -573,10 +791,24 @@
   if (window.innerWidth < 900 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches)) smallEl.classList.remove('hidden');
 
   /* ---------- the loop ---------- */
+  function say(x, y, text, color, life) { floaters.push({ x: x * CELL, y: y * CELL - 26, text: text, color: color || '#ffd76a', age: 0, life: life || 1.2 }); }
+  function effect(type, x, y, life, size) { fx.push({ type: type, x: x, y: y, age: 0, life: life, size: size || 1, seed: (x * 13 + y * 7) % 6 }); }
+
   function drain() {
     for (var i = 0; i < state.events.length; i++) {
-      var ev = state.events[i];
-      if (ev.type === 'deposit') floaters.push({ x: ev.x * CELL, y: ev.y * CELL - 26, text: '+' + ev.amount, color: teamOf(ev.side) === 'good' ? '#ffd76a' : '#efeadc', age: 0 });
+      var ev = state.events[i], k;
+      if (ev.type === 'deposit') say(ev.x, ev.y, '+' + ev.amount, teamOf(ev.side) === 'good' ? '#ffd76a' : '#efeadc');
+      else if (ev.type === 'hit') effect('spark', ev.x, ev.y, 0.18);
+      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind !== 'arrow') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
+      else if (ev.type === 'death') effect('puff', ev.x, ev.y, 0.5);
+      else if (ev.type === 'destroyed') { effect('dust', ev.x, ev.y, 0.8, 2.2); say(ev.x, ev.y, 'Destroyed', '#e0503a', 1.6); }
+      else if (ev.type === 'incite') { effect('ring', ev.x, ev.y, 0.5); say(ev.x, ev.y - 0.6, 'Incite the mob!', '#ffd76a', 1.8); }
+      else if (ev.type === 'breach') {
+        var cells = MAP.sectionCells[ev.sec], mid = cells[cells.length >> 1];
+        for (k = 0; k < cells.length; k += 2) effect('dust', cells[k].x + 0.5, cells[k].y + 0.5, 0.9, 1.8);
+        say(mid.x + 0.5, mid.y, 'The wall is down!', '#e0503a', 2.4);
+        if (sel && sel.kind === 'wall' && sel.id === ev.sec) sel = null;
+      }
     }
     state.events.length = 0;
   }
@@ -584,13 +816,15 @@
   function advance(real) {
     clock += real;
     var i;
-    for (i = floaters.length - 1; i >= 0; i--) { floaters[i].age += real; if (floaters[i].age > 1.2) floaters.splice(i, 1); }
+    for (i = floaters.length - 1; i >= 0; i--) { floaters[i].age += real; if (floaters[i].age > floaters[i].life) floaters.splice(i, 1); }
     for (i = pings.length - 1; i >= 0; i--) { pings[i].age += real; if (pings[i].age > 0.5) pings.splice(i, 1); }
+    for (i = fx.length - 1; i >= 0; i--) { fx[i].age += real; if (fx[i].age > fx[i].life) fx.splice(i, 1); }
     if (!state || paused) return;
     var left = real * speed;
     while (left > 0) { var d = Math.min(0.05, left); L.step(state, d); left -= d; }
     drain();
     if (sel && sel.kind === 'units') { sel.ids = sel.ids.filter(function (id) { return L.unitById(state, id); }); if (!sel.ids.length) sel = null; }
+    if (sel && sel.kind === 'lot' && false) sel = null;
   }
 
   var last = 0;
@@ -608,6 +842,7 @@
     start: function (a, b) { pick = [a || 'good', b || 'evil']; start(); },
     state: function () { return state; },
     tick: function (seconds) { var n = Math.round(seconds / 0.05); for (var i = 0; i < n; i++) L.step(state, 0.05); drain(); },
-    select: function (s) { sel = s; }
+    select: function (s) { sel = s; },
+    pause: function (p) { paused = p; }
   };
 })();
