@@ -13,7 +13,7 @@
     <div class="sidebox" id="hud0"></div>
     <div id="mid">
       <span id="title">Motley Skirmish</span>
-      <span id="round">Round 2: the fighting</span>
+      <span id="round">Round 3: the opponent</span>
       <span id="controls">
         <button type="button" id="btnPause" title="Space">Pause</button>
         <button type="button" id="btnSpeed" title="Change speed">Speed x1</button>
@@ -27,7 +27,7 @@
     <div id="setup" class="overlay">
       <div class="card">
         <h1>Motley Skirmish</h1>
-        <p class="sub">Round 2: the fighting. There is no computer opponent yet, so you run both forts and stage the battles yourself.</p>
+        <p class="sub">Round 3: the opponent. You run the left fort. The computer runs the right one, unless you would rather run both.</p>
         <div class="pick">
           <div class="pickrow">
             <span class="label">Left fort</span>
@@ -39,6 +39,11 @@
             <button type="button" class="team" data-side="1" data-team="good">Good</button>
             <button type="button" class="team on" data-side="1" data-team="evil">Evil</button>
           </div>
+          <div class="pickrow">
+            <span class="label">Run by</span>
+            <button type="button" class="who on" data-who="cpu">The computer</button>
+            <button type="button" class="who" data-who="you">You, both forts</button>
+          </div>
         </div>
         <ul class="how">
           <li>Both teams earn at the same rate. Evil's bones come from the graveyards, a fifth from each.</li>
@@ -49,6 +54,7 @@
           <li>Drag a box around units. Right-click the ground to march, an enemy to attack.</li>
           <li>Only the tomato tank and the trebuchet can crack a wall, and nobody can mend one. Standing walls stop shots.</li>
           <li>Knock down the other keep to win. The game runs slow on purpose so you can watch and think.</li>
+          <li>The computer builds, trains, guards its fort, raids your supply and brings siege to your wall after about five minutes.</li>
         </ul>
         <button type="button" id="btnStart" class="big">Start</button>
       </div>
@@ -64,6 +70,7 @@
   <div id="panel"></div>
 </div>
 <script src="logic.js"></script>
+<script src="ai.js"></script>
 <script src="skirmish.js"></script>
 </body>
 </html>

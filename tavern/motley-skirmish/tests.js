@@ -457,5 +457,64 @@ function duel(kindsA, kindsB) {
   check(slowed.earned === fast.earned, 'money comes in at the same pace either way');
 })();
 
+/* 15. The computer opponent, played at the real pace. */
+(function computer() {
+  var A = require('./ai.js');
+  TUNE.slow = PLAY_SLOW;
+  function match(a, b, ai0, ai1, minutes, each) {
+    var s = L.newGame(a, b), brains = [ai0 ? A.newBrain(0) : null, ai1 ? A.newBrain(1) : null];
+    var n = minutes * 60 / 0.05;
+    for (var i = 0; i < n && s.winner === null; i++) {
+      L.step(s, 0.05);
+      if (brains[0]) A.step(s, brains[0], 0.05);
+      if (brains[1]) A.step(s, brains[1], 0.05);
+      if (each && i % 20 === 0) each(s, brains);
+    }
+    return { s: s, brains: brains };
+  }
+  // against a fort that does nothing, it wins, and not before the player has had time to settle in
+  [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']].forEach(function (m) {
+    var idleMoney = true, cap = true, broke = true, marched = 1e9, sieged = 1e9;
+    var r = match(m[0], m[1], false, true, 40, function (s, brains) {
+      if (s.homes[0].queue.length || s.lots.some(function (l) { return l.side === 0 && l.building; })) idleMoney = false;
+      if (L.unitCount(s, 1) > TUNE.maxUnits) cap = false;
+      if (s.sides[1].money < 0) broke = false;
+      if (brains[1].mode === 'raid' && s.time < marched) marched = s.time;
+      if (brains[1].mode === 'siege' && s.time < sieged) sieged = s.time;
+    });
+    var name = m[1] + ' computer against an idle ' + m[0] + ' fort: ';
+    check(r.s.winner === 1, name + 'it wins');
+    check(r.s.time > 6 * 60 && r.s.time < 20 * 60, name + 'in a sensible time (' + (r.s.time / 60).toFixed(1) + ' minutes)');
+    check(idleMoney, name + 'it never touches the other fort\'s buildings or training');
+    check(cap, name + 'it stays inside the unit cap');
+    check(broke, name + 'it never spends money it does not have');
+    check(marched >= A.PLAN.firstRaid && sieged >= A.PLAN.firstSiege, name + 'no raid before ' + A.PLAN.firstRaid + 's and no siege before ' + A.PLAN.firstSiege + 's');
+    check(r.s.sections.some(function (sec) { return sec.side === 0 && sec.broken; }), name + 'it got in through a wall it broke');
+  });
+  // against itself, every matchup ends
+  [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']].forEach(function (m) {
+    var r = match(m[0], m[1], true, true, 45);
+    check(r.s.winner !== null, 'computer ' + m[0] + ' against computer ' + m[1] + ' finishes (' + (r.s.time / 60).toFixed(1) + ' minutes)');
+  });
+  // the same match twice plays out the same way
+  var one = match('good', 'evil', true, true, 6).s, two = match('good', 'evil', true, true, 6).s;
+  check(one.units.length === two.units.length && one.sides[0].money === two.sides[0].money && one.sides[1].money === two.sides[1].money, 'the computer plays the same match the same way twice');
+  // a Good computer keeps its plot staffed, an Evil one raises its dead
+  var g = match('evil', 'good', false, true, 3).s;
+  check(L.haulerCount(g, 1) === TUNE.haulers, 'a Good computer leaves its ten Peasants on the plot');
+  check(g.lots.some(function (l) { return l.side === 1 && l.building && l.inside; }), 'it builds inside its walls first');
+  var e = match('good', 'evil', false, true, 4).s;
+  check(e.units.some(function (u) { return u.side === 1 && u.kind === 'skeleton'; }), 'an Evil computer has its Necromancer raise black skeletons');
+  // in Evil against Evil the graveyards feed both forts, so it leaves them alone
+  var ee = match('evil', 'evil', true, true, 10).s;
+  check(ee.graves.every(function (gr) { return gr.hp === gr.maxHp; }), 'Evil against Evil: the computer never knocks down the shared graveyards');
+  // it defends: a lone raider at its gate gets chased off
+  var d = L.newGame('good', 'evil'), brain = A.newBrain(1);
+  var raider = L.spawn(d, 0, 'barbarian', 44.5, 9.5); L.orderMove(d, [raider.id], 44.5, 9.5, false);
+  for (var i = 0; i < 90 / 0.05; i++) { L.step(d, 0.05); A.step(d, brain, 0.05); }
+  check(!L.unitById(d, raider.id) || raider.hp < raider.maxHp, 'a raider at its gate gets attacked');
+  TUNE.slow = 1;
+})();
+
 console.log(passed + ' checks passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

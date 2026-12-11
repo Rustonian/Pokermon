@@ -1,0 +1,195 @@
+/* Motley Skirmish: the computer opponent.
+   It plays one fort through the same moves a person has: build, train, march, attack, incite.
+   It reads the board, never changes it directly, and never rolls dice, so a match replays the same way. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./logic.js'));
+  else root.SkirmishAI = factory(root.SkirmishLogic);
+})(typeof self !== 'undefined' ? self : this, function (L) {
+  'use strict';
+  var TUNE = L.TUNE, KINDS = L.KINDS, TEAMS = L.TEAMS, MAP = L.MAP;
+
+  var PLAN = {
+    thinkEvery: 1,        // seconds between looks at the board
+    firstRaid: 150,       // no marching before this
+    firstSiege: 300,      // no engines at the wall before this
+    raidWith: 8,          // fighters needed to go after the other side's supply
+    siegeWith: 5,         // fighters needed to walk the siege out
+    giveUpBelow: 3,       // fighters left when a raid turns for home
+    guard: 9,             // how close a foe comes to the fort before the garrison reacts
+    secondBuilding: 300,  // when a second Tavern or Crypt is worth it
+    want: { bruiser: 3, shooter: 3, siege: 2 }
+  };
+
+  function dist(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return Math.sqrt(dx * dx + dy * dy); }
+  function mid(r) { return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
+  function nearRect(r, x, y) { return dist(Math.max(r.x, Math.min(r.x + r.w, x)), Math.max(r.y, Math.min(r.y + r.h, y)), x, y); }
+
+  function newBrain(side) {
+    return { side: side, clock: 0, mode: 'gather', orders: {}, target: null, log: [] };
+  }
+
+  function rally(side) {
+    var g = MAP.forts[side].gate[0], out = side === 0 ? 1 : -1;
+    return { x: g.x + 0.5 + out * 4, y: g.y + 1 };
+  }
+
+  /* Give an order once, and again only if the unit has gone idle or the plan has changed. */
+  function tell(s, b, u, key, fn) {
+    var idle = !u.target && !u.dest;
+    if (b.orders[u.id] === key && !idle) return;
+    b.orders[u.id] = key;
+    fn();
+  }
+
+  function think(s, b) {
+    var me = b.side, foe = 1 - me, sd = s.sides[me], team = sd.team, foeTeam = s.sides[foe].team;
+    var mine = s.units.filter(function (u) { return u.side === me && u.hp > 0; });
+    var theirs = s.units.filter(function (u) { return u.side === foe && u.hp > 0; });
+    var fighters = [], siege = [], leaders = [], basics = [], i;
+    mine.forEach(function (u) {
+      var k = KINDS[u.kind];
+      if (u.haul) return;
+      if (k.turns) leaders.push(u);
+      else if (k.cls === 'siege') siege.push(u);
+      else if (k.dmg) { fighters.push(u); if (u.kind === TEAMS[team].basic) basics.push(u); }
+    });
+    Object.keys(b.orders).forEach(function (id) { if (!L.unitById(s, +id)) delete b.orders[id]; });
+
+    /* ----- spending ----- */
+    var lots = s.lots.filter(function (l) { return l.side === me; });
+    var built = lots.filter(function (l) { return l.building; });
+    var ready = built.filter(function (l) { return l.building.done; });
+    var wantBuildings = s.time > PLAN.secondBuilding ? 2 : 1;
+    if (built.length < wantBuildings && sd.money >= TUNE.armyCost) {
+      var free = lots.filter(function (l) { return !l.building; }).sort(function (a, c) { return (c.inside ? 1 : 0) - (a.inside ? 1 : 0); });
+      if (free.length) L.build(s, free[0].id, 'army');
+    }
+    if (team === 'good' && s.fields[me].hp > 0 && L.haulerCount(s, me) + s.homes[me].queue.length < TUNE.haulers) {
+      L.train(s, { home: me }, 'peasant');                 // keep ten pairs of hands on the outside plot
+    }
+    var have = { bruiser: 0, shooter: 0, siege: 0, leader: 0 };
+    function count(kind) { var k = KINDS[kind]; if (k.turns) have.leader++; else if (have[k.cls] !== undefined && kind !== TEAMS[team].basic && !KINDS[kind].turns && kind !== 'mob' && kind !== 'skeleton') have[k.cls]++; }
+    mine.forEach(function (u) { count(u.kind); });
+    built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
+    var byCls = {};
+    L.TRAIN[team].forEach(function (kind) { byCls[KINDS[kind].turns ? 'leader' : KINDS[kind].cls] = kind; });
+    var wantLeader = team === 'evil' ? 1 : (s.fields[me].hp <= 0 && basics.length >= 3 ? 1 : 0);
+    ready.forEach(function (l) {
+      if (l.building.queue.length) return;
+      var pickKind = null;
+      if (have.leader < wantLeader && (have.bruiser + have.shooter) >= 1) pickKind = byCls.leader;
+      else {
+        var order = ['bruiser', 'shooter', 'siege'], best = -1;
+        order.forEach(function (c) {
+          var need = (PLAN.want[c] - have[c]) / PLAN.want[c];
+          if (c === 'siege' && have.bruiser + have.shooter < 2) need -= 1;      // some muscle before the first siege engine
+          if (need > 0 && need > best) { best = need; pickKind = byCls[c]; }
+        });
+      }
+      if (pickKind && L.train(s, { lot: l.id }, pickKind)) count(pickKind);
+    });
+    if (team === 'evil' && ready.length && sd.money >= 200 && !s.homes[me].queue.length) L.train(s, { home: me }, 'zombie');
+
+    /* ----- the leader strengthens the horde ----- */
+    leaders.forEach(function (ld) {
+      var turns = KINDS[ld.kind].turns;
+      var pool = mine.filter(function (u) { return u.kind === turns && !u.haul; });
+      if (pool.length < 2) { tell(s, b, ld, 'home', function () { var r = rally(me); L.orderMove(s, [ld.id], r.x, r.y, false); }); return; }
+      if (L.inciteTargets(s, ld).length >= Math.min(3, pool.length)) { L.incite(s, ld.id); return; }
+      var cx = 0, cy = 0; pool.forEach(function (u) { cx += u.x; cy += u.y; }); cx /= pool.length; cy /= pool.length;
+      if (dist(ld.x, ld.y, cx, cy) > 2) { b.orders[ld.id] = 'join'; if (!ld.dest || dist(ld.dest.x, ld.dest.y, cx, cy) > 2) L.orderMove(s, [ld.id], cx, cy, false); }
+    });
+
+    /* ----- what is out there ----- */
+    var fort = MAP.forts[me].wall, watch = [fort];
+    if (s.fields[me].hp > 0) watch.push(s.fields[me].rect);
+    lots.forEach(function (l) { if (l.building && !l.inside) watch.push(l.rect); });
+    var threats = theirs.filter(function (u) {
+      if (!KINDS[u.kind].dmg) return false;
+      for (var w = 0; w < watch.length; w++) if (nearRect(watch[w], u.x, u.y) <= PLAN.guard) return true;
+      return false;
+    });
+    var breach = s.sections.some(function (sec) { return sec.side === foe && sec.broken; });
+    var supply = [];                                       // the other side's money, where it can be reached
+    if (foeTeam === 'good' && s.fields[foe].hp > 0) supply.push({ ref: { k: 'field', id: foe }, at: mid(s.fields[foe].rect) });
+    if (foeTeam === 'evil' && team !== 'evil') s.graves.forEach(function (g) { if (g.hp > 0) supply.push({ ref: { k: 'grave', id: g.id }, at: mid(g.rect) }); });
+    var home = rally(me);
+    supply.sort(function (a, c) { return dist(a.at.x, a.at.y, home.x, home.y) - dist(c.at.x, c.at.y, home.x, home.y); });
+
+    /* ----- choosing a plan ----- */
+    var quick = fighters.filter(function (u) { return u.kind !== 'zombie'; }).length;   // plain Zombies are too slow to go raiding
+    function power(list) { var p = 0; list.forEach(function (u) { var k = KINDS[u.kind]; if (k.dmg && k.cls !== 'siege' && !u.haul) p += u.hp * k.dmg / k.cd; }); return p; }
+    var edge = Math.max(0.6, 1.3 - Math.max(0, s.time - 300) / 900);      // it gets bolder as the match goes on
+    var stronger = power(mine) >= edge * power(theirs);
+    var was = b.mode;
+    if (breach && fighters.length + siege.length >= PLAN.giveUpBelow) b.mode = 'storm';
+    else if (siege.length && fighters.length >= PLAN.siegeWith && s.time >= PLAN.firstSiege) b.mode = 'siege';
+    else if (b.mode === 'siege' && siege.length && fighters.length >= PLAN.giveUpBelow) b.mode = 'siege';
+    else if (b.mode === 'raid' && fighters.length >= PLAN.giveUpBelow && supply.length) b.mode = 'raid';
+    else if (quick >= PLAN.raidWith && stronger && supply.length && s.time >= PLAN.firstRaid) b.mode = 'raid';
+    else b.mode = 'gather';
+    if (b.mode !== was) b.log.push({ t: Math.round(s.time), mode: b.mode });
+
+    /* ----- orders ----- */
+    function defend(u) {
+      var best = null, bd = 1e9;
+      threats.forEach(function (t) { var d = dist(u.x, u.y, t.x, t.y); if (d < bd) { bd = d; best = t; } });
+      if (!best) return false;
+      tell(s, b, u, 'guard:' + best.id, function () { L.orderAttack(s, [u.id], { k: 'unit', id: best.id }); });
+      return true;
+    }
+    function goHome(u) {
+      if (dist(u.x, u.y, home.x, home.y) < 4) { b.orders[u.id] = 'home'; return; }
+      tell(s, b, u, 'home', function () { L.orderMove(s, [u.id], home.x, home.y, false); });
+    }
+
+    if (b.mode === 'gather') {
+      fighters.forEach(function (u) { if (!defend(u)) goHome(u); });
+      siege.forEach(goHome);
+    }
+    else if (b.mode === 'raid') {
+      var t0 = supply[0];
+      fighters.forEach(function (u) {
+        if (threats.length && nearRect(fort, u.x, u.y) < PLAN.guard && defend(u)) return;
+        tell(s, b, u, 'raid:' + t0.ref.k + t0.ref.id, function () { if (L.orderAttack(s, [u.id], t0.ref).length) L.orderMove(s, [u.id], t0.at.x, t0.at.y, false); });
+      });
+      siege.forEach(goHome);
+    }
+    else if (b.mode === 'siege') {
+      var cx = 0, cy = 0; siege.forEach(function (u) { cx += u.x; cy += u.y; }); cx /= siege.length; cy /= siege.length;
+      var secs = s.sections.filter(function (sec) { return sec.side === foe && !sec.broken; }), pickSec = null, bd = 1e9;
+      secs.forEach(function (sec) {
+        var cells = MAP.sectionCells[sec.id], c = cells[cells.length >> 1], d = dist(c.x, c.y, home.x, home.y) - (sec.maxHp - sec.hp) / 60;
+        if (d < bd) { bd = d; pickSec = sec; }
+      });
+      if (b.target === null || !secs.some(function (sec) { return sec.id === b.target; })) b.target = pickSec ? pickSec.id : null;
+      siege.forEach(function (u) { if (b.target !== null) tell(s, b, u, 'wall:' + b.target, function () { L.orderAttack(s, [u.id], { k: 'wall', id: b.target }); }); });
+      fighters.forEach(function (u) {                      // the escort walks with the engines and fights whatever comes close
+        if (u.target) return;
+        if (dist(u.x, u.y, cx, cy) > 3.5) { b.orders[u.id] = 'escort'; if (!u.dest || dist(u.dest.x, u.dest.y, cx, cy) > 3) L.orderMove(s, [u.id], cx, cy, false); }
+      });
+    }
+    else if (b.mode === 'storm') {
+      var prize = [];
+      if (s.gardens[foe].hp > 0) prize.push({ k: 'garden', id: foe });
+      prize.push({ k: 'home', id: foe });
+      fighters.forEach(function (u) {
+        tell(s, b, u, 'storm', function () { if (L.orderAttack(s, [u.id], { k: 'home', id: foe }).length) goHome(u); });
+      });
+      siege.forEach(function (u) {
+        tell(s, b, u, 'storm', function () { if (L.orderAttack(s, [u.id], { k: 'home', id: foe }).length) goHome(u); });
+      });
+    }
+  }
+
+  /* Call this after every step of the game. dt is the same real time the game was stepped by. */
+  function step(s, b, dt) {
+    if (s.winner !== null) return;
+    b.clock += dt;
+    if (b.clock < PLAN.thinkEvery) return;
+    b.clock -= PLAN.thinkEvery;
+    think(s, b);
+  }
+
+  return { PLAN: PLAN, newBrain: newBrain, step: step, think: think };
+});

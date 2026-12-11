@@ -2,7 +2,7 @@
    Rules and numbers live in logic.js. */
 (function () {
   'use strict';
-  var L = window.SkirmishLogic, TUNE = L.TUNE, TEAMS = L.TEAMS, KINDS = L.KINDS, MAP = L.MAP, T = L.T;
+  var L = window.SkirmishLogic, AI = window.SkirmishAI, TUNE = L.TUNE, TEAMS = L.TEAMS, KINDS = L.KINDS, MAP = L.MAP, T = L.T;
   var CELL = TUNE.cell, COLS = TUNE.cols, ROWS = TUNE.rows, W = COLS * CELL, H = ROWS * CELL;
 
   var canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
@@ -13,6 +13,8 @@
 
   var state = null, ground = null;
   var pick = ['good', 'evil'];
+  var cpu = [false, true];        // which forts the computer plays. The left fort is always yours.
+  var brains = [null, null];
   var sel = null;                 // {kind:'garden', side} | {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id} | {kind:'wall', id}
   var paused = false, speed = 1, clock = 0;
   var mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, drag: false, inside: false };
@@ -671,7 +673,7 @@
     if (state.winner !== null) {
       ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(0, H / 2 - 60, W, 120);
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 40px "Trebuchet MS", sans-serif';
-      ctx.fillText(FORT_NAME[state.winner] + ' wins', W / 2, H / 2 + 2);
+      ctx.fillText(brains[1] ? (state.winner === 0 ? 'You win' : 'The computer wins') : FORT_NAME[state.winner] + ' wins', W / 2, H / 2 + 2);
       ctx.fillStyle = '#efe6d2'; ctx.font = '16px "Trebuchet MS", sans-serif';
       ctx.fillText('The ' + TEAMS[teamOf(1 - state.winner)].home.toLowerCase() + ' of the ' + FORT_NAME[1 - state.winner].toLowerCase() + ' has fallen. Press New match to play again.', W / 2, H / 2 + 34);
     } else if (paused) {
@@ -688,7 +690,7 @@
     for (var side = 0; side < 2; side++) {
       var sd = state.sides[side], tm = TEAMS[sd.team], rate = TUNE.incomeRate * L.incomeShare(state, side);
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
-        '<span class="fort">' + FORT_NAME[side] + ': ' + tm.name + '</span>' +
+        '<span class="fort">' + (brains[side] ? 'Computer' : brains[1 - side] ? 'You' : FORT_NAME[side]) + ': ' + tm.name + '</span>' +
         '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span> <span class="rate' + (rate <= 0 ? ' cut' : '') + '">' + (rate > 0 ? '+' + rate.toFixed(1) + ' a second' : 'cut off') + '</span></span>' +
         '<span class="chip">Units ' + L.unitCount(state, side) + '/' + TUNE.maxUnits + '</span>';
       if (html !== lastHud[side]) { hudEls[side].innerHTML = html; hudEls[side].className = 'sidebox ' + sd.team + (side ? ' right' : ''); lastHud[side] = html; }
@@ -796,14 +798,23 @@
     return h;
   }
 
+  function selSide() {
+    if (!sel || !state) return -1;
+    if (sel.kind === 'units') { var u = L.unitById(state, sel.ids[0]); return u ? u.side : -1; }
+    if (sel.kind === 'lot') return state.lots[sel.id].side;
+    if (sel.kind === 'wall') return state.sections[sel.id].side;
+    return sel.side === undefined ? -1 : sel.side;
+  }
   function drawPanel() {
-    var h = panelHtml();
+    var h = panelHtml(), ss = selSide();
+    if (ss >= 0 && brains[ss]) h = h.replace(/<button /g, '<button disabled ') + '<span class="hint">The computer runs this fort.</span>';
     if (h !== lastPanel) { panel.innerHTML = h; lastPanel = h; }
   }
 
   panel.addEventListener('pointerdown', function (e) {
     var b = e.target.closest ? e.target.closest('button') : null;
     if (!b || b.disabled || !state) return;
+    if (selSide() >= 0 && brains[selSide()]) return;
     var act = b.getAttribute('data-act');
     if (act === 'train') {
       var where = b.hasAttribute('data-home') ? { home: +b.getAttribute('data-home') } : { lot: +b.getAttribute('data-lot') };
@@ -845,6 +856,7 @@
       var x0 = Math.min(mouse.sx, mouse.x), x1 = Math.max(mouse.sx, mouse.x), y0 = Math.min(mouse.sy, mouse.y), y1 = Math.max(mouse.sy, mouse.y);
       var got = state.units.filter(function (u) { var X = u.x * CELL, Y = u.y * CELL - 8; return X >= x0 && X <= x1 && Y >= y0 && Y <= y1; });
       if (got.some(function (u) { return u.cls !== 'worker'; })) got = got.filter(function (u) { return u.cls !== 'worker'; });   // fighters first
+      if (got.some(function (u) { return !brains[u.side]; })) got = got.filter(function (u) { return !brains[u.side]; });        // your own first
       if (got.length) { var s0 = got[0].side; got = got.filter(function (u) { return u.side === s0; }); }                         // one fort at a time
       sel = got.length ? { kind: 'units', ids: got.map(function (u) { return u.id; }) } : null;
       mouse.drag = false;
@@ -863,6 +875,7 @@
     if (!sel || sel.kind !== 'units' || !sel.ids.length) return;
     var first = L.unitById(state, sel.ids[0]);
     if (!first) return;
+    if (brains[first.side]) return;                      // no ordering the computer's units about
     var side = first.side, cx = mx / CELL, cy = my / CELL, left = sel.ids.slice(), h = thingAt(mx, my), red = false, ref = null;
     if (h) {
       if (h.kind === 'unit') { var tgt = L.unitById(state, h.id); if (tgt && tgt.side !== side) ref = { k: 'unit', id: h.id }; }
@@ -899,9 +912,16 @@
       Array.prototype.forEach.call(document.querySelectorAll('.team[data-side="' + side + '"]'), function (o) { o.classList.toggle('on', o === b); });
     });
   });
+  Array.prototype.forEach.call(document.querySelectorAll('.who'), function (b) {
+    b.addEventListener('click', function () {
+      cpu[1] = b.getAttribute('data-who') === 'cpu';
+      Array.prototype.forEach.call(document.querySelectorAll('.who'), function (o) { o.classList.toggle('on', o === b); });
+    });
+  });
 
   function start() {
     state = L.newGame(pick[0], pick[1]);
+    brains = [null, cpu[1] ? AI.newBrain(1) : null];
     ground = makeGround();
     sel = null; floaters = []; pings = []; fx = []; decals = []; lastPanel = ''; lastHud = ['', ''];
     paused = false; btnPause.textContent = 'Pause';
@@ -938,6 +958,8 @@
     state.events.length = 0;
   }
 
+  function think(d) { for (var k = 0; k < 2; k++) if (brains[k]) AI.step(state, brains[k], d); }
+
   function advance(real) {
     clock += real;
     var i;
@@ -947,7 +969,7 @@
     for (i = decals.length - 1; i >= 0; i--) { decals[i].age += real; if (decals[i].age > 25) decals.splice(i, 1); }
     if (!state || paused) return;
     var left = real * speed;
-    while (left > 0) { var d = Math.min(0.05, left); L.step(state, d); left -= d; }
+    while (left > 0) { var d = Math.min(0.05, left); L.step(state, d); think(d); left -= d; }
     drain();
     if (sel && sel.kind === 'units') { sel.ids = sel.ids.filter(function (id) { return L.unitById(state, id); }); if (!sel.ids.length) sel = null; }
     if (sel && sel.kind === 'lot' && false) sel = null;
@@ -965,9 +987,10 @@
 
   // for checks and screenshots
   window.__skirmish = {
-    start: function (a, b) { pick = [a || 'good', b || 'evil']; start(); },
+    start: function (a, b, computer) { pick = [a || 'good', b || 'evil']; cpu[1] = !!computer; start(); },
+    brain: function (side) { return brains[side]; },
     state: function () { return state; },
-    tick: function (seconds) { var n = Math.round(seconds / 0.05); for (var i = 0; i < n; i++) L.step(state, 0.05); drain(); },
+    tick: function (seconds) { var n = Math.round(seconds / 0.05); for (var i = 0; i < n; i++) { L.step(state, 0.05); think(0.05); } drain(); },
     select: function (s) { sel = s; },
     pause: function (p) { paused = p; }
   };
