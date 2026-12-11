@@ -1204,7 +1204,7 @@
     if (atk.effect === 'recharge' && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {
       moveToBench(me); P.bench = P.bench.filter(x => x !== a.swapTo); P.bench.push(me.iid); P.arena = a.swapTo;
-      log(st, `${shortName(me)} vanishes in the smoke; ${shortName(P.chars[a.swapTo])} enters the Arena.`); pestSpread(st, P, me);
+      log(st, `${shortName(me)} ${atk.swapSay || 'vanishes in the smoke'}; ${shortName(P.chars[a.swapTo])} enters the Arena.`); pestSpread(st, P, me);
     }
     if (st.phase === 'play' && atk.selfPerHeart && !P.ko.includes(me.iid)) {
       const n = atk.selfPerHeart * me.energy.filter(isHeart).length;
