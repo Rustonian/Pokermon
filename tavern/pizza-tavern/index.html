@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="pizza-tavern.css?v=8">
+<link rel="stylesheet" href="pizza-tavern.css?v=9">
 <link rel="stylesheet" href="../../arcade/cabinet.css?v=4">
 </head>
 <body>
@@ -37,14 +37,23 @@
     <div class="stage">
       <canvas id="room" aria-label="The tavern: four lanes of guests."></canvas>
       <div class="overlay" id="startCard">
-        <div class="title">Open up</div>
-        <p>Tap a menu item to make it. When its ring is full, tap it again to send it up your lane.</p>
-        <p>A wrong order, a wasted send, or a guest at the counter costs a life.</p>
+        <div class="doorsign" aria-hidden="true"><i class="chain"></i><div class="board"><b class="shut">Closed</b><b class="open">Open</b></div></div>
         <div data-arc="Start"></div>
       </div>
       <div class="overlay hidden" id="overCard">
-        <div class="title lost">Closed for the night</div>
-        <div class="final" id="final"></div>
+        <div class="receipt" id="receipt">
+          <b class="shop">Pizza Tavern</b>
+          <small>Closed for the night</small>
+          <dl>
+            <div><dt>Guests served</dt><dd id="rServed">0</dd></div>
+            <div><dt>Level reached</dt><dd id="rLevel">1</dd></div>
+            <div><dt>Beers poured</dt><dd id="rBeers">0</dd></div>
+            <div><dt>Pizzas fired</dt><dd id="rPizzas">0</dd></div>
+          </dl>
+          <div class="stars" id="stars" role="img"></div>
+          <q id="review"></q>
+          <cite id="reviewer"></cite>
+        </div>
         <div class="sub" id="finalSub"></div>
         <div data-arc="Play again"></div>
       </div>
@@ -67,7 +76,7 @@
 </main>
 <script src="../../config.js?v=1"></script>
 <script src="../../arcade/cabinet.js?v=4"></script>
-<script src="logic.js?v=8"></script>
-<script src="pizza-tavern.js?v=8"></script>
+<script src="logic.js?v=9"></script>
+<script src="pizza-tavern.js?v=9"></script>
 </body>
 </html>

@@ -110,3 +110,39 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 #startCard { bottom: auto; min-height: 100%; z-index: 4; }
 @media (max-width: 350px) { .overlay .title { font-size: 22px; } .overlay p { font-size: 12px; line-height: 1.25; } .overlay { padding: 10px 9px; gap: 4px; } }
 #pt #overCard { background: #140a04f2; } /* the tavern's own dark, not the night field's */
+
+/* ---------- opening: the sign on the door flips from Closed to Open, then Start flashes and waits ---------- */
+.doorsign { position: relative; width: 150px; height: 84px; perspective: 500px; margin-bottom: 2px; }
+.doorsign .chain { position: absolute; left: 50%; top: 0; width: 96px; height: 26px; margin-left: -48px; border: 2px solid #8a8a94; border-bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
+.doorsign .board { position: absolute; left: 0; right: 0; top: 24px; height: 58px; transform-style: preserve-3d; transform-origin: 50% 0; animation: signflip 1.5s .5s cubic-bezier(.3, .1, .3, 1.25) both, signswing 2.6s 2s ease-in-out infinite alternate; }
+.doorsign b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  font: 900 26px var(--display); letter-spacing: 3px; text-transform: uppercase; border: 3px solid #120904; border-radius: 8px; box-shadow: inset 0 0 0 2px #ffffff30, 0 4px 0 #00000066; }
+.doorsign .shut { background: linear-gradient(180deg, #8a2a22, #5a1612); color: #ffe9c4; }
+.doorsign .open { background: linear-gradient(180deg, #3d7a34, #24521f); color: #fffbe6; transform: rotateY(180deg); text-shadow: 0 0 10px #9be36a; }
+@keyframes signflip { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
+@keyframes signswing { from { rotate: -2.5deg; } to { rotate: 2.5deg; } }
+#startCard .title { font-size: 22px; opacity: .9; }
+#startCard [data-arc] { animation: fade .4s 1.9s both; }
+#startCard [data-arc] .big { animation: flash .55s 2.3s steps(1) infinite; }
+@keyframes flash { 50% { filter: brightness(1.5); box-shadow: 0 4px 0 #8a5a12, 0 0 22px #ffe08a; } }
+
+/* ---------- closing: the tab prints out, with one guest's review under it ---------- */
+.receipt { width: min(214px, 92%); padding: 10px 12px 12px; color: #2a2118; text-align: center; background: #fbf6e9; font-family: var(--mono);
+  box-shadow: 0 3px 10px #00000080; transform-origin: 50% 0;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat, conic-gradient(from -45deg at 50% 0, #000 90deg, #0000 0) bottom / 10px 6px repeat-x;
+          mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat, conic-gradient(from -45deg at 50% 0, #000 90deg, #0000 0) bottom / 10px 6px repeat-x; }
+.receipt.print { animation: print .9s steps(9) both; }
+@keyframes print { from { clip-path: inset(0 0 100% 0); translate: 0 -12px; } to { clip-path: inset(0 0 0 0); translate: 0 0; } }
+.receipt .shop { display: block; font: 900 16px var(--display); letter-spacing: 1px; }
+.receipt small { display: block; font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #7a6a55; padding-bottom: 6px; border-bottom: 1px dashed #2a211880; }
+.receipt dl { margin: 6px 0; padding: 0 0 6px; border-bottom: 1px dashed #2a211880; }
+.receipt dl div { display: flex; align-items: baseline; gap: 4px; font-size: 12px; font-weight: 700; line-height: 1.5; }
+.receipt dt { white-space: nowrap; } .receipt dl div::after { content: ''; order: 1; flex: 1; border-bottom: 1px dotted #2a211899; translate: 0 -3px; }
+.receipt dd { order: 2; margin: 0; font-weight: 800; font-size: 14px; }
+.receipt .stars { font-size: 17px; letter-spacing: 2px; color: #c98a12; line-height: 1.1; }
+.receipt q { display: block; margin: 3px 0 2px; font: italic 600 11.5px/1.3 Georgia, serif; quotes: none; }
+.receipt cite { display: block; font: 700 9px var(--font); letter-spacing: .5px; text-transform: uppercase; color: #7a6a55; }
+.receipt cite::before { content: 'signed, '; text-transform: none; font-style: italic; font-weight: 600; }
+.overlay .sub { margin: 2px 0 2px; font-size: 13px; }
+@media (max-width: 350px), (max-height: 600px) { .doorsign { scale: .8; margin: -8px 0 -6px; } .receipt { padding: 8px 9px 10px; } .receipt dl div { font-size: 11px; } .receipt q { font-size: 10.5px; } }
+@media (prefers-reduced-motion: reduce) { .doorsign .board { animation: signflip .01s both; } #startCard [data-arc] .big { animation: none; } .receipt.print { animation: none; } }
