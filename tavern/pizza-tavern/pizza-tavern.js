@@ -181,16 +181,20 @@
     if (angry) { // red in the face
       c.fillStyle = '#e5484d'; c.font = '900 9px Inter, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('!!', x + 10, y - 22);
     }
-    if (g.state === 'happy') drawOrder(c, g.order, x + 9, y - 11, 0.62);
+    // what they have been given so far, in their hands
+    if (g.got[0]) drawOrder(c, g.got[0], x + 9, y - 11, 0.62);
+    if (g.got[1]) drawOrder(c, g.got[1], x - 9, y - 11, 0.62);
   }
   // what a walking guest wants, in a bubble over their head
   function drawWant(g) {
-    const x = guestX(g.lane) + 1, top = Math.max(1.5, g.y - 51), w = 25, h = 21;
-    const c = ctx;
+    const two = g.wants.length > 1, w = two ? 33 : 25, h = 21, k = two ? 0.8 : 1;
+    const x = guestX(g.lane) + (two ? 3.5 : 1), top = Math.max(1.5, g.y - 51), c = ctx;
     c.fillStyle = '#fffaf0'; c.strokeStyle = K; c.lineWidth = 1;
     rrect(c, x - w / 2, top, w, h, 5); c.fill(); c.stroke();
-    poly(c, [x - 3, top + h - 0.5, x + 3, top + h - 0.5, x - 1, top + h + 4], '#fffaf0'); c.beginPath(); c.moveTo(x - 3, top + h); c.lineTo(x - 1, top + h + 4); c.lineTo(x + 3, top + h); c.stroke();
-    drawOrder(c, g.order, x + (g.order === 'light' || g.order === 'dark' ? 0.6 : 0), top + h / 2 + (g.order === 'light' || g.order === 'dark' ? 0.9 : 0), 1);
+    const tx = guestX(g.lane) + 1;
+    poly(c, [tx - 3, top + h - 0.5, tx + 3, top + h - 0.5, tx - 1, top + h + 4], '#fffaf0'); c.beginPath(); c.moveTo(tx - 3, top + h); c.lineTo(tx - 1, top + h + 4); c.lineTo(tx + 3, top + h); c.stroke();
+    g.wants.forEach((kind, i) => { const beer = G.isBeer(kind);
+      drawOrder(c, kind, x + (two ? (i ? 7.6 : -8.2) : 0) + (beer ? 0.6 * k : 0), top + h / 2 + (beer ? 0.9 * k : 0), k); });
   }
   function drawYell(g) {
     const c = ctx, words = g.yell.split(' '); let lines = [g.yell];
@@ -300,6 +304,7 @@
     else if (e.type === 'ready') { tone(G.isBeer(e.kind) ? 990 : 740, 0.1, 'triangle', 0.07); }
     else if (e.type === 'wait') tone(200, 0.05, 'square', 0.025);
     else if (e.type === 'move') tone(300, 0.03, 'square', 0.02);
+    else if (e.type === 'part') tone(700, 0.07, 'triangle', 0.06);
     else if (e.type === 'served') { float('+1', guestX(e.lane) + 4, e.y - 30, '#8ff0a4', 11); tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1320, 0.12, 'triangle', 0.07), 70); }
     else if (e.type === 'hit') {
       hurtFlash = 1; shake = 1; tone(160, 0.3, 'sawtooth', 0.08, 70);

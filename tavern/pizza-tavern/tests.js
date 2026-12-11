@@ -11,7 +11,7 @@ const DT = 1 / 60;
 const quiet = () => { const s = L.newGame(); s.spawnIn = 1e9; return s; };
 const run = (s, secs, rnd) => { for (let t = 0; t < secs; t += DT) L.step(s, DT, rnd); return s; };
 let gid = 1000;
-const guest = (s, lane, y, order, type = 'goblin') => { const g = { id: gid++, lane, y, order, type, state: 'walk', wob: 0, t: 0, yell: '' }; s.guests.push(g); return g; };
+const guest = (s, lane, y, order, type = 'goblin') => { const g = { id: gid++, lane, y, wants: [].concat(order), got: [], type, state: 'walk', wob: 0, t: 0, yell: '' }; s.guests.push(g); return g; };
 const hits = s => s.events.filter(e => e.type === 'hit');
 
 // 1. a new game
@@ -19,7 +19,7 @@ const hits = s => s.events.filter(e => e.type === 'hit');
   ok(s.lives === 4 && T.lives === 4, 'a new game should start with 4 lives');
   ok(s.score === 0 && !s.over && s.guests.length === 0 && s.items.length === 0, 'a new game should start empty with no score');
   ok(s.beer.kind === null && s.pizza.kind === null && L.ORDERS.every(o => L.itemState(s, o) === 'idle'), 'a new game should start with nothing poured or fired');
-  ok(T.pourTime === 2 && T.cookTime === 4, 'a beer should take 2 seconds and a pizza 4');
+  ok(T.pourTime === 1 && T.cookTime === 2, 'a beer should take 1 second and a pizza 2');
   ok(F.lanes === 4 && F.laneW * F.lanes === F.w, 'four lanes should fill the room');
   ok(L.BEERS.join() === 'light,dark' && L.PIZZAS.join() === 'cheese,pepperoni,supreme' && L.ORDERS.length === 5, 'there should be two beers and three pizzas');
   ok(L.ORDERS.every(o => L.ORDER_NAMES[o]), 'every order needs a name');
@@ -43,14 +43,14 @@ for (const kind of L.ORDERS) { const s = quiet(), need = L.loadTime(kind); L.mov
 }
 // one beer and one pizza at a time
 { const s = quiet();
-  L.tap(s, 'light'); L.tap(s, 'cheese'); run(s, 1);
+  L.tap(s, 'light'); L.tap(s, 'cheese'); run(s, T.pourTime / 2);
   ok(L.itemState(s, 'light') === 'loading' && L.itemState(s, 'cheese') === 'loading', 'a beer and a pizza should load side by side');
-  run(s, 1.1); ok(L.itemState(s, 'light') === 'ready' && L.itemState(s, 'cheese') === 'loading', 'the beer should be ready first');
+  run(s, T.pourTime / 2 + 0.1); ok(L.itemState(s, 'light') === 'ready' && L.itemState(s, 'cheese') === 'loading', 'the beer should be ready first');
   ok(L.tap(s, 'dark') === 'load' && L.itemState(s, 'light') === 'idle' && L.itemState(s, 'dark') === 'loading', 'starting the other beer should replace the one you had');
   ok(s.lives === 4 && s.items.length === 0, 'swapping costs time, not a life');
   ok(L.itemState(s, 'cheese') === 'loading', 'swapping beers should not touch the pizza');
   L.tap(s, 'supreme'); ok(L.itemState(s, 'cheese') === 'idle' && L.progress(s, 'supreme') === 0 && L.itemState(s, 'dark') === 'loading', 'starting another pizza should replace the one in the oven, from the start');
-  L.tap(s, 'pepperoni'); run(s, 4.1);
+  L.tap(s, 'pepperoni'); run(s, T.cookTime + 0.1);
   ok(L.ORDERS.filter(o => L.itemState(s, o) !== 'idle').join() === 'dark,pepperoni', 'only one beer and one pizza should ever be held');
   ok(L.tap(s, 'nonsense') === 'none', 'a tap on something not on the menu does nothing');
 }
@@ -80,13 +80,35 @@ for (const order of L.ORDERS) {
   L.send(s, 'cheese'); run(s, 1);
   ok(s.lives === 3 && s.score === 0 && s.hits.wrong === 1, 'a wrong order should cost one life and score nothing');
   ok(g.state === 'walk' && s.items.length === 0, 'the guest should keep walking and the wrong item should be gone');
-  ok(hits(s).length === 1 && hits(s)[0].why === 'wrong' && hits(s)[0].wanted === 'pepperoni', 'a wrong order should say what was wanted');
+  ok(hits(s).length === 1 && hits(s)[0].why === 'wrong' && hits(s)[0].wanted.join() === 'pepperoni', 'a wrong order should say what was wanted');
   L.send(s, 'pepperoni'); run(s, 1); ok(s.score === 1 && s.lives === 3, 'the same guest can still be served after a wrong order');
 }
 // every wrong pairing is wrong (a beer is never a pizza, light is never dark)
 for (const want of L.ORDERS) for (const sent of L.ORDERS) if (want !== sent) {
   const s = quiet(); L.moveTo(s, 0); guest(s, 0, 150, want); L.send(s, sent); run(s, 1);
   ok(s.lives === 3 && s.score === 0, sent + ' sent to a guest who wanted ' + want + ' should be a hit');
+}
+
+// a guest who wants a beer and a pizza: served only when they have both, in either order, for one point
+for (const first of ['dark', 'supreme']) { const second = first === 'dark' ? 'supreme' : 'dark';
+  const s = quiet(); L.moveTo(s, 1); const g = guest(s, 1, 120, ['dark', 'supreme']);
+  L.send(s, first); run(s, 0.6);
+  ok(g.state === 'walk' && s.score === 0 && s.lives === 4 && g.wants.join() === second && g.got.join() === first, 'after the ' + first + ' the guest should keep coming and still want the ' + second);
+  ok(s.events.some(e => e.type === 'part' && e.kind === first), 'the first half of a double order should be announced');
+  L.send(s, first); run(s, 0.6); ok(s.lives === 3 && s.hits.wrong === 1 && g.state === 'walk', 'a second ' + first + ' is a wrong order: they already have one');
+  L.send(s, second); run(s, 0.6); ok(g.state === 'happy' && s.score === 1, 'the ' + second + ' should finish the double order for one point');
+}
+{ const s = quiet(); const g = guest(s, 2, F.counterY - 30, ['light', 'cheese']); L.moveTo(s, 2); L.send(s, 'light'); run(s, 0.3);
+  run(s, 8); ok(s.lives === 3 && s.score === 0 && s.hits.angry === 1, 'a guest with half a double order still gets angry at the counter'); }
+// what guests ask for: 2 beers for every pizza, and now and then both
+{ const rnd = seeded(99); let beer = 0, pizza = 0, both = 0; const N = 60000, kinds = {};
+  for (let i = 0; i < N; i++) { const w = L.pickOrder(rnd);
+    ok(w.length === 1 || (w.length === 2 && L.isBeer(w[0]) && !L.isBeer(w[1])), 'an order should be one thing, or one beer and one pizza');
+    for (const k of w) kinds[k] = (kinds[k] || 0) + 1;
+    if (w.length === 2) both++; else if (L.isBeer(w[0])) beer++; else pizza++; }
+  ok(Math.abs(beer / pizza - 2) < 0.08, 'beer orders should be twice as common as pizza orders (ratio ' + (beer / pizza).toFixed(2) + ')');
+  ok(both / N > 0.05 && both / N < 0.2 && Math.abs(both / N - T.comboChance) < 0.01, 'a beer and a pizza together should be an occasional order (' + (100 * both / N).toFixed(1) + '%)');
+  ok(L.ORDERS.every(k => kinds[k] > N / 20), 'all five items should be ordered');
 }
 
 // 7. anything sent down an empty lane is wasted
@@ -147,7 +169,7 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   }
   ok(L.walkSpeed(60) > L.walkSpeed(0) && L.spawnGap(60) < L.spawnGap(0), 'a minute in, guests should walk faster and arrive closer together');
   ok(L.walkSpeed(600) === T.walkSpeedMax && L.spawnGap(600) === T.gapMin, 'the pace should top out in the end');
-  ok((F.counterY - F.doorY) / (T.walkSpeed * 1.15) > 4 * T.cookTime, 'the first guests should give you time for several pizzas before they reach the counter');
+  ok((F.counterY - F.doorY) / (T.walkSpeed * 1.15) > 5 * T.cookTime, 'the first guests should give you time for several pizzas before they reach the counter');
   ok(T.gapMin >= T.pourTime, 'guests should never arrive faster than a beer pours');
 }
 
@@ -156,10 +178,10 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   s.lives = 1e9; // let it run
   for (let t = 0; t < 480; t += DT) {
     L.step(s, DT, rnd);
-    for (const e of s.events) if (e.type === 'enter') { entered++; lanes.add(e.lane); orders.add(e.order); }
+    for (const e of s.events) if (e.type === 'enter') { entered++; lanes.add(e.lane); for (const k of e.wants) orders.add(k); }
     s.events.length = 0;
     for (const g of s.guests) { types.add(g.type);
-      ok(g.lane >= 0 && g.lane < F.lanes && L.ORDERS.includes(g.order), 'a guest came in with a bad lane or order');
+      ok(g.lane >= 0 && g.lane < F.lanes && g.wants.concat(g.got).every(k => L.ORDERS.includes(k)), 'a guest came in with a bad lane or order');
       ok(g.y <= F.counterY + 1e-9, 'a guest walked past the counter'); }
     for (let l = 0; l < F.lanes; l++) { const ys = s.guests.filter(g => g.lane === l && g.state === 'walk').map(g => g.y).sort((a, b) => a - b);
       for (let i = 1; i < ys.length; i++) ok(ys[i] - ys[i - 1] >= T.follow - 1e-6, 'two guests in lane ' + l + ' are on top of each other'); }
@@ -189,19 +211,20 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
 // 14. a steady player (about three taps a second, always making the next thing the line needs) should have a
 //     good long game, and the pace should beat them in the end
 function bot(s) {
-  const walkers = s.guests.filter(g => g.state === 'walk').sort((a, b) => b.y - a.y);
-  // guests who have nothing on its way yet, nearest the counter first
-  const flying = {}; for (const i of s.items) flying[i.lane] = (flying[i.lane] || 0) + 1;
-  const seen = {}, waiting = [];
-  for (const g of walkers) { seen[g.lane] = (seen[g.lane] || 0) + 1; if (seen[g.lane] > (flying[g.lane] || 0)) waiting.push(g); }
-  // the front guest of each lane is the only one an item can reach
-  const front = waiting.filter(g => !waiting.some(o => o.lane === g.lane && o.y > g.y));
+  // per lane: who still needs what, after everything already sliding up that lane has landed
+  const need = [], front = [];
+  for (let l = 0; l < F.lanes; l++) {
+    const line = s.guests.filter(g => g.lane === l && g.state === 'walk').sort((a, b) => b.y - a.y).map(g => ({ lane: l, y: g.y, wants: g.wants.slice() }));
+    for (const it of s.items.filter(i => i.lane === l).sort((a, b) => a.y - b.y)) { const g = line.find(g => g.wants.length); if (g && g.wants.includes(it.kind)) g.wants.splice(g.wants.indexOf(it.kind), 1); }
+    const open = line.filter(g => g.wants.length); if (open.length) front.push(open[0]); need.push(...open);
+  }
+  need.sort((a, b) => b.y - a.y); front.sort((a, b) => b.y - a.y);
   // 1. something ready that a front guest wants: go there and send it
-  const can = front.filter(g => L.itemState(s, g.order) === 'ready');
-  if (can.length) { const g = can[0]; return s.lane !== g.lane ? L.moveTo(s, g.lane) : L.tap(s, g.order); }
+  for (const g of front) { const k = g.wants.find(k => L.itemState(s, k) === 'ready'); if (k) return s.lane !== g.lane ? L.moveTo(s, g.lane) : L.tap(s, k); }
   // 2. otherwise start what the nearest guests need: one beer and one pizza
-  for (const beer of [true, false]) { const sl = beer ? s.beer : s.pizza; const g = waiting.find(g => L.isBeer(g.order) === beer);
-    if (g && sl.kind !== g.order && !(sl.kind && waiting.some(o => o.order === sl.kind))) return L.tap(s, g.order); }
+  const wanted = need.flatMap(g => g.wants);
+  for (const beer of [true, false]) { const sl = beer ? s.beer : s.pizza; const k = wanted.find(k => L.isBeer(k) === beer);
+    if (k && sl.kind !== k && !(sl.kind && wanted.includes(sl.kind))) return L.tap(s, k); }
 }
 { const scores = [], times = [];
   for (let seed = 1; seed <= 40; seed++) { const s = L.newGame(), rnd = seeded(seed * 31); let next = 0;

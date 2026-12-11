@@ -7,6 +7,8 @@
 // The menu has five items. Tap one to start it: a beer takes TUNE.pourTime to pour, a pizza TUNE.cookTime to
 // fire. When it is ready, tap it again to send it. You hold one beer and one pizza at a time.
 //
+// Most guests want one thing. Now and then one wants a beer and a pizza, and is only served once they have both.
+//
 // Nothing in this file is loaded by the card game.
 (function () {
   const FIELD = { w: 200, h: 300, lanes: 4, laneW: 50, doorY: 40, topY: 34, counterY: 246, cookY: 280 };
@@ -21,14 +23,16 @@
     lives: 4,
     startLane: 1,       // 0 is the left lane
     startDelay: 1.2,    // seconds before the first guest walks in
-    pourTime: 2,        // seconds to pour a beer
-    cookTime: 4,        // seconds to fire a pizza
-    walkSpeed: 6.5,     // how fast guests walk at the start (room units a second)
-    walkRamp: 0.03,     // how much faster they get every second
-    walkSpeedMax: 20,
+    pourTime: 1,        // seconds to pour a beer
+    cookTime: 2,        // seconds to fire a pizza
+    walkSpeed: 8.125,   // how fast guests walk at the start (room units a second)
+    walkRamp: 0.0375,   // how much faster they get every second
+    walkSpeedMax: 25,
+    beerShare: 2 / 3,   // of guests who want one thing, this share want a beer (2 beer orders for every pizza order)
+    comboChance: 0.12,  // this share of guests want a beer and a pizza
     gap: 5,             // seconds between guests at the start
     gapShrink: 0.012,   // each second brings them in this much closer together
-    gapMin: 2,          // never closer than this
+    gapMin: 1.4,          // never closer than this
     spacing: 30,        // a new guest waits until the last one in that lane is this far from the door
     follow: 18,         // guests in one lane keep this far apart and do not pass each other
     itemSpeed: 300,     // how fast a beer or pizza slides up the lane
@@ -59,7 +63,7 @@
       lane: TUNE.startLane,
       beer: { kind: null, left: 0 },   // the one beer you hold: which kind, and seconds left to pour (0 = ready)
       pizza: { kind: null, left: 0 },  // the one pizza you hold: which kind, and seconds left to fire (0 = ready)
-      guests: [],           // { id, lane, y, order, type, state: walk | happy | angry, wob, t, yell }
+      guests: [],           // { id, lane, y, wants: [what they still want], got: [what they have], type, state: walk | happy | angry, wob, t, yell }
       items: [],            // { id, lane, kind, y } sliding up
       lives: TUNE.lives,
       score: 0,             // guests served
@@ -120,12 +124,17 @@
       if (!s.guests.some(g => g.lane === l && g.state === 'walk' && g.y < FIELD.doorY + TUNE.spacing)) open.push(l);
     return open;
   }
+  // what a new guest wants: usually one thing (a beer twice as often as a pizza), now and then a beer and a pizza
+  function pickOrder(rnd) {
+    if (rnd() < TUNE.comboChance) return [pick(BEERS, rnd), pick(PIZZAS, rnd)];
+    return [rnd() < TUNE.beerShare ? pick(BEERS, rnd) : pick(PIZZAS, rnd)];
+  }
   function spawnGuest(s, rnd) {
     const open = openLanes(s);
     if (!open.length) return null;
-    const g = { id: s.nextId++, lane: pick(open, rnd), y: FIELD.doorY, order: pick(ORDERS, rnd), type: pick(GUEST_TYPES, rnd), state: 'walk', wob: rnd() * 6.28, t: 0, yell: '' };
+    const g = { id: s.nextId++, lane: pick(open, rnd), y: FIELD.doorY, wants: pickOrder(rnd), got: [], type: pick(GUEST_TYPES, rnd), state: 'walk', wob: rnd() * 6.28, t: 0, yell: '' };
     s.guests.push(g);
-    s.events.push({ type: 'enter', id: g.id, lane: g.lane, order: g.order });
+    s.events.push({ type: 'enter', id: g.id, lane: g.lane, wants: g.wants.slice() });
     return g;
   }
 
@@ -171,10 +180,11 @@
       for (const c of s.guests) if (c.lane === it.lane && c.state === 'walk' && c.y >= it.y - TUNE.reach && (!g || c.y > g.y)) g = c;
       if (g) {
         gone.add(it.id);
-        if (g.order === it.kind) {
-          g.state = 'happy'; g.t = 0; s.score++;
-          s.events.push({ type: 'served', lane: g.lane, id: g.id, kind: it.kind, y: g.y });
-        } else loseLife(s, 'wrong', { lane: it.lane, kind: it.kind, wanted: g.order, y: g.y });
+        if (g.wants.includes(it.kind)) {
+          g.wants.splice(g.wants.indexOf(it.kind), 1); g.got.push(it.kind);
+          if (g.wants.length) s.events.push({ type: 'part', lane: g.lane, id: g.id, kind: it.kind, y: g.y }); // one down, one to go
+          else { g.state = 'happy'; g.t = 0; s.score++; s.events.push({ type: 'served', lane: g.lane, id: g.id, kind: it.kind, y: g.y }); }
+        } else loseLife(s, 'wrong', { lane: it.lane, kind: it.kind, wanted: g.wants.slice(), y: g.y });
       } else if (it.y <= FIELD.topY) {
         gone.add(it.id);
         loseLife(s, 'wasted', { lane: it.lane, kind: it.kind, y: FIELD.topY });
@@ -185,7 +195,7 @@
     return s;
   }
 
-  const api = { FIELD, TUNE, BEERS, PIZZAS, ORDERS, ORDER_NAMES, GUESTS, GUEST_TYPES, walkSpeed, spawnGap, newGame, moveTo, move, isBeer, loadTime, itemState, progress, tap, send, openLanes, spawnGuest, step };
+  const api = { FIELD, TUNE, BEERS, PIZZAS, ORDERS, ORDER_NAMES, GUESTS, GUEST_TYPES, walkSpeed, spawnGap, newGame, moveTo, move, isBeer, loadTime, itemState, progress, tap, send, openLanes, pickOrder, spawnGuest, step };
   if (typeof window !== 'undefined') window.TAVERN_PIZZA = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
