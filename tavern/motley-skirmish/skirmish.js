@@ -18,7 +18,7 @@
   var sel = null;                 // {kind:'garden', side} | {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id} | {kind:'wall', id}
   var paused = false, speed = 1, clock = 0;
   var mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, drag: false, inside: false };
-  var floaters = [], pings = [], fx = [], decals = [];
+  var floaters = [], pings = [], fx = [], decals = [], flash = 0;
   var GHOSTS = 4;                 // Evil's bone collectors. They are decoration: nothing can touch them and they touch nothing.
   var lastPanel = '', lastHud = ['', ''];
   var FORT_NAME = ['Left fort', 'Right fort'];
@@ -366,6 +366,31 @@
     if (sel && sel.kind === (name || 'garden') && sel.side === side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
   }
 
+  /* Good's tower: a crystal ball on a stone spire. */
+  function drawSpire(X, Y, trim, b) {
+    px(ctx, '#8f8a80', X + 18, Y + 44, 24, 12); px(ctx, '#a8a297', X + 20, Y + 44, 20, 3);
+    px(ctx, '#c9c3b6', X + 23, Y + 6, 14, 40); px(ctx, '#a8a297', X + 23, Y + 6, 4, 40); px(ctx, '#8f8a80', X + 23, Y + 20, 14, 2); px(ctx, '#8f8a80', X + 23, Y + 32, 14, 2);
+    px(ctx, trim, X + 21, Y + 2, 18, 5);
+    var glow = b.cd > 0 && b.aim ? 1 : 0.5 + 0.3 * Math.sin(clock * 3);
+    ctx.globalAlpha = 0.35 * glow; px(ctx, '#bfe9ff', X + 20, Y - 16, 20, 20); ctx.globalAlpha = 1;
+    px(ctx, '#7fd0ff', X + 24, Y - 12, 12, 12); px(ctx, '#d8f4ff', X + 26, Y - 10, 4, 4); px(ctx, '#4f9fd8', X + 24, Y - 2, 12, 2);
+  }
+  /* Evil's tower: a crooked stack with one big green monster eyeball that looks where it shoots. Our own silly design. */
+  function drawEyeTower(X, Y, trim, b, lot) {
+    px(ctx, '#3a3446', X + 16, Y + 42, 28, 14);
+    px(ctx, '#4a4258', X + 20, Y + 28, 18, 16); px(ctx, '#544a66', X + 24, Y + 14, 16, 16); px(ctx, '#4a4258', X + 21, Y + 2, 16, 14);
+    px(ctx, '#2a2533', X + 20, Y + 28, 3, 16); px(ctx, '#2a2533', X + 24, Y + 14, 3, 16); px(ctx, trim, X + 20, Y + 40, 20, 2);
+    var blink = Math.floor(clock * 0.7 + lot.id) % 6 === 0 && (clock * 0.7 + lot.id) % 1 < 0.15;
+    px(ctx, '#2f6a2a', X + 16, Y - 16, 26, 20); px(ctx, '#4f9a3a', X + 18, Y - 14, 22, 16);
+    if (blink) px(ctx, '#2f6a2a', X + 18, Y - 7, 22, 3);
+    else {
+      px(ctx, '#f2ecd8', X + 20, Y - 12, 18, 12);
+      var ax = 0, ay = 0;
+      if (b.aim) { var dx = b.aim.x * CELL - (X + 29), dy = b.aim.y * CELL - (Y - 6), d = Math.sqrt(dx * dx + dy * dy) || 1; ax = Math.round(dx / d * 4); ay = Math.round(dy / d * 2); }
+      px(ctx, '#c0302a', X + 26 + ax, Y - 9 + ay, 6, 6); px(ctx, '#14110f', X + 28 + ax, Y - 7 + ay, 2, 2);
+    }
+  }
+
   function drawLot(lot, hover) {
     var r = lot.rect, X = r.x * CELL, Y = r.y * CELL, b = lot.building, trim = trimOf(lot.side);
     var chosen = sel && sel.kind === 'lot' && sel.id === lot.id;
@@ -382,7 +407,8 @@
     {
       px(ctx, '#00000030', X + 2, Y + 2, 56, 56);
       ctx.save(); ctx.beginPath(); ctx.rect(X - 4, Y + 60 * (1 - b.progress) - 16, 68, 60 * b.progress + 20); ctx.clip();
-      if (teamOf(lot.side) === 'good') drawTavern(X, Y, trim); else drawCrypt(X, Y, trim);
+      if (b.type === 'tower') { if (teamOf(lot.side) === 'good') drawSpire(X, Y, trim, b); else drawEyeTower(X, Y, trim, b, lot); }
+      else if (teamOf(lot.side) === 'good') drawTavern(X, Y, trim); else drawCrypt(X, Y, trim);
       ctx.restore();
     }
     if (!b.done) {
@@ -418,7 +444,17 @@
   function drawBone(bx, by) { px(ctx, '#efeadc', bx, by + 1, 7, 2); px(ctx, '#efeadc', bx - 1, by, 2, 4); px(ctx, '#efeadc', bx + 6, by, 2, 4); }
 
   /* ---------- units ---------- */
-  var BIG = { barbarian: 3, troll: 3, cyclops: 3 };      // drawn half as big again as everyone else
+  PAL.demigod = [
+    { h: '#f2d25a', s: '#f4d2a8', d: INK, b: '#f5f1e4', f: '#e8c040', o: '#b8892a' },
+    { h: '#f5f1e4', s: '#f4d2a8', d: INK, b: '#e8c040', f: '#c0504d', o: '#8a3a30' }
+  ];
+  PAL.undead = [
+    { h: '#3a3446', s: '#b9c7a4', d: '#7dff6a', b: '#4a3f5c', f: '#2a2533', o: '#1c1c22' },
+    { h: '#4a3a2a', s: '#b9c7a4', d: '#ffb14a', b: '#6a4a2a', f: '#2f2418', o: '#1c1c22' }
+  ];
+  SPRITE.demigod = SPRITE.barbarian; SPRITE.undead = SPRITE.barbarian;
+  LEGS.demigod = LEGS.barbarian; LEGS.undead = LEGS.barbarian;
+  var BIG = { barbarian: 3, troll: 3, cyclops: 3, demigod: 4, undead: 4 };      // drawn half as big again as everyone else
   function scaleOf(kind) { return BIG[kind] || 2; }
   function unitSize(u) {
     if (u.kind === 'tank') return { w: 30, h: 26 };
@@ -479,6 +515,7 @@
       var up = u.fixing ? (Math.floor(clock * 5 + u.id) % 2) : 0;
       var wdt = rows[0].length * sc, hgt = (rows.length + 2) * sc, X = cx - wdt / 2, Y = cy - hgt + 3, f = u.face, hit = u.anim > 0 ? (sc === 3 ? 5 : 3) * f : 0;
       ctx.fillStyle = '#0000003a'; ctx.fillRect(X + 2, cy + 1, wdt - 4, sc + 1);
+      if (KINDS[u.kind].hero) { ctx.strokeStyle = u.kind === 'demigod' ? '#ffd76a' : '#7dff6a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(clock * 4); ctx.strokeRect(X - 2, cy - 1, wdt + 4, 6); ctx.globalAlpha = 1; }
       drawSprite(rows, pal, X, Y, sc);
       drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * sc, sc);
       var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
@@ -492,7 +529,7 @@
         px(ctx, '#7c5229', hx + hit, Y + 4, 2, 12);
         var fl = Math.floor(clock * 10 + u.id) % 2;
         px(ctx, '#e8622a', hx - 1 + hit, Y - 2 - fl, 4, 6); px(ctx, '#ffd76a', hx + hit, Y - fl, 2, 3);
-      } else if (u.kind === 'barbarian') {                                   // a big axe
+      } else if (u.kind === 'barbarian' || KINDS[u.kind].hero) {            // a big axe
         px(ctx, '#7c5229', hx + hit, Y + 4, 3, 26);
         px(ctx, '#c8ccd2', hx - 5 + hit, Y, 12, 9); px(ctx, '#8a8f98', hx - 5 + hit, Y + 6, 12, 3);
       } else if (u.kind === 'elf') {                                         // a bow
@@ -557,7 +594,11 @@
       var arc = sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' ? 44 : sh.kind === 'rock' ? 8 : 0;
       var lift = Math.sin(t * Math.PI) * arc;
       if (arc > 10) { ctx.fillStyle = '#00000030'; ctx.fillRect(x - 3, y + 12, 6, 3); }
-      if (sh.kind === 'arrow') {
+      if (sh.kind === 'beam' || sh.kind === 'laser') {
+        ctx.strokeStyle = sh.kind === 'beam' ? '#bfe9ff' : '#ff4a3a'; ctx.lineWidth = sh.kind === 'beam' ? 2 : 3; ctx.globalAlpha = 0.9;
+        ctx.beginPath(); ctx.moveTo(sh.x0 * CELL, sh.y0 * CELL); ctx.lineTo(x, y + 6); ctx.stroke(); ctx.globalAlpha = 1;
+        px(ctx, '#ffffff', x - 2, y + 4, 4, 4);
+      } else if (sh.kind === 'arrow') {
         var dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0, d = Math.sqrt(dx * dx + dy * dy) || 1;
         ctx.strokeStyle = '#f2ecd8'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(x - dx / d * 7, y - dy / d * 7); ctx.lineTo(x, y); ctx.stroke();
@@ -651,12 +692,31 @@
       var bx = Math.min(mouse.sx, mouse.x), by = Math.min(mouse.sy, mouse.y), bw = Math.abs(mouse.x - mouse.sx), bh = Math.abs(mouse.y - mouse.sy);
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
     }
+    var sc0 = L.score(state, 0), sc1 = L.score(state, 1), leftT = Math.max(0, TUNE.cometAt - state.time);
+    var names = brains[1] ? ['You', 'Computer'] : ['Left', 'Right'];
+    if (state.winner === null) {                              // the clock and the running score
+      var urgent = leftT <= 60;
+      ctx.fillStyle = '#0d0b0aaa'; ctx.fillRect(W / 2 - 170, H - 34, 340, 26);
+      ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#efe6d2'; ctx.fillText(names[0] + ' ' + sc0, W / 2 - 115, H - 16); ctx.fillText(names[1] + ' ' + sc1, W / 2 + 115, H - 16);
+      ctx.fillStyle = urgent ? '#ff7a4a' : '#ffd76a';
+      ctx.fillText('Comet in ' + Math.floor(leftT / 60) + ':' + ('0' + Math.floor(leftT % 60)).slice(-2), W / 2, H - 16);
+      if (leftT <= 30) {                                      // here it comes
+        var ct = 1 - leftT / 30, kx = W - 60 - (W / 2 - 60) * ct, ky = -40 + (H / 2 + 40) * ct, kr = 6 + 18 * ct;
+        ctx.strokeStyle = '#ffb14a'; ctx.lineWidth = kr; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(kx + 90, ky - 60); ctx.lineTo(kx, ky); ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.fillStyle = '#fff2c8'; ctx.beginPath(); ctx.arc(kx, ky, kr, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff9a3a'; ctx.beginPath(); ctx.arc(kx, ky, kr * 0.6, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (flash > 0) { ctx.fillStyle = 'rgba(255,244,214,' + flash.toFixed(2) + ')'; ctx.fillRect(0, 0, W, H); }
     if (state.winner !== null) {
       ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(0, H / 2 - 60, W, 120);
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 40px "Trebuchet MS", sans-serif';
-      ctx.fillText(brains[1] ? (state.winner === 0 ? 'You win' : 'The computer wins') : FORT_NAME[state.winner] + ' wins', W / 2, H / 2 + 2);
+      var w = state.winner, head = w < 0 ? 'A draw' : brains[1] ? (w === 0 ? 'You win' : 'The computer wins') : FORT_NAME[w] + ' wins';
+      ctx.fillText(head, W / 2, H / 2 + 2);
       ctx.fillStyle = '#efe6d2'; ctx.font = '16px "Trebuchet MS", sans-serif';
-      ctx.fillText('The ' + TEAMS[teamOf(1 - state.winner)].home.toLowerCase() + ' of the ' + FORT_NAME[1 - state.winner].toLowerCase() + ' has fallen. Press New match to play again.', W / 2, H / 2 + 34);
+      if (state.comet) ctx.fillText('The comet landed and nobody on the field survived. Score: ' + names[0] + ' ' + state.comet.scores[0] + ', ' + names[1] + ' ' + state.comet.scores[1] + '. Press New match to play again.', W / 2, H / 2 + 34);
+      else ctx.fillText('The ' + TEAMS[teamOf(1 - w)].home.toLowerCase() + ' of the ' + FORT_NAME[1 - w].toLowerCase() + ' has fallen. Press New match to play again.', W / 2, H / 2 + 34);
     } else if (paused) {
       ctx.fillStyle = '#0d0b0a99'; ctx.fillRect(W / 2 - 80, 14, 160, 30);
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.fillText('Paused', W / 2, 35);
@@ -701,6 +761,7 @@
     list.forEach(function (o) {
       h += '<button data-act="train" ' + attrs + ' data-kind="' + o.kind + '"' + (o.ok ? '' : ' disabled') + '>' + esc(o.name) + ' (' + o.cost + ')</button>';
       if (!o.ok && o.why && (list.length === 1 || o.why === 'Army is full' || o.why === 'Three at a time')) why = o.why;
+      if (!o.ok && KINDS[o.kind].hero && o.why && !why) why = o.name + ': ' + o.why;
     });
     return h + (why ? '<span class="why">' + esc(why) + '</span>' : '');
   }
@@ -730,8 +791,9 @@
         h += '<span class="hint">' + (lot.inside ? 'Safe until a wall falls.' : 'Out in the open: anyone can attack it.') + '</span>';
       } else {
         var b = lot.building;
-        h += '<span class="name">' + tm.army + '</span>';
+        h += '<span class="name">' + (b.type === 'tower' ? tm.tower : tm.army) + '</span>';
         if (!b.done) h += '<span class="info">Building <span class="bar"><i style="width:' + Math.round(b.progress * 100) + '%"></i></span></span>';
+        else if (b.type === 'tower') h += '<span class="info">Health ' + Math.ceil(b.hp) + '/' + b.maxHp + '</span><span class="hint">Shoots the nearest enemy within ' + TUNE.towerRange + ' squares, and is best against a horde. It cannot shoot over a standing wall. Siege outranges it.</span>';
         else { h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"'); h += queueText(b.queue); }
         h += '<button data-act="tear" data-lot="' + lot.id + '">Tear down</button>';
       }
@@ -929,7 +991,8 @@
       var ev = state.events[i], k;
       if (ev.type === 'deposit') { var hr = state.homes[ev.side].rect; say(hr.x + 1.5, hr.y - 0.2, '+' + ev.amount, teamOf(ev.side) === 'good' ? '#ffd76a' : '#efeadc'); }
       else if (ev.type === 'hit') effect('spark', ev.x, ev.y, 0.18);
-      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind !== 'arrow') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
+      else if (ev.type === 'comet') { flash = 1; sel = null; for (k = 0; k < 14; k++) effect('dust', 8 + (k * 37) % 48, 4 + (k * 23) % 28, 1.2, 2.5); }
+      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'beam' || ev.kind === 'laser') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
       else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); }
       else if (ev.type === 'destroyed') {
         effect('dust', ev.x, ev.y, 0.8, 2.2);
@@ -956,6 +1019,7 @@
     for (i = pings.length - 1; i >= 0; i--) { pings[i].age += real; if (pings[i].age > 0.5) pings.splice(i, 1); }
     for (i = fx.length - 1; i >= 0; i--) { fx[i].age += real; if (fx[i].age > fx[i].life) fx.splice(i, 1); }
     for (i = decals.length - 1; i >= 0; i--) { decals[i].age += real; if (decals[i].age > 25) decals.splice(i, 1); }
+    if (flash > 0) flash = Math.max(0, flash - real * 0.8);
     if (!state || paused) return;
     var left = real * speed;
     while (left > 0) { var d = Math.min(0.05, left); L.step(state, d); think(d); left -= d; }

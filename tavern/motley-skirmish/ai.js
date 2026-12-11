@@ -17,6 +17,8 @@
     giveUpBelow: 3,       // fighters left when a raid turns for home
     guard: 9,             // how close a foe comes to the fort before the garrison reacts
     secondBuilding: 300,  // when a second Tavern or Crypt is worth it
+    firstTower: 180,      // a tower on an outside lot
+    secondTower: 420,
     want: { bruiser: 3, shooter: 3, siege: 2 }
   };
 
@@ -59,11 +61,25 @@
     var lots = s.lots.filter(function (l) { return l.side === me; });
     var built = lots.filter(function (l) { return l.building; });
     var ready = built.filter(function (l) { return l.building.done; });
-    var wantBuildings = s.time > PLAN.secondBuilding ? 2 : 1;
-    if (built.length < wantBuildings && sd.money >= TUNE.armyCost) {
+    var armies = built.filter(function (l) { return l.building.type === 'army'; }), towers = built.length - armies.length;
+    var due = !sd.heroUsed && s.time >= TUNE.heroAt - 30;                  // the hero comes before a second building or a tower
+    var wantBuildings = s.time > PLAN.secondBuilding && !due ? 2 : 1;
+    if (armies.length < wantBuildings && sd.money >= TUNE.armyCost) {
       var free = lots.filter(function (l) { return !l.building; }).sort(function (a, c) { return (c.inside ? 1 : 0) - (a.inside ? 1 : 0); });
       if (free.length) L.build(s, free[0].id, 'army');
     }
+    // a tower on an outside lot once the first building is up, and a second one later
+    var wantTowers = s.time > PLAN.secondTower ? 2 : s.time > PLAN.firstTower ? 1 : 0;
+    if (armies.length && !due && towers < Math.min(wantTowers, TUNE.towerMax) && sd.money >= TUNE.towerCost) {
+      var spot = team === 'evil' ? mid(MAP.forts[me].graveNear) : rally(me);
+      var open = lots.filter(function (l) { return !l.building && !l.inside; }).sort(function (a, c) { var ma = mid(a.rect), mc = mid(c.rect); return dist(ma.x, ma.y, spot.x, spot.y) - dist(mc.x, mc.y, spot.x, spot.y); });
+      if (open.length) L.build(s, open[0].id, 'tower');
+    }
+    // the hero, as soon as the keep can make one. Hold other spending for him once he is due.
+    var saving = false, booked = mine.length + s.homes[me].queue.length;
+    built.forEach(function (l) { booked += l.building.queue.length; });
+    if (due || (!sd.heroUsed && booked >= TUNE.maxUnits - 1)) saving = true;      // keep a place in the army for him
+    if (!sd.heroUsed && s.time >= TUNE.heroAt) { if (!L.train(s, { home: me }, TEAMS[team].hero)) saving = true; }
     if (team === 'good') {                                 // keep a Peasant on each plot that is still standing
       var plots = (s.gardens[me].hp > 0 ? 1 : 0) + (s.fields[me].hp > 0 ? 1 : 0);
       if (L.haulerCount(s, me) < plots) {
@@ -76,11 +92,12 @@
     function count(kind) { var k = KINDS[kind]; if (k.turns) have.leader++; else if (have[k.cls] !== undefined && kind !== TEAMS[team].basic && !KINDS[kind].turns && kind !== 'mob' && kind !== 'skeleton') have[k.cls]++; }
     mine.forEach(function (u) { count(u.kind); });
     built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
+    s.homes[me].queue.forEach(function (q) { count(q.kind); });
     var byCls = {};
     L.TRAIN[team].forEach(function (kind) { byCls[KINDS[kind].turns ? 'leader' : KINDS[kind].cls] = kind; });
     var wantLeader = 1;
     ready.forEach(function (l) {
-      if (l.building.queue.length) return;
+      if (saving || l.building.type !== 'army' || l.building.queue.length) return;
       var pickKind = null;
       if (have.leader < wantLeader && (have.bruiser + have.shooter) >= 1) pickKind = byCls.leader;
       else {
@@ -93,7 +110,7 @@
       }
       if (pickKind && L.train(s, { lot: l.id }, pickKind)) count(pickKind);
     });
-    if (team === 'evil' && ready.length && sd.money >= 200 && !s.homes[me].queue.length) L.train(s, { home: me }, 'zombie');
+    if (team === 'evil' && !saving && ready.length && sd.money >= 200 && !s.homes[me].queue.length) L.train(s, { home: me }, 'zombie');
 
     /* ----- the leader strengthens the horde ----- */
     leaders.forEach(function (ld) {

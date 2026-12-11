@@ -25,6 +25,13 @@
     untended: 0.5,             // what a plot with nobody on it pays, next to a tended one
     graveHp: 900,              // each graveyard. Evil's income is shared out across the ones still standing.
 
+    heroAt: 240,               // seconds before a keep can train its hero
+    cometAt: 600,              // seconds until the comet lands, kills everyone and the score decides it
+    towerCost: 100,
+    towerBuildTime: 12,
+    towerMax: 2,               // towers a side
+    towerRange: 6,             // shorter than both siege engines, so siege always beats a tower
+
     armyCost: 80,
     armyBuildTime: 12,
 
@@ -40,8 +47,8 @@
   };
 
   var TEAMS = {
-    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern' },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt' }
+    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', hero: 'demigod', tower: "Oracle's spire" },
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', hero: 'undead', tower: 'Eye tower' }
   };
 
   /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
@@ -62,6 +69,18 @@
     tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.9, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
     trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.0, dmg: 160, cd: 7,   range: 10,  cost: 150, time: 14, shot: 'boulder' }
   };
+  /* The heroes. One a side a match, trained at the keep, gone for good once dead. Same numbers for both.
+     A class of their own: nobody gets a bonus against them and they get none back. Every swing hits everyone in reach. */
+  KINDS.demigod = { name: 'Demi God', cls: 'hero', hero: true, hp: 1500, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15 };
+  KINDS.undead = { name: 'Undead Barbarian', cls: 'hero', hero: true, hp: 1500, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15 };
+
+  /* The towers. The dark one hits harder but less often and is a little easier to knock down: the Good tower is the better of the two. */
+  var TOWERS = {
+    good: { hp: 500, dmg: 12, cd: 1.0, shot: 'beam' },
+    evil: { hp: 420, dmg: 22, cd: 2.0, shot: 'laser' }
+  };
+  var TOWER_MULT = { swarm: 1.6 };       // towers are best against a horde
+
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
   var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank'], evil: ['necromancer', 'troll', 'cyclops', 'trebuchet'] };
 
@@ -71,7 +90,7 @@
     shooter: { bruiser: 2.2 },
     bruiser: { swarm: 1.6 }
   };
-  var SHOT_SPEED = { arrow: 16, rock: 9, tomato: 7, boulder: 7 };   // cells per second
+  var SHOT_SPEED = { arrow: 16, rock: 9, tomato: 7, boulder: 7, beam: 30, laser: 30 };   // cells per second
 
   var C = TUNE.cols, R = TUNE.rows;
   var T = { GRASS: 0, WATER: 1, ROCK: 2, WALL: 3, GATE: 4, YARD: 5 };
@@ -193,10 +212,11 @@
     var s = {
       time: 0,
       nextId: 1,
-      winner: null,
+      winner: null,          // 0 or 1, or -1 for a draw
+      comet: null,           // set when the comet has landed: { scores: [a, b] }
       sides: [
-        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0 },
-        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0 }   // alternate colors in a mirror match
+        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0, kills: 0, heroUsed: false },
+        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0, kills: 0, heroUsed: false }   // alternate colors in a mirror match
       ],
       homes: [],
       lots: [],
@@ -463,14 +483,23 @@
 
   /* ---------- what the player can do ---------- */
 
+  function towerCount(s, side) {
+    var n = 0;
+    s.lots.forEach(function (l) { if (l.side === side && l.building && l.building.type === 'tower') n++; });
+    return n;
+  }
   function buildOptions(s, lotId) {
     var lot = s.lots[lotId];
     if (!lot || lot.building) return [];
-    var side = s.sides[lot.side], team = TEAMS[side.team];
+    var side = s.sides[lot.side], team = TEAMS[side.team], maxed = towerCount(s, lot.side) >= TUNE.towerMax;
     return [{
       type: 'army', name: team.army, cost: TUNE.armyCost,
       ok: side.money >= TUNE.armyCost,
       why: side.money < TUNE.armyCost ? 'Not enough ' + team.money : ''
+    }, {
+      type: 'tower', name: team.tower, cost: TUNE.towerCost,
+      ok: !maxed && side.money >= TUNE.towerCost,
+      why: maxed ? 'Two towers at most' : side.money < TUNE.towerCost ? 'Not enough ' + team.money : ''
     }];
   }
 
@@ -478,9 +507,9 @@
     var opts = buildOptions(s, lotId), opt = null;
     for (var i = 0; i < opts.length; i++) if (opts[i].type === type) opt = opts[i];
     if (!opt || !opt.ok) return false;
-    var lot = s.lots[lotId];
+    var lot = s.lots[lotId], tower = type === 'tower', hp = tower ? TOWERS[s.sides[lot.side].team].hp : TUNE.armyHp;
     s.sides[lot.side].money -= opt.cost;
-    lot.building = { type: type, progress: 0, done: false, time: TUNE.armyBuildTime, hp: TUNE.armyHp, maxHp: TUNE.armyHp, queue: [] };
+    lot.building = { type: type, progress: 0, done: false, time: tower ? TUNE.towerBuildTime : TUNE.armyBuildTime, hp: hp, maxHp: hp, queue: [], cd: 0, aim: null, cost: opt.cost };
     rebuildBlocked(s); nudgeOut(s); repathAll(s);
     s.events.push({ type: 'build', side: lot.side, lot: lotId });
     return true;
@@ -499,10 +528,10 @@
     var side, kinds, queue;
     if (where.home !== undefined) {
       side = where.home; queue = s.homes[side].queue;
-      kinds = [TEAMS[s.sides[side].team].basic];          // the keep makes the horde: Peasants or Zombies
+      kinds = [TEAMS[s.sides[side].team].basic, TEAMS[s.sides[side].team].hero];   // the keep makes the horde, and the one hero
     } else {
       var lot = s.lots[where.lot];
-      if (!lot || !lot.building || !lot.building.done) return [];
+      if (!lot || !lot.building || !lot.building.done || lot.building.type !== 'army') return [];
       side = lot.side; queue = lot.building.queue;
       kinds = TRAIN[s.sides[side].team];
     }
@@ -510,8 +539,9 @@
     var full = unitCount(s, side) + queued(s, side) >= TUNE.maxUnits, busy = queue.length >= TUNE.trainQueueMax;
     return kinds.map(function (kind) {
       var k = KINDS[kind], poor = sd.money < k.cost;
-      return { kind: kind, name: k.name, cost: k.cost, ok: !full && !busy && !poor,
-        why: full ? 'Army is full' : busy ? 'Three at a time' : poor ? 'Not enough ' + team.money : '' };
+      var early = !!k.hero && s.time < TUNE.heroAt, used = !!k.hero && sd.heroUsed;
+      return { kind: kind, name: k.name, cost: k.cost, ok: !full && !busy && !poor && !early && !used,
+        why: used ? 'One hero a match' : early ? 'Not before ' + Math.floor(TUNE.heroAt / 60) + ':' + ('0' + TUNE.heroAt % 60).slice(-2) : full ? 'Army is full' : busy ? 'Three at a time' : poor ? 'Not enough ' + team.money : '' };
     });
   }
 
@@ -522,6 +552,7 @@
     var side = where.home !== undefined ? where.home : s.lots[where.lot].side;
     var queue = where.home !== undefined ? s.homes[side].queue : s.lots[where.lot].building.queue;
     s.sides[side].money -= opt.cost;
+    if (KINDS[kind].hero) s.sides[side].heroUsed = true;
     queue.push({ kind: kind, timer: KINDS[kind].time });
     return true;
   }
@@ -720,6 +751,7 @@
       o.building.hp -= dmg;
       s.events.push({ type: 'hit', x: o.rect.x + 1.5, y: o.rect.y + 1.5 });
       if (o.building.hp <= 0) {
+        s.sides[1 - o.side].kills += o.building.cost || TUNE.armyCost;
         s.events.push({ type: 'destroyed', side: o.side, x: o.rect.x + 1.5, y: o.rect.y + 1.5, what: 'building' });
         tearDown(s, ref.id);
       }
@@ -851,6 +883,11 @@
           if (k.shot) {
             s.shots.push({ kind: k.shot, side: u.side, x0: u.x, y0: u.y, x1: info.x, y1: info.y, t: 0,
               dur: Math.max(0.12, info.d / SHOT_SPEED[k.shot]), ref: { k: u.target.k, id: u.target.id }, dmg: dmg });
+          } else if (k.cleave && u.target.k === 'unit') {      // a hero's swing hits every enemy in reach
+            for (var ci = 0; ci < s.units.length; ci++) {
+              var o2 = s.units[ci];
+              if (o2.side !== u.side && o2.hp > 0 && dist(u.x, u.y, o2.x, o2.y) <= k.cleave) applyDamage(s, { k: 'unit', id: o2.id }, k.dmg);
+            }
           } else applyDamage(s, u.target, dmg);
         }
         return;
@@ -958,10 +995,56 @@
     }
   }
 
+  /* ---------- the score, the towers and the comet ---------- */
+
+  function worth(kind) { return kind === 'mob' ? KINDS.peasant.cost : kind === 'skeleton' ? KINDS.zombie.cost : (KINDS[kind].cost || 0); }
+
+  /* What the comet counts. The fort is worth up to 100: half for the keep's health, a quarter for the walls,
+     a quarter for the income still coming in. On top of that, a point for every 10 of enemy units and buildings destroyed. */
+  function scoreParts(s, side) {
+    var walls = 0;
+    for (var i = 0; i < 4; i++) { var sec = s.sections[side * 4 + i]; if (!sec.broken) walls += sec.hp / sec.maxHp; }
+    var keep = 50 * s.homes[side].hp / s.homes[side].maxHp, wall = 25 * walls / 4, supply = 25 * incomeShare(s, side);
+    var kills = s.sides[side].kills / 10;
+    return { keep: keep, walls: wall, supply: supply, kills: kills, total: Math.round(keep + wall + supply + kills) };
+  }
+  function score(s, side) { return scoreParts(s, side).total; }
+
+  function stepTowers(s, dt) {
+    for (var i = 0; i < s.lots.length; i++) {
+      var lot = s.lots[i], b = lot.building;
+      if (!b || b.type !== 'tower' || !b.done) continue;
+      b.cd -= dt;
+      if (b.cd > 0) continue;
+      var t = TOWERS[s.sides[lot.side].team], cx = lot.rect.x + 1.5, cy = lot.rect.y + 1.5, best = null, bd = TUNE.towerRange;
+      for (var j = 0; j < s.units.length; j++) {
+        var u = s.units[j];
+        if (u.side === lot.side || u.hp <= 0) continue;
+        var d = dist(cx, cy, u.x, u.y);
+        if (d <= bd && shotClear(s, cx, cy, u.x, u.y)) { bd = d; best = u; }
+      }
+      if (!best) { b.cd = 0.2; continue; }                   // nothing in reach: look again shortly
+      b.cd = t.cd; b.aim = { x: best.x, y: best.y };
+      s.shots.push({ kind: t.shot, side: lot.side, x0: cx, y0: cy - 1.6, x1: best.x, y1: best.y, t: 0,
+        dur: Math.max(0.08, bd / SHOT_SPEED[t.shot]), ref: { k: 'unit', id: best.id }, dmg: t.dmg * (TOWER_MULT[best.cls] || 1) });
+    }
+  }
+
+  /* Ten minutes in, the comet lands. Everyone on the field dies and the score decides the match. */
+  function comet(s) {
+    var a = score(s, 0), b = score(s, 1);
+    s.units.length = 0; s.shots.length = 0;
+    s.homes.forEach(function (h) { h.queue.length = 0; });
+    s.comet = { scores: [a, b] };
+    s.winner = a > b ? 0 : b > a ? 1 : -1;
+    s.events.push({ type: 'comet', scores: [a, b], winner: s.winner });
+  }
+
   function bury(s) {
     for (var i = s.units.length - 1; i >= 0; i--) {
       var u = s.units[i];
       if (u.hp > 0) continue;
+      s.sides[1 - u.side].kills += worth(u.kind);
       s.events.push({ type: 'death', side: u.side, kind: u.kind, x: u.x, y: u.y });
       s.units.splice(i, 1);
     }
@@ -1009,13 +1092,16 @@
       if (u.hp <= 0) continue;
       if (u.cls === 'fixer') stepFixer(s, u, dt); else stepFighter(s, u, dt);
     }
+    stepTowers(s, dt);
     stepShots(s, dt);
     spread(s, dt);
     bury(s);
+    if (s.winner === null && s.time >= TUNE.cometAt) comet(s);
   }
 
   return {
-    TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, MULT: MULT, T: T, MAP: MAP,
+    TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
+    score: score, scoreParts: scoreParts, towerCount: towerCount,
     newGame: newGame, step: step,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,
