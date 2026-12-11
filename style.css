@@ -1295,6 +1295,22 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .tabbar.ingame .npin { width: 32px; height: 32px; }
 .desk .tabbar.ingame .npin svg { width: 26px; height: 26px; }
 @media (prefers-reduced-motion: reduce) { .npin { animation: none; } }
+/* Dec 11: games you pinned stay in the menu whoever's move it is. Not your move: a quiet ring, no pulse. A small pin marks them. */
+.npin.idle { animation: none; border-color: #ffffff55; color: #ffffffb0; }
+.npin.idle svg { opacity: .8; }
+.npin.here { animation: none; border-color: var(--text, #fff); cursor: default; }
+.npin.here:hover { transform: none; }
+.npin .npk { position: absolute; right: -6px; top: -6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #2a1c05; box-shadow: 0 1px 3px #0007; }
+.npin .npk svg { width: 10px; height: 10px; opacity: 1; }
+.npin.idle .npk { background: #d9d9d9; }
+/* the pin button at the right end of each game in play on the Games tab (desktop) */
+.growp { position: relative; }
+.growp > .opt { padding-right: 64px !important; }
+.gpin { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); margin-top: 3px; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: transparent; border: 1px solid transparent; color: var(--text); opacity: .4; transition: opacity .12s, background .12s, border-color .12s; }
+.gpin:hover { opacity: 1; background: #ffffff14; border-color: var(--line); }
+.gpin.on { opacity: 1; color: var(--gold); background: #00000030; border-color: var(--gold); }
+.gpin svg { width: 18px; height: 18px; }
 .desk .gtab .gtop { display: none; }
 
 /* Tavern: no title; who's here, On tap and info sit beside the fiddle; coins live in the menu */

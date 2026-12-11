@@ -204,6 +204,32 @@
   const hideKey = () => 'pkm-hidden-' + (ACCT.uid() || '');
   function hiddenGames() { return store.get(hideKey()) || []; }
   function hideGames(ids) { store.set(hideKey(), hiddenGames().concat(ids).slice(-300)); }
+  // pinned games (Dec 11): a pin button on each game in play keeps that game in the desktop menu whether or not it is my move.
+  // Kept on this device, per account. A pinned game that ends or disappears simply drops out of the menu.
+  const PINNED_MAX = 5;
+  const pinKey = () => 'pkm-pinned-' + (ACCT.uid() || '');
+  function pinnedIds() { return store.get(pinKey()) || []; }
+  function isPinned(id) { return pinnedIds().includes(id); }
+  const PIN_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M15.6 2.3a1 1 0 0 0-1.5.2L10.6 7.6 6.3 8.4a1 1 0 0 0-.5 1.7l3.3 3.3-5.4 6.9a.6.6 0 0 0 .9.9l6.9-5.4 3.3 3.3a1 1 0 0 0 1.7-.5l.8-4.3 5.1-3.5a1 1 0 0 0 .2-1.5z"/></svg>';
+  function togglePin(id) {
+    let ids = pinnedIds();
+    if (ids.includes(id)) ids = ids.filter(x => x !== id);
+    else {
+      // games that have ended or gone make room first
+      if (cloud.list) ids = ids.filter(x => cloud.list.some(g => g.id === x && g.status === 'active'));
+      if (ids.length >= PINNED_MAX) return toast(`You can pin up to ${PINNED_MAX} games. Unpin one first.`);
+      ids.push(id);
+    }
+    store.set(pinKey(), ids);
+    document.querySelectorAll('.gpin').forEach(b => { const o = ids.includes(b.dataset.gid); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); b.title = o ? 'Unpin from the menu bar' : 'Pin to the menu bar'; });
+    pinsPaint();
+  }
+  // the row with its pin button on the right (desktop only, since only the desktop menu shows pins)
+  function pinWrap(g, row) {
+    if (!desk() || g.status !== 'active') return row;
+    const o = isPinned(g.id);
+    return `<div class="growp">${row}<button class="gpin${o ? ' on' : ''}" data-gid="${esc(g.id)}" aria-pressed="${o}" aria-label="Pin this game to the menu bar" title="${o ? 'Unpin from the menu bar' : 'Pin to the menu bar'}" ${on(() => togglePin(g.id))}>${PIN_SVG}</button></div>`;
+  }
   function gameRow(g) {
     const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
     if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
@@ -218,8 +244,8 @@
     const oppId = seat ? g.host : g.guest;
     const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid) : null;
     const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
-    return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`;
+    return pinWrap(g, `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`);
   }
   function cancelWaiting(g) {
     ACCT.gameDelete(g.id).then(() => { toast('Game cancelled.'); if (cloud.list) cloud.list = cloud.list.filter(x => x.id !== g.id); render(); loadGames(true); }, e => toast(e.message));
@@ -290,24 +316,33 @@
       `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${dk ? `<span class="navpins">${navPins()}</span>` : ''}${meBtn}</nav>`;
   }
   // desktop: every game waiting on my move is pinned in the menu just left of my crest, as the opponent's crest (Dec 9).
-  // The one on screen is left out. Longest waiting first; past 5 a "+N" pin opens the Games tab.
+  // Games I pinned myself come first and stay put whoever's move it is (Dec 11): gold and pulsing on my move, quiet otherwise.
+  // The game on screen is left out unless I pinned it. Unpinned: longest waiting first; past 5 a "+N" pin opens the Games tab.
   const PIN_MAX = 5;
   function pinGames() {
     if (!signedIn() || !cloud.list) return [];
-    return cloud.list.filter(g => myMove(g) && !(app.mode && g.id === cloud.id))
+    const ids = pinnedIds();
+    return cloud.list.filter(g => myMove(g) && !ids.includes(g.id) && !(app.mode && g.id === cloud.id))
       .sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
   }
+  function keptGames() {
+    if (!signedIn() || !cloud.list) return [];
+    return pinnedIds().map(id => cloud.list.find(g => g.id === id)).filter(g => g && g.status === 'active');
+  }
   function navPins() {
-    const list = pinGames();
-    if (!list.length) return '';
+    const kept = keptGames(), list = pinGames();
+    if (!kept.length && !list.length) return '';
     const shown = list.length > PIN_MAX ? list.slice(0, PIN_MAX - 1) : list, more = list.length - shown.length;
-    return shown.map(g => {
+    const pin = (g, keep) => {
       const seat = gameSeat(g), oppId = seat ? g.host : g.guest, name = (seat ? g.host_name : g.guest_name) || 'a friend';
-      const p = oppId ? profOf(oppId) : null;
+      const p = oppId ? profOf(oppId) : null, mine = myMove(g), here = !!app.mode && g.id === cloud.id;
       const face = p ? crestOf(p, 30) : `<span class="npi">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>`;
-      const tip = `Your move vs ${name}${g.tourney ? ' · Tournament' : ''} · waiting ${ago(g.updated_at).replace(' ago', '')}`;
-      return `<button class="npin" data-gid="${esc(g.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" ${on(() => pinGo(g.id))}>${face}${g.tourney ? '<i class="npt">🎄</i>' : ''}</button>`;
-    }).join('') + (more ? `<button class="npin npmore" title="${more} more games waiting on your move" ${on(() => navGo('games'))}>+${more}</button>` : '');
+      const state = here ? 'On screen now' : mine ? `Your move · waiting ${ago(g.updated_at).replace(' ago', '')}` : g.waiting_on == null ? 'Starting…' : `Their turn · ${ago(g.updated_at)}`;
+      const tip = keep ? `Pinned · vs ${name}${g.tourney ? ' · Tournament' : ''} · ${state}` : `Your move vs ${name}${g.tourney ? ' · Tournament' : ''} · waiting ${ago(g.updated_at).replace(' ago', '')}`;
+      return `<button class="npin${keep ? ' kept' : ''}${keep && !(mine && !here) ? ' idle' : ''}${here ? ' here' : ''}" data-gid="${esc(g.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" ${on(() => { if (!(app.mode && g.id === cloud.id)) pinGo(g.id); })}>${face}${g.tourney ? '<i class="npt">🎄</i>' : ''}${keep ? `<i class="npk">${PIN_SVG}</i>` : ''}</button>`;
+    };
+    return kept.map(g => pin(g, true)).join('') + shown.map(g => pin(g, false)).join('')
+      + (more ? `<button class="npin npmore" title="${more} more games waiting on your move" ${on(() => navGo('games'))}>+${more}</button>` : '');
   }
   function pinsPaint() { document.querySelectorAll('.tabbar .navpins').forEach(el => { const h = navPins(); if (el.innerHTML !== h) el.innerHTML = h; }); }
   // jump straight into that game; a live room on screen would close for both players, so that asks first
