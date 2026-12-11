@@ -2,7 +2,8 @@
 // Checks the room generator, chests and their odds, hearts, backstep-and-fire, enemies, the door, scoring and game over.
 // It does not open a browser. Nothing here is loaded by the site.
 'use strict';
-const L = require('./logic.js'), T = L.TUNE, R = L.ROOM;
+const L = require('./logic.js'), T = L.TUNE, R = L.ROOM, K = L.KINDS;
+const ghost = (x, y, extra = {}) => Object.assign(L.makeEnemy('ghost', x, y, () => 0.5), { stun: 0 }, extra);
 let checks = 0; const problems = [];
 const ok = (c, msg) => { checks++; if (!c) problems.push(msg); };
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -18,7 +19,7 @@ function bump(s, ch) {
 }
 
 // 1. the room generator, over many rooms
-{ const rnd = seeded(7); let last = null; const layouts = new Set(), colors = new Set();
+{ const rnd = seeded(7); let last = null; const layouts = new Set(), colors = new Set(), kinds = new Set(); let mixed = 0;
   for (let i = 0; i < 400; i++) {
     const room = L.newRoom(i, rnd, last), g = room.grid;
     layouts.add(room.layout); colors.add(room.palette.name);
@@ -44,12 +45,16 @@ function bump(s, ch) {
       ok(['key', 'heart', 'potion', 'poison', 'applause'].includes(ch.item), `room ${i}: unknown chest item ${ch.item}`);
     }
     ok(room.enemies.length === T.enemies, `room ${i}: there should be ${T.enemies} enemies`);
+    for (const e of room.enemies) { kinds.add(e.kind); ok(e.hp === K[e.kind].hp, `room ${i}: a ${e.kind} should start with ${K[e.kind].hp} hp`); }
+    if (new Set(room.enemies.map(e => e.kind)).size > 1) mixed++;
     for (const e of room.enemies) {
       const d = reach.get(Math.floor(e.y) * R.cols + Math.floor(e.x));
       ok(d !== undefined && d >= T.spawnDistance, `room ${i}: enemies should start on reachable floor, away from Pip`);
     }
   }
   ok(layouts.size === L.LAYOUTS.length, 'every layout should come up');
+  ok(kinds.size === Object.keys(K).length, 'every enemy kind should come up');
+  ok(mixed > 300, `most rooms should mix more than one kind of enemy (got ${mixed} of 400)`);
   ok(colors.size === L.PALETTES.length, 'every color should come up');
 }
 
@@ -99,33 +104,33 @@ function bump(s, ch) {
   ok(s.arrows.length === 0, 'an arrow should be gone after it hits a wall');
   const s2 = L.newGame(seeded(6)); const g = s2.room.grid;
   for (let r = 1; r < 9; r++) g[r][7] = L.FLOOR;
-  s2.room.enemies = [{ x: 7.5, y: 4.5, hp: T.enemyHp, stun: 99, flash: 0, id: 0 }];
+  s2.room.enemies = [ghost(7.5, 4.5, { stun: 99 })];
   const ev = [];
-  for (let i = 0; i < T.enemyHp; i++) { s2.pip.sinceShot = 99; ev.push(...run(s2, 0.8, { firePressed: true })); }
-  ok(ev.filter(e => e.type === 'hit').length === T.enemyHp, `an enemy should take ${T.enemyHp} arrows`);
+  for (let i = 0; i < K.ghost.hp; i++) { s2.pip.sinceShot = 99; ev.push(...run(s2, 0.8, { firePressed: true })); }
+  ok(ev.filter(e => e.type === 'hit').length === K.ghost.hp, `a ghost should take ${K.ghost.hp} arrows`);
   ok(ev.some(e => e.type === 'enemyDown') && s2.room.enemies.length === 0, 'the enemy should be gone after its last arrow');
   ok(ev.some(e => e.type === 'roomSafe') && s2.room.safe, 'beating the last enemy should make the room safe');
 }
 
 // 6. enemies cost a heart on touch, with a short safe time after
 { const s = L.newGame(seeded(8));
-  s.room.enemies = [{ x: s.pip.x, y: s.pip.y - 0.5, hp: 2, stun: 0, flash: 0, id: 0 }];
+  s.room.enemies = [ghost(s.pip.x, s.pip.y - 0.5)];
   const ev = run(s, 0.1, {});
   ok(s.pip.hearts === T.hearts - 1 && ev.filter(e => e.type === 'hurt').length === 1, 'touching an enemy should cost one heart');
   s.room.enemies[0].x = s.pip.x; s.room.enemies[0].y = s.pip.y - 0.4; s.room.enemies[0].stun = 0;
   run(s, 0.1, {});
   ok(s.pip.hearts === T.hearts - 1, 'Pip should not lose another heart right after a hit');
-  ok(s.room.enemies[0].stun > 0 || Math.hypot(s.room.enemies[0].x - s.pip.x, s.room.enemies[0].y - s.pip.y) > T.pipR + T.enemyR, 'an enemy should back off after a hit');
+  ok(s.room.enemies[0].stun > 0 || Math.hypot(s.room.enemies[0].x - s.pip.x, s.room.enemies[0].y - s.pip.y) > T.pipR + K.ghost.r, 'an enemy should back off after a hit');
 }
 
 // 7. enemies find their way to Pip
 { let reached = 0;
   for (let seed = 1; seed <= 30; seed++) {
-    const s = L.newGame(seeded(seed)); s.room.enemies = s.room.enemies.slice(0, 1); s.room.enemies[0].stun = 0;
+    const s = L.newGame(seeded(seed)); const e0 = s.room.enemies[0]; s.room.enemies = [ghost(e0.x, e0.y)];
     const ev = run(s, 20, {}, seeded(seed));
     if (ev.some(e => e.type === 'hurt')) reached++;
   }
-  ok(reached >= 28, `an enemy should find its way to Pip in nearly every room (got ${reached} of 30)`);
+  ok(reached >= 28, `a ghost should find its way to Pip in nearly every room (got ${reached} of 30)`);
 }
 
 // 8. chests: locked until the room is clear, key opens the door and the rest are lost
@@ -187,7 +192,7 @@ function bump(s, ch) {
 
 // 12. game over and a fresh game
 { const s = L.newGame(seeded(16)); s.pip.hearts = 1; s.roomsCleared = 5;
-  s.room.enemies = [{ x: s.pip.x, y: s.pip.y - 0.3, hp: 2, stun: 0, flash: 0, id: 0 }];
+  s.room.enemies = [ghost(s.pip.x, s.pip.y - 0.3)];
   const ev = run(s, 0.2, {});
   ok(s.over && ev.some(e => e.type === 'gameOver' && e.rooms === 5), 'losing the last heart should end the run with the score');
   L.step(s, 1 / 60, { dir: 'left', fire: true, firePressed: true });
@@ -209,6 +214,117 @@ function bump(s, ch) {
     }
   }
   ok(inside === 0, `Pip should never overlap a wall (found ${inside} times)`);
+}
+
+// 14. the enemy kinds move their own ways
+// an open room with one enemy and Pip parked in a corner, nothing else moving
+function arena(seed, kind, x, y, rocks = []) {
+  const s = L.newGame(seeded(seed)), g = s.room.grid;
+  for (let r = 1; r < R.rows - 1; r++) for (let c = 1; c < R.cols - 1; c++) g[r][c] = L.FLOOR;
+  for (const [c, r] of rocks) g[r][c] = L.WALL;
+  s.room.chests = [];
+  s.pip.x = 1.5; s.pip.y = 9.5; s.pip.hurt = 9999;
+  const e = L.makeEnemy(kind, x, y, seeded(seed + 1)); e.stun = 0;
+  s.room.enemies = [e];
+  return s;
+}
+const inWall = (s, e) => { const r = K[e.kind].r * 0.98; return [[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([dx, dy]) => L.solid(s, Math.floor(e.x + dx * r), Math.floor(e.y + dy * r), false)); };
+
+// ghosts close in on Pip; blobs do not care where she is
+{ let ghostCloser = 0, blobCloser = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = arena(seed, 'ghost', 12.5, 2.5), b = arena(seed, 'blob', 12.5, 2.5);
+    const d0 = Math.hypot(12.5 - 1.5, 2.5 - 9.5);
+    run(g, 5, {}, seeded(seed)); run(b, 5, {}, seeded(seed));
+    if (Math.hypot(g.room.enemies[0].x - 1.5, g.room.enemies[0].y - 9.5) < d0 - 3) ghostCloser++;
+    if (Math.hypot(b.room.enemies[0].x - 1.5, b.room.enemies[0].y - 9.5) < d0 - 3) blobCloser++;
+  }
+  ok(ghostCloser === 20, `ghosts should head for Pip (${ghostCloser} of 20)`);
+  ok(blobCloser < 15, `blobs should wander, not head for Pip (${blobCloser} of 20 got closer)`);
+}
+
+// blobs bounce off walls and change direction on their own
+{ let bounces = 0, turns = 0, stuck = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = arena(seed, 'blob', 7.5, 5.5, [[4, 4], [10, 6], [7, 3]]), e = s.room.enemies[0], rnd = seeded(seed);
+    let last = [e.vx, e.vy];
+    for (let f = 0; f < 1200; f++) {
+      L.step(s, 1 / 60, {}, rnd);
+      if (e.vx !== last[0] || e.vy !== last[1]) { if (e.bounce > 0.14) bounces++; else turns++; }
+      last = [e.vx, e.vy];
+      if (inWall(s, e)) stuck++;
+    }
+  }
+  ok(bounces > 30, `blobs should bounce off walls (${bounces})`);
+  ok(turns > 30, `blobs should pick new random directions (${turns})`);
+  ok(stuck === 0, `a blob should never end up inside a wall (${stuck})`);
+}
+
+// frogs sit, then hop about 2 tiles in a straight line
+{ let hops = 0, straight = 0, sitting = 0, frames = 0, stuck = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = arena(seed, 'frog', 7.5, 5.5), e = s.room.enemies[0], rnd = seeded(seed);
+    let from = null;
+    for (let f = 0; f < 1200; f++) {
+      const wasHopping = !!e.hop, x = e.x, y = e.y;
+      L.step(s, 1 / 60, {}, rnd);
+      frames++;
+      if (!wasHopping && !e.hop && x === e.x && y === e.y) sitting++;
+      if (!wasHopping && e.hop) from = [e.x, e.y];
+      if (wasHopping && !e.hop && from) {
+        hops++;
+        const dx = Math.abs(e.x - from[0]), dy = Math.abs(e.y - from[1]);
+        if (Math.min(dx, dy) < 0.05 && Math.max(dx, dy) > 1.3 && Math.max(dx, dy) < 2.2) straight++;
+        from = null;
+      }
+      if (inWall(s, e)) stuck++;
+    }
+  }
+  ok(hops > 60, `frogs should hop often (${hops})`);
+  ok(straight / hops > 0.8, `most hops should go about 2 tiles in a straight line (${straight} of ${hops})`);
+  ok(sitting / frames > 0.5, 'frogs should spend most of their time sitting still');
+  ok(stuck === 0, `a frog should never end up inside a wall (${stuck})`);
+}
+
+// bats fly straight lines to the outer wall, over rocks, and only turn at the wall
+{ let flights = 0, wallTurns = 0, badMoves = 0, overRock = 0, outside = 0;
+  const rocks = []; for (let c = 3; c <= 11; c++) rocks.push([c, 5]);
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = arena(seed, 'bat', 7.5, 3.5, rocks), e = s.room.enemies[0], rnd = seeded(seed), lo = 1 + K.bat.r;
+    let dir = e.dir;
+    for (let f = 0; f < 1200; f++) {
+      const x = e.x, y = e.y;
+      L.step(s, 1 / 60, {}, rnd);
+      if (e.x !== x && e.y !== y) badMoves++;  // never diagonal
+      if (e.dir !== dir) {
+        flights++;
+        if (x <= lo + 0.01 || y <= lo + 0.01 || x >= R.cols - 1 - K.bat.r - 0.01 || y >= R.rows - 1 - K.bat.r - 0.01) wallTurns++;
+        dir = e.dir;
+      }
+      if (s.room.grid[Math.floor(e.y)][Math.floor(e.x)] === L.WALL && Math.floor(e.y) === 5) overRock++;
+      if (e.x < lo - 1e-6 || e.y < lo - 1e-6 || e.x > R.cols - 1 - K.bat.r + 1e-6 || e.y > R.rows - 1 - K.bat.r + 1e-6) outside++;
+    }
+  }
+  ok(flights > 40, `bats should keep flying wall to wall (${flights} turns)`);
+  ok(wallTurns === flights, `bats should only turn at the outer wall (${wallTurns} of ${flights})`);
+  ok(badMoves === 0, `bats should fly in straight lines (${badMoves} diagonal moves)`);
+  ok(overRock > 0, 'bats should fly over rocks');
+  ok(outside === 0, 'bats should never leave the room');
+  ok(K.bat.hp === 1, 'one arrow should beat a bat');
+}
+
+// every kind can hurt Pip and be beaten by arrows
+for (const kind of Object.keys(K)) {
+  const s = arena(30, kind, 1.5, 8.5); s.pip.hurt = 0; s.room.enemies[0].stun = 0;
+  if (kind === 'bat') s.room.enemies[0].dir = 'down';
+  if (kind === 'frog') { s.room.enemies[0].x = 1.5; s.room.enemies[0].y = 9.5 - 0.5; }
+  if (kind === 'blob') { s.room.enemies[0].vx = 0; s.room.enemies[0].vy = 1; }
+  const ev = run(s, 2, {});
+  ok(ev.some(e => e.type === 'hurt'), `a ${kind} should cost Pip a heart on touch`);
+  const s2 = arena(31, kind, 7.5, 3.5); s2.room.enemies[0].stun = 999;
+  s2.pip.x = 7.5; s2.pip.y = 8.5; s2.pip.aim = 'up';
+  const ev2 = []; for (let i = 0; i < K[kind].hp; i++) { s2.pip.sinceShot = 99; ev2.push(...run(s2, 0.8, { firePressed: true })); }
+  ok(ev2.some(e => e.type === 'enemyDown' && e.kind === kind) && s2.room.enemies.length === 0, `a ${kind} should go down after ${K[kind].hp} arrow(s)`);
 }
 
 if (problems.length) { console.log(`FAILED ${problems.length} of ${checks} checks:`); for (const p of problems.slice(0, 30)) console.log(' - ' + p); process.exit(1); }

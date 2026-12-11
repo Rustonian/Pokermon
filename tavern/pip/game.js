@@ -30,6 +30,7 @@
   }
   const SOUNDS = {
     shoot: () => beep(880, 0.06, 'square', 0.03, -300),
+    hop: () => beep(300, 0.08, 'sine', 0.025, 250),
     hit: () => beep(220, 0.07, 'square', 0.05, -80),
     enemyDown: () => beep(330, 0.18, 'triangle', 0.07, -250),
     hurt: () => beep(140, 0.25, 'sawtooth', 0.07, -60),
@@ -166,7 +167,7 @@
       for (const e of events) {
         if (SOUNDS[e.type]) SOUNDS[e.type]();
         if (e.type === 'hurt') { this.cameras.main.shake(140, 0.008); shakeHearts(); }
-        if (e.type === 'enemyDown') this.puff(e.x, e.y, 0x9be36a);
+        if (e.type === 'enemyDown') this.puff(e.x, e.y, { ghost: 0xdcd6f7, blob: 0xe77fb1, frog: 0x9be36a, bat: 0x7a6a9a }[e.kind] || 0x9be36a);
         if (e.type === 'chestLocked') note('Beat every creature first');
         if (e.type === 'roomSafe') note('Room clear! Open a chest', 1600);
         if (e.type === 'chest') {
@@ -244,20 +245,9 @@
         }
       }
 
-      // enemies: Murklings, little swamp blobs with big eyes
+      // enemies, each kind drawn its own way
       const p = state.pip;
-      for (const e of room.enemies) {
-        const ex = e.x * T, ey = e.y * T, bob = Math.sin(t * 8 + e.id * 1.7) * 1.5 * k;
-        g.fillStyle(0x000000, 0.3); g.fillEllipse(ex, ey + 9 * k, 22 * k, 6 * k);
-        const body = e.flash > 0 ? 0xffffff : (e.hp < L.TUNE.enemyHp ? 0x5aa83c : 0x3f8f3a);
-        g.fillStyle(body); g.fillEllipse(ex, ey + bob, 24 * k, 20 * k);
-        g.fillStyle(0x2c6b2a); g.fillEllipse(ex, ey + 6 * k + bob, 20 * k, 6 * k);
-        const lx = Math.sign(p.x - e.x) * 1.5 * k, ly = Math.sign(p.y - e.y) * 1.5 * k;
-        for (const side of [-1, 1]) {
-          g.fillStyle(0xffffff); g.fillCircle(ex + side * 5 * k, ey - 3 * k + bob, 4 * k);
-          g.fillStyle(0x10140c); g.fillCircle(ex + side * 5 * k + lx, ey - 3 * k + bob + ly, 2 * k);
-        }
-      }
+      for (const e of room.enemies) this.drawEnemy(g, e, p, t);
 
       // arrows
       for (const a of state.arrows) {
@@ -271,6 +261,65 @@
 
       // the room gets a little darker at the edges
       g.fillStyle(0x000000, 0.12); g.fillRect(0, 0, W, 4 * k); g.fillRect(0, H - 4 * k, W, 4 * k);
+    }
+
+    drawEnemy(g, e, p, t) {
+      const ex = e.x * T, ey = e.y * T, white = e.flash > 0, kind = e.kind || 'ghost';
+      const look = (dx, dy, n) => { const len = Math.hypot(dx, dy) || 1; return [dx / len * n * k, dy / len * n * k]; };
+
+      if (kind === 'ghost') {
+        // a pale floating sheet with a wavy hem, eyes on Pip
+        const fl = Math.sin(t * 3 + e.id) * 2 * k, body = white ? 0xffffff : 0xdcd6f7, a = white ? 1 : 0.85;
+        g.fillStyle(0x000000, 0.22); g.fillEllipse(ex, ey + 11 * k, 16 * k, 5 * k);
+        g.fillStyle(body, a); g.fillCircle(ex, ey - 4 * k + fl, 10 * k); g.fillRect(ex - 10 * k, ey - 4 * k + fl, 20 * k, 11 * k);
+        for (let i = 0; i < 3; i++) g.fillCircle(ex - 6.7 * k + i * 6.7 * k, ey + 7 * k + fl + Math.sin(t * 8 + i) * 1 * k, 3.4 * k);
+        const [lx, ly] = look(p.x - e.x, p.y - e.y, 1.5);
+        g.fillStyle(0x2a2340); g.fillEllipse(ex - 4 * k + lx, ey - 4 * k + fl + ly, 4 * k, 6 * k); g.fillEllipse(ex + 4 * k + lx, ey - 4 * k + fl + ly, 4 * k, 6 * k);
+        g.fillStyle(0x2a2340, 0.8); g.fillEllipse(ex, ey + 2 * k + fl, 4 * k, 3 * k);
+        return;
+      }
+
+      if (kind === 'blob') {
+        // a pink jelly that squashes when it bounces, eyes the way it is going
+        const sq = e.bounce > 0 ? 1.25 : 1 + Math.sin(t * 10 + e.id) * 0.06;
+        g.fillStyle(0x000000, 0.3); g.fillEllipse(ex, ey + 9 * k, 22 * k, 6 * k);
+        g.fillStyle(white ? 0xffffff : (e.hp < 2 ? 0xe77fb1 : 0xd0508f)); g.fillEllipse(ex, ey + 1 * k, 24 * k * sq, 20 * k / sq);
+        g.fillStyle(0xffffff, 0.45); g.fillEllipse(ex - 5 * k, ey - 4 * k, 6 * k, 4 * k);
+        const [lx, ly] = look(e.vx || 0, e.vy || 1, 1.5);
+        g.fillStyle(0x2a0f1e); g.fillCircle(ex - 4 * k + lx, ey + ly, 2.2 * k); g.fillCircle(ex + 4 * k + lx, ey + ly, 2.2 * k);
+        return;
+      }
+
+      if (kind === 'frog') {
+        // a green frog; mid-hop it rises off its shadow
+        const K = L.KINDS.frog, hp = e.hop ? Math.min(1, e.hop.t / K.hopTime) : 0, lift = Math.sin(hp * Math.PI) * 10 * k;
+        const crouch = !e.hop && e.sit < 0.25 ? 2 * k : 0;
+        g.fillStyle(0x000000, 0.3); g.fillEllipse(ex, ey + 9 * k, (20 - lift / k * 0.6) * k, 5 * k);
+        const y = ey - lift + crouch, skin = white ? 0xffffff : 0x4f9e3a;
+        g.fillStyle(white ? 0xffffff : 0x3b7a2b);
+        g.fillEllipse(ex - 9 * k, y + 6 * k, 8 * k, 6 * k); g.fillEllipse(ex + 9 * k, y + 6 * k, 8 * k, 6 * k);
+        g.fillStyle(skin); g.fillEllipse(ex, y + 2 * k, 22 * k, 17 * k);
+        g.fillStyle(white ? 0xffffff : 0xc9e08a); g.fillEllipse(ex, y + 5 * k, 12 * k, 8 * k);
+        g.fillStyle(skin); g.fillCircle(ex - 6 * k, y - 6 * k, 4.5 * k); g.fillCircle(ex + 6 * k, y - 6 * k, 4.5 * k);
+        g.fillStyle(0xfff6c0); g.fillCircle(ex - 6 * k, y - 6 * k, 3 * k); g.fillCircle(ex + 6 * k, y - 6 * k, 3 * k);
+        const d = L.DIRS[e.face || 'down'];
+        g.fillStyle(0x111111); g.fillRect(ex - 6 * k + d.x * k - 1 * k, y - 7 * k + d.y * k, 2 * k, 2.5 * k); g.fillRect(ex + 6 * k + d.x * k - 1 * k, y - 7 * k + d.y * k, 2 * k, 2.5 * k);
+        return;
+      }
+
+      // bat: flapping wings, red eyes, flying above its shadow
+      const flap = Math.sin(t * 28 + e.id) * 5 * k, y = ey - 6 * k;
+      g.fillStyle(0x000000, 0.25); g.fillEllipse(ex, ey + 9 * k, 14 * k, 4 * k);
+      const wing = white ? 0xffffff : 0x4a3a63, body = white ? 0xffffff : 0x2e2440;
+      g.fillStyle(wing);
+      g.fillTriangle(ex - 4 * k, y - 2 * k, ex - 17 * k, y - 4 * k + flap, ex - 5 * k, y + 5 * k);
+      g.fillTriangle(ex - 9 * k, y + 1 * k, ex - 15 * k, y + 5 * k + flap * 0.6, ex - 5 * k, y + 5 * k);
+      g.fillTriangle(ex + 4 * k, y - 2 * k, ex + 17 * k, y - 4 * k + flap, ex + 5 * k, y + 5 * k);
+      g.fillTriangle(ex + 9 * k, y + 1 * k, ex + 15 * k, y + 5 * k + flap * 0.6, ex + 5 * k, y + 5 * k);
+      g.fillStyle(body); g.fillCircle(ex, y + 1 * k, 6.5 * k);
+      g.fillTriangle(ex - 5 * k, y - 3 * k, ex - 3 * k, y - 10 * k, ex - 1 * k, y - 4 * k);
+      g.fillTriangle(ex + 5 * k, y - 3 * k, ex + 3 * k, y - 10 * k, ex + 1 * k, y - 4 * k);
+      g.fillStyle(0xff4d4d); g.fillCircle(ex - 2.5 * k, y, 1.5 * k); g.fillCircle(ex + 2.5 * k, y, 1.5 * k);
     }
 
     // Pip: copper hair in two round buns, pointed ears, blue tunic with a gold belt, a short bow on the side she aims

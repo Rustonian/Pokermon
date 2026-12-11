@@ -26,14 +26,24 @@
     arrowLife: 2,      // seconds before a stray arrow is gone
     holdGap: 0.30,     // seconds between arrows while fire is held down
     tapGap: 0.12,      // tapping can shoot this fast
-    enemies: 4,        // enemies in every room (v1 does not ramp yet)
-    enemyHp: 2,        // arrows to beat one
-    enemyR: 0.33,
-    enemySpeed: 1.7,   // tiles a second
+    enemies: 4,        // enemies in every room (no ramp yet)
     enemyStun: 0.45,   // seconds an enemy stops after it hits Pip or is hit
     knockback: 0.9,    // tiles an enemy is pushed back after it hits Pip
     spawnDistance: 5,  // enemies start at least this many steps from the door Pip came in by
     rocksExtra: 5,     // most extra loose rocks added to a layout
+  };
+
+  // the enemy kinds (Dec 10). hp is arrows to beat one, r is size, speed is tiles a second,
+  // weight is how often each kind turns up when a room picks its enemies.
+  const KINDS = {
+    // follows Pip along the shortest way round the walls
+    ghost: { hp: 2, r: 0.33, speed: 1.7, weight: 1 },
+    // drifts one way, bounces off walls and rocks, and picks a new random way every so often. Ignores Pip.
+    blob: { hp: 2, r: 0.33, speed: 2.3, turnMin: 0.8, turnMax: 2.2, weight: 1 },
+    // sits still, then hops 2 tiles in a straight line. aim is the chance a hop leans toward Pip.
+    frog: { hp: 2, r: 0.32, sitMin: 0.6, sitMax: 1.3, hop: 2, hopTime: 0.35, aim: 0.5, weight: 1 },
+    // flies in a straight line to the outer wall, over rocks and chests, rests a moment, then turns
+    bat: { hp: 1, r: 0.28, speed: 3.6, rest: 0.35, weight: 1 },
   };
 
   // what is in the chests that do not hold the key (decided Dec 9)
@@ -60,6 +70,22 @@
   const key = (c, r) => r * ROOM.cols + c;
 
   // ---------- chests ----------
+
+  function pickKind(rnd) {
+    const names = Object.keys(KINDS), total = names.reduce((a, n) => a + KINDS[n].weight, 0);
+    let roll = rnd() * total;
+    for (const n of names) { if (roll < KINDS[n].weight) return n; roll -= KINDS[n].weight; }
+    return names[names.length - 1];
+  }
+
+  function makeEnemy(kind, x, y, rnd = Math.random, id = 0) {
+    const K = KINDS[kind];
+    const e = { kind, x, y, hp: K.hp, stun: 0.6 + rnd() * 0.6, flash: 0, id, t: 0 };
+    if (kind === 'blob') { const a = rnd() * Math.PI * 2; e.vx = Math.cos(a); e.vy = Math.sin(a); e.turn = K.turnMin + rnd() * (K.turnMax - K.turnMin); e.bounce = 0; }
+    if (kind === 'frog') { e.sit = K.sitMin + rnd() * (K.sitMax - K.sitMin); e.hop = null; e.face = 'down'; }
+    if (kind === 'bat') { e.dir = pick(Object.keys(DIRS), rnd); e.rest = 0; }
+    return e;
+  }
 
   function rollChestItem(rnd) {
     let roll = rnd();
@@ -186,7 +212,7 @@
     for (let i = 0; i < TUNE.enemies; i++) {
       const j = Math.floor(rnd() * far.length);
       const [c, r] = far.splice(j, 1)[0];
-      enemies.push({ x: c + 0.5, y: r + 0.5, hp: TUNE.enemyHp, stun: 0.6 + rnd() * 0.6, flash: 0, id: i });
+      enemies.push(makeEnemy(pickKind(rnd), c + 0.5, r + 0.5, rnd, i));
     }
 
     return { grid: g, layout, palette, chests, enemies, door: { c: DOOR.c, r: DOOR.r, open: false }, safe: false, hasKey: false, depth };
@@ -232,18 +258,19 @@
     return false;
   }
 
-  // move a round thing, stopping at walls one axis at a time. Returns true if it was stopped.
+  // move a round thing, stopping at walls one axis at a time.
+  // Returns 0 if nothing stopped it, 1 if it was stopped going sideways, 2 going up or down, 3 both.
   function slide(s, e, dx, dy, rad, isPip) {
-    let stopped = false;
+    let stopped = 0;
     if (dx) {
       const nx = e.x + dx;
       if (!blocked(s, nx, e.y, rad, isPip)) e.x = nx;
-      else { e.x = dx > 0 ? Math.ceil(e.x + rad) - rad - 1e-4 : Math.floor(e.x - rad) + rad + 1e-4; if (blocked(s, e.x, e.y, rad, isPip)) e.x -= dx; stopped = true; }
+      else { e.x = dx > 0 ? Math.ceil(e.x + rad) - rad - 1e-4 : Math.floor(e.x - rad) + rad + 1e-4; if (blocked(s, e.x, e.y, rad, isPip)) e.x -= dx; stopped |= 1; }
     }
     if (dy) {
       const ny = e.y + dy;
       if (!blocked(s, e.x, ny, rad, isPip)) e.y = ny;
-      else { e.y = dy > 0 ? Math.ceil(e.y + rad) - rad - 1e-4 : Math.floor(e.y - rad) + rad + 1e-4; if (blocked(s, e.x, e.y, rad, isPip)) e.y -= dy; stopped = true; }
+      else { e.y = dy > 0 ? Math.ceil(e.y + rad) - rad - 1e-4 : Math.floor(e.y - rad) + rad + 1e-4; if (blocked(s, e.x, e.y, rad, isPip)) e.y -= dy; stopped |= 2; }
     }
     return stopped;
   }
@@ -313,6 +340,77 @@
     s.events.push({ type: 'roomClear', rooms: s.roomsCleared, palette: s.room.palette.name });
   }
 
+  const kindOf = e => KINDS[e.kind] || KINDS.ghost;
+
+  function moveEnemy(s, e, dt, field, rnd) {
+    const K = kindOf(e), p = s.pip;
+
+    if (e.kind === 'blob') {
+      e.bounce = Math.max(0, (e.bounce || 0) - dt);
+      e.turn -= dt;
+      if (e.turn <= 0) { const a = rnd() * Math.PI * 2; e.vx = Math.cos(a); e.vy = Math.sin(a); e.turn = K.turnMin + rnd() * (K.turnMax - K.turnMin); }
+      const sp = K.speed * dt, hit = slide(s, e, e.vx * sp, e.vy * sp, K.r, false);
+      if (hit & 1) e.vx = -e.vx;
+      if (hit & 2) e.vy = -e.vy;
+      if (hit) e.bounce = 0.15;
+      return;
+    }
+
+    if (e.kind === 'frog') {
+      if (e.hop) {
+        e.hop.t += dt;
+        const d = DIRS[e.hop.dir], sp = K.hop / K.hopTime * dt;
+        const hit = slide(s, e, d.x * sp, d.y * sp, K.r, false);
+        if (hit || e.hop.t >= K.hopTime) { e.hop = null; e.sit = K.sitMin + rnd() * (K.sitMax - K.sitMin); }
+        return;
+      }
+      e.sit -= dt;
+      if (e.sit > 0) return;
+      const c = Math.floor(e.x), r = Math.floor(e.y);
+      const open = Object.keys(DIRS).filter(n => passable(s.room.grid, c + DIRS[n].x, r + DIRS[n].y));
+      if (!open.length) { e.sit = K.sitMin; return; }
+      const dx = p.x - e.x, dy = p.y - e.y;
+      const toward = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      const dir = rnd() < K.aim && open.includes(toward) ? toward : pick(open, rnd);
+      e.face = dir;
+      e.hop = { dir, t: 0 };
+      s.events.push({ type: 'hop', x: e.x, y: e.y });
+      return;
+    }
+
+    if (e.kind === 'bat') {
+      const lo = 1 + K.r, hiX = ROOM.cols - 1 - K.r, hiY = ROOM.rows - 1 - K.r;
+      if (e.rest > 0) {
+        e.rest -= dt;
+        if (e.rest <= 0) {
+          // turn: any other way with at least a tile of room to fly
+          const room = { up: e.y - lo, down: hiY - e.y, left: e.x - lo, right: hiX - e.x };
+          const ways = Object.keys(DIRS).filter(n => n !== e.dir && room[n] > 1);
+          e.dir = ways.length ? pick(ways, rnd) : OPPOSITE[e.dir];
+        }
+        return;
+      }
+      const d = DIRS[e.dir], sp = K.speed * dt;
+      let nx = e.x + d.x * sp, ny = e.y + d.y * sp;
+      if (nx < lo || nx > hiX || ny < lo || ny > hiY) { nx = clamp(nx, lo, hiX); ny = clamp(ny, lo, hiY); e.rest = K.rest; }
+      e.x = nx; e.y = ny;
+      return;
+    }
+
+    // ghost: next step on the shortest path to Pip
+    let tx = p.x, ty = p.y;
+    const here = field && field.get(key(Math.floor(e.x), Math.floor(e.y)));
+    if (here !== undefined && here > 0) {
+      let best = here;
+      for (const d of Object.values(DIRS)) {
+        const nc = Math.floor(e.x) + d.x, nr = Math.floor(e.y) + d.y, nd = field.get(key(nc, nr));
+        if (nd !== undefined && nd < best) { best = nd; tx = nc + 0.5; ty = nr + 0.5; }
+      }
+    }
+    const dx = tx - e.x, dy = ty - e.y, len = Math.hypot(dx, dy) || 1, sp = K.speed * dt;
+    slide(s, e, dx / len * sp, dy / len * sp, K.r, false);
+  }
+
   // input: { dir: 'up'|'down'|'left'|'right'|null, fire: true while held, firePressed: true on the frame it was pressed }
   function step(s, dt, input = {}, rnd = Math.random) {
     s.events = [];
@@ -343,10 +441,10 @@
         a.x += d.x * total / n; a.y += d.y * total / n;
         if (solid(s, Math.floor(a.x), Math.floor(a.y), false)) { a.gone = true; s.events.push({ type: 'thunk', x: a.x, y: a.y }); break; }
         for (const e of room.enemies) {
-          if (e.hp > 0 && Math.hypot(e.x - a.x, e.y - a.y) < TUNE.enemyR + 0.12) {
+          if (e.hp > 0 && Math.hypot(e.x - a.x, e.y - a.y) < kindOf(e).r + 0.12) {
             a.gone = true; e.hp--; e.flash = 0.15; e.stun = Math.max(e.stun, 0.12);
-            s.events.push({ type: 'hit', x: e.x, y: e.y });
-            if (e.hp <= 0) s.events.push({ type: 'enemyDown', x: e.x, y: e.y });
+            s.events.push({ type: 'hit', x: e.x, y: e.y, kind: e.kind || 'ghost' });
+            if (e.hp <= 0) s.events.push({ type: 'enemyDown', x: e.x, y: e.y, kind: e.kind || 'ghost' });
             break;
           }
         }
@@ -356,44 +454,42 @@
     s.arrows = s.arrows.filter(a => !a.gone);
     room.enemies = room.enemies.filter(e => e.hp > 0);
 
-    // enemies walk toward Pip along the shortest path
+    // enemies move, each kind its own way
     if (room.enemies.length) {
-      const field = distances(room.grid, Math.floor(p.x), Math.floor(p.y));
+      const field = room.enemies.some(e => (e.kind || 'ghost') === 'ghost') ? distances(room.grid, Math.floor(p.x), Math.floor(p.y)) : null;
       for (const e of room.enemies) {
         e.flash = Math.max(0, e.flash - dt);
+        e.t = (e.t || 0) + dt;
         if (e.stun > 0) { e.stun -= dt; continue; }
-        let tx = p.x, ty = p.y;
-        const here = field.get(key(Math.floor(e.x), Math.floor(e.y)));
-        if (here !== undefined && here > 0) {
-          let best = here;
-          for (const d of Object.values(DIRS)) {
-            const nc = Math.floor(e.x) + d.x, nr = Math.floor(e.y) + d.y, nd = field.get(key(nc, nr));
-            if (nd !== undefined && nd < best) { best = nd; tx = nc + 0.5; ty = nr + 0.5; }
-          }
-        }
-        const dx = tx - e.x, dy = ty - e.y, len = Math.hypot(dx, dy) || 1, sp = TUNE.enemySpeed * dt;
-        slide(s, e, dx / len * sp, dy / len * sp, TUNE.enemyR, false);
+        moveEnemy(s, e, dt, field, rnd);
       }
       // keep them from stacking on one spot
       for (let i = 0; i < room.enemies.length; i++) for (let j = i + 1; j < room.enemies.length; j++) {
-        const a = room.enemies[i], b = room.enemies[j], dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy), min = TUNE.enemyR * 2;
+        const a = room.enemies[i], b = room.enemies[j];
+        if (a.kind === 'bat' || b.kind === 'bat') continue; // bats fly over the others
+        const ra = kindOf(a).r, rb = kindOf(b).r, dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy), min = ra + rb;
         if (dist > 0 && dist < min) {
           const push = (min - dist) / 2, ux = dx / dist, uy = dy / dist;
-          slide(s, a, -ux * push, -uy * push, TUNE.enemyR, false);
-          slide(s, b, ux * push, uy * push, TUNE.enemyR, false);
+          slide(s, a, -ux * push, -uy * push, ra, false);
+          slide(s, b, ux * push, uy * push, rb, false);
         }
       }
       // touching Pip costs a heart
       for (const e of room.enemies) {
-        const dx = e.x - p.x, dy = e.y - p.y, dist = Math.hypot(dx, dy);
-        if (dist < TUNE.pipR + TUNE.enemyR) {
+        const K = kindOf(e), dx = e.x - p.x, dy = e.y - p.y, dist = Math.hypot(dx, dy);
+        if (dist < TUNE.pipR + K.r) {
           if (p.hurt <= 0) {
             p.hurt = TUNE.hurtTime;
             s.events.push({ type: 'hurt' });
             changeHearts(s, -1);
           }
           const ux = dist ? dx / dist : 0, uy = dist ? dy / dist : -1;
-          for (let k = 0; k < 6; k++) slide(s, e, ux * TUNE.knockback / 6, uy * TUNE.knockback / 6, TUNE.enemyR, false);
+          if (e.kind === 'bat') e.dir = OPPOSITE[e.dir];
+          else {
+            for (let k = 0; k < 6; k++) slide(s, e, ux * TUNE.knockback / 6, uy * TUNE.knockback / 6, K.r, false);
+            if (e.kind === 'blob') { e.vx = ux || e.vx; e.vy = uy || e.vy; }
+            if (e.kind === 'frog') e.hop = null;
+          }
           e.stun = TUNE.enemyStun;
         }
       }
@@ -419,9 +515,9 @@
   }
 
   const api = {
-    ROOM, DOOR, START, TUNE, CHEST_ODDS, PALETTES, LAYOUTS, DIRS, OPPOSITE,
+    ROOM, DOOR, START, TUNE, KINDS, CHEST_ODDS, PALETTES, LAYOUTS, DIRS, OPPOSITE,
     FLOOR, WALL, CHEST, DOORT,
-    rollChestItem, newRoom, newGame, step, shotDirection, distances, solid, touchingChest,
+    rollChestItem, pickKind, makeEnemy, newRoom, newGame, step, shotDirection, distances, solid, touchingChest,
   };
   if (typeof window !== 'undefined') window.TAVERN_PIP = api;
   if (typeof module !== 'undefined') module.exports = api;
