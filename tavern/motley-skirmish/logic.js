@@ -121,7 +121,9 @@
   var TOWER_MULT = { swarm: 1.6 };       // towers are best against a horde
 
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
-  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'pixie'], evil: ['necromancer', 'troll', 'goblin', 'redmage'] };
+  var TRAIN = { good: ['idiot', 'barbarian', 'pixie'], evil: ['necromancer', 'troll', 'redmage'] };
+  /* The shooters come from the towers (Dec 11, 5:30pm): Elves from the elf tower, Goblins from the eye tower. */
+  var TOWER_TRAIN = { good: ['elf'], evil: ['goblin'] };
   /* Vehicles and artillery come from a second building (Dec 11, 5:20pm): the Workshop for Good, the Forge for Evil. */
   var SHOP = { good: ['tank', 'trebuchet'], evil: ['cyclops', 'firebuchet'] };
 
@@ -596,9 +598,9 @@
       kinds = [TEAMS[s.sides[side].team].basic, s.sides[side].hero];   // the keep makes the horde, and the one hero
     } else {
       var lot = s.lots[where.lot];
-      if (!lot || !lot.building || !lot.building.done || lot.building.type === 'tower') return [];
+      if (!lot || !lot.building || !lot.building.done) return [];
       side = lot.side; queue = lot.building.queue;
-      kinds = (lot.building.type === 'shop' ? SHOP : TRAIN)[s.sides[side].team];
+      kinds = (lot.building.type === 'shop' ? SHOP : lot.building.type === 'tower' ? TOWER_TRAIN : TRAIN)[s.sides[side].team];
     }
     var sd = s.sides[side], team = TEAMS[sd.team];
     var full = unitCount(s, side) + queued(s, side) >= TUNE.maxUnits, busy = queue.length >= TUNE.trainQueueMax;
@@ -1312,7 +1314,7 @@
   }
 
   return {
-    TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, SHOP: SHOP, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
+    TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, SHOP: SHOP, TOWER_TRAIN: TOWER_TRAIN, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
     score: score, scoreParts: scoreParts, towerCount: towerCount,
     newGame: newGame, step: step,
     buildOptions: buildOptions, build: build, tearDown: tearDown,

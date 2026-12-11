@@ -921,7 +921,7 @@
 
   function panelHtml() {
     if (!state) return '';
-    if (!sel) return '<span class="hint">Click a keep to train Peasants or Zombies. Click a lot to build a Tavern or Crypt for fighters, or a Workshop or Forge for artillery, then click it to train. Drag a box around units, then right-click: the ground to march, an enemy to attack. The game runs slow on purpose: use the Speed button to hurry a test.</span>';
+    if (!sel) return '<span class="hint">Click a keep to train Peasants or Zombies. Click a lot to build a Tavern or Crypt for fighters, a Workshop or Forge for artillery, or a tower for shooters, then click it to train. Drag a box around units, then right-click: the ground to march, an enemy to attack. The game runs slow on purpose: use the Speed button to hurry a test.</span>';
     var h = '', side, tm, sd;
     if (sel.kind === 'home') {
       side = sel.side; sd = state.sides[side]; tm = TEAMS[sd.team];
@@ -945,7 +945,7 @@
         var b = lot.building;
         h += '<span class="name">' + (b.type === 'tower' ? tm.tower : b.type === 'shop' ? tm.shop : tm.army) + '</span>';
         if (!b.done) h += '<span class="info">Building <span class="bar"><i style="width:' + Math.round(b.progress * 100) + '%"></i></span></span>';
-        else if (b.type === 'tower') h += '<span class="info">Health ' + Math.ceil(b.hp) + '/' + b.maxHp + '</span><span class="hint">Shoots the nearest enemy within ' + TUNE.towerRange + ' squares, and is best against a horde. It cannot shoot over a standing wall. Siege outranges it.</span>';
+        else if (b.type === 'tower') h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"') + queueText(b.queue) + '<span class="info">Health ' + Math.ceil(b.hp) + '/' + b.maxHp + '</span><span class="hint">Shoots the nearest enemy within ' + TUNE.towerRange + ' squares, and is best against a horde. It cannot shoot over a standing wall. Siege outranges it.</span>';
         else { h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"'); h += queueText(b.queue); }
         h += '<button data-act="tear" data-lot="' + lot.id + '">Tear down</button>';
       }

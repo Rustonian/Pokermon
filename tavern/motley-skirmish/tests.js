@@ -113,10 +113,10 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.trainList(s, { lot: gOut[0].id }).length === 0, 'nothing trains until it is built');
   run(s, TUNE.armyBuildTime + 0.5);
   check(s.lots[gOut[0].id].building.done === true, 'the Tavern finishes');
-  check(L.trainList(s, { lot: gOut[0].id }).map(function (o) { return o.kind; }).join() === 'idiot,barbarian,elf,pixie', 'the Tavern trains Good units');
+  check(L.trainList(s, { lot: gOut[0].id }).map(function (o) { return o.kind; }).join() === 'idiot,barbarian,pixie', 'the Tavern trains Good units');
   check(L.train(s, { lot: gOut[0].id }, 'troll') === false, 'the Tavern does not train Trolls');
   s.sides[1].money = 1000; L.build(s, eIn.id, 'army'); run(s, TUNE.armyBuildTime + 0.5);
-  check(L.trainList(s, { lot: eIn.id }).map(function (o) { return o.kind; }).join() === 'necromancer,troll,goblin,redmage', 'the Crypt trains Evil units');
+  check(L.trainList(s, { lot: eIn.id }).map(function (o) { return o.kind; }).join() === 'necromancer,troll,redmage', 'the Crypt trains Evil units');
   check(L.trainList(s, { home: 0 })[0].kind === 'peasant' && L.trainList(s, { home: 1 })[0].kind === 'zombie', 'the keeps make Peasants and Zombies');
   // the cap
   s.sides[0].money = 100000; s.sides[1].money = 100000;
@@ -415,7 +415,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
         var r = rand(), side = rand() < 0.5 ? 0 : 1, lot = Math.floor(rand() * s.lots.length);
         var ids = s.units.filter(function () { return rand() < 0.4; }).map(function (u) { return u.id; });
         var any = s.units.length ? s.units[Math.floor(rand() * s.units.length)] : null;
-        var all = L.TRAIN.good.concat(L.TRAIN.evil, L.SHOP.good, L.SHOP.evil, ['peasant', 'zombie', 'blacksmith', 'alchemist', 'demigod', 'undead', 'wizard', 'ratking']);
+        var all = L.TRAIN.good.concat(L.TRAIN.evil, L.SHOP.good, L.SHOP.evil, ['elf', 'goblin'], ['peasant', 'zombie', 'blacksmith', 'alchemist', 'demigod', 'undead', 'wizard', 'ratking']);
         if (r < 0.12) L.build(s, lot, ['army', 'shop', 'tower'][Math.floor(rand() * 3)]);
         else if (r < 0.15) L.tearDown(s, lot);
         else if (r < 0.3) L.train(s, { home: side }, all[Math.floor(rand() * all.length)]);
@@ -672,6 +672,29 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     var g = L.newGame(m[0], m[1]); run(g, TUNE.cometAt + 5);
     check(g.winner !== null, m.join(' vs ') + ': every match is over by ten minutes');
   });
+})();
+
+/* 22. Dec 11, 5:30pm: the towers train the shooters. */
+(function towerTrains() {
+  var s = L.newGame('good', 'evil');
+  s.sides[0].money = s.sides[1].money = 2000;
+  var g = s.lots.filter(function (l) { return l.side === 0 && !l.inside; }), e = s.lots.filter(function (l) { return l.side === 1 && !l.inside; });
+  L.build(s, g[0].id, 'tower'); L.build(s, g[1].id, 'army'); L.build(s, e[0].id, 'tower'); L.build(s, e[1].id, 'army');
+  check(L.trainList(s, { lot: g[0].id }).length === 0, 'a tower trains nobody until it is built');
+  run(s, 13);
+  check(L.trainList(s, { lot: g[0].id }).map(function (o) { return o.kind; }).join() === 'elf', 'the elf tower trains Elves');
+  check(L.trainList(s, { lot: e[0].id }).map(function (o) { return o.kind; }).join() === 'goblin', 'the eye tower trains Goblins');
+  check(L.train(s, { lot: g[1].id }, 'elf') === false && L.train(s, { lot: e[1].id }, 'goblin') === false, 'the Tavern and the Crypt no longer train shooters');
+  check(L.train(s, { lot: g[0].id }, 'barbarian') === false && L.train(s, { lot: g[0].id }, 'elf') === true && L.train(s, { lot: e[0].id }, 'goblin') === true, 'a tower trains its shooter and nothing else');
+  run(s, 10);
+  check(s.units.some(function (u) { return u.kind === 'elf'; }) && s.units.some(function (u) { return u.kind === 'goblin'; }), 'an Elf and a Goblin walk out of their towers');
+  var z = L.spawn(s, 1, 'zombie', g[0].rect.x + 1.5, g[0].rect.y + 4.5), hp = z.hp; z.hold = true;
+  L.train(s, { lot: g[0].id }, 'elf'); run(s, 1.5);
+  check(z.hp < hp, 'a tower still shoots while it trains');
+  check(K.elf.cost === K.goblin.cost && K.elf.time === K.goblin.time, 'both shooters cost and take the same');
+  var A = require('./ai.js'), c = L.newGame('good', 'evil'), brain = A.newBrain(1), saw = false;
+  for (var i = 0; i < 300 / 0.05; i++) { L.step(c, 0.05); A.step(c, brain, 0.05); if (c.units.some(function (u) { return u.side === 1 && u.kind === 'goblin'; })) saw = true; }
+  check(saw, 'the computer builds a tower and trains shooters from it');
 })();
 
 /* 21. Dec 11, 5:20pm: vehicles come from a Workshop or Forge, and Good's tower is an elf tower fort. */

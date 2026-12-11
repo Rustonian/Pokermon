@@ -18,7 +18,7 @@
     guard: 9,             // how close a foe comes to the fort before the garrison reacts
     secondBuilding: 300,  // when a second Tavern or Crypt is worth it
     workshopAt: 150,      // when the Workshop or Forge goes up, so the first engine is ready for the first siege
-    firstTower: 180,      // a tower on an outside lot
+    firstTower: 60,       // a tower on an outside lot. Early, because the shooters come from it
     secondTower: 420,
     chargeAt: 180,        // no sending the horde at the other keep before this
     chargeWith: 6,        // and not with fewer of them than this
@@ -102,15 +102,16 @@
     built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
     s.homes[me].queue.forEach(function (q) { count(q.kind); });
     var byCls = {};
-    L.TRAIN[team].concat(L.SHOP[team]).forEach(function (kind) { var c = KINDS[kind].turns ? 'leader' : KINDS[kind].cls; if (c === 'siege') c = byCls.light ? 'heavy' : 'light'; byCls[c] = kind; });
+    L.TRAIN[team].concat(L.SHOP[team], L.TOWER_TRAIN[team]).forEach(function (kind) { var c = KINDS[kind].turns ? 'leader' : KINDS[kind].cls; if (c === 'siege') c = byCls.light ? 'heavy' : 'light'; byCls[c] = kind; });
     var wantLeader = 1;
     ready.forEach(function (l) {
-      if (saving || l.building.type === 'tower' || l.building.queue.length) return;
+      if (saving || l.building.queue.length) return;
       var pickKind = null, shop = l.building.type === 'shop';
-      if (shop) { if (have.siege < PLAN.want.siege && have.bruiser + have.shooter >= 2) pickKind = have.siege ? byCls.heavy : byCls.light; }
+      if (l.building.type === 'tower') { if (have.shooter < PLAN.want.shooter) pickKind = byCls.shooter; }
+      else if (shop) { if (have.siege < PLAN.want.siege && have.bruiser + have.shooter >= 2) pickKind = have.siege ? byCls.heavy : byCls.light; }
       else if (have.leader < wantLeader && (have.bruiser + have.shooter) >= 1) pickKind = byCls.leader;
       else {
-        var order = ['bruiser', 'shooter', 'healer'], best = -1;
+        var order = ['bruiser', 'healer'], best = -1;
         order.forEach(function (c) {
           var need = (PLAN.want[c] - have[c]) / PLAN.want[c];
           if ((c === 'siege' || c === 'healer') && have.bruiser + have.shooter < 2) need -= 1;      // some muscle before the first siege engine or healer
