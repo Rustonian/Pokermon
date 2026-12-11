@@ -689,6 +689,10 @@ rules();
     { const { st, rng, p, P, O } = begin(44); const me = P.chars[P.arena]; me.cid = 'gingerbread'; me.status.noRetreat = true; pay(me);
       const err = E.apply(st, p, { type: 'retreat', to: P.bench[0], cardIds: ['z1'] }, rng);
       ok(!err && P.arena !== me.iid, "rule: Can't Catch Me", 'Gingerbread Man could not retreat while locked in: ' + err); }
+    { const { st, rng, p, P, O } = begin(46); const me = P.chars[P.arena]; me.cid = 'gingerbread'; pay(me); const to = P.bench[0], foe = O.chars[O.arena]; foe.cid = 'wizard'; // no class edge either way
+      const idx = E.BY_ID.gingerbread.attacks.findIndex(x => x.name === 'Eat and Run');
+      const err = E.apply(st, p, { type: 'attack', idx, swapTo: to }, rng);
+      ok(idx >= 0 && !err && foe.dmg === 50 && P.arena === to && P.bench.includes(me.iid) && me.energy.length === 3, 'rule: Eat and Run', 'Eat and Run did not do 50 and swap him out for free: ' + err); }
     { const { O } = begin(45); const g = O.bench[0]; O.chars[g].cid = 'gingerbread';
       ok(!E.pullable(O, g) && !E.pullable(O, g, true) && E.pullable(O, O.bench[1], true), "rule: Can't Catch Me", 'Foresight could choose Gingerbread Man while others were on the Bench');
       O.bench = [g];

@@ -227,7 +227,7 @@
     { id: 'gingerbread', icon: '🍪🧍', name: 'Gingerbread Man', short: 'Gingerbread', cls: 'cunning', hp: 70, retreat: 1, paper: 50, event: 'xmas', slippery: true,
       ability: "Can't Catch Me: your opponent can't pull him from your Bench into the Arena, and nothing can stop him retreating", attacks: [
       { name: 'Gumdrop Toss', dmg: 30, total: 10, min: 5, target: 'any', text: 'Can hit any opposing Player, Bench included' },
-      { name: 'Candy Cane Shank', dmg: 50, total: 15, min: 8 } ] },
+      { name: 'Eat and Run', dmg: 50, total: 15, min: 8, effect: 'smokebomb', swapSay: 'eats and runs', text: 'Then you may swap with one of your Bench Players for free' } ] },
     { id: 'rat_king', icon: '🐭', name: 'Rat King', cls: 'cunning', hp: 100, retreat: 1, paper: 67, event: 'xmas_old', attacks: [
       { name: 'Bad Dreams', dmg: 20, total: 0, min: 0, effect: 'sleep', text: 'Target falls asleep: each turn it flips a coin, tails it can\u2019t attack' },
       { name: 'Pestilence', dmg: 50, total: 16, min: 9, effect: 'pestilence', text: 'Infects the target' } ] },
@@ -275,7 +275,7 @@
       // ---- Brute ----
       barbarian:        { name: 'Nutcracker', icon: '💂', attacks: ['March', 'Shell Crack'] },
       poison_oak:       { name: 'Mistletoe', icon: '🌿⚪', ability: 'Prickly', attacks: ['Poison Kiss', 'Holly Slam'] },
-      snapping_turtle:  { name: 'Devilled Eggs', icon: '🥚😈', attacks: ['Hard Boiled', 'Flatulence'] },
+      snapping_turtle:  { name: 'Deviled Eggs', icon: '🥚😈', attacks: ['Hard Boiled', 'Flatulence'] },
       volcanic_rock:    { name: 'Yule Log', icon: '🪵', ability: 'Hardwood', attacks: ['Ember', 'Chimney Fire'] },
       cyclops:          { name: 'Abominable Snowman', short: 'Snowman', icon: '☃️😠', attacks: ['Snowball', 'Icy Grip'] },
       orc:              { name: 'Rudolph', icon: '🦌', ability: 'Light the Way', attacks: ['Red Nose Glare', 'Reindeer Games'] },
