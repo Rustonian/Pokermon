@@ -649,7 +649,8 @@ rules();
     ok(!p.ability === !x.ability, 'Christmas deck', `${x.name}: ability mismatch`);
   }
   for (const a of D.ACTIVITIES) ok(E.act({ xmas: true }, a.id).name === (X.activities[a.id] ? X.activities[a.id].name : a.name) && E.act(null, a.id).name === a.name, 'Christmas deck', `Activity card ${a.name} is named wrongly`);
-  ok(Object.keys(X.players).length === 9 && X.only.join() === 'grinch,xmas_tree,sugar_plum,coal', 'Christmas deck', 'the Christmas deck is not the nine swaps and four additions Ruston chose on Dec 10');
+  ok(Object.keys(X.players).length === 10 && X.only.join() === 'grinch,xmas_tree,sugar_plum,coal', 'Christmas deck', 'the Christmas deck is not the ten swaps and four additions Ruston chose on Dec 10');
+  ok(/Nutcracker/.test(E.XDEF.undead_barbarian.ability) && E.XDEF.barbarian.name === 'Nutcracker', 'Christmas deck', "the Rat King's Sworn Enemy should be the Nutcracker");
   ok(E.poolFor({ xmas: true }).length === E.REGULAR.length + X.only.length && !E.poolFor({ xmas: true }).some(p => p.event && !X.only.includes(p.id)), 'Christmas deck', 'the Christmas pool is not the 36 plus the listed Christmas-only Players');
   for (let s = 1; s <= 300; s++) {
     const st = E.newGame(['A', 'B'], seeded(s), { xmas: true }), cs = st.players.flatMap(P => Object.values(P.chars));
