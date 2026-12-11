@@ -27,7 +27,7 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
 /* the field keeps its shape and shrinks to leave room for the buttons on short phones */
-.stage { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - 280px) * 360 / 560)); min-width: 220px; aspect-ratio: 360 / 560; }
+.stage { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - 326px) * 360 / 560)); min-width: 220px; aspect-ratio: 360 / 560; }
 #field { display: block; width: 100%; height: 100%; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; background: #0c1424; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
   background: #0a0e18cc; border-radius: 6px; animation: fade .3s ease-out; }
@@ -44,17 +44,29 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
 
 /* the buttons under the field */
-.pad { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: stretch; margin-top: 10px; user-select: none; -webkit-user-select: none; }
+.pad { display: grid; grid-template-columns: auto 1fr auto; height: 104px; gap: 10px; align-items: stretch; margin-top: 10px; user-select: none; -webkit-user-select: none; }
 .move { display: flex; gap: 6px; }
 .key { width: 58px; min-height: 58px; font-size: 22px; background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 10px;
   box-shadow: 0 4px 0 #00000066; touch-action: none; color: var(--text); }
-.key.small { width: 46px; min-height: 26px; font-size: 13px; padding: 0; }
 .key.on, .key:active { transform: translateY(3px); box-shadow: 0 1px 0 #00000066; background: #5a3a1c; }
-.lever { display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: space-between; }
-.notch { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--dim); }
-.notch .pips { display: flex; gap: 3px; justify-content: center; margin-top: 1px; }
-.notch .pips i { width: 7px; height: 7px; background: #00000066; border: 1px solid #120904; transform: rotate(45deg); }
-.notch .pips i.on { background: var(--gold); }
+/* the lever, far right: a handle in a slot with 5 notches. Drag it up to throw further */
+.lever { width: 66px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 0; touch-action: none; cursor: grab;
+  background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 10px; box-shadow: 0 4px 0 #00000066; }
+.lever.on { cursor: grabbing; }
+.lever small { font-size: 8px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--dim); line-height: 1; pointer-events: none; }
+.lever .slot { position: relative; flex: 1; width: 100%; }
+.lever .slot::before { content: ''; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 8px; margin-left: -4px; background: #120904; border-radius: 4px; box-shadow: inset 0 0 0 1px #ffffff1f; }
+.lever .ticks { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; }
+.lever .ticks i { flex: 1; position: relative; }
+.lever .ticks i::before, .lever .ticks i::after { content: ''; position: absolute; top: 50%; height: 2px; margin-top: -1px; width: 12px; background: #e3c9a473; border-radius: 1px; }
+.lever .ticks i::before { left: 7px; } .lever .ticks i::after { right: 7px; }
+.lever .ticks i.on::before, .lever .ticks i.on::after { background: var(--gold); }
+/* --at runs from 0 (top notch, furthest) to 1 (bottom notch); each notch is a fifth of the slot */
+.lever .handle { position: absolute; left: 50%; top: calc(10% + var(--at, .5) * 80%); width: 40px; height: 18px; margin: -9px 0 0 -20px; pointer-events: none;
+  background: linear-gradient(180deg, #ffe08a, #e29a2d); border: 2px solid #120904; border-radius: 6px; box-shadow: 0 3px 0 #8a5a12, inset 0 2px 0 #ffffff66; transition: top .07s ease-out; }
+.lever .handle::after { content: ''; position: absolute; left: 8px; right: 8px; top: 50%; height: 2px; margin-top: -1px; background: #8a5a12; border-radius: 1px; }
+.lever.on .handle { box-shadow: 0 1px 0 #8a5a12, inset 0 2px 0 #ffffff66; transform: translateY(2px); }
+.lever:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .fire { position: relative; overflow: hidden; min-height: 58px; border: 0; border-radius: 12px; background: #3a2a14; box-shadow: 0 4px 0 #8a5a12; touch-action: none; }
 .fire .fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 1)); background: linear-gradient(180deg, #ffe08a, #e29a2d); }
 .fire .label { position: relative; font: 900 22px var(--display); letter-spacing: 2px; color: var(--on-gold); }

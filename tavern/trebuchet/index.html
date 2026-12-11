@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="trebuchet.css?v=5">
+<link rel="stylesheet" href="trebuchet.css?v=6">
 <link rel="stylesheet" href="../../arcade/cabinet.css?v=2">
 </head>
 <body>
@@ -46,12 +46,12 @@
       <button class="key" id="left" type="button" aria-label="Push left">◀</button>
       <button class="key" id="right" type="button" aria-label="Push right">▶</button>
     </div>
-    <div class="lever">
-      <button class="key small" id="up" type="button" aria-label="Lever further">▲</button>
-      <div class="notch"><span>Lever</span><div class="pips" id="pips"></div></div>
-      <button class="key small" id="down" type="button" aria-label="Lever shorter">▼</button>
-    </div>
     <button class="fire" id="fire" type="button"><span class="fill" id="fireFill"></span><span class="label" id="fireLabel">FIRE</span></button>
+    <div class="lever" id="lever" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Lever: how far the rock flies" aria-valuemin="1" aria-valuemax="5" aria-valuenow="3">
+      <small>Far</small>
+      <div class="slot" id="slot"><div class="ticks" id="ticks"></div><span class="handle" id="handle"></span></div>
+      <small>Near</small>
+    </div>
   </div>
   <p class="keys">Keyboard: ← → push, ↑ ↓ lever, space fires.</p>
 
@@ -59,7 +59,7 @@
     <summary>How to play</summary>
     <ol>
       <li>Hold left or right and the orcs push the trebuchet along the bottom.</li>
-      <li>The lever sets how far the rock flies. Up throws further, down throws shorter. There are 5 notches and no crosshair, so learn where each one lands.</li>
+      <li>The lever on the right sets how far the rock flies. Drag it up to throw further and down to throw shorter. There are 5 notches and no crosshair, so learn where each one lands.</li>
       <li>Fire when the bar on the trebuchet is full. The rock lands straight ahead of where you fired it and hits everything near where it lands.</li>
       <li>Anything that reaches the trebuchet costs a life. Lose all 3 and the horde wins.</li>
     </ol>
@@ -78,7 +78,7 @@
 </main>
 <script src="../../config.js?v=1"></script>
 <script src="../../arcade/cabinet.js?v=2"></script>
-<script src="logic.js?v=5"></script>
-<script src="trebuchet.js?v=5"></script>
+<script src="logic.js?v=6"></script>
+<script src="trebuchet.js?v=6"></script>
 </body>
 </html>
