@@ -10,14 +10,14 @@
   var TUNE = {
     cell: 20, cols: 64, rows: 36,
 
-    slow: 3,                   // the whole game runs this many times slower than the numbers below say, so players can watch and think. Money is not slowed.
+    slow: 1.5,                   // the whole game runs this many times slower than the numbers below say, so players can watch and think. Money is not slowed.
 
     startMoney: 100,
     startHorde: 10,            // Peasants or Zombies each fort starts with
     maxUnits: 20,              // everything a side has on the map
     trainQueueMax: 3,
 
-    incomeRate: 2,             // money per second, the same for both teams
+    incomeRate: 4,             // money per second, the same for both teams
     incomeLoad: 10,            // it arrives in lumps of this size
     gardenHp: 500,             // Good has two plots inside its walls. Each pays half of Good's income when a Peasant tends it,
     fieldHp: 500,              // and half of that when nobody does. (The second one is called the field in the code.)

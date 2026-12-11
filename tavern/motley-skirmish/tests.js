@@ -483,9 +483,11 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   });
 })();
 
-/* 14. The whole game runs three times slower, except the money. */
+/* 14. The whole game runs one and a half times slower than the numbers say, except the money. */
 (function slow() {
-  check(PLAY_SLOW === 3, 'the game ships three times slower');
+  check(PLAY_SLOW === 1.5, 'the game ships at twice the pace it had: one and a half times slower, down from three');
+  check(TUNE.incomeRate === 4, 'and money comes in twice as fast: 4 a second');
+  check(TUNE.cometAt === 600 && TUNE.heroAt === 240, 'the comet still lands at ten minutes and the hero still arrives at four');
   function trip(slowBy) {
     TUNE.slow = slowBy;
     var s = arena('good', 'evil'), u = L.spawn(s, 0, 'peasant', 20.5, 5.5);
@@ -499,7 +501,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   }
   var fast = trip(1), slowed = trip(3);
   check(Math.abs(slowed.walked * 3 - fast.walked) < 0.2, 'a Peasant covers a third of the ground: ' + fast.walked.toFixed(1) + ' against ' + slowed.walked.toFixed(1));
-  check(fast.trained === 1 && slowed.trained === 0, 'training takes three times as long');
+  check(fast.trained === 1 && slowed.trained === 0, 'training takes longer by the same amount');
   check(slowed.earned === fast.earned, 'money comes in at the same pace either way');
 })();
 
