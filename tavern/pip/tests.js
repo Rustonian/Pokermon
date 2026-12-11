@@ -3,6 +3,9 @@
 // It does not open a browser. Nothing here is loaded by the site.
 'use strict';
 const L = require('./logic.js'), T = L.TUNE, R = L.ROOM, K = L.KINDS;
+// the older checks below count in game seconds with no power-up drops. Section 15 puts the real pace and drops back.
+const PACE = T.pace, DROP = T.dropChance;
+T.pace = 1; T.dropChance = 0;
 const ghost = (x, y, extra = {}) => Object.assign(L.makeEnemy('ghost', x, y, () => 0.5), { stun: 0 }, extra);
 let checks = 0; const problems = [];
 const ok = (c, msg) => { checks++; if (!c) problems.push(msg); };
@@ -230,17 +233,25 @@ function arena(seed, kind, x, y, rocks = []) {
 }
 const inWall = (s, e) => { const r = K[e.kind].r * 0.98; return [[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([dx, dy]) => L.solid(s, Math.floor(e.x + dx * r), Math.floor(e.y + dy * r), false)); };
 
-// ghosts close in on Pip; blobs do not care where she is
-{ let ghostCloser = 0, blobCloser = 0;
+// ghosts close in on Pip; blobs drift her way too, but at an angle, never straight at her
+{ let ghostCloser = 0, blobCloser = 0, offLine = 0, samples = 0;
   for (let seed = 1; seed <= 20; seed++) {
-    const g = arena(seed, 'ghost', 12.5, 2.5), b = arena(seed, 'blob', 12.5, 2.5);
+    const g = arena(seed, 'ghost', 12.5, 2.5), b = arena(seed, 'blob', 12.5, 2.5), be = b.room.enemies[0];
     const d0 = Math.hypot(12.5 - 1.5, 2.5 - 9.5);
-    run(g, 5, {}, seeded(seed)); run(b, 5, {}, seeded(seed));
+    run(g, 5, {}, seeded(seed));
+    const rnd = seeded(seed);
+    for (let f = 0; f < 480; f++) {
+      L.step(b, 1 / 60, {}, rnd);
+      const toPip = Math.atan2(b.pip.y - be.y, b.pip.x - be.x), heading = Math.atan2(be.vy, be.vx);
+      let diff = Math.abs(toPip - heading); if (diff > Math.PI) diff = 2 * Math.PI - diff;
+      offLine += diff; samples++;
+    }
     if (Math.hypot(g.room.enemies[0].x - 1.5, g.room.enemies[0].y - 9.5) < d0 - 3) ghostCloser++;
-    if (Math.hypot(b.room.enemies[0].x - 1.5, b.room.enemies[0].y - 9.5) < d0 - 3) blobCloser++;
+    if (Math.hypot(be.x - 1.5, be.y - 9.5) < d0 - 3) blobCloser++;
   }
   ok(ghostCloser === 20, `ghosts should head for Pip (${ghostCloser} of 20)`);
-  ok(blobCloser < 15, `blobs should wander, not head for Pip (${blobCloser} of 20 got closer)`);
+  ok(blobCloser >= 14, `blobs should drift toward Pip (${blobCloser} of 20 got closer)`);
+  ok(offLine / samples > 0.35, `blobs should come at an angle, not straight like a ghost (average ${(offLine / samples).toFixed(2)} radians off)`);
 }
 
 // blobs bounce off walls and change direction on their own
@@ -325,6 +336,129 @@ for (const kind of Object.keys(K)) {
   s2.pip.x = 7.5; s2.pip.y = 8.5; s2.pip.aim = 'up';
   const ev2 = []; for (let i = 0; i < K[kind].hp; i++) { s2.pip.sinceShot = 99; ev2.push(...run(s2, 0.8, { firePressed: true })); }
   ok(ev2.some(e => e.type === 'enemyDown' && e.kind === kind) && s2.room.enemies.length === 0, `a ${kind} should go down after ${K[kind].hp} arrow(s)`);
+}
+
+// 15. pace, power-up drops, magic and the three power-ups
+T.pace = PACE; T.dropChance = DROP;
+
+// everything runs 30% slower
+{ ok(Math.abs(T.pace - 0.7) < 1e-9, 'the game should run at 70% speed');
+  const s = arena(40, 'ghost', 12.5, 1.5); s.room.enemies = []; s.pip.x = 1.5; s.pip.y = 5.5;
+  run(s, 1, { dir: 'right' });
+  ok(Math.abs((s.pip.x - 1.5) - T.pipSpeed * T.pace) < 0.1, `Pip should walk ${(T.pipSpeed * T.pace).toFixed(2)} tiles a second (walked ${(s.pip.x - 1.5).toFixed(2)})`);
+  const s2 = arena(41, 'ghost', 12.5, 1.5); s2.room.enemies = [];
+  const shots = run(s2, 6, { fire: true }).filter(e => e.type === 'shoot').length;
+  ok(Math.abs(shots - 6 * T.pace / T.holdGap) <= 1.5, `holding fire should shoot 30% fewer arrows a second (got ${shots} in 6 s)`);
+  const g = arena(42, 'ghost', 12.5, 2.5), e = g.room.enemies[0], x0 = e.x, y0 = e.y;
+  run(g, 1, {});
+  ok(Math.hypot(e.x - x0, e.y - y0) < K.ghost.speed * T.pace + 0.05, 'enemies should move 30% slower too');
+}
+
+// about 1 in 4 beaten enemies leaves a power-up, always on open floor
+{ let drops = 0; const kinds = new Set(); const n = 2000;
+  for (let i = 0; i < n; i++) {
+    const s = arena(1000 + i, 'ghost', 7.5, 5.5), rnd = seeded(5000 + i);
+    s.room.enemies[0].hp = 1;
+    s.events = [];
+    // beat it directly, the way an arrow does
+    const e = s.room.enemies[0];
+    L.step(s, 1 / 60, {}, rnd); // settle
+    s.pip.x = e.x; s.pip.y = Math.min(9.5, e.y + 3); s.pip.aim = 'up'; s.pip.sinceShot = 99; e.stun = 99;
+    run(s, 1.5, { firePressed: true }, rnd);
+    if (s.room.pickups.length) { drops++; const u = s.room.pickups[0]; kinds.add(u.power); ok(s.room.grid[Math.floor(u.y)][Math.floor(u.x)] === L.FLOOR, 'a power-up should land on open floor'); }
+  }
+  ok(Math.abs(drops / n - T.dropChance) < 0.04, `about ${T.dropChance * 100}% of enemies should drop a power-up (got ${(drops / n * 100).toFixed(1)}%)`);
+  ok(kinds.size === Object.keys(L.POWERS).length, 'every power-up should turn up');
+  // a bat beaten over a rock drops on the floor next to it
+  const s = arena(77, 'bat', 7.5, 5.5, [[7, 5]]), e = s.room.enemies[0];
+  T.dropChance = 1; e.hp = 1; e.stun = 99; e.x = 7.5; e.y = 5.05;
+  s.arrows.push({ x: 7.5, y: 4.6, vx: 0, vy: 1, dir: 'down', age: 0 });
+  L.step(s, 1 / 60, {}, seeded(1));
+  T.dropChance = DROP;
+  ok(s.room.pickups.length === 1 && s.room.grid[Math.floor(s.room.pickups[0].y)][Math.floor(s.room.pickups[0].x)] === L.FLOOR, 'a bat beaten over a rock should drop on the floor beside it');
+}
+
+// picking up: replaces the last power-up, fills magic, magic runs out, unclaimed ones fade away
+{ const s = arena(50, 'ghost', 12.5, 1.5); s.room.enemies = []; s.pip.x = 3.5; s.pip.y = 5.5;
+  s.room.pickups.push({ x: 4.5, y: 5.5, power: 'triple', life: T.pickupLife });
+  const ev = run(s, 0.5, { dir: 'right' });
+  ok(s.pip.power === 'triple' && ev.some(e => e.type === 'power'), 'walking over a power-up should pick it up');
+  ok(s.room.pickups.length === 0, 'a picked-up power-up should be gone from the floor');
+  s.pip.magic = 3;
+  s.room.pickups.push({ x: s.pip.x + 1, y: 5.5, power: 'explosive', life: T.pickupLife });
+  run(s, 0.4, { dir: 'right' });
+  ok(s.pip.power === 'explosive' && s.pip.magic > T.magicTime - 0.5, 'a new power-up should replace the old one and fill the magic bar');
+  const ev2 = run(s, T.magicTime / T.pace + 0.5, {});
+  ok(s.pip.power === null && ev2.some(e => e.type === 'powerOut'), 'when magic runs out Pip should be back to plain arrows');
+  s.room.pickups.push({ x: 12.5, y: 8.5, power: 'beam', life: T.pickupLife });
+  run(s, T.pickupLife / T.pace + 0.5, {});
+  ok(s.room.pickups.length === 0, 'a power-up left on the floor should fade away');
+  const s2 = arena(51, 'ghost', 12.5, 1.5); s2.room.enemies = []; s2.room.pickups.push({ x: 9.5, y: 9.5, power: 'beam', life: 9 });
+  s2.room.door.open = true; s2.pip.x = L.DOOR.c + 0.5; s2.pip.y = 1.5; s2.pip.power = 'beam'; s2.pip.magic = 5;
+  for (let f = 0; f < 60 && !s2.roomsCleared; f++) L.step(s2, 1 / 60, { dir: 'up' });
+  ok(s2.roomsCleared === 1 && s2.room.pickups.length === 0 && s2.pip.power === 'beam', 'power-ups on the floor stay behind, but the one Pip holds comes with her');
+}
+
+// triple shot: three arrows in a fork, the middle one straight
+{ const s = arena(60, 'ghost', 12.5, 1.5); s.room.enemies = []; s.pip.power = 'triple'; s.pip.magic = 99; s.pip.x = 7.5; s.pip.y = 9.5;
+  L.step(s, 1 / 60, { firePressed: true, fire: true });
+  ok(s.arrows.length === 3, 'triple shot should fire 3 arrows');
+  const angles = s.arrows.map(a => Math.atan2(a.vy, a.vx) - Math.atan2(-1, 0)).sort((a, b) => a - b);
+  ok(Math.abs(angles[0] + T.forkAngle) < 1e-6 && Math.abs(angles[1]) < 1e-6 && Math.abs(angles[2] - T.forkAngle) < 1e-6, 'the arrows should fork: one straight, one to each side');
+  run(s, 0.3, {});
+  const xs = s.arrows.map(a => a.x).sort((a, b) => a - b);
+  ok(xs[0] < 7.3 && xs[2] > 7.7, 'the side arrows should spread apart as they fly');
+  const plain = arena(61, 'ghost', 12.5, 1.5); plain.room.enemies = [];
+  L.step(plain, 1 / 60, { firePressed: true });
+  ok(plain.arrows.length === 1, 'without a power-up she fires one arrow');
+}
+
+// explosive arrows: blow up on a wall or an enemy, hurting everything close by
+{ const s = arena(70, 'ghost', 7.5, 2.5); const e = s.room.enemies;
+  e.push(L.makeEnemy('ghost', 8.4, 2.5, seeded(2), 1), L.makeEnemy('blob', 7.5, 6.5, seeded(3), 2));
+  for (const x of e) x.stun = 999;
+  s.pip.power = 'explosive'; s.pip.magic = 99; s.pip.x = 7.5; s.pip.y = 9.5; s.pip.aim = 'up';
+  L.step(s, 1 / 60, { firePressed: true }); const ev = [...s.events, ...run(s, 1.2, {})];
+  // the blob at row 6.5 is in the way first: it takes the blast and is beaten
+  ok(ev.filter(x => x.type === 'boom').length === 1, 'an explosive arrow should explode once');
+  ok(!s.room.enemies.some(x => x.kind === 'blob'), 'an explosive arrow should beat a 2-hit enemy in one shot');
+  ok(s.room.enemies.length === 2, 'enemies far from the blast should be unhurt');
+  s.pip.sinceShot = 99;
+  L.step(s, 1 / 60, { firePressed: true }); const ev2 = run(s, 1.2, {});
+  ok(ev2.some(x => x.type === 'boom') && s.room.enemies.length === 0, 'one blast should catch both enemies standing close together');
+  const w = arena(71, 'ghost', 12.5, 1.5); w.room.enemies = []; w.pip.power = 'explosive'; w.pip.magic = 99; w.pip.x = 7.5; w.pip.y = 5.5; w.pip.aim = 'left';
+  L.step(w, 1 / 60, { firePressed: true }); const ev3 = run(w, 1, {});
+  ok(ev3.some(x => x.type === 'boom' && x.x > 1 && x.x < 1.5), 'an explosive arrow should explode at the wall it hits');
+  ok(s.pip.hearts === T.hearts, 'Pip is not hurt by her own blasts');
+}
+
+// magic staff: a thick beam to the first wall, hitting fast while fire is held
+{ const s = arena(80, 'ghost', 7.5, 3.5, [[7, 1]]), e = s.room.enemies[0]; e.stun = 999; e.hp = 99;
+  s.pip.power = 'beam'; s.pip.magic = 99; s.pip.x = 7.5; s.pip.y = 9.5; s.pip.aim = 'up';
+  L.step(s, 1 / 60, { fire: true, firePressed: true });
+  ok(s.beam && s.beam.dir === 'up', 'holding fire with the staff should beam');
+  ok(Math.abs(s.beam.y1 - 2) < 0.15, 'the beam should stop at the first rock in its way');
+  ok(s.arrows.length === 0, 'the staff should not fire arrows');
+  const ev = run(s, 2, { fire: true });
+  const hits = ev.filter(x => x.type === 'hit').length + 1;
+  ok(Math.abs(hits - 2 * T.pace / T.beamTick) <= 2, `an enemy in the beam should be hit about ${Math.round(2 * T.pace / T.beamTick)} times in 2 s (got ${hits})`);
+  ok(hits > 2 * T.pace / T.holdGap * 1.5, 'the beam should hit much faster than held arrows');
+  ok(T.beamWidth > 0.1, 'the beam is thicker than an arrow');
+  e.x = 7.5 + T.beamWidth + K.ghost.r - 0.05; const before = e.hp; run(s, 0.5, { fire: true });
+  ok(e.hp < before, 'an enemy just off center is still caught by the thick beam');
+  e.x = 9.5; const before2 = e.hp; run(s, 0.5, { fire: true });
+  ok(e.hp === before2, 'an enemy beside the beam should not be hit');
+  run(s, 0.2, {});
+  ok(!s.beam, 'letting go of fire should stop the beam');
+  L.step(s, 1 / 60, { firePressed: true });
+  run(s, T.beamMin / T.pace * 0.5, {});
+  ok(!!s.beam, 'a quick tap should still beam for a moment');
+  run(s, T.beamMin / T.pace, {});
+  ok(!s.beam, 'and then stop');
+  L.step(s, 1 / 60, { dir: 'down', fire: true });
+  ok(s.beam && s.beam.dir === 'up', 'walking down beams up: the staff backsteps like the bow');
+  L.step(s, 1 / 60, { dir: 'left', fire: true });
+  ok(s.beam && s.beam.dir === 'right' && Math.abs(s.beam.x1 - (R.cols - 1)) < 0.15, 'the beam should turn with her and reach the wall');
 }
 
 if (problems.length) { console.log(`FAILED ${problems.length} of ${checks} checks:`); for (const p of problems.slice(0, 30)) console.log(' - ' + p); process.exit(1); }

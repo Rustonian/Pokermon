@@ -30,6 +30,11 @@
   }
   const SOUNDS = {
     shoot: () => beep(880, 0.06, 'square', 0.03, -300),
+    beam: () => beep(70 + Math.random() * 20, 0.09, 'sawtooth', 0.025),
+    boom: () => { beep(90, 0.35, 'sawtooth', 0.09, -60); beep(60, 0.4, 'square', 0.05, -30); },
+    power: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.09, 'triangle', 0.06), i * 60)); },
+    powerOut: () => beep(392, 0.25, 'triangle', 0.05, -200),
+    drop: () => beep(1200, 0.08, 'sine', 0.04, 300),
     hop: () => beep(300, 0.08, 'sine', 0.025, 250),
     hit: () => beep(220, 0.07, 'square', 0.05, -80),
     enemyDown: () => beep(330, 0.18, 'triangle', 0.07, -250),
@@ -106,6 +111,16 @@
     const h = state.pip.hearts;
     $('hearts').innerHTML = '♥'.repeat(h) + '<i>' + '♥'.repeat(L.TUNE.hearts - h) + '</i>';
     $('best').textContent = best;
+    showMagic();
+  }
+  const POWER_COLOR = { explosive: '#ff8a3d', beam: '#b07cff', triple: '#4fd6c8' };
+  function showMagic() {
+    const p = state.pip, cell = $('powerCell');
+    $('powerName').textContent = p.power ? L.POWERS[p.power].name : 'No power';
+    $('magic').style.width = p.power ? `${Math.max(0, p.magic / L.TUNE.magicTime) * 100}%` : '0%';
+    $('magic').style.background = p.power ? POWER_COLOR[p.power] : '';
+    cell.classList.toggle('on', !!p.power);
+    cell.classList.toggle('low', !!p.power && p.magic < 3);
   }
   function shakeHearts() { const el = $('hearts'); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
   let noteTimer = 0;
@@ -177,10 +192,23 @@
           if (e.item === 'key') note('The door is open!', 1600);
           if (e.item === 'poison') { this.cameras.main.flash(180, 120, 60, 200); shakeHearts(); }
         }
+        if (e.type === 'boom') this.boom(e.x, e.y);
+        if (e.type === 'power') { note(L.POWERS[e.power].name + '!', 1400); this.cameras.main.flash(120, 255, 255, 255, false); }
+        if (e.type === 'powerOut') note('Magic ran out', 1200);
         if (e.type === 'roomClear') { this.cameras.main.fadeIn(300, 0, 0, 0); note(`Room ${e.rooms + 1}`, 1000); }
         if (e.type === 'gameOver') { this.cameras.main.shake(300, 0.012); finish(); }
       }
       if (events.length) showHud();
+    }
+
+    boom(x, y) {
+      const r = L.TUNE.blastR * T;
+      const ring = this.add.circle(x * T, y * T, r * 0.3, 0xffb347, 0.85);
+      const core = this.add.circle(x * T, y * T, r * 0.25, 0xfff1b8, 1);
+      this.tweens.add({ targets: ring, radius: r, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+      this.tweens.add({ targets: core, radius: r * 0.6, alpha: 0, duration: 260, onComplete: () => core.destroy() });
+      this.puff(x, y, 0xff7a2f);
+      this.cameras.main.shake(160, 0.01);
     }
 
     update(time, delta) {
@@ -188,6 +216,8 @@
         L.step(state, Math.min(delta / 1000, 0.05), { dir: held[held.length - 1] || null, fire: fireHeld, firePressed });
         firePressed = false;
         this.handle(state.events);
+        if (state.beam && (this.beamSound = (this.beamSound || 0) - delta) <= 0) { this.beamSound = 90; SOUNDS.beam(); }
+        if (state.pip.power) showMagic();
       }
       this.draw(time / 1000);
     }
@@ -251,16 +281,59 @@
 
       // arrows
       for (const a of state.arrows) {
-        const d = L.DIRS[a.dir], ax = a.x * T, ay = a.y * T;
-        g.lineStyle(2.5 * k, 0xe8d8b0); g.lineBetween(ax - d.x * 12 * k, ay - d.y * 12 * k, ax, ay);
-        g.fillStyle(0xd8dde6); g.fillTriangle(ax + d.x * 5 * k, ay + d.y * 5 * k, ax - d.y * 3 * k, ay + d.x * 3 * k, ax + d.y * 3 * k, ay - d.x * 3 * k);
+        const d = { x: a.vx, y: a.vy }, ax = a.x * T, ay = a.y * T;
+        g.lineStyle(2.5 * k, a.explosive ? 0x6b4a2b : 0xe8d8b0); g.lineBetween(ax - d.x * 12 * k, ay - d.y * 12 * k, ax, ay);
+        if (a.explosive) {
+          g.fillStyle(0xff7a2f, 0.35 + 0.25 * Math.sin(t * 40)); g.fillCircle(ax, ay, 6 * k);
+          g.fillStyle(0x2a1a10); g.fillCircle(ax, ay, 3.5 * k);
+          g.fillStyle(0xffd166); g.fillCircle(ax - d.x * 4 * k, ay - d.y * 4 * k, 1.5 * k);
+        } else {
+          g.fillStyle(0xd8dde6); g.fillTriangle(ax + d.x * 5 * k, ay + d.y * 5 * k, ax - d.y * 3 * k, ay + d.x * 3 * k, ax + d.y * 3 * k, ay - d.x * 3 * k);
+        }
         g.fillStyle(0xe5484d); g.fillRect(ax - d.x * 12 * k - 1.5 * k, ay - d.y * 12 * k - 1.5 * k, 3 * k, 3 * k);
+      }
+
+      // power-ups on the floor
+      for (const u of room.pickups) {
+        if (u.life < 3 && Math.floor(u.life * 6) % 2 === 0) continue;
+        this.drawPickup(g, u, t);
+      }
+
+      // the magic staff beam: black core, purple glow, flickering
+      if (state.beam) {
+        const b = state.beam, x0 = b.x0 * T, y0 = b.y0 * T, x1 = b.x1 * T, y1 = b.y1 * T, w = L.TUNE.beamWidth * T * 2, fl = 1 + Math.sin(t * 60) * 0.12;
+        g.lineStyle(w * 1.7 * fl, 0x7a3cff, 0.28); g.lineBetween(x0, y0, x1, y1);
+        g.lineStyle(w * fl, 0x4b1a8c, 0.85); g.lineBetween(x0, y0, x1, y1);
+        g.lineStyle(w * 0.45, 0x07020f, 1); g.lineBetween(x0, y0, x1, y1);
+        g.fillStyle(0xc9a6ff, 0.7); g.fillCircle(x1, y1, w * 0.7 * fl);
+        g.fillStyle(0x07020f); g.fillCircle(x1, y1, w * 0.3);
       }
 
       this.drawPip(g, p, t);
 
       // the room gets a little darker at the edges
       g.fillStyle(0x000000, 0.12); g.fillRect(0, 0, W, 4 * k); g.fillRect(0, H - 4 * k, W, 4 * k);
+    }
+
+    drawPickup(g, u, t) {
+      const x = u.x * T, y = u.y * T + Math.sin(t * 4 + u.x) * 2 * k, glow = { explosive: 0xff8a3d, beam: 0xb07cff, triple: 0x4fd6c8 }[u.power];
+      g.fillStyle(0x000000, 0.3); g.fillEllipse(u.x * T, u.y * T + 11 * k, 16 * k, 5 * k);
+      g.fillStyle(glow, 0.25 + 0.12 * Math.sin(t * 6)); g.fillCircle(x, y, 13 * k);
+      g.fillStyle(0x1d1530); g.fillCircle(x, y, 9 * k);
+      g.lineStyle(1.5 * k, glow); g.strokeCircle(x, y, 9 * k);
+      if (u.power === 'explosive') {
+        g.fillStyle(0x2a1a10); g.fillCircle(x, y + 1 * k, 4.5 * k);
+        g.lineStyle(1.5 * k, 0xc9a66b); g.lineBetween(x + 2 * k, y - 3 * k, x + 4 * k, y - 6 * k);
+        g.fillStyle(0xffd166); g.fillCircle(x + 4.5 * k, y - 6.5 * k, 1.8 * k * (1 + 0.3 * Math.sin(t * 30)));
+      } else if (u.power === 'triple') {
+        g.lineStyle(2 * k, glow);
+        g.lineBetween(x, y + 5 * k, x, y - 5 * k); g.lineBetween(x, y + 5 * k, x - 4.5 * k, y - 3.5 * k); g.lineBetween(x, y + 5 * k, x + 4.5 * k, y - 3.5 * k);
+        g.fillStyle(0xd8dde6); for (const dx of [-4.5, 0, 4.5]) g.fillCircle(x + dx * k, y - (dx ? 4 : 5.5) * k, 1.4 * k);
+      } else {
+        g.lineStyle(2 * k, 0x8a5a2b); g.lineBetween(x - 3 * k, y + 6 * k, x + 2 * k, y - 3 * k);
+        g.fillStyle(0x07020f); g.fillCircle(x + 3 * k, y - 4 * k, 3.5 * k);
+        g.lineStyle(1.2 * k, glow); g.strokeCircle(x + 3 * k, y - 4 * k, 3.5 * k);
+      }
     }
 
     drawEnemy(g, e, p, t) {
@@ -350,8 +423,17 @@
         if (aim === 'down') { g.fillRect(x - 4 * k, y - 10 * k, 2 * k, 3 * k); g.fillRect(x + 2 * k, y - 10 * k, 2 * k, 3 * k); }
         else g.fillRect(x + d.x * 3 * k - 1 * k, y - 10 * k, 2 * k, 3 * k);
       }
-      // bow
+      // the magic staff replaces the bow while she holds it
+      if (p.power === 'beam') {
+        const sx = x + (d.x ? d.x * 11 : 9) * k, sy = y + (d.y ? d.y * 6 : 0) * k;
+        g.lineStyle(3 * k, 0x6b4220); g.lineBetween(sx, sy + 10 * k, sx, sy - 12 * k);
+        g.fillStyle(0x7a3cff, 0.35 + 0.2 * Math.sin(t * 10)); g.fillCircle(sx, sy - 14 * k, 6 * k);
+        g.fillStyle(0x07020f); g.fillCircle(sx, sy - 14 * k, 3.5 * k);
+        return;
+      }
+      // bow (it glows when she has a power-up)
       const bx = x + d.x * 12 * k, by = y - 2 * k + d.y * 10 * k, ang = Math.atan2(d.y, d.x);
+      if (p.power) { g.fillStyle(p.power === 'explosive' ? 0xff8a3d : 0x4fd6c8, 0.3 + 0.15 * Math.sin(t * 8)); g.fillCircle(bx, by, 11 * k); }
       g.lineStyle(2.5 * k, 0x8a5a2b);
       g.beginPath(); g.arc(bx, by, 9 * k, ang - 1.2, ang + 1.2); g.strokePath();
       g.lineStyle(1 * k, 0xf8ecd6);

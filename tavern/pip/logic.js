@@ -18,6 +18,7 @@
 
   // the knobs to tune in playtesting
   const TUNE = {
+    pace: 0.7,         // the whole game runs at this speed (Dec 10: everything 30% slower)
     hearts: 4,         // Pip's hearts, and the most she can ever have
     pipR: 0.34,        // Pip's size (radius, in tiles)
     pipSpeed: 4.6,     // tiles a second
@@ -31,6 +32,22 @@
     knockback: 0.9,    // tiles an enemy is pushed back after it hits Pip
     spawnDistance: 5,  // enemies start at least this many steps from the door Pip came in by
     rocksExtra: 5,     // most extra loose rocks added to a layout
+    dropChance: 0.25,  // chance a beaten enemy leaves a power-up behind
+    pickupLife: 10,    // seconds a power-up waits on the floor (it blinks for the last 3)
+    magicTime: 12,     // seconds of magic a power-up gives. When it runs out, Pip is back to plain arrows.
+    blastR: 1.3,       // explosive arrows: blast radius in tiles
+    blastDamage: 2,    // explosive arrows: damage to everything in the blast
+    forkAngle: 0.38,   // triple shot: how far the two side arrows spread (radians, about 22 degrees)
+    beamTick: 0.15,    // magic staff: an enemy in the beam takes a hit this often
+    beamWidth: 0.2,    // magic staff: half the beam's thickness, in tiles (arrows are about 0.05)
+    beamMin: 0.18,     // magic staff: a quick tap still beams for this long
+  };
+
+  // power-ups (Dec 10). One at a time. Picking one up replaces the last and fills the magic bar.
+  const POWERS = {
+    explosive: { name: 'Explosive arrows', weight: 1 },
+    beam: { name: 'Magic staff', weight: 1 },
+    triple: { name: 'Triple shot', weight: 1 },
   };
 
   // the enemy kinds (Dec 10). hp is arrows to beat one, r is size, speed is tiles a second,
@@ -38,8 +55,9 @@
   const KINDS = {
     // follows Pip along the shortest way round the walls
     ghost: { hp: 2, r: 0.33, speed: 1.7, weight: 1 },
-    // drifts one way, bounces off walls and rocks, and picks a new random way every so often. Ignores Pip.
-    blob: { hp: 2, r: 0.33, speed: 2.3, turnMin: 0.8, turnMax: 2.2, weight: 1 },
+    // drifts one way and bounces off walls and rocks. Every so often it turns roughly toward Pip:
+    // somewhere within spread (radians, about 63 degrees) either side of straight at her, so it wanders in, never beelines.
+    blob: { hp: 2, r: 0.33, speed: 2.3, turnMin: 0.7, turnMax: 1.8, spread: 1.1, weight: 1 },
     // sits still, then hops 2 tiles in a straight line. aim is the chance a hop leans toward Pip.
     frog: { hp: 2, r: 0.32, sitMin: 0.6, sitMax: 1.3, hop: 2, hopTime: 0.35, aim: 0.5, weight: 1 },
     // flies in a straight line to the outer wall, over rocks and chests, rests a moment, then turns
@@ -82,6 +100,7 @@
     const K = KINDS[kind];
     const e = { kind, x, y, hp: K.hp, stun: 0.6 + rnd() * 0.6, flash: 0, id, t: 0 };
     if (kind === 'blob') { const a = rnd() * Math.PI * 2; e.vx = Math.cos(a); e.vy = Math.sin(a); e.turn = K.turnMin + rnd() * (K.turnMax - K.turnMin); e.bounce = 0; }
+
     if (kind === 'frog') { e.sit = K.sitMin + rnd() * (K.sitMax - K.sitMin); e.hop = null; e.face = 'down'; }
     if (kind === 'bat') { e.dir = pick(Object.keys(DIRS), rnd); e.rest = 0; }
     return e;
@@ -215,7 +234,7 @@
       enemies.push(makeEnemy(pickKind(rnd), c + 0.5, r + 0.5, rnd, i));
     }
 
-    return { grid: g, layout, palette, chests, enemies, door: { c: DOOR.c, r: DOOR.r, open: false }, safe: false, hasKey: false, depth };
+    return { grid: g, layout, palette, chests, enemies, pickups: [], door: { c: DOOR.c, r: DOOR.r, open: false }, safe: false, hasKey: false, depth };
   }
 
   // depth is how many rooms came before this one. lastPalette keeps two rooms in a row from matching.
@@ -233,7 +252,8 @@
   function newGame(rnd = Math.random) {
     return {
       room: newRoom(0, rnd, null),
-      pip: { x: START.c + 0.5, y: START.r + 0.5, hearts: TUNE.hearts, hurt: 0, aim: 'up', moving: null, sinceShot: 99 },
+      pip: { x: START.c + 0.5, y: START.r + 0.5, hearts: TUNE.hearts, hurt: 0, aim: 'up', moving: null, sinceShot: 99, power: null, magic: 0, beamHold: 0 },
+      beam: null,
       arrows: [],
       roomsCleared: 0,
       over: false,
@@ -301,8 +321,62 @@
     const p = s.pip, dir = shotDirection(p), d = DIRS[dir];
     p.aim = dir;
     p.sinceShot = 0;
-    s.arrows.push({ x: p.x + d.x * 0.3, y: p.y + d.y * 0.3, dir, age: 0 });
-    s.events.push({ type: 'shoot', dir });
+    const base = Math.atan2(d.y, d.x), explosive = p.power === 'explosive';
+    const angles = p.power === 'triple' ? [0, -TUNE.forkAngle, TUNE.forkAngle] : [0];
+    for (const off of angles) {
+      const a = base + off;
+      s.arrows.push({ x: p.x + d.x * 0.3, y: p.y + d.y * 0.3, vx: Math.cos(a), vy: Math.sin(a), dir, age: 0, explosive });
+    }
+    s.events.push({ type: 'shoot', dir, power: p.power });
+  }
+
+  function pickPower(rnd) {
+    const names = Object.keys(POWERS), total = names.reduce((a, n) => a + POWERS[n].weight, 0);
+    let roll = rnd() * total;
+    for (const n of names) { if (roll < POWERS[n].weight) return n; roll -= POWERS[n].weight; }
+    return names[names.length - 1];
+  }
+
+  // hurt an enemy. A beaten one may leave a power-up on the nearest open floor.
+  function damage(s, e, n, rnd) {
+    if (e.hp <= 0) return;
+    e.hp -= n; e.flash = 0.15; e.stun = Math.max(e.stun, 0.12);
+    s.events.push({ type: 'hit', x: e.x, y: e.y, kind: e.kind || 'ghost' });
+    if (e.hp > 0) return;
+    s.events.push({ type: 'enemyDown', x: e.x, y: e.y, kind: e.kind || 'ghost' });
+    if (rnd() >= TUNE.dropChance) return;
+    const c0 = Math.floor(e.x), r0 = Math.floor(e.y), g = s.room.grid;
+    const spots = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+    for (const [dc, dr] of spots) {
+      if (passable(g, c0 + dc, r0 + dr)) {
+        const power = pickPower(rnd), x = dc || dr ? c0 + dc + 0.5 : e.x, y = dc || dr ? r0 + dr + 0.5 : e.y;
+        s.room.pickups.push({ x, y, power, life: TUNE.pickupLife });
+        s.events.push({ type: 'drop', x, y, power });
+        return;
+      }
+    }
+  }
+
+  function explode(s, x, y, rnd) {
+    s.events.push({ type: 'boom', x, y });
+    for (const e of s.room.enemies) if (e.hp > 0 && Math.hypot(e.x - x, e.y - y) < TUNE.blastR + kindOf(e).r) damage(s, e, TUNE.blastDamage, rnd);
+  }
+
+  // the magic staff beam runs from Pip to the first wall or rock in the way
+  function beamLine(s) {
+    const p = s.pip, dir = shotDirection(p), d = DIRS[dir];
+    let x = p.x, y = p.y;
+    for (let i = 0; i < 200; i++) {
+      const nx = x + d.x * 0.1, ny = y + d.y * 0.1;
+      if (solid(s, Math.floor(nx), Math.floor(ny), false)) break;
+      x = nx; y = ny;
+    }
+    return { dir, x0: p.x + d.x * 0.35, y0: p.y + d.y * 0.35, x1: x, y1: y };
+  }
+
+  function inBeam(b, e) {
+    const r = kindOf(e).r + TUNE.beamWidth, minX = Math.min(b.x0, b.x1), maxX = Math.max(b.x0, b.x1), minY = Math.min(b.y0, b.y1), maxY = Math.max(b.y0, b.y1);
+    return e.x > minX - r && e.x < maxX + r && e.y > minY - r && e.y < maxY + r;
   }
 
   function changeHearts(s, n) {
@@ -336,6 +410,7 @@
     s.roomsCleared++;
     s.room = newRoom(s.roomsCleared, rnd, s.room.palette);
     s.arrows = [];
+    s.beam = null;
     s.pip.x = START.c + 0.5; s.pip.y = START.r + 0.5; s.pip.aim = 'up'; s.pip.hurt = 0;
     s.events.push({ type: 'roomClear', rooms: s.roomsCleared, palette: s.room.palette.name });
   }
@@ -348,7 +423,10 @@
     if (e.kind === 'blob') {
       e.bounce = Math.max(0, (e.bounce || 0) - dt);
       e.turn -= dt;
-      if (e.turn <= 0) { const a = rnd() * Math.PI * 2; e.vx = Math.cos(a); e.vy = Math.sin(a); e.turn = K.turnMin + rnd() * (K.turnMax - K.turnMin); }
+      if (e.turn <= 0) {
+        const a = Math.atan2(p.y - e.y, p.x - e.x) + (rnd() * 2 - 1) * K.spread;
+        e.vx = Math.cos(a); e.vy = Math.sin(a); e.turn = K.turnMin + rnd() * (K.turnMax - K.turnMin);
+      }
       const sp = K.speed * dt, hit = slide(s, e, e.vx * sp, e.vy * sp, K.r, false);
       if (hit & 1) e.vx = -e.vx;
       if (hit & 2) e.vy = -e.vy;
@@ -415,7 +493,7 @@
   function step(s, dt, input = {}, rnd = Math.random) {
     s.events = [];
     if (s.over) return s;
-    dt = Math.min(dt, 0.05);
+    dt = Math.min(dt, 0.05) * TUNE.pace;
     s.time += dt;
     const p = s.pip, room = s.room;
     p.hurt = Math.max(0, p.hurt - dt);
@@ -430,21 +508,53 @@
       if (stopped) laneAssist(s, p, p.moving, dist);
     }
 
-    // firing: tapping can shoot faster than holding
-    if ((input.firePressed && p.sinceShot >= TUNE.tapGap) || (input.fire && p.sinceShot >= TUNE.holdGap)) shoot(s);
+    // magic drains while Pip holds a power-up
+    if (p.power) {
+      p.magic -= dt;
+      if (p.magic <= 0) { s.events.push({ type: 'powerOut', power: p.power }); p.power = null; p.magic = 0; p.beamHold = 0; }
+    }
+
+    // picking up a power-up replaces the one she has and fills the magic bar
+    for (const u of room.pickups) {
+      u.life -= dt;
+      if (!u.taken && Math.hypot(u.x - p.x, u.y - p.y) < 0.6) {
+        u.taken = true; p.power = u.power; p.magic = TUNE.magicTime; p.beamHold = 0;
+        s.events.push({ type: 'power', power: u.power, x: u.x, y: u.y });
+      }
+    }
+    room.pickups = room.pickups.filter(u => !u.taken && u.life > 0);
+
+    // firing. The magic staff beams while fire is held. Everything else shoots arrows: tapping can shoot faster than holding.
+    s.beam = null;
+    if (p.power === 'beam') {
+      if (input.firePressed) p.beamHold = TUNE.beamMin;
+      p.beamHold = Math.max(0, p.beamHold - dt);
+      if (input.fire || input.firePressed || p.beamHold > 0) {
+        s.beam = beamLine(s);
+        p.aim = s.beam.dir;
+        for (const e of room.enemies) {
+          e.beamCd = Math.max(0, (e.beamCd || 0) - dt);
+          if (e.hp > 0 && e.beamCd <= 0 && inBeam(s.beam, e)) { e.beamCd = TUNE.beamTick; damage(s, e, 1, rnd); }
+        }
+      }
+    } else if ((input.firePressed && p.sinceShot >= TUNE.tapGap) || (input.fire && p.sinceShot >= TUNE.holdGap)) shoot(s);
 
     // arrows fly in small steps so they never skip through a thin wall or an enemy
     for (const a of s.arrows) {
       a.age += dt;
-      const d = DIRS[a.dir], total = TUNE.arrowSpeed * dt, n = Math.ceil(total / 0.2);
+      const total = TUNE.arrowSpeed * dt, n = Math.ceil(total / 0.2);
       for (let i = 0; i < n && !a.gone; i++) {
-        a.x += d.x * total / n; a.y += d.y * total / n;
-        if (solid(s, Math.floor(a.x), Math.floor(a.y), false)) { a.gone = true; s.events.push({ type: 'thunk', x: a.x, y: a.y }); break; }
+        const px = a.x, py = a.y;
+        a.x += a.vx * total / n; a.y += a.vy * total / n;
+        if (solid(s, Math.floor(a.x), Math.floor(a.y), false)) {
+          a.gone = true;
+          if (a.explosive) explode(s, px, py, rnd); else s.events.push({ type: 'thunk', x: a.x, y: a.y });
+          break;
+        }
         for (const e of room.enemies) {
           if (e.hp > 0 && Math.hypot(e.x - a.x, e.y - a.y) < kindOf(e).r + 0.12) {
-            a.gone = true; e.hp--; e.flash = 0.15; e.stun = Math.max(e.stun, 0.12);
-            s.events.push({ type: 'hit', x: e.x, y: e.y, kind: e.kind || 'ghost' });
-            if (e.hp <= 0) s.events.push({ type: 'enemyDown', x: e.x, y: e.y, kind: e.kind || 'ghost' });
+            a.gone = true;
+            if (a.explosive) explode(s, a.x, a.y, rnd); else damage(s, e, 1, rnd);
             break;
           }
         }
@@ -515,9 +625,9 @@
   }
 
   const api = {
-    ROOM, DOOR, START, TUNE, KINDS, CHEST_ODDS, PALETTES, LAYOUTS, DIRS, OPPOSITE,
+    ROOM, DOOR, START, TUNE, KINDS, POWERS, CHEST_ODDS, PALETTES, LAYOUTS, DIRS, OPPOSITE,
     FLOOR, WALL, CHEST, DOORT,
-    rollChestItem, pickKind, makeEnemy, newRoom, newGame, step, shotDirection, distances, solid, touchingChest,
+    rollChestItem, pickKind, pickPower, makeEnemy, newRoom, newGame, step, shotDirection, distances, solid, touchingChest,
   };
   if (typeof window !== 'undefined') window.TAVERN_PIP = api;
   if (typeof module !== 'undefined') module.exports = api;

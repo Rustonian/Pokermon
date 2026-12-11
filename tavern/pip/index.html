@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="pip.css?v=1">
+<link rel="stylesheet" href="pip.css?v=2">
 </head>
 <body>
 <main id="pipgame">
@@ -21,6 +21,7 @@
   <div class="hud">
     <div><span>Rooms</span><b id="rooms">0</b></div>
     <div class="wide"><span>Hearts</span><b id="hearts" class="hearts">♥♥♥♥</b></div>
+    <div class="power" id="powerCell"><span id="powerName">No power</span><div class="bar"><i id="magic"></i></div></div>
     <div><span>Best</span><b id="best">0</b></div>
   </div>
 
@@ -57,7 +58,9 @@
       <li>Pip shoots the opposite way from where she walks. Step back and fire.</li>
       <li>Standing still, she shoots the way she last shot.</li>
       <li>Hold fire for a steady stream, or tap it to shoot faster. Arrows never run out.</li>
-      <li>Beat every creature in the room. Ghosts chase you. Blobs bounce around at random. Frogs sit, then hop. Bats fly straight from wall to wall, right over rocks, and go down with one arrow.</li>
+      <li>Beat every creature in the room. Ghosts chase you. Blobs bounce around, drifting your way. Frogs sit, then hop. Bats fly straight from wall to wall, right over rocks, and go down with one arrow.</li>
+      <li>Beaten creatures sometimes leave a power-up. Walk over it to grab it. It lasts until the magic bar runs out, and a new one replaces the old.</li>
+      <li>Explosive arrows blow up whatever they hit, and anything close by. Triple shot fires a fork of three arrows. The magic staff shoots a black beam for as long as you hold fire.</li>
       <li>Then walk into the chests to open them.</li>
       <li>One chest has the key. Once you find it, the chests you did not open are gone, so choose well.</li>
       <li>The other chests hold a heart, a potion that heals you fully, poison that costs a heart, or just applause.</li>
@@ -67,7 +70,7 @@
   <a class="back" href="../../">Back to the card table</a>
 </main>
 <script src="../lib/phaser.min.js"></script>
-<script src="logic.js?v=2"></script>
-<script src="game.js?v=2"></script>
+<script src="logic.js?v=3"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>
