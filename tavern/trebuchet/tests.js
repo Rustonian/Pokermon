@@ -128,11 +128,32 @@ ok(L.KINDS.troll.hp === 2 && L.KINDS.stoneTroll.hp === 3 && L.KINDS.troll.speed 
 
 // 11. a skeleton gives a power-up, and each one works
 function withPower(kind) { const s = L.newGame(); s.breakIn = 999; s.power = { kind, left: T.powerTime }; return s; }
-{ const s = L.newGame(), rnd = seeded(12); s.breakIn = 999; s.zombies = [L.makeEnemy(s, 'skeleton', 100, 200)];
+// every special enemy drops a power-up where it falls; plain zombies don't
+for (const k of ['skeleton', 'ghost', 'troll', 'stoneTroll', 'zombie']) {
+  const s = L.newGame(), rnd = seeded(12); s.breakIn = 999; const z = L.makeEnemy(s, k, 100, 200); z.hp = 1; s.zombies = [z];
   L.blast(s, 100, 200, 'rock', rnd);
-  ok(s.power && L.POWERS.includes(s.power.kind) && s.power.left === T.powerTime && s.events.some(e => e.type === 'power'), 'smashing a skeleton should give a power-up');
-  run(s, T.powerTime + 0.1, {}, rnd); ok(!s.power && L.ammo(s) === 'rock', 'the power-up should run out');
-  const seen = new Set(); for (let i = 0; i < 300; i++) { const q = L.newGame(); L.givePower(q, seeded(i)); seen.add(q.power.kind); } ok(seen.size === 3, 'all three power-ups should come up'); }
+  if (k === 'zombie') ok(s.drops.length === 0, 'a plain zombie should not drop a power-up');
+  else ok(s.drops.length === 1 && L.POWERS.includes(s.drops[0].kind) && !s.power, `a ${k} should drop a power-up, not hand it over`);
+}
+// you have to hit the drop to get it
+{ const s = L.newGame(), rnd = seeded(12); s.breakIn = 999; s.zombies = [L.makeEnemy(s, 'skeleton', 100, 200)];
+  L.blast(s, 100, 200, 'rock', rnd); const d = s.drops[0];
+  ok(!s.power && s.drops.length === 1, 'the shot that smashes a skeleton should not also pick up its own drop');
+  L.step(s, 0.1, {}, rnd);
+  L.blast(s, 100 + T.blast + T.dropR + 3, 200, 'rock', rnd); ok(!s.power && s.drops.length === 1, 'a near miss should not pick it up');
+  L.blast(s, 100 + T.blast + T.dropR - 2, 200, 'rock', rnd);
+  ok(s.power && s.power.kind === d.kind && s.power.left === T.powerTime && s.drops.length === 0 && s.events.some(e => e.type === 'power'), 'a shot landing on the drop should give its power-up');
+  run(s, T.powerTime + 0.1, {}, rnd); ok(!s.power && L.ammo(s) === 'rock', 'the power-up should run out'); }
+{ const s = L.newGame(), rnd = seeded(18); s.breakIn = 999; s.zombies = [L.makeEnemy(s, 'ghost', 100, 200)];
+  L.blast(s, 100, 200, 'rock', rnd); run(s, T.dropLife - 0.2, {}, rnd); ok(s.drops.length === 1, 'a drop should wait on the field');
+  run(s, 0.4, {}, rnd); ok(s.drops.length === 0 && !s.power, 'an untouched drop should fade away'); }
+{ const seen = new Set(); for (let i = 0; i < 300; i++) seen.add(L.randomPower(seeded(i))); ok(seen.size === 3, 'all three power-ups should come up'); }
+// the stronger power-ups
+ok(T.powerTime >= 15 && T.fireLife >= 10 && T.bombBlast >= 2 * T.blast && T.iceReload <= 0.4, 'power-ups should be the stronger v3 versions');
+{ const s = withPower('ice'), rnd = seeded(19); let shots = 0;
+  for (let t = 0; t < 3; t += 1 / 60) { L.step(s, 1 / 60, {}, rnd); shots += s.events.filter(e => e.type === 'fire' && e.kind === 'ice').length; s.events.length = 0; }
+  ok(shots >= 7, 'snowballs should fire on their own (' + shots + ' in 3 seconds)'); }
+{ const s = withPower('fire'), rnd = seeded(20); L.blast(s, 100, 200, 'fire', rnd); run(s, T.fireLife - 0.5, {}, rnd); ok(s.fires.length === 1, 'the fire should still burn near the end of its life'); }
 { const s = withPower('ice'), rnd = seeded(13);
   ok(L.fire(s) && s.rocks[0].kind === 'ice' && s.reload === T.iceReload, 'ice throws snowballs that reload fast');
   const tr = L.makeEnemy(s, 'troll', 100, 200); tr.speed = 30; s.zombies = [tr, L.makeEnemy(s, 'zombie', 100 + T.iceBlast + 5, 200), L.makeEnemy(s, 'zombie', 100 + T.iceBlast + 20, 200)];
@@ -151,7 +172,7 @@ function withPower(kind) { const s = L.newGame(); s.breakIn = 999; s.power = { k
   run(s, 3, {}, rnd); ok(!s.zombies.includes(z), 'a zombie that walks into the fire should burn up');
   ok(!s.zombies.includes(tr), 'a troll standing in the fire should burn up too');
   run(s, T.fireLife, {}, rnd); ok(s.fires.length === 0, 'the fire should burn out'); }
-{ const s = withPower('fire'), rnd = seeded(16); L.givePower(s, () => 0.99); ok(s.power.kind === 'bomb' && s.power.left === T.powerTime, 'a new power-up replaces the old one and restarts the clock'); }
+{ const s = withPower('fire'), rnd = seeded(16); s.power.left = 2; L.givePower(s, 'bomb'); ok(s.power.kind === 'bomb' && s.power.left === T.powerTime, 'a new power-up replaces the old one and restarts the clock'); }
 { const s = L.newGame({ wave: 6 }), rnd = seeded(17); run(s, T.startDelay + 0.1, {}, rnd); ok(s.wave === 6 && s.wavesCleared === 5, 'the playtest start at a later wave should work'); }
 
 if (problems.length) { console.log('PROBLEMS (' + problems.length + '):'); for (const p of [...new Set(problems)]) console.log('  - ' + p); process.exit(1); }

@@ -40,25 +40,28 @@
     riseTop: 90,          // skeletons rise somewhere between these two lines
     riseBottom: 310,
 
-    // power-ups (from skeletons). One at a time; a new one replaces the old and restarts the clock.
-    powerTime: 10,        // seconds a power-up lasts
-    fireR: 34,            // size of the burning patch a fire rock leaves
-    fireLife: 5,          // seconds the patch burns
-    burnEvery: 0.6,       // an enemy standing in fire loses 1 health this often
-    iceReload: 0.55,      // snowballs reload this fast
-    iceBlast: 22,         // snowball hit size
-    freezeTime: 3,        // seconds an enemy stays frozen
-    bombBlast: 66,        // bomb hit size
+    // power-ups. Every special enemy (not plain zombies) drops one where it falls. Land a shot on it to take it.
+    // One at a time; a new one replaces the old and restarts the clock.
+    dropLife: 10,         // seconds a dropped power-up stays on the field
+    dropR: 12,            // how big a dropped power-up is (counts toward a shot reaching it)
+    powerTime: 15,        // seconds a power-up lasts
+    fireR: 46,            // size of the burning patch a fire rock leaves
+    fireLife: 10,         // seconds the patch burns
+    burnEvery: 0.5,       // an enemy standing in fire loses 1 health this often
+    iceReload: 0.35,      // snowballs fire on their own this often
+    iceBlast: 24,         // snowball hit size
+    freezeTime: 3.5,      // seconds an enemy stays frozen
+    bombBlast: 95,        // bomb hit size
     bombDamage: 2,        // bombs hit twice as hard
   };
 
   // the enemies. speed is a multiple of the wave's zombie speed. points = health.
   const KINDS = {
     zombie:     { hp: 1, r: 10, speed: 1,    from: 1 },
-    ghost:      { hp: 1, r: 9,  speed: 1.5,  from: 2, weight: 0.25 },
-    troll:      { hp: 2, r: 15, speed: 0.55, from: 3, weight: 0.2 },
-    stoneTroll: { hp: 3, r: 17, speed: 0.45, from: 6, weight: 0.12 },
-    skeleton:   { hp: 1, r: 9,  speed: 0.9 }, // never walks in from the top: rises on its own timer
+    ghost:      { hp: 1, r: 9,  speed: 1.5,  from: 2, weight: 0.25, drops: true },
+    troll:      { hp: 2, r: 15, speed: 0.55, from: 3, weight: 0.2,  drops: true },
+    stoneTroll: { hp: 3, r: 17, speed: 0.45, from: 6, weight: 0.12, drops: true },
+    skeleton:   { hp: 1, r: 9,  speed: 0.9, drops: true }, // never walks in from the top: rises on its own timer
   };
   const POWERS = ['fire', 'ice', 'bomb'];
 
@@ -101,6 +104,7 @@
       zombies: [],           // every enemy: { id, kind, x, y, speed, hp, maxHp, r, wob, frozen, rise, burn }
       blasts: [],            // { x, y, t, kills, kind } for the screen
       fires: [],             // burning patches { x, y, r, t, life }
+      drops: [],             // power-ups lying on the field { id, kind, x, y, t, life }
       power: null,           // { kind, left }
       lives: TUNE.lives,
       score: 0,              // points: 1 per health point of each enemy destroyed
@@ -139,8 +143,8 @@
     return { id: s.nextId++, kind, x, y, speed: 0, hp: k.hp, maxHp: k.hp, r: k.r, wob: 0, frozen: 0, rise: 0, burn: 0 };
   }
 
-  function givePower(s, rnd, x, y) {
-    const kind = POWERS[Math.floor(rnd() * POWERS.length) % POWERS.length];
+  function randomPower(rnd) { return POWERS[Math.floor(rnd() * POWERS.length) % POWERS.length]; }
+  function givePower(s, kind, x, y) {
     s.power = { kind, left: TUNE.powerTime };
     if (s.reload > reloadTime(s)) s.reload = s.reloadFull = reloadTime(s);
     s.events.push({ type: 'power', kind, x, y });
@@ -152,7 +156,10 @@
     if (z.hp > 0) return false;
     s.score += z.maxHp; s.kills++;
     s.events.push({ type: 'kill', kind: z.kind, x: z.x, y: z.y, points: z.maxHp });
-    if (z.kind === 'skeleton') givePower(s, rnd || Math.random, z.x, z.y);
+    if (KINDS[z.kind] && KINDS[z.kind].drops) {
+      const d = { id: s.nextId++, kind: randomPower(rnd || Math.random), x: z.x, y: z.y, t: 0, life: TUNE.dropLife };
+      s.drops.push(d); s.events.push({ type: 'drop', kind: d.kind, x: d.x, y: d.y });
+    }
     return true;
   }
 
@@ -171,6 +178,10 @@
       else { left.push(z); if (kind === 'ice') z.frozen = TUNE.freezeTime; }
     }
     s.zombies = left;
+    // a power-up lying where it lands is picked up (one dropped by this very shot is not: it has t 0)
+    let got = null;
+    s.drops = s.drops.filter(d => { if (d.t > 0 && Math.hypot(d.x - x, d.y - y) <= size + TUNE.dropR) { got = d; return false; } return true; });
+    if (got) givePower(s, got.kind, got.x, got.y);
     if (kind === 'fire') s.fires.push({ x, y, r: TUNE.fireR, t: 0, life: TUNE.fireLife });
     s.blasts.push({ x, y, t: 0, kills, kind });
     s.events.push({ type: 'land', x, y, kind, kills, hits: kills, hit });
@@ -209,6 +220,13 @@
 
     // power-up clock
     if (s.power) { s.power.left -= dt; if (s.power.left <= 0) { s.events.push({ type: 'powerEnd', kind: s.power.kind }); s.power = null; } }
+
+    // dropped power-ups wait, then fade away
+    for (const d of s.drops) d.t += dt;
+    s.drops = s.drops.filter(d => { if (d.t < d.life) return true; s.events.push({ type: 'dropGone', x: d.x, y: d.y }); return false; });
+
+    // snowballs fire on their own
+    if (s.power && s.power.kind === 'ice' && s.reload <= 0) fire(s);
 
     // reloading
     if (s.reload > 0) { s.reload = Math.max(0, s.reload - dt); if (s.reload === 0) s.events.push({ type: 'ready' }); }
@@ -262,7 +280,7 @@
       s.zombies = s.zombies.filter(z => z.y < FIELD.wallY);
       s.lives = Math.max(0, s.lives - through.length);
       for (const z of through) s.events.push({ type: 'hurt', x: z.x, kind: z.kind });
-      if (s.lives === 0) { s.over = true; s.rocks = []; s.power = null; s.events.push({ type: 'over', score: s.score, waves: s.wavesCleared }); return s; }
+      if (s.lives === 0) { s.over = true; s.rocks = []; s.power = null; s.drops = []; s.events.push({ type: 'over', score: s.score, waves: s.wavesCleared }); return s; }
     }
 
     // wave cleared?
@@ -283,7 +301,7 @@
   }
 
   const api = { FIELD, TUNE, KINDS, POWERS, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, pickKind, ammo, reloadTime, blastSize,
-    newGame, ready, lever, fire, blast, hurt, givePower, makeEnemy, raiseSkeleton, step, rockAt };
+    newGame, ready, lever, fire, blast, hurt, givePower, randomPower, makeEnemy, raiseSkeleton, step, rockAt };
   if (typeof window !== 'undefined') window.TAVERN_TREBUCHET = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
