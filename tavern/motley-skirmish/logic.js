@@ -65,8 +65,8 @@
   };
 
   var TEAMS = {
-    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', hero: 'demigod', heroes: ['demigod', 'wizard'], tower: "Oracle's spire" },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', hero: 'undead', heroes: ['undead', 'ratking'], tower: 'Eye tower' }
+    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', shop: 'Workshop', hero: 'demigod', heroes: ['demigod', 'wizard'], tower: 'Elf tower' },
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', shop: 'Forge', hero: 'undead', heroes: ['undead', 'ratking'], tower: 'Eye tower' }
   };
 
   /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
@@ -115,13 +115,15 @@
 
   /* The towers: the same tower in two costumes. */
   var TOWERS = {
-    good: { hp: 500, dmg: 12, cd: 1.0, shot: 'beam' },
+    good: { hp: 500, dmg: 12, cd: 1.0, shot: 'arrow' },      // an elf tower fort (Dec 11, 5:20pm): it was the Oracle's spire
     evil: { hp: 500, dmg: 12, cd: 1.0, shot: 'laser' }
   };
   var TOWER_MULT = { swarm: 1.6 };       // towers are best against a horde
 
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
-  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'pixie', 'tank', 'trebuchet'], evil: ['necromancer', 'troll', 'goblin', 'redmage', 'cyclops', 'firebuchet'] };
+  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'pixie'], evil: ['necromancer', 'troll', 'goblin', 'redmage'] };
+  /* Vehicles and artillery come from a second building (Dec 11, 5:20pm): the Workshop for Good, the Forge for Evil. */
+  var SHOP = { good: ['tank', 'trebuchet'], evil: ['cyclops', 'firebuchet'] };
 
   /* Who is strong against whom. Swarm beats Shooter, Shooter beats Bruiser, Bruiser beats Swarm, Swarm beats Siege. */
   var MULT = {
@@ -556,6 +558,10 @@
       ok: side.money >= TUNE.armyCost,
       why: side.money < TUNE.armyCost ? 'Not enough ' + team.money : ''
     }, {
+      type: 'shop', name: team.shop, cost: TUNE.armyCost,
+      ok: side.money >= TUNE.armyCost,
+      why: side.money < TUNE.armyCost ? 'Not enough ' + team.money : ''
+    }, {
       type: 'tower', name: team.tower, cost: TUNE.towerCost,
       ok: !maxed && side.money >= TUNE.towerCost,
       why: maxed ? 'Two towers at most' : side.money < TUNE.towerCost ? 'Not enough ' + team.money : ''
@@ -590,9 +596,9 @@
       kinds = [TEAMS[s.sides[side].team].basic, s.sides[side].hero];   // the keep makes the horde, and the one hero
     } else {
       var lot = s.lots[where.lot];
-      if (!lot || !lot.building || !lot.building.done || lot.building.type !== 'army') return [];
+      if (!lot || !lot.building || !lot.building.done || lot.building.type === 'tower') return [];
       side = lot.side; queue = lot.building.queue;
-      kinds = TRAIN[s.sides[side].team];
+      kinds = (lot.building.type === 'shop' ? SHOP : TRAIN)[s.sides[side].team];
     }
     var sd = s.sides[side], team = TEAMS[sd.team];
     var full = unitCount(s, side) + queued(s, side) >= TUNE.maxUnits, busy = queue.length >= TUNE.trainQueueMax;
@@ -1152,9 +1158,9 @@
         if (d <= bd && shotClear(s, cx, cy, u.x, u.y)) { bd = d; best = u; }
       }
       if (!best) { b.cd = 0.2; continue; }                   // nothing in reach: look again shortly
-      b.cd = t.cd; b.aim = { x: best.x, y: best.y };
+      b.cd = t.cd; b.aim = { x: best.x, y: best.y };      // both towers' shots fly at the same speed, whatever they look like
       s.shots.push({ kind: t.shot, side: lot.side, x0: cx, y0: cy - 1.6, x1: best.x, y1: best.y, t: 0,
-        dur: Math.max(0.08, bd / SHOT_SPEED[t.shot]), ref: { k: 'unit', id: best.id }, dmg: t.dmg * (TOWER_MULT[best.cls] || 1) });
+        dur: Math.max(0.08, bd / 30), ref: { k: 'unit', id: best.id }, dmg: t.dmg * (TOWER_MULT[best.cls] || 1) });
     }
   }
 
@@ -1306,7 +1312,7 @@
   }
 
   return {
-    TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
+    TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, SHOP: SHOP, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
     score: score, scoreParts: scoreParts, towerCount: towerCount,
     newGame: newGame, step: step,
     buildOptions: buildOptions, build: build, tearDown: tearDown,

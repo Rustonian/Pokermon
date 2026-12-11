@@ -378,7 +378,49 @@
     if (sel && sel.kind === (name || 'garden') && sel.side === side) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
   }
 
-  /* Good's tower: a crystal ball on a stone spire. */
+  /* Good's Workshop: an open timber shed with a big cog on the roof and a wheel leaning by the door. */
+  function drawWorkshop(X, Y, trim) {
+    px(ctx, '#0003', X + 4, Y + 53, 54, 5);
+    px(ctx, '#8a6a45', X + 6, Y + 26, 48, 30); px(ctx, '#6b4a2b', X + 6, Y + 52, 48, 4);
+    px(ctx, '#6b4a2b', X + 6, Y + 26, 3, 30); px(ctx, '#6b4a2b', X + 51, Y + 26, 3, 30);
+    px(ctx, '#2a211b', X + 14, Y + 34, 24, 22); px(ctx, '#e8622a', X + 18, Y + 46, 8, 6); px(ctx, '#ffd76a', X + 20, Y + 48, 4, 3);
+    px(ctx, '#5f626a', X + 2, Y + 20, 56, 7); px(ctx, '#72757e', X + 6, Y + 15, 48, 5);
+    var turn = Math.floor(clock * 3) % 2;
+    px(ctx, '#a9adb6', X + 22, Y + 2, 16, 16); px(ctx, '#5f626a', X + 27, Y + 7, 6, 6);
+    if (turn) { px(ctx, '#a9adb6', X + 28, Y - 2, 4, 4); px(ctx, '#a9adb6', X + 28, Y + 18, 4, 2); px(ctx, '#a9adb6', X + 18, Y + 8, 4, 4); px(ctx, '#a9adb6', X + 38, Y + 8, 4, 4); }
+    else { px(ctx, '#a9adb6', X + 19, Y - 1, 4, 4); px(ctx, '#a9adb6', X + 37, Y - 1, 4, 4); px(ctx, '#a9adb6', X + 19, Y + 16, 4, 3); px(ctx, '#a9adb6', X + 37, Y + 16, 4, 3); }
+    px(ctx, '#5a3d24', X + 40, Y + 42, 12, 12); px(ctx, '#8a6a45', X + 43, Y + 45, 6, 6); px(ctx, '#5a3d24', X + 45, Y + 42, 2, 12); px(ctx, '#5a3d24', X + 40, Y + 47, 12, 2);
+    px(ctx, trim, X + 8, Y + 28, 4, 10);
+  }
+  /* Evil's Forge: a squat dark furnace with a glowing mouth and a smoking chimney. */
+  function drawForge(X, Y, trim) {
+    px(ctx, '#0003', X + 6, Y + 53, 50, 5);
+    px(ctx, '#4a4258', X + 8, Y + 24, 44, 32); px(ctx, '#3a3446', X + 8, Y + 52, 44, 4); px(ctx, '#5a516b', X + 8, Y + 24, 44, 3);
+    px(ctx, '#3a3446', X + 38, Y + 4, 10, 22); px(ctx, '#5a516b', X + 36, Y + 2, 14, 4);
+    var puff = (clock * 0.8) % 1;
+    ctx.globalAlpha = 0.6 * (1 - puff); px(ctx, '#9a927f', X + 39 + puff * 6, Y - 6 - puff * 14, 8, 8); ctx.globalAlpha = 1;
+    var hot = Math.floor(clock * 6) % 2;
+    px(ctx, '#14110f', X + 16, Y + 34, 22, 20); px(ctx, '#e8622a', X + 18, Y + 40 - hot, 18, 14 + hot); px(ctx, '#ffd76a', X + 22, Y + 45, 10, 8); px(ctx, '#7dff6a', X + 25, Y + 48, 4, 4);
+    px(ctx, '#2a2533', X + 42, Y + 44, 8, 4); px(ctx, '#2a2533', X + 44, Y + 48, 4, 6);
+    px(ctx, trim, X + 10, Y + 28, 3, 10); px(ctx, trim, X + 47, Y + 30, 3, 8);
+  }
+  /* Good's tower: a small stone tower fort with an Elf archer on top. */
+  function drawElfTower(X, Y, trim, b, lot) {
+    px(ctx, '#0003', X + 12, Y + 53, 38, 5);
+    px(ctx, '#b9b4a6', X + 16, Y + 10, 28, 46); px(ctx, '#8d887b', X + 16, Y + 10, 5, 46); px(ctx, '#d6d2c6', X + 38, Y + 10, 3, 46);
+    px(ctx, '#8d887b', X + 16, Y + 26, 28, 2); px(ctx, '#8d887b', X + 16, Y + 40, 28, 2);
+    px(ctx, '#3c2817', X + 26, Y + 44, 8, 12); px(ctx, '#14110f', X + 28, Y + 30, 4, 8); px(ctx, '#14110f', X + 28, Y + 16, 4, 7);
+    px(ctx, '#b9b4a6', X + 12, Y + 4, 36, 8); px(ctx, '#8d887b', X + 12, Y + 10, 36, 2);
+    for (var m = 0; m < 4; m++) px(ctx, '#d6d2c6', X + 12 + m * 10, Y - 2, 6, 6);
+    px(ctx, INK, X + 44, Y - 16, 2, 16); px(ctx, trim, X + 46, Y - 16, 9, 6);
+    var pal = PAL.elf[altOf(lot.side)], f = b.aim && b.aim.x * CELL < X + 30 ? -1 : 1, ex = X + 22, ey = Y - 20;
+    drawSprite(SPRITE.elf, pal, ex, ey, 2);
+    var bx = f > 0 ? ex + 17 : ex - 3, pull = b.cd > 0.75 ? 0 : 1;
+    px(ctx, '#7c5229', bx, ey + 4, 2, 14); px(ctx, '#7c5229', bx - f, ey + 3, 2, 2); px(ctx, '#7c5229', bx - f, ey + 17, 2, 2);
+    px(ctx, '#efeadc', bx - f * (2 + pull * 2), ey + 5, 1, 12);
+    for (m = 0; m < 4; m++) px(ctx, '#d6d2c6', X + 12 + m * 10, Y - 2, 6, 3);
+  }
+  /* The old Oracle's spire, kept in case it comes back. Not used. */
   function drawSpire(X, Y, trim, b) {
     px(ctx, '#8f8a80', X + 18, Y + 44, 24, 12); px(ctx, '#a8a297', X + 20, Y + 44, 20, 3);
     px(ctx, '#c9c3b6', X + 23, Y + 6, 14, 40); px(ctx, '#a8a297', X + 23, Y + 6, 4, 40); px(ctx, '#8f8a80', X + 23, Y + 20, 14, 2); px(ctx, '#8f8a80', X + 23, Y + 32, 14, 2);
@@ -419,7 +461,8 @@
     {
       px(ctx, '#00000030', X + 2, Y + 2, 56, 56);
       ctx.save(); ctx.beginPath(); ctx.rect(X - 4, Y + 60 * (1 - b.progress) - 16, 68, 60 * b.progress + 20); ctx.clip();
-      if (b.type === 'tower') { if (teamOf(lot.side) === 'good') drawSpire(X, Y, trim, b); else drawEyeTower(X, Y, trim, b, lot); }
+      if (b.type === 'tower') { if (teamOf(lot.side) === 'good') drawElfTower(X, Y, trim, b, lot); else drawEyeTower(X, Y, trim, b, lot); }
+      else if (b.type === 'shop') { if (teamOf(lot.side) === 'good') drawWorkshop(X, Y, trim); else drawForge(X, Y, trim); }
       else if (teamOf(lot.side) === 'good') drawTavern(X, Y, trim); else drawCrypt(X, Y, trim);
       ctx.restore();
     }
@@ -878,7 +921,7 @@
 
   function panelHtml() {
     if (!state) return '';
-    if (!sel) return '<span class="hint">Click a keep to train Peasants or Zombies. Click a lot to build a Tavern or Crypt, then click it to train. Drag a box around units, then right-click: the ground to march, an enemy to attack. The game runs slow on purpose: use the Speed button to hurry a test.</span>';
+    if (!sel) return '<span class="hint">Click a keep to train Peasants or Zombies. Click a lot to build a Tavern or Crypt for fighters, or a Workshop or Forge for artillery, then click it to train. Drag a box around units, then right-click: the ground to march, an enemy to attack. The game runs slow on purpose: use the Speed button to hurry a test.</span>';
     var h = '', side, tm, sd;
     if (sel.kind === 'home') {
       side = sel.side; sd = state.sides[side]; tm = TEAMS[sd.team];
@@ -900,7 +943,7 @@
         h += '<span class="hint">' + (lot.inside ? 'Safe until a wall falls.' : 'Out in the open: anyone can attack it.') + '</span>';
       } else {
         var b = lot.building;
-        h += '<span class="name">' + (b.type === 'tower' ? tm.tower : tm.army) + '</span>';
+        h += '<span class="name">' + (b.type === 'tower' ? tm.tower : b.type === 'shop' ? tm.shop : tm.army) + '</span>';
         if (!b.done) h += '<span class="info">Building <span class="bar"><i style="width:' + Math.round(b.progress * 100) + '%"></i></span></span>';
         else if (b.type === 'tower') h += '<span class="info">Health ' + Math.ceil(b.hp) + '/' + b.maxHp + '</span><span class="hint">Shoots the nearest enemy within ' + TUNE.towerRange + ' squares, and is best against a horde. It cannot shoot over a standing wall. Siege outranges it.</span>';
         else { h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"'); h += queueText(b.queue); }

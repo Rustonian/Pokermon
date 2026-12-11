@@ -17,6 +17,7 @@
     giveUpBelow: 3,       // fighters left when a raid turns for home
     guard: 9,             // how close a foe comes to the fort before the garrison reacts
     secondBuilding: 300,  // when a second Tavern or Crypt is worth it
+    workshopAt: 150,      // when the Workshop or Forge goes up, so the first engine is ready for the first siege
     firstTower: 180,      // a tower on an outside lot
     secondTower: 420,
     chargeAt: 180,        // no sending the horde at the other keep before this
@@ -64,12 +65,16 @@
     var lots = s.lots.filter(function (l) { return l.side === me; });
     var built = lots.filter(function (l) { return l.building; });
     var ready = built.filter(function (l) { return l.building.done; });
-    var armies = built.filter(function (l) { return l.building.type === 'army'; }), towers = built.length - armies.length;
+    var armies = built.filter(function (l) { return l.building.type === 'army'; }), shops = built.filter(function (l) { return l.building.type === 'shop'; }), towers = built.length - armies.length - shops.length;
     var due = !sd.heroUsed && s.time >= TUNE.heroAt - 30;                  // the hero comes before a second building or a tower
     var wantBuildings = s.time > PLAN.secondBuilding && !due ? 2 : 1;
     if (armies.length < wantBuildings && sd.money >= TUNE.armyCost) {
       var free = lots.filter(function (l) { return !l.building; }).sort(function (a, c) { return (c.inside ? 1 : 0) - (a.inside ? 1 : 0); });
       if (free.length) L.build(s, free[0].id, 'army');
+    }
+    if (armies.length && !shops.length && !due && s.time >= PLAN.workshopAt && sd.money >= TUNE.armyCost) {      // one Workshop or Forge, inside the walls if there is room
+      var room = lots.filter(function (l) { return !l.building; }).sort(function (a, c) { return (c.inside ? 1 : 0) - (a.inside ? 1 : 0); });
+      if (room.length) L.build(s, room[0].id, 'shop');
     }
     // a tower on an outside lot once the first building is up, and a second one later
     var wantTowers = s.time > PLAN.secondTower ? 2 : s.time > PLAN.firstTower ? 1 : 0;
@@ -97,14 +102,15 @@
     built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
     s.homes[me].queue.forEach(function (q) { count(q.kind); });
     var byCls = {};
-    L.TRAIN[team].forEach(function (kind) { var c = KINDS[kind].turns ? 'leader' : KINDS[kind].cls; if (c === 'siege') c = byCls.light ? 'heavy' : 'light'; byCls[c] = kind; });
+    L.TRAIN[team].concat(L.SHOP[team]).forEach(function (kind) { var c = KINDS[kind].turns ? 'leader' : KINDS[kind].cls; if (c === 'siege') c = byCls.light ? 'heavy' : 'light'; byCls[c] = kind; });
     var wantLeader = 1;
     ready.forEach(function (l) {
-      if (saving || l.building.type !== 'army' || l.building.queue.length) return;
-      var pickKind = null;
-      if (have.leader < wantLeader && (have.bruiser + have.shooter) >= 1) pickKind = byCls.leader;
+      if (saving || l.building.type === 'tower' || l.building.queue.length) return;
+      var pickKind = null, shop = l.building.type === 'shop';
+      if (shop) { if (have.siege < PLAN.want.siege && have.bruiser + have.shooter >= 2) pickKind = have.siege ? byCls.heavy : byCls.light; }
+      else if (have.leader < wantLeader && (have.bruiser + have.shooter) >= 1) pickKind = byCls.leader;
       else {
-        var order = ['bruiser', 'shooter', 'siege', 'healer'], best = -1;
+        var order = ['bruiser', 'shooter', 'healer'], best = -1;
         order.forEach(function (c) {
           var need = (PLAN.want[c] - have[c]) / PLAN.want[c];
           if ((c === 'siege' || c === 'healer') && have.bruiser + have.shooter < 2) need -= 1;      // some muscle before the first siege engine or healer

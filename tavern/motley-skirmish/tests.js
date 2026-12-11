@@ -104,7 +104,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
 (function building() {
   var s = L.newGame('good', 'evil');
   var gOut = s.lots.filter(function (l) { return l.side === 0 && !l.inside; }), eIn = s.lots.filter(function (l) { return l.side === 1 && l.inside; })[0];
-  check(L.buildOptions(s, gOut[0].id).length === 2 && L.buildOptions(s, gOut[0].id)[0].name === 'Tavern', 'Good builds a Tavern, or a tower');
+  check(L.buildOptions(s, gOut[0].id).length === 3 && L.buildOptions(s, gOut[0].id)[0].name === 'Tavern', 'Good builds a Tavern, a Workshop or a tower');
   check(L.buildOptions(s, eIn.id)[0].name === 'Crypt', 'Evil builds a Crypt');
   check(L.build(s, gOut[0].id, 'plot') === false, 'no crop plots to build any more');
   check(L.build(s, gOut[0].id, 'army') === true, 'build a Tavern');
@@ -113,10 +113,10 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(L.trainList(s, { lot: gOut[0].id }).length === 0, 'nothing trains until it is built');
   run(s, TUNE.armyBuildTime + 0.5);
   check(s.lots[gOut[0].id].building.done === true, 'the Tavern finishes');
-  check(L.trainList(s, { lot: gOut[0].id }).map(function (o) { return o.kind; }).join() === 'idiot,barbarian,elf,pixie,tank,trebuchet', 'the Tavern trains Good units');
+  check(L.trainList(s, { lot: gOut[0].id }).map(function (o) { return o.kind; }).join() === 'idiot,barbarian,elf,pixie', 'the Tavern trains Good units');
   check(L.train(s, { lot: gOut[0].id }, 'troll') === false, 'the Tavern does not train Trolls');
   s.sides[1].money = 1000; L.build(s, eIn.id, 'army'); run(s, TUNE.armyBuildTime + 0.5);
-  check(L.trainList(s, { lot: eIn.id }).map(function (o) { return o.kind; }).join() === 'necromancer,troll,goblin,redmage,cyclops,firebuchet', 'the Crypt trains Evil units');
+  check(L.trainList(s, { lot: eIn.id }).map(function (o) { return o.kind; }).join() === 'necromancer,troll,goblin,redmage', 'the Crypt trains Evil units');
   check(L.trainList(s, { home: 0 })[0].kind === 'peasant' && L.trainList(s, { home: 1 })[0].kind === 'zombie', 'the keeps make Peasants and Zombies');
   // the cap
   s.sides[0].money = 100000; s.sides[1].money = 100000;
@@ -415,8 +415,8 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
         var r = rand(), side = rand() < 0.5 ? 0 : 1, lot = Math.floor(rand() * s.lots.length);
         var ids = s.units.filter(function () { return rand() < 0.4; }).map(function (u) { return u.id; });
         var any = s.units.length ? s.units[Math.floor(rand() * s.units.length)] : null;
-        var all = L.TRAIN.good.concat(L.TRAIN.evil, ['peasant', 'zombie', 'blacksmith', 'alchemist', 'demigod', 'undead', 'wizard', 'ratking']);
-        if (r < 0.12) L.build(s, lot, 'army');
+        var all = L.TRAIN.good.concat(L.TRAIN.evil, L.SHOP.good, L.SHOP.evil, ['peasant', 'zombie', 'blacksmith', 'alchemist', 'demigod', 'undead', 'wizard', 'ratking']);
+        if (r < 0.12) L.build(s, lot, ['army', 'shop', 'tower'][Math.floor(rand() * 3)]);
         else if (r < 0.15) L.tearDown(s, lot);
         else if (r < 0.3) L.train(s, { home: side }, all[Math.floor(rand() * all.length)]);
         else if (r < 0.45) L.train(s, { lot: lot }, all[Math.floor(rand() * all.length)]);
@@ -565,7 +565,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   var s = arena('good', 'evil'); s.sides[0].money = 1000; s.sides[1].money = 1000;
   var out0 = s.lots.filter(function (l) { return l.side === 0 && !l.inside; }), in0 = s.lots.filter(function (l) { return l.side === 0 && l.inside; });
   var opts = L.buildOptions(s, out0[3].id);
-  check(opts[1].type === 'tower' && opts[1].name === "Oracle's spire" && L.buildOptions(s, s.lots.filter(function (l) { return l.side === 1; })[0].id)[1].name === 'Eye tower', 'each team has its own tower');
+  check(opts[2].type === 'tower' && opts[2].name === 'Elf tower' && L.buildOptions(s, s.lots.filter(function (l) { return l.side === 1; })[0].id)[2].name === 'Eye tower', 'each team has its own tower');
   check(L.build(s, out0[3].id, 'tower') && s.sides[0].money === 1000 - TUNE.towerCost, 'a tower goes on a lot and costs ' + TUNE.towerCost);
   check(L.trainList(s, { lot: out0[3].id }).length === 0, 'a tower trains nobody');
   var z = L.spawn(s, 1, 'zombie', 24.5, 23.5);
@@ -672,6 +672,34 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     var g = L.newGame(m[0], m[1]); run(g, TUNE.cometAt + 5);
     check(g.winner !== null, m.join(' vs ') + ': every match is over by ten minutes');
   });
+})();
+
+/* 21. Dec 11, 5:20pm: vehicles come from a Workshop or Forge, and Good's tower is an elf tower fort. */
+(function workshop() {
+  var s = L.newGame('good', 'evil');
+  s.sides[0].money = s.sides[1].money = 2000;
+  var g = s.lots.filter(function (l) { return l.side === 0; }), e = s.lots.filter(function (l) { return l.side === 1; });
+  var names = L.buildOptions(s, g[0].id).map(function (o) { return o.type + ':' + o.name; }).join();
+  check(names === 'army:Tavern,shop:Workshop,tower:Elf tower', 'Good can build a Tavern, a Workshop or an Elf tower (' + names + ')');
+  check(L.buildOptions(s, e[0].id).map(function (o) { return o.name; }).join() === 'Crypt,Forge,Eye tower', 'Evil can build a Crypt, a Forge or an Eye tower');
+  L.build(s, g[0].id, 'army'); L.build(s, g[1].id, 'shop'); L.build(s, e[0].id, 'army'); L.build(s, e[1].id, 'shop');
+  check(L.trainList(s, { lot: g[1].id }).length === 0, 'a Workshop trains nothing until it is built');
+  run(s, TUNE.armyBuildTime + 0.5);
+  check(L.trainList(s, { lot: g[1].id }).map(function (o) { return o.kind; }).join() === 'tank,trebuchet', 'the Workshop makes the tomato tank and the trebuchet');
+  check(L.trainList(s, { lot: e[1].id }).map(function (o) { return o.kind; }).join() === 'cyclops,firebuchet', 'the Forge makes the Cyclops and the flaming trebuchet');
+  check(L.train(s, { lot: g[0].id }, 'tank') === false && L.train(s, { lot: e[0].id }, 'firebuchet') === false, 'the Tavern and the Crypt no longer make artillery');
+  check(L.train(s, { lot: g[1].id }, 'elf') === false && L.train(s, { lot: g[1].id }, 'tank') === true, 'and the Workshop makes nothing else');
+  run(s, 20);
+  check(s.units.some(function (u) { return u.kind === 'tank'; }), 'a tomato tank rolls out of the Workshop');
+  check(L.SHOP.good.every(function (k, i) { return K[k].cls === 'siege' && K[L.SHOP.evil[i]].cls === 'siege' && K[k].cost === K[L.SHOP.evil[i]].cost; }), 'both shops make the same two engines');
+  check(L.TOWERS.good.shot === 'arrow' && L.TOWERS.evil.shot === 'laser', 'the elf tower shoots arrows, the eye tower a laser');
+  var A = require('./ai.js'), c = L.newGame('good', 'evil'), brain = A.newBrain(1), shopAt = null, engine = false;
+  for (var i = 0; i < 480 / 0.05; i++) {
+    L.step(c, 0.05); A.step(c, brain, 0.05);
+    if (shopAt === null && c.lots.some(function (l) { return l.side === 1 && l.building && l.building.type === 'shop'; })) shopAt = c.time;
+    if (c.units.some(function (u) { return u.side === 1 && K[u.kind].cls === 'siege'; })) engine = true;
+  }
+  check(shopAt !== null && shopAt >= A.PLAN.workshopAt && engine, 'the computer builds a Forge and gets an engine out of it');
 })();
 
 /* 20. Dec 11, 5pm: a bigger army, the charge over and under the walls, healers, the second pair of heroes, pirates. */
