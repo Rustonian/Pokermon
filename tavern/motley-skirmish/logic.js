@@ -14,7 +14,7 @@
 
     startMoney: 100,
     startHorde: 10,            // Peasants or Zombies each fort starts with
-    maxUnits: 20,              // everything a side has on the map
+    maxUnits: 30,              // everything a side has on the map (20 until Dec 11, 5pm)
     trainQueueMax: 3,
 
     incomeRate: 4,             // money per second, the same for both teams
@@ -43,12 +43,30 @@
     structureMult: 0.5,        // swords and arrows are poor at knocking down buildings
     sight: 6.5,                // how far a fighter notices an enemy
     inciteRadius: 3.5,
-    inciteCooldown: 8
+    inciteCooldown: 8,
+
+    heroPowerRadius: 4,        // the White Wizard's heal and the Rat King's plague reach this far
+    heroPowerAmount: 50,       // health given or taken, to everyone in reach
+    heroPowerCooldown: 10,
+    healRadius: 1.5,           // the Pixie and the Red Mage: much smaller than the Wizard's
+    healRate: 4,               // health a second, to everyone in reach. Two healers on one unit do not add up.
+
+    pirateFrom: 120,           // the ship turns up somewhere between these two times, about one match in three
+    pirateTo: 400,
+    pirateSail: 8,             // seconds to sail in, and to sail out again
+    pirateStay: 60,            // seconds at anchor
+    pirateEvery: 6,            // seconds between one bit of mischief and the next
+    pirateBallShare: 0.6,      // how much of the mischief is cannonballs. The rest is plunder.
+    pirateBall: 80,            // what a cannonball does to a wall or a building
+    pirateSplash: 40,          // and to every unit of that fort near where it lands
+    pirateSplashRadius: 1.5,
+    plunderMin: 20,
+    plunderMax: 60
   };
 
   var TEAMS = {
-    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', hero: 'demigod', tower: "Oracle's spire" },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', hero: 'undead', tower: 'Eye tower' }
+    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', hero: 'demigod', heroes: ['demigod', 'wizard'], tower: "Oracle's spire" },
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', hero: 'undead', heroes: ['undead', 'ratking'], tower: 'Eye tower' }
   };
 
   /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
@@ -62,7 +80,12 @@
   var SHOOTER = { cls: 'shooter', hp: 60, speed: 3.0, dmg: 14, cd: 0.9, range: 5, cost: 45, time: 7 };
   var LIGHT = { cls: 'siege', hp: 160, speed: 1.9, dmg: 40, cd: 3, range: 8, cost: 90, time: 12 };
   var HEAVY = { cls: 'siege', hp: 200, speed: 1.0, dmg: 160, cd: 7, range: 10, cost: 150, time: 14 };
+  /* The healers are back (Dec 11, 5pm): they mend whoever stands close, all the time, and throw a small spark:
+     twice a Peasant's hit, half as often as the shooter, at short range. */
+  var HEALER = { cls: 'healer', hp: 60, speed: 3.0, dmg: 10, cd: 1.8, range: 3, cost: 50, time: 7, heal: true };
   var KINDS = {
+    pixie:      twin(HEALER, { name: 'Pixie', shot: 'spark' }),
+    redmage:    twin(HEALER, { name: 'Red Mage', shot: 'ember' }),
     peasant:    twin(HORDE, { name: 'Peasant' }),
     zombie:     twin(HORDE, { name: 'Zombie' }),
     mob:        twin(HORDE2, { name: 'Angry mob' }),
@@ -85,6 +108,11 @@
   KINDS.demigod = { name: 'Demi God', cls: 'hero', hero: true, hp: 1500, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15 };
   KINDS.undead = { name: 'Undead Barbarian', cls: 'hero', hero: true, hp: 1500, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15 };
 
+  /* The second pair of heroes (Dec 11, 5pm). Same up-close swing as the first pair and half the health,
+     plus one move each: the White Wizard heals everyone on his side near him, the Rat King hurts every enemy near him. */
+  KINDS.wizard = { name: 'White Wizard', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'heal', move: 'Heal everyone near' } };
+  KINDS.ratking = { name: 'Rat King', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'plague', move: 'Plague everyone near' } };
+
   /* The towers: the same tower in two costumes. */
   var TOWERS = {
     good: { hp: 500, dmg: 12, cd: 1.0, shot: 'beam' },
@@ -93,7 +121,7 @@
   var TOWER_MULT = { swarm: 1.6 };       // towers are best against a horde
 
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
-  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank', 'trebuchet'], evil: ['necromancer', 'troll', 'goblin', 'cyclops', 'firebuchet'] };
+  var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'pixie', 'tank', 'trebuchet'], evil: ['necromancer', 'troll', 'goblin', 'redmage', 'cyclops', 'firebuchet'] };
 
   /* Who is strong against whom. Swarm beats Shooter, Shooter beats Bruiser, Bruiser beats Swarm, Swarm beats Siege. */
   var MULT = {
@@ -101,7 +129,7 @@
     shooter: { bruiser: 2.2 },
     bruiser: { swarm: 1.6 }
   };
-  var SHOT_SPEED = { arrow: 16, knife: 16, rock: 7, tomato: 7, boulder: 7, fireball: 7, beam: 30, laser: 30 };   // cells per second
+  var SHOT_SPEED = { arrow: 16, knife: 16, rock: 7, tomato: 7, boulder: 7, fireball: 7, beam: 30, laser: 30, spark: 14, ember: 14, cannonball: 9 };   // cells per second
 
   var C = TUNE.cols, R = TUNE.rows;
   var T = { GRASS: 0, WATER: 1, ROCK: 2, WALL: 3, GATE: 4, YARD: 5 };
@@ -202,10 +230,12 @@
   }
 
   /* The map as it is right now: a broken wall is rubble anyone can cross. */
+  var overWalls = false;       // true only while a way is being found for the mob or the black skeletons, who go over or under any wall
   function isOpen(s, x, y, side) {
     if (x < 0 || y < 0 || x >= C || y >= R) return false;
     var i = idx(x, y), t = MAP.terrain[i];
     if (t === T.WATER || t === T.ROCK) return false;
+    if (overWalls) return !s.blocked[i];
     if (t === T.WALL || t === T.GATE) {
       var sec = MAP.section[i];
       if (sec >= 0 && s.sections[sec].broken) return !s.blocked[i];
@@ -217,7 +247,18 @@
 
   /* ---------- new game ---------- */
 
-  function newGame(teamA, teamB) {
+  /* A small dice roller with a seed, used only by the pirates, so a match with the same seed replays the same way. */
+  function rnd(s) {
+    s.seed = (s.seed + 0x6D2B79F5) >>> 0;
+    var t = s.seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  /* opts (all optional): heroes: [kind, kind], pirates: 'never' (the default) | 'sometimes' | 'always', seed: a number. */
+  function newGame(teamA, teamB, opts) {
+    opts = opts || {};
     teamA = TEAMS[teamA] ? teamA : 'good';
     teamB = TEAMS[teamB] ? teamB : 'evil';
     var s = {
@@ -226,9 +267,11 @@
       winner: null,          // 0 or 1, or -1 for a draw
       comet: null,           // set when the comet has landed: { scores: [a, b] }
       sides: [
-        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0, kills: 0, heroUsed: false },
-        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0, kills: 0, heroUsed: false }   // alternate colors in a mirror match
+        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamA].hero, plundered: 0 },
+        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamB].hero, plundered: 0 }   // alternate colors in a mirror match
       ],
+      seed: (opts.seed >>> 0) || 1,
+      pirates: null,         // set when a ship is due this match
       homes: [],
       lots: [],
       graves: [],
@@ -265,6 +308,17 @@
           var r = plotOf(s, u).rect; u.x = r.x + 0.7; u.y = r.y + 1.0; u.hstate = 1;
         });
       }
+    }
+    for (side = 0; side < 2; side++) {                       // the hero each side picked before the match
+      var pick = opts.heroes && opts.heroes[side];
+      if (pick && TEAMS[s.sides[side].team].heroes.indexOf(pick) >= 0) s.sides[side].hero = pick;
+    }
+    var come = opts.pirates === 'always' || (opts.pirates === 'sometimes' && rnd(s) < 1 / 3);
+    if (come) {
+      var at = TUNE.pirateFrom + rnd(s) * (TUNE.pirateTo - TUNE.pirateFrom), who = Math.floor(rnd(s) * 4);
+      s.pirates = { arrive: at, anchor: at + TUNE.pirateSail, leave: at + TUNE.pirateSail + TUNE.pirateStay, gone: at + 2 * TUNE.pirateSail + TUNE.pirateStay,
+        victims: [!!(who & 1), !!(who & 2)],               // which forts they pick on this visit: one, both or neither
+        next: at + TUNE.pirateSail + 2, seen: false, left: false };
     }
     s.events.length = 0;
     return s;
@@ -533,7 +587,7 @@
     var side, kinds, queue;
     if (where.home !== undefined) {
       side = where.home; queue = s.homes[side].queue;
-      kinds = [TEAMS[s.sides[side].team].basic, TEAMS[s.sides[side].team].hero];   // the keep makes the horde, and the one hero
+      kinds = [TEAMS[s.sides[side].team].basic, s.sides[side].hero];   // the keep makes the horde, and the one hero
     } else {
       var lot = s.lots[where.lot];
       if (!lot || !lot.building || !lot.building.done || lot.building.type !== 'army') return [];
@@ -572,7 +626,7 @@
     var n = 0;
     ids.forEach(function (id, k) {
       var u = unitById(s, id);
-      if (!u) return;
+      if (!u || u.charge) return;                           // the mob and the black skeletons take no orders
       var many = ids.length > 1;
       var tx = x + (many ? (k % 4 - 1.5) * 0.9 : 0), ty = y + (many ? (Math.floor(k / 4) % 5) * 0.9 : 0);
       u.target = null; u.forced = false; u.path = []; u.repath = 0; u.job = null; u.fixing = false;
@@ -606,7 +660,7 @@
       var u = unitById(s, uid);
       if (!u) return;
       var info = targetInfo(s, ref, u.x, u.y);
-      if (!info || !canHit(s, u, info)) { refused.push(uid); return; }
+      if (u.charge || !info || !canHit(s, u, info)) { refused.push(uid); return; }
       u.target = { k: ref.k, id: ref.id }; u.forced = true; u.dest = null; u.run = false; u.path = []; u.repath = 0; u.skip = {};
       u.haul = false; u.plot = null; u.carry = false; u.hstate = 0;
     });
@@ -644,9 +698,38 @@
       p.kind = into; p.cls = KINDS[into].cls; p.hp = p.maxHp = KINDS[into].hp;
       p.path = []; p.target = null; p.dest = null; p.run = false; p.cd = 0; p.think = 0;
       p.haul = false; p.plot = null; p.carry = false; p.hstate = 0;
+      p.charge = true; p.forced = false; p.repath = 0;       // from here on they make straight for the enemy keep, and nobody can call them back
     });
     if (near.length) { u.inciteCd = TUNE.inciteCooldown; s.events.push({ type: 'incite', side: u.side, x: u.x, y: u.y, n: near.length, kind: u.kind }); }
     return near.length;
+  }
+
+  /* A hero's move. The White Wizard heals everyone on his side within reach (himself too).
+     The Rat King hurts every enemy unit within reach. Returns how many it touched. */
+  function power(s, id) {
+    var u = unitById(s, id);
+    if (!u || u.hp <= 0 || !KINDS[u.kind].power || u.inciteCd > 0) return 0;
+    var p = KINDS[u.kind].power, n = 0;
+    s.units.forEach(function (o) {
+      if (o.hp <= 0 || dist(o.x, o.y, u.x, u.y) > TUNE.heroPowerRadius) return;
+      if (p.type === 'heal' && o.side === u.side && o.hp < o.maxHp) { o.hp = Math.min(o.maxHp, o.hp + TUNE.heroPowerAmount); n++; }
+      if (p.type === 'plague' && o.side !== u.side) { o.hp -= TUNE.heroPowerAmount; n++; }
+    });
+    if (n) { u.inciteCd = TUNE.heroPowerCooldown; s.events.push({ type: 'power', side: u.side, kind: u.kind, power: p.type, x: u.x, y: u.y, n: n }); }
+    return n;
+  }
+  function powerTargets(s, u) {
+    var p = KINDS[u.kind].power;
+    if (!p) return 0;
+    return s.units.filter(function (o) {
+      if (o.hp <= 0 || dist(o.x, o.y, u.x, u.y) > TUNE.heroPowerRadius) return false;
+      return p.type === 'heal' ? (o.side === u.side && o.hp < o.maxHp) : o.side !== u.side;
+    }).length;
+  }
+  /* How far a unit's move or healing reaches, for drawing the ring. 0 when it has none. */
+  function reachOf(kind) {
+    var k = KINDS[kind];
+    return k.turns ? TUNE.inciteRadius : k.power ? TUNE.heroPowerRadius : k.heal ? TUNE.healRadius : 0;
   }
 
   function nudgeOut(s) {
@@ -744,7 +827,7 @@
     return best;
   }
 
-  function applyDamage(s, ref, dmg) {
+  function applyDamage(s, ref, dmg, free) {
     var o;
     if (ref.k === 'unit') {
       o = unitById(s, ref.id);
@@ -757,7 +840,7 @@
       o.building.hp -= dmg;
       s.events.push({ type: 'hit', x: o.rect.x + 1.5, y: o.rect.y + 1.5 });
       if (o.building.hp <= 0) {
-        s.sides[1 - o.side].kills += o.building.cost || TUNE.armyCost;
+        if (!free) s.sides[1 - o.side].kills += o.building.cost || TUNE.armyCost;      // what the pirates knock down scores for nobody
         s.events.push({ type: 'destroyed', side: o.side, x: o.rect.x + 1.5, y: o.rect.y + 1.5, what: 'building' });
         tearDown(s, ref.id);
       }
@@ -857,6 +940,29 @@
     if (p) { u.path = p; u.hstate = 3; }
   }
 
+  /* The mob and the black skeletons. Once turned they make straight for the enemy keep: over the walls on ladders,
+     or under them through a burrow. They do not stop to fight on the way. Whoever gets there hits the keep. */
+  function stepCharger(s, u, dt, strike) {
+    var k = KINDS[u.kind], ref = { k: 'home', id: enemyOf(u.side) }, info = targetInfo(s, ref, u.x, u.y);
+    if (!info) return;
+    u.target = ref; u.dest = null;
+    if (info.d <= k.range + 0.4) {
+      u.path = [];
+      if (Math.abs(info.x - u.x) > 0.05) u.face = info.x > u.x ? 1 : -1;
+      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: ref, dmg: damageFor(u, info) }); }
+      return;
+    }
+    if (strike) return;
+    if (!u.path.length && u.repath <= 0) {
+      u.repath = 1;
+      overWalls = true;
+      var p = findPath(s, u.side, u.x, u.y, info.x, info.y);
+      overWalls = false;
+      if (p) u.path = p;
+    }
+    moveAlong(u, dt, k.speed);
+  }
+
   /* Every tick has two passes so neither fort gets the first blow: first everyone who can strike does, all at once,
      then everyone else thinks and walks. strike says which pass this is. */
   function stepFighter(s, u, dt, strike) {
@@ -868,6 +974,7 @@
       if (u.inciteCd > 0) u.inciteCd -= dt;
     }
 
+    if (u.charge) { stepCharger(s, u, dt, strike); return; }
     if (u.run) {                                        // running: no stopping to fight
       if (strike) return;
       moveAlong(u, dt, k.speed);
@@ -985,7 +1092,15 @@
       sh.t += dt;
       if (sh.t < sh.dur) continue;
       s.events.push({ type: 'land', kind: sh.kind, x: sh.x1, y: sh.y1 });
-      applyDamage(s, sh.ref, sh.dmg);
+      if (sh.ref) applyDamage(s, sh.ref, sh.dmg, sh.pirate);
+      if (sh.blast) {                                      // a cannonball also hurts that fort's units near where it lands
+        for (var j = 0; j < s.units.length; j++) {
+          var o = s.units[j];
+          if (o.side !== sh.blast.side || o.hp <= 0 || dist(o.x, o.y, sh.x1, sh.y1) > sh.blast.r) continue;
+          o.hp -= sh.blast.dmg;
+          if (o.hp <= 0) o.unpaid = true;                  // nobody scores for what the pirates kill
+        }
+      }
       s.shots.splice(i, 1);
     }
   }
@@ -1057,10 +1172,79 @@
     for (var i = s.units.length - 1; i >= 0; i--) {
       var u = s.units[i];
       if (u.hp > 0) continue;
-      s.sides[1 - u.side].kills += worth(u.kind);
+      if (!u.unpaid) s.sides[1 - u.side].kills += worth(u.kind);
       s.events.push({ type: 'death', side: u.side, kind: u.kind, x: u.x, y: u.y });
       s.units.splice(i, 1);
     }
+  }
+
+  /* ---------- healers ---------- */
+
+  /* The Pixie and the Red Mage steadily mend every unit of their side standing close to them (not themselves).
+     A unit near two healers is mended at the rate of one. */
+  function stepHealers(s, dt) {
+    var done = {}, i, j;
+    for (i = 0; i < s.units.length; i++) {
+      var h = s.units[i];
+      if (h.hp <= 0 || !KINDS[h.kind].heal) continue;
+      for (j = 0; j < s.units.length; j++) {
+        var o = s.units[j];
+        if (o === h || o.side !== h.side || o.hp <= 0 || o.hp >= o.maxHp || done[o.id]) continue;
+        if (dist(o.x, o.y, h.x, h.y) > TUNE.healRadius) continue;
+        o.hp = Math.min(o.maxHp, o.hp + TUNE.healRate * dt);
+        o.mended = s.time; done[o.id] = 1;
+      }
+    }
+  }
+
+  /* ---------- the pirates ---------- */
+
+  var SHIP_OUT = { x: -5, y: 2.5 }, SHIP_IN = { x: 6, y: 4 };
+  /* Where the ship is right now, or null when there is none to see. */
+  function pirateShip(s) {
+    var p = s.pirates;
+    if (!p || s.time < p.arrive || s.time >= p.gone) return null;
+    var a = s.time < p.anchor ? (s.time - p.arrive) / TUNE.pirateSail : s.time < p.leave ? 1 : 1 - (s.time - p.leave) / TUNE.pirateSail;
+    return { x: SHIP_OUT.x + (SHIP_IN.x - SHIP_OUT.x) * a, y: SHIP_OUT.y + (SHIP_IN.y - SHIP_OUT.y) * a, anchored: s.time >= p.anchor && s.time < p.leave, leaving: s.time >= p.leave };
+  }
+  function fireCannon(s, x, y, ref, side) {
+    var d = dist(SHIP_IN.x, SHIP_IN.y, x, y);
+    s.shots.push({ kind: 'cannonball', side: -1, x0: SHIP_IN.x, y0: SHIP_IN.y, x1: x, y1: y, t: 0, dur: Math.max(0.3, d / SHOT_SPEED.cannonball),
+      ref: ref, dmg: TUNE.pirateBall, pirate: true, blast: side < 0 ? null : { side: side, r: TUNE.pirateSplashRadius, dmg: TUNE.pirateSplash } });
+    s.events.push({ type: 'cannon', side: side, x: x, y: y });
+  }
+  function stepPirates(s) {
+    var p = s.pirates;
+    if (!p) return;
+    if (!p.seen && s.time >= p.arrive) { p.seen = true; s.events.push({ type: 'pirates' }); }
+    if (!p.left && s.time >= p.leave) { p.left = true; s.events.push({ type: 'piratesGone' }); }
+    if (s.time < p.anchor || s.time >= p.leave || s.time < p.next) return;
+    p.next = s.time + TUNE.pirateEvery;
+    var marks = [0, 1].filter(function (v) { return p.victims[v]; });
+    if (!marks.length) {                                   // nobody is the target this visit: a shot into the open field, to scare you
+      for (var tries = 0; tries < 8; tries++) {
+        var wx = 18 + rnd(s) * 28, wy = 4 + rnd(s) * 28;
+        if (MAP.terrain[idx(Math.floor(wx), Math.floor(wy))] === T.GRASS) { fireCannon(s, wx, wy, null, -1); break; }
+      }
+      return;
+    }
+    var v = marks[Math.floor(rnd(s) * marks.length)], sd = s.sides[v];
+    if (rnd(s) >= TUNE.pirateBallShare) {                  // plunder: they make off with some of that fort's money
+      var want = TUNE.plunderMin + Math.floor(rnd(s) * (TUNE.plunderMax - TUNE.plunderMin + 1)), got = Math.min(sd.money, want);
+      sd.money -= got; sd.plundered += got;
+      s.events.push({ type: 'plunder', side: v, amount: got });
+      return;
+    }
+    var aims = [];                                         // a cannonball: at a wall, a building or the fort's units. Never the keep or the plots.
+    for (var i = 0; i < 4; i++) if (!s.sections[v * 4 + i].broken) aims.push({ k: 'wall', id: v * 4 + i });
+    s.lots.forEach(function (l) { if (l.side === v && l.building) aims.push({ k: 'lot', id: l.id }); });
+    var crew = s.units.filter(function (u) { return u.side === v && u.hp > 0; });
+    if (crew.length) aims.push({ k: 'units' });
+    if (!aims.length) return;
+    var aim = aims[Math.floor(rnd(s) * aims.length)];
+    if (aim.k === 'wall') { var cells = MAP.sectionCells[aim.id], c = cells[Math.floor(rnd(s) * cells.length)]; fireCannon(s, c.x + 0.5, c.y + 0.5, aim, v); }
+    else if (aim.k === 'lot') { var r = s.lots[aim.id].rect; fireCannon(s, r.x + 1.5, r.y + 1.5, aim, v); }
+    else { var u = crew[Math.floor(rnd(s) * crew.length)]; fireCannon(s, u.x, u.y, null, v); }
   }
 
   /* ---------- the clock ---------- */
@@ -1112,7 +1296,9 @@
       if (u.hp <= 0) continue;
       if (u.cls === 'fixer') stepFixer(s, u, dt); else stepFighter(s, u, dt, false);
     }
+    stepHealers(s, dt);
     stepTowers(s, dt);
+    stepPirates(s);
     stepShots(s, dt);
     spread(s, dt);
     bury(s);
@@ -1126,7 +1312,7 @@
     buildOptions: buildOptions, build: build, tearDown: tearDown,
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,
     orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
-    incite: incite, inciteTargets: inciteTargets,
+    incite: incite, inciteTargets: inciteTargets, power: power, powerTargets: powerTargets, reachOf: reachOf, pirateShip: pirateShip,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,
     spawn: makeUnit, shotClear: shotClear,
     inRect: inRect, rotRect: rotRect

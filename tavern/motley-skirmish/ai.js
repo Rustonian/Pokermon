@@ -19,7 +19,9 @@
     secondBuilding: 300,  // when a second Tavern or Crypt is worth it
     firstTower: 180,      // a tower on an outside lot
     secondTower: 420,
-    want: { bruiser: 3, shooter: 3, siege: 2 }
+    chargeAt: 180,        // no sending the horde at the other keep before this
+    chargeWith: 6,        // and not with fewer of them than this
+    want: { bruiser: 3, shooter: 3, siege: 2, healer: 1 }
   };
 
   function dist(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return Math.sqrt(dx * dx + dy * dy); }
@@ -47,10 +49,11 @@
     var me = b.side, foe = 1 - me, sd = s.sides[me], team = sd.team, foeTeam = s.sides[foe].team;
     var mine = s.units.filter(function (u) { return u.side === me && u.hp > 0; });
     var theirs = s.units.filter(function (u) { return u.side === foe && u.hp > 0; });
-    var fighters = [], siege = [], leaders = [], basics = [], i;
+    var fighters = [], siege = [], leaders = [], basics = [], heroes = [], i;
     mine.forEach(function (u) {
       var k = KINDS[u.kind];
-      if (u.haul) return;
+      if (u.haul || u.charge) return;                       // tenders are at work, and the turned horde takes no orders
+      if (k.power) heroes.push(u);
       if (k.turns) leaders.push(u);
       else if (k.cls === 'siege') siege.push(u);
       else if (k.dmg) { fighters.push(u); if (u.kind === TEAMS[team].basic) basics.push(u); }
@@ -79,7 +82,7 @@
     var saving = false, booked = mine.length + s.homes[me].queue.length;
     built.forEach(function (l) { booked += l.building.queue.length; });
     if (due || (!sd.heroUsed && booked >= TUNE.maxUnits - 1)) saving = true;      // keep a place in the army for him
-    if (!sd.heroUsed && s.time >= TUNE.heroAt) { if (!L.train(s, { home: me }, TEAMS[team].hero)) saving = true; }
+    if (!sd.heroUsed && s.time >= TUNE.heroAt) { if (!L.train(s, { home: me }, sd.hero)) saving = true; }
     {                                                      // keep one of the horde on each plot that is still standing
       var plots = (s.gardens[me].hp > 0 ? 1 : 0) + (s.fields[me].hp > 0 ? 1 : 0);
       if (L.haulerCount(s, me) < plots) {
@@ -88,7 +91,7 @@
         else if (!s.homes[me].queue.length) L.train(s, { home: me }, TEAMS[team].basic);
       }
     }
-    var have = { bruiser: 0, shooter: 0, siege: 0, leader: 0 };
+    var have = { bruiser: 0, shooter: 0, siege: 0, healer: 0, leader: 0 };
     function count(kind) { var k = KINDS[kind]; if (k.turns) have.leader++; else if (have[k.cls] !== undefined && kind !== TEAMS[team].basic && !KINDS[kind].turns && kind !== 'mob' && kind !== 'skeleton') have[k.cls]++; }
     mine.forEach(function (u) { count(u.kind); });
     built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
@@ -101,10 +104,10 @@
       var pickKind = null;
       if (have.leader < wantLeader && (have.bruiser + have.shooter) >= 1) pickKind = byCls.leader;
       else {
-        var order = ['bruiser', 'shooter', 'siege'], best = -1;
+        var order = ['bruiser', 'shooter', 'siege', 'healer'], best = -1;
         order.forEach(function (c) {
           var need = (PLAN.want[c] - have[c]) / PLAN.want[c];
-          if (c === 'siege' && have.bruiser + have.shooter < 2) need -= 1;      // some muscle before the first siege engine
+          if ((c === 'siege' || c === 'healer') && have.bruiser + have.shooter < 2) need -= 1;      // some muscle before the first siege engine or healer
           if (need > 0 && need > best) { best = need; pickKind = c === 'siege' ? (have.siege ? byCls.heavy : byCls.light) : byCls[c]; }   // the light engine first, then the heavy one
         });
       }
@@ -117,10 +120,15 @@
       var turns = KINDS[ld.kind].turns;
       var pool = mine.filter(function (u) { return u.kind === turns && !u.haul; });
       if (pool.length < 2) { tell(s, b, ld, 'home', function () { var r = rally(me); L.orderMove(s, [ld.id], r.x, r.y, false); }); return; }
-      if (L.inciteTargets(s, ld).length >= Math.min(3, pool.length)) { L.incite(s, ld.id); return; }
+      // turning the horde sends it at the other keep for good, so wait until there is a crowd worth sending
+      if (s.time < PLAN.chargeAt || pool.length < PLAN.chargeWith) { tell(s, b, ld, 'home', function () { var r = rally(me); L.orderMove(s, [ld.id], r.x, r.y, false); }); return; }
+      if (L.inciteTargets(s, ld).length >= Math.min(PLAN.chargeWith, pool.length)) { L.incite(s, ld.id); return; }
       var cx = 0, cy = 0; pool.forEach(function (u) { cx += u.x; cy += u.y; }); cx /= pool.length; cy /= pool.length;
       if (dist(ld.x, ld.y, cx, cy) > 2) { b.orders[ld.id] = 'join'; if (!ld.dest || dist(ld.dest.x, ld.dest.y, cx, cy) > 2) L.orderMove(s, [ld.id], cx, cy, false); }
     });
+
+    /* ----- the hero's move: heal when two or more are hurt nearby, plague when two or more enemies are close ----- */
+    heroes.forEach(function (h) { if (h.inciteCd <= 0 && L.powerTargets(s, h) >= 2) L.power(s, h.id); });
 
     /* ----- what is out there ----- */
     var fort = MAP.forts[me].wall, watch = [fort];
