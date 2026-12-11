@@ -21,7 +21,7 @@
       pairs.push([p.name, x.name]); if (p.short) pairs.push([p.short, x.short || x.name]); }
     pairs.sort((a, b) => b[0].length - a[0].length);
     const re = new RegExp('\\b(' + pairs.map(n => esc(n[0])).join('|') + ')\\b', 'g'), to = Object.fromEntries(pairs);
-    const xtext = t => t ? t.replace(re, m => to[m]) : t;
+    const xtext = t => t && pairs.length ? t.replace(re, m => to[m]) : t;
     for (const p of REGULAR) {
       const x = XS.players[p.id]; if (!x) continue;
       const d = Object.assign({}, p, { name: x.name, icon: x.icon, base: p.name });
@@ -38,7 +38,7 @@
     }
     for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
   }
-  function poolFor(st) { const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas')).map(p => (x && XDEF[p.id]) || p); }
+  function poolFor(st) { const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
   // a Player by its id, as the game `st` names it (the draft pool, lists)
   // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck)
   function shellName(c) { const a = def(c).attacks.find(x => x.effect === 'shellup'); return a ? a.name : 'Shell Up'; }
@@ -926,7 +926,7 @@
         arena.status.trap = true;
         // hidden: only the owner is told, and the card stays face down until the trap springs or expires
         P.acts = P.acts.filter(x => x !== card); (P.traps = P.traps || []).push(card); T.actUsed = true;
-        const line = `${P.name} plays ${nm}: ${st.xmas ? 'ices the steps under' : 'rigs'} ${shortName(arena)}, hidden from ${O.name}. An attacker takes 30 next turn.`;
+        const line = `${P.name} plays ${nm}: ${st.xmas && XS.activities.trap ? 'ices the steps under' : 'rigs'} ${shortName(arena)}, hidden from ${O.name}. An attacker takes 30 next turn.`;
         log(st, line, p);
         setEvent(st, { type: 'activity', by: p, only: p, icon: act(st, k).icon, lines: [line] });
         return null;
@@ -1225,7 +1225,7 @@
       if (n && st.phase === 'play' && !P.ko.includes(me.iid)) { log(st, `${AB(st, 'Last Laugh')}! ${shortName(me)} takes ${n}.`); const by = st.by; st.by = iid; damage(st, p, me.iid, n, rng); st.by = by; }
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
-      log(st, st.xmas ? xline(XS.activities.trap.log, O, P, { a: shortName(me) }) : `Booby Trap! ${shortName(me)} takes 30.`);
+      log(st, st.xmas && XS.activities.trap ? xline(XS.activities.trap.log, O, P, { a: shortName(me) }) : `Booby Trap! ${shortName(me)} takes 30.`);
       if (damage(st, p, me.iid, 30, rng) && st.tally) st.tally[1 - p].ge = true; // Got 'Em badge: the trap knocks out the attacker
     }
 
