@@ -53,6 +53,10 @@
     freezeTime: 3.5,      // seconds an enemy stays frozen
     bombBlast: 95,        // bomb hit size
     bombDamage: 2,        // bombs hit twice as hard
+    bombsPerWave: 3,      // bombs in hand at the start of every wave (unused ones are not carried over). Thrown with their own button.
+    mudR: 52,             // size of the mud a water balloon leaves
+    mudLife: 10,          // seconds the mud lasts
+    mudSlow: 0.5,         // everything walking through mud moves at this much of its speed
   };
 
   // the enemies. speed is a multiple of the wave's zombie speed. points = health.
@@ -63,7 +67,7 @@
     stoneTroll: { hp: 3, r: 17, speed: 0.45, from: 6, weight: 0.12, drops: true },
     skeleton:   { hp: 1, r: 9,  speed: 0.9, drops: true }, // never walks in from the top: rises on its own timer
   };
-  const POWERS = ['fire', 'ice', 'bomb'];
+  const POWERS = ['fire', 'ice', 'water']; // bombs are no longer a power-up: you get 3 every wave (Dec 11)
 
   // where a rock thrown from the trebuchet lands, for each lever notch (1 to 5)
   function throwDistance(notch) { return TUNE.nearest + (notch - 1) * TUNE.step; }
@@ -104,6 +108,8 @@
       zombies: [],           // every enemy: { id, kind, x, y, speed, hp, maxHp, r, wob, frozen, rise, burn }
       blasts: [],            // { x, y, t, kills, kind } for the screen
       fires: [],             // burning patches { x, y, r, t, life }
+      muds: [],              // mud left by water balloons { x, y, r, t, life }
+      bombs: TUNE.bombsPerWave, // bombs in hand; back to 3 when each wave starts
       drops: [],             // power-ups lying on the field { id, kind, x, y, t, life }
       power: null,           // { kind, left }
       lives: TUNE.lives,
@@ -138,6 +144,18 @@
     return true;
   }
 
+  // throw one of the wave's bombs, from the bomb button. It goes where a rock would, and the trebuchet has to
+  // be loaded, except while snowballs are firing on their own (they would never leave it a turn).
+  function canBomb(s) { return !s.over && s.bombs > 0 && (s.reload <= 0 || ammo(s) === 'ice'); }
+  function bomb(s) {
+    if (!canBomb(s)) return false;
+    s.bombs--;
+    s.rocks.push({ x: s.x, fromY: FIELD.trebY, toY: landY(s.notch), t: 0, T: flightTime(s.notch), notch: s.notch, kind: 'bomb' });
+    s.reload = s.reloadFull = reloadTime(s);
+    s.events.push({ type: 'fire', kind: 'bomb', bombs: s.bombs });
+    return true;
+  }
+
   function makeEnemy(s, kind, x, y) {
     const k = KINDS[kind];
     return { id: s.nextId++, kind, x, y, speed: 0, hp: k.hp, maxHp: k.hp, r: k.r, wob: 0, frozen: 0, rise: 0, burn: 0 };
@@ -163,7 +181,8 @@
     return true;
   }
 
-  // a shot lands at (x, y). kind is 'rock', 'fire', 'ice' or 'bomb'. Returns how many enemies it finished.
+  // a shot lands at (x, y). kind is 'rock', 'fire', 'ice', 'water' or 'bomb'. Returns how many enemies it finished.
+  // A water balloon hits like a rock and leaves mud.
   function blast(s, x, y, kind, rnd) {
     kind = kind || 'rock';
     const size = blastSize(kind), dmg = kind === 'bomb' ? TUNE.bombDamage : 1;
@@ -183,6 +202,7 @@
     s.drops = s.drops.filter(d => { if (d.t > 0 && Math.hypot(d.x - x, d.y - y) <= size + TUNE.dropR) { got = d; return false; } return true; });
     if (got) givePower(s, got.kind, got.x, got.y);
     if (kind === 'fire') s.fires.push({ x, y, r: TUNE.fireR, t: 0, life: TUNE.fireLife });
+    if (kind === 'water') s.muds.push({ x, y, r: TUNE.mudR, t: 0, life: TUNE.mudLife });
     s.blasts.push({ x, y, t: 0, kills, kind });
     s.events.push({ type: 'land', x, y, kind, kills, hits: kills, hit });
     return kills;
@@ -242,12 +262,15 @@
     s.blasts = s.blasts.filter(b => b.t < 1.2);
     for (const f of s.fires) f.t += dt;
     s.fires = s.fires.filter(f => f.t < f.life);
+    for (const m of s.muds) m.t += dt;
+    s.muds = s.muds.filter(m => m.t < m.life);
 
     // waves
     if (s.breakIn > 0) {
       s.breakIn -= dt;
       if (s.breakIn <= 0) {
         s.breakIn = 0; s.wave++; s.toSpawn = waveSize(s.wave); s.spawnIn = 0;
+        s.bombs = TUNE.bombsPerWave;
         s.events.push({ type: 'wave', wave: s.wave });
       }
     } else {
@@ -265,7 +288,12 @@
     for (const z of s.zombies) {
       if (z.rise > 0) { z.rise = Math.max(0, z.rise - dt); }
       else if (z.frozen > 0) { z.frozen = Math.max(0, z.frozen - dt); }
-      else { z.y += z.speed * dt; z.wob += dt * (z.kind === 'ghost' ? 4 : 6); }
+      else {
+        const r = z.r || TUNE.zombieR;
+        z.mud = s.muds.some(m => Math.hypot(z.x - m.x, z.y - m.y) <= m.r + r * 0.5); // everything slows in mud, ghosts too
+        const slow = z.mud ? TUNE.mudSlow : 1;
+        z.y += z.speed * slow * dt; z.wob += dt * (z.kind === 'ghost' ? 4 : 6) * slow;
+      }
       const inFire = s.fires.some(f => Math.hypot(z.x - f.x, z.y - f.y) <= f.r + (z.r || TUNE.zombieR) * 0.5);
       if (inFire) {
         z.burn = (z.burn || 0) + dt;
@@ -301,7 +329,7 @@
   }
 
   const api = { FIELD, TUNE, KINDS, POWERS, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, pickKind, ammo, reloadTime, blastSize,
-    newGame, ready, lever, fire, blast, hurt, givePower, randomPower, makeEnemy, raiseSkeleton, step, rockAt };
+    newGame, ready, lever, fire, bomb, canBomb, blast, hurt, givePower, randomPower, makeEnemy, raiseSkeleton, step, rockAt };
   if (typeof window !== 'undefined') window.TAVERN_TREBUCHET = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

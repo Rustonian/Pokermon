@@ -153,11 +153,13 @@
 
   // ---------- a machine's own page ----------
   // The page has one <div data-arc="Start"> in its start card and one <div data-arc="Play again"> in its game
-  // over card (the words are the button's label), and may have a <span data-arc-credits> in its header.
+  // over card (the words are the button's label), and may have a <span data-arc-credits> in its header and a
+  // <button data-arc-coin> ("Add a coin": 1 coin for 3 more credits here, any time).
   // go() starts the game; it is only ever called after a credit was used.
   A.cabinet = function (machine, go) {
     var spots = [].slice.call(document.querySelectorAll('[data-arc]'));
     var chip = document.querySelector('[data-arc-credits]');
+    var coinBtn = document.querySelector('[data-arc-coin]');
     var note = '';       // the last thing that went wrong, shown until the next try
     function asked() {
       if (!A.ready || A.busy || A.closed || !A.signedIn) return;
@@ -183,6 +185,12 @@
     function draw() {
       var n = A.credits[machine] || 0, html;
       if (chip) chip.textContent = !A.ready || !A.signedIn || A.closed ? 'Credits -' : 'Credits ' + n;
+      if (coinBtn) {
+        var can = A.ready && A.signedIn && !A.closed;
+        coinBtn.disabled = !can || !!A.busy || A.coins < 1;
+        coinBtn.innerHTML = A.coinSvg + ' Add a coin';
+        coinBtn.title = !can ? '' : A.coins < 1 ? 'Your wallet is empty' : '1 coin buys ' + A.perCoin + ' credits here. You have ' + A.plural(A.coins, 'coin', 'coins') + '.';
+      }
       spots.forEach(function (el) {
         var label = el.getAttribute('data-arc') || 'Start';
         if (!A.ready) html = '<p class="arc-note">Checking your credits…</p>';
@@ -204,6 +212,7 @@
         if (b.getAttribute('data-do') === 'play') asked(); else coin();
       });
     });
+    if (coinBtn) coinBtn.addEventListener('click', function () { if (!coinBtn.disabled) coin(); });
     A.onChange(draw);
     asked.over = function (score) { return A.score(machine, score); };
     asked.best = function () { return A.best[machine] || 0; };

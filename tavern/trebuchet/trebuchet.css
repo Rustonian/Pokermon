@@ -11,7 +11,18 @@ body { min-height: 100dvh; overscroll-behavior: none;
 button { font: inherit; color: inherit; cursor: pointer; }
 .hidden { display: none !important; }
 
-#treb { max-width: 460px; margin: 0 auto; padding: 8px 12px calc(14px + env(safe-area-inset-bottom)); text-align: center; }
+#treb { max-width: 460px; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom)); text-align: center; }
+/* the ways out, along the top: back to cards on the left, add a coin and back to arcade on the right */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.topbar .tbr { display: flex; gap: 6px; }
+.tb { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--dim);
+  font: 600 12px var(--font); text-decoration: none; white-space: nowrap; touch-action: manipulation; }
+.tb.gold { color: var(--gold); border-color: #8a5a12; font-weight: 800; }
+.tb[disabled] { opacity: .45; }
+.tb .arc-coin { width: 15px; height: 15px; }
+@media (max-width: 350px) { .tb { padding: 0 6px; font-size: 11px; } .topbar, .topbar .tbr { gap: 4px; } }
+.chip.round { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font: italic 800 14px Georgia, serif; color: var(--dim); }
+.chip.round svg { width: 16px; height: 16px; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
   background: linear-gradient(180deg, #ffe08a, #e29a2d); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -27,7 +38,7 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
 /* the field keeps its shape and shrinks to leave room for the buttons on short phones */
-.stage { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - 326px) * 360 / 560)); min-width: 220px; aspect-ratio: 360 / 560; }
+.stage { position: relative; margin: 0 auto; width: min(100%, calc((100dvh - var(--chrome, 304px)) * 360 / 560)); min-width: 160px; aspect-ratio: 360 / 560; }
 #field { display: block; width: 100%; height: 100%; touch-action: none; border: 3px solid #120904; border-radius: 6px; box-shadow: 0 6px 0 #00000055; background: #0c1424; }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
   background: #0a0e18cc; border-radius: 6px; animation: fade .3s ease-out; }
@@ -38,13 +49,20 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .overlay .final { font-weight: 800; font-size: 18px; }
 .overlay .sub { color: var(--dim); margin-bottom: 6px; }
 .overlay .big { max-width: 220px; }
+/* How to play, opened by the small i at the top. It scrolls, and the game waits behind it */
+.overlay.info { z-index: 6; justify-content: flex-start; align-items: stretch; text-align: left; overflow-y: auto; background: #0a0e18; animation: none; padding: 14px 16px; gap: 4px; font-size: 13.5px; color: var(--dim); }
+.overlay.info .title.small { font-size: 22px; text-align: center; }
+.overlay.info ol, .overlay.info ul { margin: 4px 0; padding-left: 20px; }
+.overlay.info p { margin: 5px 0 0; max-width: none; }
+.overlay.info b { color: var(--text); }
+.overlay.info .big { align-self: center; margin-top: 10px; flex: none; font-size: 16px; padding: 11px; }
 
 .big { width: 100%; padding: 14px; font: 900 20px var(--display); letter-spacing: 1px; color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d);
   border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
 
 /* the buttons under the field */
-.pad { display: grid; grid-template-columns: auto 1fr auto; height: 104px; gap: 10px; align-items: stretch; margin-top: 10px; user-select: none; -webkit-user-select: none; }
+.pad { display: grid; grid-template-columns: auto 1fr auto; height: 156px; gap: 10px; align-items: stretch; margin-top: 10px; user-select: none; -webkit-user-select: none; }
 .move { display: flex; gap: 6px; }
 .key { width: 58px; min-height: 58px; font-size: 22px; background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 10px;
   box-shadow: 0 4px 0 #00000066; touch-action: none; color: var(--text); }
@@ -67,19 +85,35 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .lever .handle::after { content: ''; position: absolute; left: 8px; right: 8px; top: 50%; height: 2px; margin-top: -1px; background: #8a5a12; border-radius: 1px; }
 .lever.on .handle { box-shadow: 0 1px 0 #8a5a12, inset 0 2px 0 #ffffff66; transform: translateY(2px); }
 .lever:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* the middle: Fire on top, the wave's bombs under it */
+.mid { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.mid .fire { flex: 1; }
+.bomb { position: relative; height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid #120904; border-radius: 10px; touch-action: none;
+  background: linear-gradient(180deg, #5a5a66, #2c2c34); box-shadow: 0 4px 0 #00000066; color: #f8ecd6; }
+.bomb .label { font: 900 15px var(--display); letter-spacing: 1.5px; }
+.bomb .left { display: flex; gap: 4px; }
+.bomb .left i { width: 13px; height: 13px; border-radius: 50%; background: #00000055; border: 1px solid #120904; position: relative; }
+.bomb .left i.on { background: radial-gradient(circle at 35% 30%, #6a6a78, #0e0e12 70%); }
+.bomb .left i.on::after { content: ''; position: absolute; right: -1px; top: -4px; width: 4px; height: 4px; border-radius: 50%; background: #ffb13a; box-shadow: 0 0 4px #ff7a1a; }
+.bomb.off { opacity: .5; }
+.bomb.on, .bomb:active { transform: translateY(3px); box-shadow: 0 1px 0 #00000066; }
 .fire { position: relative; overflow: hidden; min-height: 58px; border: 0; border-radius: 12px; background: #3a2a14; box-shadow: 0 4px 0 #8a5a12; touch-action: none; }
 .fire .fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 1)); background: linear-gradient(180deg, #ffe08a, #e29a2d); }
 .fire .label { position: relative; font: 900 22px var(--display); letter-spacing: 2px; color: var(--on-gold); }
 .fire[data-ammo="fire"] .fill { background: linear-gradient(180deg, #ffb35a, #e2521d); }
 .fire[data-ammo="ice"] .fill { background: linear-gradient(180deg, #f0fbff, #7ec4f0); }
-.fire[data-ammo="bomb"] .fill { background: linear-gradient(180deg, #d8d8e0, #7a7a88); }
+.fire[data-ammo="water"] .fill { background: linear-gradient(180deg, #bfe0ff, #2f7fe0); }
 .fire.wait .label { color: var(--text); text-shadow: 0 1px 3px #000; font-size: 18px; }
 .fire.on, .fire:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
-.keys { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
 @media (hover: none) { .keys { display: none; } }
 
-.how { margin: 12px 0 6px; text-align: left; background: var(--panel); border-radius: 10px; padding: 8px 12px; color: var(--dim); }
-.how summary { cursor: pointer; font-weight: 800; color: var(--text); }
-.how ol, .how ul { margin: 8px 0; padding-left: 20px; }
-.how p { margin: 6px 0 2px; }
-.back { display: inline-block; margin-top: 8px; color: var(--dim); }
+
+/* narrow phones: keep the title on one line and the button words inside their buttons */
+.chip { white-space: nowrap; }
+@media (max-width: 350px) {
+  header h1 { font-size: 15px; white-space: nowrap; }
+  header .chips { gap: 4px; } .chip { padding: 4px 8px; } .chip.round { width: 24px; height: 24px; }
+  .pad { gap: 7px; } .move { gap: 5px; } .key { width: 50px; } .lever { width: 60px; }
+  .fire .label { font-size: 18px; letter-spacing: 1px; } .fire.wait .label { font-size: 12px; letter-spacing: .5px; }
+  .bomb { gap: 5px; } .bomb .label { font-size: 12px; letter-spacing: .5px; } .bomb .left { gap: 3px; } .bomb .left i { width: 11px; height: 11px; }
+}
