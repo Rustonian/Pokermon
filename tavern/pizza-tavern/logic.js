@@ -7,6 +7,9 @@
 // The menu has five items. Tap one to start it: a beer takes TUNE.pourTime to pour, a pizza TUNE.cookTime to
 // fire. When it is ready, tap it again to send it. You hold one beer and one pizza at a time.
 //
+// Guests come in waves. Each wave is a level in a new place: the room fills, you clear it, and after a short
+// break the next, bigger wave walks in.
+//
 // Most guests want one thing. Now and then one wants a beer and a pizza, and is only served once they have both.
 //
 // Nothing in this file is loaded by the card game.
@@ -22,19 +25,23 @@
   const TUNE = {
     lives: 4,
     startLane: 1,       // 0 is the left lane
-    startDelay: 1.2,    // seconds before the first guest walks in
+    startDelay: 1.5,    // seconds before level 1 starts
     pourTime: 1,        // seconds to pour a beer
     cookTime: 2,        // seconds to fire a pizza
-    walkSpeed: 8.125,   // how fast guests walk at the start (room units a second)
-    walkRamp: 0.0375,   // how much faster they get every second
+    walkSpeed: 8.125,   // how fast guests walk on level 1 (room units a second)
+    walkPerLevel: 0.4,  // how much faster they walk each level
     walkSpeedMax: 25,
     beerShare: 2 / 3,   // of guests who want one thing, this share want a beer (2 beer orders for every pizza order)
     comboChance: 0.12,  // this share of guests want a beer and a pizza
-    gap: 5,             // seconds between guests at the start
-    gapShrink: 0.012,   // each second brings them in this much closer together
-    gapMin: 1.4,          // never closer than this
-    spacing: 30,        // a new guest waits until the last one in that lane is this far from the door
-    follow: 18,         // guests in one lane keep this far apart and do not pass each other
+    // guests come in waves. One wave is one level: clear the room and you move on to the next place.
+    waveFirst: 7,       // guests in level 1
+    wavePerLevel: 3,    // extra guests each level
+    waveGap: 1.7,       // seconds between guests walking in, level 1
+    waveGapShrink: 0.1, // each level brings them in this much closer together
+    waveGapMin: 0.8,    // never closer than this
+    breakTime: 3.5,     // seconds of quiet between levels
+    spacing: 44,        // a new guest waits until the last one in that lane is this far from the door
+    follow: 44,         // guests in one lane keep this far apart and do not pass each other
     itemSpeed: 300,     // how fast a beer or pizza slides up the lane
     reach: 8,           // how close an item gets to a guest before they grab it
     happySpeed: 150,    // how fast a served guest is pushed back out
@@ -50,9 +57,14 @@
   };
   const GUEST_TYPES = Object.keys(GUESTS);
 
-  // how the pace builds: both of these depend only on how long the game has run
-  function walkSpeed(t) { return Math.min(TUNE.walkSpeedMax, TUNE.walkSpeed + TUNE.walkRamp * t); }
-  function spawnGap(t) { return Math.max(TUNE.gapMin, TUNE.gap - TUNE.gapShrink * t); }
+  // how each level plays: more guests, closer together, walking a little faster
+  function waveSize(n) { return TUNE.waveFirst + TUNE.wavePerLevel * (n - 1); }
+  function waveGap(n) { return Math.max(TUNE.waveGapMin, TUNE.waveGap - TUNE.waveGapShrink * (n - 1)); }
+  function walkSpeed(n) { return Math.min(TUNE.walkSpeedMax, TUNE.walkSpeed + TUNE.walkPerLevel * (Math.max(1, n) - 1)); }
+
+  // The places you work through, one per level. After the last one they come round again, busier.
+  const PLACES = ['Motley Tavern', 'Goblin Market', 'Harbor Inn', 'Wizard Tower', 'Castle Hall'];
+  function placeName(n) { return PLACES[(Math.max(1, n) - 1) % PLACES.length]; }
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const pick = (list, rnd) => list[Math.min(list.length - 1, Math.floor(rnd() * list.length))];
@@ -68,7 +80,11 @@
       lives: TUNE.lives,
       score: 0,             // guests served
       hits: { wrong: 0, wasted: 0, angry: 0 },
-      spawnIn: TUNE.startDelay,
+      level: 0,             // the level now playing (0 before the first)
+      cleared: 0,           // levels cleared
+      toSpawn: 0,           // guests of this wave still to walk in
+      spawnIn: 0,           // seconds until the next one does
+      breakIn: TUNE.startDelay, // seconds until the next level starts (above 0 means we are between levels)
       nextId: 1,
       over: false,
       events: [],           // things that just happened, for sounds and pop-ups. The screen empties it.
@@ -148,12 +164,19 @@
     // pouring and firing
     for (const sl of [s.beer, s.pizza]) if (sl.kind && sl.left > 0) { sl.left = Math.max(0, sl.left - dt); if (sl.left === 0) s.events.push({ type: 'ready', kind: sl.kind }); }
 
-    // the steady stream
-    s.spawnIn -= dt;
-    if (s.spawnIn <= 0) s.spawnIn = spawnGuest(s, rnd) ? spawnGap(s.t) : 0.2;
+    // the waves
+    if (s.breakIn > 0) {
+      s.breakIn -= dt;
+      if (s.breakIn <= 0) { s.breakIn = 0; s.level++; s.toSpawn = waveSize(s.level); s.spawnIn = 0; s.events.push({ type: 'level', level: s.level, place: placeName(s.level), guests: s.toSpawn }); }
+    } else if (s.toSpawn > 0) {
+      s.spawnIn -= dt;
+      if (s.spawnIn <= 0) { if (spawnGuest(s, rnd)) { s.toSpawn--; s.spawnIn = waveGap(s.level); } else s.spawnIn = 0.15; }
+    } else if (s.guests.length === 0) { // the wave is in and the room is empty: level cleared
+      s.cleared++; s.breakIn = TUNE.breakTime; s.events.push({ type: 'cleared', level: s.level });
+    }
 
     // guests: walkers come down (nearest the counter first, so the ones behind can keep their distance)
-    const v = walkSpeed(s.t);
+    const v = walkSpeed(s.level);
     const ahead = {}; // lane -> y of the walker in front
     const walkers = s.guests.filter(g => g.state === 'walk').sort((a, b) => b.y - a.y);
     for (const g of walkers) {
@@ -195,7 +218,7 @@
     return s;
   }
 
-  const api = { FIELD, TUNE, BEERS, PIZZAS, ORDERS, ORDER_NAMES, GUESTS, GUEST_TYPES, walkSpeed, spawnGap, newGame, moveTo, move, isBeer, loadTime, itemState, progress, tap, send, openLanes, pickOrder, spawnGuest, step };
+  const api = { FIELD, TUNE, BEERS, PIZZAS, ORDERS, ORDER_NAMES, GUESTS, GUEST_TYPES, walkSpeed, waveSize, waveGap, PLACES, placeName, newGame, moveTo, move, isBeer, loadTime, itemState, progress, tap, send, openLanes, pickOrder, spawnGuest, step };
   if (typeof window !== 'undefined') window.TAVERN_PIZZA = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

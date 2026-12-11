@@ -18,7 +18,7 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; color: var(--dim); }
 .chip[aria-pressed="false"] { opacity: .6; }
 
-.hud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.hud { display: grid; grid-template-columns: 1fr 1fr 1.25fr 1fr; gap: 6px; margin: 6px 0; }
 .hud div { background: var(--panel); border: 2px solid #00000055; border-radius: 8px; padding: 2px 4px; }
 .hud span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
 .hud b { font-family: var(--display); font-weight: 900; font-size: 20px; line-height: 1.1; }
@@ -36,7 +36,7 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .overlay .title { font-family: var(--display); font-weight: 900; font-size: 30px; line-height: 1.1; color: var(--gold); }
 .overlay .title.lost { color: var(--red); font-size: 26px; }
 .overlay p { margin: 0 0 4px; color: var(--dim); max-width: 270px; }
-.overlay .final { font-weight: 800; font-size: 18px; }
+.overlay .final { font-weight: 800; font-size: 17px; max-width: 250px; }
 .overlay .sub { color: var(--dim); margin-bottom: 6px; }
 .overlay .big { max-width: 220px; }
 

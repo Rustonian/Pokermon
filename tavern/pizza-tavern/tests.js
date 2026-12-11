@@ -8,7 +8,7 @@ const ok = (c, msg) => { checks++; if (!c) problems.push(msg); };
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const DT = 1 / 60;
 // a quiet room: no one walks in unless the test puts them there
-const quiet = () => { const s = L.newGame(); s.spawnIn = 1e9; return s; };
+const quiet = () => { const s = L.newGame(); s.breakIn = 1e9; return s; };
 const run = (s, secs, rnd) => { for (let t = 0; t < secs; t += DT) L.step(s, DT, rnd); return s; };
 let gid = 1000;
 const guest = (s, lane, y, order, type = 'goblin') => { const g = { id: gid++, lane, y, wants: [].concat(order), got: [], type, state: 'walk', wob: 0, t: 0, yell: '' }; s.guests.push(g); return g; };
@@ -161,22 +161,41 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   run(s, 2); ok(JSON.stringify([s.lane, s.beer, s.pizza, s.items.length, s.t]) === before, 'nothing should change after the game ends');
 }
 
-// 10. pace: a steady stream that keeps speeding up, within limits
-{ ok(L.walkSpeed(0) === T.walkSpeed && L.spawnGap(0) === T.gap, 'the game should start at the starting pace');
-  for (let t = 0; t < 600; t += 5) {
-    ok(L.walkSpeed(t + 5) >= L.walkSpeed(t) && L.spawnGap(t + 5) <= L.spawnGap(t), 'pace should never ease off (t ' + t + ')');
-    ok(L.walkSpeed(t) <= T.walkSpeedMax && L.spawnGap(t) >= T.gapMin, 'pace should stay inside its limits (t ' + t + ')');
+// 10. levels: each one a bigger wave, closer together, a little faster, within limits
+{ ok(L.walkSpeed(1) === T.walkSpeed && L.waveGap(1) === T.waveGap && L.waveSize(1) === T.waveFirst, 'level 1 should play at the starting numbers');
+  for (let n = 1; n < 80; n++) {
+    ok(L.waveSize(n + 1) > L.waveSize(n), 'level ' + (n + 1) + ' should bring more guests than level ' + n);
+    ok(L.walkSpeed(n + 1) >= L.walkSpeed(n) && L.waveGap(n + 1) <= L.waveGap(n), 'the pace should never ease off (level ' + n + ')');
+    ok(L.walkSpeed(n) <= T.walkSpeedMax && L.waveGap(n) >= T.waveGapMin, 'the pace should stay inside its limits (level ' + n + ')');
+    ok(L.placeName(n) && L.PLACES.includes(L.placeName(n)), 'level ' + n + ' needs a place');
   }
-  ok(L.walkSpeed(60) > L.walkSpeed(0) && L.spawnGap(60) < L.spawnGap(0), 'a minute in, guests should walk faster and arrive closer together');
-  ok(L.walkSpeed(600) === T.walkSpeedMax && L.spawnGap(600) === T.gapMin, 'the pace should top out in the end');
+  ok(L.placeName(1) !== L.placeName(2) && L.placeName(1) === L.placeName(L.PLACES.length + 1), 'each level is a new place, and they come round again');
   ok((F.counterY - F.doorY) / (T.walkSpeed * 1.15) > 5 * T.cookTime, 'the first guests should give you time for several pizzas before they reach the counter');
-  ok(T.gapMin >= T.pourTime, 'guests should never arrive faster than a beer pours');
+  ok(T.waveGap < 2.5, 'a wave should walk in close together, so the room fills up');
 }
+// a level: the whole wave walks in, the room is cleared, a break, then the next level
+{ const s = L.newGame(), rnd = seeded(8); const log = []; let entered = 0, most = 0;
+  const tick = secs => { for (let t = 0; t < secs; t += DT) { L.step(s, DT, rnd); for (const e of s.events) { if (e.type === 'level' || e.type === 'cleared') log.push(e.type + e.level); if (e.type === 'enter') entered++; } s.events.length = 0;
+    for (const g of s.guests) if (g.state === 'walk') { g.wants = []; } most = Math.max(most, s.guests.length); } };
+  tick(T.startDelay - 0.1); ok(s.level === 0 && s.guests.length === 0, 'nothing before the start delay');
+  tick(0.3); ok(s.level === 1 && log.join() === 'level1' && s.guests.length === 1, 'level 1 should start after the start delay, with a guest walking straight in');
+  tick(L.waveSize(1) * L.waveGap(1) + 1); ok(entered === L.waveSize(1) && s.toSpawn === 0, 'the whole of wave 1 should walk in (' + entered + ' of ' + L.waveSize(1) + ')');
+  ok(most >= 5, 'most of wave 1 should be in the room at once (most seen ' + most + ')');
+  ok(s.cleared === 0 && s.breakIn === 0, 'the level is not cleared while guests are in the room');
+  for (const g of s.guests) { g.state = 'happy'; } tick(3);
+  ok(s.cleared === 1 && log.join() === 'level1,cleared1' && s.guests.length === 0, 'level 1 should be cleared once the room is empty');
+  ok(s.breakIn > 0 && s.level === 1 && entered === L.waveSize(1), 'no one should walk in during the break');
+  tick(T.breakTime); ok(s.level === 2 && log.join() === 'level1,cleared1,level2', 'level 2 should start after the break');
+  tick(L.waveSize(2) * L.waveGap(2) + 2); ok(entered === L.waveSize(1) + L.waveSize(2), 'wave 2 should bring ' + L.waveSize(2) + ' more guests');
+  ok(s.lives === 4, 'clearing levels should not cost or give lives');
+}
+// what you are holding carries over the break
+{ const s = L.newGame(), rnd = seeded(4); L.tap(s, 'dark'); run(s, T.startDelay + T.pourTime + 0.5, rnd); ok(L.itemState(s, 'dark') === 'ready', 'you can pour before the first guest walks in'); }
 
 // 11. guests coming in: all four lanes, all five orders, all guest types, never stacked on the door
 { const s = L.newGame(), rnd = seeded(11); const lanes = new Set(), orders = new Set(), types = new Set(); let entered = 0;
   s.lives = 1e9; // let it run
-  for (let t = 0; t < 480; t += DT) {
+  for (let t = 0; t < 360; t += DT) {
     L.step(s, DT, rnd);
     for (const e of s.events) if (e.type === 'enter') { entered++; lanes.add(e.lane); for (const k of e.wants) orders.add(k); }
     s.events.length = 0;
@@ -186,14 +205,11 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
     for (let l = 0; l < F.lanes; l++) { const ys = s.guests.filter(g => g.lane === l && g.state === 'walk').map(g => g.y).sort((a, b) => a - b);
       for (let i = 1; i < ys.length; i++) ok(ys[i] - ys[i - 1] >= T.follow - 1e-6, 'two guests in lane ' + l + ' are on top of each other'); }
   }
-  ok(lanes.size === 4 && orders.size === 5 && types.size === L.GUEST_TYPES.length, 'eight minutes should bring guests to every lane, with every order, of every type');
-  ok(entered > 100, 'eight minutes should bring well over 100 guests (got ' + entered + ')');
+  ok(lanes.size === 4 && orders.size === 5 && types.size === L.GUEST_TYPES.length, 'six minutes should bring guests to every lane, with every order, of every type');
+  ok(entered > 100, 'six minutes should bring well over 100 guests (got ' + entered + ')');
 }
-// the first guest comes in after the start delay, and the door stays busy
-{ const s = L.newGame(), rnd = seeded(5);
-  run(s, T.startDelay - 0.1, rnd); ok(s.guests.length === 0, 'no guest before the start delay');
-  run(s, 0.3, rnd); ok(s.guests.length === 1 && s.guests[0].y < F.doorY + 5, 'the first guest should walk in at the door after the start delay');
-  const s2 = L.newGame(); for (let l = 0; l < F.lanes; l++) guest(s2, l, F.doorY + 5, 'light');
+// the door stays clear
+{ const rnd = seeded(5); const s2 = L.newGame(); for (let l = 0; l < F.lanes; l++) guest(s2, l, F.doorY + 5, 'light');
   ok(L.openLanes(s2).length === 0 && L.spawnGuest(s2, rnd) === null, 'no one should walk in while every doorway is busy');
 }
 
@@ -202,7 +218,7 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   for (let t = 0; t < 300 && !s.over; t += DT) { L.step(s, DT, rnd); for (const e of s.events) if (e.type === 'hit') yells.push(e); s.events.length = 0; }
   ok(s.over && s.score === 0 && s.hits.angry === 4 && yells.length === 4, 'an empty counter should lose all 4 lives to angry guests');
   ok(yells.every(e => e.why === 'angry' && e.yell), 'every angry guest should yell something');
-  ok(s.t > 25 && s.t < 90, 'an empty counter should last between 25 and 90 seconds (lasted ' + s.t.toFixed(1) + ')');
+  ok(s.t > 20 && s.t < 60 && s.level === 1, 'an empty counter should lose on level 1 in 20 to 60 seconds (lasted ' + s.t.toFixed(1) + ')');
 }
 
 // 13. a long pause does not teleport guests
@@ -226,16 +242,17 @@ function bot(s) {
   for (const beer of [true, false]) { const sl = beer ? s.beer : s.pizza; const k = wanted.find(k => L.isBeer(k) === beer);
     if (k && sl.kind !== k && !(sl.kind && wanted.includes(sl.kind))) return L.tap(s, k); }
 }
-{ const scores = [], times = [];
+{ const scores = [], times = [], levels = [];
   for (let seed = 1; seed <= 40; seed++) { const s = L.newGame(), rnd = seeded(seed * 31); let next = 0;
     for (let t = 0; t < 2400 && !s.over; t += DT) { if (t >= next) { bot(s); next = t + 0.33; } L.step(s, DT, rnd); s.events.length = 0; }
     ok(s.over, 'the pace should win in the end (seed ' + seed + ')');
     ok(s.lives === 0 && s.hits.wrong + s.hits.wasted + s.hits.angry === T.lives, 'every lost life should be a wrong order, a wasted item or an angry guest (seed ' + seed + ')');
-    scores.push(s.score); times.push(s.t); }
+    scores.push(s.score); times.push(s.t); levels.push(s.level); }
   const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
   ok(avg(scores) > 30, 'a steady player should serve more than 30 guests on average (bot served ' + avg(scores).toFixed(1) + ')');
   ok(avg(times) > 120 && avg(times) < 600, 'a steady player should last between 2 and 10 minutes (bot lasted ' + avg(times).toFixed(0) + 's)');
-  console.log('  steady player: ' + avg(scores).toFixed(1) + ' served on average, best ' + Math.max(...scores) + ', worst ' + Math.min(...scores) + ', lasting ' + avg(times).toFixed(0) + 's');
+  ok(Math.min(...levels) >= 4, 'a steady player should always reach level 4 (worst was ' + Math.min(...levels) + ')');
+  console.log('  steady player: ' + avg(scores).toFixed(1) + ' served on average, best ' + Math.max(...scores) + ', worst ' + Math.min(...scores) + ', lasting ' + avg(times).toFixed(0) + 's, reaching level ' + avg(levels).toFixed(1) + ' on average (' + Math.min(...levels) + ' to ' + Math.max(...levels) + ')');
 }
 
 if (problems.length) { console.log('PROBLEMS (' + problems.length + '):'); for (const p of [...new Set(problems)]) console.log('  - ' + p); process.exit(1); }

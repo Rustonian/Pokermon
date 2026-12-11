@@ -11,7 +11,9 @@
   let s = G.newGame();
   let mode = 'start';            // start | play | over
   let overAt = 0, cookX = 0, lastSend = -9, sendKind = '';
-  let floats = [], splats = [], hurtFlash = 0, shake = 0, clock = 0;
+  let floats = [], splats = [], hurtFlash = 0, shake = 0, clock = 0, banner = null;
+  // each place has its own light, laid over the same room
+  const TINTS = ['#00000000', '#2f9e3a26', '#2a6fd026', '#8a4ad02b', '#d0a02a24'];
 
   // where things sit in a lane: the guest walks down the left side, their table runs down the right
   const laneX = l => l * F.laneW;
@@ -240,6 +242,8 @@
     c.setTransform(sx, 0, 0, sy, 0, 0);
     if (shake > 0) c.translate((Math.random() - 0.5) * shake * 6, (Math.random() - 0.5) * shake * 6);
     c.drawImage(bg, 0, 0, F.w, F.h);
+    // the light of the place you are in
+    if (s.level > 1) rect(c, 0, 0, F.w, F.h, TINTS[(s.level - 1) % TINTS.length]);
     // the lane you are standing in
     const lx = laneX(s.lane);
     rect(c, lx, F.topY + 3, F.laneW, F.counterY - F.topY, '#ffe08a1c');
@@ -258,11 +262,18 @@
     // pop-ups
     c.textAlign = 'center';
     for (const f of floats) { c.globalAlpha = Math.max(0, 1 - f.t / f.T); c.font = '900 ' + f.size + 'px Inter, system-ui, sans-serif'; c.lineWidth = 2.2; c.strokeStyle = K; c.strokeText(f.text, f.x, f.y - f.t * 18); c.fillStyle = f.color; c.fillText(f.text, f.x, f.y - f.t * 18); c.globalAlpha = 1; }
+    if (banner) { // level start and level cleared, across the middle of the room
+      const a = Math.min(1, banner.t / 0.2, (banner.T - banner.t) / 0.3);
+      c.globalAlpha = Math.max(0, a); rect(c, 0, 112, F.w, banner.sub ? 46 : 34, '#140a04d0'); rect(c, 0, 112, F.w, 1.5, '#f2c14e'); rect(c, 0, (banner.sub ? 158 : 146) - 1.5, F.w, 1.5, '#f2c14e');
+      c.textAlign = 'center'; c.fillStyle = banner.color; c.font = '900 17px Cinzel, Georgia, serif'; c.fillText(banner.text, F.w / 2, 134);
+      if (banner.sub) { c.fillStyle = '#f8ecd6'; c.font = '800 9px Inter, system-ui, sans-serif'; c.fillText(banner.sub, F.w / 2, 149); }
+      c.globalAlpha = 1;
+    }
     if (hurtFlash > 0) { c.setTransform(sx, 0, 0, sy, 0, 0); rect(c, 0, 0, F.w, F.h, 'rgba(229,72,77,' + (hurtFlash * 0.35).toFixed(3) + ')'); }
   }
 
   // ---------- the bar across the top and the buttons ----------
-  const shown = { score: -1, lives: -1, best: -1, keys: {} };
+  const shown = { score: -1, lives: -1, best: -1, level: -1, keys: {} };
   // one menu button: the item, with a ring that fills clockwise while it pours or fires
   function paintKey(kind) {
     const st = G.itemState(s, kind), p = G.progress(s, kind), sig = st + (st === 'loading' ? p.toFixed(3) : '');
@@ -284,6 +295,7 @@
     const i = btn.querySelector('i'); if (i.textContent !== label) i.textContent = label;
   }
   function hud() {
+    if (shown.level !== s.level) { shown.level = s.level; $('level').textContent = s.level || 1; }
     if (shown.score !== s.score) { shown.score = s.score; $('score').textContent = s.score; }
     if (shown.lives !== s.lives) {
       const el = $('lives'); el.innerHTML = '♥'.repeat(s.lives) + '<s>' + '♥'.repeat(T.lives - s.lives) + '</s>';
@@ -304,6 +316,8 @@
     else if (e.type === 'ready') { tone(G.isBeer(e.kind) ? 990 : 740, 0.1, 'triangle', 0.07); }
     else if (e.type === 'wait') tone(200, 0.05, 'square', 0.025);
     else if (e.type === 'move') tone(300, 0.03, 'square', 0.02);
+    else if (e.type === 'level') { banner = { text: 'Level ' + e.level, sub: e.place + ' · ' + e.guests + ' guests', color: '#f2c14e', t: 0, T: 2.2 }; tone(392, 0.1, 'triangle', 0.06); setTimeout(() => tone(523, 0.1, 'triangle', 0.06), 110); setTimeout(() => tone(659, 0.16, 'triangle', 0.06), 220); }
+    else if (e.type === 'cleared') { banner = { text: 'Cleared!', sub: '', color: '#8ff0a4', t: 0, T: T.breakTime - 0.4 }; for (let i = 0; i < 4; i++) setTimeout(() => tone(523 * Math.pow(1.26, i), 0.12, 'triangle', 0.07), i * 90); }
     else if (e.type === 'part') tone(700, 0.07, 'triangle', 0.06);
     else if (e.type === 'served') { float('+1', guestX(e.lane) + 4, e.y - 30, '#8ff0a4', 11); tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1320, 0.12, 'triangle', 0.07), 70); }
     else if (e.type === 'hit') {
@@ -315,7 +329,7 @@
   }
   function showOver() {
     const old = best(), n = s.score; if (n > old) saveBest(n);
-    $('final').textContent = n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests';
+    $('final').textContent = (n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests') + ' and reached level ' + Math.max(1, s.level);
     $('finalSub').textContent = n > old && n > 0 ? 'A new best for this cabinet!' : 'Best on this cabinet: ' + Math.max(old, n);
     $('overCard').classList.remove('hidden');
   }
@@ -327,6 +341,7 @@
     if (mode === 'play') G.step(s, dt);
     for (const e of s.events) handle(e); s.events.length = 0;
     cookX += (cookAt(s.lane) - cookX) * Math.min(1, dt * 28);
+    if (banner) { banner.t += dt; if (banner.t >= banner.T) banner = null; }
     for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < f.T);
     for (const p of splats) p.t += dt; splats = splats.filter(p => p.t < 0.7);
     if (mode === 'over') for (const g of s.guests) if (g.state === 'angry') g.t = Math.min(g.t + dt, T.angryTime - 0.01); // the last one keeps yelling
@@ -336,7 +351,7 @@
   }
 
   function start() {
-    s = G.newGame(); mode = 'play'; floats = []; splats = []; hurtFlash = shake = 0; cookX = cookAt(s.lane);
+    s = G.newGame(); mode = 'play'; floats = []; splats = []; banner = null; hurtFlash = shake = 0; cookX = cookAt(s.lane);
     $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
     tone(440, 0.08, 'triangle', 0.06); setTimeout(() => tone(660, 0.12, 'triangle', 0.06), 90);
   }
