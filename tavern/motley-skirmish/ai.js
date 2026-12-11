@@ -115,7 +115,7 @@
     });
     var breach = s.sections.some(function (sec) { return sec.side === foe && sec.broken; });
     var supply = [];                                       // the other side's money, where it can be reached
-    if (foeTeam === 'evil' && team !== 'evil') s.graves.forEach(function (g) { if (g.hp > 0) supply.push({ ref: { k: 'grave', id: g.id }, at: mid(g.rect) }); });
+    if (foeTeam === 'evil' && team !== 'evil') s.graves.forEach(function (g) { if (g.hp > 0 && (!g.inside || breach)) supply.push({ ref: { k: 'grave', id: g.id }, at: mid(g.rect) }); });
     var home = rally(me);
     supply.sort(function (a, c) { return dist(a.at.x, a.at.y, home.x, home.y) - dist(c.at.x, c.at.y, home.x, home.y); });
 

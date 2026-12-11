@@ -58,9 +58,9 @@
     barbarian:  { name: 'Barbarian',     cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 },
     troll:      { name: 'Troll',         cls: 'bruiser', hp: 400, speed: 1.28, dmg: 40, cd: 1.5, range: 1.1, cost: 120, time: 10 },
     elf:        { name: 'Elf',           cls: 'shooter', hp: 60,  speed: 3.0, dmg: 14, cd: 0.9, range: 6,   cost: 45, time: 7, shot: 'arrow' },
-    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 3.2, range: 3, cost: 60, time: 9, shot: 'rock' },
-    tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.6, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
-    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.0, dmg: 160, cd: 6,   range: 10,  cost: 150, time: 14, shot: 'boulder' }
+    cyclops:    { name: 'Cyclops',       cls: 'shooter', hp: 130, speed: 1.4, dmg: 28, cd: 3.2, range: 3, cost: 60, time: 9, shot: 'rock', extra: { bruiser: 1.25 } },
+    tank:       { name: 'Tomato tank',   cls: 'siege',   hp: 160, speed: 1.9, dmg: 40, cd: 3,   range: 8,   cost: 90, time: 12, shot: 'tomato' },
+    trebuchet:  { name: 'Trebuchet',     cls: 'siege',   hp: 200, speed: 1.0, dmg: 160, cd: 7,   range: 10,  cost: 150, time: 14, shot: 'boulder' }
   };
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
   var TRAIN = { good: ['idiot', 'barbarian', 'elf', 'tank'], evil: ['necromancer', 'troll', 'cyclops', 'trebuchet'] };
@@ -84,6 +84,8 @@
     home: { x: 8, y: 26, w: 3, h: 3 },
     garden: { x: 12, y: 29, w: 3, h: 3 },      // the fourth corner of the yard: a Good keep's protected plot
     field: { x: 8, y: 30, w: 3, h: 3 },        // a Good keep's second plot, also inside the walls
+    graveNear: { x: 9, y: 12, w: 3, h: 3 },    // an Evil keep gets a graveyard of its own close by, outside the walls,
+                                               // and another inside them, in the corner where a Good keep has its first plot
     inside: [
       { x: 4, y: 23, w: 3, h: 3 },
       { x: 12, y: 23, w: 3, h: 3 },
@@ -99,7 +101,6 @@
   };
 
   var GRAVES0 = [
-    { x: 30, y: 16, w: 4, h: 4, big: true },
     { x: 27, y: 25, w: 3, h: 3 },
     { x: 22, y: 9, w: 3, h: 3 }
   ];
@@ -137,6 +138,7 @@
         home: rotRect(FORT0.home),
         garden: rotRect(FORT0.garden),
         field: rotRect(FORT0.field),
+        graveNear: rotRect(FORT0.graveNear),
         inside: FORT0.inside.map(rotRect),
         outside: FORT0.outside.map(rotRect)
       }
@@ -156,8 +158,7 @@
       }
       forts[s].gate.forEach(function (g) { terrain[idx(g.x, g.y)] = T.GATE; });
     }
-    var graves = [GRAVES0[0], GRAVES0[1], rotRect(GRAVES0[1]), GRAVES0[2], rotRect(GRAVES0[2])];
-    graves[2].big = false; graves[4].big = false;
+    var graves = [GRAVES0[0], rotRect(GRAVES0[0]), GRAVES0[1], rotRect(GRAVES0[1])];   // the four out in the open, there in every match
     return { terrain: terrain, owner: owner, section: section, sectionCells: sectionCells, forts: forts, graves: graves };
   })();
 
@@ -218,7 +219,12 @@
       for (i = 0; i < f.outside.length; i++) s.lots.push({ id: s.lots.length, side: side, inside: false, rect: f.outside[i], building: null });
       for (i = 0; i < 4; i++) s.sections.push({ id: side * 4 + i, side: side, k: i, hp: TUNE.wallHp, maxHp: TUNE.wallHp, broken: false });
     }
-    MAP.graves.forEach(function (g, n) { s.graves.push({ id: n, rect: g, big: !!g.big, hp: TUNE.graveHp, maxHp: TUNE.graveHp }); });
+    function grave(rect, owner, inside) { s.graves.push({ id: s.graves.length, rect: rect, big: false, owner: owner, inside: inside, hp: TUNE.graveHp, maxHp: TUNE.graveHp }); }
+    MAP.graves.forEach(function (g) { grave(g, -1, false); });
+    for (side = 0; side < 2; side++) if (s.sides[side].team === 'evil') {   // each Evil keep brings two more: one close by, one inside its walls
+      grave(MAP.forts[side].graveNear, side, false);
+      grave(MAP.forts[side].garden, side, true);
+    }
     rebuildBlocked(s);
     for (side = 0; side < 2; side++) {
       var gate = MAP.forts[side].gate[0];
@@ -284,7 +290,7 @@
 
   /* How much of the full income a side is getting, from 0 to 1.
      Good: half from each of its two plots when a Peasant is tending it, and half of that when nobody is.
-     Evil: a fifth for every graveyard still standing. */
+     Evil: an equal share for every graveyard still standing. */
   function incomeShare(s, side) {
     if (s.sides[side].team === 'good') {
       var share = 0;
@@ -670,6 +676,7 @@
 
   function damageFor(u, info) {
     var k = KINDS[u.kind], m = (MULT[k.cls] && MULT[k.cls][info.cls]) || 1;
+    if (k.extra && k.extra[info.cls]) m *= k.extra[info.cls];           // a unit's own edge on top of its class
     if (info.structure && k.cls !== 'siege') m *= TUNE.structureMult;
     return k.dmg * m;
   }

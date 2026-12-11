@@ -41,7 +41,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
     var oa = MAP.owner[y * C + x], ob = MAP.owner[(R - 1 - y) * C + (C - 1 - x)];
     check((oa === -1 && ob === -1) || (oa >= 0 && ob === 1 - oa), 'owner mirrors at ' + x + ',' + y);
   }
-  check(MAP.graves.length === 5, 'five graveyards');
+  check(MAP.graves.length === 4, 'four graveyards out in the open, the big middle one is gone');
   MAP.graves.forEach(function (g) {
     var r = L.rotRect(g);
     check(MAP.graves.some(function (o) { return o.x === r.x && o.y === r.y && o.w === r.w && o.h === r.h; }), 'graveyard has a twin');
@@ -75,7 +75,13 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   check(MAP.terrain[MAP.forts[0].field.y * C + MAP.forts[0].field.x] === T.YARD && MAP.terrain[MAP.forts[1].field.y * C + MAP.forts[1].field.x] === T.YARD, 'the second plot is inside the walls too');
   check(L.haulerCount(s, 0) === 2 && L.haulerCount(s, 1) === 0, 'Good starts with two Peasants on its plots and eight free');
   check(MAP.terrain[MAP.forts[0].garden.y * C + MAP.forts[0].garden.x] === T.YARD, 'the plot is inside the walls');
-  var rects = s.lots.map(function (l) { return l.rect; }).concat(s.homes.map(function (h) { return h.rect; }), s.graves.map(function (g) { return g.rect; }), s.gardens.map(function (g) { return g.rect; }), s.fields.map(function (g) { return g.rect; }));
+  var rects = s.lots.map(function (l) { return l.rect; }).concat(s.homes.map(function (h) { return h.rect; }), s.graves.map(function (g) { return g.rect; }), s.gardens.filter(function (g) { return g.exists; }).map(function (g) { return g.rect; }), s.fields.filter(function (g) { return g.exists; }).map(function (g) { return g.rect; }));
+  check(s.graves.length === 6 && L.newGame('good', 'good').graves.length === 4 && L.newGame('evil', 'evil').graves.length === 8, 'an Evil keep brings two graveyards of its own');
+  var own = s.graves.filter(function (g) { return g.owner === 1; });
+  check(own.length === 2 && own.filter(function (g) { return g.inside; }).length === 1, 'one close by and one inside its walls');
+  check(own.every(function (g) { return g.inside ? MAP.terrain[g.rect.y * C + g.rect.x] === T.YARD && MAP.owner[g.rect.y * C + g.rect.x] === 1 : MAP.terrain[g.rect.y * C + g.rect.x] === T.GRASS; }), 'the inside one is in the yard, the near one is on open grass');
+  var nearG = own.filter(function (g) { return !g.inside; })[0], wl = MAP.forts[1].wall;
+  check(nearG.rect.y > wl.y + wl.h && nearG.rect.x >= wl.x && nearG.rect.x < wl.x + wl.w, 'the near one sits below the right-hand keep');
   for (var i = 0; i < rects.length; i++) for (var j = i + 1; j < rects.length; j++) {
     var a = rects[i], b = rects[j];
     check(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'nothing overlaps ' + i + '/' + j);
@@ -95,7 +101,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
       check(L.staticOpen(g.x, g.y, side) === true, 'gate open for owner');
       check(L.staticOpen(g.x, g.y, other) === false, 'gate shut for enemy');
     });
-    s.graves.forEach(function (g) { check(!!L.findPath(s, side, inX, inY, g.rect.x + 1.5, g.rect.y + 1.5), 'can reach graveyard ' + g.id); });
+    s.graves.forEach(function (g) { if (!g.inside || g.owner === side) check(!!L.findPath(s, side, inX, inY, g.rect.x + 1.5, g.rect.y + 1.5), 'can reach graveyard ' + g.id); else check(!L.findPath(s, side, inX, inY, g.rect.x + 1.5, g.rect.y + 1.5), 'the enemy cannot walk to the graveyard inside the walls'); });
   }
 })();
 
@@ -194,7 +200,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   var v = arena('good', 'evil');
   check(L.incomeShare(v, 1) === 1, 'Evil earns in full with every graveyard standing');
   v.graves[0].hp = 0; v.graves[1].hp = 0;
-  check(Math.abs(L.incomeShare(v, 1) - 0.6) < 1e-9, 'two graveyards down, three fifths of the bones');
+  check(Math.abs(L.incomeShare(v, 1) - 4 / 6) < 1e-9, 'two of six graveyards down, two thirds of the bones');
   v.graves.forEach(function (g) { g.hp = 0; });
   var e = v.sides[1].earned; run(v, 60);
   check(L.incomeShare(v, 1) === 0 && v.sides[1].earned === e, 'every graveyard down, no bones at all');
@@ -213,7 +219,7 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   run(s, 30);
   check(s.graves[0].hp < TUNE.graveHp && s.graves[0].hp > 0, 'and the headstones start to fall: ' + s.graves[0].hp.toFixed(0));
   run(s, 120);
-  check(s.graves[0].hp === 0 && Math.abs(L.incomeShare(s, 1) - 0.8) < 1e-9, 'one graveyard destroyed, Evil down to four fifths');
+  check(s.graves[0].hp === 0 && Math.abs(L.incomeShare(s, 1) - 5 / 6) < 1e-9, 'one graveyard destroyed, Evil down to five sixths');
   var z = L.spawn(s, 1, 'zombie', 40.5, 30.5);
   check(L.orderAttack(s, [z.id], { k: 'grave', id: 3 }).length === 1, 'Evil cannot hurt graveyards when its enemy is Good');
   check(L.orderAttack(s, [z.id], { k: 'garden', id: 1 }).length === 1, 'there is no plot in an Evil fort to attack');
@@ -277,7 +283,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(clash(many('elf', 4), many('cyclops', 3)) === 0, 'at the same cost, 4 Elves beat 3 Cyclopes');
   check(clash(['elf'], ['cyclops']) === 0, 'one on one, the Elf beats the Cyclops');
   check(K.trebuchet.cost === 150 && K.trebuchet.speed < K.tank.speed, 'the trebuchet costs one and a half times what it did and is the slower engine');
-  check(K.trebuchet.dmg === K.tank.dmg * 4 && K.trebuchet.cd === K.tank.cd * 2, 'trebuchet: four times a tomato tank\'s hit, half as often');
+  check(K.trebuchet.dmg === K.tank.dmg * 4 && K.trebuchet.cd > K.tank.cd * 2, 'trebuchet: four times a tomato tank\'s hit, a little less than half as often');
   check(K.tank.speed > K.trebuchet.speed, 'the tomato tank is the faster of the two');
   check(K.troll.hp === K.barbarian.hp * 2 && K.troll.dmg === K.barbarian.dmg * 2 && Math.abs(K.troll.speed - K.barbarian.speed * 0.8) < 1e-9 && K.troll.cost === K.barbarian.cost * 2, 'Troll: twice a Barbarian\'s health, hit and cost, four fifths of its speed');
   check(clash(['barbarian'], ['troll']) === 1, 'a Troll beats a Barbarian');
@@ -292,7 +298,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['cyclops']) === 0, 'Swarm beats Shooter: 4 Peasants beat a Cyclops');
   check(duel(['elf', 'elf'], ['troll']) === 0, 'Shooter beats Bruiser: 2 Elves beat a Troll');
   check(clash(['barbarian'], ['cyclops', 'cyclops']) === 1, 'Shooter beats Bruiser: two Cyclopes beat a Barbarian');
-  check(clash(['barbarian'], ['cyclops']) === 0, 'known gap since the throw was slowed: one Barbarian beats one Cyclops');
+  check(clash(['barbarian'], ['cyclops']) === 1, 'Shooter beats Bruiser: with its extra damage on bruisers, one Cyclops beats one Barbarian');
   check(duel(['barbarian'], ['zombie', 'zombie', 'zombie', 'zombie']) === 0, 'Bruiser beats Swarm: a Barbarian beats 4 Zombies');
   check(duel(['peasant', 'peasant', 'peasant', 'peasant'], ['troll']) === 1, 'Bruiser beats Swarm: a Troll beats 4 Peasants');
   check(duel(['tank'], ['zombie']) === 1, 'Swarm beats Siege: a Zombie beats a tomato tank');
@@ -435,7 +441,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
         else if (r < 0.8) L.orderAttack(s, ids, { k: 'home', id: side });
         else if (r < 0.84) L.orderAttack(s, ids, { k: 'lot', id: lot });
         else if (r < 0.88) L.orderAttack(s, ids, { k: 'garden', id: side });
-        else if (r < 0.9) L.orderAttack(s, ids, { k: 'grave', id: Math.floor(rand() * 5) });
+        else if (r < 0.9) L.orderAttack(s, ids, { k: 'grave', id: Math.floor(rand() * s.graves.length) });
         else if (r < 0.92) L.orderAttack(s, ids, { k: 'field', id: side });
         else if (r < 0.94) L.orderHaul(s, ids);
         else if (r < 0.96) L.orderRepair(s, ids, Math.floor(rand() * 8));

@@ -672,8 +672,12 @@
       var sd = state.sides[side], tm = TEAMS[sd.team], rate = TUNE.incomeRate * L.incomeShare(state, side);
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
         '<span class="fort">' + (brains[side] ? 'Computer' : brains[1 - side] ? 'You' : FORT_NAME[side]) + ': ' + tm.name + '</span>' +
-        '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span> <span class="rate' + (rate <= 0 ? ' cut' : '') + '">' + (rate > 0 ? '+' + rate.toFixed(1) + ' a second' : 'cut off') + '</span></span>' +
+        '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span> <span class="rate' + (rate <= 0 ? ' cut' : '') + '">' + (rate > 0 ? '+' + rate.toFixed(1) + '/s' : 'cut off') + '</span></span>' +
         '<span class="chip">Units ' + L.unitCount(state, side) + '/' + TUNE.maxUnits + '</span>';
+      if (!brains[side]) {
+        var basic = L.trainList(state, { home: side })[0], q = state.homes[side].queue.length;
+        html += '<button type="button" class="buy" data-buy="' + side + '"' + (basic.ok ? '' : ' disabled title="' + esc(basic.why || '') + '"') + '>+ ' + esc(basic.name) + ' (' + basic.cost + ')' + (q ? ' x' + q : '') + '</button>';
+      }
       if (html !== lastHud[side]) { hudEls[side].innerHTML = html; hudEls[side].className = 'sidebox ' + sd.team + (side ? ' right' : ''); lastHud[side] = html; }
     }
   }
@@ -733,10 +737,10 @@
       }
     } else if (sel.kind === 'grave') {
       var g = state.graves[sel.id], standing = state.graves.filter(function (x) { return x.hp > 0; }).length;
-      h += '<span class="name">' + (g.big ? 'Big graveyard' : 'Graveyard') + '</span>';
+      h += '<span class="name">' + (g.inside ? 'Graveyard inside the walls' : g.owner >= 0 ? 'Graveyard by the keep' : 'Graveyard') + '</span>';
       if (g.hp <= 0) h += '<span class="why">Destroyed. Gone for the match.</span>';
       else h += '<span class="info">Health ' + Math.ceil(g.hp) + '/' + g.maxHp + '</span>';
-      h += '<span class="hint">Evil\'s bones come from the graveyards. ' + standing + ' of ' + state.graves.length + ' are standing, and each one lost costs Evil a fifth of its income. Select fighters and right-click a graveyard to attack it.</span>';
+      h += '<span class="hint">Evil\'s bones come from the graveyards. ' + standing + ' of ' + state.graves.length + ' are standing, and each one lost costs Evil an equal share of its income. Select fighters and right-click a graveyard to attack it.</span>';
     } else if (sel.kind === 'garden' || sel.kind === 'field') {
       var gd = sel.kind === 'field' ? state.fields[sel.side] : state.gardens[sel.side], tender = L.tenderOf(state, sel.side, sel.kind);
       h += '<span class="name">' + FORT_NAME[sel.side] + ': a plot</span>';
@@ -801,6 +805,15 @@
     else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.incite(state, id); });
     else if (act === 'haul' && sel && sel.kind === 'units') L.orderHaul(state, sel.ids);
     drawPanel();
+  });
+
+  hudEls.forEach(function (el) {
+    el.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest ? e.target.closest('button.buy') : null;
+      if (!b || b.disabled || !state) return;
+      var side = +b.getAttribute('data-buy');
+      if (!brains[side]) L.train(state, { home: side }, L.trainList(state, { home: side })[0].kind);
+    });
   });
 
   /* ---------- mouse and keys ---------- */
