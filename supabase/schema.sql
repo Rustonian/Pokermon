@@ -2765,3 +2765,51 @@ begin
 end $$;
 revoke all on function public.admin_games(int, timestamptz) from public, anon;
 grant execute on function public.admin_games(int, timestamptz) to authenticated;
+
+
+-- =====================================================================================================
+-- 25. Reactions in a game's chat (Dec 11): the Tavern's six (like, dislike, heart, draught, laugh, smh) on
+--   any message in a saved game's chat. Only the game's two players can see or add them. One of each kind
+--   per player per message; tapping it again takes it back. Like and dislike cancel each other out.
+--   Players never write the table directly: game_react() is the only way in. No realtime publication:
+--   the other player hears through the game's own channel, the same way a new message is announced.
+-- =====================================================================================================
+create table if not exists public.game_chat_reacts (
+  line_id bigint not null references public.game_chat (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh')),
+  created_at timestamptz not null default now(),
+  primary key (line_id, user_id, kind)
+);
+create index if not exists game_chat_reacts_user on public.game_chat_reacts (user_id);
+alter table public.game_chat_reacts enable row level security;
+revoke all on public.game_chat_reacts from anon, authenticated;
+grant select on public.game_chat_reacts to authenticated;
+drop policy if exists "players read their game chat reactions" on public.game_chat_reacts;
+create policy "players read their game chat reactions" on public.game_chat_reacts for select to authenticated
+  using (exists (select 1 from public.game_chat c join public.games g on g.id = c.game
+                 where c.id = game_chat_reacts.line_id and (select auth.uid()) in (g.host, g.guest)));
+
+-- react to a message in one of your games, or take the reaction back. Returns true when it is now on
+create or replace function public.game_react(p_id bigint, p_kind text)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_kind not in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh') then raise exception 'Unknown reaction.'; end if;
+  if not exists (select 1 from public.game_chat c join public.games g on g.id = c.game
+                 where c.id = p_id and me in (g.host, g.guest)) then raise exception 'That message is gone.'; end if;
+  if exists (select 1 from public.game_chat_reacts where line_id = p_id and user_id = me and kind = p_kind) then
+    delete from public.game_chat_reacts where line_id = p_id and user_id = me and kind = p_kind;
+    return false;
+  end if;
+  if p_kind in ('like', 'dislike') then
+    delete from public.game_chat_reacts where line_id = p_id and user_id = me and kind = case p_kind when 'like' then 'dislike' else 'like' end;
+  end if;
+  insert into public.game_chat_reacts (line_id, user_id, kind) values (p_id, me, p_kind);
+  return true;
+end $$;
+revoke all on function public.game_react(bigint, text) from public, anon;
+grant execute on function public.game_react(bigint, text) to authenticated;

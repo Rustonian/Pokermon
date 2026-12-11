@@ -2558,7 +2558,7 @@
   // schema.sql); a live room sends it straight between the two devices. Not in games against the computer.
   // (The old one-line-per-turn chat still shows in the log of games that used it.)
   const CHAT_MAX = 200;
-  const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, sending: false };
+  const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, sending: false, rx: [], rxLoaded: false, pick: null };
   function chatKey() { return app.mode === 'cloud' && cloud.id ? 'c:' + cloud.id : (app.mode === 'host' || app.mode === 'guest') && app.code ? 'r:' + app.code : null; }
   const chatSeenKey = k => 'pkm-chatseen-' + k;
   const chatRoomKey = k => 'pkm-chat-' + k;
@@ -2567,7 +2567,7 @@
   function chatSync() {
     const k = chatKey();
     if (k === gchat.key) return;
-    gchat.key = k; gchat.list = []; gchat.unread = 0; gchat.open = false; gchat.loaded = false;
+    gchat.key = k; gchat.list = []; gchat.unread = 0; gchat.open = false; gchat.loaded = false; gchat.rx = []; gchat.rxLoaded = false; gchat.pick = null;
     if (!k) return;
     if (k[0] === 'r') { gchat.list = store.get(chatRoomKey(k)) || []; chatCount(); }
     else chatLoad();
@@ -2593,6 +2593,7 @@
       gchat.list = rows.map(r => ({ c: 1, n: r.id, u: r.user_id, name: r.name, body: r.body, at: Date.parse(r.created_at) }));
       const fresh = gchat.list.filter(m => m.n > before && !chatMine(m));
       chatArrived(quiet && !first ? fresh : []);
+      chatRxLoad(k, quiet);
       if (gchat.again) { gchat.again = false; chatLoad(quiet); }
     }, () => { gchat.busy = false; if (gchat.again) { gchat.again = false; chatLoad(quiet); } });
   }
@@ -2648,13 +2649,71 @@
   function chatTime(ms) { return logTime(ms); }
   function chatHtml() {
     if (!gchat.list.length) return `<p class="muted cempty">No messages yet. Say hello to ${esc(app.view ? app.view.players[1 - app.view.me].name : 'your opponent')}.</p>`;
-    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}" title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${esc(m.body)}</div>`; }).join(''); // computers: one line each, between the two sides
+    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${esc(m.body)}${chatRxHtml(m)}</div>`; }).join(''); // computers: one line each, between the two sides
     let last = '';
     return gchat.list.map(m => {
       const mine = chatMine(m), t = chatTime(m.at), head = (mine ? 'You' : m.name) + ' · ' + t, show = head !== last; last = head; // a new sender or a new minute
-      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}">${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb">${esc(m.body)}</div></div>`;
+      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}${m.c && gchat.pick === m.n ? ' rxpick' : ''}"${m.c ? ` data-cm="${m.n}"` : ''}>${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb">${esc(m.body)}</div>${chatRxHtml(m)}</div>`;
     }).join('');
   }
+  // Reactions in a game's chat (Dec 11): the Tavern's six (RX) on any message of a saved game, yours or theirs.
+  // Phones: tap a bubble to open the six under it. Computers: they show at the end of the line under the pointer.
+  // Chips show what is on a message (yours lit up); tapping one adds yours or takes it back. Kept in
+  // game_chat_reacts (section 25 of schema.sql); the other player hears through the same ping as a message.
+  // Not in live rooms, whose messages never reach the database.
+  function chatRxOn() { return !!(gchat.key && gchat.key[0] === 'c' && ACCT.gameReact); }
+  function chatRxHtml(m) {
+    if (!m.c || !chatRxOn()) return '';
+    const me = ACCT.uid(), on = gchat.rx.filter(x => x.line_id === m.n);
+    const other = app.view ? app.view.players[1 - app.view.me].name : 'Your opponent';
+    const chips = RX.map(([k, ic, lb]) => {
+      const who = on.filter(x => x.kind === k); if (!who.length) return '';
+      const names = who.map(x => x.user_id === me ? 'You' : other).join(', ');
+      return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}">${ic}${who.length > 1 ? `<b>${who.length}</b>` : ''}</button>`;
+    }).join('');
+    const bar = `<span class="rxbar" role="group" aria-label="React">${RX.map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}</span>`;
+    return `${chips ? `<span class="treacts">${chips}</span>` : ''}${bar}`;
+  }
+  // the reactions on the messages in the list. tell: a refresh, so a new one from the other player on something you said gets a toast
+  function chatRxLoad(k, tell) {
+    if (!chatRxOn() || !ACCT.gameReacts) return;
+    const ids = gchat.list.filter(m => m.c).map(m => m.n);
+    if (!ids.length) { gchat.rx = []; gchat.rxLoaded = true; return; }
+    ACCT.gameReacts(ids).then(rows => {
+      if (gchat.key !== k) return;
+      const me = ACCT.uid(), old = gchat.rx, had = gchat.rxLoaded;
+      gchat.rx = rows; gchat.rxLoaded = true;
+      chatDraw();
+      if (!tell || !had || gchat.open) return;
+      const fresh = rows.filter(x => x.user_id !== me && !old.some(o => rxSame(o, x))).map(x => ({ x, m: gchat.list.find(m => m.n === x.line_id) })).filter(f => f.m && chatMine(f.m)).pop();
+      if (!fresh) return;
+      const r = RX.find(a => a[0] === fresh.x.kind), body = fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body;
+      toast(`${r ? r[1] : '💬'} ${fresh.m && app.view ? app.view.players[1 - app.view.me].name : 'Your opponent'} reacted to “${body}”`);
+    }, () => { }); // the table isn't there yet, or the network blinked: the chat still works
+  }
+  function chatRxSet(row, on) { gchat.rx = gchat.rx.filter(x => !rxSame(x, row)); if (on) gchat.rx.push(row); }
+  // your tap: shows at once, then the database settles it (a like takes back your dislike, and the other way)
+  function chatRxTap(id, kind) {
+    const me = ACCT.uid(), k = gchat.key, gid = cloud.id; if (!me || !chatRxOn()) return;
+    const row = { line_id: id, user_id: me, kind }, was = gchat.rx.some(x => rxSame(x, row));
+    chatRxSet(row, !was);
+    if (!was && (kind === 'like' || kind === 'dislike')) chatRxSet({ line_id: id, user_id: me, kind: kind === 'like' ? 'dislike' : 'like' }, false);
+    gchat.pick = null; chatDraw();
+    ACCT.gameReact(id, kind).then(on => {
+      if (gchat.key !== k) return;
+      if (on === was) { chatRxSet(row, on); chatDraw(); }
+      try { if (cloud.ch && cloud.id === gid) cloud.ch.send({ type: 'broadcast', event: 'c', payload: {} }); } catch (e) { }
+    }, e => { toast(e.message); if (gchat.key === k) chatRxLoad(k); });
+  }
+  // a click in a game's chat: a reaction, or (phones) the bubble itself, which opens the six under it
+  function chatClick(e) {
+    const msg = e.target.closest('[data-cm]'), id = msg ? +msg.dataset.cm : null;
+    const rb = e.target.closest('[data-rx]'); if (rb) { if (id != null) chatRxTap(id, rb.dataset.rx); return; }
+    if (!chatRxOn()) return;
+    if (msg && !desk() && e.target.closest('.cb')) { gchat.pick = gchat.pick === id ? null : id; chatDraw(); const box = $('#chatlist'), el = box && box.querySelector('.rxpick'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+    else if (gchat.pick != null) { gchat.pick = null; chatDraw(); }
+  }
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#chatlist')) chatClick(e); });
   // redraw the open chat panel and the button's unread number, without touching what is being typed
   function chatDraw() {
     const box = $('#chatlist');
