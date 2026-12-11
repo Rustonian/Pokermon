@@ -643,16 +643,17 @@ rules();
   const nums = d => JSON.stringify([d.cls, d.hp, d.retreat, d.attacks.map(a => Object.keys(a).filter(k => !['name', 'text', 'base'].includes(k)).sort().map(k => [k, a[k]]))]);
   for (const p of E.REGULAR) {
     const x = E.XDEF[p.id];
-    ok(!!x && !!X.players[p.id], 'Christmas deck', `${p.name} has no Christmas look`); if (!x) continue;
+    ok(!!x === !!X.players[p.id], 'Christmas deck', `${p.name}: its Christmas look and the list of looks disagree`); if (!x) continue; // most Players keep their Classic look
     ok(nums(x) === nums(p), 'Christmas deck', `${p.name} and ${x.name} do not have the same numbers`);
     ok(x.attacks.length === p.attacks.length && x.attacks.every((a, i) => a.name && a.base === p.attacks[i].name), 'Christmas deck', `${x.name}: an attack lost its name`);
     ok(!p.ability === !x.ability, 'Christmas deck', `${x.name}: ability mismatch`);
   }
-  for (const a of D.ACTIVITIES) ok(!!X.activities[a.id] && E.act({ xmas: true }, a.id).name === X.activities[a.id].name && E.act(null, a.id).name === a.name, 'Christmas deck', `Activity card ${a.name} has no Christmas name`);
-  ok(E.poolFor({ xmas: true }).length === E.REGULAR.length + X.only.length, 'Christmas deck', 'the Christmas pool is not the 36 plus the Christmas-only Players');
+  for (const a of D.ACTIVITIES) ok(E.act({ xmas: true }, a.id).name === (X.activities[a.id] ? X.activities[a.id].name : a.name) && E.act(null, a.id).name === a.name, 'Christmas deck', `Activity card ${a.name} is named wrongly`);
+  ok(Object.keys(X.players).length === 9 && X.only.join() === 'grinch,xmas_tree,sugar_plum,coal', 'Christmas deck', 'the Christmas deck is not the nine swaps and four additions Ruston chose on Dec 10');
+  ok(E.poolFor({ xmas: true }).length === E.REGULAR.length + X.only.length && !E.poolFor({ xmas: true }).some(p => p.event && !X.only.includes(p.id)), 'Christmas deck', 'the Christmas pool is not the 36 plus the listed Christmas-only Players');
   for (let s = 1; s <= 300; s++) {
     const st = E.newGame(['A', 'B'], seeded(s), { xmas: true }), cs = st.players.flatMap(P => Object.values(P.chars));
-    ok(st.xmas && cs.every(c => c.x === 1 && !old.includes(c.cid)), 'Christmas deck', `seed ${s}: a Christmas game dealt an old or unmarked Player`);
+    ok(st.xmas && cs.every(c => c.x === 1 && !old.includes(c.cid) && c.cid !== 'gingerbread'), 'Christmas deck', `seed ${s}: a Christmas game dealt an old or unmarked Player`);
     ok(cs.every(c => E.def(c).name === (E.XDEF[c.cid] || E.BY_ID[c.cid]).name), 'Christmas deck', `seed ${s}: a Player is not under its Christmas name`);
     const reg = E.newGame(['A', 'B'], seeded(s), {});
     ok(!reg.xmas && reg.players.every(P => Object.values(P.chars).every(c => !c.x && !D.PLAYERS.find(p => p.id === c.cid).event && E.def(c) === E.BY_ID[c.cid])), 'Christmas deck', `seed ${s}: a Classic game was touched by the Christmas deck`);
@@ -706,9 +707,9 @@ rules();
   // whole Christmas games: no Classic name may turn up in the log, the pop-ups or the coin flips, and no blank is left unfilled
   const xw = new Set(), cw = new Set();
   for (const p of E.poolFor({ xmas: true })) { xw.add(p.name); if (p.short) xw.add(p.short); if (p.ability) xw.add(p.ability.split(':')[0]); p.attacks.forEach(a => xw.add(a.name)); }
-  for (const a of D.ACTIVITIES) xw.add(X.activities[a.id].name);
-  for (const p of E.REGULAR) { cw.add(p.name); if (p.short) cw.add(p.short); if (p.ability) cw.add(p.ability.split(':')[0]); p.attacks.forEach(a => cw.add(a.name)); }
-  for (const a of D.ACTIVITIES) cw.add(a.name);
+  for (const a of D.ACTIVITIES) xw.add(E.act({ xmas: true }, a.id).name);
+  for (const p of E.REGULAR.filter(p => E.XDEF[p.id])) { cw.add(p.name); if (p.short) cw.add(p.short); if (p.ability) cw.add(p.ability.split(':')[0]); p.attacks.forEach(a => cw.add(a.name)); }
+  for (const a of D.ACTIVITIES) if (X.activities[a.id]) cw.add(a.name);
   const rx = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const xre = new RegExp([...xw].sort((a, b) => b.length - a.length).map(rx).join('|'), 'g');
   const cre = new RegExp('(?:^|[^A-Za-z])(' + [...cw].filter(w => !xw.has(w)).sort((a, b) => b.length - a.length).map(rx).join('|') + ')(?![A-Za-z])');
@@ -728,8 +729,8 @@ rules();
     }
   }
   Math.random = realRandom;
-  ok(lines > 2000 && acts > 50, 'Christmas deck', `the Christmas games said too little to check (${lines} lines, ${acts} Activity lines)`);
-  console.log(`  Christmas deck: ${lines.toLocaleString()} different log lines read, none with a Classic name`);
+  ok(lines > 2000 && (acts > 50 || !Object.keys(X.activities).length), 'Christmas deck', `the Christmas games said too little to check (${lines} lines, ${acts} Activity lines)`);
+  console.log(`  Christmas deck: ${lines.toLocaleString()} different log lines read, none with the Classic name of a Player in Christmas clothes`);
 }
 console.log(`  Single rule checks done`);
 console.log('');

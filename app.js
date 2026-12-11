@@ -58,8 +58,8 @@
     return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
   }
   // ---------- Christmas ----------
-  // The Christmas deck (SKINS and SEASON in data.js): the regular Players under Christmas names and icons, plus the
-  // Christmas-only Players. Every game started December 16 through 25 (Central time) is dealt from it, and so is every
+  // The Christmas deck (SKINS and SEASON in data.js): the regular deck, with a few Players under Christmas names and
+  // icons and a few Christmas-only Players added. Every game started December 16 through 25 (Central time) is dealt from it, and so is every
   // Christmas Tournament game. A game keeps the deck it was dealt until it ends.
   const XMAS = { slug: 'xmas-2026', dates: E.DATA.SEASON.xmas.dates };
   function holiday() { return E.season() === 'xmas'; }
@@ -67,8 +67,8 @@
   const XWORDS = (() => { const m = {}; for (const a of E.DATA.ACTIVITIES) m[a.name] = E.act({ xmas: true }, a.id).name;
     for (const p of E.REGULAR) if (p.ability) { const k = p.ability.split(':')[0]; m[k] = E.abilName({ xmas: true }, k); }
     const keys = Object.keys(m).filter(k => m[k] !== k).sort((a, b) => b.length - a.length);
-    return { m, re: new RegExp('\\b(' + keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'g') }; })();
-  function xs(t) { return app.view && app.view.xmas ? String(t).replace(XWORDS.re, k => XWORDS.m[k]) : t; }
+    return { m, n: keys.length, re: new RegExp('\\b(' + keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'g') }; })();
+  function xs(t) { return app.view && app.view.xmas && XWORDS.n ? String(t).replace(XWORDS.re, k => XWORDS.m[k]) : t; }
   // xmas: true for a tournament game; left out, the season decides
   function freshGame(names, teams, xmas) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
 
@@ -1438,7 +1438,7 @@
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
-      <p><b>Every match is a Classic game played with the Christmas deck</b>: the ${E.REGULAR.length} regular Players under Christmas names, plus ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')}, who are Christmas only. Same cards, same numbers. Your 5 Players are dealt at random.</p>
+      <p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>
       ${t.daily ? `<p><b>One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
       ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.</p>` : ''}
       <p><b>At midnight an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
@@ -3884,7 +3884,7 @@
     if (free.length) groups.push(`<h4 class="rhead">♥ Classless (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     // In the Christmas season this lists the Christmas deck; the rest of the year, the Classic one.
     if (ranks) loadCardRanks();
-    return `${xm ? `<p>🎄 <b>The Christmas deck is in play through December 25.</b> The same ${E.REGULAR.length} Players under Christmas names, plus ${deck.length - E.REGULAR.length} that are Christmas only. The Classic deck is back on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
+    return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
       ${groups.join('')}`;
   }
   // ---------- card rankings on the character list ----------
@@ -4828,7 +4828,7 @@
   // changes a game. A card's rules text is the Classic text with the Players' names swapped for their Christmas ones.
   function xmasCards() {
     const S = E.DATA.SKINS.xmas;
-    const cards = E.REGULAR.map(d => E.XDEF[d.id] ? Object.assign({}, E.XDEF[d.id], { was: d.name }) : Object.assign({}, d, { was: null, missing: true }));
+    const cards = E.REGULAR.filter(d => E.XDEF[d.id]).map(d => Object.assign({}, E.XDEF[d.id], { was: d.name })); // only the Players that change
     const only = (S.only || []).map(id => E.BY_ID[id]).filter(Boolean).map(d => Object.assign({}, d, { was: null }))
       .concat((S.extras || []).map(d => Object.assign({}, d, { was: null, unbuilt: true })));
     return { cards, only };
@@ -4843,12 +4843,12 @@
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const groups = ['magic', 'brute', 'cunning', 'royal'].map(c => {
       const list = X.cards.filter(p => p.cls === c);
+      if (!list.length) return '';
       return `<h4 class="rhead">${suitSym(c)} ${CL(c).name} (${list.length}) <small>${CL(c).beats ? 'beats ' + CL(CL(c).beats).name : 'no class bonus, no weakness'}</small></h4>${list.map(row).join('')}`;
     });
     groups.push(`<h4 class="rhead">🎄 Christmas only (${X.only.length}) <small>not in the Classic deck</small></h4>${X.only.map(row).join('')}`);
     openSheet(`<div class="detail"><h3>🎄 Christmas deck</h3>
-      <p>Only admins see this. A preview of the ${X.cards.length + X.only.length} Christmas Players: the ${X.cards.length} regular Players under their Christmas names, and ${X.only.length} that are Christmas only. Same cards, same numbers. Every game started ${XMAS.dates} is dealt from this deck.</p>
-      <h4 class="rhead">Activity cards</h4>${E.DATA.ACTIVITIES.map(a => `<div class="nline"><span>${E.act({ xmas: true }, a.id).icon}</span><div><b>${esc(E.act({ xmas: true }, a.id).name)}</b> · Classic: ${esc(a.name)}</div></div>`).join('')}
+      <p>Only admins see this. What changes in every game started ${XMAS.dates}: ${X.cards.length} regular Players go by a Christmas name and icon (same cards, same numbers), and ${X.only.length} Christmas-only Players join the deck. The other ${E.REGULAR.length - X.cards.length} Players and all the Activity cards stay as they are.</p>
       ${groups.join('')}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
@@ -4950,7 +4950,7 @@
   const NEWS = {
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen by midnight Tuesday, December 15; play starts Wednesday the 16th.", '🎄'],
-      [null, `<b>The Christmas deck</b> takes over for every game started ${XMAS.dates}, tournament or not: the same Players under Christmas names, plus a few that are Christmas only.`, '🎁'],
+      [null, `<b>Christmas comes to the deck</b> for every game started ${XMAS.dates}, tournament or not: a few Christmas Players join, and a few of the regulars dress for the season.`, '🎁'],
     ],
     added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
       ['dragon', "<b>Backdraft</b> takes two turns: he inhales first, then breathes 120. You can see it coming, so get out of the way or knock him out."],
