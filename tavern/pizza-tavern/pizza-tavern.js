@@ -340,6 +340,7 @@
     const dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt;
     if (mode === 'play') G.step(s, dt);
     for (const e of s.events) handle(e); s.events.length = 0;
+    if (Math.abs(cookAt(s.lane) - cookX) > F.laneW * 1.5) cookX = cookAt(s.lane); // going round the end: no slide across the room
     cookX += (cookAt(s.lane) - cookX) * Math.min(1, dt * 28);
     if (banner) { banner.t += dt; if (banner.t >= banner.T) banner = null; }
     for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < f.T);
@@ -357,10 +358,10 @@
   }
 
   // ---------- taps, buttons and keys ----------
-  canvas.addEventListener('pointerdown', e => {
-    e.preventDefault(); if (mode !== 'play') return;
-    const r = canvas.getBoundingClientRect(); G.moveTo(s, Math.floor((e.clientX - r.left) / r.width * F.lanes));
-  });
+  // moving is by the two arrow buttons only. Tapping the room does nothing.
+  canvas.addEventListener('pointerdown', e => e.preventDefault());
+  function step(id, d) { if (mode !== 'play') return; G.move(s, d); const b = $(id); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 90); }
+  for (const [id, d] of [['left', -1], ['right', 1]]) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); step(id, d); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
   function press(kind) { if (mode !== 'play') return; G.tap(s, kind); const b = $('key-' + kind); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 90); }
   for (const kind of G.ORDERS) { const b = $('key-' + kind); b.addEventListener('pointerdown', e => { e.preventDefault(); press(kind); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
   const KEYS = { z: 'light', x: 'dark', c: 'cheese', v: 'pepperoni', b: 'supreme' };
@@ -368,8 +369,8 @@
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (mode !== 'play') { if ((k === ' ' || k === 'Enter') && (mode === 'start' || performance.now() - overAt > 1300)) { e.preventDefault(); start(); } return; }
-    if (k === 'ArrowLeft') { e.preventDefault(); G.move(s, -1); }
-    else if (k === 'ArrowRight') { e.preventDefault(); G.move(s, 1); }
+    if (k === 'ArrowLeft') { e.preventDefault(); step('left', -1); }
+    else if (k === 'ArrowRight') { e.preventDefault(); step('right', 1); }
     else if (KEYS[k]) press(KEYS[k]);
   });
   $('start').addEventListener('click', start); $('again').addEventListener('click', start);

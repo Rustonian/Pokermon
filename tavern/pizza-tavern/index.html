@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="pizza-tavern.css?v=4">
+<link rel="stylesheet" href="pizza-tavern.css?v=5">
 </head>
 <body>
 <main id="pt">
@@ -26,11 +26,11 @@
   </div>
 
   <div class="stage">
-    <canvas id="room" aria-label="The tavern: four lanes of guests. Tap a lane to stand in it."></canvas>
+    <canvas id="room" aria-label="The tavern: four lanes of guests."></canvas>
     <div class="overlay" id="startCard">
       <div class="title">Open up</div>
       <p>Tap a menu item to make it: 1 second to pour a beer, 2 to fire a pizza. When the ring is full, tap it again to send it up your lane.</p>
-      <p>Tap a lane to stand in it. A wrong order, a send that reaches no one, or a guest at the counter costs a life.</p>
+      <p>Move with the two arrows. A wrong order, a send that reaches no one, or a guest at the counter costs a life.</p>
       <button class="big" id="start" type="button">Start</button>
     </div>
     <div class="overlay hidden" id="overCard">
@@ -48,7 +48,11 @@
     <button class="key pizza" id="key-pepperoni" type="button" aria-label="Pepperoni pizza"><canvas width="112" height="112"></canvas><b>Pepperoni</b><i>Fire</i></button>
     <button class="key pizza" id="key-supreme" type="button" aria-label="Supreme pizza"><canvas width="112" height="112"></canvas><b>Supreme</b><i>Fire</i></button>
   </div>
-  <p class="keys">Keyboard: ← → pick a lane. Z light beer, X dark beer, C cheese, V pepperoni, B supreme.</p>
+  <div class="arrows">
+    <button class="arrow" id="left" type="button" aria-label="Move left">◀</button>
+    <button class="arrow" id="right" type="button" aria-label="Move right">▶</button>
+  </div>
+  <p class="keys">Keyboard: ← → move. Z light beer, X dark beer, C cheese, V pepperoni, B supreme.</p>
 
   <details class="how">
     <summary>How to play</summary>
@@ -56,7 +60,8 @@
       <li>Every guest shows what they want: a light beer, a dark beer, a cheese pizza, a pepperoni pizza or a supreme pizza. Now and then a guest wants a beer and a pizza, and needs both before they leave.</li>
       <li>Tap an item on the menu to start it. A beer takes 1 second to pour and a pizza takes 2 seconds to fire. The ring fills clockwise.</li>
       <li>You can have one beer and one pizza going at a time. Starting a different beer or pizza replaces the one you had.</li>
-      <li>Tap a lane to jump to it. When an item's ring is full, tap it again to slide it up your lane.</li>
+      <li>The two arrows move you one lane left or right. Going right from the far right lane brings you round to the far left, and the other way too.</li>
+      <li>When an item's ring is full, tap it again to slide it up your lane.</li>
       <li>The right order sends the guest back out happy. That is one point.</li>
       <li>You lose a life for a wrong order, for anything that reaches no one, and for any guest who gets to the counter.</li>
     </ol>
@@ -64,7 +69,7 @@
   </details>
   <a class="back" href="../../">Back to the card table</a>
 </main>
-<script src="logic.js?v=4"></script>
-<script src="pizza-tavern.js?v=4"></script>
+<script src="logic.js?v=5"></script>
+<script src="pizza-tavern.js?v=5"></script>
 </body>
 </html>

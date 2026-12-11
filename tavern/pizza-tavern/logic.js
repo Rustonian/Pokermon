@@ -97,7 +97,8 @@
     lane = clamp(Math.round(lane), 0, FIELD.lanes - 1);
     if (lane !== s.lane) { s.lane = lane; s.events.push({ type: 'move', lane }); }
   }
-  function move(s, d) { moveTo(s, s.lane + d); }
+  // the two arrow buttons: one lane left or right. Going off one end brings you round to the other.
+  function move(s, d) { moveTo(s, ((s.lane + d) % FIELD.lanes + FIELD.lanes) % FIELD.lanes); }
   const isBeer = kind => BEERS.includes(kind);
   const slotOf = (s, kind) => isBeer(kind) ? s.beer : s.pizza;
   const loadTime = kind => isBeer(kind) ? TUNE.pourTime : TUNE.cookTime;

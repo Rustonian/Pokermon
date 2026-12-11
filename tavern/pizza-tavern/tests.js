@@ -55,13 +55,16 @@ for (const kind of L.ORDERS) { const s = quiet(), need = L.loadTime(kind); L.mov
   ok(L.tap(s, 'nonsense') === 'none', 'a tap on something not on the menu does nothing');
 }
 
-// 3. moving: tap a lane to jump to it, arrows step, edges hold
+// 3. moving: the arrows step one lane and wrap round at the ends (moveTo is the direct jump the arrows are built on)
 { const s = quiet();
   for (let l = 0; l < F.lanes; l++) { L.moveTo(s, l); ok(s.lane === l, 'tapping lane ' + l + ' should jump there'); }
   L.moveTo(s, 99); ok(s.lane === F.lanes - 1, 'a tap past the right edge should land in the last lane');
   L.moveTo(s, -5); ok(s.lane === 0, 'a tap past the left edge should land in the first lane');
-  L.move(s, -1); ok(s.lane === 0, 'left arrow at the left edge should stay put');
   L.move(s, 1); L.move(s, 1); ok(s.lane === 2, 'right arrow should step one lane at a time');
+  L.move(s, -1); ok(s.lane === 1, 'left arrow should step one lane back');
+  L.moveTo(s, F.lanes - 1); L.move(s, 1); ok(s.lane === 0, 'right arrow at the far right should bring you round to the far left');
+  L.move(s, -1); ok(s.lane === F.lanes - 1, 'left arrow at the far left should bring you round to the far right');
+  for (let i = 0; i < F.lanes; i++) L.move(s, 1); ok(s.lane === F.lanes - 1, 'four taps right should bring you back where you started');
 }
 
 // 4. the right order serves the guest: a point, no life lost, and the guest is pushed back out
@@ -236,7 +239,7 @@ function bot(s) {
   }
   need.sort((a, b) => b.y - a.y); front.sort((a, b) => b.y - a.y);
   // 1. something ready that a front guest wants: go there and send it
-  for (const g of front) { const k = g.wants.find(k => L.itemState(s, k) === 'ready'); if (k) return s.lane !== g.lane ? L.moveTo(s, g.lane) : L.tap(s, k); }
+  for (const g of front) { const k = g.wants.find(k => L.itemState(s, k) === 'ready'); if (k) return s.lane !== g.lane ? L.move(s, (g.lane - s.lane + F.lanes) % F.lanes <= F.lanes / 2 ? 1 : -1) : L.tap(s, k); }
   // 2. otherwise start what the nearest guests need: one beer and one pizza
   const wanted = need.flatMap(g => g.wants);
   for (const beer of [true, false]) { const sl = beer ? s.beer : s.pizza; const k = wanted.find(k => L.isBeer(k) === beer);
