@@ -19,7 +19,6 @@
   var paused = false, speed = 1, clock = 0;
   var mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, drag: false, inside: false };
   var floaters = [], pings = [], fx = [], decals = [], flash = 0;
-  var GHOSTS = 4;                 // Evil's bone collectors. They are decoration: nothing can touch them and they touch nothing.
   var lastPanel = '', lastHud = ['', ''];
   var FORT_NAME = ['Left fort', 'Right fort'];
   var WALL_NAME = ['top wall', 'right wall', 'bottom wall', 'left wall'];
@@ -63,10 +62,6 @@
       { k: '#2b2b36', g: '#7dff6a' },
       { k: '#3a2a26', g: '#ffb04a' }
     ],
-    ghost: [
-      { w: '#e8f0f4', d: '#2a2a3a', m: '#55607a', t: '#b9a6e0' },
-      { w: '#d8f4dc', d: '#2a2a3a', m: '#55607a', t: '#f0b070' }
-    ],
     zombie: [
       { z: '#8fae7a', d: '#2a1c1c', m: '#4a2a2a', r: '#6a5a48' },
       { z: '#b0a8c8', d: '#2a1c1c', m: '#4a2a2a', r: '#3f5a8a' }
@@ -105,7 +100,6 @@
     alchemist: ['...hh...', '..hhhh..', '.hhhhhh.', '..sdds..', '..ssss..', '.rrrrrr.', 'srrrrrrs', '.rrrrrr.', '.rrrrrr.'],
     necromancer: ['..hhhh..', '.hhhhhh.', '.hwwwwh.', '.hdwwdh.', '..wwww..', '.rrrrrr.', 'wrrrrrrw', '.rrrrrr.', '.rrrrrr.'],
     skeleton: ['..kkkk..', '.kkkkkk.', '.kgkkgk.', '..kkkk..', '...kk...', '.kkkkkk.', 'k.kkkk.k', '..kkkk..'],
-    ghost: ['..wwww..', '.wwwwww.', '.wdwwdw.', '.wwwwww.', '.wwmmww.', '.wwwwww.', 'twwwwwwt', '.wwwwww.'],
     zombie: ['..zzzz..', '.zzzzzz.', '.zdzzdz.', '..zmmz..', '..rrrr..', 'zzrrrrzz', '..rrrr..', '..rrrr..'],
     troll: ['...tttt...', '..tttttt..', '..tdttdt..', '..twttwt..', '.tttttttt.', 'tttllllttt', 'tt.llll.tt', 'tt.llll.tt', 'tt.llll.tt', '...llll...'],
     cyclops: ['...cccc...', '..cccccc..', '..cwwwwc..', '..cwddwc..', '..cccccc..', '.cccmmccc.', 'cccvvvvccc', 'cc.vvvv.cc', 'cc.vvvv.cc', '...vvvv...']
@@ -128,7 +122,6 @@
     alchemist: [['.rrrrrr.', '..b..b..'], ['.rrrrrr.', '...bb...']],
     necromancer: [['.rrrrrr.', '..b..b..'], ['.rrrrrr.', '...bb...']],
     skeleton: [['..k..k..', '..k..k..'], ['...kk...', '..k..k..']],
-    ghost: [['.ww.ww.w', '.w...w..'], ['w.ww.ww.', '..w...w.']],
     zombie: [['..z..z..', '..z..z..'], ['...zz...', '..z..z..']],
     troll: [['...t..t...', '..tt..tt..'], ['....tt....', '..tt..tt..']],
     cyclops: [['...c..c...', '..cc..cc..'], ['....cc....', '..cc..cc..']]
@@ -589,33 +582,6 @@
     if (u.hp < u.maxHp || chosen) bar(cx - 9, cy - z.h - 3, 18, u.hp / u.maxHp);
   }
 
-  /* Evil's Ghosts drift between the graveyards and the keep carrying bones. Pure decoration. */
-  function ghostSpot(side, i) {
-    var home = state.homes[side].rect, hx = home.x + 1.5, hy = home.y + 0.6;
-    var standing = state.graves.filter(function (g) { return g.hp > 0; });
-    if (!standing.length) return { x: hx + Math.cos(clock * 0.6 + i * 1.6) * 2.8, y: hy + 1 + Math.sin(clock * 0.6 + i * 1.6) * 2, carry: false };
-    var t = clock / 20 + i / GHOSTS + side * 0.37, trip = Math.floor(t), frac = t - trip;
-    var g = standing[(trip * 3 + i) % standing.length];
-    var gx = g.rect.x + g.rect.w / 2 + (i % 2 ? 0.7 : -0.7), gy = g.rect.y + g.rect.h / 2 + (i > 1 ? 0.5 : -0.3);
-    if (frac < 0.44) { var a = frac / 0.44; return { x: hx + (gx - hx) * a, y: hy + (gy - hy) * a, carry: false }; }
-    if (frac < 0.56) return { x: gx, y: gy, carry: frac > 0.5, dig: true };
-    var b = (frac - 0.56) / 0.44;
-    return { x: gx + (hx - gx) * b, y: gy + (hy - gy) * b, carry: true };
-  }
-  function drawGhosts() {
-    for (var side = 0; side < 2; side++) {
-      if (teamOf(side) !== 'evil') continue;
-      var pal = PAL.ghost[altOf(side)];
-      for (var i = 0; i < GHOSTS; i++) {
-        var g = ghostSpot(side, i), X = Math.round(g.x * CELL) - 8, Y = Math.round(g.y * CELL) - 22 + Math.round(Math.sin(clock * 3 + i * 2 + side) * 2) + (g.dig ? Math.floor(clock * 4) % 2 * 2 : 0);
-        ctx.globalAlpha = 0.72;
-        drawSprite(SPRITE.ghost, pal, X, Y, 2);
-        drawSprite(LEGS.ghost[Math.floor(clock * 4 + i) % 2], pal, X, Y + 16, 2);
-        ctx.globalAlpha = 1;
-        if (g.carry) drawBone(X + 4, Y - 6);
-      }
-    }
-  }
 
   function drawShots() {
     for (var i = 0; i < state.shots.length; i++) {
@@ -706,7 +672,6 @@
         if (t.home.hp < t.home.maxHp) bar(X + 8, Y - 22, 44, t.home.hp / t.home.maxHp);
       } else drawUnit(t.unit, ids.indexOf(t.unit.id) >= 0);
     });
-    drawGhosts();
     drawShots();
     drawFx();
 
