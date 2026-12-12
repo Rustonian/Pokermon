@@ -11,9 +11,7 @@
   let s = G.newGame();
   let mode = 'start';            // start | play | over
   let overAt = 0, cookX = 0, lastSend = -9, sendKind = '';
-  let floats = [], splats = [], hurtFlash = 0, shake = 0, clock = 0, banner = null;
-  // each place has its own light, laid over the same room
-  const TINTS = ['#00000000', '#2f9e3a26', '#2a6fd026', '#8a4ad02b', '#d0a02a24'];
+  let floats = [], splats = [], hurtFlash = 0, healFlash = 0, shake = 0, clock = 0, banner = null;
 
   // where things sit in a lane: the guest walks down the left side, their table runs down the right
   const laneX = l => l * F.laneW;
@@ -95,45 +93,143 @@
   }
   function drawOrder(c, kind, x, y, k) { if (kind === 'light' || kind === 'dark') drawMug(c, x, y, k, kind === 'dark'); else drawPie(c, x, y, k, kind); }
 
-  // ---------- the room, drawn once ----------
-  const BG = 3, bg = document.createElement('canvas'); bg.width = F.w * BG; bg.height = F.h * BG;
-  (function paintRoom() {
-    const b = bg.getContext('2d'); b.scale(BG, BG);
+  // ---------- the rooms: one for each place, each drawn once ----------
+  const BG = 3;
+  function paintRoom(key) {
+    const cv = document.createElement('canvas'); cv.width = F.w * BG; cv.height = F.h * BG;
+    const b = cv.getContext('2d'); b.scale(BG, BG);
     let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    // floorboards
-    rect(b, 0, 0, F.w, F.h, '#3a2414');
-    for (let y = F.topY; y < F.counterY; y += 11) { rect(b, 0, y, F.w, 1, '#00000035'); for (let i = 0; i < 4; i++) rect(b, r() * F.w, y + 1, 1, 10, '#00000028'); }
-    for (let i = 0; i < 160; i++) rect(b, r() * F.w, F.topY + r() * (F.counterY - F.topY), 2 + r() * 5, 1, r() < 0.5 ? '#ffffff0a' : '#00000020');
-    // the four long tables
-    for (let l = 0; l < F.lanes; l++) {
+    const top = F.topY, bot = F.counterY, len = bot - top;
+    // a doorway for one lane: an arch in the back wall
+    const door = (x, frame, from, to, w) => {
+      b.fillStyle = frame; b.beginPath(); b.moveTo(x - w, top); b.lineTo(x - w, 14); b.arc(x, 14, w, Math.PI, 0); b.lineTo(x + w, top); b.fill();
+      const glow = b.createLinearGradient(0, 4, 0, top); glow.addColorStop(0, from); glow.addColorStop(1, to);
+      b.fillStyle = glow; b.beginPath(); b.moveTo(x - w + 2.5, top); b.lineTo(x - w + 2.5, 14); b.arc(x, 14, w - 2.5, Math.PI, 0); b.lineTo(x + w - 2.5, top); b.fill();
+    };
+    // one long table: top, light edge, dark edge
+    const table = (l, face, lite, dark) => {
       const x = tableX(l) - 8;
-      rect(b, x + 2, F.topY + 6, 16, F.counterY - F.topY - 2, '#00000040');
-      rect(b, x, F.topY + 4, 16, F.counterY - F.topY - 2, '#8f5e31');
-      rect(b, x, F.topY + 4, 2, F.counterY - F.topY - 2, '#b07a44'); rect(b, x + 14, F.topY + 4, 2, F.counterY - F.topY - 2, '#5e3a1a');
-      for (let y = F.topY + 20; y < F.counterY; y += 22) rect(b, x + 2, y, 12, 1, '#5e3a1a88');
-      if (l > 0) rect(b, laneX(l), F.topY, 1, F.counterY - F.topY, '#00000030');
+      rect(b, x + 2, top + 6, 16, len - 2, '#00000040');
+      rect(b, x, top + 4, 16, len - 2, face); rect(b, x, top + 4, 2, len - 2, lite); rect(b, x + 14, top + 4, 2, len - 2, dark);
+      return x;
+    };
+    const laneLines = col => { for (let l = 1; l < F.lanes; l++) rect(b, laneX(l), top, 1, len, col); };
+
+    if (key === 'market') {
+      // Goblin Market: an open-air night market. Trodden dirt, crate tables, striped tents, green lanterns.
+      rect(b, 0, 0, F.w, F.h, '#4f4127');
+      for (let i = 0; i < 260; i++) rect(b, r() * F.w, top + r() * len, 1 + r() * 3, 1, r() < 0.5 ? '#ffffff10' : '#00000026');
+      for (let i = 0; i < 46; i++) { const x = r() * F.w, y = top + 8 + r() * (len - 10); rect(b, x, y, 1, 3, '#4f8a2e'); rect(b, x + 1.5, y + 1, 1, 2, '#6aa83a'); rect(b, x - 1.5, y + 1, 1, 2, '#3f6f24'); }
+      for (let i = 0; i < 26; i++) ellipse(b, r() * F.w, top + 8 + r() * (len - 10), 1.6, 1, r() < 0.5 ? '#8a8272' : '#6b6456');
+      for (let l = 0; l < F.lanes; l++) { // tables made of crates pushed together
+        const x = table(l, '#a8813f', '#c9a25a', '#6e5024');
+        for (let y = top + 4; y < bot; y += 18) { rect(b, x, y, 16, 1, '#5a3f1a'); rect(b, x + 5, y + 1, 1, 17, '#5a3f1a66'); rect(b, x + 10, y + 1, 1, 17, '#5a3f1a66'); rect(b, x + 1, y + 2, 1.5, 1.5, '#3a2a12'); rect(b, x + 13.5, y + 2, 1.5, 1.5, '#3a2a12'); }
+      }
+      laneLines('#00000026');
+      // the back: a night sky over a row of stalls
+      const sky = b.createLinearGradient(0, 0, 0, top); sky.addColorStop(0, '#101a2e'); sky.addColorStop(1, '#24304a');
+      b.fillStyle = sky; b.fillRect(0, 0, F.w, top);
+      for (let i = 0; i < 26; i++) rect(b, r() * F.w, r() * 12, 1, 1, '#ffffff99');
+      rect(b, 0, 20, F.w, top - 20, '#5a3d1e'); for (let x = 0; x < F.w; x += 7) { rect(b, x, 20, 1, top - 20, '#00000045'); poly(b, [x, 20, x + 3.5, 16, x + 7, 20], '#5a3d1e'); }
+      for (let l = 0; l < F.lanes; l++) {
+        const x = guestX(l);
+        rect(b, x - 11, 12, 22, top - 12, '#2a1c0e'); const glow = b.createLinearGradient(0, 12, 0, top); glow.addColorStop(0, '#0a0d08'); glow.addColorStop(1, '#3a3a16'); b.fillStyle = glow; b.fillRect(x - 9, 14, 18, top - 14);
+        // striped awning
+        for (let i = 0; i < 6; i++) poly(b, [x - 14 + i * 4.7, 6, x - 14 + (i + 1) * 4.7, 6, x - 16 + (i + 1) * 5.4, 15, x - 16 + i * 5.4, 15], i % 2 ? '#efe6cf' : '#3f8f3a');
+        for (let i = 0; i < 6; i++) { b.fillStyle = i % 2 ? '#efe6cf' : '#3f8f3a'; b.beginPath(); b.arc(x - 16 + i * 5.4 + 2.7, 15, 2.7, 0, Math.PI); b.fill(); }
+        // a green lantern on a pole
+        const tx = tableX(l); rect(b, tx - 0.75, 8, 1.5, 22, '#2a1c0e'); circle(b, tx, 15, 7, '#8dff6a1c'); rrect(b, tx - 3, 11, 6, 8, 2); b.fillStyle = '#5fd24a'; b.fill(); rect(b, tx - 1.2, 13, 2.4, 4, '#e6ffb0'); rect(b, tx - 3.5, 10, 7, 1.5, '#2a1c0e'); rect(b, tx - 3.5, 18.5, 7, 1.5, '#2a1c0e');
+      }
+      rect(b, 0, top, F.w, 3, '#00000055');
+      // your stall: a plank counter with a striped cloth front
+      rect(b, 0, bot + 18, F.w, F.h - bot - 18, '#3a2e1a'); for (let i = 0; i < 60; i++) rect(b, r() * F.w, bot + 19 + r() * 34, 2, 1, '#00000030');
+      rect(b, 0, bot + 3, F.w, 15, '#a8813f'); rect(b, 0, bot + 3, F.w, 3, '#c9a25a');
+      for (let x = 0; x < F.w; x += 10) rect(b, x, bot + 9, 10, 9, (x / 10) % 2 ? '#efe6cf' : '#3f8f3a');
+      rect(b, 0, bot + 8, F.w, 1, '#00000050'); rect(b, 0, bot + 1, F.w, 2, '#00000050');
+    } else if (key === 'tower') {
+      // Wizard Tower: cold blue flagstones, a rune circle, starry windows, crystal lamps.
+      rect(b, 0, 0, F.w, F.h, '#2a2b4e');
+      for (let y = top, row = 0; y < bot; y += 15, row++) { rect(b, 0, y, F.w, 1, '#00000045'); for (let x = (row % 2) * 12.5; x < F.w; x += 25) rect(b, x, y, 1, 15, '#00000045'); for (let i = 0; i < 5; i++) rect(b, r() * F.w, y + 2 + r() * 11, 3 + r() * 5, 1, r() < 0.5 ? '#ffffff0d' : '#00000024'); }
+      b.strokeStyle = '#7fe8ff30'; b.lineWidth = 1.2; for (const R of [58, 50, 30]) { b.beginPath(); b.arc(F.w / 2, top + len / 2, R, 0, 7); b.stroke(); }
+      b.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 2.513, x = F.w / 2 + Math.cos(a) * 50, y = top + len / 2 + Math.sin(a) * 50; if (i) b.lineTo(x, y); else b.moveTo(x, y); } b.closePath(); b.stroke();
+      for (let i = 0; i < 10; i++) { const a = i * 0.628, x = F.w / 2 + Math.cos(a) * 54, y = top + len / 2 + Math.sin(a) * 54; rect(b, x - 1, y - 1.5, 2, 3, '#7fe8ff40'); rect(b, x - 1.5, y - 0.5, 3, 1, '#7fe8ff40'); }
+      for (let l = 0; l < F.lanes; l++) { // dark tables with a glowing edge
+        const x = table(l, '#3b2a5c', '#7fe8ffaa', '#1e1436');
+        for (let y = top + 20; y < bot; y += 22) { rect(b, x + 2, y, 12, 1, '#1e143688'); poly(b, [x + 8, y - 9, x + 10, y - 6, x + 8, y - 3, x + 6, y - 6], '#7fe8ff38'); }
+      }
+      laneLines('#00000030');
+      // the back wall: dark brick, stars through tall windows
+      rect(b, 0, 0, F.w, top, '#1c1a3a');
+      for (let y = 0; y < top; y += 7) { rect(b, 0, y, F.w, 1, '#00000050'); for (let x = (y / 7 % 2) * 9; x < F.w; x += 18) rect(b, x, y, 1, 7, '#00000050'); }
+      for (let l = 0; l < F.lanes; l++) {
+        door(guestX(l), '#0e0c22', '#0a0618', '#5a2f9a', 12);
+        const tx = tableX(l);
+        b.fillStyle = '#070a1c'; b.beginPath(); b.moveTo(tx - 5, 27); b.lineTo(tx - 5, 10); b.arc(tx, 10, 5, Math.PI, 0); b.lineTo(tx + 5, 27); b.fill();
+        for (let i = 0; i < 5; i++) rect(b, tx - 4 + r() * 7, 7 + r() * 18, 1, 1, i % 2 ? '#ffffffcc' : '#7fe8ff');
+        rect(b, tx - 0.4, 5, 0.8, 22, '#1c1a3a'); rect(b, tx - 5, 17, 10, 0.8, '#1c1a3a');
+        // a floating crystal lamp
+        circle(b, tx, 30, 6, '#7fe8ff22'); poly(b, [tx, 25.5, tx + 2.6, 30, tx, 34, tx - 2.6, 30], '#7fe8ff', '#e8fbff', 0.5);
+      }
+      rect(b, 0, top, F.w, 3, '#00000066');
+      // the counter: dark stone with a glowing trim, and a kitchen of blue tiles
+      rect(b, 0, bot + 18, F.w, F.h - bot - 18, '#1a1936');
+      for (let x = 0; x < F.w; x += 12) rect(b, x, bot + 18, 1, F.h, '#00000040'); for (let y = bot + 18; y < F.h; y += 12) rect(b, 0, y, F.w, 1, '#00000040');
+      rect(b, 0, bot + 3, F.w, 15, '#3b2a5c'); rect(b, 0, bot + 3, F.w, 3, '#7fe8ff'); rect(b, 0, bot + 14, F.w, 4, '#1e1436');
+      for (let x = 12; x < F.w; x += 25) poly(b, [x, bot + 8, x + 2, bot + 10.5, x, bot + 13, x - 2, bot + 10.5], '#7fe8ff66');
+      rect(b, 0, bot + 1, F.w, 2, '#00000050');
+    } else if (key === 'castle') {
+      // Castle Hall: a checkered marble floor, banquet tables with white cloths, banners and gold everywhere.
+      const sq = F.laneW / 4;
+      for (let y = top, row = 0; y < bot; y += sq, row++) for (let x = 0, col = 0; x < F.w; x += sq, col++) rect(b, x, y, sq, Math.min(sq, bot - y), (row + col) % 2 ? '#3c3a48' : '#cfc7b6');
+      for (let i = 0; i < 90; i++) rect(b, r() * F.w, top + r() * len, 2 + r() * 4, 1, '#ffffff12');
+      rect(b, 0, top, F.w, len, '#1a102a2e'); // a little shade so guests and orders stand out
+      for (let l = 0; l < F.lanes; l++) { // long tables under white cloths with a gold hem
+        const x = table(l, '#f1ece0', '#fffdf6', '#c9c1ae');
+        rect(b, x + 0.8, top + 4, 1, len - 2, '#d9a92e'); rect(b, x + 14.2, top + 4, 1, len - 2, '#d9a92e');
+        for (let y = top + 24; y < bot; y += 30) { rect(b, x + 3, y, 10, 0.8, '#c9c1ae'); circle(b, x + 8, y - 12, 1.6, '#d9a92e'); circle(b, x + 8, y - 12, 0.7, '#fff3b8'); }
+      }
+      // the back wall: big grey blocks, a gold-framed arch for each lane, a red banner beside it
+      rect(b, 0, 0, F.w, top, '#7a7c86');
+      for (let y = 0; y < top; y += 9) { rect(b, 0, y, F.w, 1, '#00000038'); for (let x = (y / 9 % 2) * 12; x < F.w; x += 24) rect(b, x, y, 1, 9, '#00000038'); }
+      for (let x = 0; x < F.w; x += 10) rect(b, x, 0, 5, 3, '#00000030'); // battlements
+      for (let l = 0; l < F.lanes; l++) {
+        door(guestX(l), '#d9a92e', '#1a0a0a', '#7a1f24', 12);
+        const tx = tableX(l);
+        rect(b, tx - 6, 5, 12, 1.5, '#d9a92e'); poly(b, [tx - 5, 6.5, tx + 5, 6.5, tx + 5, 26, tx, 30, tx - 5, 26], '#a81e28', '#5e0f15', 0.6);
+        rect(b, tx - 5, 9, 10, 1.2, '#d9a92e'); poly(b, [tx - 3, 19, tx - 3, 14, tx - 1.5, 16, tx, 13.5, tx + 1.5, 16, tx + 3, 14, tx + 3, 19], '#f2c14e'); // a little crown on the banner
+      }
+      rect(b, 0, top, F.w, 3, '#00000055');
+      // the counter: white marble with gold trim, and a small checkered kitchen floor
+      for (let y = bot + 18, row = 0; y < F.h; y += 6, row++) for (let x = 0, col = 0; x < F.w; x += 6, col++) rect(b, x, y, 6, 6, (row + col) % 2 ? '#2c2a36' : '#8f897c');
+      rect(b, 0, bot + 18, F.w, F.h - bot - 18, '#0000004d');
+      rect(b, 0, bot + 3, F.w, 15, '#e9e3d6'); rect(b, 0, bot + 3, F.w, 3, '#f2c14e'); rect(b, 0, bot + 14, F.w, 4, '#b9b1a0'); rect(b, 0, bot + 13, F.w, 1, '#d9a92e');
+      for (let i = 0; i < 18; i++) rect(b, r() * F.w, bot + 7 + r() * 5, 4 + r() * 8, 0.6, '#b9b1a0');
+      rect(b, 0, bot + 1, F.w, 2, '#00000050');
+    } else {
+      // Motley Tavern: floorboards, four long tables, a stone back wall with torches.
+      rect(b, 0, 0, F.w, F.h, '#3a2414');
+      for (let y = top; y < bot; y += 11) { rect(b, 0, y, F.w, 1, '#00000035'); for (let i = 0; i < 4; i++) rect(b, r() * F.w, y + 1, 1, 10, '#00000028'); }
+      for (let i = 0; i < 160; i++) rect(b, r() * F.w, top + r() * len, 2 + r() * 5, 1, r() < 0.5 ? '#ffffff0a' : '#00000020');
+      for (let l = 0; l < F.lanes; l++) { const x = table(l, '#8f5e31', '#b07a44', '#5e3a1a'); for (let y = top + 20; y < bot; y += 22) rect(b, x + 2, y, 12, 1, '#5e3a1a88'); }
+      laneLines('#00000030');
+      rect(b, 0, 0, F.w, top, '#51463c');
+      for (let y = 0; y < top; y += 7) { rect(b, 0, y, F.w, 1, '#00000040'); for (let x = (y / 7 % 2) * 9; x < F.w; x += 18) rect(b, x, y, 1, 7, '#00000040'); }
+      for (let l = 0; l < F.lanes; l++) {
+        door(guestX(l), '#2a2019', '#0a0604', '#4a2a10', 12);
+        const tx = tableX(l); // a torch beside each door
+        rect(b, tx - 1, 16, 2, 9, '#3d2a14'); circle(b, tx, 13, 6, '#ffb03a22'); circle(b, tx, 14, 3, '#ff8a1e'); circle(b, tx, 14.8, 1.6, '#ffe08a');
+      }
+      rect(b, 0, top, F.w, 3, '#00000055');
+      rect(b, 0, bot + 18, F.w, F.h - bot - 18, '#2a1a0e');
+      for (let x = 0; x < F.w; x += 12) rect(b, x, bot + 18, 1, F.h, '#00000030');
+      for (let y = bot + 18; y < F.h; y += 12) rect(b, 0, y, F.w, 1, '#00000030');
+      rect(b, 0, bot + 3, F.w, 15, '#6b4423'); rect(b, 0, bot + 3, F.w, 3, '#b07a44'); rect(b, 0, bot + 14, F.w, 4, '#4a2c16');
+      for (let x = 12; x < F.w; x += 25) rect(b, x, bot + 6, 1, 8, '#4a2c1688');
+      rect(b, 0, bot + 1, F.w, 2, '#00000050');
     }
-    // the back wall with a doorway for each lane
-    rect(b, 0, 0, F.w, F.topY, '#51463c');
-    for (let y = 0; y < F.topY; y += 7) { rect(b, 0, y, F.w, 1, '#00000040'); for (let x = (y / 7 % 2) * 9; x < F.w; x += 18) rect(b, x, y, 1, 7, '#00000040'); }
-    for (let l = 0; l < F.lanes; l++) {
-      const x = guestX(l);
-      b.fillStyle = '#2a2019'; b.beginPath(); b.moveTo(x - 12, F.topY); b.lineTo(x - 12, 14); b.arc(x, 14, 12, Math.PI, 0); b.lineTo(x + 12, F.topY); b.fill();
-      const glow = b.createLinearGradient(0, 4, 0, F.topY); glow.addColorStop(0, '#0a0604'); glow.addColorStop(1, '#4a2a10');
-      b.fillStyle = glow; b.beginPath(); b.moveTo(x - 9.5, F.topY); b.lineTo(x - 9.5, 14); b.arc(x, 14, 9.5, Math.PI, 0); b.lineTo(x + 9.5, F.topY); b.fill();
-      // a torch beside each door
-      const tx = tableX(l);
-      rect(b, tx - 1, 16, 2, 9, '#3d2a14'); circle(b, tx, 13, 6, '#ffb03a22'); circle(b, tx, 14, 3, '#ff8a1e'); circle(b, tx, 14.8, 1.6, '#ffe08a');
-    }
-    rect(b, 0, F.topY, F.w, 3, '#00000055');
-    // the counter and the kitchen behind it
-    rect(b, 0, F.counterY + 18, F.w, F.h - F.counterY - 18, '#2a1a0e');
-    for (let x = 0; x < F.w; x += 12) rect(b, x, F.counterY + 18, 1, F.h, '#00000030');
-    for (let y = F.counterY + 18; y < F.h; y += 12) rect(b, 0, y, F.w, 1, '#00000030');
-    rect(b, 0, F.counterY + 3, F.w, 15, '#6b4423'); rect(b, 0, F.counterY + 3, F.w, 3, '#b07a44'); rect(b, 0, F.counterY + 14, F.w, 4, '#4a2c16');
-    for (let x = 12; x < F.w; x += 25) rect(b, x, F.counterY + 6, 1, 8, '#4a2c1688');
-    rect(b, 0, F.counterY + 1, F.w, 2, '#00000050');
-  })();
+    return cv;
+  }
+  const ROOMS = G.PLACES.map(p => paintRoom(p.key));
 
   // ---------- the guests ----------
   function drawGuest(g) {
@@ -142,7 +238,7 @@
     if (angry) x += Math.sin(clock * 45) * 1.2;
     const sw = walking ? Math.sin(g.wob) * 1.6 : 0, bob = walking ? Math.abs(Math.cos(g.wob)) * 1 : 0;
     const c = ctx;
-    ellipse(c, x, y, 8, 2.6, '#00000055');
+    if (g.type !== 'king') ellipse(c, x, y, 8, 2.6, '#00000055');
     const legs = col => { rect(c, x - 4, y - 6 - Math.max(0, sw), 3, 6, col); rect(c, x + 1, y - 6 - Math.max(0, -sw), 3, 6, col); };
     if (g.type === 'goblin') {
       legs('#3d2a14');
@@ -169,6 +265,78 @@
       circle(c, x, hy, 6.6, '#4a3570', K, 0.8);
       ellipse(c, x, hy + 0.6, 4.2, 4.4, '#0d0a14');
       rect(c, x - 3, hy - 0.6, 2, 1.5, '#f2c14e'); rect(c, x + 1, hy - 0.6, 2, 1.5, '#f2c14e');
+    } else if (g.type === 'war_orc') {
+      legs('#2a2a2e');
+      c.fillStyle = '#7a2f22'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 7.5, y - 17 - bob, 15, 12); c.fill(); c.stroke(); // wide leather armor
+      rect(c, x - 7.5, y - 9 - bob, 15, 2, '#2a2a2e'); rect(c, x - 1.5, y - 9.5 - bob, 3, 3, '#c9a86a');
+      circle(c, x - 8, y - 15 - bob, 2.6, '#8a8f98', K, 0.6); circle(c, x + 8, y - 15 - bob, 2.6, '#8a8f98', K, 0.6); // shoulder plates
+      const hy = y - 22 - bob;
+      circle(c, x, hy, 6.4, '#6f8a4a', K, 0.8);
+      c.fillStyle = '#8a8f98'; c.strokeStyle = K; c.beginPath(); c.arc(x, hy - 1, 6.6, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); rect(c, x - 0.8, hy - 9.5, 1.6, 3, '#8a8f98'); // iron cap
+      rect(c, x - 4.4, hy - 0.4, 3.4, 1.3, K); rect(c, x + 1, hy - 0.4, 3.4, 1.3, K); rect(c, x - 3.4, hy + 0.3, 1.2, 1.2, '#e5484d'); rect(c, x + 2.2, hy + 0.3, 1.2, 1.2, '#e5484d');
+      rect(c, x - 3.4, hy + 3.4, 6.8, 1.2, '#3a2a1a'); poly(c, [x - 3.6, hy + 4, x - 2.2, hy + 4, x - 2.9, hy + 0.8], '#fff8e8'); poly(c, [x + 3.6, hy + 4, x + 2.2, hy + 4, x + 2.9, hy + 0.8], '#fff8e8'); // tusks
+    } else if (g.type === 'street_rat') {
+      legs('#4a3a2a');
+      c.fillStyle = '#8a7a5a'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 5, y - 14 - bob, 10, 9); c.fill(); c.stroke(); // a patched tunic
+      rect(c, x - 3.5, y - 11 - bob, 3, 3, '#5a6a8a'); rect(c, x + 1, y - 8.5 - bob, 2.5, 2.5, '#9a4a3a');
+      rect(c, x - 6, y - 15.5 - bob, 12, 2.4, '#b3262b'); rect(c, x + 3.5, y - 14 - bob, 2.2, 6, '#b3262b'); // red scarf
+      const hy = y - 19 - bob;
+      circle(c, x, hy, 5.4, '#e8b48c', K, 0.8);
+      c.fillStyle = '#5a5a62'; c.strokeStyle = K; c.beginPath(); c.arc(x, hy - 1.6, 5.8, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); rect(c, x - 7.6, hy - 2.2, 8, 1.6, '#3e3e46'); // flat cap pulled low
+      rect(c, x - 3, hy - 0.2, 1.5, 1.6, K); rect(c, x + 1.6, hy - 0.2, 1.5, 1.6, K);
+      c.strokeStyle = '#7a3a2a'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(x - 1.5, hy + 2.6); c.lineTo(x + 2.6, hy + 1.8); c.stroke(); // a smirk
+    } else if (g.type === 'dark_wizard' || g.type === 'red_mage') {
+      const dark = g.type === 'dark_wizard', robe = dark ? '#1f1a24' : '#b3262b', trim = dark ? '#7a3fd0' : '#f2c14e', hy = y - 21 - bob;
+      poly(c, [x - 5, hy + 3, x + 5, hy + 3, x + 8, y - 1, x - 8, y - 1], robe, K, 0.8);
+      rect(c, x - 7.4, y - 3.6, 14.8, 1.6, trim); rect(c, x - 0.8, hy + 5, 1.6, 12, trim);
+      c.strokeStyle = dark ? '#000000' : '#7a1218'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 3 + sw * 0.5, hy + 9); c.lineTo(x - 4.5 + sw, y - 4); c.moveTo(x + 3 + sw * 0.5, hy + 9); c.lineTo(x + 4.5 + sw, y - 4); c.stroke();
+      circle(c, x, hy, 5.6, dark ? '#b9b3a6' : '#f0b890', K, 0.8);
+      if (dark) { // a tall black hat, green eyes, a long grey beard
+        poly(c, [x - 8.5, hy - 3, x + 8.5, hy - 3, x + 2.5, hy - 5.5, x + 4, hy - 16, x - 3.5, hy - 5.5], robe, K, 0.8); rect(c, x - 4, hy - 6.4, 7.4, 1.6, trim);
+        rect(c, x - 3.4, hy - 1.4, 2.2, 1.6, '#7dff5a'); rect(c, x + 1.2, hy - 1.4, 2.2, 1.6, '#7dff5a');
+        poly(c, [x - 4.2, hy + 1.6, x + 4.2, hy + 1.6, x + 1.2, hy + 10, x - 1.2, hy + 10], '#8d8a94', K, 0.5);
+      } else { // a red hood with a gold rim, and a small flame in one hand
+        c.fillStyle = robe; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.arc(x, hy - 0.6, 6.6, Math.PI * 0.95, Math.PI * 0.05); c.lineTo(x + 2, hy - 9.5); c.closePath(); c.fill(); c.stroke();
+        c.strokeStyle = trim; c.lineWidth = 1.1; c.beginPath(); c.arc(x, hy, 5.2, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+        rect(c, x - 3, hy - 0.4, 1.6, 1.7, K); rect(c, x + 1.6, hy - 0.4, 1.6, 1.7, K); rect(c, x - 1.8, hy + 2.8, 3.6, 0.9, '#7a3a2a');
+        if (!g.got.length) { const fy = y - 11 - bob + Math.sin(clock * 9 + g.id) * 0.8; circle(c, x - 9, fy, 2.6, '#ff8a1e'); circle(c, x - 9, fy + 0.5, 1.4, '#ffe08a'); poly(c, [x - 10.6, fy - 1.4, x - 9, fy - 5, x - 7.4, fy - 1.4], '#ff8a1e'); }
+      }
+    } else if (g.type === 'jester') {
+      rect(c, x - 4, y - 6 - Math.max(0, sw), 3, 6, '#b3262b'); rect(c, x + 1, y - 6 - Math.max(0, -sw), 3, 6, '#f2c14e');
+      rect(c, x - 6, y - 16 - bob, 6, 11, '#f2c14e'); rect(c, x, y - 16 - bob, 6, 11, '#b3262b'); // motley: one half each color
+      c.strokeStyle = K; c.lineWidth = 0.8; c.strokeRect(x - 6, y - 16 - bob, 12, 11);
+      for (let i = 0; i < 4; i++) poly(c, [x - 6 + i * 3, y - 16 - bob, x - 3 + i * 3, y - 16 - bob, x - 4.5 + i * 3, y - 13 - bob], '#fffaf0'); // a ruff collar
+      const hy = y - 21 - bob;
+      poly(c, [x - 5, hy - 2, x - 11, hy - 9, x - 1, hy - 6], '#b3262b', K, 0.8); poly(c, [x + 5, hy - 2, x + 11, hy - 9, x + 1, hy - 6], '#f2c14e', K, 0.8); poly(c, [x - 3, hy - 4, x, hy - 12, x + 3, hy - 4], '#2f9e3a', K, 0.8);
+      circle(c, x - 11, hy - 9, 1.5, '#ffe08a', K, 0.5); circle(c, x + 11, hy - 9, 1.5, '#ffe08a', K, 0.5); circle(c, x, hy - 12, 1.5, '#ffe08a', K, 0.5); // bells
+      circle(c, x, hy, 5.6, '#f6e3d0', K, 0.8);
+      rect(c, x - 3, hy - 1.4, 1.6, 2.2, K); rect(c, x + 1.5, hy - 1.4, 1.6, 2.2, K); circle(c, x - 3.6, hy + 1.8, 1, '#ff9aa0'); circle(c, x + 3.6, hy + 1.8, 1, '#ff9aa0');
+      c.fillStyle = '#b3262b'; c.beginPath(); c.arc(x, hy + 1.8, 2.8, 0, Math.PI); c.fill();
+    } else if (g.type === 'castle_guard') {
+      legs('#5a5f6a');
+      c.fillStyle = '#2a4fa0'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 6.5, y - 16 - bob, 13, 11); c.fill(); c.stroke(); // blue tabard over mail
+      rect(c, x - 6.5, y - 16 - bob, 2, 11, '#9aa3ad'); rect(c, x + 4.5, y - 16 - bob, 2, 11, '#9aa3ad');
+      poly(c, [x - 2.4, y - 9.5 - bob, x - 2.4, y - 13 - bob, x - 1.2, y - 11.6 - bob, x, y - 13.6 - bob, x + 1.2, y - 11.6 - bob, x + 2.4, y - 13 - bob, x + 2.4, y - 9.5 - bob], '#f2c14e');
+      rect(c, x + 8.4, y - 31 - bob, 1.2, 30, '#6b4423'); poly(c, [x + 7, y - 31 - bob, x + 9, y - 37 - bob, x + 11, y - 31 - bob], '#c9d0d8', K, 0.5); // a spear
+      const hy = y - 21 - bob;
+      circle(c, x, hy, 5.6, '#e8b48c', K, 0.8);
+      c.fillStyle = '#aab2bc'; c.strokeStyle = K; c.beginPath(); c.arc(x, hy - 0.6, 6.4, Math.PI, 0); c.lineTo(x + 6.4, hy + 1.5); c.lineTo(x + 4, hy + 1.5); c.lineTo(x + 4, hy - 1); c.lineTo(x - 4, hy - 1); c.lineTo(x - 4, hy + 1.5); c.lineTo(x - 6.4, hy + 1.5); c.closePath(); c.fill(); c.stroke();
+      rect(c, x - 0.7, hy - 1, 1.4, 3.6, '#aab2bc'); rect(c, x - 0.8, hy - 9.6, 1.6, 3, '#b3262b'); // nose guard and a red plume
+      rect(c, x - 3, hy + 0.2, 1.5, 1.4, K); rect(c, x + 1.5, hy + 0.2, 1.5, 1.4, K); rect(c, x - 2, hy + 3, 4, 0.9, '#7a3a2a');
+    } else if (g.type === 'king') {
+      // the King: bigger than anyone, red robe with a white fur trim, white beard, gold crown
+      ellipse(c, x, y, 10, 3, '#00000055');
+      const hy = y - 25 - bob;
+      poly(c, [x - 6, hy + 4, x + 6, hy + 4, x + 10.5, y - 1, x - 10.5, y - 1], '#a81e28', K, 0.8);
+      rect(c, x - 10, y - 4, 20, 3, '#fffaf0'); for (let i = 0; i < 5; i++) rect(c, x - 8.4 + i * 4, y - 3.2, 1.2, 1.4, K);
+      rect(c, x - 2.2, hy + 5, 4.4, 17, '#fffaf0'); for (let i = 0; i < 4; i++) rect(c, x - 0.6, hy + 7 + i * 4, 1.2, 1.4, K);
+      c.strokeStyle = '#6e1218'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 5 + sw * 0.4, hy + 10); c.lineTo(x - 7 + sw * 0.8, y - 5); c.moveTo(x + 5 + sw * 0.4, hy + 10); c.lineTo(x + 7 + sw * 0.8, y - 5); c.stroke();
+      circle(c, x, hy, 6.6, '#f0b890', K, 0.8);
+      poly(c, [x - 5.6, hy + 1, x + 5.6, hy + 1, x + 3, hy + 9, x, hy + 11, x - 3, hy + 9], '#fffaf0', K, 0.6); rect(c, x - 3.6, hy + 1.4, 7.2, 1.6, '#e9dcc0');
+      rect(c, x - 3.6, hy - 2, 1.8, 2, K); rect(c, x + 1.8, hy - 2, 1.8, 2, K); rect(c, x - 4.2, hy - 3.6, 3, 0.9, '#fffaf0'); rect(c, x + 1.2, hy - 3.6, 3, 0.9, '#fffaf0');
+      poly(c, [x - 6.4, hy - 4.4, x - 6.4, hy - 11.5, x - 3.2, hy - 8, x, hy - 12.5, x + 3.2, hy - 8, x + 6.4, hy - 11.5, x + 6.4, hy - 4.4], '#f2c14e', K, 0.8);
+      rect(c, x - 6.4, hy - 6, 12.8, 1.8, '#d9a92e'); circle(c, x, hy - 6.6, 1.1, '#e5484d'); circle(c, x - 4, hy - 5.6, 0.8, '#3fa7ff'); circle(c, x + 4, hy - 5.6, 0.8, '#3fa7ff');
+      c.globalAlpha = 0.5 + 0.5 * Math.sin(clock * 6); circle(c, x + 6.4, hy - 12.5, 1, '#fff8c8'); c.globalAlpha = 1; // a glint on the crown
     } else { // hunchback
       legs('#3d2a14');
       circle(c, x + 3.5, y - 16 - bob, 6.2, '#6a4c30', K, 0.8); // the hump
@@ -183,20 +351,23 @@
     if (angry) { // red in the face
       c.fillStyle = '#e5484d'; c.font = '900 9px Inter, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('!!', x + 10, y - 22);
     }
-    // what they have been given so far, in their hands
-    if (g.got[0]) drawOrder(c, g.got[0], x + 9, y - 11, 0.62);
-    if (g.got[1]) drawOrder(c, g.got[1], x - 9, y - 11, 0.62);
+    // what they have been given so far, in their hands (the King piles his up at his feet)
+    if (g.type === 'king') g.got.forEach((kind, i) => drawOrder(c, kind, x - 9 + i * 6, y - 8 - (i % 2) * 5, 0.5));
+    else { if (g.got[0]) drawOrder(c, g.got[0], x + 9, y - 11, 0.62); if (g.got[1]) drawOrder(c, g.got[1], x - 9, y - 11, 0.62); }
   }
-  // what a walking guest wants, in a bubble over their head
+  // what a walking guest wants, in a bubble over their head. The King's bubble is gold and holds up to four.
   function drawWant(g) {
-    const two = g.wants.length > 1, w = two ? 33 : 25, h = 21, k = two ? 0.8 : 1;
-    const x = guestX(g.lane) + (two ? 3.5 : 1), top = Math.max(1.5, g.y - 51), c = ctx;
-    c.fillStyle = '#fffaf0'; c.strokeStyle = K; c.lineWidth = 1;
+    const n = g.wants.length, king = g.type === 'king', grid = n > 2, two = n === 2;
+    const w = grid ? 31 : two ? 33 : 25, h = grid ? 31 : 21, k = grid ? 0.74 : two ? 0.8 : 1;
+    const x = guestX(g.lane) + (grid || two ? 3.5 : 1), top = Math.max(1.5, g.y - (king ? 60 : 51) - (grid ? 10 : 0)), c = ctx;
+    const face = king ? '#fff3c4' : '#fffaf0';
+    c.fillStyle = face; c.strokeStyle = king ? '#8a5a12' : K; c.lineWidth = king ? 1.6 : 1;
     rrect(c, x - w / 2, top, w, h, 5); c.fill(); c.stroke();
     const tx = guestX(g.lane) + 1;
-    poly(c, [tx - 3, top + h - 0.5, tx + 3, top + h - 0.5, tx - 1, top + h + 4], '#fffaf0'); c.beginPath(); c.moveTo(tx - 3, top + h); c.lineTo(tx - 1, top + h + 4); c.lineTo(tx + 3, top + h); c.stroke();
+    poly(c, [tx - 3, top + h - 0.5, tx + 3, top + h - 0.5, tx - 1, top + h + 4], face); c.beginPath(); c.moveTo(tx - 3, top + h); c.lineTo(tx - 1, top + h + 4); c.lineTo(tx + 3, top + h); c.stroke();
     g.wants.forEach((kind, i) => { const beer = G.isBeer(kind);
-      drawOrder(c, kind, x + (two ? (i ? 7.6 : -8.2) : 0) + (beer ? 0.6 * k : 0), top + h / 2 + (beer ? 0.9 * k : 0), k); });
+      const ox = grid ? (i % 2 ? 7.4 : -7.6) : two ? (i ? 7.6 : -8.2) : 0, cy = grid ? top + 8.6 + Math.floor(i / 2) * 14 : top + h / 2;
+      drawOrder(c, kind, x + ox + (beer ? 0.6 * k : 0), cy + (beer ? 0.9 * k : 0), k); });
   }
   function drawYell(g) {
     const c = ctx, words = g.yell.split(' '); let lines = [g.yell];
@@ -206,7 +377,7 @@
     }
     c.font = '800 7.5px Inter, system-ui, sans-serif'; c.textAlign = 'center';
     const w = Math.max(...lines.map(l => c.measureText(l).width)) + 10, h = lines.length * 9 + 6;
-    const gx = guestX(g.lane), x = Math.max(w / 2 + 2, Math.min(F.w - w / 2 - 2, gx + 6)), y = g.y - 36 - h;
+    const gx = guestX(g.lane), x = Math.max(w / 2 + 2, Math.min(F.w - w / 2 - 2, gx + 6)), y = g.y - (g.type === 'king' ? 44 : 36) - h;
     const pop = Math.min(1, g.t / 0.12);
     c.save(); c.translate(x, y + h); c.scale(pop, pop); c.translate(-x, -(y + h));
     c.fillStyle = '#fff'; c.strokeStyle = '#e5484d'; c.lineWidth = 1.5; rrect(c, x - w / 2, y, w, h, 4); c.fill(); c.stroke();
@@ -241,9 +412,7 @@
     const c = ctx;
     c.setTransform(sx, 0, 0, sy, 0, 0);
     if (shake > 0) c.translate((Math.random() - 0.5) * shake * 6, (Math.random() - 0.5) * shake * 6);
-    c.drawImage(bg, 0, 0, F.w, F.h);
-    // the light of the place you are in
-    if (s.level > 1) rect(c, 0, 0, F.w, F.h, TINTS[(s.level - 1) % TINTS.length]);
+    c.drawImage(ROOMS[G.placeIndex(s.level)], 0, 0, F.w, F.h); // the place you are in
     // the lane you are standing in
     const lx = laneX(s.lane);
     rect(c, lx, F.topY + 3, F.laneW, F.counterY - F.topY, '#ffe08a1c');
@@ -266,10 +435,11 @@
       const a = Math.min(1, banner.t / 0.2, (banner.T - banner.t) / 0.3);
       c.globalAlpha = Math.max(0, a); rect(c, 0, 112, F.w, banner.sub ? 46 : 34, '#140a04d0'); rect(c, 0, 112, F.w, 1.5, '#f2c14e'); rect(c, 0, (banner.sub ? 158 : 146) - 1.5, F.w, 1.5, '#f2c14e');
       c.textAlign = 'center'; c.fillStyle = banner.color; c.font = '900 17px Cinzel, Georgia, serif'; c.fillText(banner.text, F.w / 2, 134);
-      if (banner.sub) { c.fillStyle = '#f8ecd6'; c.font = '800 9px Inter, system-ui, sans-serif'; c.fillText(banner.sub, F.w / 2, 149); }
+      if (banner.sub) { c.fillStyle = '#f8ecd6'; c.font = '800 8.5px Inter, system-ui, sans-serif'; c.fillText(banner.sub, F.w / 2, 149); }
       c.globalAlpha = 1;
     }
-    if (hurtFlash > 0) { c.setTransform(sx, 0, 0, sy, 0, 0); rect(c, 0, 0, F.w, F.h, 'rgba(229,72,77,' + (hurtFlash * 0.35).toFixed(3) + ')'); }
+    if (hurtFlash > 0) { c.setTransform(sx, 0, 0, sy, 0, 0); rect(c, 0, 0, F.w, F.h, 'rgba(229,72,77,' + (Math.min(1, hurtFlash) * 0.35).toFixed(3) + ')'); }
+    if (healFlash > 0) { c.setTransform(sx, 0, 0, sy, 0, 0); rect(c, 0, 0, F.w, F.h, 'rgba(242,193,78,' + (healFlash * 0.3).toFixed(3) + ')'); }
   }
 
   // ---------- the bar across the top and the buttons ----------
@@ -300,6 +470,7 @@
     if (shown.lives !== s.lives) {
       const el = $('lives'); el.innerHTML = '♥'.repeat(s.lives) + '<s>' + '♥'.repeat(T.lives - s.lives) + '</s>';
       if (shown.lives > s.lives) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+      else if (shown.lives >= 0 && shown.lives < s.lives) { el.classList.remove('heal'); void el.offsetWidth; el.classList.add('heal'); }
       shown.lives = s.lives;
     }
     const b = Math.max(best(), s.score); if (shown.best !== b) { shown.best = b; $('best').textContent = b; }
@@ -307,7 +478,7 @@
   }
 
   // ---------- what just happened: sounds and pop-ups ----------
-  const WHY = { wrong: 'Wrong order!', wasted: 'Wasted!', angry: '' };
+  const WHY = { wrong: 'Wrong order!', wasted: 'Wasted!', angry: '', king: 'Off with his head!' };
   const SPLAT = { light: '#f6cf3e', dark: '#6a3a1a', cheese: '#ffd24a', pepperoni: '#c81e1e', supreme: '#2f9e3a' };
   function float(text, x, y, color, size, T_) { floats.push({ text, x: Math.max(28, Math.min(F.w - 28, x)), y, color, size: size || 9, t: 0, T: T_ || 0.9 }); }
   function handle(e) {
@@ -316,20 +487,24 @@
     else if (e.type === 'ready') { tone(G.isBeer(e.kind) ? 990 : 740, 0.1, 'triangle', 0.07); }
     else if (e.type === 'wait') tone(200, 0.05, 'square', 0.025);
     else if (e.type === 'move') tone(300, 0.03, 'square', 0.02);
-    else if (e.type === 'level') { banner = { text: 'Level ' + e.level, sub: e.place + ' · ' + e.guests + ' guests', color: '#f2c14e', t: 0, T: 2.2 }; tone(392, 0.1, 'triangle', 0.06); setTimeout(() => tone(523, 0.1, 'triangle', 0.06), 110); setTimeout(() => tone(659, 0.16, 'triangle', 0.06), 220); }
-    else if (e.type === 'cleared') { banner = { text: 'Cleared!', sub: '', color: '#8ff0a4', t: 0, T: T.breakTime - 0.4 }; for (let i = 0; i < 4; i++) setTimeout(() => tone(523 * Math.pow(1.26, i), 0.12, 'triangle', 0.07), i * 90); }
+    else if (e.type === 'level') { banner = { text: e.wave === 1 ? e.place : 'Level ' + e.level, sub: (e.wave === 1 ? 'Level ' + e.level : e.place) + ' · wave ' + e.wave + ' of ' + T.wavesPerPlace + ' · ' + e.guests + ' guests', color: '#f2c14e', t: 0, T: 2.4 }; tone(392, 0.1, 'triangle', 0.06); setTimeout(() => tone(523, 0.1, 'triangle', 0.06), 110); setTimeout(() => tone(659, 0.16, 'triangle', 0.06), 220); }
+    else if (e.type === 'cleared') { banner = { text: 'Cleared!', sub: e.moving ? 'Next stop: ' + e.next : 'One more wave here', color: '#8ff0a4', t: 0, T: T.breakTime - 0.4 }; for (let i = 0; i < 4; i++) setTimeout(() => tone(523 * Math.pow(1.26, i), 0.12, 'triangle', 0.07), i * 90); }
     else if (e.type === 'part') tone(700, 0.07, 'triangle', 0.06);
+    else if (e.type === 'enter') { if (e.king) { float('The King!', guestX(e.lane) + 8, 70, '#f2c14e', 12, 1.8); [392, 392, 523, 659].forEach((f, i) => setTimeout(() => tone(f, i === 3 ? 0.3 : 0.1, 'square', 0.05), i * 130)); } } // a little fanfare
+    else if (e.type === 'healed') { float('The King is pleased!', F.w / 2, 128, '#f2c14e', 11, 1.8); float('Lives restored', F.w / 2, 142, '#ff9aa0', 9, 1.8); healFlash = 1; [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.07), 150 + i * 90)); }
     else if (e.type === 'served') { float('+1', guestX(e.lane) + 4, e.y - 30, '#8ff0a4', 11); tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1320, 0.12, 'triangle', 0.07), 70); }
     else if (e.type === 'hit') {
       hurtFlash = 1; shake = 1; tone(160, 0.3, 'sawtooth', 0.08, 70);
       if (navigator.vibrate) try { navigator.vibrate(60); } catch (err) { }
-      if (e.why !== 'angry') { float(WHY[e.why], e.why === 'wasted' ? tableX(e.lane) - 10 : guestX(e.lane) + 8, Math.max(52, e.y + (e.why === 'wasted' ? 26 : -6)), '#ff6b70', 9, 1.1); splats.push({ x: e.why === 'wasted' ? tableX(e.lane) : guestX(e.lane) + 6, y: e.why === 'wasted' ? F.topY + 2 : e.y - 14, t: 0, color: SPLAT[e.kind] }); }
+      if (e.why === 'king') { hurtFlash = 2.2; float(WHY.king, F.w / 2, 136, '#ff6b70', 14, 2.2); tone(90, 0.8, 'sawtooth', 0.09, 40); }
+      else if (e.why !== 'angry') { float(WHY[e.why], e.why === 'wasted' ? tableX(e.lane) - 10 : guestX(e.lane) + 8, Math.max(52, e.y + (e.why === 'wasted' ? 26 : -6)), '#ff6b70', 9, 1.1); splats.push({ x: e.why === 'wasted' ? tableX(e.lane) : guestX(e.lane) + 6, y: e.why === 'wasted' ? F.topY + 2 : e.y - 14, t: 0, color: SPLAT[e.kind] }); }
     }
     else if (e.type === 'over') { mode = 'over'; overAt = performance.now(); setTimeout(showOver, 1100); }
   }
   function showOver() {
     const old = best(), n = s.score; if (n > old) saveBest(n);
-    $('final').textContent = (n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests') + ' and reached level ' + Math.max(1, s.level);
+    $('overTitle').textContent = s.executed ? 'Put to death by the King' : 'Closed for the night';
+    $('final').textContent = (n === 1 ? 'You served 1 guest' : 'You served ' + n + ' guests') + ' and reached level ' + Math.max(1, s.level) + ' at the ' + G.placeName(s.level);
     $('finalSub').textContent = n > old && n > 0 ? 'A new best for this cabinet!' : 'Best on this cabinet: ' + Math.max(old, n);
     $('overCard').classList.remove('hidden');
   }
@@ -346,13 +521,13 @@
     for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < f.T);
     for (const p of splats) p.t += dt; splats = splats.filter(p => p.t < 0.7);
     if (mode === 'over') for (const g of s.guests) if (g.state === 'angry') g.t = Math.min(g.t + dt, T.angryTime - 0.01); // the last one keeps yelling
-    hurtFlash = Math.max(0, hurtFlash - dt * 3); shake = Math.max(0, shake - dt * 4);
+    hurtFlash = Math.max(0, hurtFlash - dt * 3); healFlash = Math.max(0, healFlash - dt * 2); shake = Math.max(0, shake - dt * 4);
     hud(); draw();
     requestAnimationFrame(frame);
   }
 
   function start() {
-    s = G.newGame(); mode = 'play'; floats = []; splats = []; banner = null; hurtFlash = shake = 0; cookX = cookAt(s.lane);
+    s = G.newGame(); mode = 'play'; floats = []; splats = []; banner = null; hurtFlash = healFlash = shake = 0; cookX = cookAt(s.lane);
     $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
     tone(440, 0.08, 'triangle', 0.06); setTimeout(() => tone(660, 0.12, 'triangle', 0.06), 90);
   }

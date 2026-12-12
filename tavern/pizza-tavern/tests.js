@@ -1,5 +1,6 @@
 // Pizza Tavern checks. Run before a merge:  node tavern/pizza-tavern/tests.js
-// Checks moving, the five menu items (pour and cook times), right and wrong orders, wasted sends, angry guests, lives, pace and game over.
+// Checks moving, the five menu items (pour and cook times), right and wrong orders, wasted sends, angry guests, lives, pace, game over,
+// the four places (two waves each, with their own guests) and the King.
 // It does not open a browser. Nothing here is loaded by the site.
 'use strict';
 const L = require('./logic.js'), T = L.TUNE, F = L.FIELD;
@@ -147,7 +148,7 @@ for (const type of L.GUEST_TYPES) {
   ok(s.lives === 2, 'the late pizza reached no one, so it is wasted');
 }
 // the yell lists: ours, short enough for the bubble, no long dashes
-for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
+for (const type of Object.keys(L.GUESTS)) { const G = L.GUESTS[type];
   ok(G.name && G.speed > 0.5 && G.speed < 1.5, type + ' needs a name and a sensible pace');
   ok(G.yells.length >= 3 && new Set(G.yells).size === G.yells.length, type + ' needs at least 3 different yells');
   for (const y of G.yells) ok(y.length <= 26 && !/[–—]/.test(y), 'yell too long or has a long dash: ' + y);
@@ -170,15 +171,14 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
     ok(L.waveSize(n + 1) > L.waveSize(n), 'level ' + (n + 1) + ' should bring more guests than level ' + n);
     ok(L.walkSpeed(n + 1) >= L.walkSpeed(n) && L.waveGap(n + 1) <= L.waveGap(n), 'the pace should never ease off (level ' + n + ')');
     ok(L.walkSpeed(n) <= T.walkSpeedMax && L.waveGap(n) >= T.waveGapMin, 'the pace should stay inside its limits (level ' + n + ')');
-    ok(L.placeName(n) && L.PLACES.includes(L.placeName(n)), 'level ' + n + ' needs a place');
+    ok(L.placeName(n) && L.PLACES.includes(L.placeOf(n)), 'level ' + n + ' needs a place');
   }
-  ok(L.placeName(1) !== L.placeName(2) && L.placeName(1) === L.placeName(L.PLACES.length + 1), 'each level is a new place, and they come round again');
   ok((F.counterY - F.doorY) / (T.walkSpeed * 1.15) > 5 * T.cookTime, 'the first guests should give you time for several pizzas before they reach the counter');
   ok(T.waveGap < 2.5, 'a wave should walk in close together, so the room fills up');
 }
 // a level: the whole wave walks in, the room is cleared, a break, then the next level
-{ const s = L.newGame(), rnd = seeded(8); const log = []; let entered = 0, most = 0;
-  const tick = secs => { for (let t = 0; t < secs; t += DT) { L.step(s, DT, rnd); for (const e of s.events) { if (e.type === 'level' || e.type === 'cleared') log.push(e.type + e.level); if (e.type === 'enter') entered++; } s.events.length = 0;
+{ const s = L.newGame(), rnd = seeded(8); const log = []; let entered = 0, most = 0, kings = 0;
+  const tick = secs => { for (let t = 0; t < secs; t += DT) { L.step(s, DT, rnd); for (const e of s.events) { if (e.type === 'level' || e.type === 'cleared') log.push(e.type + e.level); if (e.type === 'enter') { if (e.king) kings++; else entered++; } } s.events.length = 0;
     for (const g of s.guests) if (g.state === 'walk') { g.wants = []; } most = Math.max(most, s.guests.length); } };
   tick(T.startDelay - 0.1); ok(s.level === 0 && s.guests.length === 0, 'nothing before the start delay');
   tick(0.3); ok(s.level === 1 && log.join() === 'level1' && s.guests.length === 1, 'level 1 should start after the start delay, with a guest walking straight in');
@@ -191,25 +191,37 @@ for (const type of L.GUEST_TYPES) { const G = L.GUESTS[type];
   tick(T.breakTime); ok(s.level === 2 && log.join() === 'level1,cleared1,level2', 'level 2 should start after the break');
   tick(L.waveSize(2) * L.waveGap(2) + 2); ok(entered === L.waveSize(1) + L.waveSize(2), 'wave 2 should bring ' + L.waveSize(2) + ' more guests');
   ok(s.lives === 4, 'clearing levels should not cost or give lives');
+  ok(kings <= 1, 'the King should come through once a wave at most');
 }
 // what you are holding carries over the break
 { const s = L.newGame(), rnd = seeded(4); L.tap(s, 'dark'); run(s, T.startDelay + T.pourTime + 0.5, rnd); ok(L.itemState(s, 'dark') === 'ready', 'you can pour before the first guest walks in'); }
 
 // 11. guests coming in: all four lanes, all five orders, all guest types, never stacked on the door
-{ const s = L.newGame(), rnd = seeded(11); const lanes = new Set(), orders = new Set(), types = new Set(); let entered = 0;
+{ const s = L.newGame(), rnd = seeded(11); const lanes = new Set(), orders = new Set(), types = new Set(), perLevel = {}, kingLevels = {}; let entered = 0;
   s.lives = 1e9; // let it run
-  for (let t = 0; t < 360; t += DT) {
+  for (let t = 0; t < 900; t += DT) {
     L.step(s, DT, rnd);
-    for (const e of s.events) if (e.type === 'enter') { entered++; lanes.add(e.lane); for (const k of e.wants) orders.add(k); }
+    for (const e of s.events) if (e.type === 'enter') { entered++; lanes.add(e.lane); for (const k of e.wants) orders.add(k);
+      if (e.king) kingLevels[s.level] = (kingLevels[s.level] || 0) + 1; else perLevel[s.level] = (perLevel[s.level] || 0) + 1; }
     s.events.length = 0;
     for (const g of s.guests) { types.add(g.type);
+      ok(g.type === 'king' || L.guestsAt(s.level).includes(g.type) || g.state !== 'walk', g.type + ' does not belong in the ' + L.placeName(s.level));
+      ok(g.type !== 'king' || g.wants.length + g.got.length === 4, 'the King should want four things');
       ok(g.lane >= 0 && g.lane < F.lanes && g.wants.concat(g.got).every(k => L.ORDERS.includes(k)), 'a guest came in with a bad lane or order');
       ok(g.y <= F.counterY + 1e-9, 'a guest walked past the counter'); }
     for (let l = 0; l < F.lanes; l++) { const ys = s.guests.filter(g => g.lane === l && g.state === 'walk').map(g => g.y).sort((a, b) => a - b);
       for (let i = 1; i < ys.length; i++) ok(ys[i] - ys[i - 1] >= T.follow - 1e-6, 'two guests in lane ' + l + ' are on top of each other'); }
   }
-  ok(lanes.size === 4 && orders.size === 5 && types.size === L.GUEST_TYPES.length, 'six minutes should bring guests to every lane, with every order, of every type');
-  ok(entered > 100, 'six minutes should bring well over 100 guests (got ' + entered + ')');
+  ok(lanes.size === 4 && orders.size === 5, 'a long game should bring guests to every lane, with every order');
+  ok(L.GUEST_TYPES.every(t => types.has(t)) && types.has('king'), 'a long game should bring every guest type and the King (saw ' + [...types].join() + ')');
+  ok(entered > 100, 'fifteen minutes should bring well over 100 guests (got ' + entered + ')');
+  ok(s.level > 2 * L.PLACES.length, 'fifteen minutes with nobody serving should go round every place (reached level ' + s.level + ')');
+  for (let n = 1; n < s.level; n++) {
+    ok(perLevel[n] === L.waveSize(n), 'level ' + n + ' should bring ' + L.waveSize(n) + ' ordinary guests (got ' + perLevel[n] + ')');
+    ok((kingLevels[n] || 0) <= 1, 'the King should come once a wave at most (level ' + n + ')');
+    if (n < T.kingFromLevel) ok(!kingLevels[n], 'no King on level ' + n);
+    if (L.placeOf(n).kingAlways) ok(kingLevels[n] === 1, 'the King should always come through the ' + L.placeName(n) + ' (level ' + n + ')');
+  }
 }
 // the door stays clear
 { const rnd = seeded(5); const s2 = L.newGame(); for (let l = 0; l < F.lanes; l++) guest(s2, l, F.doorY + 5, 'light');
@@ -245,17 +257,104 @@ function bot(s) {
   for (const beer of [true, false]) { const sl = beer ? s.beer : s.pizza; const k = wanted.find(k => L.isBeer(k) === beer);
     if (k && sl.kind !== k && !(sl.kind && wanted.includes(sl.kind))) return L.tap(s, k); }
 }
-{ const scores = [], times = [], levels = [];
+{ const scores = [], times = [], levels = [], kingsServed = [];
   for (let seed = 1; seed <= 40; seed++) { const s = L.newGame(), rnd = seeded(seed * 31); let next = 0;
-    for (let t = 0; t < 2400 && !s.over; t += DT) { if (t >= next) { bot(s); next = t + 0.33; } L.step(s, DT, rnd); s.events.length = 0; }
+    let healed = 0; // lives the King had no need to give back (you were already full, or part full)
+    for (let t = 0; t < 2400 && !s.over; t += DT) { if (t >= next) { bot(s); next = t + 0.33; } L.step(s, DT, rnd); for (const e of s.events) if (e.type === 'healed') healed += T.lives - e.back; s.events.length = 0; }
     ok(s.over, 'the pace should win in the end (seed ' + seed + ')');
-    ok(s.lives === 0 && s.hits.wrong + s.hits.wasted + s.hits.angry === T.lives, 'every lost life should be a wrong order, a wasted item or an angry guest (seed ' + seed + ')');
-    scores.push(s.score); times.push(s.t); levels.push(s.level); }
+    ok(s.lives === 0 && (s.executed ? s.hits.king === 1 : s.hits.wrong + s.hits.wasted + s.hits.angry === T.lives * (1 + s.kings) - healed), 'every lost life should be a wrong order, a wasted item or an angry guest (seed ' + seed + ')');
+    ok(!s.executed, 'a careful player should never be put to death (seed ' + seed + ')');
+    scores.push(s.score); times.push(s.t); levels.push(s.level); kingsServed.push(s.kings); }
   const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
   ok(avg(scores) > 30, 'a steady player should serve more than 30 guests on average (bot served ' + avg(scores).toFixed(1) + ')');
   ok(avg(times) > 120 && avg(times) < 600, 'a steady player should last between 2 and 10 minutes (bot lasted ' + avg(times).toFixed(0) + 's)');
   ok(Math.min(...levels) >= 4, 'a steady player should always reach level 4 (worst was ' + Math.min(...levels) + ')');
-  console.log('  steady player: ' + avg(scores).toFixed(1) + ' served on average, best ' + Math.max(...scores) + ', worst ' + Math.min(...scores) + ', lasting ' + avg(times).toFixed(0) + 's, reaching level ' + avg(levels).toFixed(1) + ' on average (' + Math.min(...levels) + ' to ' + Math.max(...levels) + ')');
+  console.log('  steady player: ' + avg(scores).toFixed(1) + ' served on average, best ' + Math.max(...scores) + ', worst ' + Math.min(...scores) + ', lasting ' + avg(times).toFixed(0) + 's, reaching level ' + avg(levels).toFixed(1) + ' on average (' + Math.min(...levels) + ' to ' + Math.max(...levels) + '), serving the King ' + avg(kingsServed).toFixed(1) + ' times');
+}
+
+// 15. the places: two waves in each, four places, then round again
+{ ok(T.wavesPerPlace === 2, 'you should stay two waves in each place');
+  ok(L.PLACES.map(p => p.name).join() === 'Motley Tavern,Goblin Market,Wizard Tower,Castle Hall', 'the places should be the tavern, the market, the tower and the castle, in that order');
+  ok(!L.PLACES.some(p => /harbor/i.test(p.name + p.key)), 'the Harbor Inn should be gone');
+  ok(new Set(L.PLACES.map(p => p.key)).size === L.PLACES.length, 'every place needs its own room');
+  for (let n = 1; n <= 40; n++) {
+    const i = Math.floor((n - 1) / 2) % L.PLACES.length;
+    ok(L.placeIndex(n) === i && L.placeName(n) === L.PLACES[i].name, 'level ' + n + ' should be in the ' + L.PLACES[i].name);
+    ok(L.waveInPlace(n) === (n % 2 ? 1 : 2), 'level ' + n + ' should be wave ' + (n % 2 ? 1 : 2) + ' of its place');
+  }
+  ok(L.placeName(1) === L.placeName(2) && L.placeName(2) !== L.placeName(3), 'you should move on after the second wave, not the first');
+  ok(L.placeName(2 * L.PLACES.length + 1) === L.placeName(1), 'after the last place they should come round again');
+  const locals = [];
+  for (const p of L.PLACES) { const who = L.guestsAt(1 + 2 * L.PLACES.indexOf(p));
+    ok(who.length === 4 && new Set(who).size === 4, p.name + ' should have four different guests');
+    ok(who.includes('goblin') && who.includes('rogue'), 'Goblins and Cloaked Strangers should visit the ' + p.name);
+    ok(p.locals.length === 2 && p.locals.every(t => L.GUESTS[t] && !L.GUESTS[t].king && !L.EVERYWHERE.includes(t)), p.name + ' needs two guests of its own');
+    locals.push(...p.locals); }
+  ok(new Set(locals).size === locals.length, 'no local guest should belong to two places');
+  ok(L.GUEST_TYPES.every(t => L.EVERYWHERE.includes(t) || locals.includes(t)) && !L.GUEST_TYPES.includes('king'), 'every ordinary guest should have somewhere to go, and the King is not an ordinary guest');
+  // the banner events say where you are
+  const s = L.newGame(), rnd = seeded(21); s.lives = 1e9; const seen = [];
+  for (let t = 0; t < 400 && seen.length < 12; t += DT) { L.step(s, DT, rnd); for (const e of s.events) if (e.type === 'level' || e.type === 'cleared') seen.push(e); s.events.length = 0; }
+  const lv = seen.filter(e => e.type === 'level'), cl = seen.filter(e => e.type === 'cleared');
+  ok(lv[0].place === 'Motley Tavern' && lv[0].wave === 1 && lv[1].place === 'Motley Tavern' && lv[1].wave === 2 && lv[2].place === 'Goblin Market' && lv[2].wave === 1, 'the level banners should name the place and the wave');
+  ok(cl[0].moving === false && cl[1].moving === true && cl[1].next === 'Goblin Market', 'clearing the second wave should send you on to the next place');
+}
+
+// 16. the King
+const king = (s, lane, y, wants) => guest(s, lane, y, wants, 'king');
+{ const rnd = seeded(77);
+  for (let i = 0; i < 4000; i++) { const w = L.kingOrder(rnd); ok(w.length === 4 && w.filter(L.isBeer).length === 2 && w.every(k => L.ORDERS.includes(k)), 'the King should want two beers and two pizzas'); }
+  let came = 0; const N = 20000;
+  for (let i = 0; i < N; i++) { ok(L.kingSlot(1, rnd) === -1, 'the King should never come on level 1'); const k = L.kingSlot(3, rnd); if (k >= 0) came++; ok(k === -1 || (k >= 2 && k <= L.waveSize(3) - 2), 'the King should walk in mid wave, not first or last (slot ' + k + ')'); }
+  ok(Math.abs(came / N - T.kingChance) < 0.02, 'the King should come through about ' + T.kingChance * 100 + '% of waves (' + (100 * came / N).toFixed(1) + '%)');
+  for (let i = 0; i < 2000; i++) ok(L.kingSlot(7, rnd) >= 2 && L.kingSlot(8, rnd) >= 2, 'the King should always come through Castle Hall');
+  ok(L.GUESTS.king.speed < Math.min(...L.GUEST_TYPES.map(t => L.GUESTS[t].speed)), 'the King should be the slowest walker, to give you time for four things');
+}
+// all four right: one point, and your lives are refilled
+for (const lives of [1, 2, 3, 4]) { const s = quiet(); s.lives = lives; L.moveTo(s, 1); const g = king(s, 1, 100, ['light', 'light', 'cheese', 'supreme']);
+  for (const k of ['cheese', 'light', 'supreme']) { L.send(s, k); run(s, 0.6); }
+  ok(g.state === 'walk' && s.lives === lives && s.score === 0 && g.wants.join() === 'light', 'three of four should change nothing yet (lives ' + lives + ')');
+  s.events.length = 0; L.send(s, 'light'); run(s, 0.6);
+  ok(g.state === 'happy' && s.score === 1 && s.kings === 1, 'the fourth thing should serve the King for one point');
+  ok(s.lives === T.lives && !s.over, 'serving the King should refill your lives (had ' + lives + ', now ' + s.lives + ')');
+  ok(s.events.some(e => e.type === 'healed' && e.back === T.lives - lives) && s.events.some(e => e.type === 'served' && e.king), 'the refill should be announced');
+}
+// anything he did not ask for: put to death, however many lives you had
+for (const sent of ['dark', 'pepperoni']) { const s = quiet(); L.moveTo(s, 2); const g = king(s, 2, 100, ['light', 'light', 'cheese', 'supreme']);
+  L.send(s, sent); run(s, 0.6);
+  ok(s.over && s.executed && s.lives === 0 && s.hits.king === 1 && s.score === 0, 'a ' + sent + ' the King did not ask for should end the game at once');
+  ok(hits(s).length === 1 && hits(s)[0].why === 'king' && s.events.filter(e => e.type === 'over' && e.by === 'king').length === 1, 'the execution should be announced once');
+}
+// one more of something than he asked for is wrong too
+{ const s = quiet(); L.moveTo(s, 0); king(s, 0, 100, ['dark', 'light', 'cheese', 'cheese']);
+  L.send(s, 'dark'); run(s, 0.6); ok(!s.over && s.lives === 4, 'the first dark beer is right');
+  L.send(s, 'dark'); run(s, 0.6); ok(s.over && s.executed, 'a second dark beer, when he asked for one, should be the end of you');
+}
+{ const s = quiet(); L.moveTo(s, 0); king(s, 0, 100, ['dark', 'dark', 'cheese', 'cheese']);
+  for (const k of ['dark', 'cheese', 'dark', 'cheese']) { L.send(s, k); run(s, 0.6); }
+  ok(!s.over && s.score === 1 && s.kings === 1, 'two of the same, when he asked for two, is right');
+}
+// a guest in front of the King takes the item first, so a mistake there is an ordinary wrong order
+{ const s = quiet(); L.moveTo(s, 3); guest(s, 3, 200, 'light'); king(s, 3, 100, ['dark', 'dark', 'cheese', 'cheese']);
+  L.send(s, 'cheese'); run(s, 0.6); ok(!s.over && s.lives === 3 && s.hits.wrong === 1, 'a wrong order for the guest in front of the King costs one life, not your head');
+}
+// wasting something in another lane while the King watches is an ordinary waste
+{ const s = quiet(); L.moveTo(s, 0); king(s, 1, 100, ['dark', 'dark', 'cheese', 'cheese']); L.send(s, 'light'); run(s, 1.2);
+  ok(!s.over && s.lives === 3 && s.hits.wasted === 1, 'a waste in another lane should not anger the King'); }
+// kept waiting all the way to the counter: he storms off, and it costs one life like anyone else
+{ const s = quiet(); const g = king(s, 2, F.counterY - 1, ['dark', 'dark', 'cheese', 'cheese']); run(s, 0.5, seeded(2));
+  ok(g.state === 'angry' && s.lives === 3 && !s.over && !s.executed && L.GUESTS.king.yells.includes(g.yell), 'a King kept waiting should storm off for one life');
+  run(s, T.angryTime + 0.5); ok(s.guests.length === 0, 'the King should leave after yelling');
+}
+// the guest behind the King hangs back a little more, so his big order can be read
+{ const s = quiet(); const k = king(s, 0, 150, ['dark', 'dark', 'cheese', 'cheese']), g = guest(s, 0, 100, 'light', 'goblin'); run(s, 8);
+  ok(k.y - g.y >= T.follow + T.kingRoom - 1e-6, 'the guest behind the King should keep ' + (T.follow + T.kingRoom) + ' back (was ' + (k.y - g.y).toFixed(1) + ')'); }
+// in a real game he is an extra guest, in his own gold: the wave is not cleared until he has gone
+{ const s = L.newGame(), rnd = seeded(5); s.level = 6; s.breakIn = 0.01; let sawKing = false, clearedWithKing = false;
+  for (let t = 0; t < 200 && s.level < 8; t += DT) { L.step(s, DT, rnd);
+    for (const g of s.guests) { if (g.type === 'king') sawKing = true; else if (g.state === 'walk') g.state = 'happy'; }
+    for (const e of s.events) if (e.type === 'cleared' && s.guests.some(g => g.type === 'king')) clearedWithKing = true; s.events.length = 0; }
+  ok(sawKing && !clearedWithKing, 'the King should come through Castle Hall, and the wave should wait for him');
 }
 
 if (problems.length) { console.log('PROBLEMS (' + problems.length + '):'); for (const p of [...new Set(problems)]) console.log('  - ' + p); process.exit(1); }

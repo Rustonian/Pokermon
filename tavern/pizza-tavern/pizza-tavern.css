@@ -25,6 +25,8 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 24px; margin: 0;
 .hud .lives { color: var(--red); letter-spacing: 2px; font-family: var(--font); }
 .hud .lives s { color: #00000066; text-decoration: none; }
 .hud .lives.hit { animation: shake .35s; }
+.hud .lives.heal { animation: heal .9s; }
+@keyframes heal { 30% { transform: scale(1.35); color: #f2c14e; text-shadow: 0 0 10px #f2c14e; } }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
 /* the room keeps its shape and shrinks to leave room for the buttons on short phones */

@@ -7,8 +7,12 @@
 // The menu has five items. Tap one to start it: a beer takes TUNE.pourTime to pour, a pizza TUNE.cookTime to
 // fire. When it is ready, tap it again to send it. You hold one beer and one pizza at a time.
 //
-// Guests come in waves. Each wave is a level in a new place: the room fills, you clear it, and after a short
-// break the next, bigger wave walks in.
+// Guests come in waves. Each wave is a level: the room fills, you clear it, and after a short break the next,
+// bigger wave walks in. You stay in each place for TUNE.wavesPerPlace waves, then move on to the next place.
+// Goblins and Cloaked Strangers turn up everywhere. The other two guests belong to the place.
+//
+// Now and then the King comes through. He wants four things. Serve him all four and your lives are refilled.
+// Send him anything he did not ask for and you are put to death: the game ends on the spot.
 //
 // Most guests want one thing. Now and then one wants a beer and a pizza, and is only served once they have both.
 //
@@ -40,6 +44,12 @@
     waveGapShrink: 0.1, // each level brings them in this much closer together
     waveGapMin: 0.8,    // never closer than this
     breakTime: 3.5,     // seconds of quiet between levels
+    wavesPerPlace: 2,   // waves you play in each place before moving on
+    kingFromLevel: 2,   // the King never comes on a level before this one
+    kingChance: 0.4,    // the chance the King comes through on a wave (places marked kingAlways: every wave)
+    kingBeers: 2,       // the King wants this many beers...
+    kingPizzas: 2,      // ...and this many pizzas
+    kingRoom: 10,       // the guest behind the King hangs back this much further, so his big order can be read
     spacing: 44,        // a new guest waits until the last one in that lane is this far from the door
     follow: 44,         // guests in one lane keep this far apart and do not pass each other
     itemSpeed: 300,     // how fast a beer or pizza slides up the lane
@@ -54,17 +64,36 @@
     village_idiot: { name: 'Village Idiot', speed: 0.9, yells: ['I forgot what I wanted!', 'Is this the bakery?', 'My bucket is empty!', 'I will tell my goat!'] },
     rogue: { name: 'Cloaked Stranger', speed: 1, yells: ['I was never here.', 'You will regret this.', 'The shadows tip better.', 'No pie. No mercy.'] },
     hunchback: { name: 'Hunchback', speed: 0.85, yells: ['I climbed down for this?', 'The bells serve faster!', 'My back aches for nothing!', 'Sanctuary has snacks!'] },
+    war_orc: { name: 'War Orc', speed: 0.95, yells: ['Orc smash menu!', 'War waits for no pie!', 'Weak service. Weak!', 'I raid the kitchen next!'] },
+    street_rat: { name: 'Street Rat', speed: 1.2, yells: ['I could have stolen one!', 'Keep your crusts then!', 'The alley feeds me better!', 'Your purse is mine now!'] },
+    dark_wizard: { name: 'Dark Wizard', speed: 0.9, yells: ['A curse on your oven!', 'I foresaw this failure.', 'May your dough never rise!', 'Darkness take this shop!'] },
+    red_mage: { name: 'Red Mage', speed: 1, yells: ['I could conjure it faster!', 'My mana for a mug!', 'Fireball the kitchen!', 'No tip. Only flames.'] },
+    jester: { name: 'Jester', speed: 1.1, yells: ['The joke is on me!', 'No pie? What a jest!', 'Even I am not laughing!', 'Slowest act at court!'] },
+    castle_guard: { name: 'Castle Guard', speed: 0.85, yells: ['My watch is nearly over!', 'To the stocks with you!', 'I guard on an empty belly!', 'Halt! Where is my order?'] },
+    // the King is not a regular: he is never picked as an ordinary guest. See TUNE.king*.
+    king: { name: 'The King', speed: 0.6, king: true, yells: ['The crown is not amused.', 'I shall dine elsewhere!', 'No feast? No favor!', 'A poor royal welcome!'] },
   };
-  const GUEST_TYPES = Object.keys(GUESTS);
+  const GUEST_TYPES = Object.keys(GUESTS).filter(t => !GUESTS[t].king);
+  const EVERYWHERE = ['goblin', 'rogue']; // these two visit every place
 
   // how each level plays: more guests, closer together, walking a little faster
   function waveSize(n) { return TUNE.waveFirst + TUNE.wavePerLevel * (n - 1); }
   function waveGap(n) { return Math.max(TUNE.waveGapMin, TUNE.waveGap - TUNE.waveGapShrink * (n - 1)); }
   function walkSpeed(n) { return Math.min(TUNE.walkSpeedMax, TUNE.walkSpeed + TUNE.walkPerLevel * (Math.max(1, n) - 1)); }
 
-  // The places you work through, one per level. After the last one they come round again, busier.
-  const PLACES = ['Motley Tavern', 'Goblin Market', 'Harbor Inn', 'Wizard Tower', 'Castle Hall'];
-  function placeName(n) { return PLACES[(Math.max(1, n) - 1) % PLACES.length]; }
+  // The places you work through, TUNE.wavesPerPlace waves in each. After the last one they come round again, busier.
+  // key picks the room the screen draws. locals are the two guests who only come to this place.
+  const PLACES = [
+    { key: 'tavern', name: 'Motley Tavern', locals: ['village_idiot', 'hunchback'] },
+    { key: 'market', name: 'Goblin Market', locals: ['war_orc', 'street_rat'] },
+    { key: 'tower', name: 'Wizard Tower', locals: ['dark_wizard', 'red_mage'] },
+    { key: 'castle', name: 'Castle Hall', locals: ['jester', 'castle_guard'], kingAlways: true },
+  ];
+  function placeIndex(n) { return Math.floor((Math.max(1, n) - 1) / TUNE.wavesPerPlace) % PLACES.length; }
+  function placeOf(n) { return PLACES[placeIndex(n)]; }
+  function placeName(n) { return placeOf(n).name; }
+  function waveInPlace(n) { return (Math.max(1, n) - 1) % TUNE.wavesPerPlace + 1; } // 1 = first wave here
+  function guestsAt(n) { return EVERYWHERE.concat(placeOf(n).locals); }
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const pick = (list, rnd) => list[Math.min(list.length - 1, Math.floor(rnd() * list.length))];
@@ -79,11 +108,14 @@
       items: [],            // { id, lane, kind, y } sliding up
       lives: TUNE.lives,
       score: 0,             // guests served
-      hits: { wrong: 0, wasted: 0, angry: 0 },
+      hits: { wrong: 0, wasted: 0, angry: 0, king: 0 },
       level: 0,             // the level now playing (0 before the first)
       cleared: 0,           // levels cleared
       toSpawn: 0,           // guests of this wave still to walk in
       spawnIn: 0,           // seconds until the next one does
+      kingIn: -1,           // ordinary guests still to walk in before the King does (-1 = no King this wave)
+      kings: 0,             // times you have served the King
+      executed: false,      // true if the King had you put to death
       breakIn: TUNE.startDelay, // seconds until the next level starts (above 0 means we are between levels)
       nextId: 1,
       over: false,
@@ -134,6 +166,14 @@
     if (s.lives <= 0) { s.lives = 0; s.over = true; s.events.push({ type: 'over', score: s.score }); }
   }
 
+  // the King got something he did not ask for: no lives left, whatever you had
+  function execute(s, info) {
+    if (s.over) return;
+    s.lives = 0; s.hits.king++; s.executed = true; s.over = true;
+    s.events.push(Object.assign({ type: 'hit', why: 'king' }, info));
+    s.events.push({ type: 'over', score: s.score, by: 'king' });
+  }
+
   // ---------- guests coming in ----------
   function openLanes(s) {
     const open = [];
@@ -146,13 +186,27 @@
     if (rnd() < TUNE.comboChance) return [pick(BEERS, rnd), pick(PIZZAS, rnd)];
     return [rnd() < TUNE.beerShare ? pick(BEERS, rnd) : pick(PIZZAS, rnd)];
   }
-  function spawnGuest(s, rnd) {
+  // the King's order: beers first, then pizzas. He may ask for two of the same.
+  function kingOrder(rnd) {
+    const w = [];
+    for (let i = 0; i < TUNE.kingBeers; i++) w.push(pick(BEERS, rnd));
+    for (let i = 0; i < TUNE.kingPizzas; i++) w.push(pick(PIZZAS, rnd));
+    return w;
+  }
+  function spawnGuest(s, rnd, king) {
     const open = openLanes(s);
     if (!open.length) return null;
-    const g = { id: s.nextId++, lane: pick(open, rnd), y: FIELD.doorY, wants: pickOrder(rnd), got: [], type: pick(GUEST_TYPES, rnd), state: 'walk', wob: rnd() * 6.28, t: 0, yell: '' };
+    const g = { id: s.nextId++, lane: pick(open, rnd), y: FIELD.doorY, wants: king ? kingOrder(rnd) : pickOrder(rnd), got: [], type: king ? 'king' : pick(guestsAt(s.level), rnd), state: 'walk', wob: rnd() * 6.28, t: 0, yell: '' };
     s.guests.push(g);
-    s.events.push({ type: 'enter', id: g.id, lane: g.lane, wants: g.wants.slice() });
+    s.events.push({ type: 'enter', id: g.id, lane: g.lane, wants: g.wants.slice(), king: !!king });
     return g;
+  }
+  // does the King come through on this wave, and after how many ordinary guests? -1 = not this wave
+  function kingSlot(level, rnd) {
+    if (level < TUNE.kingFromLevel) return -1;
+    if (!placeOf(level).kingAlways && rnd() >= TUNE.kingChance) return -1;
+    const n = waveSize(level);
+    return 2 + Math.min(n - 4, Math.floor(rnd() * (n - 3))); // never the first two in, never the last
   }
 
   // move the game on by dt seconds
@@ -168,12 +222,20 @@
     // the waves
     if (s.breakIn > 0) {
       s.breakIn -= dt;
-      if (s.breakIn <= 0) { s.breakIn = 0; s.level++; s.toSpawn = waveSize(s.level); s.spawnIn = 0; s.events.push({ type: 'level', level: s.level, place: placeName(s.level), guests: s.toSpawn }); }
-    } else if (s.toSpawn > 0) {
+      if (s.breakIn <= 0) {
+        s.breakIn = 0; s.level++; s.toSpawn = waveSize(s.level); s.spawnIn = 0; s.kingIn = kingSlot(s.level, rnd);
+        s.events.push({ type: 'level', level: s.level, place: placeName(s.level), wave: waveInPlace(s.level), guests: s.toSpawn });
+      }
+    } else if (s.toSpawn > 0 || s.kingIn >= 0) {
       s.spawnIn -= dt;
-      if (s.spawnIn <= 0) { if (spawnGuest(s, rnd)) { s.toSpawn--; s.spawnIn = waveGap(s.level); } else s.spawnIn = 0.15; }
+      if (s.spawnIn <= 0) {
+        const king = s.kingIn === 0 || s.toSpawn === 0; // the King is extra: he is not counted in the wave
+        if (spawnGuest(s, rnd, king)) { if (king) s.kingIn = -1; else { s.toSpawn--; if (s.kingIn > 0) s.kingIn--; } s.spawnIn = waveGap(s.level); }
+        else s.spawnIn = 0.15;
+      }
     } else if (s.guests.length === 0) { // the wave is in and the room is empty: level cleared
-      s.cleared++; s.breakIn = TUNE.breakTime; s.events.push({ type: 'cleared', level: s.level });
+      s.cleared++; s.breakIn = TUNE.breakTime;
+      s.events.push({ type: 'cleared', level: s.level, next: placeName(s.level + 1), moving: placeIndex(s.level + 1) !== placeIndex(s.level) });
     }
 
     // guests: walkers come down (nearest the counter first, so the ones behind can keep their distance)
@@ -183,7 +245,7 @@
     for (const g of walkers) {
       let y = g.y + v * GUESTS[g.type].speed * dt;
       if (ahead[g.lane] !== undefined) y = Math.max(g.y, Math.min(y, ahead[g.lane] - TUNE.follow));
-      g.y = y; g.wob += dt * (6 + v * 0.25); ahead[g.lane] = g.y;
+      g.y = y; g.wob += dt * (6 + v * 0.25); ahead[g.lane] = g.y - (g.type === 'king' ? TUNE.kingRoom : 0);
       if (g.y >= FIELD.counterY) {
         g.y = FIELD.counterY; g.state = 'angry'; g.t = 0; g.yell = pick(GUESTS[g.type].yells, rnd);
         loseLife(s, 'angry', { lane: g.lane, id: g.id, yell: g.yell });
@@ -207,8 +269,12 @@
         if (g.wants.includes(it.kind)) {
           g.wants.splice(g.wants.indexOf(it.kind), 1); g.got.push(it.kind);
           if (g.wants.length) s.events.push({ type: 'part', lane: g.lane, id: g.id, kind: it.kind, y: g.y }); // one down, one to go
-          else { g.state = 'happy'; g.t = 0; s.score++; s.events.push({ type: 'served', lane: g.lane, id: g.id, kind: it.kind, y: g.y }); }
-        } else loseLife(s, 'wrong', { lane: it.lane, kind: it.kind, wanted: g.wants.slice(), y: g.y });
+          else {
+            g.state = 'happy'; g.t = 0; s.score++; s.events.push({ type: 'served', lane: g.lane, id: g.id, kind: it.kind, y: g.y, king: g.type === 'king' });
+            if (g.type === 'king') { const back = TUNE.lives - s.lives; s.lives = TUNE.lives; s.kings++; s.events.push({ type: 'healed', lane: g.lane, y: g.y, back }); } // the King is pleased
+          }
+        } else if (g.type === 'king') execute(s, { lane: it.lane, kind: it.kind, wanted: g.wants.slice(), y: g.y });
+        else loseLife(s, 'wrong', { lane: it.lane, kind: it.kind, wanted: g.wants.slice(), y: g.y });
       } else if (it.y <= FIELD.topY) {
         gone.add(it.id);
         loseLife(s, 'wasted', { lane: it.lane, kind: it.kind, y: FIELD.topY });
@@ -219,7 +285,7 @@
     return s;
   }
 
-  const api = { FIELD, TUNE, BEERS, PIZZAS, ORDERS, ORDER_NAMES, GUESTS, GUEST_TYPES, walkSpeed, waveSize, waveGap, PLACES, placeName, newGame, moveTo, move, isBeer, loadTime, itemState, progress, tap, send, openLanes, pickOrder, spawnGuest, step };
+  const api = { FIELD, TUNE, BEERS, PIZZAS, ORDERS, ORDER_NAMES, GUESTS, GUEST_TYPES, EVERYWHERE, walkSpeed, waveSize, waveGap, PLACES, placeName, placeIndex, placeOf, waveInPlace, guestsAt, kingOrder, kingSlot, newGame, moveTo, move, isBeer, loadTime, itemState, progress, tap, send, openLanes, pickOrder, spawnGuest, step };
   if (typeof window !== 'undefined') window.TAVERN_PIZZA = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
