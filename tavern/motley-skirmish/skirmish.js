@@ -477,7 +477,11 @@
       ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
       ctx.strokeRect(X + 3, Y + 3, 54, 54);
       ctx.setLineDash([]); ctx.globalAlpha = 1;
-      if (hover) { px(ctx, '#efe6d2', X + 28, Y + 22, 4, 16); px(ctx, '#efe6d2', X + 22, Y + 28, 16, 4); }
+      var lined = (state.sides[lot.side].wishes || []).filter(function (w) { return w.t === 'build' && w.lot === lot.id; })[0];
+      if (lined && !brains[lot.side]) {
+        ctx.font = 'bold 11px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd76a';
+        ctx.fillText(L.wishName(state, lined), X + 30, Y + 28); ctx.fillStyle = '#efe6d2'; ctx.fillText('in line', X + 30, Y + 42);
+      } else if (hover) { px(ctx, '#efe6d2', X + 28, Y + 22, 4, 16); px(ctx, '#efe6d2', X + 22, Y + 28, 16, 4); }
       return;
     }
     {
@@ -971,10 +975,10 @@
         var hc = L.hordeCount(state, side), tc = L.towerCount(state, side), idle = idleOf(side).length;
         html += '<span class="chip small' + (hc >= TUNE.hordeMax ? ' full' : '') + '">Horde ' + hc + '/' + TUNE.hordeMax + '</span>' +
           '<span class="chip small' + (tc >= TUNE.towerMax ? ' full' : '') + '">Towers ' + tc + '/' + TUNE.towerMax + '</span>' +
-          '<span class="chip small">' + heroChip(side) + '</span>' +
+          '<span class="chip small">' + heroChip(side) + '</span>' + nextChip(side) +
           '<button type="button" class="buy" data-idle="' + side + '"' + (idle ? '' : ' disabled') + ' title="Select everyone with nothing to do">Idle ' + idle + '</button>';
         var basic = L.trainList(state, { home: side })[0], q = state.homes[side].queue.length;
-        html += '<button type="button" class="buy" data-buy="' + side + '"' + (basic.ok ? '' : ' disabled title="' + esc(basic.why || '') + '"') + '>+ ' + esc(basic.name) + ' (' + basic.cost + ')' + (q ? ' x' + q : '') + '</button>';
+        html += '<button type="button" class="buy" data-buy="' + side + '"' + (basic.ok || L.onlyShort(basic) ? '' : ' disabled') + ' title="' + esc(basic.ok ? '' : L.onlyShort(basic) ? 'Not enough yet: click to line one up' : basic.why || '') + '">+ ' + esc(basic.name) + ' (' + basic.cost + ')' + (q ? ' x' + q : '') + '</button>';
       }
       if (html !== lastHud[side]) { hudEls[side].innerHTML = html; hudEls[side].className = 'sidebox ' + sd.team + (side ? ' right' : ''); lastHud[side] = html; }
     }
@@ -1002,6 +1006,14 @@
     return state.units.filter(function (u) {
       return u.side === side && u.hp > 0 && !u.charge && !u.haul && u.cls !== 'fixer' && !u.stance && !u.dest && !u.target && !u.path.length;
     });
+  }
+  /* The first thing waiting in line, and how far the money has got toward it. */
+  function nextChip(side) {
+    var list = state.sides[side].wishes || [];
+    if (!list.length) return '';
+    var o = L.wishOption(state, list[0]);
+    if (!o) return '';
+    return '<span class="chip small line" title="Lined up to buy when the money comes in. Click the keep, lot or building to cancel.">Next: ' + esc(o.name) + ' ' + Math.min(o.cost, Math.floor(state.sides[side].money)) + '/' + o.cost + (list.length > 1 ? ', +' + (list.length - 1) + ' more' : '') + '</span>';
   }
   function heroOf(side) { var h = null; state.units.forEach(function (u) { if (u.side === side && u.hp > 0 && KINDS[u.kind].hero) h = u; }); return h; }
   function heroChip(side) {
@@ -1192,8 +1204,9 @@
 
   function optBtn(attrs, name, cost, time, note, ok, why, side) {
     var sd = state.sides[side], tm = TEAMS[sd.team], need = cost - Math.floor(sd.money);
-    if (!ok && /^Not enough/.test(why || '') && need > 0) why = 'Need ' + need + ' more ' + tm.money;
-    return '<button type="button" class="opt" ' + attrs + (ok ? '' : ' disabled') + '><span class="on1"><b>' + esc(name) + '</b><span class="cost">' + cost + ' ' + tm.money + (time ? ', ' + secs(time) : '') + '</span></span>' +
+    var later = !ok && /^Not enough/.test(why || '');        // short of money only: it can wait in line
+    if (later) why = (need > 0 ? 'Need ' + need + ' more ' + tm.money + '. ' : '') + 'Click to line it up.';
+    return '<button type="button" class="opt' + (later ? ' later' : '') + '" ' + attrs + (ok || later ? '' : ' disabled') + '><span class="on1"><b>' + esc(name) + '</b><span class="cost">' + cost + ' ' + tm.money + (time ? ', ' + secs(time) : '') + '</span></span>' +
       (note ? '<span class="note">' + esc(note) + '</span>' : '') + (!ok && why ? '<span class="why">' + esc(why) + '</span>' : '') + '</button>';
   }
   function queueLine(q) {
@@ -1203,6 +1216,15 @@
   }
   function trainOpts(where, attrs, side) {
     return L.trainList(state, where).map(function (o) { return optBtn('data-act="train" ' + attrs + ' data-kind="' + o.kind + '"', o.name, o.cost, KINDS[o.kind].time, kindNote(o.kind), o.ok, o.why, side); }).join('');
+  }
+  /* What this fort has lined up to buy at one place (a keep or a lot), each with a way to cancel it. */
+  function lineHtml(side, match) {
+    var list = state.sides[side].wishes || [], h = '';
+    list.forEach(function (w, n) {
+      if (!match(w)) return;
+      h += '<button type="button" class="opt wish" data-act="unwish" data-side="' + side + '" data-n="' + n + '"><span class="on1"><b>' + esc(L.wishName(state, w)) + '</b><span class="cost">' + (n === 0 ? 'next in line' : 'number ' + (n + 1) + ' in line') + '</span></span><span class="note">Bought when the ' + TEAMS[teamOf(side)].money + ' come in. Click to cancel.</span></button>';
+    });
+    return h ? '<div class="q">In line</div>' + h : '';
   }
   function popHtml() {
     if (!pop || !state) return '';
@@ -1217,12 +1239,14 @@
       side = sel.side; tm = TEAMS[teamOf(side)];
       h += '<div class="ptitle">' + esc(tm.home) + '</div>';
       h += trainOpts({ home: side }, 'data-home="' + side + '"', side) + queueLine(state.homes[side].queue);
+      h += lineHtml(side, function (w) { return w.t === 'train' && w.home === side; });
     } else if (sel.kind === 'lot') {
       var lot = state.lots[sel.id], b = lot.building; side = lot.side; tm = TEAMS[teamOf(side)];
       if (!b) {
         var basic = KINDS[tm.basic].name, notes = { army: 'Trains the leader, bruiser, healer and repairer.', shop: 'Makes the artillery. Sells weapons and armor for your ' + basic + 's.', tower: 'Shoots what comes near, and trains your shooters. The ring shows its reach.' };
         h += '<div class="ptitle">Build here</div><div class="psub">' + (lot.inside ? 'Inside the walls: safe until a wall falls.' : 'Outside the walls: anyone can attack it.') + '</div>';
         L.buildOptions(state, lot.id).forEach(function (o) { h += optBtn('data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"', o.name, o.cost, o.type === 'tower' ? TUNE.towerBuildTime : TUNE.armyBuildTime, notes[o.type], o.ok, o.why, side); });
+        h += lineHtml(side, function (w) { return w.lot === lot.id; });
       } else {
         h += '<div class="ptitle">' + esc(b.type === 'tower' ? tm.tower : b.type === 'shop' ? tm.shop : tm.army) + '</div>';
         if (!b.done) h += '<div class="q">Being built<span class="bar"><i style="width:' + Math.round(b.progress * 20) * 5 + '%"></i></span></div>';
@@ -1232,6 +1256,7 @@
             h += optBtn('data-act="equip" data-lot="' + lot.id + '" data-what="' + o.what + '"', o.name, o.cost, 0, o.what === 'weapon' ? 'Three random ' + KINDS[tm.basic].name + 's hit harder.' : 'Three random ' + KINDS[tm.basic].name + 's get more health.', o.ok, o.why, side);
           });
           h += queueLine(b.queue);
+          h += lineHtml(side, function (w) { return w.lot === lot.id; });
         }
         h += '<button type="button" class="opt minor" data-act="tear" data-lot="' + lot.id + '">Tear down</button>';
       }
@@ -1407,6 +1432,7 @@
 
   function doAct(b) {
     var act = b.getAttribute('data-act');
+    if (act === 'unwish') { cmd('unwish', [+b.getAttribute('data-side'), +b.getAttribute('data-n')]); return; }
     if (act === 'train') {
       var where = b.hasAttribute('data-home') ? { home: +b.getAttribute('data-home') } : { lot: +b.getAttribute('data-lot') };
       cmd('train', [where, b.getAttribute('data-kind')]);

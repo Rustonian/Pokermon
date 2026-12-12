@@ -21,6 +21,7 @@
     armorHp: 120,              // armor adds this much health
     maxUnits: 30,              // everything a side has on the map (20 until Dec 11, 5pm)
     trainQueueMax: 3,
+    wishMax: 8,                // things a side can have lined up to buy when the money comes in (Dec 12)
 
     incomeRate: 4,             // money per second, the same for both teams
     incomeLoad: 10,            // it arrives in lumps of this size
@@ -318,8 +319,8 @@
       comet: null,           // set when the comet has landed: { scores: [a, b] }
       dayNight: !!opts.dayNight,   // day and night take turns, and tilt a few units
       sides: [
-        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamA].hero, plundered: 0 },
-        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamB].hero, plundered: 0 }   // alternate colors in a mirror match
+        { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamA].hero, plundered: 0, wishes: [] },
+        { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamB].hero, plundered: 0, wishes: [] }   // alternate colors in a mirror match
       ],
       seed: (opts.seed >>> 0) || 1,
       pirates: null,         // set when a ship is due this match
@@ -734,6 +735,57 @@
     return got.length;
   }
 
+  /* Lining things up (Dec 12): order a building, a unit or a pack you cannot afford yet and it waits in line.
+     The line is served in order, so the money saves up for whatever is first. Anything held up by something
+     other than money (a full training queue, a full army) lets the next in line go ahead. Whatever can no longer
+     be bought at all (the lot was built on, the building fell) drops out.
+     A wish is { t: 'train', home: side } or { t: 'train', lot: id }, with kind; { t: 'build', lot, type }; or { t: 'equip', lot, what }. */
+  function wishSide(s, w) { return w.t === 'train' && w.home !== undefined ? w.home : s.lots[w.lot] ? s.lots[w.lot].side : -1; }
+  function wishOption(s, w) {
+    var list, key, want;
+    if (w.t === 'train') { list = trainList(s, w.home !== undefined ? { home: w.home } : { lot: w.lot }); key = 'kind'; want = w.kind; }
+    else if (w.t === 'build') { list = buildOptions(s, w.lot); key = 'type'; want = w.type; }
+    else if (w.t === 'equip') { list = equipOptions(s, w.lot); key = 'what'; want = w.what; }
+    else return null;
+    for (var i = 0; i < list.length; i++) if (list[i][key] === want) return list[i];
+    return null;
+  }
+  function onlyShort(o) { return !!o && !o.ok && /^Not enough/.test(o.why || ''); }
+  function wishName(s, w) { var o = wishOption(s, w); return o ? o.name : ''; }
+  function grant(s, w) {
+    if (w.t === 'train') return train(s, w.home !== undefined ? { home: w.home } : { lot: w.lot }, w.kind);
+    if (w.t === 'build') return build(s, w.lot, w.type);
+    return equip(s, w.lot, w.what) > 0;
+  }
+  /* Put something in line. Only for what money alone is holding up. One building to a lot: a new choice replaces the old. */
+  function wish(s, w) {
+    var side = wishSide(s, w), o = wishOption(s, w);
+    if (side < 0 || !onlyShort(o)) return false;
+    var list = s.sides[side].wishes || (s.sides[side].wishes = []), clean = w.t === 'train' ? (w.home !== undefined ? { t: 'train', home: w.home, kind: w.kind } : { t: 'train', lot: w.lot, kind: w.kind }) : w.t === 'build' ? { t: 'build', lot: w.lot, type: w.type } : { t: 'equip', lot: w.lot, what: w.what };
+    if (w.t === 'build') for (var i = 0; i < list.length; i++) if (list[i].t === 'build' && list[i].lot === w.lot) { list[i] = clean; return true; }
+    if (list.length >= TUNE.wishMax) return false;
+    list.push(clean);
+    return true;
+  }
+  function unwish(s, side, n) {
+    var list = s.sides[side] && s.sides[side].wishes;
+    if (!list || !(n >= 0 && n < list.length)) return false;
+    list.splice(n, 1);
+    return true;
+  }
+  function stepWishes(s) {
+    for (var side = 0; side < 2; side++) {
+      var list = s.sides[side].wishes, i = 0;
+      if (!list || !list.length) continue;
+      while (i < list.length) {
+        var o = wishOption(s, list[i]);
+        if (!o || wishSide(s, list[i]) !== side) { list.splice(i, 1); continue; }
+        if (o.ok) { grant(s, list[i]); list.splice(i, 1); continue; }
+        if (onlyShort(o)) break;                             // the money saves up for this one
+        i++;                                                 // held up by something else: let the next go ahead
+      }
+    }
+  }
   function unitById(s, id) {
     for (var i = 0; i < s.units.length; i++) if (s.units[i].id === id) return s.units[i];
     return null;
@@ -1470,10 +1522,11 @@
     function mine(ids) { return (ids || []).filter(function (id) { var u = unitById(s, id); return u && (side === null || u.side === side); }); }
     function myLot(id) { var l = s.lots[id]; return !!l && (side === null || l.side === side); }
     function one(id) { return mine([id]).length === 1; }
-    if (n === 'train') { var w = a[0] || {}; if (w.home !== undefined ? (side === null || w.home === side) : myLot(w.lot)) train(s, w.home !== undefined ? { home: w.home } : { lot: w.lot }, a[1]); }
-    else if (n === 'build') { if (myLot(a[0])) build(s, a[0], a[1]); }
+    if (n === 'train') { var w = a[0] || {}; if (w.home !== undefined ? (side === null || w.home === side) : myLot(w.lot)) { var tw = w.home !== undefined ? { t: 'train', home: w.home, kind: a[1] } : { t: 'train', lot: w.lot, kind: a[1] }; if (!grant(s, tw)) wish(s, tw); } }
+    else if (n === 'build') { if (myLot(a[0]) && !build(s, a[0], a[1])) wish(s, { t: 'build', lot: a[0], type: a[1] }); }
+    else if (n === 'unwish') { if ((a[0] === 0 || a[0] === 1) && (side === null || a[0] === side)) unwish(s, a[0], a[1]); }
     else if (n === 'tear') { if (myLot(a[0])) tearDown(s, a[0]); }
-    else if (n === 'equip') { if (myLot(a[0])) equip(s, a[0], a[1]); }
+    else if (n === 'equip') { if (myLot(a[0]) && !equip(s, a[0], a[1])) wish(s, { t: 'equip', lot: a[0], what: a[1] }); }
     else if (n === 'incite') { if (one(a[0])) incite(s, a[0]); }
     else if (n === 'power') { if (one(a[0])) power(s, a[0]); }
     else if (n === 'bomb') { if (one(a[0])) bomb(s, a[0], +a[1], +a[2]); }
@@ -1494,7 +1547,7 @@
     var h = Math.round(s.time * 20) | 0;
     function mix(v) { h = (Math.imul(h, 31) + (Math.round(v) | 0)) | 0; }
     s.units.forEach(function (u) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); });
-    s.sides.forEach(function (d) { mix(d.money); mix(d.kills); });
+    s.sides.forEach(function (d) { mix(d.money); mix(d.kills); mix(d.wishes ? d.wishes.length : 0); });
     s.homes.forEach(function (o) { mix(o.hp * 10); });
     s.sections.forEach(function (o) { mix(o.hp); });
     s.lots.forEach(function (l) { mix(l.building ? l.building.hp + 1 : 0); });
@@ -1541,6 +1594,7 @@
         s.events.push({ type: 'deposit', side: i, amount: TUNE.incomeLoad });
       }
     }
+    stepWishes(s);
     for (i = 0; i < s.units.length; i++) {
       var u = s.units[i];
       if (u.hp <= 0) continue;
@@ -1563,7 +1617,7 @@
 
   return {
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, SHOP: SHOP, TOWER_TRAIN: TOWER_TRAIN, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
-    score: score, scoreParts: scoreParts, towerCount: towerCount, isNight: isNight, speedOf: speedOf, damageFor: damageFor, DAY_SPEED: DAY_SPEED, DAY_HIT: DAY_HIT,
+    score: score, scoreParts: scoreParts, towerCount: towerCount, wish: wish, unwish: unwish, wishOption: wishOption, wishName: wishName, onlyShort: onlyShort, isNight: isNight, speedOf: speedOf, damageFor: damageFor, DAY_SPEED: DAY_SPEED, DAY_HIT: DAY_HIT,
     newGame: newGame, step: step, exec: exec, hash: hash, save: save, load: load,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,

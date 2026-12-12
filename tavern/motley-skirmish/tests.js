@@ -1163,5 +1163,79 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(back.dayNight === true, 'day and night survives being sent to the other computer');
 })();
 
+/* Lining things up (Dec 12): order what you cannot afford yet and it is bought, in order, when the money comes in. */
+(function liningUp() {
+  function lotOf(s, side) { return s.lots.filter(function (l) { return l.side === side && !l.building; })[0].id; }
+  var s = L.newGame('good', 'evil'), sd = s.sides[0], lot = lotOf(s, 0);
+  sd.money = 30;
+  L.exec(s, 0, ['build', [lot, 'army']]);
+  check(!s.lots[lot].building && sd.wishes.length === 1 && sd.money === 30, 'a building you cannot afford waits in line and costs nothing yet');
+  L.exec(s, 0, ['build', [lot, 'tower']]);
+  check(sd.wishes.length === 1 && sd.wishes[0].type === 'tower', 'a second choice for the same lot replaces the first');
+  L.exec(s, 0, ['build', [lot, 'army']]);
+  L.exec(s, 0, ['train', [{ home: 0 }, 'peasant']]);
+  check(sd.wishes.length === 1 && s.homes[0].queue.length === 1 && sd.money === 15, 'what you can afford is still bought at once');
+  sd.money = 0;
+  L.exec(s, 0, ['train', [{ home: 0 }, 'peasant']]);
+  check(sd.wishes.length === 2 && s.homes[0].queue.length === 1, 'a unit you cannot afford waits behind the building');
+  sd.money = 40; run(s, 0.05);
+  check(sd.wishes.length === 2 && !s.lots[lot].building && s.homes[0].queue.length === 1, 'the line is served in order: the money saves up for the first, and the cheaper thing behind it waits');
+  sd.money = 80; run(s, 0.05);
+  check(!!s.lots[lot].building && s.lots[lot].building.type === 'army' && sd.wishes.length === 1 && sd.money < 15, 'when the money is there the first in line is bought');
+  sd.money = 15; run(s, 0.05);
+  check(sd.wishes.length === 0 && s.homes[0].queue.length === 2, 'and then the next');
+  // only money can be waited for
+  var e = L.newGame('good', 'evil'); e.sides[0].money = 500;
+  L.exec(e, 0, ['train', [{ home: 0 }, e.sides[0].hero]]);
+  check(e.sides[0].wishes.length === 0, 'a hero before 4:00 does not go in line: that is not a matter of money');
+  for (var k = 0; k < 6; k++) L.exec(e, 0, ['train', [{ home: 0 }, 'peasant']]);
+  check(e.sides[0].wishes.length === 0, 'nor does a unit past the horde limit or a full training queue');
+  // not yours
+  var o = L.newGame('good', 'evil'); o.sides[1].money = 0;
+  L.exec(o, 0, ['build', [lotOf(o, 1), 'army']]); L.exec(o, 0, ['train', [{ home: 1 }, 'zombie']]);
+  check(o.sides[1].wishes.length === 0 && o.sides[0].wishes.length === 0, 'you cannot line things up for the other fort');
+  L.exec(o, 1, ['train', [{ home: 1 }, 'zombie']]);
+  L.exec(o, 0, ['unwish', [1, 0]]);
+  check(o.sides[1].wishes.length === 1, 'or cancel what they lined up');
+  L.exec(o, 1, ['unwish', [1, 0]]);
+  check(o.sides[1].wishes.length === 0, 'you can cancel your own');
+  // the limit, and things that stop making sense
+  var m = L.newGame('good', 'evil'); m.sides[0].money = 0;
+  for (k = 0; k < 12; k++) L.exec(m, 0, ['train', [{ home: 0 }, 'peasant']]);
+  check(m.sides[0].wishes.length === TUNE.wishMax, 'at most ' + TUNE.wishMax + ' things in line');
+  var d = L.newGame('good', 'evil'), dl = lotOf(d, 0); d.sides[0].money = 200;
+  L.build(d, dl, 'army'); d.lots[dl].building.done = true; d.lots[dl].building.progress = 1; d.sides[0].money = 0;
+  L.exec(d, 0, ['train', [{ lot: dl }, 'barbarian']]);
+  L.exec(d, 0, ['train', [{ home: 0 }, 'peasant']]);
+  check(d.sides[0].wishes.length === 2, 'a Barbarian waits at the Tavern');
+  L.tearDown(d, dl); d.sides[0].money = 15; run(d, 0.05);
+  check(d.sides[0].wishes.length === 0 && d.homes[0].queue.length === 1, 'when its building is gone a wish drops out, and the next in line goes ahead');
+  // held up by something other than money: the next goes ahead
+  var q = L.newGame('good', 'evil'), ql = lotOf(q, 0); q.sides[0].money = 0;
+  L.exec(q, 0, ['train', [{ home: 0 }, 'peasant']]);
+  L.exec(q, 0, ['build', [ql, 'army']]);
+  q.homes[0].queue.push({ kind: 'peasant', timer: 99 }, { kind: 'peasant', timer: 99 }, { kind: 'peasant', timer: 99 });
+  q.sides[0].money = 80; run(q, 0.05);
+  check(!!q.lots[ql].building && q.sides[0].wishes.length === 1, 'a wish held up by a full training queue does not hold up the building behind it');
+  // weapons and armor
+  var w = L.newGame('good', 'evil'), wl = lotOf(w, 0); w.sides[0].money = 200;
+  L.build(w, wl, 'shop'); w.lots[wl].building.done = true; w.sides[0].money = 10;
+  L.exec(w, 0, ['equip', [wl, 'weapon']]);
+  check(w.sides[0].wishes.length === 1, 'a pack of weapons can wait in line');
+  w.sides[0].money = 45; run(w, 0.05);
+  check(w.sides[0].wishes.length === 0 && w.units.filter(function (u) { return u.weapon; }).length === 3, 'and is handed out when the money comes');
+  // two computers stay in step
+  function play() {
+    var g = L.newGame('good', 'evil', { seed: 9 }), gl = lotOf(g, 0);
+    L.exec(g, 0, ['build', [gl, 'army']]); L.exec(g, 0, ['build', [lotOf(g, 0), 'tower']]); L.exec(g, 0, ['build', [gl, 'shop']]);
+    for (var z = 0; z < 4; z++) L.exec(g, 0, ['train', [{ home: 0 }, 'peasant']]);
+    run(g, 90); return g;
+  }
+  var g1 = play(), g2 = play();
+  check(L.hash(g1) === L.hash(g2) && g1.lots.filter(function (l) { return l.side === 0 && l.building; }).length >= 2, 'the same lined-up orders play out the same way twice');
+  var back = L.load(L.save(q));
+  check(back.sides[0].wishes.length === 1, 'the line survives being sent to the other computer');
+})();
+
 console.log(passed + ' checks passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

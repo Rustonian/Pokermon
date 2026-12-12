@@ -106,3 +106,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 #over td:first-child { color: #9a8c76; white-space: nowrap; width: 110px; }
 #over .small { color: #b3a48c; font-size: 12px; }
 #over .btns { display: flex; gap: 10px; }
+
+/* things lined up to buy when the money comes in */
+.pop .opt.later { border-style: dashed; }
+.pop .opt.later .why { color: #ffd76a; }
+.pop .opt.wish { border-style: dashed; border-color: #b08a45; background: #332820; }
+.sidebox .chip.line { border-style: dashed; border-color: #b08a45; color: #ffd76a; }
