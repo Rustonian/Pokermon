@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="pizza-tavern.css?v=6">
+<link rel="stylesheet" href="pizza-tavern.css?v=7">
 </head>
 <body>
 <main id="pt">
@@ -29,9 +29,9 @@
     <canvas id="room" aria-label="The room: four lanes of guests."></canvas>
     <div class="overlay" id="startCard">
       <div class="title">Open up</div>
-      <p>Tap a menu item to make it: 1 second to pour a beer, 2 to fire a pizza. When the ring is full, tap it again to send it up your lane.</p>
+      <p>Tap a menu item to make it: 1 second to pour a beer, 2 to fire a pizza, 3 for a supreme. When the ring is full, tap it again to send it up your lane.</p>
       <p>Move with the two arrows. A wrong order, a send that reaches no one, or a guest at the counter costs a life.</p>
-      <p>If the King comes through, give him all four things he asks for. Get it wrong and it is your head.</p>
+      <p>If the King comes through, give him all four things he asks for. Get it wrong, or keep him waiting too long, and it is your head.</p>
       <button class="big" id="start" type="button">Start</button>
     </div>
     <div class="overlay hidden" id="overCard">
@@ -59,7 +59,7 @@
     <summary>How to play</summary>
     <ol>
       <li>Every guest shows what they want: a light beer, a dark beer, a cheese pizza, a pepperoni pizza or a supreme pizza. Now and then a guest wants a beer and a pizza, and needs both before they leave.</li>
-      <li>Tap an item on the menu to start it. A beer takes 1 second to pour and a pizza takes 2 seconds to fire. The ring fills clockwise.</li>
+      <li>Tap an item on the menu to start it. A beer takes 1 second to pour. A cheese or pepperoni pizza takes 2 seconds to fire and a supreme takes 3. The ring fills clockwise.</li>
       <li>You can have one beer and one pizza going at a time. Starting a different beer or pizza replaces the one you had.</li>
       <li>The two arrows move you one lane left or right. Going right from the far right lane brings you round to the far left, and the other way too.</li>
       <li>When an item's ring is full, tap it again to slide it up your lane.</li>
@@ -67,11 +67,11 @@
       <li>You lose a life for a wrong order, for anything that reaches no one, and for any guest who gets to the counter.</li>
     </ol>
     <p>Guests come in waves, and each wave is a level with a bigger crowd. You work two waves in each place, then move on: Motley Tavern, Goblin Market, Wizard Tower, Castle Hall, then round again. Goblins and Cloaked Strangers turn up everywhere. The other guests belong to the place.</p>
-    <p>Now and then the King comes through, and in Castle Hall he always does. He wants two beers and two pizzas. Give him all four and your lives are refilled. Send him anything he did not ask for and you are put to death on the spot. If he reaches the counter still waiting, he storms off and it costs one life.</p>
+    <p>Now and then the King comes through, once per place at most, and he always visits Castle Hall. He wants two beers and two pizzas. Give him all four and your lives are refilled. Send him anything he did not ask for, or let him reach the counter still waiting, and you are put to death on the spot.</p>
   </details>
   <a class="back" href="../../">Back to the card table</a>
 </main>
-<script src="logic.js?v=6"></script>
-<script src="pizza-tavern.js?v=6"></script>
+<script src="logic.js?v=7"></script>
+<script src="pizza-tavern.js?v=7"></script>
 </body>
 </html>

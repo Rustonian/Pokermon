@@ -275,16 +275,21 @@
       c.fillStyle = '#8a8f98'; c.strokeStyle = K; c.beginPath(); c.arc(x, hy - 1, 6.6, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); rect(c, x - 0.8, hy - 9.5, 1.6, 3, '#8a8f98'); // iron cap
       rect(c, x - 4.4, hy - 0.4, 3.4, 1.3, K); rect(c, x + 1, hy - 0.4, 3.4, 1.3, K); rect(c, x - 3.4, hy + 0.3, 1.2, 1.2, '#e5484d'); rect(c, x + 2.2, hy + 0.3, 1.2, 1.2, '#e5484d');
       rect(c, x - 3.4, hy + 3.4, 6.8, 1.2, '#3a2a1a'); poly(c, [x - 3.6, hy + 4, x - 2.2, hy + 4, x - 2.9, hy + 0.8], '#fff8e8'); poly(c, [x + 3.6, hy + 4, x + 2.2, hy + 4, x + 2.9, hy + 0.8], '#fff8e8'); // tusks
-    } else if (g.type === 'street_rat') {
-      legs('#4a3a2a');
-      c.fillStyle = '#8a7a5a'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 5, y - 14 - bob, 10, 9); c.fill(); c.stroke(); // a patched tunic
-      rect(c, x - 3.5, y - 11 - bob, 3, 3, '#5a6a8a'); rect(c, x + 1, y - 8.5 - bob, 2.5, 2.5, '#9a4a3a');
-      rect(c, x - 6, y - 15.5 - bob, 12, 2.4, '#b3262b'); rect(c, x + 3.5, y - 14 - bob, 2.2, 6, '#b3262b'); // red scarf
-      const hy = y - 19 - bob;
-      circle(c, x, hy, 5.4, '#e8b48c', K, 0.8);
-      c.fillStyle = '#5a5a62'; c.strokeStyle = K; c.beginPath(); c.arc(x, hy - 1.6, 5.8, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); rect(c, x - 7.6, hy - 2.2, 8, 1.6, '#3e3e46'); // flat cap pulled low
-      rect(c, x - 3, hy - 0.2, 1.5, 1.6, K); rect(c, x + 1.6, hy - 0.2, 1.5, 1.6, K);
-      c.strokeStyle = '#7a3a2a'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(x - 1.5, hy + 2.6); c.lineTo(x + 2.6, hy + 1.8); c.stroke(); // a smirk
+    } else if (g.type === 'barbarian') {
+      legs('#c98f66');
+      rect(c, x - 4.6, y - 2, 3.8, 2, '#5a3a1c'); rect(c, x + 0.8, y - 2, 3.8, 2, '#5a3a1c'); // fur boots
+      c.fillStyle = '#d9a077'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.rect(x - 7, y - 17 - bob, 14, 9); c.fill(); c.stroke(); // bare chest
+      rect(c, x - 0.4, y - 16 - bob, 0.8, 5, '#b07a52'); rect(c, x - 4.5, y - 12.6 - bob, 9, 0.8, '#b07a52');
+      poly(c, [x - 7, y - 17 - bob, x - 4, y - 17 - bob, x + 7, y - 9 - bob, x + 7, y - 11.5 - bob], '#5a3a1c'); // a strap across
+      c.fillStyle = '#8a5a2b'; c.strokeStyle = K; c.beginPath(); c.moveTo(x - 7, y - 8.5 - bob); c.lineTo(x + 7, y - 8.5 - bob); c.lineTo(x + 6, y - 4.5); c.lineTo(x + 3, y - 6); c.lineTo(x, y - 4); c.lineTo(x - 3, y - 6); c.lineTo(x - 6, y - 4.5); c.closePath(); c.fill(); c.stroke(); // fur kilt
+      rect(c, x - 7, y - 9.4 - bob, 14, 1.6, '#3d2a14'); circle(c, x, y - 8.6 - bob, 1.3, '#f2c14e');
+      const hy = y - 22 - bob;
+      circle(c, x, hy, 6, '#d9a077', K, 0.8);
+      c.fillStyle = '#c2491d'; c.strokeStyle = K; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x - 5.6, hy + 0.6); c.lineTo(x + 5.6, hy + 0.6); c.lineTo(x + 3.4, hy + 7); c.lineTo(x, hy + 8.6); c.lineTo(x - 3.4, hy + 7); c.closePath(); c.fill(); c.stroke(); // a big red beard
+      rect(c, x - 2.2, hy + 2.6, 4.4, 1, '#3a0d12');
+      c.fillStyle = '#8a8f98'; c.strokeStyle = K; c.lineWidth = 0.8; c.beginPath(); c.arc(x, hy - 1.4, 6.4, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); rect(c, x - 6.4, hy - 2.4, 12.8, 1.4, '#5e636c');
+      poly(c, [x - 6, hy - 3.5, x - 11, hy - 9.5, x - 4.4, hy - 6.4], '#f4ecd8', K, 0.6); poly(c, [x + 6, hy - 3.5, x + 11, hy - 9.5, x + 4.4, hy - 6.4], '#f4ecd8', K, 0.6); // horns
+      rect(c, x - 3.8, hy - 0.8, 2.6, 1.4, K); rect(c, x + 1.2, hy - 0.8, 2.6, 1.4, K); rect(c, x - 4.4, hy - 1.9, 3.4, 0.9, '#8a2f12'); rect(c, x + 1, hy - 1.9, 3.4, 0.9, '#8a2f12');
     } else if (g.type === 'dark_wizard' || g.type === 'red_mage') {
       const dark = g.type === 'dark_wizard', robe = dark ? '#1f1a24' : '#b3262b', trim = dark ? '#7a3fd0' : '#f2c14e', hy = y - 21 - bob;
       poly(c, [x - 5, hy + 3, x + 5, hy + 3, x + 8, y - 1, x - 8, y - 1], robe, K, 0.8);

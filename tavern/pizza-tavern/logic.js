@@ -5,14 +5,15 @@
 // (FIELD.counterY). You stand behind the counter and send beers and pizzas sliding up your lane.
 //
 // The menu has five items. Tap one to start it: a beer takes TUNE.pourTime to pour, a pizza TUNE.cookTime to
-// fire. When it is ready, tap it again to send it. You hold one beer and one pizza at a time.
+// fire (a supreme takes TUNE.supremeTime). When it is ready, tap it again to send it. You hold one beer and one pizza at a time.
 //
 // Guests come in waves. Each wave is a level: the room fills, you clear it, and after a short break the next,
 // bigger wave walks in. You stay in each place for TUNE.wavesPerPlace waves, then move on to the next place.
 // Goblins and Cloaked Strangers turn up everywhere. The other two guests belong to the place.
 //
-// Now and then the King comes through. He wants four things. Serve him all four and your lives are refilled.
-// Send him anything he did not ask for and you are put to death: the game ends on the spot.
+// Now and then the King comes through, once per place at most. He wants four things. Serve him all four and your
+// lives are refilled. Send him anything he did not ask for, or let him reach the counter still waiting, and you
+// are put to death: the game ends on the spot.
 //
 // Most guests want one thing. Now and then one wants a beer and a pizza, and is only served once they have both.
 //
@@ -31,7 +32,8 @@
     startLane: 1,       // 0 is the left lane
     startDelay: 1.5,    // seconds before level 1 starts
     pourTime: 1,        // seconds to pour a beer
-    cookTime: 2,        // seconds to fire a pizza
+    cookTime: 2,        // seconds to fire a cheese or pepperoni pizza
+    supremeTime: 3,     // seconds to fire a supreme pizza
     walkSpeed: 8.125,   // how fast guests walk on level 1 (room units a second)
     walkPerLevel: 0.4,  // how much faster they walk each level
     walkSpeedMax: 25,
@@ -46,7 +48,8 @@
     breakTime: 3.5,     // seconds of quiet between levels
     wavesPerPlace: 2,   // waves you play in each place before moving on
     kingFromLevel: 2,   // the King never comes on a level before this one
-    kingChance: 0.4,    // the chance the King comes through on a wave (places marked kingAlways: every wave)
+    kingChance: 0.4,    // the chance the King comes through on a wave. Only one King per visit to a place.
+                        // (places marked kingAlways: he always comes, on one of the waves there)
     kingBeers: 2,       // the King wants this many beers...
     kingPizzas: 2,      // ...and this many pizzas
     kingRoom: 10,       // the guest behind the King hangs back this much further, so his big order can be read
@@ -65,13 +68,13 @@
     rogue: { name: 'Cloaked Stranger', speed: 1, yells: ['I was never here.', 'You will regret this.', 'The shadows tip better.', 'No pie. No mercy.'] },
     hunchback: { name: 'Hunchback', speed: 0.85, yells: ['I climbed down for this?', 'The bells serve faster!', 'My back aches for nothing!', 'Sanctuary has snacks!'] },
     war_orc: { name: 'War Orc', speed: 0.95, yells: ['Orc smash menu!', 'War waits for no pie!', 'Weak service. Weak!', 'I raid the kitchen next!'] },
-    street_rat: { name: 'Street Rat', speed: 1.2, yells: ['I could have stolen one!', 'Keep your crusts then!', 'The alley feeds me better!', 'Your purse is mine now!'] },
+    barbarian: { name: 'Barbarian', speed: 1.05, yells: ['Barbarian hungry!', 'I crush your oven!', 'No meat? No mercy!', 'I eat the table then!'] },
     dark_wizard: { name: 'Dark Wizard', speed: 0.9, yells: ['A curse on your oven!', 'I foresaw this failure.', 'May your dough never rise!', 'Darkness take this shop!'] },
     red_mage: { name: 'Red Mage', speed: 1, yells: ['I could conjure it faster!', 'My mana for a mug!', 'Fireball the kitchen!', 'No tip. Only flames.'] },
     jester: { name: 'Jester', speed: 1.1, yells: ['The joke is on me!', 'No pie? What a jest!', 'Even I am not laughing!', 'Slowest act at court!'] },
     castle_guard: { name: 'Castle Guard', speed: 0.85, yells: ['My watch is nearly over!', 'To the stocks with you!', 'I guard on an empty belly!', 'Halt! Where is my order?'] },
     // the King is not a regular: he is never picked as an ordinary guest. See TUNE.king*.
-    king: { name: 'The King', speed: 0.6, king: true, yells: ['The crown is not amused.', 'I shall dine elsewhere!', 'No feast? No favor!', 'A poor royal welcome!'] },
+    king: { name: 'The King', speed: 0.6, king: true, yells: ['Guards! Seize the cook!', 'You starve your King?', 'To the dungeon with you!', 'The crown is not amused.'] },
   };
   const GUEST_TYPES = Object.keys(GUESTS).filter(t => !GUESTS[t].king);
   const EVERYWHERE = ['goblin', 'rogue']; // these two visit every place
@@ -85,7 +88,7 @@
   // key picks the room the screen draws. locals are the two guests who only come to this place.
   const PLACES = [
     { key: 'tavern', name: 'Motley Tavern', locals: ['village_idiot', 'hunchback'] },
-    { key: 'market', name: 'Goblin Market', locals: ['war_orc', 'street_rat'] },
+    { key: 'market', name: 'Goblin Market', locals: ['war_orc', 'barbarian'] },
     { key: 'tower', name: 'Wizard Tower', locals: ['dark_wizard', 'red_mage'] },
     { key: 'castle', name: 'Castle Hall', locals: ['jester', 'castle_guard'], kingAlways: true },
   ];
@@ -114,6 +117,7 @@
       toSpawn: 0,           // guests of this wave still to walk in
       spawnIn: 0,           // seconds until the next one does
       kingIn: -1,           // ordinary guests still to walk in before the King does (-1 = no King this wave)
+      kingHere: false,      // true once the King has come through on this visit to this place
       kings: 0,             // times you have served the King
       executed: false,      // true if the King had you put to death
       breakIn: TUNE.startDelay, // seconds until the next level starts (above 0 means we are between levels)
@@ -133,7 +137,7 @@
   function move(s, d) { moveTo(s, ((s.lane + d) % FIELD.lanes + FIELD.lanes) % FIELD.lanes); }
   const isBeer = kind => BEERS.includes(kind);
   const slotOf = (s, kind) => isBeer(kind) ? s.beer : s.pizza;
-  const loadTime = kind => isBeer(kind) ? TUNE.pourTime : TUNE.cookTime;
+  const loadTime = kind => isBeer(kind) ? TUNE.pourTime : kind === 'supreme' ? TUNE.supremeTime : TUNE.cookTime;
   // what a menu item is doing right now: idle | loading | ready
   function itemState(s, kind) { const sl = slotOf(s, kind); return sl.kind !== kind ? 'idle' : sl.left > 0 ? 'loading' : 'ready'; }
   // how far along it is, 0 to 1 (for the clock on the button)
@@ -202,9 +206,11 @@
     return g;
   }
   // does the King come through on this wave, and after how many ordinary guests? -1 = not this wave
-  function kingSlot(level, rnd) {
-    if (level < TUNE.kingFromLevel) return -1;
-    if (!placeOf(level).kingAlways && rnd() >= TUNE.kingChance) return -1;
+  // had: he has already come through on this visit to this place, so not again
+  function kingSlot(level, rnd, had) {
+    if (level < TUNE.kingFromLevel || had) return -1;
+    if (placeOf(level).kingAlways) { if (waveInPlace(level) < TUNE.wavesPerPlace && rnd() < 0.5) return -1; } // one of the waves here, and the last if not before
+    else if (rnd() >= TUNE.kingChance) return -1;
     const n = waveSize(level);
     return 2 + Math.min(n - 4, Math.floor(rnd() * (n - 3))); // never the first two in, never the last
   }
@@ -223,7 +229,9 @@
     if (s.breakIn > 0) {
       s.breakIn -= dt;
       if (s.breakIn <= 0) {
-        s.breakIn = 0; s.level++; s.toSpawn = waveSize(s.level); s.spawnIn = 0; s.kingIn = kingSlot(s.level, rnd);
+        s.breakIn = 0; s.level++; s.toSpawn = waveSize(s.level); s.spawnIn = 0;
+        if (waveInPlace(s.level) === 1) s.kingHere = false; // a new place
+        s.kingIn = kingSlot(s.level, rnd, s.kingHere); if (s.kingIn >= 0) s.kingHere = true;
         s.events.push({ type: 'level', level: s.level, place: placeName(s.level), wave: waveInPlace(s.level), guests: s.toSpawn });
       }
     } else if (s.toSpawn > 0 || s.kingIn >= 0) {
@@ -248,7 +256,8 @@
       g.y = y; g.wob += dt * (6 + v * 0.25); ahead[g.lane] = g.y - (g.type === 'king' ? TUNE.kingRoom : 0);
       if (g.y >= FIELD.counterY) {
         g.y = FIELD.counterY; g.state = 'angry'; g.t = 0; g.yell = pick(GUESTS[g.type].yells, rnd);
-        loseLife(s, 'angry', { lane: g.lane, id: g.id, yell: g.yell });
+        if (g.type === 'king') execute(s, { lane: g.lane, id: g.id, yell: g.yell, waited: true, y: g.y }); // you kept the King waiting
+        else loseLife(s, 'angry', { lane: g.lane, id: g.id, yell: g.yell });
         if (s.over) return s;
       }
     }
