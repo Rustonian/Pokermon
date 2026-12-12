@@ -1112,5 +1112,56 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(JSON.stringify([x1.sides[0].money, x1.sections.map(function (x) { return x.hp; })]) === JSON.stringify([x2.sides[0].money, x2.sections.map(function (x) { return x.hp; })]), 'the same seed gives the same visit');
 })();
 
+/* Day and night (Dec 12): three minutes of each. Zombies quick by night and slow by day, Peasants the other way.
+   Trolls hit harder by night, Barbarians by day. Nothing else changes. */
+(function dayAndNight() {
+  var off = L.newGame('good', 'evil'), on = L.newGame('good', 'evil', { dayNight: true });
+  function at(s, t) { s.time = t; return s; }
+  check(!L.isNight(at(off, 200)), 'with day and night off it is never night');
+  check(!L.isNight(at(on, 0)) && !L.isNight(at(on, 179.9)), 'a match starts in the day, and stays there for three minutes');
+  check(L.isNight(at(on, 180)) && L.isNight(at(on, 359.9)), 'then three minutes of night');
+  check(!L.isNight(at(on, 360)) && L.isNight(at(on, 540)), 'and round again');
+  function u(kind) { return { kind: kind, weapon: false }; }
+  var foe = { cls: 'bruiser', structure: false };
+  [['peasant', 'day'], ['knight', 'day'], ['zombie', 'night'], ['graveknight', 'night']].forEach(function (p) {
+    var base = K[p[0]].speed, d = L.speedOf(at(on, 10), u(p[0])), n = L.speedOf(at(on, 190), u(p[0]));
+    var fast = p[1] === 'day' ? d : n, slow = p[1] === 'day' ? n : d;
+    check(Math.abs(fast - base * TUNE.dayFast) < 1e-9 && Math.abs(slow - base * TUNE.daySlow) < 1e-9, p[0] + ' is quick by ' + p[1] + ' and slow in the other half');
+    check(L.speedOf(at(off, 10), u(p[0])) === base && L.speedOf(at(off, 190), u(p[0])) === base, p[0] + ' keeps its usual speed with day and night off');
+  });
+  check(Math.abs(L.speedOf(at(on, 10), u('peasant')) - L.speedOf(at(on, 190), u('zombie'))) < 1e-9 && Math.abs(L.speedOf(at(on, 190), u('peasant')) - L.speedOf(at(on, 10), u('zombie'))) < 1e-9, 'the Peasant by day is the Zombie by night, and the other way round');
+  ['mob', 'skeleton', 'elf', 'goblin', 'barbarian', 'troll', 'idiot', 'trebuchet', 'demigod', 'undead'].forEach(function (k) {
+    check(L.speedOf(at(on, 10), u(k)) === K[k].speed && L.speedOf(at(on, 190), u(k)) === K[k].speed, k + ' walks the same day and night');
+  });
+  [['barbarian', 'day'], ['troll', 'night']].forEach(function (p) {
+    var d = L.damageFor(u(p[0]), foe, at(on, 10)), n = L.damageFor(u(p[0]), foe, at(on, 190)), plain = L.damageFor(u(p[0]), foe, at(off, 10));
+    var strong = p[1] === 'day' ? d : n, usual = p[1] === 'day' ? n : d;
+    check(Math.abs(strong - plain * TUNE.dayHit) < 1e-9 && usual === plain, p[0] + ' hits harder by ' + p[1] + ' and as usual in the other half');
+  });
+  check(Math.abs(L.damageFor(u('barbarian'), foe, at(on, 10)) - L.damageFor(u('troll'), foe, at(on, 190))) < 1e-9, 'the Barbarian by day hits like the Troll by night');
+  ['peasant', 'zombie', 'elf', 'goblin', 'demigod', 'undead', 'tank'].forEach(function (k) {
+    check(L.damageFor(u(k), foe, at(on, 10)) === L.damageFor(u(k), foe, at(on, 190)), k + ' hits the same day and night');
+  });
+  // on the field: a Zombie covers more ground in a minute of night than in a minute of day
+  function walk(kind, team, t0) {
+    var s = L.newGame(team, team, { dayNight: true }); s.units.length = 0; s.time = t0;
+    var w = L.spawn(s, 0, kind, 20, 18); L.orderMove(s, [w.id], 44, 18, true);
+    run(s, 8); return w.x - 20;
+  }
+  check(walk('zombie', 'evil', 190) > walk('zombie', 'evil', 10) * 1.4, 'a Zombie gets further by night than by day');
+  check(walk('peasant', 'good', 10) > walk('peasant', 'good', 190) * 1.4, 'a Peasant gets further by day than by night');
+  // a mirror match is still even: both forts feel the same day and night
+  var m = L.newGame('evil', 'evil', { dayNight: true });
+  run(m, 200);
+  var a = m.units.filter(function (x) { return x.side === 0; }), b = m.units.filter(function (x) { return x.side === 1; });
+  check(a.length === b.length && a.every(function (x, i) { return Math.abs(x.x - (C - b[i].x)) < 1e-6 && Math.abs(x.y - (R - b[i].y)) < 1e-6; }), 'a mirror match stays mirrored through nightfall');
+  // two computers running the same match stay in step
+  var p1 = L.newGame('good', 'evil', { dayNight: true, seed: 5 }), p2 = L.newGame('good', 'evil', { dayNight: true, seed: 5 });
+  [p1, p2].forEach(function (s) { L.exec(s, 0, ['order', [s.units.filter(function (x) { return x.side === 0 && !x.haul; }).map(function (x) { return x.id; }), null, null, null, 40, 14, false]]); run(s, 200); });
+  check(L.hash(p1) === L.hash(p2), 'the same match with day and night on gives the same fingerprint twice');
+  var back = L.load(L.save(p1));
+  check(back.dayNight === true, 'day and night survives being sent to the other computer');
+})();
+
 console.log(passed + ' checks passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

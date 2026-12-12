@@ -74,8 +74,16 @@
     pirateSplash: 80,          // and to every unit of that fort near where it lands
     pirateSplashRadius: 1.5,
     plunderMin: 20,
-    plunderMax: 60
+    plunderMax: 60,
+
+    dayLength: 180,            // seconds of day, then as many of night, by the match clock (Dec 12). A match starts in the day.
+    dayFast: 1.25,             // Peasants by day and Zombies by night walk this much faster
+    daySlow: 0.8,              // and this much slower in the other half
+    dayHit: 1.25               // Barbarians by day and Trolls by night hit this much harder
   };
+  /* Day and night (Dec 12). Whose half of the clock it is. Knights and Grave Knights are the same Peasants and Zombies in kit. */
+  var DAY_SPEED = { peasant: 'day', knight: 'day', zombie: 'night', graveknight: 'night' };
+  var DAY_HIT = { barbarian: 'day', troll: 'night' };
 
   var TEAMS = {
     good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', shop: 'Workshop', hero: 'demigod', heroes: ['demigod', 'wizard', 'dragon'], tower: 'Elf tower' },
@@ -292,7 +300,13 @@
       victims: [!!(who & 1), !!(who & 2)], next: at + TUNE.pirateSail + 2, seen: false, left: false };
   }
 
-  /* opts (all optional): heroes: [kind, kind], pirates: 'never' (the default) or 'on', seed: a number. */
+  /* opts (all optional): dayNight: true to switch day and night on, heroes: [kind, kind], pirates: 'never' (the default) or 'on', seed: a number. */
+  function isNight(s) { return !!s.dayNight && Math.floor(s.time / TUNE.dayLength) % 2 === 1; }
+  function inItsHalf(s, when) { return (when === 'night') === isNight(s); }
+  function speedOf(s, u) {
+    var k = KINDS[u.kind], when = s.dayNight ? DAY_SPEED[u.kind] : null;
+    return when ? k.speed * (inItsHalf(s, when) ? TUNE.dayFast : TUNE.daySlow) : k.speed;
+  }
   function newGame(teamA, teamB, opts) {
     opts = opts || {};
     teamA = TEAMS[teamA] ? teamA : 'good';
@@ -302,6 +316,7 @@
       nextId: 1,
       winner: null,          // 0 or 1, or -1 for a draw
       comet: null,           // set when the comet has landed: { scores: [a, b] }
+      dayNight: !!opts.dayNight,   // day and night take turns, and tilt a few units
       sides: [
         { team: teamA, money: TUNE.startMoney, alt: false, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamA].hero, plundered: 0 },
         { team: teamB, money: TUNE.startMoney, alt: teamA === teamB, earned: 0, purse: 0, kills: 0, heroUsed: false, hero: TEAMS[teamB].hero, plundered: 0 }   // alternate colors in a mirror match
@@ -963,10 +978,11 @@
     return info.cls !== 'wall';
   }
 
-  function damageFor(u, info) {
+  function damageFor(u, info, s) {
     var k = KINDS[u.kind], m = (MULT[k.cls] && MULT[k.cls][info.cls]) || 1;
     if (k.extra && k.extra[info.cls]) m *= k.extra[info.cls];           // a unit's own edge on top of its class
     if (info.structure && k.cls !== 'siege') m *= TUNE.structureMult;
+    if (s && s.dayNight && DAY_HIT[u.kind] && inItsHalf(s, DAY_HIT[u.kind])) m *= TUNE.dayHit;      // Barbarians by day, Trolls by night
     return (k.dmg + (u.weapon ? TUNE.weaponDmg : 0)) * m;        // a weapon from the Workshop or Forge stays with its owner
   }
 
@@ -1099,7 +1115,7 @@
     var k = KINDS[u.kind], f = plotOf(s, u);
     if (!f.exists || f.hp <= 0) { u.haul = false; u.plot = null; u.hstate = 0; u.path = []; return; }
     u.repath -= dt;
-    if (u.path.length) { moveAlong(u, dt, k.speed); return; }
+    if (u.path.length) { moveAlong(u, dt, speedOf(s, u)); return; }
     if (u.hstate === 3) { u.hstate = 1; return; }                                           // reached the plot
     if (u.hstate === 1) return;                                                             // tending
     if (u.repath > 0) return;
@@ -1124,14 +1140,14 @@
     if (foe && info.d > k.range + 0.4) {
       u.target = { k: 'unit', id: foe.id }; u.path = [];
       if (Math.abs(foe.x - u.x) > 0.05) u.face = foe.x > u.x ? 1 : -1;
-      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: u.target, dmg: damageFor(u, { cls: foe.cls, structure: false }) }); }
+      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: u.target, dmg: damageFor(u, { cls: foe.cls, structure: false }, s) }); }
       return;
     }
     u.target = ref;
     if (info.d <= k.range + 0.4) {
       u.path = [];
       if (Math.abs(info.x - u.x) > 0.05) u.face = info.x > u.x ? 1 : -1;
-      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: ref, dmg: damageFor(u, info) }); }
+      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: ref, dmg: damageFor(u, info, s) }); }
       return;
     }
     if (strike) return;
@@ -1142,7 +1158,7 @@
       overWalls = false;
       if (p) u.path = p;
     }
-    moveAlong(u, dt, k.speed);
+    moveAlong(u, dt, speedOf(s, u));
   }
 
   /* Every tick has two passes so neither fort gets the first blow: first everyone who can strike does, all at once,
@@ -1159,7 +1175,7 @@
     if (u.charge) { stepCharger(s, u, dt, strike); return; }
     if (u.run) {                                        // running: no stopping to fight
       if (strike) return;
-      moveAlong(u, dt, k.speed);
+      moveAlong(u, dt, speedOf(s, u));
       if (!u.path.length) { u.run = false; u.dest = null; }
       return;
     }
@@ -1175,7 +1191,7 @@
           if (strike) return;
           if (dist(u.x, u.y, w.x, w.y) > 2) {
             if (u.repath <= 0 || !u.path.length) { u.repath = 0.5; u.path = findPath(s, u.side, u.x, u.y, w.x, w.y) || []; }
-            moveAlong(u, dt, k.speed);
+            moveAlong(u, dt, speedOf(s, u));
             if (dist(u.x, u.y, w.x, w.y) <= 1.5) u.path = [];
           } else u.path = [];
           return;
@@ -1197,7 +1213,7 @@
         if (Math.abs(info.x - u.x) > 0.05) u.face = info.x > u.x ? 1 : -1;
         if (strike && u.cd <= 0) {
           u.cd = k.cd; u.anim = 0.25;
-          var dmg = damageFor(u, info);
+          var dmg = damageFor(u, info, s);
           if (k.shot) {
             s.shots.push({ kind: k.shot, side: u.side, x0: u.x, y0: u.y, x1: info.x, y1: info.y, t: 0,
               dur: Math.max(0.12, info.d / SHOT_SPEED[k.shot]), ref: { k: u.target.k, id: u.target.id }, dmg: dmg });
@@ -1210,7 +1226,7 @@
         }
         return;
       }
-      if (u.stance === 'hold' && !u.forced) { u.target = null; if (strike) return; march(s, u, dt, k.speed); return; }      // holding: no chasing
+      if (u.stance === 'hold' && !u.forced) { u.target = null; if (strike) return; march(s, u, dt, speedOf(s, u)); return; }      // holding: no chasing
       if (strike) return;
       if (u.repath <= 0 || !u.path.length) {
         u.repath = info.structure ? 2 : 0.5;
@@ -1223,11 +1239,11 @@
         }
         u.path = p;
       }
-      moveAlong(u, dt, k.speed);
+      moveAlong(u, dt, speedOf(s, u));
       return;
     }
     if (strike) return;
-    march(s, u, dt, k.speed);
+    march(s, u, dt, speedOf(s, u));
   }
 
   /* ---------- repairs: the Blacksmith and the Alchemist ---------- */
@@ -1260,8 +1276,8 @@
   function stepFixer(s, u, dt) {
     var k = KINDS[u.kind];
     u.think -= dt; u.repath -= dt;
-    if (u.run) { moveAlong(u, dt, k.speed); if (!u.path.length) { u.run = false; u.dest = null; } return; }
-    if (u.dest) { u.fixing = false; if (march(s, u, dt, k.speed)) return; }
+    if (u.run) { moveAlong(u, dt, speedOf(s, u)); if (!u.path.length) { u.run = false; u.dest = null; } return; }
+    if (u.dest) { u.fixing = false; if (march(s, u, dt, speedOf(s, u))) return; }
     var sec = u.job !== null ? s.sections[u.job] : null;
     if (sec && (sec.broken || sec.hp >= sec.maxHp)) { u.job = null; u.fixing = false; u.path = []; sec = null; }
     if (!sec) {
@@ -1277,7 +1293,7 @@
       if (!goRepair(s, u, best)) u.job = null;
       return;
     }
-    if (u.path.length) { moveAlong(u, dt, k.speed); return; }
+    if (u.path.length) { moveAlong(u, dt, speedOf(s, u)); return; }
     if (!besideWall(u, u.job)) {
       if (u.repath > 0) return;
       u.repath = 1;
@@ -1547,7 +1563,7 @@
 
   return {
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, SHOP: SHOP, TOWER_TRAIN: TOWER_TRAIN, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
-    score: score, scoreParts: scoreParts, towerCount: towerCount,
+    score: score, scoreParts: scoreParts, towerCount: towerCount, isNight: isNight, speedOf: speedOf, damageFor: damageFor, DAY_SPEED: DAY_SPEED, DAY_HIT: DAY_HIT,
     newGame: newGame, step: step, exec: exec, hash: hash, save: save, load: load,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,

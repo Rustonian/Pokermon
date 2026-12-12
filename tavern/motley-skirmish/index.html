@@ -56,6 +56,11 @@
             <button type="button" class="pir" data-p="never">Never</button>
           </div>
           <div class="pickrow">
+            <span class="label">Day and night</span>
+            <button type="button" class="dn on" data-d="on" title="Three minutes of day, then three of night">On</button>
+            <button type="button" class="dn" data-d="off">Off</button>
+          </div>
+          <div class="pickrow">
             <span class="label">Run by</span>
             <button type="button" class="who on" data-who="cpu">The computer</button>
             <button type="button" class="who" data-who="you">You, both forts</button>
@@ -75,6 +80,7 @@
           <li>Horde beats shooters, shooters beat bruisers, bruisers beat the horde. Only the artillery can crack a wall, and standing walls stop shots.</li>
           <li>From 4:00 your keep can train the hero you picked. Every swing hits everyone in reach. Demi God and Undead Barbarian have double health. White Wizard heals those near him, Rat King hurts those near him. Dragon and Dark Wizard throw a long-range fireball that takes 2 minutes to charge.</li>
           <li>Select a unit with a move or a healing touch to see its ring.</li>
+          <li>Day and night take turns, three minutes each, starting with day. By day Peasants are quick, Zombies slow, and Barbarians hit harder. By night Zombies are quick, Peasants slow, and Trolls hit harder. Nothing else changes.</li>
           <li>Pirates sail into the bay once in every ten minutes, at a random moment, to fire cannonballs and plunder coins. Each visit they pick on one fort, both or neither.</li>
           <li>Drag a box around units, or double-click one to take all of that kind. The Idle button picks everyone with nothing to do.</li>
           <li>Right-click the ground to march, an enemy to attack, a plot to tend it, one of your own to guard it. When there is a real choice to make, a small menu asks.</li>
@@ -104,7 +110,7 @@
               <input type="text" id="joinCode" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
               <button type="button" id="btnJoin">Join</button>
             </div>
-            <p id="netStatus" class="sub">Host a match to get a code, or type a friend's code and press Join. The host is the left fort and sets the pirates.</p>
+            <p id="netStatus" class="sub">Host a match to get a code, or type a friend's code and press Join. The host is the left fort and sets the pirates and day and night.</p>
             <button type="button" id="btnGo" class="big hidden">Start the match</button>
           </div>
         </div>

@@ -14,6 +14,8 @@
   var state = null, ground = null;
   var pick = ['good', 'evil'];
   var heroPick = [0, 0];          // which of its team's heroes each fort takes into the match
+  var dayNightOn = true;          // day and night take turns every three minutes
+  var wasNight = false;
   var pirateMode = 'on';          // 'on' (a visit at a random moment in every ten minutes) or 'never'
   var guardPick = false;          // true while waiting for a click on the unit to guard
   var aiming = null;              // the id of a hero whose fireball is waiting for a click on the map
@@ -889,6 +891,8 @@
     });
     drawShots();
     drawFx();
+    var dark = nightness();                                  // night: a blue dusk over the field, under the words
+    if (dark > 0) { ctx.fillStyle = 'rgba(14,20,58,' + (0.46 * dark).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
 
     for (i = 0; i < pings.length; i++) {
       var pg = pings[i], a = 1 - pg.age / (pg.big ? 1.2 : 0.5);
@@ -911,13 +915,22 @@
     }
     var names = brains[0] || brains[1] ? [whoIs(0), whoIs(1)] : ['Left', 'Right'];
     if (state.winner === null) {                              // the match clock
-      ctx.fillStyle = '#0d0b0aaa'; ctx.fillRect(W / 2 - 50, H - 34, 100, 26);
+      var dn = state.dayNight, cw = dn ? 250 : 100;
+      ctx.fillStyle = '#0d0b0aaa'; ctx.fillRect(W / 2 - cw / 2, H - 34, cw, 26);
       ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd76a';
-      ctx.fillText(Math.floor(state.time / 60) + ':' + ('0' + Math.floor(state.time % 60)).slice(-2), W / 2, H - 16);
+      ctx.fillText(Math.floor(state.time / 60) + ':' + ('0' + Math.floor(state.time % 60)).slice(-2), dn ? W / 2 - 92 : W / 2, H - 16);
+      if (dn) {                                               // a sun or a moon, and how long until it changes
+        var ngt = L.isNight(state), ix = W / 2 - 58, iy = H - 21, left = TUNE.dayLength - state.time % TUNE.dayLength;
+        if (ngt) { ctx.fillStyle = '#dfe6f4'; ctx.beginPath(); ctx.arc(ix, iy, 7, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#1b1814'; ctx.beginPath(); ctx.arc(ix + 4, iy - 2, 6, 0, Math.PI * 2); ctx.fill(); }
+        else { px(ctx, '#ffd76a', ix - 5, iy - 5, 10, 10); px(ctx, '#ffd76a', ix - 1, iy - 9, 2, 18); px(ctx, '#ffd76a', ix - 9, iy - 1, 18, 2); }
+        ctx.font = '13px "Trebuchet MS", sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#efe6d2';
+        ctx.fillText((ngt ? 'Night. Day in ' : 'Day. Night in ') + mmss(left), W / 2 - 42, H - 16);
+        ctx.textAlign = 'center';
+      }
     }
     if (banner && state.winner === null) {
       ctx.globalAlpha = Math.min(1, (5 - banner.age) * 1.5);
-      ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(W / 2 - 230, 52, 460, 34);
+      ctx.font = 'bold 17px "Trebuchet MS", sans-serif'; var bw = Math.max(460, ctx.measureText(banner.text).width + 40); ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(W / 2 - bw / 2, 52, bw, 34);
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 17px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(banner.text, W / 2, 75);
       ctx.globalAlpha = 1;
     }
@@ -967,6 +980,21 @@
     }
   }
 
+  /* How dark it is, 0 to 1. The dusk and the dawn each take a few seconds, for the eye only: the rules switch on the dot. */
+  function nightness() {
+    if (!state || !state.dayNight) return 0;
+    var d = TUNE.dayLength, t = state.time % (2 * d), fade = 6;
+    if (t < d) return t > d - fade ? (t - (d - fade)) / fade * 0.5 : t < fade && state.time > fade ? 0.5 - t / fade * 0.5 : 0;
+    return t - d < fade ? 0.5 + (t - d) / fade * 0.5 : t > 2 * d - fade ? 1 - (t - (2 * d - fade)) / fade * 0.5 : 1;
+  }
+  /* What day and night do to this kind of unit, in a line, or nothing. */
+  function dayLine(kind) {
+    if (!state.dayNight) return '';
+    var sp = L.DAY_SPEED[kind], ht = L.DAY_HIT[kind], ngt = L.isNight(state);
+    if (sp) return 'Quick by ' + sp + ', slow by ' + (sp === 'day' ? 'night' : 'day') + '. ' + ((sp === 'night') === ngt ? 'Quick now.' : 'Slow now.');
+    if (ht) return 'Hits harder by ' + ht + '. ' + ((ht === 'night') === ngt ? 'Stronger now.' : 'As usual now.');
+    return '';
+  }
   function mmss(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
   function mine(side) { return side >= 0 && !brains[side]; }
   /* Fighters and spare hands with nothing to do. Tenders, repairers, guards and anyone told to hold are busy. */
@@ -1266,6 +1294,7 @@
     if (j.does) h += '<div class="does">' + esc(j.does) + '.</div>';
     if (j.even) h += '<div class="does">' + esc(j.even) + '.</div>';
     if (j.beats) h += row('Beats', j.beats) + row('Loses to', j.loses);
+    if (dayLine(u.kind)) h += '<div class="does">' + dayLine(u.kind) + '</div>';
     if (u.weapon || u.armor) h += '<div class="does">Carries ' + (u.weapon && u.armor ? 'a weapon and armor' : u.weapon ? 'a weapon' : 'armor') + '.</div>';
     return h;
   }
@@ -1284,7 +1313,7 @@
     if (!soundOn) return;
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      var t0 = audio.currentTime, notes = tone === 'good' ? [660, 880] : tone === 'pirate' ? [220, 196, 165] : [330, 262];
+      var t0 = audio.currentTime, notes = tone === 'good' ? [660, 880] : tone === 'pirate' ? [220, 196, 165] : tone === 'night' ? [392, 330, 262] : tone === 'day' ? [262, 330, 392] : [330, 262];
       notes.forEach(function (f, n) {
         var o = audio.createOscillator(), g = audio.createGain(), at = t0 + n * 0.14;
         o.type = 'square'; o.frequency.value = f;
@@ -1574,12 +1603,19 @@
       Array.prototype.forEach.call(document.querySelectorAll('.pir'), function (o) { o.classList.toggle('on', o === b); });
     });
   });
+  Array.prototype.forEach.call(document.querySelectorAll('.dn'), function (b) {
+    b.addEventListener('click', function () {
+      dayNightOn = b.getAttribute('data-d') === 'on';
+      Array.prototype.forEach.call(document.querySelectorAll('.dn'), function (o) { o.classList.toggle('on', o === b); });
+    });
+  });
   refreshHeroes();
 
   function start(opts) {
     state = L.newGame(pick[0], pick[1], opts && opts.heroes ? opts : {
       heroes: [TEAMS[pick[0]].heroes[heroPick[0]], TEAMS[pick[1]].heroes[heroPick[1]]],
-      pirates: pirateMode, seed: 1 + Math.floor(Math.random() * 1e9) });
+      pirates: pirateMode, dayNight: dayNightOn, seed: 1 + Math.floor(Math.random() * 1e9) });
+    wasNight = false;
     banner = null; aiming = null; guardPick = false;
     pop = null; alerts = []; watch = {}; tally = [newTally(), newTally()]; overShown = false; overEl.classList.add('hidden');
     brains = [null, cpu[1] ? AI.newBrain(1) : null];
@@ -1635,7 +1671,7 @@
   /* The host presses Start: tell the guest, and keep telling them until their first turn arrives. */
   netEl.go.addEventListener('click', function () {
     if (!lobby || lobby.role !== 'host' || !lobby.peer) return;
-    var cfg = { teams: [netTeam, lobby.peer.team], heroes: [TEAMS[netTeam].heroes[netHero], lobby.peer.hero], pirates: pirateMode, seed: 1 + Math.floor(Math.random() * 1e9) };
+    var cfg = { teams: [netTeam, lobby.peer.team], heroes: [TEAMS[netTeam].heroes[netHero], lobby.peer.hero], pirates: pirateMode, dayNight: dayNightOn, seed: 1 + Math.floor(Math.random() * 1e9) };
     lobby.going = { t: 'go', cfg: cfg };
     lobby.room.send(lobby.going);
     netSay('Starting...');
@@ -1646,7 +1682,7 @@
     if (live || !lobby) return;
     var role = lobby.role, room = lobby.room;
     pick = cfg.teams.slice();
-    start({ heroes: cfg.heroes, pirates: cfg.pirates, seed: cfg.seed });
+    start({ heroes: cfg.heroes, pirates: cfg.pirates, dayNight: !!cfg.dayNight, seed: cfg.seed });
     brains = role === 'host' ? [null, REMOTE] : [REMOTE, null];
     speed = 1; btnSpeed.textContent = 'Speed x1'; btnPause.disabled = true; btnSpeed.disabled = true;
     live = { role: role, room: room, ses: NET.session({ role: role, L: L, send: function (m) { room.send(m); }, state: function () { return state; }, setState: function (s) { state = s; sel = null; } }) };
@@ -1734,6 +1770,12 @@
     }
     drain();
     if (state.winner === null) watchFor(); else if (!overShown) showOver();
+    var nowNight = L.isNight(state);
+    if (nowNight !== wasNight && state.winner === null) {
+      wasNight = nowNight;
+      banner = { text: nowNight ? 'Night falls. Zombies quicken, Peasants slow, Trolls hit harder.' : 'Day breaks. Peasants quicken, Zombies slow, Barbarians hit harder.', age: 0 };
+      beep(nowNight ? 'night' : 'day');
+    }
     if (sel && sel.kind === 'units') { sel.ids = sel.ids.filter(function (id) { return L.unitById(state, id); }); if (!sel.ids.length) sel = null; }
     if (sel && sel.kind === 'lot' && false) sel = null;
   }

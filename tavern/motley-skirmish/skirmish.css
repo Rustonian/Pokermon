@@ -38,11 +38,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .card .sub { margin: 0 0 16px; color: #cdbfa6; font-size: 14px; line-height: 1.45; }
 .pick { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .pickrow { display: flex; align-items: center; gap: 8px; }
-.pickrow .label { width: 90px; font-weight: bold; }
+.pickrow .label { width: 104px; font-weight: bold; }
 .team { min-width: 84px; }
 .team.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
-.who, .hero, .pir, .nteam, .nhero { min-width: 84px; }
-.who.on, .hero.on, .pir.on, .nteam.on, .nhero.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
+.who, .hero, .pir, .dn, .nteam, .nhero { min-width: 84px; }
+.who.on, .hero.on, .pir.on, .dn.on, .nteam.on, .nhero.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
 .card { max-height: 96%; overflow-y: auto; }
 #setup .card { width: min(860px, 94%); }
 .friend { margin-top: 14px; padding-top: 10px; border-top: 1px solid #4a3f33; }
