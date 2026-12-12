@@ -46,6 +46,8 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 .hud .lives { color: #ff4a3c; text-shadow: 0 0 7px #ff3b1fa0; letter-spacing: 1px; font-size: 16px; line-height: 1.18; }
 .hud .cr b { color: #ff5a3c; text-shadow: 0 0 8px #ff3b1fb0; }
 .hud .lives.hit { animation: shake .35s; }
+.hud .lives.heal { animation: heal .7s; }
+@keyframes heal { 30% { transform: scale(1.35); color: #fff3b0; text-shadow: 0 0 12px #ffd23a; } }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
 /* the screen in its bezel. The field keeps its shape and shrinks to leave room for the controls on short phones */
@@ -124,7 +126,8 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 .fire .fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 1)); background: linear-gradient(180deg, #ffe08a, #e29a2d); }
 .fire .label { position: relative; font: 900 22px var(--display); letter-spacing: 2px; color: var(--on-gold); }
 .fire[data-ammo="fire"] .fill { background: linear-gradient(180deg, #ffb35a, #e2521d); }
-.fire[data-ammo="ice"] .fill { background: linear-gradient(180deg, #f0fbff, #7ec4f0); }
+.fire[data-ammo="bolt"] .fill { background: linear-gradient(180deg, #fff9b8, #f2c200); }
+.fire[data-ammo="bolt"] { box-shadow: 0 4px 0 #8a5a12, 0 0 14px #ffe94a99; }
 .fire[data-ammo="water"] .fill { background: linear-gradient(180deg, #bfe0ff, #2f7fe0); }
 .fire.wait .label { color: var(--text); text-shadow: 0 1px 3px #000; font-size: 18px; }
 .fire.on, .fire:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }

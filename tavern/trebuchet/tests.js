@@ -42,7 +42,7 @@ for (let n = 1; n <= T.notches; n++) {
 
 // 4. the blast
 { const s = L.newGame(); const reach = T.blast + T.zombieR;
-  s.zombies = [{ x: 100, y: 200 }, { x: 100 + reach - 1, y: 200 }, { x: 100, y: 200 + reach + 1 }, { x: 300, y: 50 }];
+  s.zombies = [{ x: 100, y: 200 - reach + 1 }, { x: 100 + reach - 1, y: 200 }, { x: 100, y: 200 + reach + 1 }, { x: 300, y: 50 }];
   const hits = L.blast(s, 100, 200);
   ok(hits === 2 && s.score === 2 && s.zombies.length === 2, 'the blast should take out the two zombies inside it and leave the two outside');
   ok(L.blast(s, 10, 10) === 0 && s.score === 2, 'a miss scores nothing');
@@ -86,14 +86,14 @@ function bot(s) {
   }
   return input;
 }
-{ const scores = [];
+{ const scores = []; let heads = 0, kills = 0;
   for (let seed = 1; seed <= 30; seed++) { const s = L.newGame(), rnd = seeded(seed * 17);
     for (let t = 0; t < 900 && !s.over; t += 1 / 30) { L.step(s, 1 / 30, bot(s), rnd); s.events.length = 0; }
     ok(s.over, 'the horde should win in the end'); ok(s.zombies.every(z => z.x >= F.edge && z.x <= F.w - F.edge), 'a zombie came in off the field');
-    scores.push(s.score); }
+    scores.push(s.score); heads += s.headshots; kills += s.kills; }
   const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
   ok(avg > 15, 'a decent player should take out more than 15 zombies on average (bot got ' + avg.toFixed(1) + ')');
-  console.log('  bot average: ' + avg.toFixed(1) + ' points, best ' + Math.max(...scores));
+  console.log('  bot average: ' + avg.toFixed(1) + ' points, best ' + Math.max(...scores) + '; headshots ' + heads + ' of ' + kills + ' smashed');
 }
 
 // 8. enemy kinds by wave
@@ -115,10 +115,10 @@ ok(L.KINDS.troll.hp === 2 && L.KINDS.stoneTroll.hp === 3 && L.KINDS.troll.speed 
 // 9. trolls take more than one hit
 { const s = L.newGame(), rnd = seeded(10);
   const tr = L.makeEnemy(s, 'troll', 100, 200), st = L.makeEnemy(s, 'stoneTroll', 250, 200); s.zombies = [tr, st];
-  ok(L.blast(s, 100, 200, 'rock', rnd) === 0 && tr.hp === 1 && s.zombies.length === 2, 'one rock should only crack a troll');
-  ok(L.blast(s, 100, 200, 'rock', rnd) === 1 && s.score === 2, 'the second rock finishes the troll for 2 points');
-  L.blast(s, 250, 200, 'rock', rnd); L.blast(s, 250, 200, 'rock', rnd); ok(s.zombies.length === 1 && st.hp === 1, 'a stone troll survives 2 rocks');
-  L.blast(s, 250, 200, 'rock', rnd); ok(s.zombies.length === 0 && s.score === 5, 'the third rock finishes it for 3 points'); }
+  ok(L.blast(s, 100, 230, 'rock', rnd) === 0 && tr.hp === 1 && s.zombies.length === 2, 'one rock should only crack a troll');
+  ok(L.blast(s, 100, 230, 'rock', rnd) === 1 && s.score === 2, 'the second rock finishes the troll for 2 points');
+  L.blast(s, 250, 230, 'rock', rnd); L.blast(s, 250, 230, 'rock', rnd); ok(s.zombies.length === 1 && st.hp === 1, 'a stone troll survives 2 rocks');
+  L.blast(s, 250, 230, 'rock', rnd); ok(s.zombies.length === 0 && s.score === 5, 'the third rock finishes it for 3 points'); }
 
 // 10. skeletons rise out of the ground and stand still while they do
 { const s = L.newGame(), rnd = seeded(11); let rose = null;
@@ -147,20 +147,33 @@ for (const k of ['skeleton', 'ghost', 'troll', 'stoneTroll', 'zombie']) {
 { const s = L.newGame(), rnd = seeded(18); s.breakIn = 999; s.zombies = [L.makeEnemy(s, 'ghost', 100, 200)];
   L.blast(s, 100, 200, 'rock', rnd); run(s, T.dropLife - 0.2, {}, rnd); ok(s.drops.length === 1, 'a drop should wait on the field');
   run(s, 0.4, {}, rnd); ok(s.drops.length === 0 && !s.power, 'an untouched drop should fade away'); }
-{ const seen = new Set(); for (let i = 0; i < 300; i++) seen.add(L.randomPower(seeded(i))); ok(seen.size === 3 && seen.has('water') && !seen.has('bomb'), 'the three power-ups are fire, snowballs and water balloons; bombs are not one'); }
+{ const seen = new Set(); for (let i = 0; i < 300; i++) seen.add(L.randomPower(seeded(i))); ok(seen.size === 3 && seen.has('water') && !seen.has('bomb'), 'the three power-ups are fire, lightning and water balloons; bombs are not one'); ok(seen.has('bolt') && !seen.has('ice') && !seen.has('draught'), 'lightning replaced snowballs, and a draught is not a power-up'); }
 // the stronger power-ups
-ok(T.powerTime >= 15 && T.fireLife >= 10 && T.bombBlast >= 2 * T.blast && T.iceReload <= 0.4, 'power-ups should be the stronger v3 versions');
-{ const s = withPower('ice'), rnd = seeded(19); let shots = 0;
-  for (let t = 0; t < 3; t += 1 / 60) { L.step(s, 1 / 60, {}, rnd); shots += s.events.filter(e => e.type === 'fire' && e.kind === 'ice').length; s.events.length = 0; }
-  ok(shots >= 7, 'snowballs should fire on their own (' + shots + ' in 3 seconds)'); }
+ok(T.powerTime >= 15 && T.fireLife >= 10 && T.bombBlast >= 2 * T.blast && T.boltReload <= 0.4, 'power-ups should be the stronger v3 versions');
+// lightning: rapid fire with no reloading while Fire is held, and the orcs push faster. It does not fire on its own.
+{ const s = withPower('bolt'), rnd = seeded(19); let shots = 0;
+  for (let t = 0; t < 3; t += 1 / 60) { L.step(s, 1 / 60, {}, rnd); shots += s.events.filter(e => e.type === 'fire').length; s.events.length = 0; }
+  ok(shots === 0, 'lightning should not fire on its own');
+  for (let t = 0; t < 3; t += 1 / 60) { L.fire(s); L.step(s, 1 / 60, {}, rnd); shots += s.events.filter(e => e.type === 'fire' && e.kind === 'bolt').length; s.events.length = 0; }
+  ok(shots >= 10, 'holding Fire during lightning should rapid fire (' + shots + ' in 3 seconds)');
+  const plain = L.newGame(); plain.breakIn = 999; let rocks = 0;
+  for (let t = 0; t < 3; t += 1 / 60) { if (L.fire(plain)) rocks++; L.step(plain, 1 / 60, {}, rnd); }
+  ok(rocks === 2, 'without it, 3 seconds is 2 rocks'); }
 { const s = withPower('fire'), rnd = seeded(20); L.blast(s, 100, 200, 'fire', rnd); run(s, T.fireLife - 0.5, {}, rnd); ok(s.fires.length === 1, 'the fire should still burn near the end of its life'); }
-{ const s = withPower('ice'), rnd = seeded(13);
-  ok(L.fire(s) && s.rocks[0].kind === 'ice' && s.reload === T.iceReload, 'ice throws snowballs that reload fast');
-  const tr = L.makeEnemy(s, 'troll', 100, 200); tr.speed = 30; s.zombies = [tr, L.makeEnemy(s, 'zombie', 100 + T.iceBlast + 5, 200), L.makeEnemy(s, 'zombie', 100 + T.iceBlast + 20, 200)];
-  L.blast(s, 100, 200, 'ice', rnd);
-  ok(tr.hp === 1 && tr.frozen === T.freezeTime, 'a snowball should hurt and freeze a troll');
-  ok(s.zombies.length === 2, 'a snowball is small: it should get the zombie at its edge but not the one past it');
-  run(s, T.freezeTime - 0.2, {}, rnd); ok(tr.y === 200, 'a frozen troll should not move'); run(s, 0.5, {}, rnd); ok(tr.y > 200, 'it thaws and walks again'); }
+{ const s = withPower('bolt'), rnd = seeded(13);
+  ok(L.fire(s) && s.rocks[0].kind === 'bolt' && s.reload === T.boltReload && T.boltReload < T.reload / 5, 'lightning throws electrified rocks with next to no reload');
+  ok(L.blastSize('bolt') === T.blast, 'an electrified rock hits as wide as a rock');
+  const tr = L.makeEnemy(s, 'troll', 100, 230); tr.speed = 30; const near = L.makeEnemy(s, 'zombie', 100 + T.blast, 200); s.zombies = [tr, near];
+  L.blast(s, 100, 200, 'bolt', rnd);
+  ok(tr.hp === 1 && !s.zombies.includes(near), 'an electrified rock hurts exactly as much as a rock');
+  run(s, 0.5, {}, rnd); ok(tr.y > 230, 'and nothing is frozen any more: the troll keeps walking'); }
+{ const a = L.newGame(), b = withPower('bolt'), rnd = seeded(40); a.breakIn = 999; a.x = b.x = 60;
+  run(a, 1, { right: true }, rnd); run(b, 1, { right: true }, rnd);
+  ok(Math.abs((a.x - 60) - T.moveSpeed) < 3 && Math.abs((b.x - 60) - T.moveSpeed * T.boltMove) < 4 && T.boltMove >= 1.4, 'lightning should make the trebuchet move faster (' + (b.x - 60).toFixed(0) + ' against ' + (a.x - 60).toFixed(0) + ' in a second)');
+  b.power.left = 0.01; run(b, 0.1, {}, rnd); const x = b.x; run(b, 1, { left: true }, rnd);
+  ok(Math.abs((x - b.x) - T.moveSpeed) < 3 && L.reloadTime(b) === T.reload, 'when the lightning runs out, the speed and the reload go back to normal'); }
+{ const s = L.newGame(), rnd = seeded(41); s.breakIn = 999; L.fire(s); ok(s.reload === T.reload, 'a rock starts a full reload');
+  L.givePower(s, 'bolt'); ok(s.reload <= T.boltReload, 'picking up lightning cuts the reload short at once'); }
 { const s = L.newGame(), rnd = seeded(14);
   const far = L.makeEnemy(s, 'zombie', 100 + T.blast + 20, 200), st = L.makeEnemy(s, 'stoneTroll', 100, 200); s.zombies = [far, st];
   L.blast(s, 100, 200, 'bomb', rnd);
@@ -186,7 +199,7 @@ ok(T.powerTime >= 15 && T.fireLife >= 10 && T.bombBlast >= 2 * T.blast && T.iceR
   ok(s.wave === 1 && s.bombs === 1, 'two bombs used in wave 1');
   s.toSpawn = 0; s.zombies = []; run(s, T.breakTime + 0.3, {}, rnd);
   ok(s.wave === 2 && s.bombs === 3, 'the next wave starts with 3 bombs again, not 4'); }
-{ const s = withPower('ice'), rnd = seeded(33); run(s, 1, {}, rnd); ok(L.bomb(s) && s.bombs === 2, 'a bomb can be thrown between snowballs'); }
+{ const s = withPower('bolt'), rnd = seeded(33); L.fire(s); ok(s.reload > 0 && L.bomb(s) && s.bombs === 2, 'a bomb can be thrown in the middle of rapid fire'); }
 { const s = withPower('fire'), rnd = seeded(34); ok(L.bomb(s) && s.rocks[0].kind === 'bomb' && s.power.kind === 'fire', 'a bomb during a power-up is still a bomb and the power-up carries on'); }
 // water balloons: hit like a rock, leave mud, mud slows everything
 { const s = withPower('water'), rnd = seeded(35);
@@ -207,6 +220,53 @@ ok(T.powerTime >= 15 && T.fireLife >= 10 && T.bombBlast >= 2 * T.blast && T.iceR
   run(s, T.mudLife, {}, rnd); ok(s.muds.length === 0, 'the mud dries up'); }
 { const s = L.newGame(), rnd = seeded(37); L.blast(s, 100, 200, 'water', rnd); const z = L.makeEnemy(s, 'zombie', 100, 100); z.speed = 40; s.zombies = [z];
   run(s, 1, {}, rnd); ok(Math.abs(z.y - 140) < 1, 'a zombie above the mud is not slowed yet'); run(s, 3, {}, rnd); ok(z.y < 260 && z.y > 200, 'then it wades through slowly'); }
+// headshots: a shot that lands right on an enemy and finishes it scores double
+{ const s = L.newGame(), rnd = seeded(50); s.breakIn = 999;
+  const on = L.makeEnemy(s, 'zombie', 100, 200), beside = L.makeEnemy(s, 'zombie', 100 + 30, 200); s.zombies = [on, beside];
+  const k = L.blast(s, 100, 200, 'rock', rnd), kills = s.events.filter(e => e.type === 'kill'), land = s.events.find(e => e.type === 'land');
+  ok(k === 2 && s.score === 3 && s.kills === 2 && s.headshots === 1, 'a direct hit scores 2 for the zombie it lands on and 1 for the one beside it (got ' + s.score + ')');
+  ok(kills.find(e => e.x === 100).head === true && kills.find(e => e.x === 100).points === 2 && kills.find(e => e.x === 130).head === false && kills.find(e => e.x === 130).points === 1 && land.heads === 1, 'the kill says which one was the headshot'); }
+{ const z = L.KINDS.zombie.r, edge = z + T.headGrace;
+  const a = L.newGame(); a.zombies = [L.makeEnemy(a, 'zombie', 100 + edge - 0.5, 200)]; L.blast(a, 100, 200);
+  const b = L.newGame(); b.zombies = [L.makeEnemy(b, 'zombie', 100 + edge + 0.5, 200)]; L.blast(b, 100, 200);
+  ok(a.score === 2 && a.headshots === 1 && b.score === 1 && b.headshots === 0, 'a headshot has to land on the enemy itself, not just near it');
+  ok(edge < T.blast / 2, 'a headshot should be a much smaller target than the blast'); }
+{ const s = L.newGame(), rnd = seeded(51); const tr = L.makeEnemy(s, 'troll', 100, 200), st = L.makeEnemy(s, 'stoneTroll', 250, 200); s.zombies = [tr, st];
+  L.blast(s, 100, 200, 'rock', rnd); ok(s.score === 0 && s.headshots === 0 && tr.hp === 1, 'a direct hit that only cracks a troll scores nothing yet and does no extra damage');
+  L.blast(s, 100, 200, 'rock', rnd); ok(s.score === 4 && s.headshots === 1, 'finishing a troll with a direct hit scores 4');
+  L.blast(s, 250, 200, 'bomb', rnd); L.blast(s, 250, 200 + 40, 'rock', rnd); ok(s.score === 4 + 3 && s.headshots === 1, 'a stone troll finished by a shot that is not direct scores the usual 3');
+  const g = L.makeEnemy(s, 'ghost', 50, 300); s.zombies = [g]; L.blast(s, 50, 300, 'bolt', rnd); ok(s.score === 9 && s.headshots === 2, 'electrified rocks can headshot too'); }
+{ const s = L.newGame(), rnd = seeded(52); s.breakIn = 999; L.blast(s, 100, 200, 'fire', rnd); const z = L.makeEnemy(s, 'zombie', 100, 200); z.speed = 0; s.zombies = [z];
+  run(s, 1, {}, rnd); ok(s.zombies.length === 0 && s.score === 1 && s.headshots === 0, 'burning up in a fire is never a headshot'); }
+// draughts: a drop that gives a heart back
+{ const always = () => 0, never = () => 0.99;
+  const s = L.newGame(); ok(L.dropKind(s, always) !== 'draught', 'no draught drops while every heart is full');
+  s.lives = 2; ok(L.dropKind(s, always) === 'draught' && L.dropKind(s, never) !== 'draught', 'with a heart missing, a draught drops some of the time');
+  s.drops.push({ id: 1, kind: 'draught', x: 5, y: 5, t: 1, life: 10 }); ok(L.dropKind(s, always) !== 'draught', 'never two draughts on the field at once');
+  ok(T.draughtChance > 0 && T.draughtChance <= 0.25, 'draughts should stay rare');
+  let n = 0; const rnd = seeded(53), t = L.newGame(); t.lives = 1; for (let i = 0; i < 4000; i++) if (L.dropKind(t, rnd) === 'draught') n++;
+  ok(Math.abs(n / 4000 - T.draughtChance) < 0.03, 'draughts came up ' + (n / 40).toFixed(1) + '% of the time'); }
+{ const s = L.newGame(), rnd = seeded(54); s.breakIn = 999; s.lives = 1; s.power = { kind: 'fire', left: 9 };
+  s.drops = [{ id: 1, kind: 'draught', x: 100, y: 200, t: 1, life: T.dropLife }];
+  L.blast(s, 100 + T.blast + T.dropR + 3, 200, 'rock', rnd); ok(s.lives === 1 && s.drops.length === 1, 'a near miss does not drink the draught');
+  L.blast(s, 100, 200, 'rock', rnd);
+  ok(s.lives === 2 && s.drops.length === 0 && s.events.some(e => e.type === 'heal' && e.lives === 2), 'a shot landing on a draught gives one heart back');
+  ok(s.power && s.power.kind === 'fire' && s.power.left === 9, 'and it leaves the power-up in hand alone'); }
+{ const s = L.newGame(), rnd = seeded(55); s.breakIn = 999; s.lives = 2;
+  s.drops = [{ id: 1, kind: 'draught', x: 100, y: 200, t: 1, life: T.dropLife }, { id: 2, kind: 'bolt', x: 110, y: 200, t: 1, life: T.dropLife }];
+  L.blast(s, 100, 200, 'rock', rnd); ok(s.lives === 3 && s.power && s.power.kind === 'bolt' && s.drops.length === 0, 'one shot can take a draught and a power-up together');
+  s.drops = [{ id: 3, kind: 'draught', x: 100, y: 200, t: 1, life: T.dropLife }]; L.blast(s, 100, 200, 'rock', rnd); ok(s.lives === T.lives, 'hearts never go past full'); }
+{ const s = L.newGame(), rnd = seeded(56); s.breakIn = 999; s.lives = 2; s.drops = [{ id: 1, kind: 'draught', x: 100, y: 200, t: 0, life: T.dropLife }];
+  run(s, T.dropLife + 0.2, {}, rnd); ok(s.drops.length === 0 && s.lives === 2, 'an untouched draught fades away like any drop'); }
+// a whole game: draughts turn up only when a heart is missing, and lives stay between 0 and 3
+{ let seenDraught = 0, healed = 0, bad = 0;
+  for (let seed = 1; seed <= 30; seed++) { const s = L.newGame(), rnd = seeded(seed * 91);
+    for (let t = 0; t < 900 && !s.over; t += 1 / 30) { const before = s.lives; L.step(s, 1 / 30, bot(s), rnd);
+      for (const e of s.events) { if (e.type === 'drop' && e.kind === 'draught') { seenDraught++; if (before >= T.lives) bad++; } if (e.type === 'heal') healed++; }
+      if (s.lives < 0 || s.lives > T.lives || s.drops.filter(d => d.kind === 'draught').length > 1) bad++; s.events.length = 0; } }
+  ok(seenDraught > 0 && healed > 0 && bad === 0, 'over 30 games draughts should drop (' + seenDraught + ') and be drunk (' + healed + ') without breaking the hearts');
+  console.log('  30 bot games: ' + seenDraught + ' draughts dropped, ' + healed + ' drunk'); }
+
 { const s = L.newGame({ wave: 6 }), rnd = seeded(17); run(s, T.startDelay + 0.1, {}, rnd); ok(s.wave === 6 && s.wavesCleared === 5, 'the playtest start at a later wave should work'); }
 
 if (problems.length) { console.log('PROBLEMS (' + problems.length + '):'); for (const p of [...new Set(problems)]) console.log('  - ' + p); process.exit(1); }

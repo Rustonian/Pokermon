@@ -15,7 +15,7 @@
   const held = { left: false, right: false, fire: false };
   let craters = [], bits = [], floats = [], banner = null, hurtFlash = 0, shake = 0;
   let intro = null;             // the cold open before a game: { t, long }
-  let flung = 0;                // rocks, balloons, snowballs and bombs thrown this game (for its tombstone)
+  let flung = 0;                // rocks, balloons, electrified rocks and bombs thrown this game (for its tombstone)
   let fleeT = 0;                // seconds since the line fell (the orcs run, the arm drops)
   let bubble = null, bubbleCool = 0, lastLine = '', leverFuss = []; // what an orc is saying, and when they may speak again
 
@@ -66,7 +66,7 @@
   function circle(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
 
   function drawZombie(z) {
-    const sw = z.frozen > 0 ? 0 : Math.sin(z.wob) * 3;
+    const sw = Math.sin(z.wob) * 3;
     ellipse(z.x, z.y + 9, 8, 3, '#00000055');
     ctx.strokeStyle = '#3f4a36'; ctx.lineWidth = 3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(z.x - 3, z.y + 2); ctx.lineTo(z.x - 3 + sw * 0.4, z.y + 8); ctx.moveTo(z.x + 3, z.y + 2); ctx.lineTo(z.x + 3 - sw * 0.4, z.y + 8); ctx.stroke();
@@ -93,7 +93,7 @@
   function drawSkeleton(z) {
     // while rising, only the part above the ground shows, over a mound of dirt
     const up = z.rise > 0 ? 1 - z.rise / T.riseTime : 1, sink = (1 - up) * 22;
-    const sw = z.rise > 0 || z.frozen > 0 ? 0 : Math.sin(z.wob) * 3;
+    const sw = z.rise > 0 ? 0 : Math.sin(z.wob) * 3;
     ellipse(z.x, z.y + 9, 11, 4, '#2a1f12');
     ellipse(z.x, z.y + 8, 8, 2.5, '#4a3820');
     ctx.save(); ctx.beginPath(); ctx.rect(z.x - 20, z.y - 40, 40, 49); ctx.clip(); ctx.translate(0, sink);
@@ -111,7 +111,7 @@
   }
 
   function drawTroll(z, stone) {
-    const sw = z.frozen > 0 ? 0 : Math.sin(z.wob * 0.7) * 3;
+    const sw = Math.sin(z.wob * 0.7) * 3;
     const skin = stone ? '#7d8aa6' : '#7a8a3c', dark = stone ? '#4d5872' : '#55602a', cloth = stone ? '#3a3550' : '#5a3a1c';
     ellipse(z.x, z.y + 13, 15, 4.5, '#00000066');
     ctx.fillStyle = dark; ctx.fillRect(z.x - 8, z.y + 4 + sw * 0.3, 6, 9 - sw * 0.3); ctx.fillRect(z.x + 2, z.y + 4 - sw * 0.3, 6, 9 + sw * 0.3);
@@ -138,13 +138,6 @@
     const top = z.y - (z.r || 10) - 12;
     // health pips for the ones that take more than one hit
     if (z.maxHp > 1) for (let i = 0; i < z.maxHp; i++) { ctx.fillStyle = '#000000aa'; ctx.fillRect(z.x - z.maxHp * 4 + i * 8, top - 4, 6, 4); ctx.fillStyle = i < z.hp ? '#e5484d' : '#3a1a1a'; ctx.fillRect(z.x - z.maxHp * 4 + i * 8 + 1, top - 3, 4, 2); }
-    if (z.frozen > 0) {
-      const a = Math.min(1, z.frozen / 0.5);
-      ctx.fillStyle = `rgba(150,210,255,${0.45 * a})`; ctx.beginPath(); ctx.ellipse(z.x, z.y - 3, (z.r || 10) + 3, (z.r || 10) + 8, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = `rgba(230,248,255,${0.9 * a})`; ctx.lineWidth = 1.2; ctx.beginPath();
-      for (const [dx, dy] of [[-6, -12], [7, -4], [-3, 4]]) { ctx.moveTo(z.x + dx - 3, z.y + dy); ctx.lineTo(z.x + dx + 3, z.y + dy); ctx.moveTo(z.x + dx, z.y + dy - 3); ctx.lineTo(z.x + dx, z.y + dy + 3); }
-      ctx.stroke();
-    }
     if (z.burn > 0) flame(z.x, z.y - (z.r || 10) - 4, 4, z.id);
   }
 
@@ -166,7 +159,7 @@
     const y = d.y - 10 + bob - (1 - pop) * 14;
     circle(d.x, y, 11, '#0a0e18cc');
     ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(d.x, y, 11, 0, 7); ctx.stroke();
-    drawAmmo(d.kind, d.x, y, 5);
+    drawToken(d.kind, d.x, y, 5);
   }
 
   // mud left by a water balloon: a wet brown patch that dries at the end
@@ -209,7 +202,7 @@
   }
 
   function drawTrebuchet() {
-    const x = s.x, y = F.trebY, walk = s.t * 12;
+    const x = s.x, y = F.trebY, live = G.ammo(s) === 'bolt' && mode === 'play', walk = s.t * (live ? 20 : 12);
     const fl = mode === 'over' ? fleeT * 130 : 0, run = fl ? -1 : 1; // when the line falls the orcs turn and run for the sides
     const moving = fl > 0 || (s.moving !== 0 && (mode === 'play' || mode === 'intro'));
     // orcs behind first, then the frame, then orcs in front
@@ -239,17 +232,46 @@
     ctx.strokeStyle = '#2a1c10'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13); ctx.stroke();
     circle(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13, 2.5, '#f2c14e');
     drawOrc(x - 24 - fl * 0.85, y + 6, run, moving ? walk + 3 : 0); drawOrc(x + 24 + fl * 0.85, y + 6, -run, moving ? walk + 4.5 : 0);
+    if (live) { // lightning in hand: the whole machine crackles
+      const pts = [[x - 19, y + 9], [x + 19, y + 9], [px, py], [tipX, tipY], [cwX, cwY], [x - 26, y + 3], [x + 26, y + 3]];
+      for (let i = 0; i < 2; i++) { const a = pts[Math.floor(Math.random() * pts.length)], b = pts[Math.floor(Math.random() * pts.length)]; if (a !== b) spark(a[0], a[1], b[0], b[1], 5); }
+    }
     // reload bar
-    const p = s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, bw = 56;
+    const p = live ? 1 : s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, bw = 56;
     ctx.fillStyle = '#000000aa'; ctx.fillRect(x - bw / 2 - 1, y + 19, bw + 2, 7);
     ctx.fillStyle = p >= 1 ? POWER_COLOR[G.ammo(s)] : '#a8742a'; ctx.fillRect(x - bw / 2, y + 20, bw * p, 5);
     if (p >= 1 && mode === 'play') { ctx.fillStyle = `rgba(255,240,180,${0.25 + 0.2 * Math.sin(s.t * 8)})`; ctx.fillRect(x - bw / 2, y + 20, bw, 5); }
   }
 
-  const POWER_COLOR = { rock: '#f2c14e', fire: '#ff7a1a', ice: '#9ad8ff', water: '#4aa3ff', bomb: '#c9c9c9' };
-  const POWER_NAME = { fire: 'Fire rocks', ice: 'Snowballs', water: 'Water balloons' };
+  const POWER_COLOR = { rock: '#f2c14e', fire: '#ff7a1a', bolt: '#ffe94a', water: '#4aa3ff', bomb: '#c9c9c9', draught: '#ff5a4c' };
+  const POWER_NAME = { fire: 'Fire rocks', bolt: 'Lightning', water: 'Water balloons' };
+  // a jagged spark from one point to another, different every frame
+  function spark(x1, y1, x2, y2, jag, alpha) {
+    const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 7)), pts = [[x1, y1]];
+    for (let i = 1; i < n; i++) pts.push([lerp(x1, x2, i / n) + (Math.random() - 0.5) * 2 * jag, lerp(y1, y2, i / n) + (Math.random() - 0.5) * 2 * jag]);
+    pts.push([x2, y2]);
+    ctx.save(); ctx.globalAlpha *= alpha == null ? 1 : alpha; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [w, c] of [[3, '#ffe94a66'], [1.2, '#fffbe0']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); for (const q of pts) ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+    ctx.restore();
+  }
+  // what a drop looks like in its ring (and in the badge): lightning is a bolt, a draught is a mug, the rest are their ammo
+  function drawToken(kind, x, y, rr) {
+    const k = rr / 5;
+    if (kind === 'bolt') {
+      ctx.fillStyle = '#ffe94a'; ctx.strokeStyle = '#7a5a00'; ctx.lineWidth = 0.8; ctx.lineJoin = 'round';
+      ctx.beginPath(); for (const [i, [dx, dy]] of [[1.5, -7], [-3.5, 1], [-0.5, 1], [-1.5, 7], [3.5, -1.5], [0.5, -1.5]].entries()) ctx[i ? 'lineTo' : 'moveTo'](x + dx * k, y + dy * k); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (kind === 'draught') {
+      ctx.strokeStyle = '#f4efe0'; ctx.lineWidth = 1.6 * k; ctx.beginPath(); ctx.arc(x + 3.2 * k, y + 1.2 * k, 2.6 * k, -1.3, 1.3); ctx.stroke(); // the handle
+      ctx.fillStyle = '#d98a1e'; ctx.fillRect(x - 4.5 * k, y - 3 * k, 8 * k, 9 * k); ctx.fillStyle = '#f2b33c'; ctx.fillRect(x - 3.2 * k, y - 2 * k, 1.8 * k, 7 * k);
+      ctx.fillStyle = '#8a5210'; ctx.fillRect(x - 4.5 * k, y + 5 * k, 8 * k, 1.2 * k);
+      for (const [dx, r] of [[-3, 2.3], [-0.4, 2.8], [2.4, 2.2]]) circle(x + dx * k, y - 4 * k, r * k, '#fffdf2'); // foam
+    } else drawAmmo(kind, x, y, rr);
+  }
   function drawAmmo(kind, x, y, rr) {
-    if (kind === 'ice') { circle(x, y, rr * 0.6, '#f4fbff'); circle(x - rr * 0.2, y - rr * 0.2, rr * 0.25, '#ffffff'); ctx.strokeStyle = '#9ad8ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, rr * 0.6, 0, 7); ctx.stroke(); }
+    if (kind === 'bolt') { // an electrified rock: a rock in a yellow glow, with sparks jumping off it
+      circle(x, y, rr * 1.7, '#ffe94a33'); circle(x, y, rr, '#8a8a92'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#c8c8d4'); circle(x + rr * 0.35, y + rr * 0.3, rr * 0.25, '#5f5f6a');
+      for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28, b = a + 1.6 + Math.random() * 1.6; spark(x + Math.cos(a) * rr * 0.9, y + Math.sin(a) * rr * 0.9, x + Math.cos(b) * rr * 1.7, y + Math.sin(b) * rr * 1.7, rr * 0.35); }
+    }
     else if (kind === 'bomb') { circle(x, y, rr * 1.05, '#1e1e24'); circle(x - rr * 0.35, y - rr * 0.35, rr * 0.3, '#4a4a58'); ctx.strokeStyle = '#a07a4a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + rr * 0.5, y - rr * 0.8); ctx.lineTo(x + rr * 0.9, y - rr * 1.4); ctx.stroke(); circle(x + rr * 0.95, y - rr * 1.5, 1.5 + Math.random() * 1.5, Math.random() < 0.5 ? '#ffd23a' : '#ff7a1a'); }
     else if (kind === 'water') { circle(x, y, rr * 1.05, '#2f7fe0'); circle(x - rr * 0.35, y - rr * 0.35, rr * 0.35, '#bfe0ff'); ctx.fillStyle = '#2f7fe0'; ctx.beginPath(); ctx.moveTo(x - rr * 0.3, y - rr * 0.95); ctx.lineTo(x + rr * 0.3, y - rr * 0.95); ctx.lineTo(x, y - rr * 1.5); ctx.fill(); }
     else if (kind === 'fire') { circle(x, y, rr * 1.5, '#ff7a1a44'); circle(x, y, rr, '#6a4a3a'); circle(x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#ff9a2a'); flame(x, y - rr * 0.6, rr * 0.6, 3); }
@@ -259,13 +281,15 @@
     const p = G.rockAt(r), k = Math.min(1, p.lift / 60);
     ellipse(p.x, p.groundY, 5 + 3 * (1 - k), 2.5 + 1 * (1 - k), `rgba(0,0,0,${0.5 - 0.25 * k})`);
     const y = p.groundY - p.lift, rr = 6 + 4 * k;
+    if (r.kind === 'bolt') { const q = G.rockAt({ ...r, t: Math.max(0, r.t - 0.09) }); spark(q.x, q.groundY - q.lift, p.x, y, 4, 0.8); } // it trails a spark
     if (r.kind === 'fire') for (let i = 1; i <= 4; i++) { const q = G.rockAt({ ...r, t: Math.max(0, r.t - i * 0.03) }); circle(q.x, q.groundY - q.lift, rr * (1 - i * 0.18), `rgba(255,${120 + i * 20},40,${0.5 - i * 0.1})`); }
     drawAmmo(r.kind, p.x, y, rr);
   }
 
   function drawBlast(b) {
     const size = G.blastSize(b.kind), q = Math.min(1, b.t / 0.35), fade = 1 - b.t / 1.2;
-    const flash = b.kind === 'ice' ? '220,245,255' : b.kind === 'water' ? '190,225,255' : b.kind === 'bomb' ? '255,240,200' : '255,230,150', ring = b.kind === 'ice' ? '170,225,255' : b.kind === 'water' ? '90,165,255' : b.kind === 'fire' ? '255,120,40' : '255,190,90';
+    const flash = b.kind === 'bolt' ? '255,252,200' : b.kind === 'water' ? '190,225,255' : b.kind === 'bomb' ? '255,240,200' : '255,230,150', ring = b.kind === 'bolt' ? '255,233,74' : b.kind === 'water' ? '90,165,255' : b.kind === 'fire' ? '255,120,40' : '255,190,90';
+    if (b.kind === 'bolt' && b.t < 0.3) for (let i = 0; i < 5; i++) { const a = i * 1.257 + b.x, rr = size * (0.5 + 0.5 * Math.min(1, b.t / 0.12)); spark(b.x, b.y, b.x + Math.cos(a) * rr, b.y + Math.sin(a) * rr * 0.7, 6, 1 - b.t / 0.3); } // the charge jumps out along the ground
     if (b.t < 0.12) circle(b.x, b.y, size * (b.kind === 'bomb' ? 0.9 : 0.7), `rgba(${flash},${0.75 * (1 - b.t / 0.12)})`);
     ctx.strokeStyle = `rgba(${ring},${0.8 * fade})`; ctx.lineWidth = (b.kind === 'bomb' ? 5 : 3) * fade + 0.5;
     ctx.beginPath(); ctx.arc(b.x, b.y, size * (0.3 + 0.7 * (1 - (1 - q) * (1 - q))), 0, 7); ctx.stroke();
@@ -275,7 +299,7 @@
     if (!s.power || mode !== 'play') return;
     const k = s.power.kind, w = 96, x = 6, y = F.h - 30;
     ctx.fillStyle = '#0a0e18cc'; ctx.fillRect(x, y, w, 26); ctx.strokeStyle = POWER_COLOR[k]; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, 26);
-    drawAmmo(k, x + 12, y + 12, 5);
+    drawToken(k, x + 12, y + 12, k === 'bolt' ? 4 : 5);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '800 11px Inter, sans-serif'; ctx.fillStyle = '#f8ecd6'; ctx.fillText(POWER_NAME[k], x + 23, y + 10);
     ctx.fillStyle = '#00000088'; ctx.fillRect(x + 23, y + 18, w - 29, 3);
     ctx.fillStyle = POWER_COLOR[k]; ctx.fillRect(x + 23, y + 18, (w - 29) * Math.max(0, s.power.left / T.powerTime), 3);
@@ -398,7 +422,10 @@
     bomb: ['Big boom time!', 'Cover your ears, Grug!', 'I lit it! I think!', 'Fire in the field!', 'Who brought the loud one?'],
     noBombs: ['No more booms.', 'Booms all gone. Sad.', 'Back to rocks, I guess.'],
     fire_power: ['Ooh, warm rocks!', 'Hot hot hot hot!', 'Who set the rocks on fire? Thank you!'],
-    ice: ['Brrr-ocks!', 'My fingers!', 'Snowball fight! We are winning!'],
+    bolt: ['Zap zap zap!', 'My teeth are buzzing!', 'Grug is glowing!', 'Fast legs! FAST LEGS!', 'Do not lick the rocks, Grug.'],
+    headshot: ['Right in the face!', 'He lost his head!', 'Bonk!', 'That is where the thinking was!', 'Did you aim that? On purpose?'],
+    draughtDrop: ['Somebody dropped a drink!', 'Is that a draught? Out HERE?', 'Do not let it go flat!'],
+    draught: ['Tastes like courage!', 'Grug feels better!', 'Mine! ...Fine, we share.', 'One for the road!', 'Ahh. Where were we?'],
     water: ['Who filled these?', 'Mud bath! Very fancy.', 'Do not drink the ammo, Grug.'],
     wave: ['More?!', 'Do they not have homes?', 'I counted. It is too many.', 'Here they come again.', 'Did we leave the gate open?'],
     cleared: ['Lunch?', 'We did a war!', 'Is it over? ...No?', 'Nap time.', 'I was very brave. Tell everyone.'],
@@ -411,7 +438,7 @@
     lever: ['Up. Down. Make up mind!', 'The lever is not a toy!', 'Far! No, near! No, far!'],
     over: ['RUN!', 'Every orc for himself!', 'I left the stove on!', 'Tell them we tried a little!', 'Grug first! Grug first!'],
   };
-  const ODDS = { fire: 0.12, miss: 0.4, kill: 0.1, bomb: 0.6, noBombs: 0.7, skeleton: 0.35, wave: 0.6, lever: 1 };
+  const ODDS = { fire: 0.12, miss: 0.4, kill: 0.1, bomb: 0.6, noBombs: 0.7, skeleton: 0.35, wave: 0.6, lever: 1, headshot: 0.5, draughtDrop: 0.6 };
   function say(key, must) {
     const set = LINES[key]; if (!set) return;
     if (!must && (bubbleCool > 0 || Math.random() > (ODDS[key] == null ? 1 : ODDS[key]))) return;
@@ -445,12 +472,12 @@
   const KILL_BITS = { zombie: '#8fa67a', ghost: '#dceeff', skeleton: '#efe9d6', troll: '#7a8a3c', stoneTroll: '#7d8aa6' };
   function burst(x, y, n, colors, speed) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (0.3 + Math.random()) * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: colors[i % colors.length] }); } }
   function handle(e) {
-    if (e.type === 'fire') { flung++; firedAt = s.t; sfx(e.kind === 'ice' ? 'throwIce' : 'fire'); if (e.kind === 'bomb') { bombUi(); say(s.bombs === 0 ? 'noBombs' : 'bomb'); } else if (e.kind !== 'ice') say('fire'); }
+    if (e.type === 'fire') { flung++; firedAt = s.t; sfx(e.kind === 'bolt' ? 'zap' : 'fire'); if (e.kind === 'bomb') { bombUi(); say(s.bombs === 0 ? 'noBombs' : 'bomb'); } else if (e.kind !== 'bolt') say('fire'); }
     else if (e.type === 'lever') { sfx('lever'); leverUi(); if (navigator.vibrate) try { navigator.vibrate(8); } catch (err) { }
       leverFuss = leverFuss.filter(t => s.t - t < 2.5); leverFuss.push(s.t); if (leverFuss.length >= 8) { leverFuss = []; say('lever'); } }
-    else if (e.type === 'ready') { if (G.ammo(s) !== 'ice') sfx('ready'); }
+    else if (e.type === 'ready') { if (G.ammo(s) !== 'bolt') sfx('ready'); }
     else if (e.type === 'land') {
-      if (e.kind === 'ice') { burst(e.x, e.y, 10, ['#f4fbff', '#9ad8ff'], 50); sfx('ice'); }
+      if (e.kind === 'bolt') { craters.push({ x: e.x, y: e.y, life: 6 }); if (craters.length > 14) craters.shift(); burst(e.x, e.y, 12, ['#ffe94a', '#fffbe0', '#5a4630'], 100); shake = Math.max(shake, 0.25); sfx('zapLand'); }
       else if (e.kind === 'water') { burst(e.x, e.y, 22, ['#bfe0ff', '#4aa3ff', '#4d3820'], 110); shake = Math.max(shake, 0.3); sfx('splash'); }
       else {
         craters.push({ x: e.x, y: e.y, life: 6, big: e.kind === 'bomb' }); if (craters.length > 14) craters.shift();
@@ -459,15 +486,28 @@
         sfx(e.kind === 'bomb' ? 'bomb' : 'land');
       }
       if (e.kills >= 4) floats.push({ x: e.x, y: e.y - 42, text: 'Smash!', color: '#ffe08a', life: 1.1, big: true });
-      if (e.kills >= 3) say('multi', true); else if (e.kills > 0) say('kill'); else if (!e.hit && e.kind !== 'ice') say('miss');
+      if (e.kills >= 3) say('multi', true); else if (e.heads > 0) say('headshot'); else if (e.kills > 0) say('kill'); else if (!e.hit && e.kind !== 'bolt') say('miss');
     }
-    else if (e.type === 'kill') { burst(e.x, e.y, 8, [KILL_BITS[e.kind] || '#8fa67a'], 70); floats.push({ x: e.x, y: e.y - 20, text: '+' + e.points, color: '#f2c14e', life: 1.0, big: e.points >= 2 }); sfx('hit'); }
+    else if (e.type === 'kill') {
+      burst(e.x, e.y, 8, [KILL_BITS[e.kind] || '#8fa67a'], 70);
+      if (e.head) { // a direct hit: double points, and it says so
+        burst(e.x, e.y - 8, 10, ['#ff5a4c', '#ffe08a'], 120);
+        floats.push({ x: Math.max(78, Math.min(F.w - 78, e.x)), y: e.y - 24, text: 'Headshot! +' + e.points, color: '#ff6a5c', life: 1.3, big: true }); sfx('head');
+      } else floats.push({ x: e.x, y: e.y - 20, text: '+' + e.points, color: '#f2c14e', life: 1.0, big: e.points >= 2 });
+      sfx('hit');
+    }
     else if (e.type === 'rise') { burst(e.x, e.y + 6, 12, ['#4a3820', '#2a1f12'], 40); sfx('rise'); say('skeleton'); }
-    else if (e.type === 'power') { banner = { text: POWER_NAME[e.kind] + '!', sub: { fire: 'They leave the ground burning', ice: 'Auto-fire snowballs that freeze', water: 'They leave mud that slows the horde' }[e.kind], color: POWER_COLOR[e.kind], t: 0, life: 1.6 }; sfx('power'); say(e.kind === 'fire' ? 'fire_power' : e.kind, true); }
+    else if (e.type === 'power') { banner = { text: POWER_NAME[e.kind] + '!', sub: { fire: 'They leave the ground burning', bolt: 'Fast orcs, no reloading. Hold Fire!', water: 'They leave mud that slows the horde' }[e.kind], color: POWER_COLOR[e.kind], t: 0, life: 1.6 }; sfx('power'); say(e.kind === 'fire' ? 'fire_power' : e.kind, true); }
     else if (e.type === 'powerEnd') sfx('powerEnd');
-    else if (e.type === 'drop') sfx('drop');
+    else if (e.type === 'drop') { sfx('drop'); if (e.kind === 'draught') say('draughtDrop'); }
+    else if (e.type === 'heal') { // a draught: one heart back
+      burst(e.x, e.y - 8, 16, ['#fffdf2', '#f2b33c', '#d98a1e'], 90);
+      floats.push({ x: e.x, y: e.y - 22, text: '+♥', color: '#ff5a4c', life: 1.4, big: true });
+      banner = { text: 'A draught!', sub: 'One heart back', color: '#ff6a5c', t: 0, life: 1.5 }; sfx('heal'); say('draught', true);
+      hud(); const l = $('lives'); l.classList.remove('hit', 'heal'); void l.offsetWidth; l.classList.add('heal');
+    }
     else if (e.type === 'dropGone') burst(e.x, e.y - 10, 6, ['#ffffff88'], 30);
-    else if (e.type === 'hurt') { hurtFlash = 1; shake = 1; sfx('hurt'); if (s.lives > 0) say(s.lives === 1 ? 'lastLife' : 'hurt', true); const l = $('lives'); l.classList.remove('hit'); void l.offsetWidth; l.classList.add('hit'); }
+    else if (e.type === 'hurt') { hurtFlash = 1; shake = 1; sfx('hurt'); if (s.lives > 0) say(s.lives === 1 ? 'lastLife' : 'hurt', true); const l = $('lives'); l.classList.remove('hit', 'heal'); void l.offsetWidth; l.classList.add('hit'); }
     else if (e.type === 'wave') { banner = { text: 'Wave ' + e.wave, sub: newcomers(e.wave) || (e.wave === 1 ? 'Here they come' : G.waveSize(e.wave) + ' coming'), color: '#f2c14e', t: 0, life: 1.8 }; sfx('wave'); bombUi();
       const fresh = ['ghost', 'troll', 'stoneTroll'].find(k => G.KINDS[k].from === e.wave); if (fresh) say(fresh, true); else if (e.wave === 1) say('start', true); else say('wave'); }
     else if (e.type === 'cleared') { banner = { text: 'Wave cleared', sub: 'Reload and get ready', color: '#9ad17a', t: 0, life: T.breakTime - 0.4 }; sfx('cleared'); say('cleared', true); }
@@ -484,11 +524,11 @@
     $('wave').textContent = s.wave || '-';
     $('lives').textContent = '♥'.repeat(s.lives) + '♡'.repeat(T.lives - s.lives);
     $('best').textContent = Math.max(best(), s.score);
-    const p = s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, fb = $('fire');
+    const am = G.ammo(s), p = am === 'bolt' ? 1 : s.reload > 0 ? 1 - s.reload / s.reloadFull : 1, fb = $('fire'); // lightning never shows a reload
     fb.style.setProperty('--p', p.toFixed(3));
     fb.classList.toggle('wait', p < 1);
-    const am = G.ammo(s); fb.dataset.ammo = am;
-    $('fireLabel').textContent = p < 1 && am !== 'ice' ? 'RELOADING' : { rock: 'FIRE', fire: 'FIRE ROCK', ice: 'AUTO SNOW', water: 'BALLOON' }[am];
+    fb.dataset.ammo = am;
+    $('fireLabel').textContent = p < 1 ? 'RELOADING' : { rock: 'FIRE', fire: 'FIRE ROCK', bolt: 'RAPID FIRE', water: 'BALLOON' }[am];
     const bb = $('bomb'), can = G.canBomb(s) && mode === 'play';
     if (bb.classList.contains('off') === can) bb.classList.toggle('off', !can);
   }
@@ -638,9 +678,11 @@
       else if (kind === 'lever') tone('square', 700, 600, 0.03, 0.05);
       else if (kind === 'over') tone('sawtooth', 300, 60, 0.9, 0.15);
       else if (kind === 'bomb') { tone('sine', 55, 25, 0.7, 0.7); noise(0.6, 0.6, 700); }
-      else if (kind === 'ice') { noise(0.12, 0.2, 4000); tone('sine', 1500, 900, 0.12, 0.06); }
+      else if (kind === 'zap') { tone('sawtooth', 1400, 260, 0.09, 0.07); noise(0.06, 0.12, 5000); }
+      else if (kind === 'zapLand') { tone('sine', 80, 35, 0.3, 0.4); noise(0.22, 0.3, 3500); tone('square', 1800, 500, 0.1, 0.04); }
+      else if (kind === 'head') { tone('square', 988, 988, 0.07, 0.1); tone('square', 1319, 1319, 0.07, 0.1, 0.07); tone('square', 1976, 1976, 0.16, 0.1, 0.14); }
+      else if (kind === 'heal') { tone('sine', 300, 180, 0.12, 0.15); tone('sine', 260, 160, 0.12, 0.15, 0.13); tone('triangle', 659, 659, 0.12, 0.18, 0.3); tone('triangle', 880, 880, 0.3, 0.18, 0.42); }
       else if (kind === 'splash') { noise(0.35, 0.35, 1800); tone('sine', 420, 140, 0.25, 0.12); }
-      else if (kind === 'throwIce') tone('sine', 500, 300, 0.06, 0.06);
       else if (kind === 'rise') { noise(0.5, 0.15, 300); tone('triangle', 180, 120, 0.5, 0.06); }
       else if (kind === 'power') { tone('triangle', 523, 523, 0.1, 0.2); tone('triangle', 784, 784, 0.1, 0.2, 0.1); tone('triangle', 1046, 1046, 0.25, 0.2, 0.2); }
       else if (kind === 'drop') { tone('sine', 880, 880, 0.08, 0.08); tone('sine', 1320, 1320, 0.12, 0.07, 0.07); }
