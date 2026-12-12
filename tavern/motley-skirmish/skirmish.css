@@ -61,3 +61,5 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .card .hidden, #netForm.hidden, #netOff.hidden, #btnGo.hidden { display: none; }
 .howto { margin: 10px 0 14px; }
 .howto summary { cursor: pointer; color: #ffd76a; font-weight: bold; }
+
+#panel button.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }

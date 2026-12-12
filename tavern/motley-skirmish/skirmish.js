@@ -15,6 +15,7 @@
   var pick = ['good', 'evil'];
   var heroPick = [0, 0];          // which of its team's heroes each fort takes into the match
   var pirateMode = 'on';          // 'on' (a visit at a random moment in every ten minutes) or 'never'
+  var guardPick = false;          // true while waiting for a click on the unit to guard
   var aiming = null;              // the id of a hero whose fireball is waiting for a click on the map
   var banner = null;              // a line across the top for big news: { text, age }
   var cpu = [false, true];        // which forts the computer plays. The left fort is always yours.
@@ -25,7 +26,7 @@
   var lobby = null;               // before a live match: { role, code, room, peer, timer }
   /* Every order goes through here. On one computer it happens at once. In a live match it is sent to both computers. */
   function cmd(name, args) { if (live) live.ses.queue([name, args]); else L.exec(state, null, [name, args]); }
-  function who(side) { return brains[side] ? (brains[side].remote ? 'Friend' : 'Computer') : brains[1 - side] ? 'You' : FORT_NAME[side]; }
+  function whoIs(side) { return brains[side] ? (brains[side].remote ? 'Friend' : 'Computer') : brains[1 - side] ? 'You' : FORT_NAME[side]; }
   var sel = null;                 // {kind:'garden', side} | {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id} | {kind:'wall', id}
   var paused = false, speed = 1, clock = 0;
   var mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, drag: false, inside: false };
@@ -484,25 +485,24 @@
     if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
   }
 
+  /* A plot out in the open. Bare soil until one of the horde tends it: then crops for Good, bones for Evil. */
   function drawGrave(g, hover) {
-    var r = g.rect, X = r.x * CELL, Y = r.y * CELL, w = r.w * CELL, h = r.h * CELL, i, dead = g.hp <= 0;
-    px(ctx, dead ? '#4d4336' : '#55604a', X + 2, Y + 2, w - 4, h - 4);
-    px(ctx, dead ? '#3f362b' : '#4a5440', X + 2, Y + h - 6, w - 4, 4);
-    var stones = g.big ? 7 : 4;
-    for (i = 0; i < stones; i++) {
-      var sx = X + 6 + (hash(g.id * 5 + i, 3) * (w - 20) | 0), sy = Y + 5 + (hash(i, g.id * 7 + 1) * (h - 24) | 0);
-      if (dead) {                                   // dug up and knocked flat
-        px(ctx, '#2a2019', sx - 2, sy + 3, 12, 7);
-        px(ctx, '#7d7d86', sx + 4, sy + 9, 9, 4); px(ctx, '#63636b', sx + 4, sy + 12, 9, 1);
-      } else {
-        px(ctx, '#3c4534', sx - 1, sy + 10, 10, 3);
-        px(ctx, '#a9a9b0', sx, sy + 2, 8, 9); px(ctx, '#bdbdc4', sx + 1, sy, 6, 3); px(ctx, '#7d7d86', sx + 3, sy + 4, 2, 4); px(ctx, '#7d7d86', sx + 2, sy + 5, 4, 1);
+    var r = g.rect, X = r.x * CELL, Y = r.y * CELL, w = r.w * CELL, h = r.h * CELL, i, t = L.openTender(state, g.id), on = t && t.hstate === 1;
+    px(ctx, '#6b4f33', X + 2, Y + 2, w - 4, h - 4);
+    for (i = 0; i < 5; i++) px(ctx, '#584029', X + 4, Y + 7 + i * 11, w - 8, 3);
+    if (on && teamOf(t.side) === 'good') {
+      for (i = 0; i < 18; i++) {
+        var gx = X + 6 + (i % 6) * 8 + (i % 2), gy = Y + 5 + Math.floor(i / 6) * 16 + (hash(i, g.id + 3) * 5 | 0);
+        px(ctx, '#4f9a3a', gx, gy + 3, 2, 8); px(ctx, '#6fbf4a', gx - 2, gy + 4, 2, 3); px(ctx, '#e8c040', gx - 1, gy, 4, 4);
       }
+    } else if (on) {
+      for (i = 0; i < 3; i++) { var sx = X + 8 + i * 16, sy = Y + 5 + (hash(i, g.id * 7 + 1) * 10 | 0); px(ctx, '#a9a9b0', sx, sy + 2, 8, 9); px(ctx, '#bdbdc4', sx + 1, sy, 6, 3); px(ctx, '#7d7d86', sx + 3, sy + 4, 2, 4); }
+      for (i = 0; i < 9; i++) drawBone(X + 5 + (hash(i * 3 + 2, g.id + 11) * (w - 16) | 0), Y + 22 + (hash(g.id + 4, i * 9 + 5) * (h - 32) | 0));
+    } else {                                        // nobody here: a signpost
+      px(ctx, '#7c5229', X + w / 2 - 1, Y + 14, 3, 22); px(ctx, '#d8c9a3', X + w / 2 - 11, Y + 10, 22, 12); px(ctx, '#7c5229', X + w / 2 - 7, Y + 14, 14, 2); px(ctx, '#7c5229', X + w / 2 - 7, Y + 18, 9, 2);
     }
-    var bones = dead ? 0 : Math.round((g.big ? 14 : 9) * g.hp / g.maxHp);
-    for (i = 0; i < bones; i++) drawBone(X + 5 + (hash(i * 3 + 2, g.id + 11) * (w - 16) | 0), Y + 8 + (hash(g.id + 4, i * 9 + 5) * (h - 16) | 0));
-    if (!dead && g.hp < g.maxHp) bar(X + w / 2 - 22, Y - 7, 44, g.hp / g.maxHp);
-    if (!dead && (hover || (sel && sel.kind === 'grave' && sel.id === g.id))) { ctx.strokeStyle = '#efe6d2'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, w - 2, h - 2); }
+    ctx.strokeStyle = t ? trimOf(t.side) : '#8a6a45'; ctx.lineWidth = 2; ctx.strokeRect(X + 2, Y + 2, w - 4, h - 4);
+    if (hover || (sel && sel.kind === 'grave' && sel.id === g.id)) { ctx.strokeStyle = '#efe6d2'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, w - 2, h - 2); }
   }
   function drawBone(bx, by) { px(ctx, '#efeadc', bx, by + 1, 7, 2); px(ctx, '#efeadc', bx - 1, by, 2, 4); px(ctx, '#efeadc', bx + 6, by, 2, 4); }
 
@@ -718,6 +718,7 @@
       ctx.globalAlpha = 1 - mt; px(ctx, mc, cx + 6, cy - z.h + 4 - mt * 12, 2, 6); px(ctx, mc, cx + 4, cy - z.h + 6 - mt * 12, 6, 2); ctx.globalAlpha = 1;
     }
     if (u.hp < u.maxHp || chosen) bar(cx - 9, cy - z.h - 3, 18, u.hp / u.maxHp);
+    if (u.stance && chosen) px(ctx, u.stance === 'hold' ? '#d8dce2' : '#6ab0ff', cx - 2, cy - z.h - 10, 5, 5);      // a small mark for a unit on hold (grey) or on guard (blue)
   }
   /* Is this unit on (pad 0) or right beside (pad 1) a wall or gate that is still standing? */
   function wallNear(u, pad) {
@@ -890,7 +891,7 @@
       var bx = Math.min(mouse.sx, mouse.x), by = Math.min(mouse.sy, mouse.y), bw = Math.abs(mouse.x - mouse.sx), bh = Math.abs(mouse.y - mouse.sy);
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
     }
-    var names = brains[0] || brains[1] ? [who(0), who(1)] : ['Left', 'Right'];
+    var names = brains[0] || brains[1] ? [whoIs(0), whoIs(1)] : ['Left', 'Right'];
     if (state.winner === null) {                              // the match clock
       ctx.fillStyle = '#0d0b0aaa'; ctx.fillRect(W / 2 - 50, H - 34, 100, 26);
       ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd76a';
@@ -924,7 +925,7 @@
     for (var side = 0; side < 2; side++) {
       var sd = state.sides[side], tm = TEAMS[sd.team], rate = TUNE.incomeRate * L.incomeShare(state, side);
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
-        '<span class="fort">' + who(side) + ': ' + tm.name + '</span>' +
+        '<span class="fort">' + whoIs(side) + ': ' + tm.name + '</span>' +
         '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span> <span class="rate' + (rate <= 0 ? ' cut' : '') + '">' + (rate > 0 ? '+' + rate.toFixed(1) + '/s' : 'cut off') + '</span></span>' +
         '<span class="chip">Units ' + L.unitCount(state, side) + '/' + TUNE.maxUnits + '</span>';
       if (!brains[side]) {
@@ -944,6 +945,8 @@
       return u.hold ? 'waiting where you sent him' : 'no wall needs mending';
     }
     if (u.haul) return u.hstate === 1 ? 'tending' : 'walking to work';
+    if (u.stance === 'guard') { var wd = L.unitById(state, u.ward); return 'guarding the ' + (wd ? KINDS[wd.kind].name : 'fallen'); }
+    if (u.stance === 'hold' && !u.dest) return u.target ? 'holding, and fighting' : 'holding';
     if (u.charge) return u.path.length ? 'charging the enemy keep' : 'at the enemy keep';
     if (KINDS[u.kind].turns) return u.inciteCd > 0 ? 'catching his breath' : 'ready';
     if (u.target) return u.path.length ? 'closing in' : 'fighting';
@@ -999,11 +1002,10 @@
         h += '<button data-act="tear" data-lot="' + lot.id + '">Tear down</button>';
       }
     } else if (sel.kind === 'grave') {
-      var g = state.graves[sel.id], standing = state.graves.filter(function (x) { return x.hp > 0; }).length;
-      h += '<span class="name">' + (g.inside ? 'Graveyard inside the walls' : g.owner >= 0 ? 'Graveyard by the keep' : 'Graveyard') + '</span>';
-      if (g.hp <= 0) h += '<span class="why">Destroyed. Gone for the match.</span>';
-      else h += '<span class="info">Health ' + Math.ceil(g.hp) + '/' + g.maxHp + '</span>';
-      h += '<span class="hint">Scenery. Both keeps earn from the two plots inside their own walls now.</span>';
+      var ot = L.openTender(state, sel.id), per = (TUNE.incomeRate * TUNE.openShare);
+      h += '<span class="name">Open plot</span>';
+      h += '<span class="info">' + (ot ? (ot.hstate === 1 ? 'Tended by ' : 'On the way: ') + whoIs(ot.side) + "'s " + KINDS[ot.kind].name + '. +' + per + ' a second for them.' : 'Nobody is tending it.') + '</span>';
+      h += '<span class="hint">Select a Peasant or Zombie and right-click here to tend it: +' + per + ' a second while they work. One tender at a time, from either fort. A tender does not fight, so guard them, and kill the other side\'s to take the plot.</span>';
     } else if (sel.kind === 'garden' || sel.kind === 'field') {
       var gd = sel.kind === 'field' ? state.fields[sel.side] : state.gardens[sel.side], tender = L.tenderOf(state, sel.side, sel.kind);
       var ptm = TEAMS[teamOf(sel.side)], evilPlot = ptm.key === 'evil', worker = KINDS[ptm.basic].name, crop = evilPlot ? 'bones' : 'crop';
@@ -1026,6 +1028,14 @@
       var label = Object.keys(kinds).map(function (k) { return kinds[k] + ' ' + KINDS[k].name + (kinds[k] > 1 && k !== 'mob' ? 's' : ''); }).join(', ');
       h += '<span class="name">' + esc(label) + '</span>';
       if (us.length === 1) h += '<span class="info">' + unitStatus(us[0]) + '. Health ' + Math.ceil(us[0].hp) + '/' + us[0].maxHp + '</span>';
+      var standers = us.filter(function (u) { return !u.charge && !u.haul && u.cls !== 'fixer'; });
+      if (standers.length) {
+        var st = standers[0].stance || 'push';
+        h += '<button data-act="stance" data-st="hold"' + (st === 'hold' ? ' class="on"' : '') + ' title="Stay put. Fight only what comes within reach.">Hold</button>';
+        h += '<button data-act="guardpick"' + (st === 'guard' ? ' class="on"' : '') + ' title="Stay beside one of your own units and fight what comes near it.">' + (guardPick ? 'Click who to guard...' : 'Guard') + '</button>';
+        h += '<button data-act="stance" data-st="push"' + (st === 'push' ? ' class="on"' : '') + ' title="Go for any enemy in sight.">Push</button>';
+        h += '<button data-act="retreat" title="Run home without stopping to fight.">Retreat!</button>';
+      }
       var movers = us.filter(function (u) { return KINDS[u.kind].power; });
       if (movers.length) {
         var mv = movers[0], mk = KINDS[mv.kind], inReach = L.powerTargets(state, mv), wait = Math.ceil(mv.inciteCd * TUNE.slow);
@@ -1052,8 +1062,8 @@
         var sd0 = us[0].side, idle = peasants.some(function (u) { return !u.haul; });
         var vacant = ['garden', 'field'].some(function (nm) { var pl = nm === 'field' ? state.fields[sd0] : state.gardens[sd0]; return pl.exists && pl.hp > 0 && !L.tenderOf(state, sd0, nm); });
         h += '<button data-act="haul"' + (idle && vacant ? '' : ' disabled') + '>Tend ' + (teamOf(sd0) === 'evil' ? 'a boneyard' : 'a plot') + '</button>';
-        h += '<span class="hint">One on each of the two plots brings in full income and does not fight. The rest are free to fight. Pull a tender off and that plot drops to half.</span>';
-      } else h += '<span class="hint">Right-click the ground to march: they fight what they meet. Hold Shift to run without stopping. Right-click an enemy, a building, a graveyard or a plot to attack it.</span>';
+        h += '<span class="hint">One on each of the two plots at home brings in full income and does not fight. Right-click an open plot in the field to send one there for more.</span>';
+      } else h += '<span class="hint">Right-click the ground to march: they fight what they meet. Hold Shift to run without stopping. Right-click an enemy, a building or a plot to attack it.</span>';
     }
     return h;
   }
@@ -1083,6 +1093,9 @@
     else if (act === 'build') cmd('build', [+b.getAttribute('data-lot'), b.getAttribute('data-type')]);
     else if (act === 'tear') cmd('tear', [+b.getAttribute('data-lot')]);
     else if (act === 'aim' && sel && sel.kind === 'units') { var ah = null; state.units.forEach(function (u) { if (sel.ids.indexOf(u.id) >= 0 && L.bombReady(state, u)) ah = u; }); aiming = ah ? ah.id : null; }
+    else if (act === 'stance' && sel && sel.kind === 'units') { guardPick = false; cmd('stance', [sel.ids.slice(), b.getAttribute('data-st')]); }
+    else if (act === 'guardpick' && sel && sel.kind === 'units') guardPick = !guardPick;
+    else if (act === 'retreat' && sel && sel.kind === 'units') { guardPick = false; cmd('retreat', [sel.ids.slice()]); }
     else if (act === 'equip') cmd('equip', [+b.getAttribute('data-lot'), b.getAttribute('data-what')]);
     else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { cmd('incite', [id]); });
     else if (act === 'power' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { cmd('power', [id]); });
@@ -1124,6 +1137,13 @@
   window.addEventListener('mouseup', function (e) {
     if (e.button !== 0 || !mouse.down || !state) return;
     mouse.down = false;
+    if (guardPick && !mouse.drag) {                        // the click that picks who to guard
+      var gh = hoverThing(), gw = gh && gh.kind === 'unit' ? L.unitById(state, gh.id) : null, g0 = sel && sel.kind === 'units' ? L.unitById(state, sel.ids[0]) : null;
+      guardPick = false;
+      if (gw && g0 && gw.side === g0.side) cmd('guard', [sel.ids.filter(function (id) { return id !== gw.id; }), gw.id]);
+      else say(mouse.x / CELL, mouse.y / CELL, 'Pick one of your own', '#ff7a4a', 1.2);
+      return;
+    }
     if (aiming !== null && !mouse.drag) {                  // the click that throws the fireball
       var thrower = null; state.units.forEach(function (u) { if (u.id === aiming) thrower = u; });
       if (thrower) {
@@ -1163,7 +1183,7 @@
       if (h.kind === 'unit') { var tgt = L.unitById(state, h.id); if (tgt && tgt.side !== side) ref = { k: 'unit', id: h.id }; }
       else if (h.kind === 'home' && h.side !== side) ref = { k: 'home', id: h.side };
       else if (h.kind === 'lot' && state.lots[h.id].building && state.lots[h.id].side !== side) ref = { k: 'lot', id: h.id };
-      else if (h.kind === 'grave' && state.graves[h.id].hp > 0) ref = { k: 'grave', id: h.id };
+      else if (h.kind === 'grave') tend = 'open' + h.id;
       else if (h.kind === 'garden') { if (h.side !== side) ref = { k: 'garden', id: h.side }; else tend = 'garden'; }
       else if (h.kind === 'field') { if (h.side !== side) ref = { k: 'field', id: h.side }; else tend = 'field'; }
       else if (h.kind === 'wall') {
@@ -1224,7 +1244,7 @@
     state = L.newGame(pick[0], pick[1], opts && opts.heroes ? opts : {
       heroes: [TEAMS[pick[0]].heroes[heroPick[0]], TEAMS[pick[1]].heroes[heroPick[1]]],
       pirates: pirateMode, seed: 1 + Math.floor(Math.random() * 1e9) });
-    banner = null; aiming = null;
+    banner = null; aiming = null; guardPick = false;
     brains = [null, cpu[1] ? AI.newBrain(1) : null];
     ground = makeGround();
     sel = null; floaters = []; pings = []; fx = []; decals = []; lastPanel = ''; lastHud = ['', ''];

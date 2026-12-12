@@ -18,15 +18,19 @@
     packSize: 3,               // weapons and armor come in threes
     packCost: 45,              // one pack of either
     weaponDmg: 7,              // a weapon adds this to every hit
-    armorHp: 60,               // armor adds this much health
+    armorHp: 120,              // armor adds this much health
     maxUnits: 30,              // everything a side has on the map (20 until Dec 11, 5pm)
     trainQueueMax: 3,
 
     incomeRate: 4,             // money per second, the same for both teams
     incomeLoad: 10,            // it arrives in lumps of this size
-    gardenHp: 500,             // Good has two plots inside its walls. Each pays half of Good's income when a Peasant tends it,
-    fieldHp: 500,              // and half of that when nobody does. (The second one is called the field in the code.)
+    gardenHp: 1000,             // Good has two plots inside its walls. Each pays half of Good's income when a Peasant tends it,
+    fieldHp: 1000,              // and half of that when nobody does. (The second one is called the field in the code.)
     haulers: 2,                // one Peasant to a plot
+    health: 2,                 // every unit and hero has this many times the health in the tables (Dec 12): longer fights, more time to react
+    openShare: 0.25,           // what one plot out in the open adds while one of your horde tends it: a quarter of the full income
+    guardRadius: 4,            // a guard goes for enemies this close to whoever it is guarding
+    guardLeash: 7,             // and gives up on one that gets this far from them
     untended: 0.5,             // what a plot with nobody on it pays, next to a tended one
     graveHp: 900,              // each graveyard. Evil's income is shared out across the ones still standing.
 
@@ -39,26 +43,26 @@
     armyCost: 80,
     armyBuildTime: 12,
 
-    wallHp: 900,               // each of a fort's four walls (the gate is part of its wall)
+    wallHp: 1800,               // each of a fort's four walls (the gate is part of its wall)
     crackAt: 0.66,             // a wall shows cracks below this share of its health
     repairRate: 12,            // health per second, per Blacksmith or Alchemist
-    keepHp: 1200,
-    armyHp: 450,
+    keepHp: 2400,
+    armyHp: 900,
     structureMult: 0.5,        // swords and arrows are poor at knocking down buildings
     sight: 6.5,                // how far a fighter notices an enemy
     inciteRadius: 3.5,
     inciteCooldown: 8,
 
     heroPowerRadius: 4,        // the White Wizard's heal and the Rat King's plague reach this far
-    heroPowerAmount: 50,       // health given or taken, to everyone in reach
+    heroPowerAmount: 100,      // health given or taken, to everyone in reach
     heroPowerCooldown: 10,
     bombCharge: 120,           // seconds in play before the Dragon or the Dark Wizard can throw, and between throws
     bombRange: 10,             // how far the fireball flies
     bombRadius: 2.5,           // how wide it bursts
-    bombDmg: 200,              // to every enemy unit and enemy building in the burst
+    bombDmg: 400,              // to every enemy unit and enemy building in the burst
     chargeFight: 0.6,          // the charging horde swings back at an enemy this close beyond its own reach
     healRadius: 1.5,           // the Pixie and the Red Mage: much smaller than the Wizard's
-    healRate: 4,               // health a second, to everyone in reach. Two healers on one unit do not add up.
+    healRate: 8,               // health a second, to everyone in reach. Two healers on one unit do not add up.
 
     pirateCycle: 600,          // the pirates come once in every stretch this long, at a random moment in it (Dec 12)
     pirateFrom: 120,           // but never this early in a match
@@ -66,8 +70,8 @@
     pirateStay: 60,            // seconds at anchor
     pirateEvery: 6,            // seconds between one bit of mischief and the next
     pirateBallShare: 0.6,      // how much of the mischief is cannonballs. The rest is plunder.
-    pirateBall: 80,            // what a cannonball does to a wall or a building
-    pirateSplash: 40,          // and to every unit of that fort near where it lands
+    pirateBall: 160,            // what a cannonball does to a wall or a building
+    pirateSplash: 80,          // and to every unit of that fort near where it lands
     pirateSplashRadius: 1.5,
     plunderMin: 20,
     plunderMax: 60
@@ -129,15 +133,17 @@
   KINDS.dragon = { name: 'Dragon', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'bomb', move: 'Fireball' } };
   KINDS.darkwizard = { name: 'Dark Wizard', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'bomb', move: 'Fireball' } };
 
+  Object.keys(KINDS).forEach(function (k) { KINDS[k].hp *= TUNE.health; });
+
   /* The towers: the same tower in two costumes. */
   var TOWERS = {
-    good: { hp: 500, dmg: 12, cd: 1.0, shot: 'arrow' },      // an elf tower fort (Dec 11, 5:20pm): it was the Oracle's spire
-    evil: { hp: 500, dmg: 12, cd: 1.0, shot: 'laser' }
+    good: { hp: 1000, dmg: 12, cd: 1.0, shot: 'arrow' },      // an elf tower fort (Dec 11, 5:20pm): it was the Oracle's spire
+    evil: { hp: 1000, dmg: 12, cd: 1.0, shot: 'laser' }
   };
   var TOWER_MULT = { swarm: 1.6 };       // towers are best against a horde
 
   /* The Blacksmith and the Alchemist are switched off for now: nobody can mend a wall. */
-  var TRAIN = { good: ['idiot', 'barbarian', 'pixie'], evil: ['necromancer', 'troll', 'redmage'] };
+  var TRAIN = { good: ['idiot', 'barbarian', 'pixie', 'blacksmith'], evil: ['necromancer', 'troll', 'redmage', 'alchemist'] };      // the repairers are back (Dec 12)
   /* The shooters come from the towers (Dec 11, 5:30pm): Elves from the elf tower, Goblins from the eye tower. */
   var TOWER_TRAIN = { good: ['elf'], evil: ['goblin'] };
   /* Vehicles and artillery come from a second building (Dec 11, 5:20pm): the Workshop for Good, the Forge for Evil. */
@@ -324,7 +330,7 @@
       for (i = 0; i < f.outside.length; i++) s.lots.push({ id: s.lots.length, side: side, inside: false, rect: f.outside[i], building: null });
       for (i = 0; i < 4; i++) s.sections.push({ id: side * 4 + i, side: side, k: i, hp: TUNE.wallHp, maxHp: TUNE.wallHp, broken: false });
     }
-    function grave(rect, owner, inside) { s.graves.push({ id: s.graves.length, rect: rect, big: false, owner: owner, inside: inside, hp: TUNE.graveHp, maxHp: TUNE.graveHp }); }
+    function grave(rect, owner, inside) { s.graves.push({ id: s.graves.length, rect: rect, big: false, owner: owner, inside: inside, hp: TUNE.graveHp, maxHp: TUNE.graveHp, exists: true }); }
     MAP.graves.forEach(function (g) { grave(g, -1, false); });
     rebuildBlocked(s);
     for (side = 0; side < 2; side++) {
@@ -375,13 +381,27 @@
 
   /* Good's two plots, and who is on them. */
   var PLOTS = ['garden', 'field'];
-  function plotOf(s, u) { return u.plot === 'field' ? s.fields[u.side] : s.gardens[u.side]; }
+  /* Plots out in the open (Dec 12): the four old graveyards. Anyone's Peasant or Zombie can tend one, one at a time,
+     and while they do their side earns more. They are named 'open0' to 'open3'. */
+  function openIndex(name) { return typeof name === 'string' && name.indexOf('open') === 0 ? +name.slice(4) : -1; }
+  function openTender(s, i) {
+    for (var j = 0; j < s.units.length; j++) { var u = s.units[j]; if (u.haul && u.plot === 'open' + i && u.hp > 0) return u; }
+    return null;
+  }
+  function plotOf(s, u) { var oi = openIndex(u.plot); return oi >= 0 ? s.graves[oi] : u.plot === 'field' ? s.fields[u.side] : s.gardens[u.side]; }
   function plotByName(s, side, name) { return name === 'field' ? s.fields[side] : s.gardens[side]; }
   function tenderOf(s, side, name) {
     for (var i = 0; i < s.units.length; i++) { var u = s.units[i]; if (u.side === side && u.haul && u.plot === name && u.hp > 0) return u; }
     return null;
   }
   function takePlot(s, u, want) {
+    var oi = openIndex(want);
+    if (oi >= 0) {
+      if (!s.graves[oi] || openTender(s, oi)) return false;
+      u.haul = true; u.plot = want; u.carry = false; u.hstate = 0;
+      u.target = null; u.forced = false; u.dest = null; u.run = false; u.path = []; u.repath = 0; u.stance = null; u.ward = null;
+      return true;
+    }
     var names = want ? [want].concat(PLOTS) : PLOTS;
     for (var i = 0; i < names.length; i++) {
       var pl = plotByName(s, u.side, names[i]);
@@ -406,6 +426,7 @@
         t = tenderOf(s, side, name);
         share += 0.5 * (t && t.hstate === 1 ? 1 : TUNE.untended);
       });
+      for (var g = 0; g < s.graves.length; g++) { var ot = openTender(s, g); if (ot && ot.side === side && ot.hstate === 1) share += TUNE.openShare; }
       return share;
     }
   }
@@ -710,6 +731,7 @@
       var u = unitById(s, id);
       if (!u || u.charge) return;                           // the mob and the black skeletons take no orders
       var many = ids.length > 1;
+      if (u.stance === 'guard') { u.stance = null; u.ward = null; }      // new marching orders end a guard duty
       var turn = u.side === 1 ? -1 : 1;                      // the right fort forms up the same way, turned half a circle
       var tx = x + (many ? turn * (k % 4 - 1.5) * 0.9 : 0), ty = y + (many ? turn * (Math.floor(k / 4) % 5) * 0.9 : 0);
       u.target = null; u.forced = false; u.path = []; u.repath = 0; u.job = null; u.fixing = false;
@@ -745,9 +767,58 @@
       var info = targetInfo(s, ref, u.x, u.y);
       if (u.charge || !info || !canHit(s, u, info)) { refused.push(uid); return; }
       u.target = { k: ref.k, id: ref.id }; u.forced = true; u.dest = null; u.run = false; u.path = []; u.repath = 0; u.skip = {};
+      if (u.stance === 'guard') { u.stance = null; u.ward = null; }
       u.haul = false; u.plot = null; u.carry = false; u.hstate = 0;
     });
     return refused;
+  }
+
+  /* Stances (Dec 12). Push is the usual: go for any enemy in sight. Hold: stay put and fight only what comes within reach.
+     Guard: stay beside one of your own units and fight whatever comes near it. */
+  function canStand(u) { return u && u.hp > 0 && !u.charge && !u.haul && u.cls !== 'fixer'; }
+  function setStance(s, ids, st) {
+    var n = 0;
+    ids.forEach(function (id) {
+      var u = unitById(s, id);
+      if (!canStand(u)) return;
+      u.ward = null; u.stance = st === 'hold' ? 'hold' : null;
+      if (st === 'hold') { u.dest = null; u.run = false; u.path = []; if (!u.forced) u.target = null; }
+      n++;
+    });
+    return n;
+  }
+  function setGuard(s, ids, wardId) {
+    var w = unitById(s, wardId), n = 0;
+    if (!w || w.hp <= 0) return 0;
+    ids.forEach(function (id) {
+      var u = unitById(s, id);
+      if (!canStand(u) || u === w || u.side !== w.side) return;
+      u.stance = 'guard'; u.ward = wardId; u.target = null; u.forced = false; u.dest = null; u.run = false; u.path = []; u.repath = 0;
+      n++;
+    });
+    return n;
+  }
+  /* Retreat: run home without stopping to fight, to a spot between your keep and your gate. */
+  function retreatSpot(side) {
+    var f = MAP.forts[0], hx = f.home.x + f.home.w / 2, hy = f.home.y + f.home.h / 2, g = f.gate[0], d = dist(hx, hy, g.x + 0.5, g.y + 0.5) || 1;
+    var x = hx + (g.x + 0.5 - hx) / d * 3, y = hy + (g.y + 0.5 - hy) / d * 3;
+    return side === 1 ? { x: C - x, y: R - y } : { x: x, y: y };
+  }
+  function retreat(s, ids) {
+    var by = [[], []];
+    ids.forEach(function (id) { var u = unitById(s, id); if (u && u.hp > 0 && !u.charge && !u.haul) by[u.side].push(id); });
+    for (var side = 0; side < 2; side++) if (by[side].length) { var p = retreatSpot(side); orderMove(s, by[side], p.x, p.y, true); }
+    return by[0].length + by[1].length;
+  }
+  function nearestFoe(s, u, cx, cy, r) {
+    var best = null, bd = r;
+    for (var i = 0; i < s.units.length; i++) {
+      var o = s.units[i];
+      if (o.side === u.side || o.hp <= 0 || u.skip['unit:' + o.id] > s.time) continue;
+      var d = dist(cx, cy, o.x, o.y);
+      if (d <= bd) { bd = d; best = { k: 'unit', id: o.id }; }
+    }
+    return best;
   }
 
   /* Send Peasants to tend a plot, one to a plot. want names the plot clicked, if any. Returns the ids that cannot. */
@@ -757,7 +828,7 @@
       var u = unitById(s, uid);
       if (!u) return;
       var basic = TEAMS[s.sides[u.side].team].basic;
-      if (u.kind !== basic || (u.haul && u.hstate === 1)) { if (u.kind !== basic) refused.push(uid); return; }
+      if (u.kind !== basic || (u.haul && u.hstate === 1 && (!want || u.plot === want))) { if (u.kind !== basic) refused.push(uid); return; }
       if (!takePlot(s, u, want)) refused.push(uid);
     });
     return refused;
@@ -1093,12 +1164,30 @@
       return;
     }
 
+    if (u.stance === 'guard' && !u.forced) {            // on guard: stay by the ward, and go only for what threatens it
+      var w = unitById(s, u.ward);
+      if (!w || w.hp <= 0) { u.stance = null; u.ward = null; }
+      else {
+        var ti = u.target ? targetInfo(s, u.target, w.x, w.y) : null;
+        if (u.target && (!ti || ti.d > TUNE.guardLeash)) { u.target = null; u.path = []; }
+        if (!u.target && k.dmg && k.cls !== 'siege' && u.think <= 0) { u.think = 0.35; u.target = nearestFoe(s, u, w.x, w.y, TUNE.guardRadius); if (u.target) { u.path = []; u.repath = 0; } }
+        if (!u.target) {
+          if (strike) return;
+          if (dist(u.x, u.y, w.x, w.y) > 2) {
+            if (u.repath <= 0 || !u.path.length) { u.repath = 0.5; u.path = findPath(s, u.side, u.x, u.y, w.x, w.y) || []; }
+            moveAlong(u, dt, k.speed);
+            if (dist(u.x, u.y, w.x, w.y) <= 1.5) u.path = [];
+          } else u.path = [];
+          return;
+        }
+      }
+    }
     var info = u.target ? targetInfo(s, u.target, u.x, u.y) : null;
     if (u.target && (!info || (!u.forced && info.d > TUNE.sight * 1.8))) { u.target = null; u.forced = false; info = null; u.path = []; }
     if (!u.target && k.dmg && u.think <= 0) {
       u.think = 0.35;
-      u.target = acquire(s, u);
-      if (u.target) { info = targetInfo(s, u.target, u.x, u.y); u.path = []; u.repath = 0; }
+      u.target = u.stance === 'hold' ? nearestFoe(s, u, u.x, u.y, k.range + 0.6) : u.stance === 'guard' ? null : acquire(s, u);
+      if (u.target) { info = targetInfo(s, u.target, u.x, u.y); if (u.stance !== 'hold') { u.path = []; u.repath = 0; } }
     }
 
     if (u.target && info) {
@@ -1121,6 +1210,7 @@
         }
         return;
       }
+      if (u.stance === 'hold' && !u.forced) { u.target = null; if (strike) return; march(s, u, dt, k.speed); return; }      // holding: no chasing
       if (strike) return;
       if (u.repath <= 0 || !u.path.length) {
         u.repath = info.structure ? 2 : 0.5;
@@ -1145,13 +1235,14 @@
   /* Walk to the nearest spot beside a wall that this unit can reach. */
   function goRepair(s, u, secId) {
     var cells = MAP.sectionCells[secId], spots = [], seen = {}, i, d;
+    var dirs = u.side === 1 ? DIRS_TURNED : DIRS;
     for (i = 0; i < cells.length; i++) for (d = 0; d < 4; d++) {
-      var x = cells[i].x + DIRS[d][0], y = cells[i].y + DIRS[d][1], key = x + ',' + y;
+      var x = cells[i].x + dirs[d][0], y = cells[i].y + dirs[d][1], key = x + ',' + y;
       if (seen[key] || !isOpen(s, x, y, u.side)) continue;
       seen[key] = 1;
       spots.push({ x: x + 0.5, y: y + 0.5, d: dist(x + 0.5, y + 0.5, u.x, u.y) });
     }
-    spots.sort(function (a, b) { return a.d - b.d; });
+    spots.sort(function (a, b) { return Math.abs(a.d - b.d) > 1e-9 ? a.d - b.d : cellKey(u.side, Math.floor(a.x), Math.floor(a.y)) - cellKey(u.side, Math.floor(b.x), Math.floor(b.y)); });
     for (i = 0; i < spots.length && i < 4; i++) {
       var p = findPath(s, u.side, u.x, u.y, spots[i].x, spots[i].y);
       if (p) { u.path = p; u.fixing = false; return true; }
@@ -1371,6 +1462,9 @@
     else if (n === 'power') { if (one(a[0])) power(s, a[0]); }
     else if (n === 'bomb') { if (one(a[0])) bomb(s, a[0], +a[1], +a[2]); }
     else if (n === 'haul') orderHaul(s, mine(a[0]));
+    else if (n === 'stance') setStance(s, mine(a[0]), a[1]);
+    else if (n === 'guard') { if (one(a[1])) setGuard(s, mine(a[0]), a[1]); }
+    else if (n === 'retreat') retreat(s, mine(a[0]));
     else if (n === 'order') {                              // a right-click: tend, repair or attack what was clicked, and whoever cannot, walks there
       var left = mine(a[0]);
       if (a[1]) left = orderHaul(s, left, a[1]);
@@ -1459,7 +1553,7 @@
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,
     orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
     equipOptions: equipOptions, equip: equip, hordeCount: hordeCount,
-    bomb: bomb, bombReady: bombReady,
+    bomb: bomb, bombReady: bombReady, setStance: setStance, setGuard: setGuard, retreat: retreat, retreatSpot: retreatSpot, openTender: openTender,
     incite: incite, inciteTargets: inciteTargets, power: power, powerTargets: powerTargets, reachOf: reachOf, pirateShip: pirateShip,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,
     spawn: makeUnit, shotClear: shotClear,

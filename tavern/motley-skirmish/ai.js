@@ -21,6 +21,7 @@
     firstTower: 60,       // a tower on an outside lot. Early, because the shooters come from it
     secondTower: 420,
     kitAt: 172,           // when the first pack of weapons is bought. Armor follows 30 seconds later, before the horde is sent
+    openSpare: 5,         // free hands it wants before it sends one out to an open plot
     chargeAt: 240,        // no sending the horde at the other keep before this
     chargeWith: 6,        // and not with fewer of them than this
     want: { bruiser: 3, shooter: 3, siege: 2, healer: 1 }
@@ -56,6 +57,7 @@
       var k = KINDS[u.kind];
       if (u.haul || u.charge) return;                       // tenders are at work, and the turned horde takes no orders
       if (k.power) heroes.push(u);
+      if (k.power && k.power.type === 'bomb' && u.inciteCd > 0 && !b.thrown) return;      // a fireball hero waits at home until his first fireball is ready
       if (k.turns) leaders.push(u);
       else if (k.cls === 'siege') siege.push(u);
       else if (k.dmg) { fighters.push(u); if (u.kind === TEAMS[team].basic) basics.push(u); }
@@ -91,10 +93,20 @@
     if (!sd.heroUsed && s.time >= TUNE.heroAt) { if (!L.train(s, { home: me }, sd.hero)) saving = true; }
     {                                                      // keep one of the horde on each plot that is still standing
       var plots = (s.gardens[me].hp > 0 ? 1 : 0) + (s.fields[me].hp > 0 ? 1 : 0);
-      if (L.haulerCount(s, me) < plots) {
-        var spare = mine.filter(function (u) { return u.kind === TEAMS[team].basic && !u.haul; });
+      var tended = (L.tenderOf(s, me, 'garden') ? 1 : 0) + (L.tenderOf(s, me, 'field') ? 1 : 0);
+      var spare = mine.filter(function (u) { return u.kind === TEAMS[team].basic && !u.haul && !u.charge; });
+      if (tended < plots) {
         if (spare.length) L.orderHaul(s, [spare[0].id]);
         else if (!s.homes[me].queue.length) L.train(s, { home: me }, TEAMS[team].basic);
+      } else if (spare.length >= PLAN.openSpare) {          // with the home plots staffed and hands to spare: the two open plots on its own side of the map
+        var hr = s.homes[me].rect, near = s.graves.map(function (g, gi) { return { i: gi, d: dist(g.rect.x, g.rect.y, hr.x, hr.y), g: g }; }).sort(function (a, c) { return a.d - c.d; }).slice(0, 2);
+        for (var oi = 0; oi < near.length; oi++) {
+          var og = near[oi].g;
+          if (L.openTender(s, near[oi].i)) continue;
+          if (theirs.some(function (t) { return dist(t.x, t.y, og.rect.x + 1.5, og.rect.y + 1.5) < 7; })) continue;
+          L.orderHaul(s, [spare[spare.length - 1].id], 'open' + near[oi].i);
+          break;
+        }
       }
     }
     // one pack of weapons for the horde once the shop is up, and one of armor 30 seconds later
@@ -104,7 +116,8 @@
       var pack = L.equipOptions(s, l.id)[b.kit];
       if (pack.ok && pack.ready >= TUNE.packSize && L.equip(s, l.id, pack.what)) b.kit++;
     });
-    var have = { bruiser: 0, shooter: 0, siege: 0, healer: 0, leader: 0 };
+    var have = { bruiser: 0, shooter: 0, siege: 0, healer: 0, leader: 0, fixer: 0 };
+    var cracked = s.sections.some(function (x) { return x.side === me && !x.broken && x.hp < x.maxHp * 0.85; });
     function count(kind) { var k = KINDS[kind]; if (k.turns) have.leader++; else if (have[k.cls] !== undefined && kind !== TEAMS[team].basic && !KINDS[kind].turns && kind !== 'mob' && kind !== 'skeleton') have[k.cls]++; }
     mine.forEach(function (u) { count(u.kind); });
     built.forEach(function (l) { l.building.queue.forEach(function (q) { count(q.kind); }); });
@@ -117,6 +130,7 @@
       var pickKind = null, shop = l.building.type === 'shop';
       if (l.building.type === 'tower') { if (have.shooter < PLAN.want.shooter) pickKind = byCls.shooter; }
       else if (shop) { if (have.siege < PLAN.want.siege && have.bruiser + have.shooter >= 2) pickKind = have.siege ? byCls.heavy : byCls.light; }
+      else if (cracked && have.fixer < 1 && byCls.fixer) pickKind = byCls.fixer;      // a wall is cracked: someone to mend it
       else if (have.leader < wantLeader && (have.bruiser + have.shooter) >= 1) pickKind = byCls.leader;
       else {
         var order = ['bruiser', 'healer'], best = -1;
@@ -152,7 +166,7 @@
         var n = theirs.filter(function (o) { return dist(o.x, o.y, t.x, t.y) <= TUNE.bombRadius; }).length;
         if (n > most) { most = n; best = t; }
       });
-      if (best) L.bomb(s, h.id, best.x, best.y);
+      if (best && L.bomb(s, h.id, best.x, best.y)) b.thrown = true;
     });
 
     /* ----- what is out there ----- */
