@@ -31,7 +31,6 @@
     graveHp: 900,              // each graveyard. Evil's income is shared out across the ones still standing.
 
     heroAt: 240,               // seconds before a keep can train its hero
-    cometAt: 600,              // seconds until the comet lands, kills everyone and the score decides it
     towerCost: 100,
     towerBuildTime: 12,
     towerMax: 2,               // towers a side
@@ -61,8 +60,8 @@
     healRadius: 1.5,           // the Pixie and the Red Mage: much smaller than the Wizard's
     healRate: 4,               // health a second, to everyone in reach. Two healers on one unit do not add up.
 
-    pirateFrom: 120,           // the ship turns up somewhere between these two times, about one match in three
-    pirateTo: 400,
+    pirateCycle: 600,          // the pirates come once in every stretch this long, at a random moment in it (Dec 12)
+    pirateFrom: 120,           // but never this early in a match
     pirateSail: 8,             // seconds to sail in, and to sail out again
     pirateStay: 60,            // seconds at anchor
     pirateEvery: 6,            // seconds between one bit of mischief and the next
@@ -150,7 +149,7 @@
     shooter: { bruiser: 2.2 },
     bruiser: { swarm: 1.6 }
   };
-  var SHOT_SPEED = { arrow: 16, knife: 16, rock: 7, tomato: 7, boulder: 7, fireball: 7, beam: 30, laser: 30, spark: 14, ember: 14, cannonball: 9, fireball: 11 };   // cells per second
+  var SHOT_SPEED = { arrow: 16, knife: 16, rock: 7, tomato: 7, boulder: 7, fireball: 7, beam: 30, laser: 30, spark: 14, ember: 14, cannonball: 9, bomb: 11 };   // cells per second
 
   var C = TUNE.cols, R = TUNE.rows;
   var T = { GRASS: 0, WATER: 1, ROCK: 2, WALL: 3, GATE: 4, YARD: 5 };
@@ -278,7 +277,16 @@
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  /* opts (all optional): heroes: [kind, kind], pirates: 'never' (the default) | 'sometimes' | 'always', seed: a number. */
+  /* The pirates' next visit. There is one in every ten-minute stretch of a match, at a random moment in that stretch,
+     and each time they roll afresh who to pick on: the left fort, the right fort, both or neither. */
+  function planVisit(s, k) {
+    var whole = 2 * TUNE.pirateSail + TUNE.pirateStay, from = k * TUNE.pirateCycle + (k === 0 ? TUNE.pirateFrom : 0), to = (k + 1) * TUNE.pirateCycle - whole - 5;
+    var at = from + rnd(s) * (to - from), who = Math.floor(rnd(s) * 4);
+    return { k: k, arrive: at, anchor: at + TUNE.pirateSail, leave: at + TUNE.pirateSail + TUNE.pirateStay, gone: at + whole,
+      victims: [!!(who & 1), !!(who & 2)], next: at + TUNE.pirateSail + 2, seen: false, left: false };
+  }
+
+  /* opts (all optional): heroes: [kind, kind], pirates: 'never' (the default) or 'on', seed: a number. */
   function newGame(teamA, teamB, opts) {
     opts = opts || {};
     teamA = TEAMS[teamA] ? teamA : 'good';
@@ -335,13 +343,7 @@
       var pick = opts.heroes && opts.heroes[side];
       if (pick && TEAMS[s.sides[side].team].heroes.indexOf(pick) >= 0) s.sides[side].hero = pick;
     }
-    var come = opts.pirates === 'always' || (opts.pirates === 'sometimes' && rnd(s) < 1 / 3);
-    if (come) {
-      var at = TUNE.pirateFrom + rnd(s) * (TUNE.pirateTo - TUNE.pirateFrom), who = Math.floor(rnd(s) * 4);
-      s.pirates = { arrive: at, anchor: at + TUNE.pirateSail, leave: at + TUNE.pirateSail + TUNE.pirateStay, gone: at + 2 * TUNE.pirateSail + TUNE.pirateStay,
-        victims: [!!(who & 1), !!(who & 2)],               // which forts they pick on this visit: one, both or neither
-        next: at + TUNE.pirateSail + 2, seen: false, left: false };
-    }
+    if (opts.pirates && opts.pirates !== 'never') s.pirates = planVisit(s, 0);
     s.events.length = 0;
     return s;
   }
@@ -809,7 +811,7 @@
     if (d > TUNE.bombRange) return false;
     u.inciteCd = TUNE.bombCharge / TUNE.slow; u.anim = 0.3;
     if (Math.abs(x - u.x) > 0.05) u.face = x > u.x ? 1 : -1;
-    s.shots.push({ kind: 'fireball', side: u.side, x0: u.x, y0: u.y - 0.6, x1: x, y1: y, t: 0, dur: Math.max(0.3, d / SHOT_SPEED.fireball), ref: null, dmg: 0,
+    s.shots.push({ kind: 'bomb', side: u.side, x0: u.x, y0: u.y - 0.6, x1: x, y1: y, t: 0, dur: Math.max(0.3, d / SHOT_SPEED.bomb), ref: null, dmg: 0,
       blast: { side: enemyOf(u.side), r: TUNE.bombRadius, dmg: TUNE.bombDmg, credit: true, lots: true } });
     s.events.push({ type: 'bomb', side: u.side, x: u.x, y: u.y });
     return true;
@@ -1270,16 +1272,6 @@
     }
   }
 
-  /* Ten minutes in, the comet lands. Everyone on the field dies and the score decides the match. */
-  function comet(s) {
-    var a = score(s, 0), b = score(s, 1);
-    s.units.length = 0; s.shots.length = 0;
-    s.homes.forEach(function (h) { h.queue.length = 0; });
-    s.comet = { scores: [a, b] };
-    s.winner = a > b ? 0 : b > a ? 1 : -1;
-    s.events.push({ type: 'comet', scores: [a, b], winner: s.winner });
-  }
-
   function bury(s) {
     for (var i = s.units.length - 1; i >= 0; i--) {
       var u = s.units[i];
@@ -1330,6 +1322,7 @@
     if (!p) return;
     if (!p.seen && s.time >= p.arrive) { p.seen = true; s.events.push({ type: 'pirates' }); }
     if (!p.left && s.time >= p.leave) { p.left = true; s.events.push({ type: 'piratesGone' }); }
+    if (s.time >= p.gone) { s.pirates = planVisit(s, p.k + 1); return; }      // off they go, and they will be back
     if (s.time < p.anchor || s.time >= p.leave || s.time < p.next) return;
     p.next = s.time + TUNE.pirateEvery;
     var marks = [0, 1].filter(function (v) { return p.victims[v]; });
@@ -1456,7 +1449,6 @@
     stepShots(s, dt);
     spread(s, dt);
     bury(s);
-    if (s.winner === null && s.time >= TUNE.cometAt) comet(s);
   }
 
   return {

@@ -14,7 +14,7 @@
   var state = null, ground = null;
   var pick = ['good', 'evil'];
   var heroPick = [0, 0];          // which of its team's heroes each fort takes into the match
-  var pirateMode = 'sometimes';   // 'sometimes' (about one match in three), 'always' or 'never'
+  var pirateMode = 'on';          // 'on' (a visit at a random moment in every ten minutes) or 'never'
   var aiming = null;              // the id of a hero whose fireball is waiting for a click on the map
   var banner = null;              // a line across the top for big news: { text, age }
   var cpu = [false, true];        // which forts the computer plays. The left fort is always yours.
@@ -762,14 +762,14 @@
     for (var i = 0; i < state.shots.length; i++) {
       var sh = state.shots[i], t = Math.min(1, sh.t / sh.dur);
       var x = (sh.x0 + (sh.x1 - sh.x0) * t) * CELL, y = (sh.y0 + (sh.y1 - sh.y0) * t) * CELL - 12;
-      var arc = sh.kind === 'cannonball' ? 70 : sh.kind === 'fireball' ? 60 : sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' || sh.kind === 'fireball' ? 44 : sh.kind === 'rock' ? 30 : 0;
+      var arc = sh.kind === 'cannonball' ? 70 : sh.kind === 'bomb' ? 60 : sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' || sh.kind === 'fireball' ? 44 : sh.kind === 'rock' ? 30 : 0;
       var lift = Math.sin(t * Math.PI) * arc;
       if (arc > 10) { ctx.fillStyle = '#00000030'; ctx.fillRect(x - 3, y + 12, 6, 3); }
       if (sh.kind === 'beam' || sh.kind === 'laser') {
         ctx.strokeStyle = sh.kind === 'beam' ? '#bfe9ff' : '#ff4a3a'; ctx.lineWidth = sh.kind === 'beam' ? 2 : 3; ctx.globalAlpha = 0.9;
         ctx.beginPath(); ctx.moveTo(sh.x0 * CELL, sh.y0 * CELL); ctx.lineTo(x, y + 6); ctx.stroke(); ctx.globalAlpha = 1;
         px(ctx, '#ffffff', x - 2, y + 4, 4, 4);
-      } else if (sh.kind === 'fireball') {
+      } else if (sh.kind === 'bomb') {
         var fb = Math.floor(clock * 12) % 2;
         px(ctx, '#c83a1a', x - 8, y - lift - 8, 16, 16); px(ctx, '#ff8a3a', x - 6 - fb, y - lift - 6 - fb, 12 + fb * 2, 12 + fb * 2); px(ctx, '#ffe08a', x - 3, y - lift - 3, 6, 6);
         ctx.globalAlpha = 0.5; px(ctx, '#ff8a3a', x - 4 - (sh.x1 > sh.x0 ? 12 : -12), y - lift - 3, 8, 7); ctx.globalAlpha = 1;
@@ -890,21 +890,11 @@
       var bx = Math.min(mouse.sx, mouse.x), by = Math.min(mouse.sy, mouse.y), bw = Math.abs(mouse.x - mouse.sx), bh = Math.abs(mouse.y - mouse.sy);
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
     }
-    var sc0 = L.score(state, 0), sc1 = L.score(state, 1), leftT = Math.max(0, TUNE.cometAt - state.time);
     var names = brains[0] || brains[1] ? [who(0), who(1)] : ['Left', 'Right'];
-    if (state.winner === null) {                              // the clock and the running score
-      var urgent = leftT <= 60;
-      ctx.fillStyle = '#0d0b0aaa'; ctx.fillRect(W / 2 - 170, H - 34, 340, 26);
-      ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillStyle = '#efe6d2'; ctx.fillText(names[0] + ' ' + sc0, W / 2 - 115, H - 16); ctx.fillText(names[1] + ' ' + sc1, W / 2 + 115, H - 16);
-      ctx.fillStyle = urgent ? '#ff7a4a' : '#ffd76a';
-      ctx.fillText('Comet in ' + Math.floor(leftT / 60) + ':' + ('0' + Math.floor(leftT % 60)).slice(-2), W / 2, H - 16);
-      if (leftT <= 30) {                                      // here it comes
-        var ct = 1 - leftT / 30, kx = W - 60 - (W / 2 - 60) * ct, ky = -40 + (H / 2 + 40) * ct, kr = 6 + 18 * ct;
-        ctx.strokeStyle = '#ffb14a'; ctx.lineWidth = kr; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(kx + 90, ky - 60); ctx.lineTo(kx, ky); ctx.stroke(); ctx.globalAlpha = 1;
-        ctx.fillStyle = '#fff2c8'; ctx.beginPath(); ctx.arc(kx, ky, kr, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ff9a3a'; ctx.beginPath(); ctx.arc(kx, ky, kr * 0.6, 0, Math.PI * 2); ctx.fill();
-      }
+    if (state.winner === null) {                              // the match clock
+      ctx.fillStyle = '#0d0b0aaa'; ctx.fillRect(W / 2 - 50, H - 34, 100, 26);
+      ctx.font = 'bold 14px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd76a';
+      ctx.fillText(Math.floor(state.time / 60) + ':' + ('0' + Math.floor(state.time % 60)).slice(-2), W / 2, H - 16);
     }
     if (banner && state.winner === null) {
       ctx.globalAlpha = Math.min(1, (5 - banner.age) * 1.5);
@@ -919,8 +909,7 @@
       var w = state.winner, head = w < 0 ? 'A draw' : brains[0] || brains[1] ? (!brains[w] ? 'You win' : brains[w].remote ? 'Your friend wins' : 'The computer wins') : FORT_NAME[w] + ' wins';
       ctx.fillText(head, W / 2, H / 2 + 2);
       ctx.fillStyle = '#efe6d2'; ctx.font = '16px "Trebuchet MS", sans-serif';
-      if (state.comet) ctx.fillText('The comet landed and nobody on the field survived. Score: ' + names[0] + ' ' + state.comet.scores[0] + ', ' + names[1] + ' ' + state.comet.scores[1] + '. Press New match to play again.', W / 2, H / 2 + 34);
-      else ctx.fillText('The ' + TEAMS[teamOf(1 - w)].home.toLowerCase() + ' of the ' + FORT_NAME[1 - w].toLowerCase() + ' has fallen. Press New match to play again.', W / 2, H / 2 + 34);
+      ctx.fillText('The ' + TEAMS[teamOf(1 - w)].home.toLowerCase() + ' of the ' + FORT_NAME[1 - w].toLowerCase() + ' has fallen. Press New match to play again.', W / 2, H / 2 + 34);
     } else if (paused) {
       ctx.fillStyle = '#0d0b0a99'; ctx.fillRect(W / 2 - 80, 14, 160, 30);
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 16px "Trebuchet MS", sans-serif'; ctx.fillText('Paused', W / 2, 35);
@@ -1330,8 +1319,7 @@
       var ev = state.events[i], k;
       if (ev.type === 'deposit') { var hr = state.homes[ev.side].rect; say(hr.x + 1.5, hr.y - 0.2, '+' + ev.amount, teamOf(ev.side) === 'good' ? '#ffd76a' : '#efeadc'); }
       else if (ev.type === 'hit') effect('spark', ev.x, ev.y, 0.18);
-      else if (ev.type === 'comet') { flash = 1; sel = null; for (k = 0; k < 14; k++) effect('dust', 8 + (k * 37) % 48, 4 + (k * 23) % 28, 1.2, 2.5); }
-      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'cannonball') effect('dust', ev.x, ev.y, 0.8, 2.4); else if (ev.kind === 'fireball') { fx.push({ type: 'reach', x: ev.x, y: ev.y, age: 0, life: 0.5, size: TUNE.bombRadius, color: '#ff8a3a', seed: 0 }); effect('splat', ev.x, ev.y, 0.7); effect('dust', ev.x, ev.y, 0.9, 2.6); flash = Math.max(flash, 0.15); } else if (ev.kind === 'beam' || ev.kind === 'laser' || ev.kind === 'spark' || ev.kind === 'ember') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow' && ev.kind !== 'knife') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
+      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'cannonball') effect('dust', ev.x, ev.y, 0.8, 2.4); else if (ev.kind === 'bomb') { fx.push({ type: 'reach', x: ev.x, y: ev.y, age: 0, life: 0.5, size: TUNE.bombRadius, color: '#ff8a3a', seed: 0 }); effect('splat', ev.x, ev.y, 0.7); effect('dust', ev.x, ev.y, 0.9, 2.6); flash = Math.max(flash, 0.15); } else if (ev.kind === 'beam' || ev.kind === 'laser' || ev.kind === 'spark' || ev.kind === 'ember') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow' && ev.kind !== 'knife') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
       else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); }
       else if (ev.type === 'destroyed') {
         effect('dust', ev.x, ev.y, 0.8, 2.2);

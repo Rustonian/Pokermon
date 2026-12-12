@@ -408,7 +408,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
 /* 13. Mash every button for ten minutes in all four matchups and make sure nothing breaks. */
 (function mash() {
   [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']].forEach(function (p, pi) {
-    var s = L.newGame(p[0], p[1], { pirates: 'always', seed: 77 + pi, heroes: [L.TEAMS[p[0]].heroes[pi % 2], L.TEAMS[p[1]].heroes[1 - pi % 2]] }), rand = rng(4321 + pi);
+    var s = L.newGame(p[0], p[1], { pirates: 'on', seed: 77 + pi, heroes: [L.TEAMS[p[0]].heroes[pi % 2], L.TEAMS[p[1]].heroes[1 - pi % 2]] }), rand = rng(4321 + pi);
     s.sides[0].money = s.sides[1].money = 400; s.time = 200;      // far enough in for heroes and the ship
     run(s, 600, function (i) {
       if (i % 7 === 0) {
@@ -475,7 +475,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
 (function slow() {
   check(PLAY_SLOW === 1.5, 'the game ships at twice the pace it had: one and a half times slower, down from three');
   check(TUNE.incomeRate === 4, 'and money comes in twice as fast: 4 a second');
-  check(TUNE.cometAt === 600 && TUNE.heroAt === 240, 'the comet still lands at ten minutes and the hero still arrives at four');
+  check(TUNE.cometAt === undefined && TUNE.heroAt === 240, 'no comet any more, and the hero still arrives at four');
   function trip(slowBy) {
     TUNE.slow = slowBy;
     var s = arena('good', 'evil'), u = L.spawn(s, 0, 'peasant', 20.5, 5.5);
@@ -533,8 +533,8 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   });
   // equal sides: the costumes change nothing. Every matchup of computer against computer plays out the same.
   var outcomes = [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']].map(function (m) {
-    var r = match(m[0], m[1], true, true, 11).s;
-    return r.winner + ':' + (r.comet ? r.comet.scores.join('-') : 'keep') + ':' + Math.round(r.time);
+    var r = match(m[0], m[1], true, true, 45).s;
+    return r.winner + ':' + L.score(r, 0) + '-' + L.score(r, 1) + ':' + Math.round(r.time);
   });
   check(outcomes.every(function (o) { return o === outcomes[0]; }), 'all four matchups end identically: ' + outcomes[0]);
   // the same match twice plays out the same way
@@ -654,25 +654,15 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(L.scoreParts(s, 0).supply < 25, 'lost income costs points too');
   var z = s.units.filter(function (u) { return u.side === 1; })[0]; z.hp = 0; run(s, 0.1);
   check(s.sides[0].kills === K.zombie.cost && L.scoreParts(s, 0).kills === K.zombie.cost / 10, 'a dead Zombie is worth a tenth of its price to the other side');
-  // the comet
-  var c = L.newGame('good', 'evil');
-  c.homes[1].hp = 900;
-  c.time = TUNE.cometAt - 1; run(c, 0.5);
-  check(c.winner === null && c.units.length > 0, 'nothing happens before ten minutes');
-  run(c, 1);
-  check(c.units.length === 0, 'at ten minutes the comet kills everyone');
-  check(c.comet && c.comet.scores[0] === 100 && c.comet.scores[1] < 100, 'the scores are worked out from what is left');
-  check(c.winner === 0, 'and the higher score wins');
-  check(c.sides[0].kills === 0 && c.sides[1].kills === 0, 'nobody gets credit for the comet\'s kills');
-  var d = L.newGame('good', 'evil'); d.time = TUNE.cometAt; run(d, 0.1);
-  check(d.winner === -1, 'level scores are a draw');
+  // no comet (Dec 12): only a fallen keep ends a match
+  var c = L.newGame('good', 'evil'); c.homes[1].hp = 900;
+  c.time = 599; run(c, 5);
+  check(c.winner === null && c.units.length === 20 && c.comet === null, 'ten minutes pass and nothing lands');
+  c.time = 3000; run(c, 5);
+  check(c.winner === null && c.units.length === 20, 'nor at fifty minutes');
   var k = L.newGame('good', 'evil'); k.homes[1].hp = 1; var b = L.spawn(k, 0, 'barbarian', 52.5, 9.5); k.sections[7].broken = true; k.sections[7].hp = 0;
   L.orderAttack(k, [b.id], { k: 'home', id: 1 }); run(k, 30);
-  check(k.winner === 0 && !k.comet, 'knocking the keep down before the comet still wins outright');
-  [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']].forEach(function (m) {
-    var g = L.newGame(m[0], m[1]); run(g, TUNE.cometAt + 5);
-    check(g.winner !== null, m.join(' vs ') + ': every match is over by ten minutes');
-  });
+  check(k.winner === 0, 'knocking the keep down wins');
 })();
 
 /* 26. Dec 12: playing someone on another computer. Orders through exec, fingerprints, saving, and two matches kept in step. */
@@ -691,7 +681,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   L.exec(s, 0, ['nonsense', [1, 2]]); L.exec(s, 0, null); L.exec(s, 1, ['bomb', [mine[0].id, 3, 3]]);
   check(true, 'a garbled order does no harm');
   // save and load
-  var a = L.newGame('good', 'evil', { pirates: 'always', seed: 5 }), ba = [A0.newBrain(0), A0.newBrain(1)];
+  var a = L.newGame('good', 'evil', { pirates: 'on', seed: 5 }), ba = [A0.newBrain(0), A0.newBrain(1)];
   for (var i = 0; i < 4000; i++) { L.step(a, 0.05); A0.step(a, ba[0], 0.05); A0.step(a, ba[1], 0.05); a.events.length = 0; }
   var b = L.load(L.save(a));
   check(L.hash(a) === L.hash(b), 'a saved match loads back the same');
@@ -703,7 +693,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   // two computers, a bad connection between them
   function pair(lossy, script) {
     var rand = rng(99), wire = [], now = 0;
-    var st = [L.newGame('good', 'evil', { heroes: ['wizard', 'darkwizard'], pirates: 'always', seed: 31 }), L.newGame('good', 'evil', { heroes: ['wizard', 'darkwizard'], pirates: 'always', seed: 31 })];
+    var st = [L.newGame('good', 'evil', { heroes: ['wizard', 'darkwizard'], pirates: 'on', seed: 31 }), L.newGame('good', 'evil', { heroes: ['wizard', 'darkwizard'], pirates: 'on', seed: 31 })];
     var ses = [0, 1].map(function (k) {
       return NET.session({ role: k ? 'guest' : 'host', L: L, state: function () { return st[k]; }, setState: function (x) { st[k] = x; },
         send: function (m) { if (lossy && rand() < 0.3) return; wire.push({ to: 1 - k, at: now + (lossy ? 0.02 + rand() * 0.25 : 0.03), m: JSON.parse(JSON.stringify(m)) }); } });
@@ -967,31 +957,31 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(L.newGame('good', 'evil').pirates === null, 'no pirates unless the match asks for them');
   var come = 0, both = 0, one = 0, none = 0;
   for (var sd = 1; sd <= 600; sd++) {
-    var q = L.newGame('good', 'evil', { pirates: 'sometimes', seed: sd });
+    var q = L.newGame('good', 'evil', { pirates: 'on', seed: sd });
     if (!q.pirates) continue;
     come++;
     var n = (q.pirates.victims[0] ? 1 : 0) + (q.pirates.victims[1] ? 1 : 0);
     if (n === 2) both++; else if (n === 1) one++; else none++;
-    check(q.pirates.arrive >= TUNE.pirateFrom && q.pirates.gone < TUNE.cometAt, 'the ship comes and goes before the comet');
+    check(q.pirates.arrive >= TUNE.pirateFrom && q.pirates.gone < TUNE.pirateCycle, 'the first visit comes and goes inside the first ten minutes, and not too early');
   }
-  check(come > 150 && come < 250, 'pirates turn up about one match in three (' + come + ' of 600)');
-  check(both > 20 && one > 60 && none > 20, 'sometimes they pick on one fort, sometimes both, sometimes neither');
+  check(come === 600, 'with pirates on, they come in every match');
+  check(both > 100 && one > 250 && none > 100, 'they pick on one fort, both or neither (' + one + ', ' + both + ', ' + none + ' of 600)');
   function visit(seed) {
-    var w = L.newGame('good', 'evil', { pirates: 'always', seed: seed }), log = { balls: 0, plunder: [0, 0], units0: w.units.length };
+    var w = L.newGame('good', 'evil', { pirates: 'on', seed: seed }), first = w.pirates, log = { balls: 0, plunder: [0, 0], units0: w.units.length, first: first };
     w.sides[0].money = w.sides[1].money = 300;
-    while (w.time < w.pirates.gone + 5 && w.winner === null) {
+    while (w.time < first.gone - 0.1 && w.winner === null) {
       L.step(w, 0.05);
       w.events.forEach(function (ev) { if (ev.type === 'cannon') log.balls++; if (ev.type === 'plunder') { log.plunder[ev.side] += ev.amount; check(ev.amount >= 0 && ev.amount <= TUNE.plunderMax, 'a plunder takes no more than the most it can'); } });
       w.events.length = 0;
       check(w.sides[0].money >= 0 && w.sides[1].money >= 0, 'plunder never leaves a fort owing money');
       var ship = L.pirateShip(w);
-      check(!!ship === (w.time >= w.pirates.arrive && w.time < w.pirates.gone), 'the ship is in the bay exactly while the pirates are here');
+      check(!!ship === (w.time >= first.arrive && w.time < first.gone), 'the ship is in the bay exactly while the pirates are here');
     }
     log.w = w; return log;
   }
   var sawNone = false, sawOne = false, sawBall = false, sawPlunder = false;
   for (var v = 1; v <= 40; v++) {
-    var lg = visit(v), w = lg.w, vic = w.pirates.victims;
+    var lg = visit(v), w = lg.w, vic = lg.first.victims;
     check(lg.balls + (lg.plunder[0] + lg.plunder[1] > 0 ? 1 : 0) > 0, 'a visit always brings some mischief');
     check(w.homes[0].hp === w.homes[0].maxHp && w.homes[1].hp === w.homes[1].maxHp && w.gardens[0].hp === w.gardens[0].maxHp, 'pirates never hurt a keep or a plot');
     check(w.sides[0].kills === 0 && w.sides[1].kills === 0, 'nobody scores for what the pirates destroy');
@@ -1003,6 +993,15 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     if (!vic[0] && !vic[1]) sawNone = true; else sawOne = true;
   }
   check(sawNone && sawOne && sawBall && sawPlunder, 'across many visits: cannonballs land, coins go missing, and sometimes they only scare you');
+  // they come back: one visit in every ten minutes, each with its own roll
+  var long = L.newGame('good', 'evil', { pirates: 'on', seed: 11 }), seen = [], cur = long.pirates, kinds = {};
+  while (long.time < 3605) { L.step(long, 0.05); long.events.length = 0; if (long.pirates !== cur) { seen.push(cur); cur = long.pirates; } }
+  check(seen.length === 6, 'six visits in an hour (' + seen.length + ')');
+  check(seen.every(function (p, i) { return p.arrive >= i * TUNE.pirateCycle && p.gone < (i + 1) * TUNE.pirateCycle; }), 'one in each ten minutes, come and gone inside it');
+  var gaps = seen.map(function (p, i) { return Math.round(p.arrive - i * TUNE.pirateCycle); });
+  check(gaps.some(function (g) { return g !== gaps[0]; }), 'at a different moment each time (' + gaps.join(', ') + ' seconds in)');
+  for (var sd2 = 1; sd2 <= 60; sd2++) { var lp = L.newGame('good', 'evil', { pirates: 'on', seed: sd2 }); lp.time = lp.pirates.gone; L.step(lp, 0.05); kinds[(lp.pirates.victims[0] ? 'L' : '') + (lp.pirates.victims[1] ? 'R' : '')] = 1; check(lp.pirates.k === 1, 'the next visit is planned as the ship leaves'); }
+  check(Object.keys(kinds).length === 4, 'later visits also pick on neither, either one or both');
   var x1 = visit(5).w, x2 = visit(5).w;
   check(JSON.stringify([x1.sides[0].money, x1.sections.map(function (x) { return x.hp; })]) === JSON.stringify([x2.sides[0].money, x2.sections.map(function (x) { return x.hp; })]), 'the same seed gives the same visit');
 })();
