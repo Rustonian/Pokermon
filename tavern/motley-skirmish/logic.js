@@ -53,6 +53,11 @@
     heroPowerRadius: 4,        // the White Wizard's heal and the Rat King's plague reach this far
     heroPowerAmount: 50,       // health given or taken, to everyone in reach
     heroPowerCooldown: 10,
+    bombCharge: 120,           // seconds in play before the Dragon or the Dark Wizard can throw, and between throws
+    bombRange: 10,             // how far the fireball flies
+    bombRadius: 2.5,           // how wide it bursts
+    bombDmg: 200,              // to every enemy unit and enemy building in the burst
+    chargeFight: 0.6,          // the charging horde swings back at an enemy this close beyond its own reach
     healRadius: 1.5,           // the Pixie and the Red Mage: much smaller than the Wizard's
     healRate: 4,               // health a second, to everyone in reach. Two healers on one unit do not add up.
 
@@ -70,8 +75,8 @@
   };
 
   var TEAMS = {
-    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', shop: 'Workshop', hero: 'demigod', heroes: ['demigod', 'wizard'], tower: 'Elf tower' },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', shop: 'Forge', hero: 'undead', heroes: ['undead', 'ratking'], tower: 'Eye tower' }
+    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', shop: 'Workshop', hero: 'demigod', heroes: ['demigod', 'wizard', 'dragon'], tower: 'Elf tower' },
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', shop: 'Forge', hero: 'undead', heroes: ['undead', 'ratking', 'darkwizard'], tower: 'Eye tower' }
   };
 
   /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
@@ -120,6 +125,11 @@
   KINDS.wizard = { name: 'White Wizard', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'heal', move: 'Heal everyone near' } };
   KINDS.ratking = { name: 'Rat King', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'plague', move: 'Plague everyone near' } };
 
+  /* The third pair of heroes (Dec 12): the usual up-close swing, plus a fireball thrown at a spot a long way off.
+     It takes two minutes to charge, from the moment the hero is trained and again after every throw. */
+  KINDS.dragon = { name: 'Dragon', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'bomb', move: 'Fireball' } };
+  KINDS.darkwizard = { name: 'Dark Wizard', cls: 'hero', hero: true, hp: 750, speed: 1.6, dmg: 40, cd: 1.2, range: 1.1, cleave: 1.8, cost: 200, time: 15, power: { type: 'bomb', move: 'Fireball' } };
+
   /* The towers: the same tower in two costumes. */
   var TOWERS = {
     good: { hp: 500, dmg: 12, cd: 1.0, shot: 'arrow' },      // an elf tower fort (Dec 11, 5:20pm): it was the Oracle's spire
@@ -140,7 +150,7 @@
     shooter: { bruiser: 2.2 },
     bruiser: { swarm: 1.6 }
   };
-  var SHOT_SPEED = { arrow: 16, knife: 16, rock: 7, tomato: 7, boulder: 7, fireball: 7, beam: 30, laser: 30, spark: 14, ember: 14, cannonball: 9 };   // cells per second
+  var SHOT_SPEED = { arrow: 16, knife: 16, rock: 7, tomato: 7, boulder: 7, fireball: 7, beam: 30, laser: 30, spark: 14, ember: 14, cannonball: 9, fireball: 11 };   // cells per second
 
   var C = TUNE.cols, R = TUNE.rows;
   var T = { GRASS: 0, WATER: 1, ROCK: 2, WALL: 3, GATE: 4, YARD: 5 };
@@ -179,6 +189,7 @@
   function idx(x, y) { return y * C + x; }
   function inRect(r, x, y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
   function dist(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return Math.sqrt(dx * dx + dy * dy); }
+  function rectGap(r, x, y) { return dist(Math.max(r.x, Math.min(r.x + r.w, x)), Math.max(r.y, Math.min(r.y + r.h, y)), x, y); }
   function nearestOnRect(r, x, y) {
     return { x: Math.max(r.x + 0.01, Math.min(r.x + r.w - 0.01, x)), y: Math.max(r.y + 0.01, Math.min(r.y + r.h - 0.01, y)) };
   }
@@ -316,7 +327,7 @@
       {                                                    // two of the horde start out on the plots, already at work
         s.units.filter(function (u) { return u.side === side; }).slice(0, TUNE.haulers).forEach(function (u) {
           if (!takePlot(s, u)) return;
-          var r = plotOf(s, u).rect; u.x = r.x + 0.7; u.y = r.y + 1.0; u.hstate = 1;
+          var sp = plotSpot(plotOf(s, u).rect, side); u.x = sp.x; u.y = sp.y; u.hstate = 1;
         });
       }
     }
@@ -418,9 +429,9 @@
   function makeUnit(s, side, kind, x, y) {
     var k = KINDS[kind];
     var u = {
-      id: s.nextId++, side: side, kind: kind, cls: k.cls, hp: k.hp, maxHp: k.hp,
+      id: s.nextId++, n: (s.sides[side].made = (s.sides[side].made || 0) + 1), side: side, kind: kind, cls: k.cls, hp: k.hp, maxHp: k.hp,
       x: x, y: y, path: [], face: side === 0 ? 1 : -1,
-      cd: 0, think: 0, repath: 0, target: null, forced: false, dest: null, run: false, anim: 0, inciteCd: 0, skip: {},
+      cd: 0, think: 0, repath: 0, target: null, forced: false, dest: null, run: false, anim: 0, inciteCd: k.power && k.power.type === 'bomb' ? TUNE.bombCharge / TUNE.slow : 0, skip: {},
       job: null, hold: false, fixing: false,
       haul: false, plot: null, carry: false, hstate: 0, htimer: 0
     };
@@ -428,10 +439,17 @@
     return u;
   }
 
+  /* The map is the same turned half a circle, so the right fort must break every tie the way the left fort would
+     if the map were turned. cellKey orders cells for the left fort, and in the turned order for the right. */
+  /* Where a tender stands on a plot: the same spot for both forts once the map is turned. */
+  function plotSpot(r, side) { return side === 1 ? { x: r.x + r.w - 0.7, y: r.y + r.h - 1.0 } : { x: r.x + 0.7, y: r.y + 1.0 }; }
+  /* Which cell a point is in. A point exactly on a line between two cells goes to the mirror cell for the right fort. */
+  function fl(side, v) { return side === 1 ? Math.ceil(v) - 1 : Math.floor(v); }
+  function cellKey(side, x, y) { return side === 1 ? (R - 1 - y) * C + (C - 1 - x) : y * C + x; }
   function spawnNear(s, side, rect, tx, ty, kind, depth) {
     var ring = ringCells(s, rect, side, depth);
     if (!ring.length) return null;
-    ring.sort(function (a, b) { return dist(a.x, a.y, tx, ty) - dist(b.x, b.y, tx, ty); });
+    ring.sort(function (a, b) { var d = dist(a.x, a.y, tx, ty) - dist(b.x, b.y, tx, ty); return Math.abs(d) > 1e-9 ? d : cellKey(side, a.x, a.y) - cellKey(side, b.x, b.y); });
     var spot = ring[0];
     for (var i = 0; i < ring.length; i++) if (!cellTaken(s, ring[i].x, ring[i].y)) { spot = ring[i]; break; }
     return makeUnit(s, side, kind, spot.x + 0.5, spot.y + 0.5);
@@ -466,7 +484,7 @@
   };
 
   function nearestOpen(s, side, tx, ty, fromX, fromY) {
-    var cx = Math.floor(tx), cy = Math.floor(ty);
+    var cx = fl(side, tx), cy = fl(side, ty);
     if (isOpen(s, cx, cy, side)) return { x: cx, y: cy };
     var best = null, bestD = 1e9;
     for (var rad = 1; rad <= 8 && !best; rad++) {
@@ -474,13 +492,14 @@
         if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== rad) continue;
         if (!isOpen(s, x, y, side)) continue;
         var d = dist(x + 0.5, y + 0.5, tx, ty) + 0.01 * dist(x + 0.5, y + 0.5, fromX, fromY);
-        if (d < bestD) { bestD = d; best = { x: x, y: y }; }
+        if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && best && cellKey(side, x, y) < cellKey(side, best.x, best.y))) { bestD = d; best = { x: x, y: y }; }
       }
     }
     return best;
   }
 
   var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  var DIRS_TURNED = DIRS.map(function (d) { return [-d[0], -d[1]]; });      // the same order as the right fort sees it
 
   function lineOpen(s, side, ax, ay, bx, by) {
     var d = dist(ax, ay, bx, by);
@@ -489,9 +508,9 @@
     var nx = -(by - ay) / d * 0.3, ny = (bx - ax) / d * 0.3;
     for (var i = 0; i <= steps; i++) {
       var t = i / steps, px = ax + (bx - ax) * t, py = ay + (by - ay) * t;
-      if (!isOpen(s, Math.floor(px), Math.floor(py), side)) return false;
-      if (!isOpen(s, Math.floor(px + nx), Math.floor(py + ny), side)) return false;
-      if (!isOpen(s, Math.floor(px - nx), Math.floor(py - ny), side)) return false;
+      if (!isOpen(s, fl(side, px), fl(side, py), side)) return false;
+      if (!isOpen(s, fl(side, px + nx), fl(side, py + ny), side)) return false;
+      if (!isOpen(s, fl(side, px - nx), fl(side, py - ny), side)) return false;
     }
     return true;
   }
@@ -501,13 +520,13 @@
     var start = nearestOpen(s, side, sx, sy, sx, sy);
     var goal = nearestOpen(s, side, tx, ty, sx, sy);
     if (!start || !goal) return null;
-    var exact = (goal.x === Math.floor(tx) && goal.y === Math.floor(ty));
+    var exact = (goal.x === fl(side, tx) && goal.y === fl(side, ty));
     var endX = exact ? tx : goal.x + 0.5, endY = exact ? ty : goal.y + 0.5;
     if (start.x === goal.x && start.y === goal.y) return [{ x: endX, y: endY }];
 
     var g = new Float32Array(C * R), from = new Int32Array(C * R), closed = new Uint8Array(C * R);
     for (var i = 0; i < g.length; i++) { g[i] = 1e9; from[i] = -1; }
-    var heap = new Heap();
+    var heap = new Heap(), dirs = side === 1 ? DIRS_TURNED : DIRS;
     var si = idx(start.x, start.y), gi = idx(goal.x, goal.y);
     g[si] = 0;
     heap.push({ i: si, f: 0 });
@@ -519,9 +538,9 @@
       if (cur === gi) { found = true; break; }
       var cx = cur % C, cy = (cur - cx) / C;
       for (var d = 0; d < 8; d++) {
-        var nx = cx + DIRS[d][0], ny = cy + DIRS[d][1];
+        var nx = cx + dirs[d][0], ny = cy + dirs[d][1];
         if (!isOpen(s, nx, ny, side)) continue;
-        if (d >= 4 && (!isOpen(s, cx + DIRS[d][0], cy, side) || !isOpen(s, cx, cy + DIRS[d][1], side))) continue;
+        if (d >= 4 && (!isOpen(s, cx + dirs[d][0], cy, side) || !isOpen(s, cx, cy + dirs[d][1], side))) continue;
         var ni = idx(nx, ny);
         if (closed[ni]) continue;
         var ng = g[cur] + (d >= 4 ? 1.4142 : 1);
@@ -687,7 +706,8 @@
       var u = unitById(s, id);
       if (!u || u.charge) return;                           // the mob and the black skeletons take no orders
       var many = ids.length > 1;
-      var tx = x + (many ? (k % 4 - 1.5) * 0.9 : 0), ty = y + (many ? (Math.floor(k / 4) % 5) * 0.9 : 0);
+      var turn = u.side === 1 ? -1 : 1;                      // the right fort forms up the same way, turned half a circle
+      var tx = x + (many ? turn * (k % 4 - 1.5) * 0.9 : 0), ty = y + (many ? turn * (Math.floor(k / 4) % 5) * 0.9 : 0);
       u.target = null; u.forced = false; u.path = []; u.repath = 0; u.job = null; u.fixing = false;
       u.haul = false; u.plot = null; u.carry = false; u.hstate = 0;       // a Peasant given marching orders leaves the field
       u.hold = true;                                       // a Blacksmith told to move stays put until given a wall
@@ -767,7 +787,7 @@
      The Rat King hurts every enemy unit within reach. Returns how many it touched. */
   function power(s, id) {
     var u = unitById(s, id);
-    if (!u || u.hp <= 0 || !KINDS[u.kind].power || u.inciteCd > 0) return 0;
+    if (!u || u.hp <= 0 || !KINDS[u.kind].power || KINDS[u.kind].power.type === 'bomb' || u.inciteCd > 0) return 0;
     var p = KINDS[u.kind].power, n = 0;
     s.units.forEach(function (o) {
       if (o.hp <= 0 || dist(o.x, o.y, u.x, u.y) > TUNE.heroPowerRadius) return;
@@ -777,9 +797,24 @@
     if (n) { u.inciteCd = TUNE.heroPowerCooldown; s.events.push({ type: 'power', side: u.side, kind: u.kind, power: p.type, x: u.x, y: u.y, n: n }); }
     return n;
   }
+  /* The Dragon's and the Dark Wizard's fireball: thrown at a spot within reach once it has charged.
+     It flies over walls and bursts, hurting every enemy unit and enemy building on a lot in the burst. Not walls, keeps or plots. */
+  function bombReady(s, u) { return !!u && u.hp > 0 && !!KINDS[u.kind].power && KINDS[u.kind].power.type === 'bomb' && u.inciteCd <= 0; }
+  function bomb(s, id, x, y) {
+    var u = unitById(s, id);
+    if (!bombReady(s, u) || x < 0 || y < 0 || x >= C || y >= R) return false;
+    var d = dist(u.x, u.y, x, y);
+    if (d > TUNE.bombRange) return false;
+    u.inciteCd = TUNE.bombCharge / TUNE.slow; u.anim = 0.3;
+    if (Math.abs(x - u.x) > 0.05) u.face = x > u.x ? 1 : -1;
+    s.shots.push({ kind: 'fireball', side: u.side, x0: u.x, y0: u.y - 0.6, x1: x, y1: y, t: 0, dur: Math.max(0.3, d / SHOT_SPEED.fireball), ref: null, dmg: 0,
+      blast: { side: enemyOf(u.side), r: TUNE.bombRadius, dmg: TUNE.bombDmg, credit: true, lots: true } });
+    s.events.push({ type: 'bomb', side: u.side, x: u.x, y: u.y });
+    return true;
+  }
   function powerTargets(s, u) {
     var p = KINDS[u.kind].power;
-    if (!p) return 0;
+    if (!p || p.type === 'bomb') return 0;
     return s.units.filter(function (o) {
       if (o.hp <= 0 || dist(o.x, o.y, u.x, u.y) > TUNE.heroPowerRadius) return false;
       return p.type === 'heal' ? (o.side === u.side && o.hp < o.maxHp) : o.side !== u.side;
@@ -788,7 +823,7 @@
   /* How far a unit's move or healing reaches, for drawing the ring. 0 when it has none. */
   function reachOf(kind) {
     var k = KINDS[kind];
-    return k.turns ? TUNE.inciteRadius : k.power ? TUNE.heroPowerRadius : k.heal ? TUNE.healRadius : 0;
+    return k.turns ? TUNE.inciteRadius : k.power ? (k.power.type === 'bomb' ? TUNE.bombRange : TUNE.heroPowerRadius) : k.heal ? TUNE.healRadius : 0;
   }
 
   function nudgeOut(s) {
@@ -995,7 +1030,7 @@
     if (u.hstate === 1) return;                                                             // tending
     if (u.repath > 0) return;
     u.repath = 1;
-    var p = findPath(s, u.side, u.x, u.y, f.rect.x + 0.7, f.rect.y + 1.0);
+    var ps = plotSpot(f.rect, u.side), p = findPath(s, u.side, u.x, u.y, ps.x, ps.y);
     if (p) { u.path = p; u.hstate = 3; }
   }
 
@@ -1004,7 +1039,21 @@
   function stepCharger(s, u, dt, strike) {
     var k = KINDS[u.kind], ref = { k: 'home', id: enemyOf(u.side) }, info = targetInfo(s, ref, u.x, u.y);
     if (!info) return;
-    u.target = ref; u.dest = null;
+    u.dest = null;
+    var foe = null, fd = k.range + TUNE.chargeFight;        // fight back (Dec 12): swing at an enemy who has closed with them, then carry on
+    for (var i = 0; i < s.units.length; i++) {
+      var o = s.units[i];
+      if (o.side === u.side || o.hp <= 0) continue;
+      var od = dist(o.x, o.y, u.x, u.y);
+      if (od < fd) { fd = od; foe = o; }
+    }
+    if (foe && info.d > k.range + 0.4) {
+      u.target = { k: 'unit', id: foe.id }; u.path = [];
+      if (Math.abs(foe.x - u.x) > 0.05) u.face = foe.x > u.x ? 1 : -1;
+      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: u.target, dmg: damageFor(u, { cls: foe.cls, structure: false }) }); }
+      return;
+    }
+    u.target = ref;
     if (info.d <= k.range + 0.4) {
       u.path = [];
       if (Math.abs(info.x - u.x) > 0.05) u.face = info.x > u.x ? 1 : -1;
@@ -1157,8 +1206,11 @@
           var o = s.units[j];
           if (o.side !== sh.blast.side || o.hp <= 0 || dist(o.x, o.y, sh.x1, sh.y1) > sh.blast.r) continue;
           o.hp -= sh.blast.dmg;
-          if (o.hp <= 0) o.unpaid = true;                  // nobody scores for what the pirates kill
+          if (o.hp <= 0 && !sh.blast.credit) o.unpaid = true;   // nobody scores for what the pirates kill
         }
+        if (sh.blast.lots) s.lots.forEach(function (l) {      // a fireball also burns that fort's buildings in the burst
+          if (l.side === sh.blast.side && l.building && rectGap(l.rect, sh.x1, sh.y1) <= sh.blast.r * 0.5) applyDamage(s, { k: 'lot', id: l.id }, sh.blast.dmg);
+        });
       }
       s.shots.splice(i, 1);
     }
@@ -1174,7 +1226,7 @@
         if (b.path.length) continue;
         var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy);
         if (d >= 0.6) continue;
-        if (d < 0.001) { dx = ((a.id * 7 + b.id) % 5) - 2 || 1; dy = ((a.id + b.id * 3) % 5) - 2; d = Math.sqrt(dx * dx + dy * dy); }
+        if (d < 0.001) { dx = ((a.n * 7 + b.n) % 5) - 2 || 1; dy = ((a.n + b.n * 3) % 5) - 2; if (a.side === 1) { dx = -dx; dy = -dy; } d = Math.sqrt(dx * dx + dy * dy); }
         var push = 1.2 * dt, px = dx / d * push, py = dy / d * push;
         if (isOpen(s, Math.floor(b.x + px), Math.floor(b.y + py), b.side)) { b.x += px; b.y += py; }
         if (isOpen(s, Math.floor(a.x - px), Math.floor(a.y - py), a.side)) { a.x -= px; a.y -= py; }
@@ -1372,6 +1424,7 @@
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,
     orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
     equipOptions: equipOptions, equip: equip, hordeCount: hordeCount,
+    bomb: bomb, bombReady: bombReady,
     incite: incite, inciteTargets: inciteTargets, power: power, powerTargets: powerTargets, reachOf: reachOf, pirateShip: pirateShip,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,
     spawn: makeUnit, shotClear: shotClear,

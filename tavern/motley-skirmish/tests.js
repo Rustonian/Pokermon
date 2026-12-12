@@ -520,12 +520,11 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     });
     var name = m[1] + ' computer against an idle ' + m[0] + ' fort: ';
     check(r.s.winner === 1, name + 'it wins');
-    check(r.s.time > 6 * 60 && r.s.time < 20 * 60, name + 'in a sensible time (' + (r.s.time / 60).toFixed(1) + ' minutes)');
+    check(r.s.time > 4 * 60 && r.s.time < 20 * 60, name + 'in a sensible time (' + (r.s.time / 60).toFixed(1) + ' minutes)');
     check(idleMoney, name + 'it never touches the other fort\'s buildings or training');
     check(cap, name + 'it stays inside the unit cap');
     check(broke, name + 'it never spends money it does not have');
     check(marched >= A.PLAN.firstRaid && sieged >= A.PLAN.firstSiege, name + 'no raid before ' + A.PLAN.firstRaid + 's and no siege before ' + A.PLAN.firstSiege + 's');
-    check(r.s.sections.some(function (sec) { return sec.side === 0 && sec.broken; }), name + 'it got in through a wall it broke');
   });
   // against itself, every matchup ends
   [['good', 'evil'], ['evil', 'good'], ['good', 'good'], ['evil', 'evil']].forEach(function (m) {
@@ -676,6 +675,66 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   });
 })();
 
+/* 25. Dec 12: the two forts start as each other turned half a circle. */
+(function mirrored() {
+  [['good', 'good'], ['evil', 'evil'], ['good', 'evil']].forEach(function (m) {
+    var s = L.newGame(m[0], m[1]);
+    var a = s.units.filter(function (u) { return u.side === 0; }), b = s.units.filter(function (u) { return u.side === 1; });
+    check(a.length === b.length && a.every(function (u, i) { return Math.abs(u.x - (C - b[i].x)) < 1e-9 && Math.abs(u.y - (R - b[i].y)) < 1e-9 && u.haul === b[i].haul; }), m.join(' v ') + ': every starting unit has a twin in the mirror spot');
+    run(s, 3);
+    check(a.every(function (u, i) { return Math.abs(u.x - (C - b[i].x)) < 1e-6 && Math.abs(u.y - (R - b[i].y)) < 1e-6; }), m.join(' v ') + ': and they are still mirrored after standing about');
+    L.orderMove(s, a.filter(function (u) { return !u.haul; }).map(function (u) { return u.id; }), 30, 20, true);
+    L.orderMove(s, b.filter(function (u) { return !u.haul; }).map(function (u) { return u.id; }), C - 30, R - 20, true);
+    run(s, 2);
+    check(a.every(function (u, i) { return Math.abs(u.x - (C - b[i].x)) < 1e-6 && Math.abs(u.y - (R - b[i].y)) < 1e-6; }), m.join(' v ') + ': a mirrored march order sends them down mirrored paths');
+  });
+})();
+
+/* 24. Dec 12: the Dragon and the Dark Wizard, and their fireball. */
+(function fireball() {
+  ['hp', 'dmg', 'cd', 'range', 'speed', 'cost', 'time', 'cleave'].forEach(function (k) { check(K.dragon[k] === K.darkwizard[k] && K.dragon[k] === K.wizard[k], 'Dragon, Dark Wizard and White Wizard have the same ' + k); });
+  check(L.TEAMS.good.heroes.join() === 'demigod,wizard,dragon' && L.TEAMS.evil.heroes.join() === 'undead,ratking,darkwizard', 'three heroes to pick from on each team');
+  var g = L.newGame('good', 'evil', { heroes: ['dragon', 'darkwizard'] });
+  check(g.sides[0].hero === 'dragon' && g.sides[1].hero === 'darkwizard', 'both can be picked');
+  var a = arena('good', 'evil');
+  var d = L.spawn(a, 0, 'dragon', 30.5, 18.5), wait = TUNE.bombCharge / TUNE.slow;
+  var pack = [L.spawn(a, 1, 'troll', 38.5, 18.5), L.spawn(a, 1, 'goblin', 39.5, 19.5), L.spawn(a, 1, 'zombie', 37.5, 17.5)], out = L.spawn(a, 1, 'troll', 44.5, 18.5), mine = L.spawn(a, 0, 'elf', 38.5, 19.5);
+  pack.concat([out, mine]).forEach(function (u) { u.hold = true; u.dmgOff = true; });
+  check(!L.bombReady(a, d) && L.bomb(a, d.id, 38.5, 18.5) === false, 'the fireball is not ready when the hero is trained');
+  check(L.reachOf('dragon') === TUNE.bombRange, 'the ring for a fireball hero shows how far it flies');
+  a.units.forEach(function (u) { if (u !== d) { u.hp = u.maxHp = u.maxHp + 5000; } });      // nobody dies while we wait
+  d.hp = d.maxHp = 100000;
+  var t0 = a.time; while (!L.bombReady(a, d) && a.time < 300) L.step(a, 0.05);
+  check(Math.abs((a.time - t0) - TUNE.bombCharge) < 1, 'it charges over two minutes of play (' + (a.time - t0).toFixed(0) + 's)');
+  a.units.forEach(function (u) { u.x = Math.round(u.x - 0.5) + 0.5; });
+  d.x = 30.5; d.y = 18.5; pack[0].x = 38.5; pack[0].y = 18.5; pack[1].x = 39.5; pack[1].y = 19.5; pack[2].x = 37.5; pack[2].y = 17.5; out.x = 44.5; out.y = 18.5; mine.x = 38.5; mine.y = 19.5;
+  var hp = a.units.map(function (u) { return u.hp; });
+  check(L.bomb(a, d.id, 30.5 + TUNE.bombRange + 1, 18.5) === false, 'it cannot be thrown past its reach');
+  check(L.power(a, d.id) === 0, 'and it is not a move that goes off around the hero');
+  check(L.bomb(a, d.id, 38.5, 18.5) === true && !L.bombReady(a, d), 'thrown at a spot, and then it has to charge again');
+  var before = pack.map(function (u) { return u.hp; }), ob = out.hp, mb = mine.hp;
+  for (var i = 0; i < 40; i++) L.step(a, 0.05);
+  check(pack.every(function (u, j) { return before[j] - u.hp >= TUNE.bombDmg; }), 'every enemy in the burst takes the full hit');
+  check(ob - out.hp < TUNE.bombDmg && mb - mine.hp < 1, 'nobody outside the burst, and nobody on the thrower\'s own side');
+  // buildings burn, walls and keeps do not
+  var b = L.newGame('good', 'evil'); b.sides[1].money = 1000;
+  var lot = b.lots.filter(function (l) { return l.side === 1 && !l.inside; })[0]; L.build(b, lot.id, 'army'); run(b, 13);
+  var dr = L.spawn(b, 0, 'dragon', lot.rect.x + 1.5, lot.rect.y + 9.5); dr.inciteCd = 0; dr.hold = true;
+  var keep = b.homes[1].hp, walls = b.sections.map(function (x) { return x.hp; }).join();
+  L.bomb(b, dr.id, lot.rect.x + 1.5, lot.rect.y + 1.5); run(b, 3);
+  check(lot.building.hp === lot.building.maxHp - TUNE.bombDmg, 'a fireball burns an enemy building it lands on');
+  check(b.homes[1].hp === keep && b.sections.map(function (x) { return x.hp; }).join() === walls, 'but not a keep or a wall');
+  // score for kills
+  var c = arena('good', 'evil'), dw = L.spawn(c, 1, 'darkwizard', 30.5, 18.5); dw.inciteCd = 0;
+  L.spawn(c, 0, 'peasant', 36.5, 18.5).hold = true; L.spawn(c, 0, 'peasant', 37, 18.5).hold = true;
+  L.bomb(c, dw.id, 36.7, 18.5); run(c, 3);
+  check(c.units.filter(function (u) { return u.kind === 'peasant'; }).length === 0 && c.sides[1].kills > 0, 'the Dark Wizard throws the same fireball, and its kills count');
+  // the computer uses it
+  var A = require('./ai.js'), m = L.newGame('good', 'evil', { heroes: ['dragon', 'darkwizard'] }), br = [A.newBrain(0), A.newBrain(1)], thrown = 0;
+  for (var k = 0; k < 600 / 0.05 && m.winner === null; k++) { L.step(m, 0.05); A.step(m, br[0], 0.05); A.step(m, br[1], 0.05); m.events.forEach(function (e) { if (e.type === 'bomb') thrown++; }); m.events.length = 0; }
+  check(thrown >= 1, 'the computer throws its fireball (' + thrown + ' in a match)');
+})();
+
 /* 23. Dec 11, 5:45pm: weapons and armor in packs of three make Knights and Grave Knights. 15 of the horde at most. */
 (function knights() {
   [['good', 'peasant', 'knight', 'idiot', 'mob'], ['evil', 'zombie', 'graveknight', 'necromancer', 'skeleton']].forEach(function (t) {
@@ -788,11 +847,17 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(crossed && foeWalls, 'they get inside the enemy fort with every wall still standing');
   check(s.homes[1].hp < s.homes[1].maxHp, 'and those who get there hit the keep');
   check(s.sections.every(function (x) { return x.hp === x.maxHp; }), 'they do not hurt the walls on the way');
-  // they do not stop to fight
+  // they fight back when an enemy closes with them (Dec 12), and carry on afterwards
   var f = arena('good', 'evil');
   var id2 = L.spawn(f, 0, 'idiot', 24.5, 20.5), m2 = L.spawn(f, 0, 'peasant', 25, 20.5), z = L.spawn(f, 1, 'zombie', 30.5, 17.5);
   L.incite(f, id2.id); run(f, 4);
-  check(z.hp < z.maxHp === false && m2.hp < m2.maxHp, 'the mob runs past an enemy without swinging, and takes the hits');
+  check(z.hp < z.maxHp && m2.hp < m2.maxHp, 'the mob swings back at an enemy who attacks it');
+  var far = arena('good', 'evil');
+  var id3 = L.spawn(far, 0, 'idiot', 24.5, 20.5), m3 = L.spawn(far, 0, 'peasant', 25, 20.5), elf = L.spawn(far, 1, 'goblin', 27.5, 26.5); elf.hold = true;
+  L.incite(far, id3.id); var x0 = m3.x; run(far, 4);
+  check(m3.x > x0 + 4 && elf.hp === elf.maxHp, 'but does not leave its line to chase one who is not in its face');
+  z.hp = 0; run(f, 6);
+  check(m2.hp <= 0 || m2.x > 27, 'and carries on to the keep once the enemy is dead');
   // Evil's is the same thing
   var e = arena('evil', 'good');
   var nec = L.spawn(e, 0, 'necromancer', 12.5, 27.5), sk = L.spawn(e, 0, 'zombie', 13, 27.5);

@@ -35,8 +35,8 @@
   }
 
   function rally(side) {
-    var g = MAP.forts[side].gate[0], out = side === 0 ? 1 : -1;
-    return { x: g.x + 0.5 + out * 4, y: g.y + 1 };
+    var g = MAP.forts[0].gate[0], x = g.x + 0.5 + 4, y = g.y + 1;      // worked out for the left fort, then turned for the right
+    return side === 0 ? { x: x, y: y } : { x: TUNE.cols - x, y: TUNE.rows - y };
   }
 
   /* Give an order once, and again only if the unit has gone idle or the plan has changed. */
@@ -143,7 +143,17 @@
     });
 
     /* ----- the hero's move: heal when two or more are hurt nearby, plague when two or more enemies are close ----- */
-    heroes.forEach(function (h) { if (h.inciteCd <= 0 && L.powerTargets(s, h) >= 2) L.power(s, h.id); });
+    heroes.forEach(function (h) {
+      if (h.inciteCd > 0) return;
+      if (KINDS[h.kind].power.type !== 'bomb') { if (L.powerTargets(s, h) >= 2) L.power(s, h.id); return; }
+      var best = null, most = 2;                            // the fireball: at the thickest knot of three or more enemies in reach
+      theirs.forEach(function (t) {
+        if (dist(t.x, t.y, h.x, h.y) > TUNE.bombRange) return;
+        var n = theirs.filter(function (o) { return dist(o.x, o.y, t.x, t.y) <= TUNE.bombRadius; }).length;
+        if (n > most) { most = n; best = t; }
+      });
+      if (best) L.bomb(s, h.id, best.x, best.y);
+    });
 
     /* ----- what is out there ----- */
     var fort = MAP.forts[me].wall, watch = [fort];

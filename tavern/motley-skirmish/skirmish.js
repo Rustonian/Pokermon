@@ -15,6 +15,7 @@
   var pick = ['good', 'evil'];
   var heroPick = [0, 0];          // which of its team's heroes each fort takes into the match
   var pirateMode = 'sometimes';   // 'sometimes' (about one match in three), 'always' or 'never'
+  var aiming = null;              // the id of a hero whose fireball is waiting for a click on the map
   var banner = null;              // a line across the top for big news: { text, age }
   var cpu = [false, true];        // which forts the computer plays. The left fort is always yours.
   var brains = [null, null];
@@ -540,6 +541,19 @@
   ];
   SPRITE.redmage = ['..hhhh..', '.hhhhhh.', '.hssssh.', '.hdssdh.', '..ssss..', '.rrrrrr.', 'srrrrrrs', '.rrrrrr.', '.rrrrrr.'];
   LEGS.redmage = [['.rrrrrr.', '..b..b..'], ['.rrrrrr.', '...bb...']];
+  /* The third pair of heroes. The Dragon is our own stubby green dragon. The Dark Wizard wears the Wizard's shape in night colors. */
+  PAL.dragon = [
+    { h: '#f2efe6', g: '#3f9a4a', d: '#ffd76a', n: '#2a6a32', w: '#c85a2a', y: '#e8d48a', c: '#f2efe6' },
+    { h: '#f2efe6', g: '#3a7ab0', d: '#ffd76a', n: '#27557a', w: '#8a5ad0', y: '#e8d48a', c: '#f2efe6' }
+  ];
+  SPRITE.dragon = ['.hh....hh.', '..gggggg..', '.gdggggdg.', '.gggggggg.', '..gnnnng..', 'w.gggggg.w', 'wwgyyyygww', 'wwgyyyygww', '.wgyyyygw.', '..gggggg..'];
+  LEGS.dragon = [['..gg..gg..', '..c....c..'], ['...gggg...', '..c....c..']];
+  PAL.darkwizard = [
+    { h: '#2a2040', s: '#c8d8a8', d: '#ff3a3a', w: '#8a8f98', r: '#3a2a5a', b: '#14110f' },
+    { h: '#4a1a1a', s: '#c8d8a8', d: '#ff3a3a', w: '#8a8f98', r: '#6a2020', b: '#14110f' }
+  ];
+  SPRITE.darkwizard = SPRITE.wizard; LEGS.darkwizard = LEGS.wizard;
+
   /* Knights are the horde in new kit, so they share its drawing. Armor recolors them, a weapon swaps what they hold. */
   SPRITE.knight = PEASANT; LEGS.knight = LEGS.peasant; PAL.knight = PAL.peasant;
   SPRITE.graveknight = SPRITE.zombie; LEGS.graveknight = LEGS.zombie; PAL.graveknight = PAL.zombie;
@@ -549,7 +563,7 @@
     var o = {}, a = ARMOR[u.kind], k; for (k in pal) o[k] = pal[k]; for (k in a) o[k] = a[k];
     return o;
   }
-  var BIG = { barbarian: 3, troll: 3, cyclops: 3, demigod: 4, undead: 4, wizard: 4, ratking: 4 };      // drawn half as big again as everyone else
+  var BIG = { barbarian: 3, troll: 3, cyclops: 3, demigod: 4, undead: 4, wizard: 4, ratking: 4, dragon: 4, darkwizard: 4 };      // drawn half as big again as everyone else
   function scaleOf(kind) { return BIG[kind] || 2; }
   function unitSize(u) {
     if (u.kind === 'tank') return { w: 30, h: 26 };
@@ -647,10 +661,13 @@
         px(ctx, '#7c5229', hx + hit, Y + 4, 2, 12);
         var fl = Math.floor(clock * 10 + u.id) % 2;
         px(ctx, '#e8622a', hx - 1 + hit, Y - 2 - fl, 4, 6); px(ctx, '#ffd76a', hx + hit, Y - fl, 2, 3);
-      } else if (u.kind === 'wizard') {                                      // a tall staff with a pale light
-        px(ctx, '#7c5229', hx + hit, Y + 2, 3, 44);
-        var wg = u.inciteCd > TUNE.heroPowerCooldown - 1 ? 3 : Math.floor(clock * 3 + u.id) % 2;
-        px(ctx, '#bfe9ff', hx - 3 - wg + hit, Y - 8 - wg, 9 + wg * 2, 9 + wg * 2); px(ctx, '#ffffff', hx - 1 + hit, Y - 6, 4, 4);
+      } else if (u.kind === 'dragon') {                                      // smoke from the nose, more of it when the fireball is ready
+        var dp = (clock * (u.inciteCd <= 0 ? 2 : 0.7) + u.id) % 1;
+        ctx.globalAlpha = 0.7 * (1 - dp); px(ctx, u.inciteCd <= 0 ? '#ff8a3a' : '#cfc7b4', cx + f * 14 - 3, Y + 12 - dp * 14, 6, 6); ctx.globalAlpha = 1;
+      } else if (u.kind === 'wizard' || u.kind === 'darkwizard') {           // a tall staff with a light on it
+        px(ctx, u.kind === 'wizard' ? '#7c5229' : '#2a2040', hx + hit, Y + 2, 3, 44);
+        var wg = u.kind === 'darkwizard' ? (u.inciteCd <= 0 ? 2 + Math.floor(clock * 6) % 2 : 0) : u.inciteCd > TUNE.heroPowerCooldown - 1 ? 3 : Math.floor(clock * 3 + u.id) % 2;
+        px(ctx, u.kind === 'wizard' ? '#bfe9ff' : '#ff5a2a', hx - 3 - wg + hit, Y - 8 - wg, 9 + wg * 2, 9 + wg * 2); px(ctx, '#ffffff', hx - 1 + hit, Y - 6, 4, 4);
       } else if (u.kind === 'ratking') {                                     // a crooked sceptre, and a tail
         px(ctx, '#5a3d24', hx + hit, Y + 8, 3, 30); px(ctx, '#e8c040', hx - 2 + hit, Y + 2, 7, 7); px(ctx, '#7dff6a', hx + hit, Y + 4, 3, 3);
         var tx0 = f > 0 ? X - 6 : X + wdt + 2;
@@ -710,7 +727,8 @@
   function drawReach(u) {
     var r = L.reachOf(u.kind);
     if (!r) return;
-    var k = KINDS[u.kind], col = k.power && k.power.type === 'plague' ? '#b6ff6a' : k.turns ? '#ffd76a' : '#bfe9ff';
+    var k = KINDS[u.kind], col = k.power && k.power.type === 'plague' ? '#b6ff6a' : k.power && k.power.type === 'bomb' ? '#ff8a3a' : k.turns ? '#ffd76a' : '#bfe9ff';
+    if (k.power && k.power.type === 'bomb' && aiming !== u.id) return;            // the fireball's reach shows only while aiming
     ctx.save();
     ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -clock * 10;
     ctx.globalAlpha = 0.1; ctx.beginPath(); ctx.arc(u.x * CELL, u.y * CELL, r * CELL, 0, Math.PI * 2); ctx.fill();
@@ -737,13 +755,17 @@
     for (var i = 0; i < state.shots.length; i++) {
       var sh = state.shots[i], t = Math.min(1, sh.t / sh.dur);
       var x = (sh.x0 + (sh.x1 - sh.x0) * t) * CELL, y = (sh.y0 + (sh.y1 - sh.y0) * t) * CELL - 12;
-      var arc = sh.kind === 'cannonball' ? 70 : sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' || sh.kind === 'fireball' ? 44 : sh.kind === 'rock' ? 30 : 0;
+      var arc = sh.kind === 'cannonball' ? 70 : sh.kind === 'fireball' ? 60 : sh.kind === 'tomato' ? 34 : sh.kind === 'boulder' || sh.kind === 'fireball' ? 44 : sh.kind === 'rock' ? 30 : 0;
       var lift = Math.sin(t * Math.PI) * arc;
       if (arc > 10) { ctx.fillStyle = '#00000030'; ctx.fillRect(x - 3, y + 12, 6, 3); }
       if (sh.kind === 'beam' || sh.kind === 'laser') {
         ctx.strokeStyle = sh.kind === 'beam' ? '#bfe9ff' : '#ff4a3a'; ctx.lineWidth = sh.kind === 'beam' ? 2 : 3; ctx.globalAlpha = 0.9;
         ctx.beginPath(); ctx.moveTo(sh.x0 * CELL, sh.y0 * CELL); ctx.lineTo(x, y + 6); ctx.stroke(); ctx.globalAlpha = 1;
         px(ctx, '#ffffff', x - 2, y + 4, 4, 4);
+      } else if (sh.kind === 'fireball') {
+        var fb = Math.floor(clock * 12) % 2;
+        px(ctx, '#c83a1a', x - 8, y - lift - 8, 16, 16); px(ctx, '#ff8a3a', x - 6 - fb, y - lift - 6 - fb, 12 + fb * 2, 12 + fb * 2); px(ctx, '#ffe08a', x - 3, y - lift - 3, 6, 6);
+        ctx.globalAlpha = 0.5; px(ctx, '#ff8a3a', x - 4 - (sh.x1 > sh.x0 ? 12 : -12), y - lift - 3, 8, 7); ctx.globalAlpha = 1;
       } else if (sh.kind === 'cannonball') {
         px(ctx, '#14110f', x - 5, y - lift - 5, 10, 10); px(ctx, '#4a4a55', x - 3, y - lift - 4, 4, 3);
         ctx.globalAlpha = 0.35; px(ctx, '#cfc7b4', x - 3 - (sh.x1 > sh.x0 ? 9 : -9), y - lift - 2, 6, 5); ctx.globalAlpha = 1;
@@ -821,6 +843,16 @@
     things.sort(function (a, b) { return a.y - b.y; });
     var ids = sel && sel.kind === 'units' ? sel.ids : [];
     state.units.forEach(function (u) { if (ids.indexOf(u.id) >= 0) drawReach(u); });
+    if (aiming !== null) {                                 // where the fireball would burst
+      var au = null; state.units.forEach(function (u) { if (u.id === aiming && u.hp > 0) au = u; });
+      if (!au || !L.bombReady(state, au)) aiming = null;
+      else if (mouse.inside) {
+        var okAim = Math.sqrt(Math.pow(mouse.x / CELL - au.x, 2) + Math.pow(mouse.y / CELL - au.y, 2)) <= TUNE.bombRange;
+        ctx.save(); ctx.strokeStyle = ctx.fillStyle = okAim ? '#ff8a3a' : '#8d887b'; ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(mouse.x, mouse.y, TUNE.bombRadius * CELL, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1; ctx.stroke(); ctx.restore();
+      }
+    }
     things.forEach(function (t) {
       if (t.home) {
         var X = t.home.rect.x * CELL, Y = t.home.rect.y * CELL;
@@ -1001,6 +1033,12 @@
       var movers = us.filter(function (u) { return KINDS[u.kind].power; });
       if (movers.length) {
         var mv = movers[0], mk = KINDS[mv.kind], inReach = L.powerTargets(state, mv), wait = Math.ceil(mv.inciteCd * TUNE.slow);
+        if (mk.power.type === 'bomb') {
+          h += '<button data-act="aim"' + (mv.inciteCd <= 0 ? '' : ' disabled') + '>' + (aiming === mv.id ? 'Click a spot on the map...' : 'Fireball') + '</button>';
+          if (mv.inciteCd > 0) h += '<span class="why">Charging: ready in ' + Math.floor(wait / 60) + ':' + ('0' + wait % 60).slice(-2) + '</span>';
+          h += '<span class="hint">Press Fireball, then click a spot inside the ring. It bursts for ' + TUNE.bombDmg + ' on every enemy unit and building there, flies over walls, and takes ' + Math.round(TUNE.bombCharge / 60) + ' minutes to charge. Right-click to cancel. He also fights up close like the other heroes.</span>';
+          return h;
+        }
         h += '<button data-act="power"' + (inReach && mv.inciteCd <= 0 ? '' : ' disabled') + '>' + esc(mk.power.move) + ' (' + inReach + ' in reach)</button>';
         if (mv.inciteCd > 0) h += '<span class="why">Ready in ' + wait + 's</span>';
         h += '<span class="hint">' + (mk.power.type === 'heal' ? 'Gives ' + TUNE.heroPowerAmount + ' health to everyone on his side inside the ring, himself included.' : 'Takes ' + TUNE.heroPowerAmount + ' health off every enemy inside the ring.') + ' He also fights up close like the other heroes, with half their health.</span>';
@@ -1048,6 +1086,7 @@
     }
     else if (act === 'build') L.build(state, +b.getAttribute('data-lot'), b.getAttribute('data-type'));
     else if (act === 'tear') L.tearDown(state, +b.getAttribute('data-lot'));
+    else if (act === 'aim' && sel && sel.kind === 'units') { var ah = null; state.units.forEach(function (u) { if (sel.ids.indexOf(u.id) >= 0 && L.bombReady(state, u)) ah = u; }); aiming = ah ? ah.id : null; }
     else if (act === 'equip') L.equip(state, +b.getAttribute('data-lot'), b.getAttribute('data-what'));
     else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.incite(state, id); });
     else if (act === 'power' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.power(state, id); });
@@ -1078,7 +1117,7 @@
     if (!state) return;
     var p = toCanvas(e); mouse.x = p.x; mouse.y = p.y;
     if (e.button === 0) { mouse.down = true; mouse.sx = p.x; mouse.sy = p.y; mouse.drag = false; }
-    else if (e.button === 2) { e.preventDefault(); order(p.x, p.y, e.shiftKey); }
+    else if (e.button === 2) { e.preventDefault(); if (aiming !== null) aiming = null; else order(p.x, p.y, e.shiftKey); }
   });
 
   window.addEventListener('mousemove', function (e) {
@@ -1089,6 +1128,12 @@
   window.addEventListener('mouseup', function (e) {
     if (e.button !== 0 || !mouse.down || !state) return;
     mouse.down = false;
+    if (aiming !== null && !mouse.drag) {                  // the click that throws the fireball
+      var thrower = null; state.units.forEach(function (u) { if (u.id === aiming) thrower = u; });
+      if (thrower && !L.bomb(state, aiming, mouse.x / CELL, mouse.y / CELL)) { say(mouse.x / CELL, mouse.y / CELL, 'Too far', '#ff7a4a', 1.2); return; }
+      aiming = null;
+      return;
+    }
     if (mouse.drag) {
       var x0 = Math.min(mouse.sx, mouse.x), x1 = Math.max(mouse.sx, mouse.x), y0 = Math.min(mouse.sy, mouse.y), y1 = Math.max(mouse.sy, mouse.y);
       var got = state.units.filter(function (u) { var X = u.x * CELL, Y = u.y * CELL - 8; return X >= x0 && X <= x1 && Y >= y0 && Y <= y1; });
@@ -1160,7 +1205,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.hero'), function (o) {
       var side = +o.getAttribute('data-side'), n = +o.getAttribute('data-n'), kind = TEAMS[pick[side]].heroes[n], k = KINDS[kind];
       o.textContent = k.name;
-      o.title = k.power ? (k.power.type === 'heal' ? 'Half the health. Heals everyone near him.' : 'Half the health. Hurts every enemy near him.') : 'Double the health. No special move.';
+      o.title = k.power ? (k.power.type === 'heal' ? 'Half the health. Heals everyone near him.' : k.power.type === 'bomb' ? 'Half the health. A long-range fireball that takes 2 minutes to charge.' : 'Half the health. Hurts every enemy near him.') : 'Double the health. No special move.';
       o.classList.toggle('on', heroPick[side] === n);
     });
   }
@@ -1180,7 +1225,7 @@
     state = L.newGame(pick[0], pick[1], opts && opts.heroes ? opts : {
       heroes: [TEAMS[pick[0]].heroes[heroPick[0]], TEAMS[pick[1]].heroes[heroPick[1]]],
       pirates: pirateMode, seed: 1 + Math.floor(Math.random() * 1e9) });
-    banner = null;
+    banner = null; aiming = null;
     brains = [null, cpu[1] ? AI.newBrain(1) : null];
     ground = makeGround();
     sel = null; floaters = []; pings = []; fx = []; decals = []; lastPanel = ''; lastHud = ['', ''];
@@ -1201,7 +1246,7 @@
       if (ev.type === 'deposit') { var hr = state.homes[ev.side].rect; say(hr.x + 1.5, hr.y - 0.2, '+' + ev.amount, teamOf(ev.side) === 'good' ? '#ffd76a' : '#efeadc'); }
       else if (ev.type === 'hit') effect('spark', ev.x, ev.y, 0.18);
       else if (ev.type === 'comet') { flash = 1; sel = null; for (k = 0; k < 14; k++) effect('dust', 8 + (k * 37) % 48, 4 + (k * 23) % 28, 1.2, 2.5); }
-      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'cannonball') effect('dust', ev.x, ev.y, 0.8, 2.4); else if (ev.kind === 'beam' || ev.kind === 'laser' || ev.kind === 'spark' || ev.kind === 'ember') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow' && ev.kind !== 'knife') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
+      else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'cannonball') effect('dust', ev.x, ev.y, 0.8, 2.4); else if (ev.kind === 'fireball') { fx.push({ type: 'reach', x: ev.x, y: ev.y, age: 0, life: 0.5, size: TUNE.bombRadius, color: '#ff8a3a', seed: 0 }); effect('splat', ev.x, ev.y, 0.7); effect('dust', ev.x, ev.y, 0.9, 2.6); flash = Math.max(flash, 0.15); } else if (ev.kind === 'beam' || ev.kind === 'laser' || ev.kind === 'spark' || ev.kind === 'ember') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow' && ev.kind !== 'knife') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
       else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); }
       else if (ev.type === 'destroyed') {
         effect('dust', ev.x, ev.y, 0.8, 2.2);
@@ -1213,6 +1258,7 @@
         fx.push({ type: 'reach', x: ev.x, y: ev.y, age: 0, life: 0.6, size: TUNE.heroPowerRadius, color: ev.power === 'heal' ? '#bfe9ff' : '#b6ff6a', seed: 0 });
         say(ev.x, ev.y - 1.4, ev.power === 'heal' ? 'Heal!' : 'Plague!', ev.power === 'heal' ? '#bfe9ff' : '#b6ff6a', 1.8);
       }
+      else if (ev.type === 'bomb') say(ev.x, ev.y - 1.6, 'Fireball!', '#ff8a3a', 1.6);
       else if (ev.type === 'pirates') banner = { text: 'Pirates in the bay! Nothing can drive them off.', age: 0 };
       else if (ev.type === 'piratesGone') banner = { text: 'The pirates sail away.', age: 0 };
       else if (ev.type === 'cannon') { var shp = L.pirateShip(state); if (shp) { effect('puff', shp.x + 1.5, shp.y + 0.4, 0.6); say(shp.x, shp.y - 2.4, 'Boom!', '#efe6d2', 1); } }
