@@ -5061,9 +5061,11 @@
     const kinds = ADM_KINDS.filter(k => k[0] === 'all' || d.done.some(r => r.kind === k[0]));
     openSheet(`<h3>🛡️ All games</h3><p>Only admins see this. Players' hands and chats are not shown.</p>
       <div class="pstats">
-        <div><b>${num(s.players || 0)}</b><small>players</small></div><div><b>${num(s.new_7d || 0)}</b><small>new this week</small></div><div><b>${num(s.active_7d || 0)}</b><small>played this week</small></div>
+        <div><b>${num(s.players || 0)}</b><small>total players</small></div><div><b>${num(s.new_7d || 0)}</b><small>new this week</small></div><div><b>${num(s.active_7d || 0)}</b><small>played this week</small></div>
         <div><b>${num(s.in_progress || 0)}</b><small>in progress</small></div><div><b>${num(s.today || 0)}</b><small>finished today</small></div><div><b>${num(s.week || 0)}</b><small>finished in 7 days</small></div>
       </div>
+      ${(s.newest || []).length ? `<p class="step">Newest players · ${num(s.players || 0)} in all</p>
+      ${s.newest.map(p => `<div class="admrow"><div class="admtop"><span><b>${esc(p.name || '?')}</b></span><small>joined ${admWhen(p.at)}</small></div></div>`).join('')}` : ''}
       <p class="step">Finished games per day</p>
       <div class="admdays">${days.map(x => `<div title="${esc(x.d)}: ${x.n} finished, ${x.h} between players"><b>${x.n || ''}</b><i style="height:${Math.round(44 * x.n / max)}px"><u style="height:${x.n ? Math.round(100 * x.h / x.n) : 0}%"></u></i><small>${+String(x.d).slice(8)}</small></div>`).join('')}</div>
       <p class="muted admkey"><u></u> between players <i></i> against a Tavern Regular</p>
