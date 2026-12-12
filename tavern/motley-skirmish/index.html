@@ -61,6 +61,7 @@
             <button type="button" class="who" data-who="you">You, both forts</button>
           </div>
         </div>
+        <details class="howto"><summary>How to play</summary>
         <ul class="how">
           <li>Both teams are the same army in different costumes: Peasant and Zombie, Barbarian and Troll, Elf and Goblin, tomato tank and Cyclops, and a trebuchet each.</li>
           <li>Each keep has two plots inside its walls (crops or bones). One of your horde tending a plot brings in the full amount. With nobody on it, half.</li>
@@ -75,7 +76,33 @@
           <li>Drag a box around units. Right-click the ground to march, an enemy to attack.</li>
           <li>Knock down the other keep to win. At 10:00 a comet lands, kills everyone, and the higher score wins.</li>
         </ul>
+        </details>
         <button type="button" id="btnStart" class="big">Start</button>
+        <div class="friend">
+          <h2>Or play a friend on another computer</h2>
+          <p id="netOff" class="sub hidden">Playing a friend only works on motley52.com, not on this playtest page.</p>
+          <div id="netForm">
+            <div class="pickrow">
+              <span class="label">Your team</span>
+              <button type="button" class="nteam on" data-team="good">Good</button>
+              <button type="button" class="nteam" data-team="evil">Evil</button>
+            </div>
+            <div class="pickrow">
+              <span class="label">Your hero</span>
+              <button type="button" class="nhero on" data-n="0"></button>
+              <button type="button" class="nhero" data-n="1"></button>
+              <button type="button" class="nhero" data-n="2"></button>
+            </div>
+            <div class="pickrow">
+              <span class="label">Match</span>
+              <button type="button" id="btnHost">Host a match</button>
+              <input type="text" id="joinCode" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
+              <button type="button" id="btnJoin">Join</button>
+            </div>
+            <p id="netStatus" class="sub">Host a match to get a code, or type a friend's code and press Join. The host is the left fort and sets the pirates.</p>
+            <button type="button" id="btnGo" class="big hidden">Start the match</button>
+          </div>
+        </div>
       </div>
     </div>
     <div id="small" class="overlay hidden">
@@ -88,8 +115,10 @@
   </div>
   <div id="panel"></div>
 </div>
+<script src="../../config.js"></script>
 <script src="logic.js"></script>
 <script src="ai.js"></script>
+<script src="net.js"></script>
 <script src="skirmish.js"></script>
 </body>
 </html>

@@ -19,6 +19,13 @@
   var banner = null;              // a line across the top for big news: { text, age }
   var cpu = [false, true];        // which forts the computer plays. The left fort is always yours.
   var brains = [null, null];
+  var NET = window.SkirmishNet;   // playing someone on another computer (net.js)
+  var REMOTE = { remote: true };  // stands in brains[] for the fort the other person runs
+  var live = null;                // the live match in progress: { ses, room, role }
+  var lobby = null;               // before a live match: { role, code, room, peer, timer }
+  /* Every order goes through here. On one computer it happens at once. In a live match it is sent to both computers. */
+  function cmd(name, args) { if (live) live.ses.queue([name, args]); else L.exec(state, null, [name, args]); }
+  function who(side) { return brains[side] ? (brains[side].remote ? 'Friend' : 'Computer') : brains[1 - side] ? 'You' : FORT_NAME[side]; }
   var sel = null;                 // {kind:'garden', side} | {kind:'units', ids} | {kind:'home', side} | {kind:'lot', id} | {kind:'grave', id} | {kind:'wall', id}
   var paused = false, speed = 1, clock = 0;
   var mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, drag: false, inside: false };
@@ -884,7 +891,7 @@
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
     }
     var sc0 = L.score(state, 0), sc1 = L.score(state, 1), leftT = Math.max(0, TUNE.cometAt - state.time);
-    var names = brains[1] ? ['You', 'Computer'] : ['Left', 'Right'];
+    var names = brains[0] || brains[1] ? [who(0), who(1)] : ['Left', 'Right'];
     if (state.winner === null) {                              // the clock and the running score
       var urgent = leftT <= 60;
       ctx.fillStyle = '#0d0b0aaa'; ctx.fillRect(W / 2 - 170, H - 34, 340, 26);
@@ -909,7 +916,7 @@
     if (state.winner !== null) {
       ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(0, H / 2 - 60, W, 120);
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 40px "Trebuchet MS", sans-serif';
-      var w = state.winner, head = w < 0 ? 'A draw' : brains[1] ? (w === 0 ? 'You win' : 'The computer wins') : FORT_NAME[w] + ' wins';
+      var w = state.winner, head = w < 0 ? 'A draw' : brains[0] || brains[1] ? (!brains[w] ? 'You win' : brains[w].remote ? 'Your friend wins' : 'The computer wins') : FORT_NAME[w] + ' wins';
       ctx.fillText(head, W / 2, H / 2 + 2);
       ctx.fillStyle = '#efe6d2'; ctx.font = '16px "Trebuchet MS", sans-serif';
       if (state.comet) ctx.fillText('The comet landed and nobody on the field survived. Score: ' + names[0] + ' ' + state.comet.scores[0] + ', ' + names[1] + ' ' + state.comet.scores[1] + '. Press New match to play again.', W / 2, H / 2 + 34);
@@ -928,7 +935,7 @@
     for (var side = 0; side < 2; side++) {
       var sd = state.sides[side], tm = TEAMS[sd.team], rate = TUNE.incomeRate * L.incomeShare(state, side);
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
-        '<span class="fort">' + (brains[side] ? 'Computer' : brains[1 - side] ? 'You' : FORT_NAME[side]) + ': ' + tm.name + '</span>' +
+        '<span class="fort">' + who(side) + ': ' + tm.name + '</span>' +
         '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span> <span class="rate' + (rate <= 0 ? ' cut' : '') + '">' + (rate > 0 ? '+' + rate.toFixed(1) + '/s' : 'cut off') + '</span></span>' +
         '<span class="chip">Units ' + L.unitCount(state, side) + '/' + TUNE.maxUnits + '</span>';
       if (!brains[side]) {
@@ -1071,7 +1078,7 @@
   }
   function drawPanel() {
     var h = panelHtml(), ss = selSide();
-    if (ss >= 0 && brains[ss]) h = h.replace(/<button /g, '<button disabled ') + '<span class="hint">The computer runs this fort.</span>';
+    if (ss >= 0 && brains[ss]) h = h.replace(/<button /g, '<button disabled ') + '<span class="hint">' + (brains[ss].remote ? 'Your friend runs this fort.' : 'The computer runs this fort.') + '</span>';
     if (h !== lastPanel) { panel.innerHTML = h; lastPanel = h; }
   }
 
@@ -1082,15 +1089,15 @@
     var act = b.getAttribute('data-act');
     if (act === 'train') {
       var where = b.hasAttribute('data-home') ? { home: +b.getAttribute('data-home') } : { lot: +b.getAttribute('data-lot') };
-      L.train(state, where, b.getAttribute('data-kind'));
+      cmd('train', [where, b.getAttribute('data-kind')]);
     }
-    else if (act === 'build') L.build(state, +b.getAttribute('data-lot'), b.getAttribute('data-type'));
-    else if (act === 'tear') L.tearDown(state, +b.getAttribute('data-lot'));
+    else if (act === 'build') cmd('build', [+b.getAttribute('data-lot'), b.getAttribute('data-type')]);
+    else if (act === 'tear') cmd('tear', [+b.getAttribute('data-lot')]);
     else if (act === 'aim' && sel && sel.kind === 'units') { var ah = null; state.units.forEach(function (u) { if (sel.ids.indexOf(u.id) >= 0 && L.bombReady(state, u)) ah = u; }); aiming = ah ? ah.id : null; }
-    else if (act === 'equip') L.equip(state, +b.getAttribute('data-lot'), b.getAttribute('data-what'));
-    else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.incite(state, id); });
-    else if (act === 'power' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { L.power(state, id); });
-    else if (act === 'haul' && sel && sel.kind === 'units') L.orderHaul(state, sel.ids);
+    else if (act === 'equip') cmd('equip', [+b.getAttribute('data-lot'), b.getAttribute('data-what')]);
+    else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { cmd('incite', [id]); });
+    else if (act === 'power' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { cmd('power', [id]); });
+    else if (act === 'haul' && sel && sel.kind === 'units') cmd('haul', [sel.ids.slice()]);
     drawPanel();
   });
 
@@ -1099,7 +1106,7 @@
       var b = e.target.closest ? e.target.closest('button.buy') : null;
       if (!b || b.disabled || !state) return;
       var side = +b.getAttribute('data-buy');
-      if (!brains[side]) L.train(state, { home: side }, L.trainList(state, { home: side })[0].kind);
+      if (!brains[side]) cmd('train', [{ home: side }, L.trainList(state, { home: side })[0].kind]);
     });
   });
 
@@ -1130,7 +1137,11 @@
     mouse.down = false;
     if (aiming !== null && !mouse.drag) {                  // the click that throws the fireball
       var thrower = null; state.units.forEach(function (u) { if (u.id === aiming) thrower = u; });
-      if (thrower && !L.bomb(state, aiming, mouse.x / CELL, mouse.y / CELL)) { say(mouse.x / CELL, mouse.y / CELL, 'Too far', '#ff7a4a', 1.2); return; }
+      if (thrower) {
+        var bx = mouse.x / CELL, by = mouse.y / CELL;
+        if (Math.sqrt(Math.pow(bx - thrower.x, 2) + Math.pow(by - thrower.y, 2)) > TUNE.bombRange) { say(bx, by, 'Too far', '#ff7a4a', 1.2); return; }
+        cmd('bomb', [aiming, bx, by]);
+      }
       aiming = null;
       return;
     }
@@ -1158,22 +1169,21 @@
     var first = L.unitById(state, sel.ids[0]);
     if (!first) return;
     if (brains[first.side]) return;                      // no ordering the computer's units about
-    var side = first.side, cx = mx / CELL, cy = my / CELL, left = sel.ids.slice(), h = thingAt(mx, my), red = false, ref = null;
+    var side = first.side, cx = mx / CELL, cy = my / CELL, h = thingAt(mx, my), ref = null, tend = null, mend = null;
     if (h) {
       if (h.kind === 'unit') { var tgt = L.unitById(state, h.id); if (tgt && tgt.side !== side) ref = { k: 'unit', id: h.id }; }
       else if (h.kind === 'home' && h.side !== side) ref = { k: 'home', id: h.side };
       else if (h.kind === 'lot' && state.lots[h.id].building && state.lots[h.id].side !== side) ref = { k: 'lot', id: h.id };
       else if (h.kind === 'grave' && state.graves[h.id].hp > 0) ref = { k: 'grave', id: h.id };
-      else if (h.kind === 'garden') { if (h.side !== side) ref = { k: 'garden', id: h.side }; else left = L.orderHaul(state, left, 'garden'); }
-      else if (h.kind === 'field') { if (h.side !== side) ref = { k: 'field', id: h.side }; else left = L.orderHaul(state, left, 'field'); }
+      else if (h.kind === 'garden') { if (h.side !== side) ref = { k: 'garden', id: h.side }; else tend = 'garden'; }
+      else if (h.kind === 'field') { if (h.side !== side) ref = { k: 'field', id: h.side }; else tend = 'field'; }
       else if (h.kind === 'wall') {
         if (state.sections[h.id].side !== side) ref = { k: 'wall', id: h.id };
-        else left = L.orderRepair(state, left, h.id);
+        else mend = h.id;
       }
     }
-    if (ref) { var n = left.length; left = L.orderAttack(state, left, ref); red = left.length < n; }
-    if (left.length) L.orderMove(state, left, cx, cy, run);
-    pings.push({ x: mx, y: my, age: 0, red: red });
+    cmd('order', [sel.ids.slice(), tend, mend, ref, cx, cy, !!run]);
+    pings.push({ x: mx, y: my, age: 0, red: !!ref });
   }
 
   window.addEventListener('keydown', function (e) {
@@ -1181,10 +1191,10 @@
     else if (e.key === ' ') { e.preventDefault(); togglePause(); }
   });
 
-  function togglePause() { paused = !paused; btnPause.textContent = paused ? 'Resume' : 'Pause'; }
+  function togglePause() { if (live) return; paused = !paused; btnPause.textContent = paused ? 'Resume' : 'Pause'; }
   btnPause.addEventListener('click', togglePause);
-  btnSpeed.addEventListener('click', function () { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; btnSpeed.textContent = 'Speed x' + speed; });
-  document.getElementById('btnNew').addEventListener('click', function () { setupEl.classList.remove('hidden'); });
+  btnSpeed.addEventListener('click', function () { if (live) return; speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; btnSpeed.textContent = 'Speed x' + speed; });
+  document.getElementById('btnNew').addEventListener('click', function () { endLive(); setupEl.classList.remove('hidden'); });
 
   /* ---------- starting a match ---------- */
   Array.prototype.forEach.call(document.querySelectorAll('.team'), function (b) {
@@ -1232,7 +1242,82 @@
     paused = false; btnPause.textContent = 'Pause';
     setupEl.classList.add('hidden');
   }
-  document.getElementById('btnStart').addEventListener('click', function () { start(); });
+  document.getElementById('btnStart').addEventListener('click', function () { endLive(); start(); });
+
+  /* ---------- playing a friend on another computer ---------- */
+  var netTeam = 'good', netHero = 0;
+  var netEl = { status: document.getElementById('netStatus'), go: document.getElementById('btnGo'), code: document.getElementById('joinCode'), form: document.getElementById('netForm'), off: document.getElementById('netOff') };
+  function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function refreshNet() {
+    each('.nteam', function (o) { o.classList.toggle('on', o.getAttribute('data-team') === netTeam); });
+    each('.nhero', function (o) { var n = +o.getAttribute('data-n'); o.textContent = KINDS[TEAMS[netTeam].heroes[n]].name; o.classList.toggle('on', n === netHero); });
+  }
+  function netSay(text) { netEl.status.textContent = text; }
+  function hello() { return { t: 'hi', role: lobby.role, team: netTeam, hero: TEAMS[netTeam].heroes[netHero] }; }
+  function endLive() {
+    if (lobby) { clearInterval(lobby.timer); if (lobby.room) lobby.room.close(); lobby = null; }
+    if (live) { live.room.close(); live = null; }
+    btnPause.disabled = false; btnSpeed.disabled = false;
+    netEl.go.classList.add('hidden');
+  }
+  function describe(p) { return TEAMS[p.team].name + ' with the ' + KINDS[p.hero].name; }
+  function openLobby(role, code) {
+    endLive();
+    lobby = { role: role, code: code, peer: null, room: null, timer: null, going: null };
+    netSay('Connecting...');
+    lobby.room = NET.open(code, {
+      open: function () {
+        if (!lobby) return;
+        if (role === 'host') netSay('Your code is ' + code + '. Give it to your friend, or send them this link: ' + location.origin + location.pathname + '?join=' + code + (NET.local ? '&net=local' : '') + '  Waiting for them to join...');
+        else netSay('Looking for the match ' + code + '...');
+        lobby.timer = setInterval(function () { if (lobby) lobby.room.send(lobby.going || hello()); }, 700);
+        lobby.room.send(hello());
+      },
+      fail: function (why) { netSay(why === 'off' ? 'Playing a friend only works on motley52.com.' : 'Could not connect. Check your internet and try again.'); },
+      msg: function (m) {
+        if (live) { live.ses.onMsg(m); return; }
+        if (!lobby || !m) return;
+        if (m.t === 'hi' && m.role !== lobby.role && TEAMS[m.team] && TEAMS[m.team].heroes.indexOf(m.hero) >= 0) {
+          lobby.peer = m;
+          if (lobby.role === 'host') { netSay('Your friend has joined as ' + describe(m) + '. You are the left fort.'); netEl.go.classList.remove('hidden'); }
+          else netSay('Connected. The host is ' + describe(m) + '. You are the right fort. Waiting for the host to start...');
+        } else if (m.t === 'go' && lobby.role === 'guest' && m.cfg) beginLive(m.cfg);
+        else if (m.t === 't' && lobby.role === 'host' && lobby.going) { beginLiveHost(); live.ses.onMsg(m); }
+      }
+    });
+  }
+  /* The host presses Start: tell the guest, and keep telling them until their first turn arrives. */
+  netEl.go.addEventListener('click', function () {
+    if (!lobby || lobby.role !== 'host' || !lobby.peer) return;
+    var cfg = { teams: [netTeam, lobby.peer.team], heroes: [TEAMS[netTeam].heroes[netHero], lobby.peer.hero], pirates: pirateMode, seed: 1 + Math.floor(Math.random() * 1e9) };
+    lobby.going = { t: 'go', cfg: cfg };
+    lobby.room.send(lobby.going);
+    netSay('Starting...');
+    beginLive(cfg);
+  });
+  function beginLiveHost() { /* the guest has started: stop repeating the start message */ if (lobby) { clearInterval(lobby.timer); lobby.going = null; } }
+  function beginLive(cfg) {
+    if (live || !lobby) return;
+    var role = lobby.role, room = lobby.room;
+    pick = cfg.teams.slice();
+    start({ heroes: cfg.heroes, pirates: cfg.pirates, seed: cfg.seed });
+    brains = role === 'host' ? [null, REMOTE] : [REMOTE, null];
+    speed = 1; btnSpeed.textContent = 'Speed x1'; btnPause.disabled = true; btnSpeed.disabled = true;
+    live = { role: role, room: room, ses: NET.session({ role: role, L: L, send: function (m) { room.send(m); }, state: function () { return state; }, setState: function (s) { state = s; sel = null; } }) };
+    if (role === 'guest') { clearInterval(lobby.timer); lobby = null; }
+    else { var lb = lobby; lobby = null; clearInterval(lb.timer); lb.timer = setInterval(function () { if (live && lb.going && live.ses.lastHeard > 0.5 && live.ses.turn < 4) room.send(lb.going); else clearInterval(lb.timer); }, 700); }
+  }
+  each('.nteam', function (b) { b.addEventListener('click', function () { netTeam = b.getAttribute('data-team'); refreshNet(); }); });
+  each('.nhero', function (b) { b.addEventListener('click', function () { netHero = +b.getAttribute('data-n'); refreshNet(); }); });
+  document.getElementById('btnHost').addEventListener('click', function () { openLobby('host', NET.newCode()); });
+  document.getElementById('btnJoin').addEventListener('click', function () {
+    var code = netEl.code.value.toUpperCase().replace(/[^A-Z]/g, '');
+    if (code.length !== 4) { netSay('Type the four-letter code your friend gave you.'); return; }
+    openLobby('guest', code);
+  });
+  refreshNet();
+  if (!NET || !NET.available()) { netEl.form.classList.add('hidden'); netEl.off.classList.remove('hidden'); }
+  else { var jm = /[?&]join=([A-Za-z]{4})/.exec(location.search); if (jm) { netEl.code.value = jm[1].toUpperCase(); netSay('Pick your team and hero, then press Join.'); } }
   document.getElementById('btnAnyway').addEventListener('click', function () { smallEl.classList.add('hidden'); });
   if (window.innerWidth < 900 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches)) smallEl.classList.remove('hidden');
 
@@ -1277,7 +1362,7 @@
     state.events.length = 0;
   }
 
-  function think(d) { for (var k = 0; k < 2; k++) if (brains[k]) AI.step(state, brains[k], d); }
+  function think(d) { for (var k = 0; k < 2; k++) if (brains[k] && !brains[k].remote) AI.step(state, brains[k], d); }
 
   function advance(real) {
     clock += real;
@@ -1288,9 +1373,15 @@
     for (i = decals.length - 1; i >= 0; i--) { decals[i].age += real; if (decals[i].age > 25) decals.splice(i, 1); }
     if (flash > 0) flash = Math.max(0, flash - real * 0.8);
     if (banner) { banner.age += real; if (banner.age > 5) banner = null; }
-    if (!state || paused) return;
-    var left = real * speed;
-    while (left > 0) { var d = Math.min(0.05, left); L.step(state, d); think(d); left -= d; }
+    if (!state || (paused && !live)) return;
+    if (live) {                                            // a live match: only whole turns, in step with the other computer
+      var waited = live.ses.run(real);
+      if (waited > 1.5 && state.winner === null) banner = { text: waited > 15 ? 'Your friend seems to have gone. New match to leave.' : 'Waiting for your friend...', age: 0 };
+      else if (banner && /friend/.test(banner.text)) banner = null;
+    } else {
+      var left = real * speed;
+      while (left > 0) { var d = Math.min(0.05, left); L.step(state, d); think(d); left -= d; }
+    }
     drain();
     if (sel && sel.kind === 'units') { sel.ids = sel.ids.filter(function (id) { return L.unitById(state, id); }); if (!sel.ids.length) sel = null; }
     if (sel && sel.kind === 'lot' && false) sel = null;
@@ -1310,6 +1401,7 @@
   window.__skirmish = {
     start: function (a, b, computer, opts) { pick = [a || 'good', b || 'evil']; cpu[1] = !!computer; start(opts || { heroes: [0, 0].map(function (z, i) { return TEAMS[pick[i]].hero; }), pirates: 'never' }); },
     brain: function (side) { return brains[side]; },
+    live: function () { return live; },
     state: function () { return state; },
     tick: function (seconds) { var n = Math.round(seconds / 0.05); for (var i = 0; i < n; i++) { L.step(state, 0.05); think(0.05); } drain(); },
     select: function (s) { sel = s; },

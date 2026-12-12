@@ -675,6 +675,66 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   });
 })();
 
+/* 26. Dec 12: playing someone on another computer. Orders through exec, fingerprints, saving, and two matches kept in step. */
+(function liveMatch() {
+  var NET = require('./net.js'), A0 = require('./ai.js');
+  // exec: your own things only
+  var s = L.newGame('good', 'evil'); s.sides[0].money = s.sides[1].money = 500;
+  var mine = s.units.filter(function (u) { return u.side === 0 && !u.haul; }), theirs = s.units.filter(function (u) { return u.side === 1 && !u.haul; });
+  var lot0 = s.lots.filter(function (l) { return l.side === 0; })[0], lot1 = s.lots.filter(function (l) { return l.side === 1; })[0];
+  L.exec(s, 0, ['build', [lot1.id, 'army']]); L.exec(s, 0, ['train', [{ home: 1 }, 'zombie']]); L.exec(s, 0, ['order', [theirs.map(function (u) { return u.id; }), null, null, null, 30, 18, true]]);
+  check(!lot1.building && s.homes[1].queue.length === 0 && theirs.every(function (u) { return !u.dest; }), "an order for the other fort's things is dropped");
+  L.exec(s, 0, ['build', [lot0.id, 'army']]); L.exec(s, 0, ['train', [{ home: 0 }, 'peasant']]); L.exec(s, 0, ['order', [mine.map(function (u) { return u.id; }).concat([theirs[0].id]), null, null, null, 30, 18, false]]);
+  check(lot0.building && s.homes[0].queue.length === 1 && mine.every(function (u) { return u.dest; }) && !theirs[0].dest, 'your own orders go through, and a stranger slipped into the list is left out');
+  L.exec(s, null, ['train', [{ home: 1 }, 'zombie']]);
+  check(s.homes[1].queue.length === 1, 'on one computer you may order either fort');
+  L.exec(s, 0, ['nonsense', [1, 2]]); L.exec(s, 0, null); L.exec(s, 1, ['bomb', [mine[0].id, 3, 3]]);
+  check(true, 'a garbled order does no harm');
+  // save and load
+  var a = L.newGame('good', 'evil', { pirates: 'always', seed: 5 }), ba = [A0.newBrain(0), A0.newBrain(1)];
+  for (var i = 0; i < 4000; i++) { L.step(a, 0.05); A0.step(a, ba[0], 0.05); A0.step(a, ba[1], 0.05); a.events.length = 0; }
+  var b = L.load(L.save(a));
+  check(L.hash(a) === L.hash(b), 'a saved match loads back the same');
+  for (i = 0; i < 2000; i++) { L.step(a, 0.05); L.step(b, 0.05); }
+  check(L.hash(a) === L.hash(b) && a.units.length === b.units.length, 'and plays on exactly the same');
+  b.units[0].x += 0.01;
+  check(L.hash(a) !== L.hash(b), 'the fingerprint notices a unit a hair out of place');
+
+  // two computers, a bad connection between them
+  function pair(lossy, script) {
+    var rand = rng(99), wire = [], now = 0;
+    var st = [L.newGame('good', 'evil', { heroes: ['wizard', 'darkwizard'], pirates: 'always', seed: 31 }), L.newGame('good', 'evil', { heroes: ['wizard', 'darkwizard'], pirates: 'always', seed: 31 })];
+    var ses = [0, 1].map(function (k) {
+      return NET.session({ role: k ? 'guest' : 'host', L: L, state: function () { return st[k]; }, setState: function (x) { st[k] = x; },
+        send: function (m) { if (lossy && rand() < 0.3) return; wire.push({ to: 1 - k, at: now + (lossy ? 0.02 + rand() * 0.25 : 0.03), m: JSON.parse(JSON.stringify(m)) }); } });
+    });
+    for (var f = 0; f < script.frames; f++) {
+      now += 1 / 30;
+      for (var w = wire.length - 1; w >= 0; w--) if (wire[w].at <= now) { var d = wire.splice(w, 1)[0]; ses[d.to].onMsg(d.m); }
+      if (script.each) script.each(f, st, ses);
+      ses[0].run(1 / 30); ses[1].run(1 / 30);
+      st[0].events.length = 0; st[1].events.length = 0;
+    }
+    return { st: st, ses: ses };
+  }
+  function orders(f, st, ses) {
+    if (f === 30) { ses[0].queue(['train', [{ home: 0 }, 'peasant']]); ses[1].queue(['train', [{ home: 1 }, 'zombie']]); ses[1].queue(['train', [{ home: 0 }, 'peasant']]); }
+    if (f === 60) [0, 1].forEach(function (k) { var lot = st[k].lots.filter(function (l) { return l.side === k && l.inside; })[0]; ses[k].queue(['build', [lot.id, 'army']]); });
+    if (f === 200) [0, 1].forEach(function (k) { ses[k].queue(['order', [st[k].units.filter(function (u) { return u.side === k && !u.haul; }).map(function (u) { return u.id; }), null, null, null, 32, 18, false]]); });
+    if (f === 700) [0, 1].forEach(function (k) { var lot = st[k].lots.filter(function (l) { return l.side === k && l.building; })[0]; if (lot) ses[k].queue(['train', [{ lot: lot.id }, k ? 'troll' : 'barbarian']]); });
+  }
+  var clean = pair(false, { frames: 1800, each: orders });
+  check(clean.ses[0].turn > 350 && Math.abs(clean.ses[0].turn - clean.ses[1].turn) <= 3, 'two computers keep pace with each other (' + clean.ses[0].turn + ' and ' + clean.ses[1].turn + ' turns in a minute)');
+  check(clean.ses[0].desyncs === 0 && clean.ses[1].desyncs === 0, 'and never drift apart');
+  check(clean.st[0].units.length !== 20 && clean.st[0].units.filter(function (u) { return u.side === 0 && u.kind === 'peasant'; }).length < 12, "both players' orders happen, and the guest cannot buy for the host");
+  function agree(r) { var t = Math.min(r.ses[0].turn, r.ses[1].turn) - 1; return r.ses[0].myHash[t] !== undefined && r.ses[0].myHash[t] === r.ses[1].myHash[t]; }
+  check(agree(clean), 'both hold the same match at the same turn');
+  var rough = pair(true, { frames: 2400, each: orders });
+  check(rough.ses[0].turn > 250 && rough.ses[0].desyncs === 0 && agree(rough), 'with 3 in 10 messages lost and the rest late, the match still runs and stays the same (' + rough.ses[0].turn + ' turns)');
+  var hit = pair(false, { frames: 1800, each: function (f, st, ses) { orders(f, st, ses); if (f === 900) { st[1].units[2].x += 2; st[1].sides[1].money += 300; } } });
+  check(hit.ses[1].resyncs >= 1 && agree(hit) && hit.st[0].sides[1].money === hit.st[1].sides[1].money, 'a guest knocked out of step is handed the host\'s match and carries on in step');
+})();
+
 /* 25. Dec 12: the two forts start as each other turned half a circle. */
 (function mirrored() {
   [['good', 'good'], ['evil', 'evil'], ['good', 'evil']].forEach(function (m) {

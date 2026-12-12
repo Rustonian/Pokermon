@@ -41,10 +41,14 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .pickrow .label { width: 90px; font-weight: bold; }
 .team { min-width: 84px; }
 .team.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
-.who, .hero, .pir { min-width: 84px; }
-.who.on, .hero.on, .pir.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
+.who, .hero, .pir, .nteam, .nhero { min-width: 84px; }
+.who.on, .hero.on, .pir.on, .nteam.on, .nhero.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
 .card { max-height: 96%; overflow-y: auto; }
 #setup .card { width: min(860px, 94%); }
+.friend { margin-top: 14px; padding-top: 10px; border-top: 1px solid #4a3f33; }
+.friend h2 { margin: 0 0 8px; font-size: 16px; color: #ffd76a; }
+#joinCode { width: 78px; padding: 6px 8px; font: inherit; text-transform: uppercase; letter-spacing: 2px; background: #1c1814; color: #efe6d2; border: 1px solid #6b5a45; border-radius: 4px; }
+#netStatus { min-height: 2.6em; word-break: break-word; -webkit-user-select: text; user-select: text; }
 #setup .how { columns: 2; column-gap: 28px; }
 #setup .how li { break-inside: avoid; }
 .how { margin: 0 0 16px; padding-left: 18px; color: #cdbfa6; font-size: 13px; line-height: 1.55; }
@@ -53,3 +57,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .sidebox .rate.cut { color: #e0503a; font-weight: bold; }
 
 .sidebox .buy { font-size: 13px; padding: 3px 8px; }
+
+.card .hidden, #netForm.hidden, #netOff.hidden, #btnGo.hidden { display: none; }
+.howto { margin: 10px 0 14px; }
+.howto summary { cursor: pointer; color: #ffd76a; font-weight: bold; }

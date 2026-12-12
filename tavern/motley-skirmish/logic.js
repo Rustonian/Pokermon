@@ -498,6 +498,8 @@
     return best;
   }
 
+  var H3 = 0.8660254037844386;
+  var RING12 = [[1, 0], [H3, 0.5], [0.5, H3], [0, 1], [-0.5, H3], [-H3, 0.5], [-1, 0], [-H3, -0.5], [-0.5, -H3], [0, -1], [0.5, -H3], [H3, -0.5]];
   var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   var DIRS_TURNED = DIRS.map(function (d) { return [-d[0], -d[1]]; });      // the same order as the right fort sees it
 
@@ -983,8 +985,7 @@
   function standoff(s, u, info, range) {
     var best = null, bd = 1e9;
     for (var a = 0; a < 12; a++) {
-      var ang = a * Math.PI / 6;
-      var x = info.x + Math.cos(ang) * range * 0.85, y = info.y + Math.sin(ang) * range * 0.85;
+      var x = info.x + RING12[a][0] * range * 0.85, y = info.y + RING12[a][1] * range * 0.85;      // typed-out numbers, so every browser gets the same answer
       if (!isOpen(s, Math.floor(x), Math.floor(y), u.side)) continue;
       if (info.cls !== 'wall' && !shotClear(s, x, y, info.x, info.y)) continue;
       var d = dist(u.x, u.y, x, y);
@@ -1358,6 +1359,48 @@
     else { var u = crew[Math.floor(rnd(s) * crew.length)]; fireCannon(s, u.x, u.y, null, v); }
   }
 
+  /* ---------- playing someone on another computer ---------- */
+
+  /* In a live match both computers run the same match and send each other only their orders, so every order
+     goes through exec, the same way on both. side is whose order it is: 0, 1, or null for a match on one computer,
+     where you may order either fort. An order for something that is not yours is dropped. */
+  function exec(s, side, c) {
+    if (!c || s.winner !== null) return;
+    var n = c[0], a = c[1] || [];
+    function mine(ids) { return (ids || []).filter(function (id) { var u = unitById(s, id); return u && (side === null || u.side === side); }); }
+    function myLot(id) { var l = s.lots[id]; return !!l && (side === null || l.side === side); }
+    function one(id) { return mine([id]).length === 1; }
+    if (n === 'train') { var w = a[0] || {}; if (w.home !== undefined ? (side === null || w.home === side) : myLot(w.lot)) train(s, w.home !== undefined ? { home: w.home } : { lot: w.lot }, a[1]); }
+    else if (n === 'build') { if (myLot(a[0])) build(s, a[0], a[1]); }
+    else if (n === 'tear') { if (myLot(a[0])) tearDown(s, a[0]); }
+    else if (n === 'equip') { if (myLot(a[0])) equip(s, a[0], a[1]); }
+    else if (n === 'incite') { if (one(a[0])) incite(s, a[0]); }
+    else if (n === 'power') { if (one(a[0])) power(s, a[0]); }
+    else if (n === 'bomb') { if (one(a[0])) bomb(s, a[0], +a[1], +a[2]); }
+    else if (n === 'haul') orderHaul(s, mine(a[0]));
+    else if (n === 'order') {                              // a right-click: tend, repair or attack what was clicked, and whoever cannot, walks there
+      var left = mine(a[0]);
+      if (a[1]) left = orderHaul(s, left, a[1]);
+      if (a[2] !== null && a[2] !== undefined) left = orderRepair(s, left, a[2]);
+      if (a[3]) left = orderAttack(s, left, a[3]);
+      if (left.length) orderMove(s, left, +a[4], +a[5], !!a[6]);
+    }
+  }
+  /* A short fingerprint of a match. Two computers running the same match must get the same one. */
+  function hash(s) {
+    var h = Math.round(s.time * 20) | 0;
+    function mix(v) { h = (Math.imul(h, 31) + (Math.round(v) | 0)) | 0; }
+    s.units.forEach(function (u) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); });
+    s.sides.forEach(function (d) { mix(d.money); mix(d.kills); });
+    s.homes.forEach(function (o) { mix(o.hp * 10); });
+    s.sections.forEach(function (o) { mix(o.hp); });
+    s.lots.forEach(function (l) { mix(l.building ? l.building.hp + 1 : 0); });
+    return h;
+  }
+  /* A whole match as text, and back again. Used to put two computers back in step if they ever drift. */
+  function save(s) { s.events.length = 0; return JSON.stringify(s, function (k, v) { return k === 'blocked' ? undefined : v; }); }
+  function load(text) { var s = JSON.parse(text); s.events = s.events || []; s.blocked = new Uint8Array(C * R); rebuildBlocked(s); return s; }
+
   /* ---------- the clock ---------- */
 
   function stepQueue(s, queue, side, rect, dt, depth) {
@@ -1419,7 +1462,7 @@
   return {
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, SHOP: SHOP, TOWER_TRAIN: TOWER_TRAIN, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
     score: score, scoreParts: scoreParts, towerCount: towerCount,
-    newGame: newGame, step: step,
+    newGame: newGame, step: step, exec: exec, hash: hash, save: save, load: load,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,
     orderMove: orderMove, orderRepair: orderRepair, orderAttack: orderAttack,
