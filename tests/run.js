@@ -465,6 +465,16 @@ function badges(start) {
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
     ok(!e && x.me.dmg === 70 - (base + per * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + per * n}: ${e}`);
   }
+  { // Healing Light also guards the White Wizard: 30 less from attacks on the opponent's next turn, gone when his own turn comes round
+    const x = hearts(pos('white_wizard', 'barbarian'), 0); x.me.dmg = 40;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
+    ok(!e && x.me.status.shell === 30, 'rule: Healing Light guard', `no 30 guard after Healing Light: ${e}`);
+    x.foe.energy = x.st.deck.filter(c => !E.isHeart(c)).slice(0, 8); x.foe.status = {};
+    E.apply(x.st, 1 - x.p, { type: 'draw' }, tails);
+    const before = x.me.dmg, e2 = E.apply(x.st, 1 - x.p, { type: 'attack', idx: idx(x.foe, 'Axe Swing') }, tails);
+    ok(!e2 && x.me.dmg - before === 10, 'rule: Healing Light guard', `Axe Swing (40) did ${x.me.dmg - before} through the guard, not 10: ${e2}`);
+    ok(!x.me.status.shell, 'rule: Healing Light guard', 'the guard was still up on his own next turn');
+  }
   for (const n of [0, 2]) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bar Brawl') }, tails);

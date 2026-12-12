@@ -20,7 +20,7 @@
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (no Player has it now; it was Stressed Mom's): attacks do n more while at that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
-// `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, House Stew); `mend: n` sets the base heal (30 when left out).
+// `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, House Stew); `mend: n` sets the base heal (30 when left out). `guard: n` on a `mend` attack also shields the healer like Shell Up: n less from attacks on the opponent's next turn (Healing Light).
 // `coins: n, per: m` on a `triplesnap` attack flips n coins for m damage per heads instead of 3 coins at 30 (Reindeer Games).
 // Effect `pestilence` (Rat King, Zombie) infects the target. Every infection an attack gives, The Plague's included, marks its Player `pest` and spreads to the team once, when that Player goes from the Arena to the Bench: see pestSpread in engine.js.
 // `lullaby: 'ability name'` (Sugar Plum Fairy): while she is in the Arena, the opposing Arena Player falls asleep at the start of each of its turns.
@@ -97,7 +97,7 @@
       { name: 'Cat Scratch Fever', dmg: 20, total: 6, min: 3 },
       { name: 'Feral Pounce', dmg: 50, total: 15, min: 8 } ] },
     { id: 'snapping_turtle', icon: '🐢', name: 'Giant Turtle', cls: 'brute', hp: 120, retreat: 2, paper: 50, attacks: [
-      { name: 'Shell Up', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
+      { name: 'Shell Up', dmg: 20, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
     { id: 'volcanic_rock', icon: '🌋', name: 'Volcano', cls: 'brute', hp: 130, retreat: 3, paper: 70, armor: 10,
       ability: 'Rock Solid: takes 10 less damage from every attack', attacks: [
@@ -167,7 +167,7 @@
       { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
     { id: 'white_wizard', icon: '🧙‍♂️', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, paper: 50, heartsDouble: true,
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
-      { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to him' },
+      { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', mendPerHeart: 10, guard: 30, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to him. He also takes 30 less damage next turn' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '🧟', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, paper: 48, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'pestilence', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
