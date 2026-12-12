@@ -129,8 +129,31 @@
     if (stone) { ctx.fillStyle = '#9aa6c0'; ctx.fillRect(z.x - 6, z.y - 6, 3, 3); ctx.fillRect(z.x + 4, z.y - 3, 3, 2); ctx.fillRect(z.x - 1, z.y - 20, 2, 3); }
   }
 
+  // a goblin: small, hunched, big ears, a purple hood. When it stops it looks the way it is about to hop; then it leans into the hop.
+  function drawGoblin(z) {
+    const stepping = z.side > 0, paused = z.pause > 0, dir = z.dir || 0;
+    const sw = paused ? 0 : Math.sin(z.wob) * 3, lean = stepping ? dir * 3 : 0, hop = stepping ? Math.sin((1 - z.side / T.gobStep) * Math.PI) * 5 : 0;
+    const x = z.x, y = z.y - hop, hx = x + lean + (paused ? dir * 1.5 : 0), hy = y - 7;
+    ellipse(z.x, z.y + 8, 7 - hop * 0.4, 2.5, '#00000055');
+    ctx.strokeStyle = '#5a3a1c'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 2.5, y + 2); ctx.lineTo(x - 3 + sw * 0.4 - lean * 0.6, y + 7); ctx.moveTo(x + 2.5, y + 2); ctx.lineTo(x + 3 - sw * 0.4 - lean * 0.6, y + 7); ctx.stroke();
+    ctx.fillStyle = '#5b3a78'; ctx.beginPath(); ctx.moveTo(x - 5 + lean * 0.4, y - 5); ctx.lineTo(x + 5 + lean * 0.4, y - 5); ctx.lineTo(x + 4.5, y + 3); ctx.lineTo(x - 4.5, y + 3); ctx.fill(); // tunic
+    ctx.strokeStyle = '#c9853a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - 5, y - 3); ctx.lineTo(x - 7 - sw * 0.3 + lean, y + 3); ctx.moveTo(x + 5, y - 3); ctx.lineTo(x + 7 + sw * 0.3 + lean, y + 3); ctx.stroke();
+    ctx.fillStyle = '#c9853a'; // the ears, long and pointed
+    ctx.beginPath(); ctx.moveTo(hx - 4, hy - 1); ctx.lineTo(hx - 11, hy - 5); ctx.lineTo(hx - 4, hy + 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(hx + 4, hy - 1); ctx.lineTo(hx + 11, hy - 5); ctx.lineTo(hx + 4, hy + 2); ctx.fill();
+    circle(hx, hy, 5, '#d9963f');
+    ctx.fillStyle = '#5b3a78'; ctx.beginPath(); ctx.arc(hx, hy - 0.5, 5.3, Math.PI * 1.05, Math.PI * 1.95); ctx.lineTo(hx, hy - 9.5); ctx.fill(); // the hood, with a point
+    const look = (paused || stepping ? dir : 0) * 1.2;
+    ctx.fillStyle = '#fff36a'; ctx.fillRect(hx - 3.2 + look, hy - 1, 2.2, 2.2); ctx.fillRect(hx + 1 + look, hy - 1, 2.2, 2.2);
+    ctx.fillStyle = '#1a1208'; ctx.fillRect(hx - 2.6 + look * 1.6, hy - 0.4, 1, 1.2); ctx.fillRect(hx + 1.6 + look * 1.6, hy - 0.4, 1, 1.2);
+    ctx.fillStyle = '#f4efe0'; ctx.fillRect(hx - 1.5, hy + 2.5, 1.2, 1.6); ctx.fillRect(hx + 0.5, hy + 2.5, 1.2, 1.6);
+  }
+
   function drawEnemy(z) {
     if (z.kind === 'ghost') drawGhost(z);
+    else if (z.kind === 'goblin') drawGoblin(z);
     else if (z.kind === 'skeleton') drawSkeleton(z);
     else if (z.kind === 'troll') drawTroll(z, false);
     else if (z.kind === 'stoneTroll') drawTroll(z, true);
@@ -432,13 +455,15 @@
     ghost: ['You cannot smash a ghost! ...You can?', 'It went through Grug!'],
     troll: ['That one is bigger than Grug.', 'Hit it twice. Maybe three times. Just keep hitting.'],
     stoneTroll: ['It is a rock with opinions.', 'We are throwing rocks at a rock.'],
+    goblin: ['Hold still, you little weasel!', 'It moved! That is cheating!', 'Grug has a cousin who looks like that.'],
+    sidestep: ['Stop wiggling!', 'He did the hop again!', 'Left! No, other left!', 'Why will it not hold STILL?'],
     skeleton: ['He forgot his skin!', 'Bones! In the dirt!', 'Somebody count the graves.', 'That one was already dead twice.'],
     hurt: ['They touched me!', 'Not the face!', 'Mommy.', 'I quit. (I cannot quit.)', 'It bit the trebuchet!'],
     lastLife: ['It was nice knowing you, Grug.', 'One more and I am running.', 'Tell my rock I loved it.'],
     lever: ['Up. Down. Make up mind!', 'The lever is not a toy!', 'Far! No, near! No, far!'],
     over: ['RUN!', 'Every orc for himself!', 'I left the stove on!', 'Tell them we tried a little!', 'Grug first! Grug first!'],
   };
-  const ODDS = { fire: 0.12, miss: 0.4, kill: 0.1, bomb: 0.6, noBombs: 0.7, skeleton: 0.35, wave: 0.6, lever: 1, headshot: 0.5, draughtDrop: 0.6 };
+  const ODDS = { fire: 0.12, miss: 0.4, kill: 0.1, bomb: 0.6, noBombs: 0.7, skeleton: 0.35, wave: 0.6, lever: 1, headshot: 0.5, draughtDrop: 0.6, sidestep: 0.08 };
   function say(key, must) {
     const set = LINES[key]; if (!set) return;
     if (!must && (bubbleCool > 0 || Math.random() > (ODDS[key] == null ? 1 : ODDS[key]))) return;
@@ -469,7 +494,7 @@
   }
 
   // ---------- what just happened ----------
-  const KILL_BITS = { zombie: '#8fa67a', ghost: '#dceeff', skeleton: '#efe9d6', troll: '#7a8a3c', stoneTroll: '#7d8aa6' };
+  const KILL_BITS = { zombie: '#8fa67a', ghost: '#dceeff', skeleton: '#efe9d6', troll: '#7a8a3c', stoneTroll: '#7d8aa6', goblin: '#d9963f' };
   function burst(x, y, n, colors, speed) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (0.3 + Math.random()) * speed; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, h: 0, vh: 60 + Math.random() * 120, life: 0.9, c: colors[i % colors.length] }); } }
   function handle(e) {
     if (e.type === 'fire') { flung++; firedAt = s.t; sfx(e.kind === 'bolt' ? 'zap' : 'fire'); if (e.kind === 'bomb') { bombUi(); say(s.bombs === 0 ? 'noBombs' : 'bomb'); } else if (e.kind !== 'bolt') say('fire'); }
@@ -496,6 +521,7 @@
       } else floats.push({ x: e.x, y: e.y - 20, text: '+' + e.points, color: '#f2c14e', life: 1.0, big: e.points >= 2 });
       sfx('hit');
     }
+    else if (e.type === 'sidestep') { burst(e.x, e.y + 6, 5, ['#6b5438', '#8a7a5a'], 35); sfx('hop'); say('sidestep'); }
     else if (e.type === 'rise') { burst(e.x, e.y + 6, 12, ['#4a3820', '#2a1f12'], 40); sfx('rise'); say('skeleton'); }
     else if (e.type === 'power') { banner = { text: POWER_NAME[e.kind] + '!', sub: { fire: 'They leave the ground burning', bolt: 'Fast orcs, no reloading. Hold Fire!', water: 'They leave mud that slows the horde' }[e.kind], color: POWER_COLOR[e.kind], t: 0, life: 1.6 }; sfx('power'); say(e.kind === 'fire' ? 'fire_power' : e.kind, true); }
     else if (e.type === 'powerEnd') sfx('powerEnd');
@@ -509,13 +535,13 @@
     else if (e.type === 'dropGone') burst(e.x, e.y - 10, 6, ['#ffffff88'], 30);
     else if (e.type === 'hurt') { hurtFlash = 1; shake = 1; sfx('hurt'); if (s.lives > 0) say(s.lives === 1 ? 'lastLife' : 'hurt', true); const l = $('lives'); l.classList.remove('hit', 'heal'); void l.offsetWidth; l.classList.add('hit'); }
     else if (e.type === 'wave') { banner = { text: 'Wave ' + e.wave, sub: newcomers(e.wave) || (e.wave === 1 ? 'Here they come' : G.waveSize(e.wave) + ' coming'), color: '#f2c14e', t: 0, life: 1.8 }; sfx('wave'); bombUi();
-      const fresh = ['ghost', 'troll', 'stoneTroll'].find(k => G.KINDS[k].from === e.wave); if (fresh) say(fresh, true); else if (e.wave === 1) say('start', true); else say('wave'); }
+      const fresh = ['ghost', 'troll', 'goblin', 'stoneTroll'].find(k => G.KINDS[k].from === e.wave); if (fresh) say(fresh, true); else if (e.wave === 1) say('start', true); else say('wave'); }
     else if (e.type === 'cleared') { banner = { text: 'Wave cleared', sub: 'Reload and get ready', color: '#9ad17a', t: 0, life: T.breakTime - 0.4 }; sfx('cleared'); say('cleared', true); }
     else if (e.type === 'over') gameOver();
   }
   function newcomers(w) {
-    const names = { ghost: 'Ghosts are coming. They are fast.', troll: 'Trolls! Two hits each.', stoneTroll: 'Stone trolls! Three hits each.' };
-    for (const k of ['ghost', 'troll', 'stoneTroll']) if (G.KINDS[k].from === w) return names[k];
+    const names = { ghost: 'Ghosts are coming. They are fast.', troll: 'Trolls! Two hits each.', goblin: 'Goblins! They do not hold still.', stoneTroll: 'Stone trolls! Three hits each.' };
+    for (const k of ['ghost', 'troll', 'goblin', 'stoneTroll']) if (G.KINDS[k].from === w) return names[k];
     return '';
   }
 
@@ -683,6 +709,7 @@
       else if (kind === 'head') { tone('square', 988, 988, 0.07, 0.1); tone('square', 1319, 1319, 0.07, 0.1, 0.07); tone('square', 1976, 1976, 0.16, 0.1, 0.14); }
       else if (kind === 'heal') { tone('sine', 300, 180, 0.12, 0.15); tone('sine', 260, 160, 0.12, 0.15, 0.13); tone('triangle', 659, 659, 0.12, 0.18, 0.3); tone('triangle', 880, 880, 0.3, 0.18, 0.42); }
       else if (kind === 'splash') { noise(0.35, 0.35, 1800); tone('sine', 420, 140, 0.25, 0.12); }
+      else if (kind === 'hop') tone('square', 420, 760, 0.07, 0.04);
       else if (kind === 'rise') { noise(0.5, 0.15, 300); tone('triangle', 180, 120, 0.5, 0.06); }
       else if (kind === 'power') { tone('triangle', 523, 523, 0.1, 0.2); tone('triangle', 784, 784, 0.1, 0.2, 0.1); tone('triangle', 1046, 1046, 0.25, 0.2, 0.2); }
       else if (kind === 'drop') { tone('sine', 880, 880, 0.08, 0.08); tone('sine', 1320, 1320, 0.12, 0.07, 0.07); }

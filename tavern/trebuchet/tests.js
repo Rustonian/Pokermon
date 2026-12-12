@@ -86,14 +86,14 @@ function bot(s) {
   }
   return input;
 }
-{ const scores = []; let heads = 0, kills = 0;
+{ const scores = []; let heads = 0, kills = 0, wavesHeld = 0;
   for (let seed = 1; seed <= 30; seed++) { const s = L.newGame(), rnd = seeded(seed * 17);
     for (let t = 0; t < 900 && !s.over; t += 1 / 30) { L.step(s, 1 / 30, bot(s), rnd); s.events.length = 0; }
     ok(s.over, 'the horde should win in the end'); ok(s.zombies.every(z => z.x >= F.edge && z.x <= F.w - F.edge), 'a zombie came in off the field');
-    scores.push(s.score); heads += s.headshots; kills += s.kills; }
+    scores.push(s.score); heads += s.headshots; kills += s.kills; wavesHeld += s.wavesCleared; }
   const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
   ok(avg > 15, 'a decent player should take out more than 15 zombies on average (bot got ' + avg.toFixed(1) + ')');
-  console.log('  bot average: ' + avg.toFixed(1) + ' points, best ' + Math.max(...scores) + '; headshots ' + heads + ' of ' + kills + ' smashed');
+  console.log('  bot average: ' + avg.toFixed(1) + ' points, best ' + Math.max(...scores) + '; headshots ' + heads + ' of ' + kills + ' smashed; waves held on average ' + (wavesHeld / 30).toFixed(1));
 }
 
 // 8. enemy kinds by wave
@@ -101,7 +101,8 @@ function bot(s) {
   const w1 = count(1), w2 = count(2), w3 = count(3), w6 = count(6);
   ok(Object.keys(w1).join() === 'zombie', 'wave 1 should be zombies only');
   ok(w2.ghost > 400 && !w2.troll && !w2.stoneTroll, 'ghosts join in wave 2, trolls not yet');
-  ok(w3.troll > 300 && !w3.stoneTroll, 'trolls join in wave 3, stone trolls not yet');
+  ok(w3.troll > 300 && !w3.stoneTroll && !w3.goblin, 'trolls join in wave 3, goblins and stone trolls not yet');
+  const w4 = count(4); ok(w4.goblin > 300 && !w4.stoneTroll && w4.zombie > w4.goblin, 'goblins join in wave 4, zombies still the most');
   ok(w6.stoneTroll > 200 && w6.zombie > w6.ghost && w6.zombie > w6.troll, 'stone trolls join in wave 6, zombies still the most');
   ok(!Object.keys(count(20)).includes('skeleton'), 'skeletons never walk in from the top');
 }
@@ -109,8 +110,39 @@ ok(L.KINDS.ghost.speed === 1.5 * L.KINDS.zombie.speed, 'a ghost should be 1.5 ti
 ok(L.KINDS.troll.hp === 2 && L.KINDS.stoneTroll.hp === 3 && L.KINDS.troll.speed < 1 && L.KINDS.troll.r > L.KINDS.zombie.r, 'trolls are big and slow: 2 hits, stone trolls 3');
 // ghosts really do walk 1.5 times as fast once spawned
 { const s = L.newGame({ wave: 4 }), rnd = seeded(9); let z = 0, g = 0, nz = 0, ng = 0;
-  for (let t = 0; t < 400; t += 1 / 30) { L.step(s, 1 / 30, {}, rnd); for (const e of s.zombies) if (!e.seen) { e.seen = 1; if (e.kind === 'zombie') { z += e.speed; nz++; } if (e.kind === 'ghost') { g += e.speed; ng++; } } s.events.length = 0; if (s.over) { s.lives = 3; s.over = false; } }
+  for (let t = 0; t < 400; t += 1 / 30) { L.step(s, 1 / 30, {}, rnd); for (const e of s.zombies) if (!e.seen) { e.seen = 1; const v = e.speed / L.waveSpeed(s.wave); if (e.kind === 'zombie') { z += v; nz++; } if (e.kind === 'ghost') { g += v; ng++; } } s.events.length = 0; if (s.over) { s.lives = 3; s.over = false; } }
   ok(nz > 20 && ng > 5 && Math.abs((g / ng) / (z / nz) - 1.5) < 0.12, 'ghost speed came out ' + ((g / ng) / (z / nz)).toFixed(2) + ' times a zombie'); }
+
+// goblins: walk, stop, sidestep, carry on. No sidesteps close to the stakes. Never off the field.
+ok(L.KINDS.goblin.from === 4 && L.KINDS.goblin.hp === 1 && L.KINDS.goblin.drops && T.gobStep > T.blast + L.KINDS.goblin.r, 'a goblin: wave 4, one hit, drops a power-up, and steps further than a blast reaches');
+{ const s = L.newGame({ wave: 4 }), rnd = seeded(60); s.breakIn = 0; s.wave = 4; s.toSpawn = 0;
+  const g = L.makeEnemy(s, 'goblin', 180, 60); g.speed = 24; g.walk = 1; g.pause = 0; g.side = 0; g.dir = 0; s.zombies = [g];
+  run(s, 0.9, {}, rnd); ok(g.x === 180 && g.y > 60 && g.pause === 0, 'a goblin walks straight down at first');
+  run(s, 0.2, {}, rnd); const y = g.y; ok(g.pause > 0 && Math.abs(g.dir) === 1 && g.x === 180, 'then it stops and picks a side');
+  const dir = g.dir; run(s, T.gobPause - 0.15, {}, rnd); ok(g.y === y && g.x === 180, 'it stands still for the pause (the tell)');
+  run(s, T.gobStepTime + 0.2, {}, rnd); ok(Math.abs(g.x - (180 + dir * T.gobStep)) < 0.01 && Math.abs(g.y - y) < 24 * 0.2, 'then it sidesteps ' + T.gobStep + ' to that side without coming closer (now at ' + g.x.toFixed(1) + ')');
+  ok(s.events.some(e => e.type === 'sidestep'), 'the sidestep says so (for the sound)');
+  run(s, 1, {}, rnd); ok(g.y > y + 10, 'and carries on down the field'); }
+{ const s = L.newGame(), rnd = seeded(61); s.breakIn = 999; let stepped = false;
+  const g = L.makeEnemy(s, 'goblin', 180, F.wallY - T.gobNoStep + 1); g.speed = 20; g.walk = 0.1; g.pause = 0; g.side = 0; g.dir = 0; s.zombies = [g];
+  for (let t = 0; t < 8 && s.zombies.length; t += 1 / 60) { L.step(s, 1 / 60, {}, rnd); if (g.pause > 0 || g.side > 0) stepped = true; }
+  ok(!stepped && g.x === 180 && s.lives === 2, 'close to the stakes a goblin stops sidestepping and runs straight in'); }
+{ for (const x of [F.edge, F.edge + 10, F.w - F.edge, F.w - F.edge - 10]) { const s = L.newGame(), rnd = seeded(62 + x); s.breakIn = 999; let bad = false, steps = 0;
+    const g = L.makeEnemy(s, 'goblin', x, 30); g.speed = 10; g.walk = 0.2; g.pause = 0; g.side = 0; g.dir = 0; s.zombies = [g];
+    for (let t = 0; t < 20; t += 1 / 60) { L.step(s, 1 / 60, {}, rnd); if (g.x < F.edge || g.x > F.w - F.edge) bad = true; steps += s.events.filter(e => e.type === 'sidestep').length; s.events.length = 0; }
+    ok(!bad && steps >= 4, 'a goblin starting at x ' + x + ' should sidestep (' + steps + ') and stay on the field'); } }
+{ const s = L.newGame(), rnd = seeded(63); s.breakIn = 999; L.blast(s, 180, 200, 'water', rnd);
+  const g = L.makeEnemy(s, 'goblin', 180, 200); g.speed = 20; g.walk = 99; g.pause = 0; g.side = 0; g.dir = 0; s.zombies = [g];
+  run(s, 1, {}, rnd); ok(Math.abs((g.y - 200) - 20 * T.mudSlow) < 0.5, 'mud slows a goblin too');
+  L.blast(s, 180, g.y, 'rock', rnd); ok(s.zombies.length === 0 && s.score === 2 && s.drops.length === 1, 'one rock finishes a goblin (a headshot here: 2 points) and it drops a power-up'); }
+// goblins really do come in from wave 4 in a game, and spawn ready to sidestep
+{ const s = L.newGame({ wave: 4 }), rnd = seeded(64); let gobs = 0, steps = 0;
+  for (let t = 0; t < 120; t += 1 / 30) { L.step(s, 1 / 30, {}, rnd); for (const z of s.zombies) if (z.kind === 'goblin' && !z.seen) { z.seen = 1; gobs++; if (z.walk == null) gobs = -99; } steps += s.events.filter(e => e.type === 'sidestep').length; s.events.length = 0; if (s.over) { s.lives = 3; s.over = false; } }
+  ok(gobs > 3 && steps > gobs, 'in play from wave 4 there were ' + gobs + ' goblins and ' + steps + ' sidesteps'); }
+// the slower climb (Dec 12): half the old rate, same start
+ok(L.waveSize(1) === 5 && L.waveSpeed(1) === 20 && L.waveGap(1) === 1.6, 'wave 1 is unchanged: 5 enemies, speed 20, 1.6 seconds apart');
+ok(L.waveSize(11) === 15 && Math.abs(L.waveSpeed(11) - 31) < 1e-9 && Math.abs(L.waveGap(11) - 1.1) < 1e-9, 'by wave 11 the climb is half what it was: 15 enemies (was 25), speed 31 (was 42), 1.1 seconds apart (was 0.6)');
+ok(T.reload === 2.2, 'the reload is a little faster: 2.2 seconds');
 
 // 9. trolls take more than one hit
 { const s = L.newGame(), rnd = seeded(10);

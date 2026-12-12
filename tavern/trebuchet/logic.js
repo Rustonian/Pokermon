@@ -2,7 +2,8 @@
 //
 // The field is FIELD.w wide and FIELD.h tall, in "field units". (0, 0) is the top left, y grows downward.
 // Enemies come in at the top and walk down (skeletons rise out of the ground instead).
-// The trebuchet rolls left and right along FIELD.trebY near the bottom.
+// Everything walks straight down except goblins, which sidestep.
+  // The trebuchet rolls left and right along FIELD.trebY near the bottom.
 // An enemy that reaches FIELD.wallY gets to the trebuchet and costs a life.
 //
 // Nothing in this file is loaded by the card game.
@@ -12,7 +13,7 @@
   // the knobs to tune in playtesting
   const TUNE = {
     moveSpeed: 150,   // how fast the orcs push the trebuchet (field units a second)
-    reload: 2.5,      // seconds between rocks
+    reload: 2.2,      // seconds between rocks (was 2.5 until Dec 12)
     notches: 5,       // lever steps
     nearest: 95,      // how far notch 1 throws (field units up the field from the trebuchet)
     step: 88,         // how much further each notch throws
@@ -22,12 +23,12 @@
     zombieR: 10,      // how big a zombie is (kept for older checks; see KINDS)
     lives: 3,
     firstWave: 5,     // enemies in wave 1
-    perWave: 2,       // extra enemies each wave
+    perWave: 1,       // extra enemies each wave. The three per-wave climbs (this, gapShrink, speedPerWave) were halved Dec 12 so games reach more waves.
     gap: 1.6,         // seconds between enemies coming in, wave 1
     minGap: 0.55,     // never closer than this
-    gapShrink: 0.1,   // each wave brings them in this much faster
+    gapShrink: 0.05,  // each wave brings them in this much faster
     speed: 20,        // zombie walking speed, wave 1. Other kinds walk at a multiple of this.
-    speedPerWave: 2.2,
+    speedPerWave: 1.1,
     maxSpeed: 48,
     breakTime: 3,     // seconds between waves
     startDelay: 1.5,  // seconds before wave 1
@@ -39,6 +40,14 @@
     riseTime: 1.2,        // seconds to climb out of the ground
     riseTop: 90,          // skeletons rise somewhere between these two lines
     riseBottom: 310,
+
+    // goblins: walk a bit, stop and look, hop sideways, carry on. Close to the stakes they stop hopping and just run.
+    gobWalkMin: 1.2,      // seconds of walking between sidesteps
+    gobWalkMax: 2,
+    gobPause: 0.35,       // the stop before the sidestep (the tell: it looks the way it is about to go)
+    gobStep: 55,          // how far sideways (a rock's blast is 40, so a centered shot at where it stood misses)
+    gobStepTime: 0.3,     // seconds the sidestep takes
+    gobNoStep: 110,       // no sidesteps this close to the stakes
 
     // power-ups. Every special enemy (not plain zombies) drops one where it falls. Land a shot on it to take it.
     // One at a time; a new one replaces the old and restarts the clock.
@@ -71,6 +80,7 @@
     zombie:     { hp: 1, r: 10, speed: 1,    from: 1 },
     ghost:      { hp: 1, r: 9,  speed: 1.5,  from: 2, weight: 0.25, drops: true },
     troll:      { hp: 2, r: 15, speed: 0.55, from: 3, weight: 0.2,  drops: true },
+    goblin:     { hp: 1, r: 8,  speed: 1.2,  from: 4, weight: 0.2,  drops: true }, // the only one that does not walk straight: it sidesteps
     stoneTroll: { hp: 3, r: 17, speed: 0.45, from: 6, weight: 0.12, drops: true },
     skeleton:   { hp: 1, r: 9,  speed: 0.9, drops: true }, // never walks in from the top: rises on its own timer
   };
@@ -89,7 +99,7 @@
   // which kind walks in next. Zombies always weigh 1; the others join from their wave.
   function pickKind(wave, rnd) {
     const opts = [['zombie', 1]];
-    for (const k of ['ghost', 'troll', 'stoneTroll']) if (wave >= KINDS[k].from) opts.push([k, KINDS[k].weight]);
+    for (const k of ['ghost', 'troll', 'goblin', 'stoneTroll']) if (wave >= KINDS[k].from) opts.push([k, KINDS[k].weight]);
     let x = rnd() * opts.reduce((a, o) => a + o[1], 0);
     for (const [k, w] of opts) { if (x < w) return k; x -= w; }
     return 'zombie';
@@ -243,7 +253,28 @@
     const z = makeEnemy(s, kind, m + rnd() * (FIELD.w - 2 * m), -14);
     z.speed = waveSpeed(s.wave) * KINDS[kind].speed * (0.85 + rnd() * 0.3);
     z.wob = rnd() * 6.28;
+    if (kind === 'goblin') { z.walk = gobWalk(rnd); z.pause = 0; z.side = 0; z.dir = 0; }
     s.zombies.push(z);
+  }
+  function gobWalk(rnd) { return TUNE.gobWalkMin + rnd() * (TUNE.gobWalkMax - TUNE.gobWalkMin); }
+  // a goblin's turn to move: walk, then stop (pause > 0), then sidestep (side > 0 is how far it still has to go), then walk again
+  function moveGoblin(s, z, dt, slow, rnd) {
+    if (z.pause > 0) { z.pause = Math.max(0, z.pause - dt); if (z.pause === 0) { z.side = TUNE.gobStep; s.events.push({ type: 'sidestep', x: z.x, y: z.y, dir: z.dir }); } return; }
+    if (z.side > 0) {
+      const d = Math.min(z.side, TUNE.gobStep / TUNE.gobStepTime * slow * dt);
+      z.x = clamp(z.x + z.dir * d, FIELD.edge, FIELD.w - FIELD.edge); z.side -= d; z.wob += dt * 14;
+      if (z.side <= 0) { z.side = 0; z.dir = 0; z.walk = gobWalk(rnd); }
+      return;
+    }
+    z.y += z.speed * slow * dt; z.wob += dt * 9 * slow;
+    z.walk -= dt;
+    if (z.walk <= 0) {
+      if (z.y >= FIELD.wallY - TUNE.gobNoStep || z.y < 20) { z.walk = 0; return; } // too close to the stakes (or not on the field yet): no more sidesteps
+      // pick a side; never one that would carry it off the field
+      let dir = rnd() < 0.5 ? -1 : 1;
+      if (z.x + dir * TUNE.gobStep < FIELD.edge || z.x + dir * TUNE.gobStep > FIELD.w - FIELD.edge) dir = -dir;
+      z.dir = dir; z.pause = TUNE.gobPause;
+    }
   }
 
   function raiseSkeleton(s, rnd) {
@@ -318,7 +349,8 @@
         const r = z.r || TUNE.zombieR;
         z.mud = s.muds.some(m => Math.hypot(z.x - m.x, z.y - m.y) <= m.r + r * 0.5); // everything slows in mud, ghosts too
         const slow = z.mud ? TUNE.mudSlow : 1;
-        z.y += z.speed * slow * dt; z.wob += dt * (z.kind === 'ghost' ? 4 : 6) * slow;
+        if (z.kind === 'goblin' && z.walk != null) moveGoblin(s, z, dt, slow, rnd);
+        else { z.y += z.speed * slow * dt; z.wob += dt * (z.kind === 'ghost' ? 4 : 6) * slow; }
       }
       const inFire = s.fires.some(f => Math.hypot(z.x - f.x, z.y - f.y) <= f.r + (z.r || TUNE.zombieR) * 0.5);
       if (inFire) {
