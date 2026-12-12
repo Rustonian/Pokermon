@@ -1024,6 +1024,8 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
 .rulespage p { text-align: left; }
 .rulesub { display: flex; align-items: center; gap: 6px; margin: 22px 0 4px; font-size: 18px; text-align: left; }
 .rulespage .earn, .sheet-panel .earn { text-align: left; }
+.earn.fx { list-style: none; padding-left: 0; }
+.earn.fx li { margin: 0 0 5px; }
 .lbhow { font-size: 12px; margin-left: 4px; white-space: nowrap; }
 
 /* ---------- You tab ---------- */
