@@ -48,15 +48,22 @@
     fireR: 46,            // size of the burning patch a fire rock leaves
     fireLife: 10,         // seconds the patch burns
     burnEvery: 0.5,       // an enemy standing in fire loses 1 health this often
-    iceReload: 0.35,      // snowballs fire on their own this often
-    iceBlast: 24,         // snowball hit size
-    freezeTime: 3.5,      // seconds an enemy stays frozen
+    boltReload: 0.25,     // lightning: no reloading. Hold Fire and an electrified rock flies this often
+    boltMove: 1.6,        // lightning: the orcs push this many times as fast
     bombBlast: 95,        // bomb hit size
     bombDamage: 2,        // bombs hit twice as hard
     bombsPerWave: 3,      // bombs in hand at the start of every wave (unused ones are not carried over). Thrown with their own button.
     mudR: 52,             // size of the mud a water balloon leaves
     mudLife: 10,          // seconds the mud lasts
     mudSlow: 0.5,         // everything walking through mud moves at this much of its speed
+
+    // headshots: a shot that lands right on an enemy (within its own size plus this) and finishes it scores double
+    headGrace: 2,
+    headMult: 2,
+
+    // draughts: now and then, when a heart is missing, a fallen special enemy leaves a draught instead of a power-up.
+    // Land a shot on it and one heart comes back. Never more than one on the field, never when all hearts are full.
+    draughtChance: 0.15,
   };
 
   // the enemies. speed is a multiple of the wave's zombie speed. points = health.
@@ -67,7 +74,8 @@
     stoneTroll: { hp: 3, r: 17, speed: 0.45, from: 6, weight: 0.12, drops: true },
     skeleton:   { hp: 1, r: 9,  speed: 0.9, drops: true }, // never walks in from the top: rises on its own timer
   };
-  const POWERS = ['fire', 'ice', 'water']; // bombs are no longer a power-up: you get 3 every wave (Dec 11)
+  const POWERS = ['fire', 'bolt', 'water']; // bolt is lightning (it replaced snowballs, Dec 12). Bombs are not a power-up: you get 3 every wave.
+  // A draught is dropped the same way but is not one of these: it is drunk on the spot and gives a heart back.
 
   // where a rock thrown from the trebuchet lands, for each lever notch (1 to 5)
   function throwDistance(notch) { return TUNE.nearest + (notch - 1) * TUNE.step; }
@@ -89,8 +97,9 @@
 
   // what the trebuchet throws right now
   function ammo(s) { return s.power ? s.power.kind : 'rock'; }
-  function reloadTime(s) { return ammo(s) === 'ice' ? TUNE.iceReload : TUNE.reload; }
-  function blastSize(kind) { return kind === 'bomb' ? TUNE.bombBlast : kind === 'ice' ? TUNE.iceBlast : TUNE.blast; }
+  function reloadTime(s) { return ammo(s) === 'bolt' ? TUNE.boltReload : TUNE.reload; }
+  function blastSize(kind) { return kind === 'bomb' ? TUNE.bombBlast : TUNE.blast; }
+  function moveSpeed(s) { return TUNE.moveSpeed * (ammo(s) === 'bolt' ? TUNE.boltMove : 1); }
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -105,7 +114,7 @@
       reload: 0,             // seconds left until the next shot is ready
       reloadFull: TUNE.reload, // how long this reload is (for the bar)
       rocks: [],             // { x, fromY, toY, t, T, kind }
-      zombies: [],           // every enemy: { id, kind, x, y, speed, hp, maxHp, r, wob, frozen, rise, burn }
+      zombies: [],           // every enemy: { id, kind, x, y, speed, hp, maxHp, r, wob, rise, burn }
       blasts: [],            // { x, y, t, kills, kind } for the screen
       fires: [],             // burning patches { x, y, r, t, life }
       muds: [],              // mud left by water balloons { x, y, r, t, life }
@@ -113,8 +122,9 @@
       drops: [],             // power-ups lying on the field { id, kind, x, y, t, life }
       power: null,           // { kind, left }
       lives: TUNE.lives,
-      score: 0,              // points: 1 per health point of each enemy destroyed
+      score: 0,              // points: 1 per health point of each enemy destroyed, doubled for a headshot
       kills: 0,
+      headshots: 0,
       wave: startWave - 1,   // the wave now playing (0 before the first)
       wavesCleared: startWave - 1,
       toSpawn: 0,            // enemies of this wave still to walk in
@@ -145,8 +155,8 @@
   }
 
   // throw one of the wave's bombs, from the bomb button. It goes where a rock would, and the trebuchet has to
-  // be loaded, except while snowballs are firing on their own (they would never leave it a turn).
-  function canBomb(s) { return !s.over && s.bombs > 0 && (s.reload <= 0 || ammo(s) === 'ice'); }
+  // be loaded, except during lightning (rapid fire would hardly ever leave it a turn).
+  function canBomb(s) { return !s.over && s.bombs > 0 && (s.reload <= 0 || ammo(s) === 'bolt'); }
   function bomb(s) {
     if (!canBomb(s)) return false;
     s.bombs--;
@@ -158,7 +168,7 @@
 
   function makeEnemy(s, kind, x, y) {
     const k = KINDS[kind];
-    return { id: s.nextId++, kind, x, y, speed: 0, hp: k.hp, maxHp: k.hp, r: k.r, wob: 0, frozen: 0, rise: 0, burn: 0 };
+    return { id: s.nextId++, kind, x, y, speed: 0, hp: k.hp, maxHp: k.hp, r: k.r, wob: 0, rise: 0, burn: 0 };
   }
 
   function randomPower(rnd) { return POWERS[Math.floor(rnd() * POWERS.length) % POWERS.length]; }
@@ -168,43 +178,63 @@
     s.events.push({ type: 'power', kind, x, y });
   }
 
-  // take health off one enemy. Returns true if that finished it.
-  function hurt(s, z, dmg, rnd) {
+  // what a fallen special enemy leaves behind: a power-up, or now and then a draught when a heart is missing
+  function dropKind(s, rnd) {
+    if (s.lives < TUNE.lives && !s.drops.some(d => d.kind === 'draught') && rnd() < TUNE.draughtChance) return 'draught';
+    return randomPower(rnd);
+  }
+  // drink a draught: one heart back, never more than a full set
+  function heal(s, x, y) {
+    if (s.lives < TUNE.lives) s.lives++;
+    s.events.push({ type: 'heal', x, y, lives: s.lives });
+  }
+
+  // take health off one enemy. Returns true if that finished it. head: the shot landed right on it (a headshot),
+  // so finishing it scores double.
+  function hurt(s, z, dmg, rnd, head) {
     z.hp -= dmg;
     if (z.hp > 0) return false;
-    s.score += z.maxHp; s.kills++;
-    s.events.push({ type: 'kill', kind: z.kind, x: z.x, y: z.y, points: z.maxHp });
+    const points = z.maxHp * (head ? TUNE.headMult : 1);
+    s.score += points; s.kills++; if (head) s.headshots++;
+    s.events.push({ type: 'kill', kind: z.kind, x: z.x, y: z.y, points, head: !!head });
     if (KINDS[z.kind] && KINDS[z.kind].drops) {
-      const d = { id: s.nextId++, kind: randomPower(rnd || Math.random), x: z.x, y: z.y, t: 0, life: TUNE.dropLife };
+      const d = { id: s.nextId++, kind: dropKind(s, rnd || Math.random), x: z.x, y: z.y, t: 0, life: TUNE.dropLife };
       s.drops.push(d); s.events.push({ type: 'drop', kind: d.kind, x: d.x, y: d.y });
     }
     return true;
   }
 
-  // a shot lands at (x, y). kind is 'rock', 'fire', 'ice', 'water' or 'bomb'. Returns how many enemies it finished.
-  // A water balloon hits like a rock and leaves mud.
+  // a shot lands at (x, y). kind is 'rock', 'fire', 'bolt', 'water' or 'bomb'. Returns how many enemies it finished.
+  // A water balloon hits like a rock and leaves mud. An electrified rock (lightning) hits like a rock.
+  // A shot that lands right on an enemy is a headshot: if it finishes that enemy, the points are doubled.
   function blast(s, x, y, kind, rnd) {
     kind = kind || 'rock';
     const size = blastSize(kind), dmg = kind === 'bomb' ? TUNE.bombDamage : 1;
-    let kills = 0, hit = 0;
+    let kills = 0, hit = 0, heads = 0;
     const left = [];
     for (const z of s.zombies) {
-      const r = z.r != null ? z.r : TUNE.zombieR;
-      if (Math.hypot(z.x - x, z.y - y) > size + r) { left.push(z); continue; }
+      const r = z.r != null ? z.r : TUNE.zombieR, d = Math.hypot(z.x - x, z.y - y);
+      if (d > size + r) { left.push(z); continue; }
       hit++;
       if (z.hp == null) { z.hp = z.maxHp = 1; }
-      if (hurt(s, z, dmg, rnd)) kills++;
-      else { left.push(z); if (kind === 'ice') z.frozen = TUNE.freezeTime; }
+      const head = d <= r + TUNE.headGrace;
+      if (hurt(s, z, dmg, rnd, head)) { kills++; if (head) heads++; }
+      else left.push(z);
     }
     s.zombies = left;
-    // a power-up lying where it lands is picked up (one dropped by this very shot is not: it has t 0)
+    // whatever is lying where it lands is picked up (something dropped by this very shot is not: it has t 0).
+    // A draught is drunk at once and leaves any power-up running; a power-up replaces the one in hand.
     let got = null;
-    s.drops = s.drops.filter(d => { if (d.t > 0 && Math.hypot(d.x - x, d.y - y) <= size + TUNE.dropR) { got = d; return false; } return true; });
+    s.drops = s.drops.filter(d => {
+      if (!(d.t > 0 && Math.hypot(d.x - x, d.y - y) <= size + TUNE.dropR)) return true;
+      if (d.kind === 'draught') heal(s, d.x, d.y); else got = d;
+      return false;
+    });
     if (got) givePower(s, got.kind, got.x, got.y);
     if (kind === 'fire') s.fires.push({ x, y, r: TUNE.fireR, t: 0, life: TUNE.fireLife });
     if (kind === 'water') s.muds.push({ x, y, r: TUNE.mudR, t: 0, life: TUNE.mudLife });
     s.blasts.push({ x, y, t: 0, kills, kind });
-    s.events.push({ type: 'land', x, y, kind, kills, hits: kills, hit });
+    s.events.push({ type: 'land', x, y, kind, kills, hits: kills, hit, heads });
     return kills;
   }
 
@@ -236,7 +266,7 @@
     // the orcs push
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     s.moving = dir;
-    s.x = clamp(s.x + dir * TUNE.moveSpeed * dt, FIELD.edge, FIELD.w - FIELD.edge);
+    s.x = clamp(s.x + dir * moveSpeed(s) * dt, FIELD.edge, FIELD.w - FIELD.edge); // lightning makes the orcs quick
 
     // power-up clock
     if (s.power) { s.power.left -= dt; if (s.power.left <= 0) { s.events.push({ type: 'powerEnd', kind: s.power.kind }); s.power = null; } }
@@ -244,9 +274,6 @@
     // dropped power-ups wait, then fade away
     for (const d of s.drops) d.t += dt;
     s.drops = s.drops.filter(d => { if (d.t < d.life) return true; s.events.push({ type: 'dropGone', x: d.x, y: d.y }); return false; });
-
-    // snowballs fire on their own
-    if (s.power && s.power.kind === 'ice' && s.reload <= 0) fire(s);
 
     // reloading
     if (s.reload > 0) { s.reload = Math.max(0, s.reload - dt); if (s.reload === 0) s.events.push({ type: 'ready' }); }
@@ -283,11 +310,10 @@
       }
     }
 
-    // enemies move, freeze, rise and burn
+    // enemies move, rise and burn
     const alive = [];
     for (const z of s.zombies) {
       if (z.rise > 0) { z.rise = Math.max(0, z.rise - dt); }
-      else if (z.frozen > 0) { z.frozen = Math.max(0, z.frozen - dt); }
       else {
         const r = z.r || TUNE.zombieR;
         z.mud = s.muds.some(m => Math.hypot(z.x - m.x, z.y - m.y) <= m.r + r * 0.5); // everything slows in mud, ghosts too
@@ -297,7 +323,7 @@
       const inFire = s.fires.some(f => Math.hypot(z.x - f.x, z.y - f.y) <= f.r + (z.r || TUNE.zombieR) * 0.5);
       if (inFire) {
         z.burn = (z.burn || 0) + dt;
-        if (z.burn >= TUNE.burnEvery) { z.burn -= TUNE.burnEvery; z.frozen = 0; if (hurt(s, z, 1, rnd)) continue; }
+        if (z.burn >= TUNE.burnEvery) { z.burn -= TUNE.burnEvery; if (hurt(s, z, 1, rnd)) continue; }
       } else z.burn = 0;
       alive.push(z);
     }
@@ -328,8 +354,8 @@
     return { x: r.x, groundY, lift, p };
   }
 
-  const api = { FIELD, TUNE, KINDS, POWERS, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, pickKind, ammo, reloadTime, blastSize,
-    newGame, ready, lever, fire, bomb, canBomb, blast, hurt, givePower, randomPower, makeEnemy, raiseSkeleton, step, rockAt };
+  const api = { FIELD, TUNE, KINDS, POWERS, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, pickKind, ammo, reloadTime, blastSize, moveSpeed,
+    newGame, ready, lever, fire, bomb, canBomb, blast, hurt, heal, dropKind, givePower, randomPower, makeEnemy, raiseSkeleton, step, rockAt };
   if (typeof window !== 'undefined') window.TAVERN_TREBUCHET = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
