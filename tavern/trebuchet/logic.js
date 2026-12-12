@@ -2,7 +2,8 @@
 //
 // The field is FIELD.w wide and FIELD.h tall, in "field units". (0, 0) is the top left, y grows downward.
 // Enemies come in at the top and walk down (skeletons rise out of the ground instead).
-// The trebuchet rolls left and right along FIELD.trebY near the bottom.
+// Everything walks straight down except goblins, which sidestep, and bats, which fly a zigzag.
+  // The trebuchet rolls left and right along FIELD.trebY near the bottom.
 // An enemy that reaches FIELD.wallY gets to the trebuchet and costs a life.
 //
 // Nothing in this file is loaded by the card game.
@@ -12,7 +13,7 @@
   // the knobs to tune in playtesting
   const TUNE = {
     moveSpeed: 150,   // how fast the orcs push the trebuchet (field units a second)
-    reload: 2.5,      // seconds between rocks
+    reload: 2.2,      // seconds between rocks (was 2.5 until Dec 12)
     notches: 5,       // lever steps
     nearest: 95,      // how far notch 1 throws (field units up the field from the trebuchet)
     step: 88,         // how much further each notch throws
@@ -22,12 +23,12 @@
     zombieR: 10,      // how big a zombie is (kept for older checks; see KINDS)
     lives: 3,
     firstWave: 5,     // enemies in wave 1
-    perWave: 2,       // extra enemies each wave
+    perWave: 1,       // extra enemies each wave. The three per-wave climbs (this, gapShrink, speedPerWave) were halved Dec 12 so games reach more waves.
     gap: 1.6,         // seconds between enemies coming in, wave 1
     minGap: 0.55,     // never closer than this
-    gapShrink: 0.1,   // each wave brings them in this much faster
+    gapShrink: 0.05,  // each wave brings them in this much faster
     speed: 20,        // zombie walking speed, wave 1. Other kinds walk at a multiple of this.
-    speedPerWave: 2.2,
+    speedPerWave: 1.1,
     maxSpeed: 48,
     breakTime: 3,     // seconds between waves
     startDelay: 1.5,  // seconds before wave 1
@@ -39,6 +40,31 @@
     riseTime: 1.2,        // seconds to climb out of the ground
     riseTop: 90,          // skeletons rise somewhere between these two lines
     riseBottom: 310,
+
+    // goblins: walk a bit, stop and look, hop sideways, carry on. Close to the stakes they stop hopping and just run.
+    gobWalkMin: 1.2,      // seconds of walking between sidesteps
+    gobWalkMax: 2,
+    gobPause: 0.35,       // the stop before the sidestep (the tell: it looks the way it is about to go)
+    gobStep: 55,          // how far sideways (a rock's blast is 40, so a centered shot at where it stood misses)
+    gobStepTime: 0.3,     // seconds the sidestep takes
+    gobNoStep: 110,       // no sidesteps this close to the stakes
+
+    // bats (wave 8): fly down on a diagonal, hang in the air for a few seconds, then go the other way
+    batLeg: 1.5,          // seconds of flying on each diagonal
+    batHover: 2,          // seconds hanging still between legs
+
+    // shields: from this wave on, now and then a plain zombie carries a shield. The shield takes the first hit.
+    shieldFrom: 5,
+    shieldChance: 0.15,
+
+    // the boss: a giant walks in at the start of every 4th wave, along with the wave itself
+    bossEvery: 4,
+    bossHp: 8,            // hits the first one takes
+    bossHpPer: 3,         // more for each one after that (wave 8: 11, wave 12: 14 ...)
+
+    // combo: shots in a row that hit something. At these counts the points go x2, x3, x4. A shot that hits
+    // nothing (and picks nothing up) ends it. Fire and mud do not count either way.
+    comboAt: [3, 6, 10],
 
     // power-ups. Every special enemy (not plain zombies) drops one where it falls. Land a shot on it to take it.
     // One at a time; a new one replaces the old and restarts the clock.
@@ -71,7 +97,13 @@
     zombie:     { hp: 1, r: 10, speed: 1,    from: 1 },
     ghost:      { hp: 1, r: 9,  speed: 1.5,  from: 2, weight: 0.25, drops: true },
     troll:      { hp: 2, r: 15, speed: 0.55, from: 3, weight: 0.2,  drops: true },
+    goblin:     { hp: 1, r: 8,  speed: 1.2,  from: 4, weight: 0.2,  drops: true }, // the only one that does not walk straight: it sidesteps
     stoneTroll: { hp: 3, r: 17, speed: 0.45, from: 6, weight: 0.12, drops: true },
+    bat:        { hp: 1, r: 8,  speed: 1.3,  from: 8, weight: 0.15, drops: true, flies: true }, // zigzags; flies over mud
+    // the boss. Never part of the random mix: one walks in with every 4th wave. Its health grows (see bossHp).
+    // head: a headshot has to land this close to its middle (it is too big for "anywhere on it" to count).
+    // costs: hearts lost if it reaches the stakes. burnSlow: fire hurts it this many times more slowly.
+    giant:      { hp: 8, r: 24, speed: 0.3, drops: true, boss: true, head: 10, costs: 2, burnSlow: 4 },
     skeleton:   { hp: 1, r: 9,  speed: 0.9, drops: true }, // never walks in from the top: rises on its own timer
   };
   const POWERS = ['fire', 'bolt', 'water']; // bolt is lightning (it replaced snowballs, Dec 12). Bombs are not a power-up: you get 3 every wave.
@@ -89,7 +121,7 @@
   // which kind walks in next. Zombies always weigh 1; the others join from their wave.
   function pickKind(wave, rnd) {
     const opts = [['zombie', 1]];
-    for (const k of ['ghost', 'troll', 'stoneTroll']) if (wave >= KINDS[k].from) opts.push([k, KINDS[k].weight]);
+    for (const k of ['ghost', 'troll', 'goblin', 'stoneTroll', 'bat']) if (wave >= KINDS[k].from) opts.push([k, KINDS[k].weight]);
     let x = rnd() * opts.reduce((a, o) => a + o[1], 0);
     for (const [k, w] of opts) { if (x < w) return k; x -= w; }
     return 'zombie';
@@ -102,6 +134,10 @@
   function moveSpeed(s) { return TUNE.moveSpeed * (ammo(s) === 'bolt' ? TUNE.boltMove : 1); }
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function isBossWave(n) { return n > 0 && n % TUNE.bossEvery === 0; }
+  function bossHp(n) { return TUNE.bossHp + TUNE.bossHpPer * (Math.max(1, Math.round(n / TUNE.bossEvery)) - 1); }
+  // what the points are multiplied by right now, from the shots landed in a row
+  function comboMult(s) { return 1 + TUNE.comboAt.filter(n => (s.combo || 0) >= n).length; }
 
   function newGame(opts) {
     opts = opts || {};
@@ -125,6 +161,8 @@
       score: 0,              // points: 1 per health point of each enemy destroyed, doubled for a headshot
       kills: 0,
       headshots: 0,
+      combo: 0,              // shots in a row that hit something
+      bestCombo: 0,
       wave: startWave - 1,   // the wave now playing (0 before the first)
       wavesCleared: startWave - 1,
       toSpawn: 0,            // enemies of this wave still to walk in
@@ -179,7 +217,8 @@
   }
 
   // what a fallen special enemy leaves behind: a power-up, or now and then a draught when a heart is missing
-  function dropKind(s, rnd) {
+  function dropKind(s, rnd, kind) {
+    if (KINDS[kind] && KINDS[kind].boss && s.lives < TUNE.lives && !s.drops.some(d => d.kind === 'draught')) return 'draught'; // a giant always leaves a draught if a heart is missing
     if (s.lives < TUNE.lives && !s.drops.some(d => d.kind === 'draught') && rnd() < TUNE.draughtChance) return 'draught';
     return randomPower(rnd);
   }
@@ -190,15 +229,16 @@
   }
 
   // take health off one enemy. Returns true if that finished it. head: the shot landed right on it (a headshot),
-  // so finishing it scores double.
+  // so finishing it scores double. A shield takes the first hit. Points are multiplied by the combo.
   function hurt(s, z, dmg, rnd, head) {
+    if (z.shield > 0) { const a = Math.min(z.shield, dmg); z.shield -= a; dmg -= a; s.events.push({ type: 'shield', x: z.x, y: z.y }); if (dmg <= 0) return false; }
     z.hp -= dmg;
     if (z.hp > 0) return false;
-    const points = z.maxHp * (head ? TUNE.headMult : 1);
+    const points = (z.worth || z.maxHp) * (head ? TUNE.headMult : 1) * comboMult(s);
     s.score += points; s.kills++; if (head) s.headshots++;
     s.events.push({ type: 'kill', kind: z.kind, x: z.x, y: z.y, points, head: !!head });
     if (KINDS[z.kind] && KINDS[z.kind].drops) {
-      const d = { id: s.nextId++, kind: dropKind(s, rnd || Math.random), x: z.x, y: z.y, t: 0, life: TUNE.dropLife };
+      const d = { id: s.nextId++, kind: dropKind(s, rnd || Math.random, z.kind), x: z.x, y: z.y, t: 0, life: TUNE.dropLife };
       s.drops.push(d); s.events.push({ type: 'drop', kind: d.kind, x: d.x, y: d.y });
     }
     return true;
@@ -211,25 +251,31 @@
     kind = kind || 'rock';
     const size = blastSize(kind), dmg = kind === 'bomb' ? TUNE.bombDamage : 1;
     let kills = 0, hit = 0, heads = 0;
-    const left = [];
+    const left = [], caught = [];
     for (const z of s.zombies) {
       const r = z.r != null ? z.r : TUNE.zombieR, d = Math.hypot(z.x - x, z.y - y);
-      if (d > size + r) { left.push(z); continue; }
-      hit++;
+      if (d > size + r) left.push(z); else caught.push([z, d, r]);
+    }
+    hit = caught.length;
+    // the combo: this shot counts before its points do, so the third hit in a row already scores double
+    if (hit) { const was = comboMult(s); s.combo++; s.bestCombo = Math.max(s.bestCombo || 0, s.combo); const now = comboMult(s); if (now > was) s.events.push({ type: 'combo', mult: now, x, y }); }
+    for (const [z, d, r] of caught) {
       if (z.hp == null) { z.hp = z.maxHp = 1; }
-      const head = d <= r + TUNE.headGrace;
+      const K = KINDS[z.kind], head = d <= (K && K.head != null ? K.head : r) + TUNE.headGrace;
       if (hurt(s, z, dmg, rnd, head)) { kills++; if (head) heads++; }
       else left.push(z);
     }
     s.zombies = left;
     // whatever is lying where it lands is picked up (something dropped by this very shot is not: it has t 0).
     // A draught is drunk at once and leaves any power-up running; a power-up replaces the one in hand.
-    let got = null;
+    let got = null, took = 0;
     s.drops = s.drops.filter(d => {
       if (!(d.t > 0 && Math.hypot(d.x - x, d.y - y) <= size + TUNE.dropR)) return true;
-      if (d.kind === 'draught') heal(s, d.x, d.y); else got = d;
+      took++; if (d.kind === 'draught') heal(s, d.x, d.y); else got = d;
       return false;
     });
+    // a shot that hits nothing ends the combo (one that only picks something up leaves it alone)
+    if (!hit && !took && s.combo > 0) { if (comboMult(s) > 1) s.events.push({ type: 'comboLost', x, y, combo: s.combo }); s.combo = 0; }
     if (got) givePower(s, got.kind, got.x, got.y);
     if (kind === 'fire') s.fires.push({ x, y, r: TUNE.fireR, t: 0, life: TUNE.fireLife });
     if (kind === 'water') s.muds.push({ x, y, r: TUNE.mudR, t: 0, life: TUNE.mudLife });
@@ -243,7 +289,48 @@
     const z = makeEnemy(s, kind, m + rnd() * (FIELD.w - 2 * m), -14);
     z.speed = waveSpeed(s.wave) * KINDS[kind].speed * (0.85 + rnd() * 0.3);
     z.wob = rnd() * 6.28;
+    if (kind === 'goblin') { z.walk = gobWalk(rnd); z.pause = 0; z.side = 0; z.dir = 0; }
+    if (kind === 'bat') { z.leg = TUNE.batLeg * (0.5 + rnd() * 0.5); z.hover = 0; z.dir = z.x < FIELD.w / 2 ? 1 : -1; }
+    if (kind === 'zombie' && s.wave >= TUNE.shieldFrom && rnd() < TUNE.shieldChance) { z.shield = 1; z.worth = 2; } // two hits, two points
     s.zombies.push(z);
+  }
+  // the giant walks in near the middle, slowly
+  function spawnBoss(s, rnd) {
+    const z = makeEnemy(s, 'giant', FIELD.w * (0.3 + rnd() * 0.4), -30);
+    z.hp = z.maxHp = bossHp(s.wave); z.speed = waveSpeed(s.wave) * KINDS.giant.speed; z.wob = rnd() * 6.28;
+    s.zombies.push(z);
+    s.events.push({ type: 'boss', hp: z.hp, x: z.x });
+    return z;
+  }
+  // a bat's turn to move: down and across for a leg, hang still, then down and across the other way.
+  // It turns early at the edge of the field.
+  function moveBat(s, z, dt) {
+    z.wob += dt * 16;
+    if (z.hover > 0) { z.hover = Math.max(0, z.hover - dt); if (z.hover === 0) { z.dir = -z.dir; z.leg = TUNE.batLeg; } return; }
+    z.y += z.speed * dt; z.x += z.dir * z.speed * dt;
+    if (z.x <= FIELD.edge || z.x >= FIELD.w - FIELD.edge) { z.x = clamp(z.x, FIELD.edge, FIELD.w - FIELD.edge); z.leg = 0; }
+    z.leg -= dt;
+    if (z.leg <= 0) { z.leg = 0; z.hover = TUNE.batHover; s.events.push({ type: 'hover', x: z.x, y: z.y }); }
+  }
+  function gobWalk(rnd) { return TUNE.gobWalkMin + rnd() * (TUNE.gobWalkMax - TUNE.gobWalkMin); }
+  // a goblin's turn to move: walk, then stop (pause > 0), then sidestep (side > 0 is how far it still has to go), then walk again
+  function moveGoblin(s, z, dt, slow, rnd) {
+    if (z.pause > 0) { z.pause = Math.max(0, z.pause - dt); if (z.pause === 0) { z.side = TUNE.gobStep; s.events.push({ type: 'sidestep', x: z.x, y: z.y, dir: z.dir }); } return; }
+    if (z.side > 0) {
+      const d = Math.min(z.side, TUNE.gobStep / TUNE.gobStepTime * slow * dt);
+      z.x = clamp(z.x + z.dir * d, FIELD.edge, FIELD.w - FIELD.edge); z.side -= d; z.wob += dt * 14;
+      if (z.side <= 0) { z.side = 0; z.dir = 0; z.walk = gobWalk(rnd); }
+      return;
+    }
+    z.y += z.speed * slow * dt; z.wob += dt * 9 * slow;
+    z.walk -= dt;
+    if (z.walk <= 0) {
+      if (z.y >= FIELD.wallY - TUNE.gobNoStep || z.y < 20) { z.walk = 0; return; } // too close to the stakes (or not on the field yet): no more sidesteps
+      // pick a side; never one that would carry it off the field
+      let dir = rnd() < 0.5 ? -1 : 1;
+      if (z.x + dir * TUNE.gobStep < FIELD.edge || z.x + dir * TUNE.gobStep > FIELD.w - FIELD.edge) dir = -dir;
+      z.dir = dir; z.pause = TUNE.gobPause;
+    }
   }
 
   function raiseSkeleton(s, rnd) {
@@ -298,7 +385,8 @@
       if (s.breakIn <= 0) {
         s.breakIn = 0; s.wave++; s.toSpawn = waveSize(s.wave); s.spawnIn = 0;
         s.bombs = TUNE.bombsPerWave;
-        s.events.push({ type: 'wave', wave: s.wave });
+        s.events.push({ type: 'wave', wave: s.wave, boss: isBossWave(s.wave) });
+        if (isBossWave(s.wave)) spawnBoss(s, rnd);
       }
     } else {
       s.spawnIn -= dt;
@@ -316,14 +404,18 @@
       if (z.rise > 0) { z.rise = Math.max(0, z.rise - dt); }
       else {
         const r = z.r || TUNE.zombieR;
-        z.mud = s.muds.some(m => Math.hypot(z.x - m.x, z.y - m.y) <= m.r + r * 0.5); // everything slows in mud, ghosts too
+        const flies = KINDS[z.kind] && KINDS[z.kind].flies;
+        z.mud = !flies && s.muds.some(m => Math.hypot(z.x - m.x, z.y - m.y) <= m.r + r * 0.5); // everything on foot slows in mud, ghosts too
         const slow = z.mud ? TUNE.mudSlow : 1;
-        z.y += z.speed * slow * dt; z.wob += dt * (z.kind === 'ghost' ? 4 : 6) * slow;
+        if (z.kind === 'bat' && z.leg != null) moveBat(s, z, dt);
+        else if (z.kind === 'goblin' && z.walk != null) moveGoblin(s, z, dt, slow, rnd);
+        else { z.y += z.speed * slow * dt; z.wob += dt * (z.kind === 'ghost' ? 4 : 6) * slow; }
       }
       const inFire = s.fires.some(f => Math.hypot(z.x - f.x, z.y - f.y) <= f.r + (z.r || TUNE.zombieR) * 0.5);
       if (inFire) {
         z.burn = (z.burn || 0) + dt;
-        if (z.burn >= TUNE.burnEvery) { z.burn -= TUNE.burnEvery; if (hurt(s, z, 1, rnd)) continue; }
+        const every = TUNE.burnEvery * ((KINDS[z.kind] && KINDS[z.kind].burnSlow) || 1);
+        if (z.burn >= every) { z.burn -= every; if (hurt(s, z, 1, rnd)) continue; }
       } else z.burn = 0;
       alive.push(z);
     }
@@ -332,7 +424,7 @@
     const through = s.zombies.filter(z => z.y >= FIELD.wallY);
     if (through.length) {
       s.zombies = s.zombies.filter(z => z.y < FIELD.wallY);
-      s.lives = Math.max(0, s.lives - through.length);
+      s.lives = Math.max(0, s.lives - through.reduce((a, z) => a + ((KINDS[z.kind] && KINDS[z.kind].costs) || 1), 0)); // a giant costs 2 hearts
       for (const z of through) s.events.push({ type: 'hurt', x: z.x, kind: z.kind });
       if (s.lives === 0) { s.over = true; s.rocks = []; s.power = null; s.drops = []; s.events.push({ type: 'over', score: s.score, waves: s.wavesCleared }); return s; }
     }
@@ -354,7 +446,7 @@
     return { x: r.x, groundY, lift, p };
   }
 
-  const api = { FIELD, TUNE, KINDS, POWERS, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, pickKind, ammo, reloadTime, blastSize, moveSpeed,
+  const api = { FIELD, TUNE, KINDS, POWERS, throwDistance, landY, flightTime, waveSize, waveSpeed, waveGap, pickKind, ammo, reloadTime, blastSize, moveSpeed, isBossWave, bossHp, comboMult, spawnBoss, spawnWalker,
     newGame, ready, lever, fire, bomb, canBomb, blast, hurt, heal, dropKind, givePower, randomPower, makeEnemy, raiseSkeleton, step, rockAt };
   if (typeof window !== 'undefined') window.TAVERN_TREBUCHET = api;
   if (typeof module !== 'undefined') module.exports = api;
