@@ -53,7 +53,7 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 
 /* the screen in its bezel. The room keeps its shape and shrinks to leave room for the controls on short phones */
 .bezel { width: fit-content; margin: 0 auto; padding: 6px; background: #0b0603; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff14, 0 3px 0 #00000066; }
-.stage { position: relative; width: min(calc(100vw - 36px), 424px, calc((100dvh - var(--chrome, 350px)) * 200 / 300)); min-width: 130px; aspect-ratio: 200 / 300; }
+.stage { position: relative; width: min(calc(100vw - 36px), 424px, calc((100dvh - var(--chrome, 366px)) * 200 / 300)); min-width: 130px; aspect-ratio: 200 / 300; }
 #room { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 5px; background: #2e1c0f; }
 /* scan lines and a shine on the glass, under the cards */
 .stage::after { content: ''; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; z-index: 1;
@@ -72,9 +72,17 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
   border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
 
-/* the control deck: the menu (two beers, three pizzas; tap to make, tap again when ready to send) over the two arrows */
+/* the control deck: the menu over the two arrows. The menu is two stations, the beer tap (two beers) and the pizza oven
+   (three pizzas). Each station makes one thing at a time: tap to make, tap again when ready to send. */
 .deck { margin-top: 8px; padding: 8px 7px 9px; border: 2px solid #0b0603; border-radius: 10px; background: linear-gradient(180deg, #3a2a1a, #24170c); box-shadow: inset 0 2px 0 #ffffff1c, inset 0 0 0 1px #00000040; }
-.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; user-select: none; -webkit-user-select: none; }
+.pad { display: grid; grid-template-columns: 2fr 3fr; gap: 9px; margin-top: 7px; user-select: none; -webkit-user-select: none; }
+.station { position: relative; display: grid; gap: 4px; padding: 9px 4px 5px; border: 2px solid; border-radius: 12px; box-shadow: inset 0 2px 6px #00000066; }
+.station.tap { grid-template-columns: repeat(2, 1fr); border-color: #c98f24; background: linear-gradient(180deg, #5a4212, #33250a); }
+.station.oven { grid-template-columns: repeat(3, 1fr); border-color: #c9552a; background: linear-gradient(180deg, #5c2414, #33130a); }
+.station .tag { position: absolute; top: -8px; left: 50%; translate: -50% 0; padding: 1px 7px 2px; border-radius: 7px; font-size: 8.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; line-height: 1.2; color: #1c1204; }
+.station.tap .tag { background: #e8b445; } .station.oven .tag { background: #ee7a4a; }
+/* a station that is busy making one thing steps the others on it back: one beer and one pizza at a time */
+.station:has(.key.loading, .key.ready) .key:not(.loading):not(.ready) { opacity: .5; }
 .key { position: relative; min-height: 80px; min-width: 0; padding: 4px 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 12px; box-shadow: 0 4px 0 #00000077; touch-action: none; color: var(--text); }
 .key b { font-size: 11px; font-weight: 800; line-height: 1.1; letter-spacing: -.2px; }
@@ -82,7 +90,6 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 .key canvas { width: 48px; height: 48px; display: block; }
 .key.beer { border-bottom-color: #e2a52d; }
 .key.pizza { border-bottom-color: #e2692d; }
-.key.pizza:nth-child(3) { margin-left: 4px; }
 .key.loading i { color: var(--gold); }
 .key.ready { color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e2a52d); border-color: #5a3a08; box-shadow: 0 4px 0 #8a5a12, 0 0 14px #ffe08a88; animation: ready .7s ease-in-out infinite alternate; }
 .key.ready i { color: var(--on-gold); }
@@ -96,12 +103,12 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 @media (max-width: 350px) {
   .tb { padding: 0 6px; font-size: 11.5px; } .topbar .tbr { gap: 4px; }
   .hud b { font-size: 16px; } .hud .lives { font-size: 12px; line-height: 1.4; letter-spacing: 0; } .hud span { font-size: 7.5px; letter-spacing: .4px; }
-  .key b { font-size: 9.5px; } .key canvas { width: 40px; height: 40px; } .pad { gap: 4px; } .key.pizza:nth-child(3) { margin-left: 2px; }
+  .key b { font-size: 9.5px; } .key canvas { width: 40px; height: 40px; } .pad { gap: 6px; } .station { gap: 3px; padding: 8px 3px 4px; } .station .tag { font-size: 7.5px; letter-spacing: .6px; padding: 1px 5px 2px; }
   .overlay p { font-size: 12.5px; }
 }
 /* a short screen: the title goes on one line and the controls are a little shorter, so the room keeps its size */
 @media (max-height: 700px) {
-  :root { --chrome: 300px; }
+  :root { --chrome: 314px; }
   .marquee { padding: 4px 6px 3px; } h1 b, h1 small { display: inline; } h1 b { font-size: clamp(15px, 5vw, 20px); letter-spacing: .5px; } h1 small { font-size: clamp(9px, 2.9vw, 12px); letter-spacing: 2px; margin-left: 5px; }
   .key { min-height: 70px; } .key canvas { width: 40px; height: 40px; } .arrow { min-height: 44px; font-size: 22px; } .arrows { margin-top: 6px; }
   .overlay { gap: 5px; padding: 10px; } .overlay p { font-size: 12.5px; line-height: 1.25; }

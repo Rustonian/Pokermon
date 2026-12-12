@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="pizza-tavern.css?v=10">
+<link rel="stylesheet" href="pizza-tavern.css?v=11">
 <link rel="stylesheet" href="../../arcade/cabinet.css?v=4">
 </head>
 <body>
@@ -62,11 +62,15 @@
 
   <div class="deck">
   <div class="pad" id="pad">
+    <div class="station tap" role="group" aria-label="Beer tap: one beer at a time"><span class="tag" aria-hidden="true">Beer tap</span>
     <button class="key beer" id="key-light" type="button" aria-label="Light beer"><canvas width="112" height="112"></canvas><b>Light</b><i>Pour</i></button>
     <button class="key beer" id="key-dark" type="button" aria-label="Dark beer"><canvas width="112" height="112"></canvas><b>Dark</b><i>Pour</i></button>
+    </div>
+    <div class="station oven" role="group" aria-label="Pizza oven: one pizza at a time"><span class="tag" aria-hidden="true">Pizza oven</span>
     <button class="key pizza" id="key-cheese" type="button" aria-label="Cheese pizza"><canvas width="112" height="112"></canvas><b>Cheese</b><i>Fire</i></button>
     <button class="key pizza" id="key-pepperoni" type="button" aria-label="Pepperoni pizza"><canvas width="112" height="112"></canvas><b>Pepperoni</b><i>Fire</i></button>
     <button class="key pizza" id="key-supreme" type="button" aria-label="Supreme pizza"><canvas width="112" height="112"></canvas><b>Supreme</b><i>Fire</i></button>
+    </div>
   </div>
   <div class="arrows">
     <button class="arrow" id="left" type="button" aria-label="Move left">◀</button>
@@ -76,7 +80,7 @@
 </main>
 <script src="../../config.js?v=1"></script>
 <script src="../../arcade/cabinet.js?v=5"></script>
-<script src="logic.js?v=10"></script>
-<script src="pizza-tavern.js?v=10"></script>
+<script src="logic.js?v=11"></script>
+<script src="pizza-tavern.js?v=11"></script>
 </body>
 </html>
