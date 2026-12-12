@@ -87,6 +87,8 @@
   let suppressClick = 0; // set when a drag ends, so the drop doesn't also count as a tap
   document.addEventListener('click', e => {
     if (Date.now() - suppressClick < 80) return;
+    const tg = e.target.closest('#tip [data-go]'); // "Think you can beat it?" under an Arcade trophy's score
+    if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
@@ -104,10 +106,14 @@
     let t = $('#tip');
     if (!t) { t = document.createElement('div'); t.id = 'tip'; t.className = 'tip'; document.body.appendChild(t); }
     t.textContent = el.dataset.tip; t.classList.remove('hidden'); tipFor = el; tipTap = !!timed;
+    // an Arcade trophy, tapped: the score, and a way to that machine (a hover tip can't be reached, so it stays words only)
+    const go = !!(timed && el.dataset.go && arcadeOk());
+    t.classList.toggle('golink', go);
+    if (go) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.go = el.dataset.go; b.textContent = el.dataset.gotext || 'Play it'; t.appendChild(b); }
     const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
     t.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
     t.style.top = (r.bottom + h + 14 > window.innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
-    clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, 5000);
+    clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, go ? 8000 : 5000);
   }
   function hideTip() { const t = $('#tip'); if (t) t.classList.add('hidden'); tipFor = null; clearTimeout(tipTm); }
   document.addEventListener('mouseover', e => { const ab = e.target.closest && e.target.closest(TIPS); if (ab && ab !== tipFor) showTip(ab); });
@@ -204,6 +210,32 @@
   const hideKey = () => 'pkm-hidden-' + (ACCT.uid() || '');
   function hiddenGames() { return store.get(hideKey()) || []; }
   function hideGames(ids) { store.set(hideKey(), hiddenGames().concat(ids).slice(-300)); }
+  // pinned games (Dec 11): a pin button on each game in play keeps that game in the desktop menu whether or not it is my move.
+  // Kept on this device, per account. A pinned game that ends or disappears simply drops out of the menu.
+  const PINNED_MAX = 5;
+  const pinKey = () => 'pkm-pinned-' + (ACCT.uid() || '');
+  function pinnedIds() { return store.get(pinKey()) || []; }
+  function isPinned(id) { return pinnedIds().includes(id); }
+  const PIN_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M15.6 2.3a1 1 0 0 0-1.5.2L10.6 7.6 6.3 8.4a1 1 0 0 0-.5 1.7l3.3 3.3-5.4 6.9a.6.6 0 0 0 .9.9l6.9-5.4 3.3 3.3a1 1 0 0 0 1.7-.5l.8-4.3 5.1-3.5a1 1 0 0 0 .2-1.5z"/></svg>';
+  function togglePin(id) {
+    let ids = pinnedIds();
+    if (ids.includes(id)) ids = ids.filter(x => x !== id);
+    else {
+      // games that have ended or gone make room first
+      if (cloud.list) ids = ids.filter(x => cloud.list.some(g => g.id === x && g.status === 'active'));
+      if (ids.length >= PINNED_MAX) return toast(`You can pin up to ${PINNED_MAX} games. Unpin one first.`);
+      ids.push(id);
+    }
+    store.set(pinKey(), ids);
+    document.querySelectorAll('.gpin').forEach(b => { const o = ids.includes(b.dataset.gid); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); b.title = o ? 'Unpin from the menu bar' : 'Pin to the menu bar'; });
+    pinsPaint();
+  }
+  // the row with its pin button on the right (desktop only, since only the desktop menu shows pins)
+  function pinWrap(g, row) {
+    if (!desk() || g.status !== 'active') return row;
+    const o = isPinned(g.id);
+    return `<div class="growp">${row}<button class="gpin${o ? ' on' : ''}" data-gid="${esc(g.id)}" aria-pressed="${o}" aria-label="Pin this game to the menu bar" title="${o ? 'Unpin from the menu bar' : 'Pin to the menu bar'}" ${on(() => togglePin(g.id))}>${PIN_SVG}</button></div>`;
+  }
   function gameRow(g) {
     const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
     if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
@@ -218,8 +250,8 @@
     const oppId = seat ? g.host : g.guest;
     const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid) : null;
     const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
-    return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`;
+    return pinWrap(g, `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`);
   }
   function cancelWaiting(g) {
     ACCT.gameDelete(g.id).then(() => { toast('Game cancelled.'); if (cloud.list) cloud.list = cloud.list.filter(x => x.id !== g.id); render(); loadGames(true); }, e => toast(e.message));
@@ -290,24 +322,33 @@
       `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${dk ? `<span class="navpins">${navPins()}</span>` : ''}${meBtn}</nav>`;
   }
   // desktop: every game waiting on my move is pinned in the menu just left of my crest, as the opponent's crest (Dec 9).
-  // The one on screen is left out. Longest waiting first; past 5 a "+N" pin opens the Games tab.
+  // Games I pinned myself come first and stay put whoever's move it is (Dec 11): gold and pulsing on my move, quiet otherwise.
+  // The game on screen is left out unless I pinned it. Unpinned: longest waiting first; past 5 a "+N" pin opens the Games tab.
   const PIN_MAX = 5;
   function pinGames() {
     if (!signedIn() || !cloud.list) return [];
-    return cloud.list.filter(g => myMove(g) && !(app.mode && g.id === cloud.id))
+    const ids = pinnedIds();
+    return cloud.list.filter(g => myMove(g) && !ids.includes(g.id) && !(app.mode && g.id === cloud.id))
       .sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
   }
+  function keptGames() {
+    if (!signedIn() || !cloud.list) return [];
+    return pinnedIds().map(id => cloud.list.find(g => g.id === id)).filter(g => g && g.status === 'active');
+  }
   function navPins() {
-    const list = pinGames();
-    if (!list.length) return '';
+    const kept = keptGames(), list = pinGames();
+    if (!kept.length && !list.length) return '';
     const shown = list.length > PIN_MAX ? list.slice(0, PIN_MAX - 1) : list, more = list.length - shown.length;
-    return shown.map(g => {
+    const pin = (g, keep) => {
       const seat = gameSeat(g), oppId = seat ? g.host : g.guest, name = (seat ? g.host_name : g.guest_name) || 'a friend';
-      const p = oppId ? profOf(oppId) : null;
+      const p = oppId ? profOf(oppId) : null, mine = myMove(g), here = !!app.mode && g.id === cloud.id;
       const face = p ? crestOf(p, 30) : `<span class="npi">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>`;
-      const tip = `Your move vs ${name}${g.tourney ? ' · Tournament' : ''} · waiting ${ago(g.updated_at).replace(' ago', '')}`;
-      return `<button class="npin" data-gid="${esc(g.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" ${on(() => pinGo(g.id))}>${face}${g.tourney ? '<i class="npt">🎄</i>' : ''}</button>`;
-    }).join('') + (more ? `<button class="npin npmore" title="${more} more games waiting on your move" ${on(() => navGo('games'))}>+${more}</button>` : '');
+      const state = here ? 'On screen now' : mine ? `Your move · waiting ${ago(g.updated_at).replace(' ago', '')}` : g.waiting_on == null ? 'Starting…' : `Their turn · ${ago(g.updated_at)}`;
+      const tip = keep ? `Pinned · vs ${name}${g.tourney ? ' · Tournament' : ''} · ${state}` : `Your move vs ${name}${g.tourney ? ' · Tournament' : ''} · waiting ${ago(g.updated_at).replace(' ago', '')}`;
+      return `<button class="npin${keep ? ' kept' : ''}${keep && !(mine && !here) ? ' idle' : ''}${here ? ' here' : ''}" data-gid="${esc(g.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" ${on(() => { if (!(app.mode && g.id === cloud.id)) pinGo(g.id); })}>${face}${g.tourney ? '<i class="npt">🎄</i>' : ''}${keep ? `<i class="npk">${PIN_SVG}</i>` : ''}</button>`;
+    };
+    return kept.map(g => pin(g, true)).join('') + shown.map(g => pin(g, false)).join('')
+      + (more ? `<button class="npin npmore" title="${more} more games waiting on your move" ${on(() => navGo('games'))}>+${more}</button>` : '');
   }
   function pinsPaint() { document.querySelectorAll('.tabbar .navpins').forEach(el => { const h = navPins(); if (el.innerHTML !== h) el.innerHTML = h; }); }
   // jump straight into that game; a live room on screen would close for both players, so that asks first
@@ -1157,7 +1198,26 @@
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
       : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
       <div style="height:10px"></div>
-      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the Games tab.</p>` : ''}`;
+      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the Games tab.</p>` : ''}
+      ${betweenTurns() ? `<p class="arclink"><button class="link" ${son(() => goArcade())}>🕹️ Between turns? Check out the Tavern arcade</button></p>` : ''}`;
+  }
+  // ---------- the Arcade (Dec 11): quiet ways in ----------
+  // The Arcade is its own page (/arcade/). A saved game waits for you there and back; any other kind of game
+  // (a room, the computer, pass and play) would end on leaving, so no link shows during one of those.
+  function arcadeOk() { return signedIn() && (!app.mode || app.mode === 'cloud'); }
+  function goArcade(to, tries) {
+    if (app.mode === 'cloud' && (cloud.saving || cloud.dirty) && (tries || 0) < 12) { // let a move on its way to the server finish saving
+      if (!tries) toast('Saving your move…');
+      return setTimeout(() => goArcade(to, (tries || 0) + 1), 400);
+    }
+    location.href = '/' + (to || 'arcade/');
+  }
+  // the in-game menu only points at the Arcade when no game is waiting on me: not this one, not any other
+  function betweenTurns() {
+    if (!arcadeOk() || app.mode !== 'cloud' || !cloud.list || otherTurns()) return false;
+    const v = app.view, g = cloud.list.find(x => x.id === cloud.id);
+    if (g && myMove(g)) return false;
+    return !(v && v.phase !== 'over' && (v.turn === v.me || (v.pending && v.pending.length) || v.phase !== 'play'));
   }
   // let a move that is still on its way to the server finish saving before leaving this game
   function switchGame(id, tries) {
@@ -2523,7 +2583,7 @@
   // schema.sql); a live room sends it straight between the two devices. Not in games against the computer.
   // (The old one-line-per-turn chat still shows in the log of games that used it.)
   const CHAT_MAX = 200;
-  const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, sending: false };
+  const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, sending: false, rx: [], rxLoaded: false, pick: null };
   function chatKey() { return app.mode === 'cloud' && cloud.id ? 'c:' + cloud.id : (app.mode === 'host' || app.mode === 'guest') && app.code ? 'r:' + app.code : null; }
   const chatSeenKey = k => 'pkm-chatseen-' + k;
   const chatRoomKey = k => 'pkm-chat-' + k;
@@ -2532,7 +2592,7 @@
   function chatSync() {
     const k = chatKey();
     if (k === gchat.key) return;
-    gchat.key = k; gchat.list = []; gchat.unread = 0; gchat.open = false; gchat.loaded = false;
+    gchat.key = k; gchat.list = []; gchat.unread = 0; gchat.open = false; gchat.loaded = false; gchat.rx = []; gchat.rxLoaded = false; gchat.pick = null;
     if (!k) return;
     if (k[0] === 'r') { gchat.list = store.get(chatRoomKey(k)) || []; chatCount(); }
     else chatLoad();
@@ -2558,6 +2618,7 @@
       gchat.list = rows.map(r => ({ c: 1, n: r.id, u: r.user_id, name: r.name, body: r.body, at: Date.parse(r.created_at) }));
       const fresh = gchat.list.filter(m => m.n > before && !chatMine(m));
       chatArrived(quiet && !first ? fresh : []);
+      chatRxLoad(k, quiet);
       if (gchat.again) { gchat.again = false; chatLoad(quiet); }
     }, () => { gchat.busy = false; if (gchat.again) { gchat.again = false; chatLoad(quiet); } });
   }
@@ -2613,13 +2674,71 @@
   function chatTime(ms) { return logTime(ms); }
   function chatHtml() {
     if (!gchat.list.length) return `<p class="muted cempty">No messages yet. Say hello to ${esc(app.view ? app.view.players[1 - app.view.me].name : 'your opponent')}.</p>`;
-    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}" title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${esc(m.body)}</div>`; }).join(''); // computers: one line each, between the two sides
+    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${esc(m.body)}${chatRxHtml(m)}</div>`; }).join(''); // computers: one line each, between the two sides
     let last = '';
     return gchat.list.map(m => {
       const mine = chatMine(m), t = chatTime(m.at), head = (mine ? 'You' : m.name) + ' · ' + t, show = head !== last; last = head; // a new sender or a new minute
-      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}">${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb">${esc(m.body)}</div></div>`;
+      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}${m.c && gchat.pick === m.n ? ' rxpick' : ''}"${m.c ? ` data-cm="${m.n}"` : ''}>${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb">${esc(m.body)}</div>${chatRxHtml(m)}</div>`;
     }).join('');
   }
+  // Reactions in a game's chat (Dec 11): the Tavern's six (RX) on any message of a saved game, yours or theirs.
+  // Phones: tap a bubble to open the six under it. Computers: they show at the end of the line under the pointer.
+  // Chips show what is on a message (yours lit up); tapping one adds yours or takes it back. Kept in
+  // game_chat_reacts (section 25 of schema.sql); the other player hears through the same ping as a message.
+  // Not in live rooms, whose messages never reach the database.
+  function chatRxOn() { return !!(gchat.key && gchat.key[0] === 'c' && ACCT.gameReact); }
+  function chatRxHtml(m) {
+    if (!m.c || !chatRxOn()) return '';
+    const me = ACCT.uid(), on = gchat.rx.filter(x => x.line_id === m.n);
+    const other = app.view ? app.view.players[1 - app.view.me].name : 'Your opponent';
+    const chips = RX.map(([k, ic, lb]) => {
+      const who = on.filter(x => x.kind === k); if (!who.length) return '';
+      const names = who.map(x => x.user_id === me ? 'You' : other).join(', ');
+      return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}">${ic}${who.length > 1 ? `<b>${who.length}</b>` : ''}</button>`;
+    }).join('');
+    const bar = `<span class="rxbar" role="group" aria-label="React">${RX.map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}</span>`;
+    return `${chips ? `<span class="treacts">${chips}</span>` : ''}${bar}`;
+  }
+  // the reactions on the messages in the list. tell: a refresh, so a new one from the other player on something you said gets a toast
+  function chatRxLoad(k, tell) {
+    if (!chatRxOn() || !ACCT.gameReacts) return;
+    const ids = gchat.list.filter(m => m.c).map(m => m.n);
+    if (!ids.length) { gchat.rx = []; gchat.rxLoaded = true; return; }
+    ACCT.gameReacts(ids).then(rows => {
+      if (gchat.key !== k) return;
+      const me = ACCT.uid(), old = gchat.rx, had = gchat.rxLoaded;
+      gchat.rx = rows; gchat.rxLoaded = true;
+      chatDraw();
+      if (!tell || !had || gchat.open) return;
+      const fresh = rows.filter(x => x.user_id !== me && !old.some(o => rxSame(o, x))).map(x => ({ x, m: gchat.list.find(m => m.n === x.line_id) })).filter(f => f.m && chatMine(f.m)).pop();
+      if (!fresh) return;
+      const r = RX.find(a => a[0] === fresh.x.kind), body = fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body;
+      toast(`${r ? r[1] : '💬'} ${fresh.m && app.view ? app.view.players[1 - app.view.me].name : 'Your opponent'} reacted to “${body}”`);
+    }, () => { }); // the table isn't there yet, or the network blinked: the chat still works
+  }
+  function chatRxSet(row, on) { gchat.rx = gchat.rx.filter(x => !rxSame(x, row)); if (on) gchat.rx.push(row); }
+  // your tap: shows at once, then the database settles it (a like takes back your dislike, and the other way)
+  function chatRxTap(id, kind) {
+    const me = ACCT.uid(), k = gchat.key, gid = cloud.id; if (!me || !chatRxOn()) return;
+    const row = { line_id: id, user_id: me, kind }, was = gchat.rx.some(x => rxSame(x, row));
+    chatRxSet(row, !was);
+    if (!was && (kind === 'like' || kind === 'dislike')) chatRxSet({ line_id: id, user_id: me, kind: kind === 'like' ? 'dislike' : 'like' }, false);
+    gchat.pick = null; chatDraw();
+    ACCT.gameReact(id, kind).then(on => {
+      if (gchat.key !== k) return;
+      if (on === was) { chatRxSet(row, on); chatDraw(); }
+      try { if (cloud.ch && cloud.id === gid) cloud.ch.send({ type: 'broadcast', event: 'c', payload: {} }); } catch (e) { }
+    }, e => { toast(e.message); if (gchat.key === k) chatRxLoad(k); });
+  }
+  // a click in a game's chat: a reaction, or (phones) the bubble itself, which opens the six under it
+  function chatClick(e) {
+    const msg = e.target.closest('[data-cm]'), id = msg ? +msg.dataset.cm : null;
+    const rb = e.target.closest('[data-rx]'); if (rb) { if (id != null) chatRxTap(id, rb.dataset.rx); return; }
+    if (!chatRxOn()) return;
+    if (msg && !desk() && e.target.closest('.cb')) { gchat.pick = gchat.pick === id ? null : id; chatDraw(); const box = $('#chatlist'), el = box && box.querySelector('.rxpick'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+    else if (gchat.pick != null) { gchat.pick = null; chatDraw(); }
+  }
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#chatlist')) chatClick(e); });
   // redraw the open chat panel and the button's unread number, without touching what is being typed
   function chatDraw() {
     const box = $('#chatlist');
@@ -3283,7 +3402,7 @@
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo"><span></span><h1 class="tavttl">The Tavern</h1>${tavMusicBtn()}</div>`
+    const top = n => signedIn() ? `<div class="tavtop solo"><span></span><h1 class="tavttl">The Tavern</h1><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -3294,7 +3413,7 @@
     if (!tav.feed) tavernStart(); else { tavernRoom(); if (!tav.tracked) tavernTrack(true); }
     const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = desk()
-      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn(), true)}</div></div></div>`
+      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn() + tavArcadeBtn(), true)}</div></div></div>`
       : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
     tavWire(typed);
@@ -3306,6 +3425,16 @@
     if (!window.Music) return '<span></span>';
     const m = Music.isOn();
     return `<button class="tavmus${m ? ' on' : ''}" aria-pressed="${m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(tavMusicToggle)}>🎻</button>`;
+  }
+  // the Arcade's door, beside the fiddle: a joystick that stays still and plain (the fiddle is the one that glows).
+  // The first tap on a device, the Tavern Keep says what is back there; after that it goes straight in.
+  function tavArcadeBtn() { return `<button class="tavmus tavarc" aria-label="The Arcade" title="The Arcade" ${on(tavArcade)}>🕹️</button>`; }
+  function tavArcade() {
+    if (store.get('pkm-arcade-seen') === 1) return goArcade();
+    store.set('pkm-arcade-seen', 1);
+    openSheet(`<h3>🍻 The Tavern Keep</h3>
+      <p>The back room has machines, traveler. A coin buys 3 credits, and the best scores win a trophy.</p>
+      <div class="pair"><button class="btn" ${son(() => goArcade())}>🕹️ To the Arcade</button><button class="btn ghost" ${son(closeSheet)}>Not now</button></div>`);
   }
   // the first time someone walks into the Tavern (on this device), the Tavern Keep offers a tune. Asked once only;
   // after that the fiddle at the top is the way to change it. Saying aye is a tap, so the phone lets the music start.
@@ -3323,7 +3452,7 @@
   }
   function tavMusicToggle() {
     const m = Music.toggle();
-    document.querySelectorAll('.tavmus').forEach(b => { b.classList.toggle('on', m); b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Stop the music' : 'Play some music'); });
+    document.querySelectorAll('.tavmus:not(.tavarc)').forEach(b => { b.classList.toggle('on', m); b.setAttribute('aria-pressed', m); b.setAttribute('aria-label', m ? 'Stop the music' : 'Play some music'); });
     toast(m ? '🎻 The fiddler strikes up a tune.' : '🎻 The fiddler rests his bow.');
   }
   // keep the room exactly over what's visible, so the message bar sits right above the keyboard. The room is pinned
@@ -4376,6 +4505,7 @@
       <p class="step">Spending coins</p>
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on Customize Crest)</li>
         <li>🍺 A draught for 🪙 1, or a round for you and your opponent for 🪙 2</li>
+        <li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>
         <li>Coins can't be bought with real money, and nothing they buy changes how the game plays.</li></ul>`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
@@ -4385,7 +4515,8 @@
       <div class="purse slim"><b>${w ? coinTxt(w.coins) : '🪙 …'}</b><small>${err ? esc(err) : 'only you can see this'}</small></div>
       ${coinRulesHtml()}
       ${app.mode ? '' : `<button class="btn" ${son(showCrest)}>🛡️ Customize Crest</button>`}
-      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>`, back); };
+      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>
+      ${w && arcadeOk() ? `<p class="arclink"><button class="link" ${son(() => goArcade())}>🕹️ ${w.coins > 0 ? 'Coins burning a hole in your wallet? Spend them in the arcade' : 'Win coins at the table, spend them in the arcade'}</button></p>` : ''}`, back); };
     draw(shop.w && shop.uid === me ? shop.w : null);
     loadWallet(true).then(w => { if (sheetOpen() && $('#sheet .wallet')) draw(w); }, e => draw(null, e.message));
   }
@@ -4463,21 +4594,32 @@
   // ---------- the Trophy Cabinet ----------
   // Trophies are won in tournaments (section 10 of supabase/schema.sql) and are kept apart from badges.
   // A tournament's `trophy` names its set here; places are 1 gold, 2 silver, 3 bronze.
+  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern) go to the three best scores on a
+  // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' } };
+  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' } };
   function trophyIcon(kind, place) {
     const k = TROPHIES[kind], m = PLACE[place - 1];
     return k && m ? art(k.file + '-' + m.toLowerCase(), `${m} ${k.name}`) : '🏆';
   }
   // how a trophy was won, read by tapping or hovering it: "2026 Christmas Tournament champion"
   const PLACED = ['champion', 'runner-up', 'third place'];
-  function trophyTip(y) { const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim(); }
+  const HELD = ['high score', 'second best score', 'third best score'];
+  function trophyTip(y) {
+    if (y.held) return `${y.name || 'Arcade'} ${HELD[y.place - 1] || 'high score'}: ${num(y.score || 0)}`; // "Pizza Tavern high score: 212"
+    const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim();
+  }
   // the cabinet shows only the trophies a player has won, as icons with no words
-  function trophyTile(y) { const tip = esc(trophyTip(y)); return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}">${trophyIcon(y.kind, y.place)}</span>`; }
+  // an Arcade trophy also knows its machine, so its tip can lead there ("Think you can beat it?")
+  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/' };
+  function trophyTile(y, mine) {
+    const tip = esc(trophyTip(y)), go = y.held && MACHINE[y.kind];
+    return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}"${go ? ` data-go="${go}" data-gotext="${mine ? 'Go defend it' : 'Think you can beat it?'}"` : ''}>${trophyIcon(y.kind, y.place)}</span>`;
+  }
   function cabinetHtml(p) {
     const ts = p.trophies || [];
     return `<p class="step">Trophy Cabinet</p>
-      ${ts.length ? `<div class="tros">${ts.map(trophyTile).join('')}</div>` : '<p class="muted cabempty">Win a tournament to earn a trophy.</p>'}`;
+      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament or hold an Arcade high score to earn a trophy.</p>'}`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};

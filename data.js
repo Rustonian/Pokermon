@@ -272,6 +272,7 @@
       stressed_mom:     { name: 'Stressed Mom', icon: '🤦‍♀️', ability: "Mom's Taxi", attacks: ['Hot Cocoa', 'Anxiety Attack'] },
       kraken:           { name: 'Kraumpus', icon: '👹', attacks: ['Birch Slap', 'Into the Sack'] },
       street_rat:       { name: 'Ugly Sweater', icon: '👕🎄', attacks: ['Scratchy Wool', 'Party Pooper'] },
+      barbarian:        { name: 'Nutcracker', icon: '💂', attacks: ['March', 'Shell Crack'] }, // so the Rat King's Sworn Enemy is the Nutcracker
     },
     activities: {},
     only: ['grinch', 'xmas_tree', 'sugar_plum', 'coal'],
@@ -286,7 +287,6 @@
         ghost:            { name: 'Ghost of Christmas Past', short: 'Christmas Past', icon: '👻', ability: 'Thin Air', attacks: ['Rattling Chains', 'Old Regrets'] },
         gypsy:            { name: 'Three Wise Men', icon: '🐫', ability: 'Follow the Star', attacks: ['Star of Wonder', 'Gold or Myrrh'] },
         shapeshifter:     { name: 'Regifter', icon: '🎁', attacks: ['Paper Cut', 'Regift'] },
-        barbarian:        { name: 'Nutcracker', icon: '💂', attacks: ['March', 'Shell Crack'] },
         poison_oak:       { name: 'Mistletoe', icon: '🌿⚪', ability: 'Prickly', attacks: ['Poison Kiss', 'Holly Slam'] },
         snapping_turtle:  { name: 'Deviled Eggs', icon: '🥚😈', attacks: ['Hard Boiled', 'Flatulence'] },
         volcanic_rock:    { name: 'Yule Log', icon: '🪵', ability: 'Hardwood', attacks: ['Ember', 'Chimney Fire'] },

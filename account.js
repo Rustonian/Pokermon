@@ -277,6 +277,14 @@
     return (data || []).reverse();
   };
   A.gameSay = async (id, text) => { const { data, error } = await sb.rpc('game_say', { p_game: id, p_text: text }); if (error) fail(error); return data; };
+  // reactions on a saved game's chat (section 25 of schema.sql): the Tavern's six, between the two players
+  A.gameReacts = async ids => {
+    if (!ids.length) return [];
+    const { data, error } = await sb.from('game_chat_reacts').select('line_id, user_id, kind').in('line_id', ids);
+    if (error) fail(error);
+    return data || [];
+  };
+  A.gameReact = async (id, kind) => { const { data, error } = await sb.rpc('game_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavern = async () => {
     // messages and beer orders only (Dec 8); older win, badge and gauntlet lines are left out
     const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', ['say', 'beer']).order('id', { ascending: false }).limit(100);

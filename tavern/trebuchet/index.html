@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c1424">
+<meta name="robots" content="noindex">
+<title>Trebuchet of the Dead · Motley52 Arcade</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="trebuchet.css?v=11">
+<link rel="stylesheet" href="../../arcade/cabinet.css?v=4">
+</head>
+<body>
+<main id="treb">
+  <nav class="topbar" aria-label="Ways out and coins">
+    <a class="tb" href="../../"><span aria-hidden="true">◀</span> <span class="w">Back to </span><span class="c">cards</span></a>
+    <span class="tbr">
+      <button class="tb icon" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
+      <button class="tb gold" type="button" data-arc-coin disabled>Add a coin</button>
+      <a class="tb" href="../../arcade/"><span class="w">Back to </span><span class="c">arcade</span></a>
+    </span>
+  </nav>
+
+  <div class="marquee"><h1><b>Trebuchet</b><small>of the Dead</small></h1></div>
+
+  <div class="hud">
+    <div><span>Score</span><b id="score">0</b></div>
+    <div><span>Wave</span><b id="wave">-</b></div>
+    <div><span>Lives</span><b id="lives" class="lives">♥♥♥</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+    <div class="cr"><span>Credits</span><b data-arc-credits="n">--</b></div>
+  </div>
+
+  <div class="bezel">
+    <div class="stage">
+      <canvas id="field" aria-label="The field"></canvas>
+      <div class="overlay" id="startCard">
+        <div class="title">Hold the line</div>
+        <div data-arc="Start"></div>
+      </div>
+      <div class="overlay hidden" id="overCard">
+        <div class="fell"><small>Here fell</small><b id="tombName"></b></div>
+        <div class="graves" id="graves">
+          <div class="tomb"><small>Points</small><b id="tPoints">0</b></div>
+          <div class="tomb"><small>Smashed</small><b id="tSmashed">0</b></div>
+          <div class="tomb"><small>Waves held</small><b id="tWaves">0</b></div>
+          <div class="tomb"><small>Headshots</small><b id="tHeads">0</b></div>
+        </div>
+        <i class="epitaph" id="epitaph"></i>
+        <div data-arc="Play again"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="deck">
+  <div class="pad" id="pad">
+    <div class="move">
+      <button class="key" id="left" type="button" aria-label="Push left">◀</button>
+      <button class="key" id="right" type="button" aria-label="Push right">▶</button>
+    </div>
+    <div class="mid">
+      <button class="fire" id="fire" type="button"><span class="fill" id="fireFill"></span><span class="label" id="fireLabel">FIRE</span></button>
+      <button class="bomb" id="bomb" type="button" aria-label="Throw a bomb"><span class="label">BOMB</span><span class="left" id="bombLeft"></span></button>
+    </div>
+    <div class="lever" id="lever" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Lever: how far the rock flies" aria-valuemin="1" aria-valuemax="5" aria-valuenow="3">
+      <small>Far</small>
+      <div class="slot" id="slot"><div class="ticks" id="ticks"></div><span class="handle" id="handle"></span></div>
+      <small>Near</small>
+    </div>
+  </div>
+  </div>
+
+</main>
+<script src="../../config.js?v=1"></script>
+<script src="../../arcade/cabinet.js?v=5"></script>
+<script src="logic.js?v=11"></script>
+<script src="trebuchet.js?v=12"></script>
+</body>
+</html>

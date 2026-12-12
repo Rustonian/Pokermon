@@ -953,6 +953,17 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
 @keyframes tavbob { 50% { transform: rotate(-8deg) translateY(-1px); } }
 @media (prefers-reduced-motion: reduce) { .tavmus.on .emo { animation: none; } }
 .tavmus:focus-visible { outline: 2px solid #f6d79a; outline-offset: 2px; }
+/* the Arcade's door beside the fiddle (Dec 11): the same round button, in full color, never glowing or moving */
+.tavmus.tavarc { opacity: .9; }
+.tavmus.tavarc .emo { filter: none; animation: none; }
+.tavtop.solo { grid-template-columns: 96px 1fr 96px; }
+.tavtopr { justify-self: end; display: flex; gap: 8px; }
+/* quiet lines that lead to the Arcade: the foot of the in-game menu and of the wallet */
+.sheet-panel p.arclink { margin: 10px 0 0; text-align: center; }
+.sheet-panel p.arclink .link { margin: 0; font-size: 12.5px; color: var(--dim); }
+/* a tapped Arcade trophy: its tip carries a link to the machine */
+.tip.golink { pointer-events: auto; text-align: center; }
+.tip .tipgo { display: block; margin: 6px auto 0; padding: 2px 4px; font-size: 13px; font-weight: 700; color: var(--gold); cursor: pointer; }
 
 /* ---------- Games tab ---------- */
 .lobby.gtab { padding-top: 0; max-width: 420px; margin: 0 auto 18px; }
@@ -1295,6 +1306,22 @@ html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28p
 .desk .tabbar.ingame .npin { width: 32px; height: 32px; }
 .desk .tabbar.ingame .npin svg { width: 26px; height: 26px; }
 @media (prefers-reduced-motion: reduce) { .npin { animation: none; } }
+/* Dec 11: games you pinned stay in the menu whoever's move it is. Not your move: a quiet ring, no pulse. A small pin marks them. */
+.npin.idle { animation: none; border-color: #ffffff55; color: #ffffffb0; }
+.npin.idle svg { opacity: .8; }
+.npin.here { animation: none; border-color: var(--text, #fff); cursor: default; }
+.npin.here:hover { transform: none; }
+.npin .npk { position: absolute; right: -6px; top: -6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #2a1c05; box-shadow: 0 1px 3px #0007; }
+.npin .npk svg { width: 10px; height: 10px; opacity: 1; }
+.npin.idle .npk { background: #d9d9d9; }
+/* the pin button at the right end of each game in play on the Games tab (desktop) */
+.growp { position: relative; }
+.growp > .opt { padding-right: 64px !important; }
+.gpin { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); margin-top: 3px; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: transparent; border: 1px solid transparent; color: var(--text); opacity: .4; transition: opacity .12s, background .12s, border-color .12s; }
+.gpin:hover { opacity: 1; background: #ffffff14; border-color: var(--line); }
+.gpin.on { opacity: 1; color: var(--gold); background: #00000030; border-color: var(--gold); }
+.gpin svg { width: 18px; height: 18px; }
 .desk .gtab .gtop { display: none; }
 
 /* Tavern: no title; who's here, On tap and info sit beside the fiddle; coins live in the menu */
@@ -1700,3 +1727,28 @@ html.desk #app:has(> .tabbar.ingame) .dmain { min-height: calc(100dvh - 73px); }
 /* the strip is as wide as the window, scrollbar gutters included; the page clips the spare so nothing scrolls sideways */
 html.desk:not(:has(.tavroom)) { overflow-y: auto; }
 html.desk:not(:has(.tavroom)) body { overflow-x: clip; }
+
+/* ---------- reactions in a game's chat (Dec 11): the Tavern's six, on the bubbles (phones) and the lines (computers) ---------- */
+.chatlist .treacts { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.chatlist .trx { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: 700 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
+.chatlist .trx .emo { width: 15px; height: 15px; vertical-align: 0; }
+.chatlist .trx.on { border-color: var(--gold); background: #f2c14e2e; box-shadow: 0 0 8px #f2c14e40; }
+.chatlist .rxbar { display: none; gap: 2px; margin-top: 5px; padding: 3px; width: max-content; max-width: 100%; border-radius: 22px; background: var(--well); border: 1px solid var(--line); box-shadow: 0 4px 16px #000a; }
+.chatlist .cmsg.rxpick .rxbar { display: flex; animation: rxpop .14s ease-out; }
+.chatlist .cmsg.rxpick .cb { box-shadow: 0 0 0 2px #f2c14e66; }
+.chatlist .cmsg[data-cm] .cb { cursor: pointer; }
+.chatlist .rxb { width: 40px; height: 36px; border: 0; border-radius: 18px; background: none; cursor: pointer; padding: 0; touch-action: manipulation; transition: transform .1s; }
+.chatlist .rxb .emo { width: 24px; height: 24px; vertical-align: middle; }
+.chatlist .rxb.on { background: #f2c14e33; }
+.chatlist .rxb:active { transform: scale(1.25); }
+.desk .dmid .chatlist .cl { position: relative; }
+.desk .dmid .chatlist .cl .treacts { margin: 0 0 0 6px; gap: 3px; vertical-align: top; flex-wrap: nowrap; }
+.desk .dmid .chatlist .cl .trx { height: 15px; padding: 0 4px; gap: 2px; font-size: 10px; border-radius: 8px; }
+.desk .dmid .chatlist .cl .trx .emo { width: 11px; height: 11px; }
+.desk .dmid .chatlist .cl .trx b { color: inherit; }
+.desk .dmid .chatlist .cl:hover { background: #ffffff0a; }
+.desk .dmid .chatlist .cl[data-cm]:hover .rxbar { display: flex; position: absolute; right: 0; top: 0; margin: 0; padding: 0 3px; gap: 0; border-radius: 9px; }
+.desk .dmid .chatlist .cl .rxb { width: 22px; height: 15px; border-radius: 8px; line-height: 0; }
+.desk .dmid .chatlist .cl .rxb .emo { width: 12px; height: 12px; }
+.desk .dmid .chatlist .cl .rxb:hover { background: #ffffff1f; transform: scale(1.2); }
+@media (prefers-reduced-motion: reduce) { .chatlist .cmsg.rxpick .rxbar { animation: none; } }
