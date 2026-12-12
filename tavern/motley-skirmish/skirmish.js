@@ -33,6 +33,17 @@
   var floaters = [], pings = [], fx = [], decals = [], flash = 0;
   var lastPanel = '', lastHud = ['', ''];
   var FORT_NAME = ['Left fort', 'Right fort'];
+  var popEl = document.getElementById('pop'), tipEl = document.getElementById('tip'), overEl = document.getElementById('over'), overCard = document.getElementById('overCard');
+  var btnSound = document.getElementById('btnSound');
+  var pop = null;                 // the menu beside what you clicked: { type:'sel', kind, id } or { type:'order', x, y, title, choices, burst }
+  var popTower = false;           // the mouse is on the tower line of a lot's menu
+  var lastPop = '', lastTip = '';
+  var rest = { id: null, t: 0 };  // which unit the mouse is resting on, and for how long
+  var alerts = [];                // news for the forts you run: { text, age, color }
+  var watch = {};                 // what things looked like a moment ago, to notice trouble
+  var tally = null;               // what each fort trained, built and lost, for the card at the end
+  var overShown = false;
+  var soundOn = true, audio = null;
   var WALL_NAME = ['top wall', 'right wall', 'bottom wall', 'left wall'];
 
   /* ---------- colors: every character has a main set [0] and an alternate set [1] ---------- */
@@ -851,6 +862,12 @@
     things.sort(function (a, b) { return a.y - b.y; });
     var ids = sel && sel.kind === 'units' ? sel.ids : [];
     state.units.forEach(function (u) { if (ids.indexOf(u.id) >= 0) drawReach(u); });
+    drawTowerReach();
+    if (pop && pop.type === 'order' && pop.burst) {        // where the fireball would burst, while its menu is open
+      ctx.save(); ctx.strokeStyle = ctx.fillStyle = '#ff8a3a'; ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(pop.burst.x * CELL, pop.burst.y * CELL, TUNE.bombRadius * CELL, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1; ctx.stroke(); ctx.restore();
+    }
     if (aiming !== null) {                                 // where the fireball would burst
       var au = null; state.units.forEach(function (u) { if (u.id === aiming && u.hp > 0) au = u; });
       if (!au || !L.bombReady(state, au)) aiming = null;
@@ -874,9 +891,10 @@
     drawFx();
 
     for (i = 0; i < pings.length; i++) {
-      var pg = pings[i], a = 1 - pg.age / 0.5;
+      var pg = pings[i], a = 1 - pg.age / (pg.big ? 1.2 : 0.5);
       ctx.strokeStyle = (pg.red ? 'rgba(255,90,70,' : 'rgba(255,255,255,') + a.toFixed(2) + ')'; ctx.lineWidth = 2;
-      ctx.strokeRect(pg.x - 4 - pg.age * 20, pg.y - 4 - pg.age * 20, 8 + pg.age * 40, 8 + pg.age * 40);
+      var grow = pg.big ? 70 : 20;
+      ctx.strokeRect(pg.x - 4 - pg.age * grow, pg.y - 4 - pg.age * grow, 8 + pg.age * grow * 2, 8 + pg.age * grow * 2);
     }
     ctx.font = 'bold 13px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
     for (i = 0; i < floaters.length; i++) {
@@ -903,6 +921,14 @@
       ctx.fillStyle = '#ffd76a'; ctx.font = 'bold 17px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(banner.text, W / 2, 75);
       ctx.globalAlpha = 1;
     }
+    ctx.font = 'bold 13px "Trebuchet MS", sans-serif'; ctx.textAlign = 'left';
+    for (i = 0; i < alerts.length; i++) {                     // news for your fort, stacked down the left edge
+      var al = alerts[i], aw = ctx.measureText(al.text).width + 20, ay = 14 + i * 28;
+      ctx.globalAlpha = Math.min(1, (7 - al.age) * 1.5);
+      ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(12, ay, aw, 23);
+      ctx.fillStyle = al.color; ctx.fillRect(12, ay, 4, 23); ctx.fillText(al.text, 24, ay + 16);
+    }
+    ctx.globalAlpha = 1; ctx.textAlign = 'center';
     if (flash > 0) { ctx.fillStyle = 'rgba(255,244,214,' + flash.toFixed(2) + ')'; ctx.fillRect(0, 0, W, H); }
     if (state.winner !== null) {
       ctx.fillStyle = '#0d0b0acc'; ctx.fillRect(0, H / 2 - 60, W, 120);
@@ -927,13 +953,38 @@
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
         '<span class="fort">' + whoIs(side) + ': ' + tm.name + '</span>' +
         '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span> <span class="rate' + (rate <= 0 ? ' cut' : '') + '">' + (rate > 0 ? '+' + rate.toFixed(1) + '/s' : 'cut off') + '</span></span>' +
-        '<span class="chip">Units ' + L.unitCount(state, side) + '/' + TUNE.maxUnits + '</span>';
+        '<span class="chip' + (L.unitCount(state, side) >= TUNE.maxUnits ? ' full' : '') + '">Army ' + L.unitCount(state, side) + '/' + TUNE.maxUnits + '</span>';
       if (!brains[side]) {
+        var hc = L.hordeCount(state, side), tc = L.towerCount(state, side), idle = idleOf(side).length;
+        html += '<span class="chip small' + (hc >= TUNE.hordeMax ? ' full' : '') + '">Horde ' + hc + '/' + TUNE.hordeMax + '</span>' +
+          '<span class="chip small' + (tc >= TUNE.towerMax ? ' full' : '') + '">Towers ' + tc + '/' + TUNE.towerMax + '</span>' +
+          '<span class="chip small">' + heroChip(side) + '</span>' +
+          '<button type="button" class="buy" data-idle="' + side + '"' + (idle ? '' : ' disabled') + ' title="Select everyone with nothing to do">Idle ' + idle + '</button>';
         var basic = L.trainList(state, { home: side })[0], q = state.homes[side].queue.length;
         html += '<button type="button" class="buy" data-buy="' + side + '"' + (basic.ok ? '' : ' disabled title="' + esc(basic.why || '') + '"') + '>+ ' + esc(basic.name) + ' (' + basic.cost + ')' + (q ? ' x' + q : '') + '</button>';
       }
       if (html !== lastHud[side]) { hudEls[side].innerHTML = html; hudEls[side].className = 'sidebox ' + sd.team + (side ? ' right' : ''); lastHud[side] = html; }
     }
+  }
+
+  function mmss(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
+  function mine(side) { return side >= 0 && !brains[side]; }
+  /* Fighters and spare hands with nothing to do. Tenders, repairers, guards and anyone told to hold are busy. */
+  function idleOf(side) {
+    return state.units.filter(function (u) {
+      return u.side === side && u.hp > 0 && !u.charge && !u.haul && u.cls !== 'fixer' && !u.stance && !u.dest && !u.target && !u.path.length;
+    });
+  }
+  function heroOf(side) { var h = null; state.units.forEach(function (u) { if (u.side === side && u.hp > 0 && KINDS[u.kind].hero) h = u; }); return h; }
+  function heroChip(side) {
+    var sd = state.sides[side], k = KINDS[sd.hero], hu = heroOf(side);
+    if (hu) {
+      if (k.power && k.power.type === 'bomb') return hu.inciteCd > 0 ? 'Fireball in ' + mmss(hu.inciteCd * TUNE.slow) : '<b class="go">Fireball ready</b>';
+      return esc(k.name) + ' ' + Math.ceil(100 * hu.hp / hu.maxHp) + '%';
+    }
+    if (sd.heroUsed) return state.homes[side].queue.some(function (q) { return KINDS[q.kind].hero; }) ? 'Hero in training' : 'Hero fallen';
+    if (state.time < TUNE.heroAt) return 'Hero in ' + mmss(TUNE.heroAt - state.time);
+    return '<b class="go">Hero ready</b>';
   }
 
   function unitStatus(u) {
@@ -966,7 +1017,7 @@
 
   function panelHtml() {
     if (!state) return '';
-    if (!sel) return '<span class="hint">Click a keep to train Peasants or Zombies. Click a lot to build a Tavern or Crypt for fighters, a Workshop or Forge for artillery, or a tower for shooters, then click it to train. Drag a box around units, then right-click: the ground to march, an enemy to attack. The game runs slow on purpose: use the Speed button to hurry a test.</span>';
+    if (!sel) return '<span class="hint">Click your keep, a lot or a building and a menu opens beside it. Drag a box around units, or double-click one to take all of its kind, then right-click: the ground to march, an enemy to attack, a plot to tend, one of your own to guard. Rest the mouse on a unit to see what it is good at. The game runs slow on purpose: use the Speed button to hurry a test.</span>';
     var h = '', side, tm, sd;
     if (sel.kind === 'home') {
       side = sel.side; sd = state.sides[side]; tm = TEAMS[sd.team];
@@ -1063,7 +1114,7 @@
         var vacant = ['garden', 'field'].some(function (nm) { var pl = nm === 'field' ? state.fields[sd0] : state.gardens[sd0]; return pl.exists && pl.hp > 0 && !L.tenderOf(state, sd0, nm); });
         h += '<button data-act="haul"' + (idle && vacant ? '' : ' disabled') + '>Tend ' + (teamOf(sd0) === 'evil' ? 'a boneyard' : 'a plot') + '</button>';
         h += '<span class="hint">One on each of the two plots at home brings in full income and does not fight. Right-click an open plot in the field to send one there for more.</span>';
-      } else h += '<span class="hint">Right-click the ground to march: they fight what they meet. Hold Shift to run without stopping. Right-click an enemy, a building or a plot to attack it.</span>';
+      } else h += '<span class="hint">Right-click the ground to march: they fight what they meet. Hold Shift to run without stopping. Right-click an enemy, a building or a plot to attack it, or one of your own to guard it.</span>';
     }
     return h;
   }
@@ -1078,13 +1129,254 @@
   function drawPanel() {
     var h = panelHtml(), ss = selSide();
     if (ss >= 0 && brains[ss]) h = h.replace(/<button /g, '<button disabled ') + '<span class="hint">' + (brains[ss].remote ? 'Your friend runs this fort.' : 'The computer runs this fort.') + '</span>';
+    else if (sel && (sel.kind === 'home' || sel.kind === 'lot')) h = h.replace(/<button [^>]*>[^<]*<\/button>/g, '').replace(/<span class="why">[^<]*<\/span>/g, '') + (pop ? '' : '<span class="hint">Click it again for its menu.</span>');
     if (h !== lastPanel) { panel.innerHTML = h; lastPanel = h; }
   }
 
-  panel.addEventListener('pointerdown', function (e) {
+  /* ---------- the menu beside what you clicked ---------- */
+  function secs(t) { return Math.round(t * TUNE.slow) + 's'; }
+  var JOB = {
+    swarm: { job: 'Horde', beats: 'Shooters, artillery', loses: 'Bruisers, towers', note: 'Horde. Beats shooters and artillery.' },
+    knight: { job: 'Kitted horde', even: 'Even against everyone' },
+    shooter: { job: 'Shooter', beats: 'Bruisers', loses: 'The horde', note: 'Shooter. Beats bruisers.' },
+    bruiser: { job: 'Bruiser', beats: 'The horde', loses: 'Shooters', note: 'Bruiser. Beats the horde.' },
+    siege: { job: 'Artillery', beats: 'Walls and buildings', loses: 'The horde', note: 'Artillery. The only thing that cracks a wall.' },
+    healer: { job: 'Healer', does: 'Mends everyone close by', note: 'Healer. Mends everyone close by.' },
+    idiot: { job: 'Horde leader', does: 'Turns the horde near him and sends it at the enemy keep', note: 'Turns the horde near him and sends it at the enemy keep.' },
+    fixer: { job: 'Repairer', does: 'Mends cracked walls. Does not fight', note: 'Mends cracked walls. Does not fight.' },
+    hero: { job: 'Hero', beats: 'Everyone in reach of each swing', loses: 'Nothing counters a hero' }
+  };
+  function kindNote(kind) {
+    var k = KINDS[kind];
+    if (k.hero) return k.power ? (k.power.type === 'heal' ? 'Hero. Heals everyone near him.' : k.power.type === 'bomb' ? 'Hero. Throws a long-range fireball.' : 'Hero. Hurts every enemy near him.') : 'Hero. Double the health.';
+    if (k.cls === 'siege') return k.dmg >= 100 ? 'Heavy artillery. Cracks walls from far off.' : 'Light artillery. Cracks walls from a long way.';
+    return (JOB[k.cls] || {}).note || '';
+  }
+  function hitWord(u) {
+    var k = KINDS[u.kind];
+    if (!k.dmg) return 'None';
+    if (k.hero) return 'Crushing';
+    if (k.cls === 'siege') return k.dmg >= 100 ? 'Crushing' : 'Heavy';
+    var each = (k.dmg + (u.weapon ? TUNE.weaponDmg : 0)) / k.cd;
+    return each < 7 ? 'Weak' : each < 14 ? 'Light' : 'Solid';
+  }
+  function reachWord(r) { return !r ? 'None' : r <= 1.2 ? 'Touch' : r <= 3 ? 'Short' : r <= 5 ? 'Medium' : r <= 8 ? 'Long' : 'Far'; }
+
+  function optBtn(attrs, name, cost, time, note, ok, why, side) {
+    var sd = state.sides[side], tm = TEAMS[sd.team], need = cost - Math.floor(sd.money);
+    if (!ok && /^Not enough/.test(why || '') && need > 0) why = 'Need ' + need + ' more ' + tm.money;
+    return '<button type="button" class="opt" ' + attrs + (ok ? '' : ' disabled') + '><span class="on1"><b>' + esc(name) + '</b><span class="cost">' + cost + ' ' + tm.money + (time ? ', ' + secs(time) : '') + '</span></span>' +
+      (note ? '<span class="note">' + esc(note) + '</span>' : '') + (!ok && why ? '<span class="why">' + esc(why) + '</span>' : '') + '</button>';
+  }
+  function queueLine(q) {
+    if (!q.length) return '';
+    var done = 1 - Math.max(0, q[0].timer) / KINDS[q[0].kind].time;
+    return '<div class="q">Training ' + esc(KINDS[q[0].kind].name) + (q.length > 1 ? ', and ' + (q.length - 1) + ' waiting' : '') + '<span class="bar"><i style="width:' + Math.round(done * 20) * 5 + '%"></i></span></div>';
+  }
+  function trainOpts(where, attrs, side) {
+    return L.trainList(state, where).map(function (o) { return optBtn('data-act="train" ' + attrs + ' data-kind="' + o.kind + '"', o.name, o.cost, KINDS[o.kind].time, kindNote(o.kind), o.ok, o.why, side); }).join('');
+  }
+  function popHtml() {
+    if (!pop || !state) return '';
+    var h = '', side, tm;
+    if (pop.type === 'order') {
+      h += '<div class="ptitle">' + esc(pop.title) + '</div>';
+      pop.choices.forEach(function (c, n) { h += '<button type="button" class="opt" data-act="choice" data-n="' + n + '"><span class="on1"><b>' + esc(c.label) + '</b></span>' + (c.note ? '<span class="note">' + esc(c.note) + '</span>' : '') + '</button>'; });
+      return h;
+    }
+    if (!sel) return '';
+    if (sel.kind === 'home') {
+      side = sel.side; tm = TEAMS[teamOf(side)];
+      h += '<div class="ptitle">' + esc(tm.home) + '</div>';
+      h += trainOpts({ home: side }, 'data-home="' + side + '"', side) + queueLine(state.homes[side].queue);
+    } else if (sel.kind === 'lot') {
+      var lot = state.lots[sel.id], b = lot.building; side = lot.side; tm = TEAMS[teamOf(side)];
+      if (!b) {
+        var basic = KINDS[tm.basic].name, notes = { army: 'Trains the leader, bruiser, healer and repairer.', shop: 'Makes the artillery. Sells weapons and armor for your ' + basic + 's.', tower: 'Shoots what comes near, and trains your shooters. The ring shows its reach.' };
+        h += '<div class="ptitle">Build here</div><div class="psub">' + (lot.inside ? 'Inside the walls: safe until a wall falls.' : 'Outside the walls: anyone can attack it.') + '</div>';
+        L.buildOptions(state, lot.id).forEach(function (o) { h += optBtn('data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"', o.name, o.cost, o.type === 'tower' ? TUNE.towerBuildTime : TUNE.armyBuildTime, notes[o.type], o.ok, o.why, side); });
+      } else {
+        h += '<div class="ptitle">' + esc(b.type === 'tower' ? tm.tower : b.type === 'shop' ? tm.shop : tm.army) + '</div>';
+        if (!b.done) h += '<div class="q">Being built<span class="bar"><i style="width:' + Math.round(b.progress * 20) * 5 + '%"></i></span></div>';
+        else {
+          h += trainOpts({ lot: lot.id }, 'data-lot="' + lot.id + '"', side);
+          if (b.type === 'shop') L.equipOptions(state, lot.id).forEach(function (o) {
+            h += optBtn('data-act="equip" data-lot="' + lot.id + '" data-what="' + o.what + '"', o.name, o.cost, 0, o.what === 'weapon' ? 'Three random ' + KINDS[tm.basic].name + 's hit harder.' : 'Three random ' + KINDS[tm.basic].name + 's get more health.', o.ok, o.why, side);
+          });
+          h += queueLine(b.queue);
+        }
+        h += '<button type="button" class="opt minor" data-act="tear" data-lot="' + lot.id + '">Tear down</button>';
+      }
+    }
+    return h;
+  }
+  /* Where a spot on the map is inside the stage, so a menu or card can sit beside it. */
+  function placeBy(el, x0, x1, y) {
+    var r = canvas.getBoundingClientRect(), st = canvas.parentNode.getBoundingClientRect(), k = r.width / W;
+    var right = r.left - st.left + x1 * k, left = r.left - st.left + x0 * k, top = r.top - st.top + y * k, w = el.offsetWidth, hh = el.offsetHeight;
+    var X = right + 8; if (X + w > st.width - 4) X = left - 8 - w; if (X < 4) X = 4;
+    el.style.left = Math.round(X) + 'px'; el.style.top = Math.round(Math.max(4, Math.min(top, st.height - hh - 4))) + 'px';
+  }
+  function drawPop() {
+    if (pop && pop.type === 'sel' && !(sel && sel.kind === pop.kind && (sel.kind === 'home' ? sel.side : sel.id) === pop.id && mine(selSide()))) pop = null;
+    if (pop && state.winner !== null) pop = null;
+    var h = popHtml();
+    if (!h) { pop = null; popTower = false; }
+    if (h !== lastPop) { popEl.innerHTML = h; lastPop = h; popEl.classList.toggle('hidden', !h); }
+    if (!h) return;
+    if (pop.type === 'order') placeBy(popEl, pop.x, pop.x, pop.y);
+    else { var rc = sel.kind === 'home' ? state.homes[sel.side].rect : state.lots[sel.id].rect; placeBy(popEl, rc.x * CELL, (rc.x + rc.w) * CELL, rc.y * CELL - 8); }
+  }
+  function openPop() { pop = sel && (sel.kind === 'home' || sel.kind === 'lot') && mine(selSide()) ? { type: 'sel', kind: sel.kind, id: sel.kind === 'home' ? sel.side : sel.id } : null; }
+  /* A tower's reach: on a tower you have selected, and on an empty lot while its menu is open. */
+  function drawTowerReach() {
+    if (!sel || sel.kind !== 'lot') return;
+    var lot = state.lots[sel.id], b = lot.building, strong = !!b || popTower;
+    if (b ? b.type !== 'tower' : !(pop && pop.type === 'sel')) return;
+    var cx = (lot.rect.x + 1.5) * CELL, cy = (lot.rect.y + 1.5) * CELL;
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = '#bfe9ff'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -clock * 10;
+    ctx.globalAlpha = strong ? 0.1 : 0.04; ctx.beginPath(); ctx.arc(cx, cy, TUNE.towerRange * CELL, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = strong ? 0.85 : 0.4; ctx.stroke(); ctx.setLineDash([]);
+    if (!b) { ctx.globalAlpha = strong ? 1 : 0.6; ctx.font = 'bold 12px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.fillText("A tower's reach", cx, cy - TUNE.towerRange * CELL + 16 < 12 ? cy + TUNE.towerRange * CELL - 8 : cy - TUNE.towerRange * CELL + 16); }
+    ctx.restore();
+  }
+  popEl.addEventListener('mouseover', function (e) { var b = e.target.closest ? e.target.closest('button') : null; popTower = !!b && b.getAttribute('data-type') === 'tower'; });
+  popEl.addEventListener('mouseleave', function () { popTower = false; });
+  popEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  popEl.addEventListener('pointerdown', function (e) {
     var b = e.target.closest ? e.target.closest('button') : null;
-    if (!b || b.disabled || !state) return;
-    if (selSide() >= 0 && brains[selSide()]) return;
+    if (!b || b.disabled || !state || !pop) return;
+    if (b.getAttribute('data-act') === 'choice') { var c = pop.choices[+b.getAttribute('data-n')]; pop = null; if (c) c.run(); return; }
+    if (!mine(selSide())) return;
+    doAct(b);
+    if (b.getAttribute('data-act') === 'build' || b.getAttribute('data-act') === 'tear') pop = null;
+    lastPop = null; drawPop();
+  });
+
+  /* ---------- the card for the unit under the mouse ---------- */
+  function tipHtml(u) {
+    var k = KINDS[u.kind], j = JOB[k.cls] || { job: '' }, h = '';
+    function row(a, b) { return '<div class="row"><span>' + a + '</span><span>' + esc(b) + '</span></div>'; }
+    h += '<div class="tname">' + esc(k.name) + '</div><div class="tjob">' + esc(k.cls === 'siege' ? (k.dmg >= 100 ? 'Heavy artillery' : 'Light artillery') : k.cls === 'swarm' && !k.cost ? 'Turned horde' : j.job) + ', ' + esc(whoIs(u.side) === 'You' ? 'yours' : brains[0] || brains[1] ? "the enemy's" : FORT_NAME[u.side].toLowerCase()) + '</div>';
+    h += row('Health', Math.ceil(u.hp) + ' of ' + u.maxHp) + '<div class="bar"><i style="width:' + Math.round(100 * u.hp / u.maxHp) + '%"></i></div>';
+    if (k.dmg) h += row('Hit', hitWord(u)) + row('Reach', reachWord(k.range));
+    if (u.haul) h += '<div class="does">Tending a plot. Does not fight while at it.</div>';
+    else if (k.power) h += '<div class="does">' + (k.power.type === 'heal' ? 'Heals everyone near him.' : k.power.type === 'bomb' ? 'Throws a fireball a long way.' : 'Hurts every enemy near him.') + '</div>';
+    if (j.does) h += '<div class="does">' + esc(j.does) + '.</div>';
+    if (j.even) h += '<div class="does">' + esc(j.even) + '.</div>';
+    if (j.beats) h += row('Beats', j.beats) + row('Loses to', j.loses);
+    if (u.weapon || u.armor) h += '<div class="does">Carries ' + (u.weapon && u.armor ? 'a weapon and armor' : u.weapon ? 'a weapon' : 'armor') + '.</div>';
+    return h;
+  }
+  function drawTip(real) {
+    var hv = !mouse.down && state.winner === null ? hoverThing() : null, u = hv && hv.kind === 'unit' ? L.unitById(state, hv.id) : null;
+    if (!u) { rest.id = null; rest.t = 0; }
+    else if (rest.id !== u.id) { rest.id = u.id; rest.t = 0; }
+    else rest.t += real;
+    var h = u && rest.t >= 0.3 ? tipHtml(u) : '';
+    if (h !== lastTip) { tipEl.innerHTML = h; lastTip = h; tipEl.classList.toggle('hidden', !h); }
+    if (h) { var bx = unitBox(u); placeBy(tipEl, bx.x - 2, bx.x + bx.w + 2, bx.y - 30); }
+  }
+
+  /* ---------- news for the forts you run ---------- */
+  function beep(tone) {
+    if (!soundOn) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      var t0 = audio.currentTime, notes = tone === 'good' ? [660, 880] : tone === 'pirate' ? [220, 196, 165] : [330, 262];
+      notes.forEach(function (f, n) {
+        var o = audio.createOscillator(), g = audio.createGain(), at = t0 + n * 0.14;
+        o.type = 'square'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.04, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.13);
+        o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.15);
+      });
+    } catch (err) { /* no sound on this browser: the words still show */ }
+  }
+  btnSound.addEventListener('click', function () { soundOn = !soundOn; btnSound.textContent = soundOn ? 'Sound on' : 'Sound off'; if (soundOn) beep('good'); });
+  /* text finishes the sentence "Your ...". With both forts yours, it names the fort instead. */
+  function alertMe(side, text, x, y, tone) {
+    if (!mine(side)) return;
+    alerts.push({ text: (!brains[0] && !brains[1] ? FORT_NAME[side] + ': ' : 'Your ') + text, age: 0, color: tone === 'good' ? '#9fd08a' : '#ff9a7a' });
+    if (alerts.length > 5) alerts.shift();
+    if (x !== undefined) pings.push({ x: x * CELL, y: y * CELL, age: 0, red: tone !== 'good', big: true });
+    beep(tone);
+  }
+  /* Look for trouble since the last frame: something of yours losing health, a tender gone, a hero or a fireball ready. */
+  function watchFor() {
+    var t = state.time, i, seen = {};
+    function hurt(key, hp, side, text, x, y, gone) {
+      var w = watch[key];
+      seen[key] = true;
+      if (w && hp < w.hp - 0.01) {
+        if (hp <= 0) { if (gone) alertMe(side, gone, x, y); }
+        else if (t - w.at > 20) { alertMe(side, text, x, y); w.at = t; }
+      }
+      watch[key] = { hp: hp, at: w ? w.at : -99 };
+    }
+    for (i = 0; i < state.sections.length; i++) {
+      var sec = state.sections[i], cells = MAP.sectionCells[i], mid = cells[cells.length >> 1];
+      if (!sec.broken) hurt('s' + i, sec.hp, sec.side, WALL_NAME[sec.k] + ' is under attack', mid.x + 0.5, mid.y + 0.5);
+    }
+    for (i = 0; i < 2; i++) {
+      var hr = state.homes[i].rect, tm = TEAMS[teamOf(i)];
+      hurt('h' + i, state.homes[i].hp, i, tm.home.toLowerCase() + ' is under attack', hr.x + 1.5, hr.y + 1.5);
+      [['garden', state.gardens[i]], ['field', state.fields[i]]].forEach(function (pl) {
+        if (pl[1].exists) hurt(pl[0] + i, pl[1].hp, i, 'plot is being trampled', pl[1].rect.x + 1.5, pl[1].rect.y + 1.5, 'plot is ruined');
+      });
+      if (!watch['hero' + i] && t >= TUNE.heroAt && !state.sides[i].heroUsed) { watch['hero' + i] = { hp: 0, at: t }; alertMe(i, 'hero can be trained at the ' + tm.home.toLowerCase(), hr.x + 1.5, hr.y + 1.5, 'good'); }
+      seen['hero' + i] = true;
+    }
+    for (i = 0; i < state.lots.length; i++) {
+      var lot = state.lots[i], b = lot.building;
+      if (b) { var ltm = TEAMS[teamOf(lot.side)]; hurt('l' + i, b.hp, lot.side, (b.type === 'tower' ? ltm.tower : b.type === 'shop' ? ltm.shop : ltm.army) + ' is under attack', lot.rect.x + 1.5, lot.rect.y + 1.5); }
+    }
+    var tend = {};
+    state.units.forEach(function (u) {
+      if (u.hp <= 0) return;
+      if (u.haul) tend[u.id] = { side: u.side, x: u.x, y: u.y };
+      if (KINDS[u.kind].power && KINDS[u.kind].power.type === 'bomb') {
+        var key = 'b' + u.id, was = watch[key]; seen[key] = true;
+        if (was && was.hp > 0 && u.inciteCd <= 0) alertMe(u.side, 'fireball is ready', u.x, u.y, 'good');
+        watch[key] = { hp: u.inciteCd, at: t };
+      }
+    });
+    if (watch.tend) Object.keys(watch.tend).forEach(function (id) { if (!tend[id] && !L.unitById(state, +id)) { var o = watch.tend[id]; alertMe(o.side, 'tender was killed', o.x, o.y); } });
+    Object.keys(watch).forEach(function (k) { if (k !== 'tend' && !seen[k]) delete watch[k]; });
+    watch.tend = tend;
+  }
+
+  /* ---------- the card at the end of a match ---------- */
+  function newTally() { return { trained: {}, lost: {}, built: {}, razed: 0, walls: 0 }; }
+  function countList(o) {
+    var keys = Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }), n = 0;
+    keys.forEach(function (k) { n += o[k]; });
+    return n ? n + ' <span class="small">(' + keys.map(function (k) { return o[k] + ' ' + esc(k) + (o[k] > 1 && !/mob$|s$/.test(k) ? 's' : ''); }).join(', ') + ')</span>' : 'None';
+  }
+  function showOver() {
+    var w = state.winner, names = brains[0] || brains[1] ? [whoIs(0), whoIs(1)] : FORT_NAME;
+    var head = w < 0 ? 'A draw' : brains[0] || brains[1] ? (!brains[w] ? 'You win' : brains[w].remote ? 'Your friend wins' : 'The computer wins') : FORT_NAME[w] + ' wins';
+    function cells(fn) { return '<td>' + fn(0) + '</td><td>' + fn(1) + '</td>'; }
+    var h = '<h1>' + head + '</h1><p class="sub">' + (w < 0 ? '' : 'The ' + TEAMS[teamOf(1 - w)].home.toLowerCase() + ' of the ' + FORT_NAME[1 - w].toLowerCase() + ' fell at ' + mmss(state.time) + '.') + '</p>';
+    h += '<table><tr><th></th><th>' + esc(names[0]) + ': ' + TEAMS[teamOf(0)].name + '</th><th>' + esc(names[1]) + ': ' + TEAMS[teamOf(1)].name + '</th></tr>';
+    h += '<tr><td>Trained</td>' + cells(function (i) { return countList(tally[i].trained); }) + '</tr>';
+    h += '<tr><td>Built</td>' + cells(function (i) { return countList(tally[i].built); }) + '</tr>';
+    h += '<tr><td>Units lost</td>' + cells(function (i) { return countList(tally[i].lost); }) + '</tr>';
+    h += '<tr><td>Buildings lost</td>' + cells(function (i) { return tally[i].razed || 'None'; }) + '</tr>';
+    h += '<tr><td>Walls lost</td>' + cells(function (i) { return tally[i].walls ? tally[i].walls + ' of 4' : 'None'; }) + '</tr>';
+    h += '<tr><td>Earned</td>' + cells(function (i) { return Math.round(state.sides[i].earned) + ' ' + TEAMS[teamOf(i)].money; }) + '</tr>';
+    h += '<tr><td>Lost to pirates</td>' + cells(function (i) { return state.sides[i].plundered ? state.sides[i].plundered + ' ' + TEAMS[teamOf(i)].money : 'None'; }) + '</tr></table>';
+    h += '<div class="btns"><button type="button" class="big" data-over="new">New match</button><button type="button" data-over="look">Look at the field</button></div>';
+    overCard.innerHTML = h; overEl.classList.remove('hidden'); overShown = true;
+  }
+  overEl.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button') : null;
+    if (!b) return;
+    overEl.classList.add('hidden');
+    if (b.getAttribute('data-over') === 'new') { endLive(); setupEl.classList.remove('hidden'); }
+  });
+
+  function doAct(b) {
     var act = b.getAttribute('data-act');
     if (act === 'train') {
       var where = b.hasAttribute('data-home') ? { home: +b.getAttribute('data-home') } : { lot: +b.getAttribute('data-lot') };
@@ -1100,6 +1392,12 @@
     else if (act === 'incite' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { cmd('incite', [id]); });
     else if (act === 'power' && sel && sel.kind === 'units') sel.ids.forEach(function (id) { cmd('power', [id]); });
     else if (act === 'haul' && sel && sel.kind === 'units') cmd('haul', [sel.ids.slice()]);
+  }
+  panel.addEventListener('pointerdown', function (e) {
+    var b = e.target.closest ? e.target.closest('button') : null;
+    if (!b || b.disabled || !state) return;
+    if (selSide() >= 0 && brains[selSide()]) return;
+    doAct(b);
     drawPanel();
   });
 
@@ -1107,6 +1405,7 @@
     el.addEventListener('pointerdown', function (e) {
       var b = e.target.closest ? e.target.closest('button.buy') : null;
       if (!b || b.disabled || !state) return;
+      if (b.hasAttribute('data-idle')) { var il = idleOf(+b.getAttribute('data-idle')); if (il.length) { sel = { kind: 'units', ids: il.map(function (u) { return u.id; }) }; pop = null; } return; }
       var side = +b.getAttribute('data-buy');
       if (!brains[side]) cmd('train', [{ home: side }, L.trainList(state, { home: side })[0].kind]);
     });
@@ -1125,8 +1424,8 @@
   canvas.addEventListener('mousedown', function (e) {
     if (!state) return;
     var p = toCanvas(e); mouse.x = p.x; mouse.y = p.y;
-    if (e.button === 0) { mouse.down = true; mouse.sx = p.x; mouse.sy = p.y; mouse.drag = false; }
-    else if (e.button === 2) { e.preventDefault(); if (aiming !== null) aiming = null; else order(p.x, p.y, e.shiftKey); }
+    if (e.button === 0) { mouse.down = true; mouse.sx = p.x; mouse.sy = p.y; mouse.drag = false; if (pop && pop.type === 'order') pop = null; }
+    else if (e.button === 2) { e.preventDefault(); if (pop && pop.type === 'order') pop = null; if (aiming !== null) aiming = null; else order(p.x, p.y, e.shiftKey); }
   });
 
   window.addEventListener('mousemove', function (e) {
@@ -1170,7 +1469,14 @@
       var first = sel && sel.kind === 'units' ? L.unitById(state, sel.ids[0]) : null, me = L.unitById(state, h.id);
       if (e.shiftKey && first && me && first.side === me.side) { if (sel.ids.indexOf(h.id) < 0) sel.ids.push(h.id); }
       else sel = { kind: 'units', ids: [h.id] };
-    } else sel = h;
+    } else { sel = h; openPop(); }
+  });
+  /* Double-click one of your units to take every one of that kind. Tenders and the charging horde stay out unless you clicked one. */
+  canvas.addEventListener('dblclick', function (e) {
+    if (!state) return;
+    var p = toCanvas(e), h = thingAt(p.x, p.y), u = h && h.kind === 'unit' ? L.unitById(state, h.id) : null;
+    if (!u || brains[u.side]) return;
+    sel = { kind: 'units', ids: state.units.filter(function (o) { return o.side === u.side && o.kind === u.kind && o.hp > 0 && !o.haul === !u.haul && !o.charge === !u.charge; }).map(function (o) { return o.id; }) };
   });
 
   function order(mx, my, run) {
@@ -1191,12 +1497,42 @@
         else mend = h.id;
       }
     }
-    cmd('order', [sel.ids.slice(), tend, mend, ref, cx, cy, !!run]);
-    pings.push({ x: mx, y: my, age: 0, red: !!ref });
+    var ids = sel.ids.slice(), us = ids.map(function (id) { return L.unitById(state, id); }).filter(Boolean);
+    function go(who, plot) { cmd('order', [who, plot, mend, ref, cx, cy, !!run]); pings.push({ x: mx, y: my, age: 0, red: !!ref }); }
+    var usual = function () { go(ids, tend); };
+    /* One of your own, not in the group: guard it. */
+    if (h && h.kind === 'unit' && !ref && ids.indexOf(h.id) < 0) {
+      var ward = L.unitById(state, h.id), guards = us.filter(function (u) { return !u.charge && !u.haul && u.cls !== 'fixer'; });
+      if (ward && ward.side === side && !ward.charge && guards.length) {
+        cmd('guard', [guards.map(function (u) { return u.id; }), ward.id]);
+        say(ward.x, ward.y, 'Guarding the ' + KINDS[ward.kind].name, '#6ab0ff', 1.4); pings.push({ x: mx, y: my, age: 0 });
+        return;
+      }
+    }
+    /* Only ask when there is a real choice to make. */
+    var choices = [], title = '', burst = null;
+    var thrower = us.filter(function (u) { return L.bombReady(state, u); })[0];
+    if (thrower && Math.sqrt(Math.pow(cx - thrower.x, 2) + Math.pow(cy - thrower.y, 2)) <= TUNE.bombRange) {
+      title = 'The ' + KINDS[thrower.kind].name + "'s fireball is ready"; burst = { x: cx, y: cy };
+      choices.push({ label: 'Throw the fireball here', note: 'It bursts on every enemy unit and building in the circle.', run: function () { cmd('bomb', [thrower.id, cx, cy]); } });
+      choices.push({ label: ref ? 'Attack, and keep the fireball' : 'March here, and keep the fireball', run: usual });
+    } else if (tend) {
+      var basic = TEAMS[teamOf(side)].basic, hands = us.filter(function (u) { return u.kind === basic && !u.charge; }), rest0 = us.filter(function (u) { return !(u.kind === basic) && !u.charge; });
+      var oi = tend.indexOf('open') === 0 ? +tend.slice(4) : -1, taken = oi >= 0 ? L.openTender(state, oi) : L.tenderOf(state, side, tend);
+      if (hands.length && !taken && (rest0.length || hands.length > 1)) {
+        var one = KINDS[basic].name, spare = hands.filter(function (u) { return !u.haul; })[0] || hands[0];
+        title = 'Who tends this plot?';
+        choices.push({ label: 'Send one ' + one, note: 'One goes to tend it. Everyone else stays where they are.', run: function () { go([spare.id], tend); } });
+        choices.push({ label: 'One tends, the rest go along', note: 'A tender does not fight, so this sends him with a guard.', run: usual });
+        choices.push({ label: 'March here, nobody tends', run: function () { go(ids, null); } });
+      }
+    }
+    if (choices.length) pop = { type: 'order', x: mx, y: my, title: title, choices: choices, burst: burst };
+    else usual();
   }
 
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') sel = null;
+    if (e.key === 'Escape') { if (pop) pop = null; else sel = null; }
     else if (e.key === ' ') { e.preventDefault(); togglePause(); }
   });
 
@@ -1245,6 +1581,7 @@
       heroes: [TEAMS[pick[0]].heroes[heroPick[0]], TEAMS[pick[1]].heroes[heroPick[1]]],
       pirates: pirateMode, seed: 1 + Math.floor(Math.random() * 1e9) });
     banner = null; aiming = null; guardPick = false;
+    pop = null; alerts = []; watch = {}; tally = [newTally(), newTally()]; overShown = false; overEl.classList.add('hidden');
     brains = [null, cpu[1] ? AI.newBrain(1) : null];
     ground = makeGround();
     sel = null; floaters = []; pings = []; fx = []; decals = []; lastPanel = ''; lastHud = ['', ''];
@@ -1340,9 +1677,12 @@
       if (ev.type === 'deposit') { var hr = state.homes[ev.side].rect; say(hr.x + 1.5, hr.y - 0.2, '+' + ev.amount, teamOf(ev.side) === 'good' ? '#ffd76a' : '#efeadc'); }
       else if (ev.type === 'hit') effect('spark', ev.x, ev.y, 0.18);
       else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'cannonball') effect('dust', ev.x, ev.y, 0.8, 2.4); else if (ev.kind === 'bomb') { fx.push({ type: 'reach', x: ev.x, y: ev.y, age: 0, life: 0.5, size: TUNE.bombRadius, color: '#ff8a3a', seed: 0 }); effect('splat', ev.x, ev.y, 0.7); effect('dust', ev.x, ev.y, 0.9, 2.6); flash = Math.max(flash, 0.15); } else if (ev.kind === 'beam' || ev.kind === 'laser' || ev.kind === 'spark' || ev.kind === 'ember') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow' && ev.kind !== 'knife') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
-      else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); }
+      else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); var dn = KINDS[ev.kind].name; tally[ev.side].lost[dn] = (tally[ev.side].lost[dn] || 0) + 1; }
+      else if (ev.type === 'trained') { var tu = L.unitById(state, ev.id); if (tu) { var tn = KINDS[tu.kind].name; tally[ev.side].trained[tn] = (tally[ev.side].trained[tn] || 0) + 1; } }
+      else if (ev.type === 'build') { var bl = state.lots[ev.lot], btm = TEAMS[teamOf(ev.side)]; if (bl && bl.building) { var bn = bl.building.type === 'tower' ? btm.tower : bl.building.type === 'shop' ? btm.shop : btm.army; tally[ev.side].built[bn] = (tally[ev.side].built[bn] || 0) + 1; } }
       else if (ev.type === 'destroyed') {
         effect('dust', ev.x, ev.y, 0.8, 2.2);
+        if (ev.what === 'building' && ev.side !== undefined) { tally[ev.side].razed++; alertMe(ev.side, 'building was destroyed', ev.x, ev.y); }
         say(ev.x, ev.y, ev.what === 'grave' ? 'Graveyard destroyed' : ev.what === 'garden' || ev.what === 'field' ? 'A plot is ruined' : 'Destroyed', '#e0503a', 2);
         if (sel && ((sel.kind === 'grave' && ev.what === 'grave') || (sel.kind === 'garden' && ev.what === 'garden'))) lastPanel = '';
       }
@@ -1352,7 +1692,7 @@
         say(ev.x, ev.y - 1.4, ev.power === 'heal' ? 'Heal!' : 'Plague!', ev.power === 'heal' ? '#bfe9ff' : '#b6ff6a', 1.8);
       }
       else if (ev.type === 'bomb') say(ev.x, ev.y - 1.6, 'Fireball!', '#ff8a3a', 1.6);
-      else if (ev.type === 'pirates') banner = { text: 'Pirates in the bay! Nothing can drive them off.', age: 0 };
+      else if (ev.type === 'pirates') { banner = { text: 'Pirates in the bay! Nothing can drive them off.', age: 0 }; beep('pirate'); }
       else if (ev.type === 'piratesGone') banner = { text: 'The pirates sail away.', age: 0 };
       else if (ev.type === 'cannon') { var shp = L.pirateShip(state); if (shp) { effect('puff', shp.x + 1.5, shp.y + 0.4, 0.6); say(shp.x, shp.y - 2.4, 'Boom!', '#efe6d2', 1); } }
       else if (ev.type === 'plunder') {
@@ -1364,6 +1704,7 @@
         var cells = MAP.sectionCells[ev.sec], mid = cells[cells.length >> 1];
         for (k = 0; k < cells.length; k += 2) effect('dust', cells[k].x + 0.5, cells[k].y + 0.5, 0.9, 1.8);
         say(mid.x + 0.5, mid.y, 'The wall is down!', '#e0503a', 2.4);
+        tally[ev.side].walls++; alertMe(ev.side, WALL_NAME[state.sections[ev.sec].k] + ' is down', mid.x + 0.5, mid.y + 0.5);
         if (sel && sel.kind === 'wall' && sel.id === ev.sec) sel = null;
       }
     }
@@ -1376,7 +1717,8 @@
     clock += real;
     var i;
     for (i = floaters.length - 1; i >= 0; i--) { floaters[i].age += real; if (floaters[i].age > floaters[i].life) floaters.splice(i, 1); }
-    for (i = pings.length - 1; i >= 0; i--) { pings[i].age += real; if (pings[i].age > 0.5) pings.splice(i, 1); }
+    for (i = pings.length - 1; i >= 0; i--) { pings[i].age += real; if (pings[i].age > (pings[i].big ? 1.2 : 0.5)) pings.splice(i, 1); }
+    for (i = alerts.length - 1; i >= 0; i--) { alerts[i].age += real; if (alerts[i].age > 7) alerts.splice(i, 1); }
     for (i = fx.length - 1; i >= 0; i--) { fx[i].age += real; if (fx[i].age > fx[i].life) fx.splice(i, 1); }
     for (i = decals.length - 1; i >= 0; i--) { decals[i].age += real; if (decals[i].age > 25) decals.splice(i, 1); }
     if (flash > 0) flash = Math.max(0, flash - real * 0.8);
@@ -1391,6 +1733,7 @@
       while (left > 0) { var d = Math.min(0.05, left); L.step(state, d); think(d); left -= d; }
     }
     drain();
+    if (state.winner === null) watchFor(); else if (!overShown) showOver();
     if (sel && sel.kind === 'units') { sel.ids = sel.ids.filter(function (id) { return L.unitById(state, id); }); if (!sel.ids.length) sel = null; }
     if (sel && sel.kind === 'lot' && false) sel = null;
   }
@@ -1400,7 +1743,7 @@
     var real = Math.min(0.1, (t - last) / 1000 || 0); last = t;
     advance(real);
     draw();
-    if (state) { drawHud(); drawPanel(); }
+    if (state) { drawHud(); drawPanel(); drawPop(); drawTip(real); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

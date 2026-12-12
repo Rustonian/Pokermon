@@ -3,8 +3,8 @@ html, body { margin: 0; height: 100%; background: #14110f; color: #efe6d2; font-
 body { overflow: hidden; -webkit-user-select: none; user-select: none; }
 #app { height: 100%; display: flex; flex-direction: column; align-items: center; }
 
-#topbar { width: 100%; height: 46px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #231c17; border-bottom: 2px solid #3b2f25; }
-.sidebox { flex: 1 1 0; min-width: 0; font-size: 14px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+#topbar { width: 100%; min-height: 46px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #231c17; border-bottom: 2px solid #3b2f25; }
+.sidebox { flex: 1 1 0; min-width: 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 0; white-space: nowrap; }
 .sidebox.right { justify-content: flex-end; }
 .sidebox .fort { font-weight: bold; letter-spacing: .03em; }
 .sidebox .chip { background: #332820; border: 1px solid #4b3b2e; border-radius: 4px; padding: 3px 8px; }
@@ -63,3 +63,46 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .howto summary { cursor: pointer; color: #ffd76a; font-weight: bold; }
 
 #panel button.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
+
+/* the top bar's extra counts */
+.sidebox .chip.small { font-size: 12px; padding: 2px 7px; }
+.sidebox .chip .go { color: #9fd08a; }
+.sidebox .chip.full { border-color: #b08a45; color: #ffd76a; }
+
+/* the menu that opens beside the thing you clicked */
+.pop { position: absolute; z-index: 4; width: 236px; background: #2a211b; border: 2px solid #6a543f; border-radius: 8px; padding: 8px; box-shadow: 0 6px 24px #000a; font-size: 13px; }
+.pop.hidden, .tip.hidden { display: none; }
+.pop .ptitle { font-weight: bold; color: #ffd76a; font-size: 14px; margin: 0 2px 6px; }
+.pop .psub { color: #b3a48c; font-size: 12px; margin: -4px 2px 6px; }
+.pop .opt { display: block; width: 100%; text-align: left; padding: 6px 8px; margin-top: 4px; }
+.pop .opt .on1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.pop .opt .cost { color: #ffd76a; font-size: 12px; white-space: nowrap; }
+.pop .opt .note { display: block; color: #b3a48c; font-size: 11px; line-height: 1.3; margin-top: 1px; }
+.pop .opt .why { display: block; color: #e8997a; font-size: 11px; margin-top: 1px; }
+.pop .opt:disabled { opacity: 1; background: #332820; border-color: #4b3b2e; }
+.pop .opt:disabled b, .pop .opt:disabled .cost, .pop .opt:disabled .note { opacity: .45; }
+.pop .opt.minor { margin-top: 8px; background: none; color: #b3a48c; font-size: 12px; padding: 4px 8px; }
+.pop .q { color: #cdbfa6; margin: 8px 2px 0; font-size: 12px; }
+.pop .bar { width: 100%; height: 8px; background: #14110f; border: 1px solid #4b3b2e; border-radius: 3px; overflow: hidden; display: block; margin-top: 3px; }
+.pop .bar i { display: block; height: 100%; background: #ffd76a; }
+
+/* the card that shows when the mouse rests on a unit */
+.tip { position: absolute; z-index: 3; width: 196px; pointer-events: none; background: #1c1814ee; border: 1px solid #6a543f; border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.5; }
+.tip .tname { font-weight: bold; font-size: 14px; color: #ffd76a; }
+.tip .tjob { color: #b3a48c; margin-bottom: 4px; }
+.tip .row { display: flex; justify-content: space-between; gap: 10px; }
+.tip .row span:first-child { color: #9a8c76; white-space: nowrap; }
+.tip .row span:last-child { text-align: right; }
+.tip .bar { height: 5px; background: #14110f; border-radius: 2px; margin: 2px 0 5px; overflow: hidden; }
+.tip .bar i { display: block; height: 100%; background: #6fd24a; }
+.tip .does { color: #cdbfa6; }
+
+/* the card at the end of a match */
+#over { background: rgba(13, 11, 10, .6); }
+#over .card { width: min(640px, 94%); }
+#over table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 16px; }
+#over th { text-align: left; color: #ffd76a; padding: 4px 8px; border-bottom: 1px solid #4a3f33; }
+#over td { padding: 5px 8px; vertical-align: top; border-bottom: 1px solid #332820; color: #efe6d2; -webkit-user-select: text; user-select: text; }
+#over td:first-child { color: #9a8c76; white-space: nowrap; width: 110px; }
+#over .small { color: #b3a48c; font-size: 12px; }
+#over .btns { display: flex; gap: 10px; }
