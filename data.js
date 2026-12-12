@@ -20,7 +20,7 @@
 // `reviveName` names a `revives` ability in the log. `koActs: n` (Presents Underneath): its owner draws n Activity cards when it is
 // knocked out, instead of 1. `lastNerve: n` with `nerveAt: hp` (no Player has it now; it was Stressed Mom's): attacks do n more while at that much HP or less.
 // `benchBoost: n` (Rudolph): while he is on his owner's Bench, their Arena Player's attacks do n more.
-// `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, Hot Cocoa).
+// `mendPerHeart: n` on a `mend` attack heals n more for every heart card attached to the healer (Healing Light, House Stew); `mend: n` sets the base heal (30 when left out).
 // `coins: n, per: m` on a `triplesnap` attack flips n coins for m damage per heads instead of 3 coins at 30 (Reindeer Games).
 // Effect `pestilence` (Rat King, Zombie) infects the target. Every infection an attack gives, The Plague's included, marks its Player `pest` and spreads to the team once, when that Player goes from the Arena to the Bench: see pestSpread in engine.js.
 // `lullaby: 'ability name'` (Sugar Plum Fairy): while she is in the Arena, the opposing Arena Player falls asleep at the start of each of its turns.
@@ -189,7 +189,7 @@
     // Tavern Keeper was the Christmas Player Stressed Mom; the id stays 'stressed_mom' so saved games keep working. She is in the regular deck now.
     { id: 'stressed_mom', icon: '🍻', name: 'Tavern Keeper', cls: 'royal', hp: 80, retreat: 1, paper: 45, retreatAura: 1,
       ability: 'On the House: while she is on your Bench, your retreats cost 1 card less', attacks: [
-      { name: 'House Stew', dmg: 0, total: 3, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to her' },
+      { name: 'House Stew', dmg: 0, total: 3, min: 0, effect: 'mend', mend: 20, mendPerHeart: 20, text: 'Heal 20 on your most damaged Player, plus 20 for every heart card attached to her' },
       { name: 'Bar Brawl', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
     { id: 'dragon', icon: '🐉', name: 'Dragon', cls: 'royal', hp: 120, retreat: 2, paper: 60, attacks: [
       { name: 'Fire Breath', dmg: 30, total: 10, min: 0, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },

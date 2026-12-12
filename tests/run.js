@@ -460,10 +460,10 @@ function badges(start) {
   // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----
   // the attacker keeps 8 plain energy cards plus exactly n heart cards
   const hearts = (x, n) => { const h = x.me.energy.filter(E.isHeart), o = x.me.energy.filter(c => !E.isHeart(c)); ok(h.length >= n, 'rule: hearts set-up', 'not enough hearts to test with'); x.me.energy = o.slice(0, 8).concat(h.slice(0, n)); return x; };
-  for (const [who, atk, base] of [['white_wizard', 'Healing Light', 30], ['stressed_mom', 'House Stew', 30]]) for (const n of [0, 1, 3]) {
+  for (const [who, atk, base, per] of [['white_wizard', 'Healing Light', 30, 10], ['stressed_mom', 'House Stew', 20, 20]]) for (const n of [0, 1, 2]) {
     const x = hearts(pos(who, 'coal'), n); x.me.dmg = 70;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
-    ok(!e && x.me.dmg === 70 - (base + 10 * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + 10 * n}: ${e}`);
+    ok(!e && x.me.dmg === 70 - (base + per * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + per * n}: ${e}`);
   }
   for (const n of [0, 2]) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
