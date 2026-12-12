@@ -2807,6 +2807,9 @@ begin
     'stats', jsonb_build_object(
       'players', (select count(*) from humans),
       'new_7d', (select count(*) from humans where created_at >= now() - interval '7 days'),
+      'newest', coalesce((select jsonb_agg(jsonb_build_object('name', q.username, 'at', q.created_at) order by q.created_at desc)
+                          from (select p.username, h.created_at from humans h join public.profiles p on p.id = h.id
+                                order by h.created_at desc limit 10) q), '[]'::jsonb),
       'active_7d', (select count(*) from humans h where exists (select 1 from fin f where h.id in (f.w, f.l) and f.at >= now() - interval '7 days')
                                                      or exists (select 1 from live v where h.id in (v.host, v.guest) and v.status = 'active' and v.updated_at >= now() - interval '7 days')),
       'in_progress', (select count(*) from live where status = 'active'),
