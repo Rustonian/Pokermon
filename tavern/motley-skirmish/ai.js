@@ -21,6 +21,7 @@
     firstTower: 60,       // a tower on an outside lot. Early, because the shooters come from it
     secondTower: 420,
     kitAt: 172,           // when the first pack of weapons is bought. Armor follows 30 seconds later, before the horde is sent
+    plotAt: 200,          // when it builds a plot of its own
     openSpare: 5,         // free hands it wants before it sends one out to an open plot
     chargeAt: 240,        // no sending the horde at the other keep before this
     chargeWith: 6,        // and not with fewer of them than this
@@ -68,9 +69,10 @@
     var lots = s.lots.filter(function (l) { return l.side === me; });
     var built = lots.filter(function (l) { return l.building; });
     var ready = built.filter(function (l) { return l.building.done; });
-    var armies = built.filter(function (l) { return l.building.type === 'army'; }), shops = built.filter(function (l) { return l.building.type === 'shop'; }), towers = built.length - armies.length - shops.length;
+    var armies = built.filter(function (l) { return l.building.type === 'army'; }), shops = built.filter(function (l) { return l.building.type === 'shop'; }), towers = built.filter(function (l) { return l.building.type === 'tower'; }).length;
     var due = !sd.heroUsed && s.time >= TUNE.heroAt - 30;                  // the hero comes before a second building or a tower
-    var wantBuildings = s.time > PLAN.secondBuilding && !due ? 2 : 1;
+    var armyHouse = L.houseRoom(s, me, 'army');
+    var wantBuildings = (s.time > PLAN.secondBuilding || (armies.length === 1 && armyHouse.room > 0 && armyHouse.have >= armyHouse.room && s.time > PLAN.workshopAt + 30)) && !due ? 2 : 1;
     if (armies.length < wantBuildings && sd.money >= TUNE.armyCost) {
       var free = lots.filter(function (l) { return !l.building; }).sort(function (a, c) { return (c.inside ? 1 : 0) - (a.inside ? 1 : 0); });
       if (free.length) L.build(s, free[0].id, 'army');
@@ -89,11 +91,17 @@
     // the hero, as soon as the keep can make one. Hold other spending for him once he is due.
     var saving = false, booked = mine.length + s.homes[me].queue.length;
     built.forEach(function (l) { booked += l.building.queue.length; });
-    if (due || (!sd.heroUsed && booked >= TUNE.maxUnits - 1)) saving = true;      // keep a place in the army for him
+    if (due) saving = true;
     if (!sd.heroUsed && s.time >= TUNE.heroAt) { if (!L.train(s, { home: me }, sd.hero)) saving = true; }
     {                                                      // keep one of the horde on each plot that is still standing
       var plots = (s.gardens[me].hp > 0 ? 1 : 0) + (s.fields[me].hp > 0 ? 1 : 0);
       var tended = (L.tenderOf(s, me, 'garden') ? 1 : 0) + (L.tenderOf(s, me, 'field') ? 1 : 0);
+      lots.forEach(function (l) { if (L.builtPlot(s, l.id, me)) { plots++; if (L.tenderOf(s, me, 'lot' + l.id)) tended++; } });      // and on any plot it has built
+      // one plot of its own, inside the walls, once the first buildings are paid for
+      if (!due && s.time >= PLAN.plotAt && armies.length && shops.length && sd.money >= TUNE.plotCost && !built.some(function (l) { return l.building.type === 'plot'; })) {
+        var soil = lots.filter(function (l) { return !l.building; }).sort(function (a, c) { return (c.inside ? 1 : 0) - (a.inside ? 1 : 0); });
+        if (soil.length) L.build(s, soil[0].id, 'plot');
+      }
       var spare = mine.filter(function (u) { return u.kind === TEAMS[team].basic && !u.haul && !u.charge; });
       if (tended < plots) {
         if (spare.length) L.orderHaul(s, [spare[0].id]);

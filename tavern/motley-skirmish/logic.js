@@ -19,7 +19,12 @@
     packCost: 45,              // one pack of either
     weaponDmg: 7,              // a weapon adds this to every hit
     armorHp: 120,              // armor adds this much health
-    maxUnits: 30,              // everything a side has on the map (20 until Dec 11, 5pm)
+    armyRoom: 4,               // units one Tavern or Crypt supports, in any mix (Dec 12). Two Taverns, twice as many.
+    shopRoom: 3,               // engines one Workshop or Forge supports
+    towerRoom: 4,              // shooters one tower supports
+    plotCost: 50,              // a plot of your own on a lot (Dec 12)
+    plotBuildTime: 8,
+    plotHp: 600,
     trainQueueMax: 3,
     wishMax: 8,                // things a side can have lined up to buy when the money comes in (Dec 12)
 
@@ -87,8 +92,8 @@
   var DAY_HIT = { barbarian: 'day', troll: 'night' };
 
   var TEAMS = {
-    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', shop: 'Workshop', hero: 'demigod', heroes: ['demigod', 'wizard', 'dragon'], tower: 'Elf tower' },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', shop: 'Forge', hero: 'undead', heroes: ['undead', 'ratking', 'darkwizard'], tower: 'Eye tower' }
+    good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', shop: 'Workshop', plot: 'Crop plot', hero: 'demigod', heroes: ['demigod', 'wizard', 'dragon'], tower: 'Elf tower' },
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', shop: 'Forge', plot: 'Boneyard', hero: 'undead', heroes: ['undead', 'ratking', 'darkwizard'], tower: 'Eye tower' }
   };
 
   /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
@@ -375,7 +380,7 @@
     for (i = 0; i < b.length; i++) b[i] = 0;
     function fill(r) { for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) b[idx(x, y)] = 1; }
     s.homes.forEach(function (h) { fill(h.rect); });
-    s.lots.forEach(function (l) { if (l.building) fill(l.rect); });
+    s.lots.forEach(function (l) { if (l.building && l.building.type !== 'plot') fill(l.rect); });      // a plot is walked on, like the ones at home
   }
 
   function unitCount(s, side) {
@@ -404,7 +409,15 @@
     for (var j = 0; j < s.units.length; j++) { var u = s.units[j]; if (u.haul && u.plot === 'open' + i && u.hp > 0) return u; }
     return null;
   }
-  function plotOf(s, u) { var oi = openIndex(u.plot); return oi >= 0 ? s.graves[oi] : u.plot === 'field' ? s.fields[u.side] : s.gardens[u.side]; }
+  /* A plot you built on one of your lots (Dec 12) is named 'lot' and the lot's number. It pays like an open plot while one of your horde tends it. */
+  function lotIndex(name) { return typeof name === 'string' && name.indexOf('lot') === 0 ? +name.slice(3) : -1; }
+  function builtPlot(s, i, side) { var l = s.lots[i]; return l && l.side === side && l.building && l.building.type === 'plot' && l.building.done ? l : null; }
+  function plotOf(s, u) {
+    var li = lotIndex(u.plot);
+    if (li >= 0) { var bl = builtPlot(s, li, u.side); return bl ? { exists: true, hp: bl.building.hp, rect: bl.rect } : { exists: false, hp: 0 }; }
+    return homePlotOf(s, u);
+  }
+  function homePlotOf(s, u) { var oi = openIndex(u.plot); return oi >= 0 ? s.graves[oi] : u.plot === 'field' ? s.fields[u.side] : s.gardens[u.side]; }
   function plotByName(s, side, name) { return name === 'field' ? s.fields[side] : s.gardens[side]; }
   function tenderOf(s, side, name) {
     for (var i = 0; i < s.units.length; i++) { var u = s.units[i]; if (u.side === side && u.haul && u.plot === name && u.hp > 0) return u; }
@@ -418,9 +431,10 @@
       u.target = null; u.forced = false; u.dest = null; u.run = false; u.path = []; u.repath = 0; u.stance = null; u.ward = null;
       return true;
     }
-    var names = want ? [want].concat(PLOTS) : PLOTS;
+    var names = want ? [want].concat(PLOTS) : PLOTS.slice();
+    s.lots.forEach(function (l, li) { if (builtPlot(s, li, u.side)) names.push('lot' + li); });      // the two at home first, then any you built
     for (var i = 0; i < names.length; i++) {
-      var pl = plotByName(s, u.side, names[i]);
+      var li2 = lotIndex(names[i]), pl = li2 >= 0 ? (builtPlot(s, li2, u.side) ? { exists: true, hp: 1 } : { exists: false, hp: 0 }) : plotByName(s, u.side, names[i]);
       if (pl.exists && pl.hp > 0 && !tenderOf(s, u.side, names[i])) {
         u.haul = true; u.plot = names[i]; u.carry = false; u.hstate = 0;
         u.target = null; u.forced = false; u.dest = null; u.run = false; u.path = []; u.repath = 0;
@@ -443,6 +457,7 @@
         share += 0.5 * (t && t.hstate === 1 ? 1 : TUNE.untended);
       });
       for (var g = 0; g < s.graves.length; g++) { var ot = openTender(s, g); if (ot && ot.side === side && ot.hstate === 1) share += TUNE.openShare; }
+      for (var bl = 0; bl < s.lots.length; bl++) { if (!builtPlot(s, bl, side)) continue; var bt = tenderOf(s, side, 'lot' + bl); if (bt && bt.hstate === 1) share += TUNE.openShare; }
       return share;
     }
   }
@@ -623,6 +638,10 @@
     if (!lot || lot.building) return [];
     var side = s.sides[lot.side], team = TEAMS[side.team], maxed = towerCount(s, lot.side) >= TUNE.towerMax;
     return [{
+      type: 'plot', name: team.plot, cost: TUNE.plotCost,
+      ok: side.money >= TUNE.plotCost,
+      why: side.money < TUNE.plotCost ? 'Not enough ' + team.money : ''
+    }, {
       type: 'army', name: team.army, cost: TUNE.armyCost,
       ok: side.money >= TUNE.armyCost,
       why: side.money < TUNE.armyCost ? 'Not enough ' + team.money : ''
@@ -641,9 +660,9 @@
     var opts = buildOptions(s, lotId), opt = null;
     for (var i = 0; i < opts.length; i++) if (opts[i].type === type) opt = opts[i];
     if (!opt || !opt.ok) return false;
-    var lot = s.lots[lotId], tower = type === 'tower', hp = tower ? TOWERS[s.sides[lot.side].team].hp : TUNE.armyHp;
+    var lot = s.lots[lotId], tower = type === 'tower', hp = tower ? TOWERS[s.sides[lot.side].team].hp : type === 'plot' ? TUNE.plotHp : TUNE.armyHp;
     s.sides[lot.side].money -= opt.cost;
-    lot.building = { type: type, progress: 0, done: false, time: tower ? TUNE.towerBuildTime : TUNE.armyBuildTime, hp: hp, maxHp: hp, queue: [], cd: 0, aim: null, cost: opt.cost };
+    lot.building = { type: type, progress: 0, done: false, time: tower ? TUNE.towerBuildTime : type === 'plot' ? TUNE.plotBuildTime : TUNE.armyBuildTime, hp: hp, maxHp: hp, queue: [], cd: 0, aim: null, cost: opt.cost };
     rebuildBlocked(s); nudgeOut(s); repathAll(s);
     s.events.push({ type: 'build', side: lot.side, lot: lotId });
     return true;
@@ -657,6 +676,20 @@
     return true;
   }
 
+  /* Room (Dec 12): each Tavern, Workshop or tower supports so many of the units it makes, in any mix. More buildings, more units.
+     Units in training count. Lose a building and nobody is lost, but nothing more of that kind trains until there is room again. */
+  var HOUSE = { army: TRAIN, shop: SHOP, tower: TOWER_TRAIN }, ROOM = { army: 'armyRoom', shop: 'shopRoom', tower: 'towerRoom' };
+  function houseRoom(s, side, type) {
+    if (!HOUSE[type]) return { have: 0, room: 0 };
+    var kinds = HOUSE[type][s.sides[side].team], n = 0, have = 0;
+    s.lots.forEach(function (l) {
+      if (l.side !== side || !l.building || l.building.type !== type) return;
+      if (l.building.done) n++;
+      l.building.queue.forEach(function (q) { if (kinds.indexOf(q.kind) >= 0) have++; });
+    });
+    s.units.forEach(function (u) { if (u.side === side && u.hp > 0 && kinds.indexOf(u.kind) >= 0) have++; });
+    return { have: have, room: n * TUNE[ROOM[type]] };
+  }
   /* What a building can train right now. where is {home: side} or {lot: id}. */
   function trainList(s, where) {
     var side, kinds, queue;
@@ -665,19 +698,21 @@
       kinds = [TEAMS[s.sides[side].team].basic, s.sides[side].hero];   // the keep makes the horde, and the one hero
     } else {
       var lot = s.lots[where.lot];
-      if (!lot || !lot.building || !lot.building.done) return [];
+      if (!lot || !lot.building || !lot.building.done || lot.building.type === 'plot') return [];
       side = lot.side; queue = lot.building.queue;
+      var house = houseRoom(s, side, lot.building.type), houseType = lot.building.type;
       kinds = (lot.building.type === 'shop' ? SHOP : lot.building.type === 'tower' ? TOWER_TRAIN : TRAIN)[s.sides[side].team];
     }
     var sd = s.sides[side], team = TEAMS[sd.team];
-    var full = unitCount(s, side) + queued(s, side) >= TUNE.maxUnits, busy = queue.length >= TUNE.trainQueueMax;
+    var full = !!house && house.have >= house.room, busy = queue.length >= TUNE.trainQueueMax;
+    var fullWhy = full ? 'Full: ' + house.have + ' of ' + house.room + (houseType === 'tower' && towerCount(s, side) >= TUNE.towerMax ? '' : '. Build another ' + team[houseType] + ' for more') : '';
     var crowd = hordeCount(s, side) >= TUNE.hordeMax;
     return kinds.map(function (kind) {
       var k = KINDS[kind], poor = sd.money < k.cost;
       if (kind === team.basic && crowd) return { kind: kind, name: k.name, cost: k.cost, ok: false, why: TUNE.hordeMax + ' ' + k.name + 's at most' };
       var early = !!k.hero && s.time < TUNE.heroAt, used = !!k.hero && sd.heroUsed;
       return { kind: kind, name: k.name, cost: k.cost, ok: !full && !busy && !poor && !early && !used,
-        why: used ? 'One hero a match' : early ? 'Not before ' + Math.floor(TUNE.heroAt / 60) + ':' + ('0' + TUNE.heroAt % 60).slice(-2) : full ? 'Army is full' : busy ? 'Three at a time' : poor ? 'Not enough ' + team.money : '' };
+        why: used ? 'One hero a match' : early ? 'Not before ' + Math.floor(TUNE.heroAt / 60) + ':' + ('0' + TUNE.heroAt % 60).slice(-2) : full ? fullWhy : busy ? 'Three at a time' : poor ? 'Not enough ' + team.money : '' };
     });
   }
 
@@ -1617,7 +1652,7 @@
 
   return {
     TUNE: TUNE, TEAMS: TEAMS, KINDS: KINDS, TRAIN: TRAIN, SHOP: SHOP, TOWER_TRAIN: TOWER_TRAIN, MULT: MULT, TOWERS: TOWERS, T: T, MAP: MAP,
-    score: score, scoreParts: scoreParts, towerCount: towerCount, wish: wish, unwish: unwish, wishOption: wishOption, wishName: wishName, onlyShort: onlyShort, isNight: isNight, speedOf: speedOf, damageFor: damageFor, DAY_SPEED: DAY_SPEED, DAY_HIT: DAY_HIT,
+    score: score, scoreParts: scoreParts, towerCount: towerCount, houseRoom: houseRoom, builtPlot: builtPlot, wish: wish, unwish: unwish, wishOption: wishOption, wishName: wishName, onlyShort: onlyShort, isNight: isNight, speedOf: speedOf, damageFor: damageFor, DAY_SPEED: DAY_SPEED, DAY_HIT: DAY_HIT,
     newGame: newGame, step: step, exec: exec, hash: hash, save: save, load: load,
     buildOptions: buildOptions, build: build, tearDown: tearDown,
     trainList: trainList, train: train, unitCount: unitCount, incomeShare: incomeShare, haulerCount: haulerCount, orderHaul: orderHaul, tenderOf: tenderOf,

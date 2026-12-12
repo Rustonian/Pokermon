@@ -487,7 +487,8 @@
     {
       px(ctx, '#00000030', X + 2, Y + 2, 56, 56);
       ctx.save(); ctx.beginPath(); ctx.rect(X - 4, Y + 60 * (1 - b.progress) - 16, 68, 60 * b.progress + 20); ctx.clip();
-      if (b.type === 'tower') { if (teamOf(lot.side) === 'good') drawElfTower(X, Y, trim, b, lot); else drawEyeTower(X, Y, trim, b, lot); }
+      if (b.type === 'plot') drawPlotLot(X, Y, lot);
+      else if (b.type === 'tower') { if (teamOf(lot.side) === 'good') drawElfTower(X, Y, trim, b, lot); else drawEyeTower(X, Y, trim, b, lot); }
       else if (b.type === 'shop') { if (teamOf(lot.side) === 'good') drawWorkshop(X, Y, trim); else drawForge(X, Y, trim); }
       else if (teamOf(lot.side) === 'good') drawTavern(X, Y, trim); else drawCrypt(X, Y, trim);
       ctx.restore();
@@ -500,6 +501,18 @@
     }
     if (b.hp < b.maxHp) bar(X + 8, Y + 60, 44, b.hp / b.maxHp);
     if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(X + 1, Y + 1, 58, 58); }
+  }
+
+  /* A plot you built on a lot: furrows until one of your horde tends it, then crops for Good and bones for Evil. */
+  function drawPlotLot(X, Y, lot) {
+    var t = L.tenderOf(state, lot.side, 'lot' + lot.id), on = t && t.hstate === 1, evil = teamOf(lot.side) === 'evil', i;
+    px(ctx, evil ? '#3d3a36' : '#6f5230', X + 6, Y + 8, 48, 46);
+    for (i = 0; i < 4; i++) px(ctx, evil ? '#2b2826' : '#5e4426', X + 6, Y + 17 + i * 10, 48, 2);
+    if (on && !evil) for (i = 0; i < 20; i++) { var gx = X + 10 + (i % 5) * 9, gy = Y + 10 + Math.floor(i / 5) * 10, sw = Math.sin(clock * 2 + i) > 0.6 ? 1 : 0; px(ctx, '#4f9a3a', gx + 1, gy + 2, 2, 6); px(ctx, '#f0d04e', gx + sw, gy - 1, 4, 4); }
+    else if (on) { for (i = 0; i < 3; i++) { px(ctx, '#a9adb6', X + 11 + i * 15, Y + 11 + (i % 2) * 8, 6, 9); px(ctx, '#c8ccd2', X + 12 + i * 15, Y + 12 + (i % 2) * 8, 2, 2); } for (i = 0; i < 6; i++) drawBone(X + 9 + (hash(i, lot.id + 9) * 36 | 0), Y + 32 + (hash(lot.id + 5, i) * 16 | 0)); }
+    var rail = evil ? '#5f626a' : '#c9a06a';
+    px(ctx, rail, X + 4, Y + 5, 52, 3); px(ctx, rail, X + 4, Y + 53, 52, 3); px(ctx, rail, X + 4, Y + 5, 3, 50); px(ctx, rail, X + 53, Y + 5, 3, 50);
+    px(ctx, trimOf(lot.side), X + 4, Y + 5, 6, 3);
   }
 
   /* A plot out in the open. Bare soil until one of the horde tends it: then crops for Good, bones for Evil. */
@@ -970,11 +983,11 @@
       var html = '<span class="swatch" style="background:' + trimOf(side) + '"></span>' +
         '<span class="fort">' + whoIs(side) + ': ' + tm.name + '</span>' +
         '<span class="chip"><span class="money">' + tm.Money + ' ' + Math.floor(sd.money) + '</span> <span class="rate' + (rate <= 0 ? ' cut' : '') + '">' + (rate > 0 ? '+' + rate.toFixed(1) + '/s' : 'cut off') + '</span></span>' +
-        '<span class="chip' + (L.unitCount(state, side) >= TUNE.maxUnits ? ' full' : '') + '">Army ' + L.unitCount(state, side) + '/' + TUNE.maxUnits + '</span>';
+        '<span class="chip">Army ' + L.unitCount(state, side) + '</span>';
       if (!brains[side]) {
         var hc = L.hordeCount(state, side), tc = L.towerCount(state, side), idle = idleOf(side).length;
         html += '<span class="chip small' + (hc >= TUNE.hordeMax ? ' full' : '') + '">Horde ' + hc + '/' + TUNE.hordeMax + '</span>' +
-          '<span class="chip small' + (tc >= TUNE.towerMax ? ' full' : '') + '">Towers ' + tc + '/' + TUNE.towerMax + '</span>' +
+          '<span class="chip small' + (tc >= TUNE.towerMax ? ' full' : '') + '">Towers ' + tc + '/' + TUNE.towerMax + '</span>' + roomChips(side) +
           '<span class="chip small">' + heroChip(side) + '</span>' + nextChip(side) +
           '<button type="button" class="buy" data-idle="' + side + '"' + (idle ? '' : ' disabled') + ' title="Select everyone with nothing to do">Idle ' + idle + '</button>';
         var basic = L.trainList(state, { home: side })[0], q = state.homes[side].queue.length;
@@ -999,6 +1012,7 @@
     if (ht) return 'Hits harder by ' + ht + '. ' + ((ht === 'night') === ngt ? 'Stronger now.' : 'As usual now.');
     return '';
   }
+  function bName(tm, type) { return type === 'tower' ? tm.tower : type === 'shop' ? tm.shop : type === 'plot' ? tm.plot : tm.army; }
   function mmss(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
   function mine(side) { return side >= 0 && !brains[side]; }
   /* Fighters and spare hands with nothing to do. Tenders, repairers, guards and anyone told to hold are busy. */
@@ -1014,6 +1028,15 @@
     var o = L.wishOption(state, list[0]);
     if (!o) return '';
     return '<span class="chip small line" title="Lined up to buy when the money comes in. Click the keep, lot or building to cancel.">Next: ' + esc(o.name) + ' ' + Math.min(o.cost, Math.floor(state.sides[side].money)) + '/' + o.cost + (list.length > 1 ? ', +' + (list.length - 1) + ' more' : '') + '</span>';
+  }
+  /* How full each kind of building is: "Tavern units 3/4". Only for kinds you have built. */
+  function roomChips(side) {
+    var tm = TEAMS[teamOf(side)], h = '';
+    [['army', tm.army + ' units'], ['shop', tm.shop + ' engines'], ['tower', 'Shooters']].forEach(function (r) {
+      var hr = L.houseRoom(state, side, r[0]);
+      if (hr.room || hr.have) h += '<span class="chip small' + (hr.have >= hr.room ? ' full' : '') + '" title="Each one you build supports more">' + r[1] + ' ' + hr.have + '/' + hr.room + '</span>';
+    });
+    return h;
   }
   function heroOf(side) { var h = null; state.units.forEach(function (u) { if (u.side === side && u.hp > 0 && KINDS[u.kind].hero) h = u; }); return h; }
   function heroChip(side) {
@@ -1079,9 +1102,10 @@
         h += '<span class="hint">' + (lot.inside ? 'Safe until a wall falls.' : 'Out in the open: anyone can attack it.') + '</span>';
       } else {
         var b = lot.building;
-        h += '<span class="name">' + (b.type === 'tower' ? tm.tower : b.type === 'shop' ? tm.shop : tm.army) + '</span>';
+        h += '<span class="name">' + bName(tm, b.type) + '</span>';
         if (!b.done) h += '<span class="info">Building <span class="bar"><i style="width:' + Math.round(b.progress * 100) + '%"></i></span></span>';
         else if (b.type === 'tower') h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"') + queueText(b.queue) + '<span class="info">Health ' + Math.ceil(b.hp) + '/' + b.maxHp + '</span><span class="hint">Shoots the nearest enemy within ' + TUNE.towerRange + ' squares, and is best against a horde. It cannot shoot over a standing wall. Siege outranges it.</span>';
+        else if (b.type === 'plot') h += '<span class="info">Health ' + Math.ceil(b.hp) + '/' + b.maxHp + '</span><span class="hint">Select a ' + KINDS[tm.basic].name + ' and right-click here to tend it: +' + (TUNE.incomeRate * TUNE.openShare) + ' a second while he works. A tender does not fight.</span>';
         else {
           h += trainButtons(L.trainList(state, { lot: lot.id }), 'data-lot="' + lot.id + '"'); h += queueText(b.queue);
           if (b.type === 'shop') {
@@ -1243,14 +1267,20 @@
     } else if (sel.kind === 'lot') {
       var lot = state.lots[sel.id], b = lot.building; side = lot.side; tm = TEAMS[teamOf(side)];
       if (!b) {
-        var basic = KINDS[tm.basic].name, notes = { army: 'Trains the leader, bruiser, healer and repairer.', shop: 'Makes the artillery. Sells weapons and armor for your ' + basic + 's.', tower: 'Shoots what comes near, and trains your shooters. The ring shows its reach.' };
+        var basic = KINDS[tm.basic].name, notes = { plot: 'Earns +' + (TUNE.incomeRate * TUNE.openShare) + ' a second while one of your ' + KINDS[tm.basic].name + 's tends it.', army: 'Trains the leader, bruiser, healer and repairer. Each one supports ' + TUNE.armyRoom + ' of them.', shop: 'Makes the artillery, ' + TUNE.shopRoom + ' engines each. Sells weapons and armor for your ' + basic + 's.', tower: 'Shoots what comes near, and trains your shooters, ' + TUNE.towerRoom + ' each. The ring shows its reach.' };
         h += '<div class="ptitle">Build here</div><div class="psub">' + (lot.inside ? 'Inside the walls: safe until a wall falls.' : 'Outside the walls: anyone can attack it.') + '</div>';
-        L.buildOptions(state, lot.id).forEach(function (o) { h += optBtn('data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"', o.name, o.cost, o.type === 'tower' ? TUNE.towerBuildTime : TUNE.armyBuildTime, notes[o.type], o.ok, o.why, side); });
+        L.buildOptions(state, lot.id).forEach(function (o) { h += optBtn('data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"', o.name, o.cost, o.type === 'tower' ? TUNE.towerBuildTime : o.type === 'plot' ? TUNE.plotBuildTime : TUNE.armyBuildTime, notes[o.type], o.ok, o.why, side); });
         h += lineHtml(side, function (w) { return w.lot === lot.id; });
       } else {
-        h += '<div class="ptitle">' + esc(b.type === 'tower' ? tm.tower : b.type === 'shop' ? tm.shop : tm.army) + '</div>';
+        h += '<div class="ptitle">' + esc(bName(tm, b.type)) + '</div>';
         if (!b.done) h += '<div class="q">Being built<span class="bar"><i style="width:' + Math.round(b.progress * 20) * 5 + '%"></i></span></div>';
-        else {
+        else if (b.type === 'plot') {
+          var pt = L.tenderOf(state, side, 'lot' + lot.id), per = TUNE.incomeRate * TUNE.openShare, hand = KINDS[tm.basic].name;
+          h += '<div class="psub">' + (pt ? (pt.hstate === 1 ? 'A ' + hand + ' is tending it: +' + per + ' a second.' : 'A ' + hand + ' is on the way.') : 'Nobody is tending it, so it earns nothing.') + '</div>';
+          if (!pt) { var free = state.units.some(function (u) { return u.side === side && u.kind === tm.basic && u.hp > 0 && !u.haul && !u.charge; }); h += '<button type="button" class="opt" data-act="tendlot" data-lot="' + lot.id + '"' + (free ? '' : ' disabled') + '><span class="on1"><b>Send a ' + hand + '</b></span><span class="note">The nearest one with nothing to tend walks over.</span>' + (free ? '' : '<span class="why">No ' + hand + ' is free</span>') + '</button>'; }
+        } else {
+          var hr = L.houseRoom(state, side, b.type);
+          h += '<div class="psub">Room: ' + hr.have + ' of ' + hr.room + ' used. Each ' + esc(bName(tm, b.type)) + ' adds ' + TUNE[b.type === 'tower' ? 'towerRoom' : b.type === 'shop' ? 'shopRoom' : 'armyRoom'] + '.</div>';
           h += trainOpts({ lot: lot.id }, 'data-lot="' + lot.id + '"', side);
           if (b.type === 'shop') L.equipOptions(state, lot.id).forEach(function (o) {
             h += optBtn('data-act="equip" data-lot="' + lot.id + '" data-what="' + o.what + '"', o.name, o.cost, 0, o.what === 'weapon' ? 'Three random ' + KINDS[tm.basic].name + 's hit harder.' : 'Three random ' + KINDS[tm.basic].name + 's get more health.', o.ok, o.why, side);
@@ -1383,7 +1413,7 @@
     }
     for (i = 0; i < state.lots.length; i++) {
       var lot = state.lots[i], b = lot.building;
-      if (b) { var ltm = TEAMS[teamOf(lot.side)]; hurt('l' + i, b.hp, lot.side, (b.type === 'tower' ? ltm.tower : b.type === 'shop' ? ltm.shop : ltm.army) + ' is under attack', lot.rect.x + 1.5, lot.rect.y + 1.5); }
+      if (b) { var ltm = TEAMS[teamOf(lot.side)]; hurt('l' + i, b.hp, lot.side, bName(ltm, b.type) + ' is under attack', lot.rect.x + 1.5, lot.rect.y + 1.5); }
     }
     var tend = {};
     state.units.forEach(function (u) {
@@ -1432,6 +1462,12 @@
 
   function doAct(b) {
     var act = b.getAttribute('data-act');
+    if (act === 'tendlot') {                                 // the nearest free hand goes to the plot you built
+      var tl = state.lots[+b.getAttribute('data-lot')], tb = TEAMS[teamOf(tl.side)].basic, cx0 = tl.rect.x + 1.5, cy0 = tl.rect.y + 1.5, best = null, bd = 1e9;
+      state.units.forEach(function (u) { if (u.side !== tl.side || u.kind !== tb || u.hp <= 0 || u.haul || u.charge) return; var d = Math.pow(u.x - cx0, 2) + Math.pow(u.y - cy0, 2); if (d < bd) { bd = d; best = u; } });
+      if (best) cmd('order', [[best.id], 'lot' + tl.id, null, null, cx0, cy0, false]);
+      return;
+    }
     if (act === 'unwish') { cmd('unwish', [+b.getAttribute('data-side'), +b.getAttribute('data-n')]); return; }
     if (act === 'train') {
       var where = b.hasAttribute('data-home') ? { home: +b.getAttribute('data-home') } : { lot: +b.getAttribute('data-lot') };
@@ -1544,6 +1580,7 @@
       if (h.kind === 'unit') { var tgt = L.unitById(state, h.id); if (tgt && tgt.side !== side) ref = { k: 'unit', id: h.id }; }
       else if (h.kind === 'home' && h.side !== side) ref = { k: 'home', id: h.side };
       else if (h.kind === 'lot' && state.lots[h.id].building && state.lots[h.id].side !== side) ref = { k: 'lot', id: h.id };
+      else if (h.kind === 'lot' && L.builtPlot(state, h.id, side)) tend = 'lot' + h.id;
       else if (h.kind === 'grave') tend = 'open' + h.id;
       else if (h.kind === 'garden') { if (h.side !== side) ref = { k: 'garden', id: h.side }; else tend = 'garden'; }
       else if (h.kind === 'field') { if (h.side !== side) ref = { k: 'field', id: h.side }; else tend = 'field'; }
@@ -1741,7 +1778,7 @@
       else if (ev.type === 'land') { if (ev.kind === 'tomato') effect('splat', ev.x, ev.y, 0.6); else if (ev.kind === 'cannonball') effect('dust', ev.x, ev.y, 0.8, 2.4); else if (ev.kind === 'bomb') { fx.push({ type: 'reach', x: ev.x, y: ev.y, age: 0, life: 0.5, size: TUNE.bombRadius, color: '#ff8a3a', seed: 0 }); effect('splat', ev.x, ev.y, 0.7); effect('dust', ev.x, ev.y, 0.9, 2.6); flash = Math.max(flash, 0.15); } else if (ev.kind === 'beam' || ev.kind === 'laser' || ev.kind === 'spark' || ev.kind === 'ember') effect('spark', ev.x, ev.y, 0.2); else if (ev.kind !== 'arrow' && ev.kind !== 'knife') effect('dust', ev.x, ev.y, 0.4, ev.kind === 'boulder' ? 1.6 : 0.7); }
       else if (ev.type === 'death') { effect('puff', ev.x, ev.y, 0.5); decals.push({ x: ev.x, y: ev.y, age: 0 }); var dn = KINDS[ev.kind].name; tally[ev.side].lost[dn] = (tally[ev.side].lost[dn] || 0) + 1; }
       else if (ev.type === 'trained') { var tu = L.unitById(state, ev.id); if (tu) { var tn = KINDS[tu.kind].name; tally[ev.side].trained[tn] = (tally[ev.side].trained[tn] || 0) + 1; } }
-      else if (ev.type === 'build') { var bl = state.lots[ev.lot], btm = TEAMS[teamOf(ev.side)]; if (bl && bl.building) { var bn = bl.building.type === 'tower' ? btm.tower : bl.building.type === 'shop' ? btm.shop : btm.army; tally[ev.side].built[bn] = (tally[ev.side].built[bn] || 0) + 1; } }
+      else if (ev.type === 'build') { var bl = state.lots[ev.lot], btm = TEAMS[teamOf(ev.side)]; if (bl && bl.building) { var bn = bName(btm, bl.building.type); tally[ev.side].built[bn] = (tally[ev.side].built[bn] || 0) + 1; } }
       else if (ev.type === 'destroyed') {
         effect('dust', ev.x, ev.y, 0.8, 2.2);
         if (ev.what === 'building' && ev.side !== undefined) { tally[ev.side].razed++; alertMe(ev.side, 'building was destroyed', ev.x, ev.y); }

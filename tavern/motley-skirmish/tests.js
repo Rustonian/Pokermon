@@ -105,9 +105,8 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
 (function building() {
   var s = L.newGame('good', 'evil');
   var gOut = s.lots.filter(function (l) { return l.side === 0 && !l.inside; }), eIn = s.lots.filter(function (l) { return l.side === 1 && l.inside; })[0];
-  check(L.buildOptions(s, gOut[0].id).length === 3 && L.buildOptions(s, gOut[0].id)[0].name === 'Tavern', 'Good builds a Tavern, a Workshop or a tower');
-  check(L.buildOptions(s, eIn.id)[0].name === 'Crypt', 'Evil builds a Crypt');
-  check(L.build(s, gOut[0].id, 'plot') === false, 'no crop plots to build any more');
+  check(L.buildOptions(s, gOut[0].id).length === 4 && L.buildOptions(s, gOut[0].id)[1].name === 'Tavern', 'Good builds a plot, a Tavern, a Workshop or a tower');
+  check(L.buildOptions(s, eIn.id)[1].name === 'Crypt', 'Evil builds a Crypt');
   check(L.build(s, gOut[0].id, 'army') === true, 'build a Tavern');
   check(s.sides[0].money === TUNE.startMoney - TUNE.armyCost, 'it costs crops');
   check(L.build(s, gOut[1].id, 'army') === false, 'cannot overspend');
@@ -122,7 +121,8 @@ function kinds(s, side) { return s.units.filter(function (u) { return u.side ===
   // the cap
   s.sides[0].money = 100000; s.sides[1].money = 100000;
   for (var i = 0; i < 60; i++) { L.train(s, { home: 0 }, 'peasant'); L.train(s, { lot: gOut[0].id }, 'barbarian'); L.train(s, { home: 1 }, 'zombie'); L.train(s, { lot: eIn.id }, 'troll'); run(s, 5); }
-  check(alive(s, 0) === TUNE.maxUnits && alive(s, 1) === TUNE.maxUnits, 'a side stops at ' + TUNE.maxUnits + ' units: ' + alive(s, 0) + ' and ' + alive(s, 1));
+  var cap = TUNE.hordeMax + TUNE.armyRoom;
+  check(alive(s, 0) === cap && alive(s, 1) === cap, 'a side with one Tavern stops at the horde and one Tavern full: ' + alive(s, 0) + ' and ' + alive(s, 1));
   check(L.train(s, { home: 0 }, 'peasant') === false, 'no more once full');
   check(L.tearDown(s, gOut[0].id) === true && s.lots[gOut[0].id].building === null, 'tear down');
 })();
@@ -437,7 +437,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
       if (i % 20 !== 0) return;
       for (var k = 0; k < 2; k++) {
         check(s.sides[k].money >= 0, 'money never negative');
-        check(L.unitCount(s, k) <= TUNE.maxUnits, 'never over the unit cap');
+        check(L.unitCount(s, k) <= 60, 'never a silly number of units');
         check(L.hordeCount(s, k) <= TUNE.hordeMax, 'never more than 15 of the horde');
         check(s.homes[k].hp >= 0 && s.homes[k].hp <= s.homes[k].maxHp, 'keep health in range');
         check(L.incomeShare(s, k) >= 0 && L.incomeShare(s, k) <= 1, 'income share in range');
@@ -513,7 +513,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     var idleMoney = true, cap = true, broke = true, marched = 1e9, sieged = 1e9;
     var r = match(m[0], m[1], false, true, 40, function (s, brains) {
       if (s.homes[0].queue.length || s.lots.some(function (l) { return l.side === 0 && l.building; })) idleMoney = false;
-      if (L.unitCount(s, 1) > TUNE.maxUnits) cap = false;
+      if (L.unitCount(s, 1) > 60) cap = false;
       if (s.sides[1].money < 0) broke = false;
       if (brains[1].mode === 'raid' && s.time < marched) marched = s.time;
       if (brains[1].mode === 'siege' && s.time < sieged) sieged = s.time;
@@ -566,7 +566,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   var s = arena('good', 'evil'); s.sides[0].money = 1000; s.sides[1].money = 1000;
   var out0 = s.lots.filter(function (l) { return l.side === 0 && !l.inside; }), in0 = s.lots.filter(function (l) { return l.side === 0 && l.inside; });
   var opts = L.buildOptions(s, out0[3].id);
-  check(opts[2].type === 'tower' && opts[2].name === 'Elf tower' && L.buildOptions(s, s.lots.filter(function (l) { return l.side === 1; })[0].id)[2].name === 'Eye tower', 'each team has its own tower');
+  check(opts[3].type === 'tower' && opts[3].name === 'Elf tower' && L.buildOptions(s, s.lots.filter(function (l) { return l.side === 1; })[0].id)[3].name === 'Eye tower', 'each team has its own tower');
   check(L.build(s, out0[3].id, 'tower') && s.sides[0].money === 1000 - TUNE.towerCost, 'a tower goes on a lot and costs ' + TUNE.towerCost);
   check(L.trainList(s, { lot: out0[3].id }).length === 0, 'a tower trains nobody');
   var z = L.spawn(s, 1, 'zombie', 24.5, 23.5);
@@ -962,8 +962,8 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   s.sides[0].money = s.sides[1].money = 2000;
   var g = s.lots.filter(function (l) { return l.side === 0; }), e = s.lots.filter(function (l) { return l.side === 1; });
   var names = L.buildOptions(s, g[0].id).map(function (o) { return o.type + ':' + o.name; }).join();
-  check(names === 'army:Tavern,shop:Workshop,tower:Elf tower', 'Good can build a Tavern, a Workshop or an Elf tower (' + names + ')');
-  check(L.buildOptions(s, e[0].id).map(function (o) { return o.name; }).join() === 'Crypt,Forge,Eye tower', 'Evil can build a Crypt, a Forge or an Eye tower');
+  check(names === 'plot:Crop plot,army:Tavern,shop:Workshop,tower:Elf tower', 'Good can build a Crop plot, a Tavern, a Workshop or an Elf tower (' + names + ')');
+  check(L.buildOptions(s, e[0].id).map(function (o) { return o.name; }).join() === 'Boneyard,Crypt,Forge,Eye tower', 'Evil can build a Boneyard, a Crypt, a Forge or an Eye tower');
   L.build(s, g[0].id, 'army'); L.build(s, g[1].id, 'shop'); L.build(s, e[0].id, 'army'); L.build(s, e[1].id, 'shop');
   check(L.trainList(s, { lot: g[1].id }).length === 0, 'a Workshop trains nothing until it is built');
   run(s, TUNE.armyBuildTime + 0.5);
@@ -986,7 +986,7 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
 
 /* 20. Dec 11, 5pm: a bigger army, the charge over and under the walls, healers, the second pair of heroes, pirates. */
 (function fivePm() {
-  check(TUNE.maxUnits === 30, 'a side can have 30 units');
+  check(TUNE.maxUnits === undefined, 'there is no overall army limit any more: buildings set the limit');
   // the charge
   var s = arena('good', 'evil');
   var idiot = L.spawn(s, 0, 'idiot', 12.5, 27.5), mob = [];
@@ -1235,6 +1235,77 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(L.hash(g1) === L.hash(g2) && g1.lots.filter(function (l) { return l.side === 0 && l.building; }).length >= 2, 'the same lined-up orders play out the same way twice');
   var back = L.load(L.save(q));
   check(back.sides[0].wishes.length === 1, 'the line survives being sent to the other computer');
+})();
+
+/* Room and plots (Dec 12): each building supports so many of its units, and you can build plots of your own. */
+(function roomAndPlots() {
+  function free(s, side) { return s.lots.filter(function (l) { return l.side === side && !l.building; }); }
+  function put(s, side, type) { var l = free(s, side)[0]; s.sides[side].money += 500; L.build(s, l.id, type); l.building.done = true; l.building.progress = 1; return l.id; }
+  var s = L.newGame('good', 'evil'); s.sides[0].money = 100000;
+  var t1 = put(s, 0, 'army');
+  for (var i = 0; i < 12; i++) { L.train(s, { lot: t1 }, i % 2 ? 'barbarian' : 'pixie'); run(s, 12); }
+  var mine = function (kinds) { return s.units.filter(function (u) { return u.side === 0 && kinds.indexOf(u.kind) >= 0; }).length; };
+  check(mine(['barbarian', 'pixie', 'idiot', 'blacksmith']) === TUNE.armyRoom, 'one Tavern supports ' + TUNE.armyRoom + ' of its units in any mix');
+  var opt = L.trainList(s, { lot: t1 })[1];
+  check(!opt.ok && /^Full: 4 of 4/.test(opt.why) && /another Tavern/.test(opt.why), 'and says it is full: ' + opt.why);
+  check(L.houseRoom(s, 0, 'army').have === 4 && L.houseRoom(s, 0, 'army').room === 4, 'the count is 4 of 4');
+  var t2 = put(s, 0, 'army');
+  check(L.trainList(s, { lot: t1 })[1].ok && L.trainList(s, { lot: t2 })[1].ok, 'a second Tavern makes room, at either Tavern');
+  for (i = 0; i < 12; i++) { L.train(s, { lot: t2 }, 'barbarian'); run(s, 12); }
+  check(mine(['barbarian', 'pixie', 'idiot', 'blacksmith']) === 2 * TUNE.armyRoom, 'two Taverns support twice as many');
+  check(L.trainList(s, { home: 0 })[0].ok === false && /at most/.test(L.trainList(s, { home: 0 })[0].why) || s.units.filter(function (u) { return u.side === 0 && u.kind === 'peasant'; }).length < TUNE.hordeMax, 'the horde keeps its own limit');
+  // a building half way up gives no room yet, and units in training take room
+  var h = L.newGame('good', 'evil'); h.sides[0].money = 100000;
+  var hl = free(h, 0)[0].id; L.build(h, hl, 'army');
+  check(L.houseRoom(h, 0, 'army').room === 0, 'a Tavern still going up supports nobody yet');
+  h.lots[hl].building.done = true;
+  L.train(h, { lot: hl }, 'barbarian'); L.train(h, { lot: hl }, 'barbarian'); L.train(h, { lot: hl }, 'barbarian');
+  check(L.houseRoom(h, 0, 'army').have === 3, 'units in training take up room');
+  // lose a building: nobody is lost, nothing more trains
+  var before = mine(['barbarian', 'pixie', 'idiot', 'blacksmith']);
+  L.tearDown(s, t2);
+  check(mine(['barbarian', 'pixie', 'idiot', 'blacksmith']) === before, 'losing a Tavern loses nobody');
+  check(!L.trainList(s, { lot: t1 })[1].ok && /^Full: 8 of 4/.test(L.trainList(s, { lot: t1 })[1].why), 'but nothing more trains until there is room again');
+  // workshops and towers
+  var w = L.newGame('evil', 'good'); w.sides[0].money = 100000;
+  var f1 = put(w, 0, 'shop'), tw = put(w, 0, 'tower');
+  for (i = 0; i < 8; i++) { L.train(w, { lot: f1 }, 'cyclops'); L.train(w, { lot: tw }, 'goblin'); run(w, 16); }
+  check(w.units.filter(function (u) { return u.side === 0 && (u.kind === 'cyclops' || u.kind === 'firebuchet'); }).length === TUNE.shopRoom, 'one Forge supports ' + TUNE.shopRoom + ' engines');
+  check(w.units.filter(function (u) { return u.side === 0 && u.kind === 'goblin'; }).length === TUNE.towerRoom, 'one tower supports ' + TUNE.towerRoom + ' shooters');
+  check(L.houseRoom(w, 0, 'army').have === 0, 'engines and shooters do not take room at the Crypt');
+  // equal sides
+  check(L.houseRoom(L.newGame('good', 'evil'), 0, 'army').room === L.houseRoom(L.newGame('good', 'evil'), 1, 'army').room, 'the same room for both teams');
+
+  // plots you build
+  var p = L.newGame('good', 'evil'), pl = free(p, 0)[0].id, base = L.incomeShare(p, 0);
+  check(L.buildOptions(p, pl)[0].type === 'plot' && L.buildOptions(p, pl)[0].name === 'Crop plot' && L.buildOptions(p, free(p, 1)[0].id)[0].name === 'Boneyard', 'Good can build a Crop plot and Evil a Boneyard');
+  check(L.build(p, pl, 'plot') === true && p.sides[0].money === TUNE.startMoney - TUNE.plotCost, 'a plot costs ' + TUNE.plotCost);
+  var spare = p.units.filter(function (u) { return u.side === 0 && !u.haul; })[0];
+  check(L.orderHaul(p, [spare.id], 'lot' + pl).length === 1, 'nobody can tend it while it is going up');
+  run(p, TUNE.plotBuildTime + 0.5);
+  check(p.lots[pl].building.done && L.incomeShare(p, 0) === base, 'built, and it pays nothing with nobody on it');
+  check(L.trainList(p, { lot: pl }).length === 0, 'a plot trains nobody');
+  check(L.orderHaul(p, [spare.id], 'lot' + pl).length === 0 && spare.haul && spare.plot === 'lot' + pl, 'one of the horde can be sent to tend it');
+  run(p, 20);
+  check(spare.hstate === 1 && Math.abs(L.incomeShare(p, 0) - base - TUNE.openShare) < 1e-9, 'tended, it adds a quarter of full income, like an open plot');
+  var second = p.units.filter(function (u) { return u.side === 0 && !u.haul; })[0];
+  L.orderHaul(p, [second.id], 'lot' + pl);
+  check(second.plot !== 'lot' + pl, 'one tender to a plot');
+  var foe = p.units.filter(function (u) { return u.side === 1 && !u.haul; })[0];
+  check(L.orderHaul(p, [foe.id], 'lot' + pl).length === 1 || foe.plot !== 'lot' + pl, 'the other fort cannot tend your plot');
+  check(L.findPath(p, 0, 9, 25, p.lots[pl].rect.x + 1.5, p.lots[pl].rect.y + 1.5) !== null, 'a plot can be walked on, like the ones at home');
+  p.lots[pl].building.hp = 1; L.exec(p, null, ['order', [[foe.id], null, null, { k: 'lot', id: pl }, 0, 0, false]]);
+  L.tearDown(p, pl); run(p, 0.2);
+  check(!spare.haul && Math.abs(L.incomeShare(p, 0) - base) < 1e-9, 'when the plot is gone its tender is freed and the extra income stops');
+  // a hand with no plot named goes to the two at home first, then to one you built
+  var q = L.newGame('good', 'evil'), ql = put(q, 0, 'plot');
+  var hands = q.units.filter(function (u) { return u.side === 0 && !u.haul; });
+  L.orderHaul(q, [hands[0].id]);
+  check(hands[0].plot === 'lot' + ql, 'with both home plots staffed, a spare hand takes the plot you built');
+  // the computer builds one and staffs it
+  var A = require('./ai.js'), g = L.newGame('good', 'evil'), br = A.newBrain(1), seen = false;
+  for (i = 0; i < 400 * 20 && g.winner === null; i++) { L.step(g, 0.05); A.step(g, br, 0.05); if (i % 40 === 0 && g.lots.some(function (l) { return l.side === 1 && L.builtPlot(g, l.id, 1) && L.tenderOf(g, 1, 'lot' + l.id); })) seen = true; }
+  check(seen, 'the computer builds a plot of its own and puts a hand on it');
 })();
 
 console.log(passed + ' checks passed, ' + failed + ' failed');
