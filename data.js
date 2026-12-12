@@ -97,7 +97,7 @@
       { name: 'Cat Scratch Fever', dmg: 20, total: 6, min: 3 },
       { name: 'Feral Pounce', dmg: 50, total: 15, min: 8 } ] },
     { id: 'snapping_turtle', icon: '🐢', name: 'Giant Turtle', cls: 'brute', hp: 120, retreat: 2, paper: 50, attacks: [
-      { name: 'Shell Up', dmg: 20, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
+      { name: 'Shell Up', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Triple Snap', dmg: 0, total: 15, min: 8, effect: 'triplesnap', text: 'Flip 3 coins: 30 damage per heads' } ] },
     { id: 'volcanic_rock', icon: '🌋', name: 'Volcano', cls: 'brute', hp: 130, retreat: 3, paper: 70, armor: 10,
       ability: 'Rock Solid: takes 10 less damage from every attack', attacks: [
