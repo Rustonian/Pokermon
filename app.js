@@ -377,11 +377,16 @@
   // the two sides and the middle strip shrink together, down to 80%, so nothing needs scrolling (Dec 9)
   function boardFit() {
     const b = document.querySelector('#app .dgame .board'); if (!b) return;
-    b.style.zoom = '';
-    const over = document.scrollingElement.scrollHeight - innerHeight;
-    if (over <= 0) return;
-    const h = b.offsetHeight; if (!h) return;
-    b.style.zoom = Math.max(.8, (h - over - 2) / h).toFixed(3);
+    b.style.zoom = ''; b.style.removeProperty('--bz');
+    let z = 1;
+    const over = document.scrollingElement.scrollHeight - innerHeight, h = b.offsetHeight;
+    if (over > 0 && h) { z = Math.max(.8, (h - over - 2) / h); b.style.zoom = z.toFixed(3); }
+    // Dec 12: the board is narrower now (its left edge lines up with the logo), so on a tall window the full-size cards can be
+    // a touch too wide for it: the board shrinks a few percent more until the Arena card and the Bench fit across
+    let fit = 1;
+    b.querySelectorAll('.arena-row').forEach(r => { if (r.scrollWidth > r.clientWidth + 1) fit = Math.min(fit, r.clientWidth / r.scrollWidth); });
+    if (fit < 1) { z = Math.floor(z * fit * 1000 - 1) / 1000; b.style.zoom = z.toFixed(3); }
+    if (z < 1) b.style.setProperty('--bz', z.toFixed(3)); // the middle strip uses it to keep the game log its old width
   }
   { let ft = 0; addEventListener('resize', () => { clearTimeout(ft); ft = setTimeout(() => { if (app.mode && desk()) boardFit(); }, 120); }); }
   function deskEven() {
