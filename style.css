@@ -972,6 +972,9 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
 .coinpill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
   color: var(--gold); font: 800 15px Inter, sans-serif; cursor: pointer; }
 .btn.newduel { padding: 16px; font-size: 18px; margin: 8px 0 4px; }
+/* Visit the Arcade (Dec 12): a black button, always the last thing on the Games tab */
+.btn.arcbtn { background: #000; color: #fff; border: 1px solid #4a4370; margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.arcbtn:active { transform: scale(.98); }
 .gsec { text-align: left; margin-top: 18px; }
 .gsec.tsec { margin-top: 12px; }
 .gsec.tsec .btn { margin-top: 0; }
@@ -1213,6 +1216,8 @@ html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
 .desk .ghead { margin: 4px 2px 0; font: 900 22px var(--display); color: var(--gold); }
 .desk .gright .gsec:first-of-type { margin-top: 8px; }
 .desk .gright .gsec .opt { padding: 14px 16px; }
+/* the Arcade button spans both columns, so it is still the lowest thing on the page */
+.desk .gtab .btn.arcbtn { grid-column: 1 / -1; margin-top: 0; }
 
 /* desktop Tavern: who's here on the left, the chat in the middle, the open duels on the right */
 html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
