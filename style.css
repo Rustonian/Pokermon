@@ -975,6 +975,9 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
 /* Visit the Arcade (Dec 12): a black button, always the last thing on the Games tab */
 .btn.arcbtn { background: #000; color: #fff; border: 1px solid #4a4370; margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .btn.arcbtn:active { transform: scale(.98); }
+/* Teach me to play (Dec 12): opens the walkthrough, sits right above the Arcade button */
+.btn.teachbtn { margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.teachbtn + .btn.arcbtn { margin-top: 10px; }
 .gsec { text-align: left; margin-top: 18px; }
 .gsec.tsec { margin-top: 12px; }
 .gsec.tsec .btn { margin-top: 0; }
@@ -1220,6 +1223,8 @@ html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
 .desk .gright .gsec .opt { padding: 14px 16px; }
 /* the Arcade button spans both columns, so it is still the lowest thing on the page */
 .desk .gtab .btn.arcbtn { grid-column: 1 / -1; margin-top: 0; }
+.desk .gtab .btn.teachbtn { grid-column: 1 / -1; margin-top: 0; }
+.desk .gtab .btn.teachbtn + .btn.arcbtn { margin-top: -22px; } /* 10px under Teach me to play, not the 32px grid gap */
 
 /* desktop Tavern: who's here on the left, the chat in the middle, the open duels on the right */
 html.desk #app:has(.tavroom) { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
