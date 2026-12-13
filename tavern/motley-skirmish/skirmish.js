@@ -604,7 +604,7 @@
   /* Knights are the horde in new kit, so they share its drawing. Armor recolors them, a weapon swaps what they hold. */
   SPRITE.knight = PEASANT; LEGS.knight = LEGS.peasant; PAL.knight = PAL.peasant;
   SPRITE.graveknight = SPRITE.deadpeasant; LEGS.graveknight = LEGS.deadpeasant; PAL.graveknight = PAL.deadpeasant;
-  var ARMOR = { knight: { h: '#c8ccd2', t: '#8a8f98', p: '#5f626a' }, graveknight: { r: '#1c1c22', l: '#14141a' }, skeleton: { r: '#1c1c22', l: '#14141a' } };     // Evil's armor is black
+  var ARMOR = { knight: { h: '#c8ccd2', t: '#8a8f98', p: '#5f626a' }, graveknight: { w: '#1c1c22', d: '#4a4a56', r: '#1c1c22', l: '#14141a' }, skeleton: { w: '#1c1c22', r: '#1c1c22', l: '#14141a' } };     // Evil's armor is black, face and all (Dec 12, 9:20pm): a grey visor slit on a Grave Knight, the red eyes still burn through on a raised one
   function kitPal(u, pal) {
     if (!u.armor || !ARMOR[u.kind]) return pal;
     var o = {}, a = ARMOR[u.kind], k; for (k in pal) o[k] = pal[k]; for (k in a) o[k] = a[k];
