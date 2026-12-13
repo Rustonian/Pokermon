@@ -183,7 +183,7 @@
       { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
       { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
     // Jolly King was called Good King; the id stays 'good_king' so saved games keep working. He moved from Cunning to Classless.
-    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'royal', hp: 130, retreat: 2, paper: 58, attacks: [
+    { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'royal', hp: 100, retreat: 2, paper: 54, attacks: [
       { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
       { name: 'Righteous Hand', dmg: 60, total: 22, min: 0, pairBonus: [20, 40], text: 'Does 20 more for a pair among his attached cards, 40 more for three of a kind' } ] },
     // Tavern Keeper was the Christmas Player Stressed Mom; the id stays 'stressed_mom' so saved games keep working. She is in the regular deck now.

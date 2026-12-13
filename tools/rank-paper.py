@@ -38,7 +38,7 @@ P = {
  'grendel':          ('Grendel','Cunning',    115,2,  65,24, 35,9, 7,'Dread ~ +25 HP; steals'),
  'rogue':            ('Cloaked Stranger','Cunning',90,1,50,12,30,8, 4,'Free swap'),
  'reptilian':        ('Reptilian','Cunning',  130,1,  65,16, 30,9, 5,'Regrow ~ +30 HP; Curse'),
- 'good_king':        ('Jolly King','Cunning', 110,2,  60,22, 60,14,7,'Team heal'),
+ 'good_king':        ('Jolly King','Cunning', 100,2,  60,22, 60,14,7,'Team heal'),
  'goblin':           ('Goblin','Cunning',      70,1,  40,18, 35,8, 5,'Pickpocket'),
  'street_rat':       ('Street Rat','Cunning',  80,1, 120,14, 20,0, 8,'Dodge = x2 HP; Plague'),
  'lightning_goddess':('Zeus','Classless',     100,1,  50,30, 50,8, 3,'Hurts own bench'),
