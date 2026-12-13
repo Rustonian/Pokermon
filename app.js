@@ -3800,8 +3800,9 @@
   function duelLeft(d) { return DUEL_MIN * 6e4 - (Date.now() - Date.parse(d.created_at)); }
   function duelOpen(d) { return !d.game && duelLeft(d) > 0; }
   function askFresh(d) { return !!d.taker && Date.now() - Date.parse(d.asked_at) < DUEL_ASK * 1000; }
-  // open gauntlets by other players (muted players left out): what makes the Tavern button glow
-  function duelsWaiting() { const me = ACCT.uid(), m = muted(); return signedIn() ? duel.list.filter(d => duelOpen(d) && d.host !== me && !m.includes(d.host)).length : 0; }
+  // open gauntlets by other real players (muted players and the Tavern Regulars left out, Dec 13): what makes the
+  // Tavern button glow and puts the dot on the Tavern tab. A Regular's gauntlet still shows on the board in the Tavern.
+  function duelsWaiting() { const me = ACCT.uid(), m = muted(); return signedIn() ? duel.list.filter(d => duelOpen(d) && d.host !== me && !m.includes(d.host) && !isReg(d.host)).length : 0; }
   function myDuel() { const me = ACCT.uid(); return duel.list.find(d => duelOpen(d) && d.host === me) || null; }
   // listen while signed in; a different account starts over
   function duelWatch() {
