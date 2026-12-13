@@ -161,6 +161,24 @@
     if (error) fail(error);
     return data || [];
   };
+  // every player's trophies at once, for the leaderboard: { "<user id>": [trophies] }, the same shape and order as
+  // player_profile's Trophy Cabinet. Tournament trophies are read from the public trophies table; the Arcade's are
+  // the top three on each machine from arcade_state (signed-in players only). Either part failing just leaves it out.
+  A.boardTrophies = async () => {
+    const out = {}, add = (id, y) => (out[id] = out[id] || []).push(y);
+    const [t, a] = await Promise.all([
+      sb.from('trophies').select('user_id, kind, place, earned_at, tourneys(name)').order('earned_at', { ascending: false }).order('place', { ascending: true }),
+      A.uid && A.uid() ? sb.rpc('arcade_state') : Promise.resolve({ data: null })]);
+    if (!t.error) for (const y of t.data || []) add(y.user_id, { kind: y.kind, place: y.place, name: y.tourneys && y.tourneys.name, at: y.earned_at });
+    const top = !a.error && a.data && a.data.top;
+    if (top) {
+      const held = [];
+      for (const m of Object.keys(top)) for (const x of top[m] || [])
+        held.push({ id: x.id, m, y: { kind: m === 'trebuchet' ? 'zombie' : 'beer', place: x.place, name: m === 'trebuchet' ? 'Trebuchet of the Dead' : 'Pizza Tavern', score: x.score, held: true } });
+      held.sort((p, q) => p.y.place - q.y.place || (p.m < q.m ? -1 : p.m > q.m ? 1 : 0)).forEach(h => add(h.id, h.y));
+    }
+    return out;
+  };
   // every Player card's ranked record (games and team wins), for the rankings on the character list
   A.cardRankings = async () => { const { data, error } = await sb.rpc('card_rankings'); if (error) fail(error); return data || []; };
   // one player's profile card: record, rank, streak, knockouts, badges, and the viewer's record against them
