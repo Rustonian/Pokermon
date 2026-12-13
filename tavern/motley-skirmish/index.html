@@ -91,7 +91,10 @@
           <li>Knock down the other keep to win. There is no time limit.</li>
         </ul>
         </details>
-        <button type="button" id="btnStart" class="big">Start</button>
+        <div class="startrow">
+          <button type="button" id="btnStart" class="big">Start</button>
+          <button type="button" id="btnTitle" class="minor">Back to the title</button>
+        </div>
         <div class="friend">
           <h2>Or play a friend on another computer</h2>
           <p id="netOff" class="sub hidden">Playing a friend only works on motley52.com, not on this playtest page.</p>
@@ -119,6 +122,11 @@
         </div>
       </div>
     </div>
+    <div id="titleMenu" class="hidden">
+      <button type="button" id="tPlay" class="big">Play the computer</button>
+      <button type="button" id="tFriend" class="big">Play a friend</button>
+      <button type="button" id="tHow" class="big">How to play</button>
+    </div>
     <div id="pop" class="pop hidden"></div>
     <div id="tip" class="tip hidden"></div>
     <div id="over" class="overlay hidden"><div class="card" id="overCard"></div></div>
@@ -136,6 +144,7 @@
 <script src="logic.js"></script>
 <script src="ai.js"></script>
 <script src="net.js"></script>
+<script src="intro.js"></script>
 <script src="skirmish.js"></script>
 </body>
 </html>

@@ -47,6 +47,9 @@
   var overShown = false;
   var soundOn = true, audio = null;
   var WALL_NAME = ['top wall', 'right wall', 'bottom wall', 'left wall'];
+  var IN = window.SkirmishIntro;  // the title screen and the face-off (intro.js)
+  var intro = null;               // the one running, if any: it takes over the canvas
+  var gestured = false;           // the page may only make sound after the player has clicked once
 
   /* ---------- colors: every character has a main set [0] and an alternate set [1] ---------- */
   var SKIN = '#f0c49a', INK = '#3a2a1c';
@@ -679,7 +682,7 @@
       var up = u.fixing ? (Math.floor(clock * 5 + u.id) % 2) : 0;
       var wdt = rows[0].length * sc, hgt = (rows.length + 2) * sc, X = cx - wdt / 2, Y = cy - hgt + 3, f = u.face, hit = u.anim > 0 ? (sc === 3 ? 5 : 3) * f : 0;
       ctx.fillStyle = '#0000003a'; ctx.fillRect(X + 2, cy + 1, wdt - 4, sc + 1);
-      if (KINDS[u.kind].hero) { ctx.strokeStyle = teamOf(u.side) === 'good' ? '#ffd76a' : '#7dff6a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(clock * 4); ctx.strokeRect(X - 2, cy - 1, wdt + 4, 6); ctx.globalAlpha = 1; }
+      if (KINDS[u.kind].hero && !u.portrait) { ctx.strokeStyle = teamOf(u.side) === 'good' ? '#ffd76a' : '#7dff6a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(clock * 4); ctx.strokeRect(X - 2, cy - 1, wdt + 4, 6); ctx.globalAlpha = 1; }
       drawSprite(rows, pal, X, Y, sc);
       drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * sc, sc);
       var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
@@ -750,6 +753,18 @@
     if (u.hp < u.maxHp || chosen) bar(cx - 9, cy - z.h - 3, 18, u.hp / u.maxHp);
     if (u.stance && chosen) px(ctx, u.stance === 'hold' ? '#d8dce2' : '#6ab0ff', cx - 2, cy - z.h - 10, 5, 5);      // a small mark for a unit on hold (grey) or on guard (blue)
   }
+  /* One character drawn anywhere at any size, for the title and the face-off. It borrows drawUnit with a stand-in unit. */
+  function drawFigure(kind, team, alt, x, y, zoom, o) {
+    o = o || {};
+    var keep = state;
+    state = { sides: [{ team: team, alt: !!alt }], time: -99, sections: [] };
+    var u = { id: o.id || 0, kind: kind, side: 0, x: 0, y: 0, face: o.face || 1, path: o.walk ? [1] : [], anim: o.hit ? 1 : 0,
+      hp: 1, maxHp: 1, cd: 0, inciteCd: o.cheer ? 1e9 : 0, charge: false, portrait: !!o.portrait };
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(zoom, zoom);
+    try { drawUnit(u, false); } finally { ctx.restore(); state = keep; }
+  }
+  var ART = { ctx: ctx, W: W, H: H, fig: drawFigure, sound: function (tone) { if (gestured) beep(tone); } };
+
   /* Is this unit on (pad 0) or right beside (pad 1) a wall or gate that is still standing? */
   function wallNear(u, pad) {
     var ux = Math.floor(u.x), uy = Math.floor(u.y);
@@ -863,6 +878,7 @@
 
   function draw() {
     ctx.imageSmoothingEnabled = false;
+    if (intro) { intro.draw(); return; }
     if (!state) { px(ctx, '#2c4a2a', 0, 0, W, H); return; }
     var hov = hoverThing(), i;
     ctx.drawImage(ground, 0, 0);
@@ -1368,7 +1384,7 @@
     if (!soundOn) return;
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      var t0 = audio.currentTime, notes = tone === 'good' ? [660, 880] : tone === 'pirate' ? [220, 196, 165] : tone === 'night' ? [392, 330, 262] : tone === 'day' ? [262, 330, 392] : [330, 262];
+      var t0 = audio.currentTime, notes = tone === 'good' ? [660, 880] : tone === 'pirate' ? [220, 196, 165] : tone === 'night' ? [392, 330, 262] : tone === 'day' ? [262, 330, 392] : tone === 'thud' ? [130, 98] : tone === 'boom' ? [110, 82, 65] : tone === 'squeak' ? [1320, 1760] : tone === 'vs' ? [196, 262, 392, 523] : [330, 262];
       notes.forEach(function (f, n) {
         var o = audio.createOscillator(), g = audio.createGain(), at = t0 + n * 0.14;
         o.type = 'square'; o.frequency.value = f;
@@ -1687,7 +1703,49 @@
     paused = false; btnPause.textContent = 'Pause';
     setupEl.classList.add('hidden');
   }
-  document.getElementById('btnStart').addEventListener('click', function () { endLive(); start(); });
+  document.getElementById('btnStart').addEventListener('click', function () { endLive(); start(); faceOff(false); });
+
+  /* ---------- the title screen and the face-off ---------- */
+  var titleMenu = document.getElementById('titleMenu');
+  function faceOff(isLive) {
+    if (!IN || !state) return;
+    var sides = [0, 1].map(function (k) {
+      var hero = state.sides[k].hero || (state.heroes && state.heroes[k]) || TEAMS[teamOf(k)].hero;
+      return { team: teamOf(k), alt: altOf(k), hero: hero, heroName: KINDS[hero].name, teamName: TEAMS[teamOf(k)].name, who: whoIs(k) };
+    });
+    intro = IN.versus(ART, sides, { live: isLive });
+    document.body.classList.add('intro');
+  }
+  function showTitle() {
+    if (!IN) return;
+    endLive(); state = null; sel = null; pop = null;
+    setupEl.classList.add('hidden'); overEl.classList.add('hidden'); titleMenu.classList.add('hidden');
+    intro = IN.title(ART, { menu: function () { titleMenu.classList.remove('hidden'); } });
+    document.body.classList.add('intro');
+  }
+  function leaveTitle(where) {
+    intro = null; titleMenu.classList.add('hidden'); document.body.classList.remove('intro');
+    setupEl.classList.remove('hidden');
+    var how = setupEl.querySelector('.howto');
+    if (how) how.open = where === 'how';
+    var to = where === 'friend' ? setupEl.querySelector('.friend') : where === 'how' ? how : null;
+    var card = setupEl.querySelector('.card');
+    if (to) setTimeout(function () { to.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 30); else if (card) card.scrollTop = 0;
+  }
+  document.getElementById('tPlay').addEventListener('click', function () { leaveTitle('play'); });
+  document.getElementById('tFriend').addEventListener('click', function () { leaveTitle('friend'); });
+  document.getElementById('tHow').addEventListener('click', function () { leaveTitle('how'); });
+  document.getElementById('btnTitle').addEventListener('click', showTitle);
+  /* While the title or face-off runs, a click or key moves it along and never reaches the game. */
+  document.addEventListener('pointerdown', function () { gestured = true; }, true);
+  document.getElementById('stage').addEventListener('mousedown', function (e) {
+    if (!intro || e.target !== canvas) return;
+    e.stopPropagation(); e.preventDefault(); intro.click();
+  }, true);
+  window.addEventListener('keydown', function (e) {
+    if (!intro) return;
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); intro.click(); }
+  }, true);
 
   /* ---------- playing a friend on another computer ---------- */
   var netTeam = 'good', netHero = 0;
@@ -1749,6 +1807,7 @@
     brains = role === 'host' ? [null, REMOTE] : [REMOTE, null];
     speed = 1; btnSpeed.textContent = 'Speed x1'; btnPause.disabled = true; btnSpeed.disabled = true;
     live = { role: role, room: room, ses: NET.session({ role: role, L: L, send: function (m) { room.send(m); }, state: function () { return state; }, setState: function (s) { state = s; sel = null; } }) };
+    faceOff(true);
     if (role === 'guest') { clearInterval(lobby.timer); lobby = null; }
     else { var lb = lobby; lobby = null; clearInterval(lb.timer); lb.timer = setInterval(function () { if (live && lb.going && live.ses.lastHeard > 0.5 && live.ses.turn < 4) room.send(lb.going); else clearInterval(lb.timer); }, 700); }
   }
@@ -1763,6 +1822,7 @@
   refreshNet();
   if (!NET || !NET.available()) { netEl.form.classList.add('hidden'); netEl.off.classList.remove('hidden'); }
   else { var jm = /[?&]join=([A-Za-z]{4})/.exec(location.search); if (jm) { netEl.code.value = jm[1].toUpperCase(); netSay('Pick your team and hero, then press Join.'); } }
+  if (!/[?&](join|notitle)=/.test(location.search)) showTitle();
   document.getElementById('btnAnyway').addEventListener('click', function () { smallEl.classList.add('hidden'); });
   if (window.innerWidth < 900 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches)) smallEl.classList.remove('hidden');
 
@@ -1822,6 +1882,11 @@
     for (i = decals.length - 1; i >= 0; i--) { decals[i].age += real; if (decals[i].age > 25) decals.splice(i, 1); }
     if (flash > 0) flash = Math.max(0, flash - real * 0.8);
     if (banner) { banner.age += real; if (banner.age > 5) banner = null; }
+    if (intro) {                                           // the title or the face-off: the match waits underneath
+      intro.step(real);
+      if (intro.done) { intro = null; document.body.classList.remove('intro'); }
+      return;
+    }
     if (!state || (paused && !live)) return;
     if (live) {                                            // a live match: only whole turns, in step with the other computer
       var waited = live.ses.run(real);
