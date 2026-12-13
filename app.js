@@ -210,6 +210,10 @@
   const hideKey = () => 'pkm-hidden-' + (ACCT.uid() || '');
   function hiddenGames() { return store.get(hideKey()) || []; }
   function hideGames(ids) { store.set(hideKey(), hiddenGames().concat(ids).slice(-300)); }
+  // A saved game's row is dealt again on a rematch, so "Clear" hides one finished game (row id plus that game's gid),
+  // never the row: the rematch on it shows again (Dec 13 bug: a cleared game hid every later rematch with that player).
+  function hideKeyOf(g) { return g.id + ':' + ((g.meta && g.meta.gid) || g.updated_at); }
+  function isHidden(g, hid) { return g.status === 'over' && hid.includes(hideKeyOf(g)); }
   // pinned games (Dec 11): a pin button on each game in play keeps that game in the desktop menu whether or not it is my move.
   // Kept on this device, per account. A pinned game that ends or disappears simply drops out of the menu.
   const PINNED_MAX = 5;
@@ -258,7 +262,7 @@
   }
   function gameGroups() {
     const hid = hiddenGames(), now = Date.now();
-    const list = (cloud.list || []).filter(g => (!isChal(g) || chalOpen(g)) && !hid.includes(g.id));
+    const list = (cloud.list || []).filter(g => (!isChal(g) || chalOpen(g)) && !isHidden(g, hid));
     const quiet = g => g.status === 'waiting' && now - new Date(g.updated_at).getTime() > STALE_MS;
     const by = (a, b) => new Date(b.updated_at) - new Date(a.updated_at);
     return {
@@ -278,7 +282,7 @@
     const fin = G.done.slice(0, app.finAll ? G.done.length : FIN_SHOW);
     const any = G.needs.length + G.theirs.length + G.sent.length + G.quiet.length + G.done.length;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…';
-    const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(g => g.id)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
+    const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(hideKeyOf)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
     const dk = desk(); // desktop: Play and the tournament on the left, your games on the right
     $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
       <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
