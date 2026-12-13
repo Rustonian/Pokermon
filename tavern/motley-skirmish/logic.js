@@ -13,8 +13,8 @@
     slow: 1.5,                   // the whole game runs this many times slower than the numbers below say, so players can watch and think. Money is not slowed.
 
     startMoney: 100,
-    startHorde: 10,            // Peasants or Zombies each fort starts with
-    hordeMax: 15,              // Peasants or Zombies a side, counting the Knights, mob and skeletons they have become
+    startHorde: 10,            // Peasants or Skeletons each fort starts with
+    hordeMax: 15,              // Peasants or Skeletons a side, counting the Knights, mob and skeletons they have become
     packSize: 3,               // weapons and armor come in threes
     packCost: 45,              // one pack of either
     weaponDmg: 7,              // a weapon adds this to every hit
@@ -83,21 +83,46 @@
     plunderMax: 60,
 
     dayLength: 180,            // seconds of day, then as many of night, by the match clock (Dec 12). A match starts in the day.
-    dayFast: 1.25,             // Peasants by day and Zombies by night walk this much faster
+    dayFast: 1.25,             // Peasants by day and Skeletons by night walk this much faster
     daySlow: 0.8,              // and this much slower in the other half
-    dayHit: 1.25               // Barbarians by day and Trolls by night hit this much harder
+    dayHit: 1.25,              // Barbarians by day and Trolls by night hit this much harder
+
+    /* Creatures (Dec 12): the plague rat, the wandering zombie and the crow. Nobody owns them. */
+    sickDrain: 2,              // health a second the plague takes. It never takes the last point: it weakens, it does not kill.
+    sickTouch: 0.8,            // the sick pass it to anyone on their side standing this close
+    ratChance: 0.5,            // the share of pirate visits that put a rat ashore
+    ratDelay: 6,               // seconds after the ship drops anchor
+    ratHp: 40,
+    ratSpeed: 1.1,             // it creeps
+    zombieFrom: 150,           // the first wandering zombie comes no sooner than this
+    zombieGapMin: 150, zombieGapMax: 270,     // and then one every so often, at a random moment between these
+    zombieHp: 160,
+    zombieSpeed: 1.5,
+    zombieLife: 120,           // seconds in play before it falls apart on its own
+    zombieRest: 1.5,           // it stops to chew after each bite
+    crowFrom: 120,
+    crowGapMin: 120, crowGapMax: 240,
+    crowSit: 8,                // seconds in the crops before it decides
+    crowAttack: 0.5,           // the share of visits it goes for Evil's skeletons. The rest it just flies off.
+    crowPecks: 5,              // skeletons it pecks at most, each one losing half the health it has
+    crowSpeed: 6
   };
-  /* Day and night (Dec 12). Whose half of the clock it is. Knights and Grave Knights are the same Peasants and Zombies in kit. */
-  var DAY_SPEED = { peasant: 'day', knight: 'day', zombie: 'night', graveknight: 'night' };
+  /* Day and night (Dec 12). Whose half of the clock it is. Knights and Grave Knights are the same Peasants and Skeletons in kit. */
+  var DAY_SPEED = { peasant: 'day', knight: 'day', deadpeasant: 'night', graveknight: 'night' };
   var DAY_HIT = { barbarian: 'day', troll: 'night' };
+  /* Who cannot catch the plague or the zombie's bite: the dead (Evil's skeletons, Grave Knights, black skeletons) and the engines. */
+  var UNDEAD = { deadpeasant: 1, graveknight: 1, skeleton: 1 }, ENGINE = { tank: 1, trebuchet: 1, firebuchet: 1 };
+  function canCatch(u) { return !UNDEAD[u.kind] && !ENGINE[u.kind]; }
+  /* What the wandering zombie hunts: Peasants, and the Knights and mob they become. */
+  var BITEABLE = { peasant: 1, knight: 1, mob: 1 };
 
   var TEAMS = {
     good: { key: 'good', name: 'Good', money: 'crops', Money: 'Crops', basic: 'peasant', fixer: 'blacksmith', home: 'Keep', army: 'Tavern', shop: 'Workshop', plot: 'Crop plot', hero: 'demigod', heroes: ['demigod', 'wizard', 'dragon'], tower: 'Elf tower' },
-    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'zombie', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', shop: 'Forge', plot: 'Boneyard', hero: 'undead', heroes: ['undead', 'ratking', 'darkwizard'], tower: 'Eye tower' }
+    evil: { key: 'evil', name: 'Evil', money: 'bones', Money: 'Bones', basic: 'deadpeasant', fixer: 'alchemist', home: 'Dark keep', army: 'Crypt', shop: 'Forge', plot: 'Boneyard', hero: 'undead', heroes: ['undead', 'ratking', 'darkwizard'], tower: 'Eye tower' }
   };
 
   /* Every unit. cls is the job it does: swarm, bruiser, shooter, siege, fixer, idiot.
-     Peasant and Zombie are the same unit in different clothes. */
+     Peasant and Skeleton are the same unit in different clothes. */
   /* Equal sides (Dec 11): every job has one set of numbers and two costumes, one Good and one Evil. */
   function twin(a, b) { var o = {}; Object.keys(a).forEach(function (k) { o[k] = a[k]; }); Object.keys(b).forEach(function (k) { o[k] = b[k]; }); return o; }
   var HORDE = { cls: 'swarm', hp: 40, speed: 2.6, dmg: 5, cd: 0.9, range: 0.9, cost: 15, time: 3 };
@@ -105,7 +130,9 @@
   var LEADER = { cls: 'idiot', hp: 50, speed: 3.0, cost: 30, time: 5 };
   var BRUISER = { cls: 'bruiser', hp: 200, speed: 1.6, dmg: 20, cd: 1.2, range: 1.1, cost: 60, time: 9 };
   var SHOOTER = { cls: 'shooter', hp: 60, speed: 3.0, dmg: 14, cd: 0.9, range: 5, cost: 45, time: 7 };
-  var LIGHT = { cls: 'siege', hp: 160, speed: 1.9, dmg: 40, cd: 3, range: 8, cost: 90, time: 12 };
+  /* Light artillery lobs (Dec 12): a little faster, a short reach, and it cannot hit anything closer than minRange.
+     The shot lands only between minRange and range, so it has to put its target right at the end of its reach. Walls still stop it. */
+  var LIGHT = { cls: 'siege', hp: 160, speed: 2.3, dmg: 40, cd: 3, range: 4, minRange: 3, cost: 90, time: 12 };
   var HEAVY = { cls: 'siege', hp: 200, speed: 1.0, dmg: 160, cd: 7, range: 10, cost: 150, time: 14 };
   /* The healers are back (Dec 11, 5pm): they mend whoever stands close, all the time, and throw a small spark:
      twice a Peasant's hit, half as often as the shooter, at short range. */
@@ -114,13 +141,13 @@
     pixie:      twin(HEALER, { name: 'Pixie', shot: 'spark' }),
     redmage:    twin(HEALER, { name: 'Red Mage', shot: 'ember' }),
     peasant:    twin(HORDE, { name: 'Peasant' }),
-    zombie:     twin(HORDE, { name: 'Zombie' }),
+    deadpeasant:     twin(HORDE, { name: 'Skeleton' }),
     knight:     twin(HORDE, { name: 'Knight', cls: 'knight', base: 'peasant', cost: 30 }),             // a Peasant given a weapon or armor at the Workshop
-    graveknight: twin(HORDE, { name: 'Grave Knight', cls: 'knight', base: 'zombie', cost: 30 }),     // a Zombie given the same at the Forge
+    graveknight: twin(HORDE, { name: 'Grave Knight', cls: 'knight', base: 'deadpeasant', cost: 30 }),     // a Skeleton given the same at the Forge
     mob:        twin(HORDE2, { name: 'Angry mob' }),
     skeleton:   twin(HORDE2, { name: 'Black skeleton' }),
     idiot:      twin(LEADER, { name: 'Village Idiot', turns: 'peasant', into: 'mob', move: 'Incite the mob' }),
-    necromancer: twin(LEADER, { name: 'Necromancer', turns: 'zombie', into: 'skeleton', move: 'Raise the black skeletons' }),
+    necromancer: twin(LEADER, { name: 'Necromancer', turns: 'deadpeasant', into: 'skeleton', move: 'Raise the black skeletons' }),
     blacksmith: { name: 'Blacksmith',    cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     alchemist:  { name: 'Alchemist',     cls: 'fixer',   hp: 60,  speed: 2.6, cost: 50, time: 8 },
     barbarian:  twin(BRUISER, { name: 'Barbarian' }),
@@ -338,6 +365,8 @@
       units: [],
       shots: [],
       blows: [],             // melee hits struck this tick, applied together
+      critters: [],          // the rat, the zombie and the crow: nobody's (Dec 12)
+      wild: null,            // when the next zombie and crow are due, when creatures are on
       events: [],
       blocked: new Uint8Array(C * R)
     };
@@ -371,6 +400,7 @@
       if (pick && TEAMS[s.sides[side].team].heroes.indexOf(pick) >= 0) s.sides[side].hero = pick;
     }
     if (opts.pirates && opts.pirates !== 'never') s.pirates = planVisit(s, 0);
+    if (opts.creatures) s.wild = { zombieAt: TUNE.zombieFrom + rnd(s) * (TUNE.zombieGapMax - TUNE.zombieGapMin), crowAt: TUNE.crowFrom + rnd(s) * (TUNE.crowGapMax - TUNE.crowGapMin), nextId: 1 };
     s.events.length = 0;
     return s;
   }
@@ -402,7 +432,7 @@
 
   /* Good's two plots, and who is on them. */
   var PLOTS = ['garden', 'field'];
-  /* Plots out in the open (Dec 12): the four old graveyards. Anyone's Peasant or Zombie can tend one, one at a time,
+  /* Plots out in the open (Dec 12): the four old graveyards. Anyone's Peasant or Skeleton can tend one, one at a time,
      and while they do their side earns more. They are named 'open0' to 'open3'. */
   function openIndex(name) { return typeof name === 'string' && name.indexOf('open') === 0 ? +name.slice(4) : -1; }
   function openTender(s, i) {
@@ -728,7 +758,7 @@
     return true;
   }
 
-  /* How many of the horde a side has: Peasants or Zombies, the Knights, mob and skeletons they became, and any still in training. */
+  /* How many of the horde a side has: Peasants or Skeletons, the Knights, mob and skeletons they became, and any still in training. */
   function hordeCount(s, side) {
     var basic = TEAMS[s.sides[side].team].basic, n = 0;
     s.units.forEach(function (u) { if (u.side === side && u.hp > 0 && (u.kind === basic || KINDS[u.kind].base === basic || u.cls === 'swarm')) n++; });
@@ -736,7 +766,7 @@
     return n;
   }
 
-  /* Weapons and armor, sold at the Workshop or Forge in packs of three. Each one goes to a random Peasant (or Zombie)
+  /* Weapons and armor, sold at the Workshop or Forge in packs of three. Each one goes to a random Peasant (or Skeleton)
      who is not tending a plot and does not have it yet, and makes him a Knight (or Grave Knight).
      A weapon makes him hit harder, armor gives him more health. He can have both. */
   function equipWho(s, side, what) {
@@ -937,7 +967,7 @@
   }
 
   /* The Village Idiot's one move: every Peasant near him picks up a torch and joins the mob.
-     The Necromancer's is the same thing for Evil: every Zombie near him rises as a black skeleton.
+     The Necromancer's is the same thing for Evil: every Skeleton near him rises as a black skeleton.
      There is no going back from either. */
   function inciteTargets(s, leader) {
     var k = KINDS[leader.kind];
@@ -968,7 +998,7 @@
     var p = KINDS[u.kind].power, n = 0;
     s.units.forEach(function (o) {
       if (o.hp <= 0 || dist(o.x, o.y, u.x, u.y) > TUNE.heroPowerRadius) return;
-      if (p.type === 'heal' && o.side === u.side && o.hp < o.maxHp) { o.hp = Math.min(o.maxHp, o.hp + TUNE.heroPowerAmount); n++; }
+      if (p.type === 'heal' && o.side === u.side && (o.hp < o.maxHp || o.sick)) { o.hp = Math.min(o.maxHp, o.hp + TUNE.heroPowerAmount); if (o.sick) cure(s, o); n++; }
       if (p.type === 'plague' && o.side !== u.side) { o.hp -= TUNE.heroPowerAmount; n++; }
     });
     if (n) { u.inciteCd = TUNE.heroPowerCooldown; s.events.push({ type: 'power', side: u.side, kind: u.kind, power: p.type, x: u.x, y: u.y, n: n }); }
@@ -994,7 +1024,7 @@
     if (!p || p.type === 'bomb') return 0;
     return s.units.filter(function (o) {
       if (o.hp <= 0 || dist(o.x, o.y, u.x, u.y) > TUNE.heroPowerRadius) return false;
-      return p.type === 'heal' ? (o.side === u.side && o.hp < o.maxHp) : o.side !== u.side;
+      return p.type === 'heal' ? (o.side === u.side && (o.hp < o.maxHp || o.sick)) : o.side !== u.side;
     }).length;
   }
   /* How far a unit's move or healing reaches, for drawing the ring. 0 when it has none. */
@@ -1293,6 +1323,17 @@
       if (u.target) { info = targetInfo(s, u.target, u.x, u.y); if (u.stance !== 'hold') { u.path = []; u.repath = 0; } }
     }
 
+    if (u.target && info && k.minRange && info.d < k.minRange) {      // too close for a lob: back off to the end of the reach first
+      if (strike) return;
+      if (u.repath <= 0 || !u.path.length) {
+        u.repath = 0.5;
+        var mid = (k.minRange + k.range) / 2, away = info.d > 0.01 ? info.d : 1;
+        var bx = info.x + (u.x - info.x) / away * mid, by = info.y + (u.y - info.y) / away * mid;
+        u.path = (isOpen(s, Math.floor(bx), Math.floor(by), u.side) && findPath(s, u.side, u.x, u.y, bx, by)) || standoff(s, u, info, mid / 0.85) || [];
+      }
+      moveAlong(u, dt, speedOf(s, u));
+      return;
+    }
     if (u.target && info) {
       var reach = k.range + (info.structure ? 0.4 : 0.15);
       if (info.d <= reach && (!k.shot || info.cls === 'wall' || shotClear(s, u.x, u.y, info.x, info.y))) {
@@ -1433,7 +1474,7 @@
 
   /* ---------- the score, the towers and the comet ---------- */
 
-  function worth(kind) { return kind === 'mob' ? KINDS.peasant.cost : kind === 'skeleton' ? KINDS.zombie.cost : (KINDS[kind].cost || 0); }
+  function worth(kind) { return kind === 'mob' ? KINDS.peasant.cost : kind === 'skeleton' ? KINDS.deadpeasant.cost : (KINDS[kind].cost || 0); }
 
   /* What the comet counts. The fort is worth up to 100: half for the keep's health, a quarter for the walls,
      a quarter for the income still coming in. On top of that, a point for every 10 of enemy units and buildings destroyed. */
@@ -1487,9 +1528,10 @@
       if (h.hp <= 0 || !KINDS[h.kind].heal) continue;
       for (j = 0; j < s.units.length; j++) {
         var o = s.units[j];
-        if (o === h || o.side !== h.side || o.hp <= 0 || o.hp >= o.maxHp || done[o.id]) continue;
+        if (o === h || o.side !== h.side || o.hp <= 0 || (o.hp >= o.maxHp && !o.sick) || done[o.id]) continue;
         if (dist(o.x, o.y, h.x, h.y) > TUNE.healRadius) continue;
         o.hp = Math.min(o.maxHp, o.hp + TUNE.healRate * dt);
+        if (o.sick) cure(s, o);                         // any amount of healing cures the plague
         o.mended = s.time; done[o.id] = 1;
       }
     }
@@ -1546,6 +1588,195 @@
     else { var u = crew[Math.floor(rnd(s) * crew.length)]; fireCannon(s, u.x, u.y, null, v); }
   }
 
+  /* ---------- the plague, and the creatures nobody owns (Dec 12) ---------- */
+
+  /* Catching it. The sick lose health slowly (never the last point), show green, and pass it to anyone on their side who touches them.
+     Any healing at all cures it. */
+  function infect(s, u, quiet) {
+    if (!u || u.hp <= 0 || u.sick || !canCatch(u)) return false;
+    u.sick = true;
+    if (!quiet) s.events.push({ type: 'sick', side: u.side, id: u.id, x: u.x, y: u.y });
+    return true;
+  }
+  function cure(s, u) { if (u.sick) { u.sick = false; s.events.push({ type: 'cured', side: u.side, x: u.x, y: u.y }); } }
+  function stepSick(s, dt) {
+    var i, j, sick = [];
+    for (i = 0; i < s.units.length; i++) {
+      var u = s.units[i];
+      if (!u.sick || u.hp <= 0) continue;
+      if (!canCatch(u)) { u.sick = false; continue; }        // a Peasant raised as something that cannot be sick is clear of it
+      if (u.hp > 1) u.hp = Math.max(1, u.hp - TUNE.sickDrain * dt);
+      sick.push(u);
+    }
+    for (i = 0; i < sick.length; i++) for (j = 0; j < s.units.length; j++) {
+      var o = s.units[j];
+      if (o.side === sick[i].side && !o.sick && dist(o.x, o.y, sick[i].x, sick[i].y) <= TUNE.sickTouch) infect(s, o, true);
+    }
+  }
+  function sickCount(s, side) { var n = 0; s.units.forEach(function (u) { if (u.side === side && u.sick && u.hp > 0) n++; }); return n; }
+
+  function critter(s, type, x, y, hp) {
+    var c = { id: s.wild ? s.wild.nextId++ : 0, type: type, x: x, y: y, hp: hp || 1, maxHp: hp || 1, path: [], repath: 0, face: 1, t: 0, state: 'go' };
+    s.critters.push(c);
+    return c;
+  }
+  function moveCritter(c, dt, speed) { moveAlong(c, dt, speed); }
+  /* Rats and zombies get hit by whoever is close. A rat is too small to shoot: only swords, clubs, fists and heroes reach it.
+     A zombie can be hit by anyone who fights. */
+  function hitCritter(s, c, dt, shots) {
+    for (var i = 0; i < s.units.length; i++) {
+      var u = s.units[i], k = KINDS[u.kind];
+      if (u.hp <= 0 || !k.dmg || k.cls === 'siege' || u.haul) continue;
+      var melee = !k.shot, d = dist(u.x, u.y, c.x, c.y);
+      if (melee ? d > k.range + 0.3 : (!shots || d > k.range || !shotClear(s, u.x, u.y, c.x, c.y))) continue;
+      c.hp -= (k.dmg + (u.weapon ? TUNE.weaponDmg : 0)) / k.cd * dt;
+      if (melee && Math.abs(c.x - u.x) > 0.05 && !u.path.length) u.face = c.x > u.x ? 1 : -1;
+    }
+  }
+
+  /* The plague rat comes ashore from the pirate ship and creeps through the gate of one fort to its keep. */
+  function ratAshore(s, p) {
+    var marks = [0, 1].filter(function (v) { return p.victims[v]; });
+    var side = marks.length ? marks[Math.floor(rnd(s) * marks.length)] : Math.floor(rnd(s) * 2);
+    var land = nearestOpen(s, side, SHIP_IN.x + 3, SHIP_IN.y + 2.5, SHIP_IN.x, SHIP_IN.y);
+    if (!land) return;
+    var c = critter(s, 'rat', land.x + 0.5, land.y + 0.5, TUNE.ratHp);
+    c.side = side;
+    s.events.push({ type: 'rat', side: side, x: c.x, y: c.y });
+  }
+  function stepRat(s, c, dt) {
+    var home = s.homes[c.side];
+    if (rectGap(home.rect, c.x, c.y) <= 1.0) {             // in the castle: the whole army there catches the plague
+      var n = 0;
+      s.units.forEach(function (u) { if (u.side === c.side && infect(s, u, true)) n++; });
+      s.events.push({ type: 'plague', side: c.side, x: c.x, y: c.y, n: n });
+      c.hp = 0; c.gone = true;
+      return;
+    }
+    c.repath -= dt;
+    if (!c.path.length && c.repath <= 0) {
+      c.repath = 1;
+      var g = nearestOnRect(home.rect, c.x, c.y);
+      c.path = findPath(s, c.side, c.x, c.y, g.x, g.y) || [];
+    }
+    moveCritter(c, dt, TUNE.ratSpeed);
+    hitCritter(s, c, dt, false);
+  }
+
+  /* The wandering zombie crawls out of a boneyard, climbs any wall, and goes after Peasants. */
+  function zombieUp(s) {
+    var spots = [];
+    for (var side = 0; side < 2; side++) {
+      if (s.sides[side].team !== 'evil') continue;
+      [s.gardens[side], s.fields[side]].forEach(function (g) { if (g.exists && g.hp > 0) spots.push(g.rect); });
+    }
+    if (!spots.length) s.graves.forEach(function (g) { spots.push(g.rect); });       // no Evil fort: it comes out of an open plot
+    if (!spots.length) return;
+    var r = spots[Math.floor(rnd(s) * spots.length)];
+    var c = critter(s, 'zombie', r.x + r.w / 2, r.y + r.h / 2, TUNE.zombieHp);
+    s.events.push({ type: 'zombie', x: c.x, y: c.y });
+  }
+  function stepZombie(s, c, dt) {
+    c.t += dt;
+    if (c.t > TUNE.zombieLife) { c.hp = 0; c.gone = true; s.events.push({ type: 'zombieGone', x: c.x, y: c.y }); return; }
+    hitCritter(s, c, dt, true);
+    if (c.rest > 0) { c.rest -= dt; return; }
+    var prey = null, pd = 1e9;
+    for (var i = 0; i < s.units.length; i++) {
+      var u = s.units[i];
+      if (!BITEABLE[u.kind] || u.hp <= 0 || u.sick) continue;
+      var d = dist(u.x, u.y, c.x, c.y);
+      if (d < pd - 1e-9 || (Math.abs(d - pd) <= 1e-9 && prey && u.id < prey.id)) { pd = d; prey = u; }
+    }
+    if (prey && pd <= 0.7) {                                // a bite
+      infect(s, prey);
+      s.events.push({ type: 'bite', x: prey.x, y: prey.y });
+      c.rest = TUNE.zombieRest; c.path = []; c.prey = null;
+      return;
+    }
+    c.repath -= dt;
+    if (prey && (c.prey !== prey.id || c.repath <= 0 || !c.path.length)) {
+      c.prey = prey.id; c.repath = 1;
+      overWalls = true;
+      c.path = findPath(s, 0, c.x, c.y, prey.x, prey.y) || [];
+      overWalls = false;
+    } else if (!prey && !c.path.length && c.repath <= 0) {   // nobody to bite: shamble about the middle of the field
+      c.repath = 3;
+      c.path = findPath(s, 0, c.x, c.y, C / 2 - 6 + rnd(s) * 12, R / 2 - 4 + rnd(s) * 8) || [];
+    }
+    moveCritter(c, dt, TUNE.zombieSpeed);
+  }
+
+  /* The crow lands in Good's crops. Sometimes it then goes for Evil's skeletons and pecks each one down to half. Nothing can stop it. */
+  function cropSpots(s) {
+    var spots = [];
+    for (var side = 0; side < 2; side++) {
+      if (s.sides[side].team !== 'good') continue;
+      [s.gardens[side], s.fields[side]].forEach(function (g) { if (g.exists && g.hp > 0) spots.push(g.rect); });
+      s.lots.forEach(function (l, li) { if (builtPlot(s, li, side)) spots.push(l.rect); });
+    }
+    return spots;
+  }
+  function crowIn(s) {
+    var spots = cropSpots(s);
+    if (!spots.length) return;
+    var r = spots[Math.floor(rnd(s) * spots.length)];
+    var c = critter(s, 'crow', C / 2, -2, 1);
+    c.to = { x: r.x + r.w / 2, y: r.y + r.h / 2 }; c.state = 'in';
+    s.events.push({ type: 'crow', x: c.to.x, y: c.to.y });
+  }
+  function flyTo(c, x, y, dt) {
+    var d = dist(c.x, c.y, x, y), step = TUNE.crowSpeed * dt;
+    if (Math.abs(x - c.x) > 0.05) c.face = x > c.x ? 1 : -1;
+    if (d <= step) { c.x = x; c.y = y; return true; }
+    c.x += (x - c.x) / d * step; c.y += (y - c.y) / d * step; return false;
+  }
+  function stepCrow(s, c, dt) {
+    c.t += dt;
+    if (c.state === 'in') { if (flyTo(c, c.to.x, c.to.y, dt)) { c.state = 'sit'; c.t = 0; s.events.push({ type: 'crowLand', x: c.x, y: c.y }); } return; }
+    if (c.state === 'sit') {
+      if (c.t < TUNE.crowSit) return;
+      var marks = s.units.filter(function (u) { return UNDEAD[u.kind] && u.hp > 0; });
+      if (marks.length && rnd(s) < TUNE.crowAttack) {
+        marks.sort(function (a, b) { var d = dist(a.x, a.y, c.x, c.y) - dist(b.x, b.y, c.x, c.y); return Math.abs(d) > 1e-9 ? d : a.id - b.id; });
+        c.marks = marks.slice(0, TUNE.crowPecks).map(function (u) { return u.id; });
+        c.state = 'hunt'; s.events.push({ type: 'crowHunt', x: c.x, y: c.y });
+      } else c.state = 'out';
+      return;
+    }
+    if (c.state === 'hunt') {
+      var m = null;
+      while (c.marks.length && !(m = unitById(s, c.marks[0]))) c.marks.shift();
+      if (!m || m.hp <= 0) { c.marks.shift(); if (!c.marks.length) c.state = 'out'; return; }
+      if (flyTo(c, m.x, m.y - 0.3, dt)) {
+        m.hp = m.hp / 2;                                   // half of what it has left
+        s.events.push({ type: 'peck', side: m.side, x: m.x, y: m.y });
+        c.marks.shift(); if (!c.marks.length) c.state = 'out';
+      }
+      return;
+    }
+    if (flyTo(c, c.x < C / 2 ? -3 : C + 3, -3, dt)) { c.hp = 0; c.gone = true; }
+  }
+
+  function stepCritters(s, dt) {
+    if (!s.critters) s.critters = [];
+    var p = s.pirates, ship = pirateShip(s);
+    if (s.wild && p && ship && ship.anchored && !p.ratRolled && s.time >= p.anchor + TUNE.ratDelay) { p.ratRolled = true; if (rnd(s) < TUNE.ratChance) ratAshore(s, p); }
+    if (s.wild && s.time >= s.wild.zombieAt) { s.wild.zombieAt = s.time + TUNE.zombieGapMin + rnd(s) * (TUNE.zombieGapMax - TUNE.zombieGapMin); zombieUp(s); }
+    if (s.wild && s.time >= s.wild.crowAt) { s.wild.crowAt = s.time + TUNE.crowGapMin + rnd(s) * (TUNE.crowGapMax - TUNE.crowGapMin); crowIn(s); }
+    for (var i = 0; i < s.critters.length; i++) {
+      var c = s.critters[i];
+      if (c.hp <= 0) continue;
+      if (c.type === 'rat') stepRat(s, c, dt); else if (c.type === 'zombie') stepZombie(s, c, dt); else stepCrow(s, c, dt);
+    }
+    for (i = s.critters.length - 1; i >= 0; i--) {
+      c = s.critters[i];
+      if (c.hp > 0) continue;
+      if (!c.gone) s.events.push({ type: c.type === 'rat' ? 'ratDead' : 'zombieDead', x: c.x, y: c.y });
+      s.critters.splice(i, 1);
+    }
+  }
+
   /* ---------- playing someone on another computer ---------- */
 
   /* In a live match both computers run the same match and send each other only their orders, so every order
@@ -1581,7 +1812,8 @@
   function hash(s) {
     var h = Math.round(s.time * 20) | 0;
     function mix(v) { h = (Math.imul(h, 31) + (Math.round(v) | 0)) | 0; }
-    s.units.forEach(function (u) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); });
+    s.units.forEach(function (u) { mix(u.id); mix(u.x * 1000); mix(u.y * 1000); mix(u.hp * 10); mix(u.sick ? 7 : 0); });
+    (s.critters || []).forEach(function (c) { mix(c.id); mix(c.x * 1000); mix(c.y * 1000); mix(c.hp * 10); });
     s.sides.forEach(function (d) { mix(d.money); mix(d.kills); mix(d.wishes ? d.wishes.length : 0); });
     s.homes.forEach(function (o) { mix(o.hp * 10); });
     s.sections.forEach(function (o) { mix(o.hp); });
@@ -1590,7 +1822,7 @@
   }
   /* A whole match as text, and back again. Used to put two computers back in step if they ever drift. */
   function save(s) { s.events.length = 0; return JSON.stringify(s, function (k, v) { return k === 'blocked' ? undefined : v; }); }
-  function load(text) { var s = JSON.parse(text); s.events = s.events || []; s.blocked = new Uint8Array(C * R); rebuildBlocked(s); return s; }
+  function load(text) { var s = JSON.parse(text); s.events = s.events || []; s.critters = s.critters || []; s.blocked = new Uint8Array(C * R); rebuildBlocked(s); return s; }
 
   /* ---------- the clock ---------- */
 
@@ -1601,7 +1833,7 @@
     var made = spawnNear(s, side, rect, C / 2, R / 2, queue[0].kind, depth);
     if (made) {
       queue.shift(); s.events.push({ type: 'trained', side: side, id: made.id });
-      if (made.kind === TEAMS[s.sides[side].team].basic) takePlot(s, made);      // a new Peasant or Zombie goes to a plot if one has nobody on it
+      if (made.kind === TEAMS[s.sides[side].team].basic) takePlot(s, made);      // a new Peasant or Skeleton goes to a plot if one has nobody on it
     }
     else queue[0].timer = 0.5;
   }
@@ -1643,8 +1875,10 @@
       if (u.cls === 'fixer') stepFixer(s, u, dt); else stepFighter(s, u, dt, false);
     }
     stepHealers(s, dt);
+    stepSick(s, dt);
     stepTowers(s, dt);
     stepPirates(s);
+    stepCritters(s, dt);
     stepShots(s, dt);
     spread(s, dt);
     bury(s);
@@ -1662,6 +1896,7 @@
     incite: incite, inciteTargets: inciteTargets, power: power, powerTargets: powerTargets, reachOf: reachOf, pirateShip: pirateShip,
     findPath: findPath, isOpen: isOpen, staticOpen: staticOpen, unitById: unitById, targetInfo: targetInfo,
     spawn: makeUnit, shotClear: shotClear,
+    infect: infect, canCatch: canCatch, sickCount: sickCount, UNDEAD: UNDEAD, BITEABLE: BITEABLE, critter: critter, ratAshore: ratAshore, zombieUp: zombieUp, crowIn: crowIn,
     inRect: inRect, rotRect: rotRect
   };
 });

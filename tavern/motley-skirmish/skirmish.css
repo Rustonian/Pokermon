@@ -41,8 +41,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .pickrow .label { width: 104px; font-weight: bold; }
 .team { min-width: 84px; }
 .team.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
-.who, .hero, .pir, .dn, .nteam, .nhero { min-width: 84px; }
-.who.on, .hero.on, .pir.on, .dn.on, .nteam.on, .nhero.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
+.who, .hero, .pir, .dn, .cr, .nteam, .nhero { min-width: 84px; }
+.who.on, .hero.on, .pir.on, .dn.on, .cr.on, .nteam.on, .nhero.on { background: #ffd76a; color: #2a211b; border-color: #ffd76a; font-weight: bold; }
 .card { max-height: 96%; overflow-y: auto; }
 #setup .card { width: min(860px, 94%); }
 .friend { margin-top: 14px; padding-top: 10px; border-top: 1px solid #4a3f33; }
@@ -135,3 +135,7 @@ button.minor { background: none; border-color: #4a3f33; color: #b3a48c; font-siz
 .pop .opt .makes .mk { height: 30px; image-rendering: pixelated; image-rendering: crisp-edges; }
 .pop .opt .makes .mkt { color: #9fd08a; font-size: 11px; align-self: center; }
 .pop .opt:disabled .ppic, .pop .opt:disabled .makes { opacity: .45; }
+
+/* the plague */
+.sidebox .chip.sick { border-color: #5f9a3a; color: #9cff6a; font-weight: bold; }
+.tip .does.sick { color: #9cff6a; }
