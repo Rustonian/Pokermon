@@ -155,3 +155,14 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 .overlay .sub { margin: 2px 0 2px; font-size: 13px; }
 @media (max-width: 350px), (max-height: 600px) { .doorsign { scale: .8; margin: -8px 0 -6px; } .receipt { padding: 8px 9px 10px; } .receipt dl div { font-size: 11px; } .receipt q { font-size: 10.5px; } }
 @media (prefers-reduced-motion: reduce) { .doorsign .board { animation: signflip .01s both; } #startCard [data-arc] .big { animation: none; } .receipt.print { animation: none; } }
+
+/* ---------- fixed screen (Dec 13): the cabinet is exactly one screen tall and the page never scrolls ----------
+   The title, readouts and controls keep their own height, and the game screen takes whatever is left, keeping its
+   shape. Nothing can be dragged or scrolled, so a swipe on the controls never moves the page mid game. */
+html, body { height: 100%; overflow: hidden; }
+body { position: fixed; inset: 0; min-height: 0; touch-action: none; }
+#pt { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#pt > * { flex: none; }
+#pt > .glass { flex: 1 1 0; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
+#pt .stage { min-width: 0; width: min(calc(100cqw - 12px), 424px, calc((100cqh - 12px) * 200 / 300)); }
+#pt .deck { margin-top: 6px; }
