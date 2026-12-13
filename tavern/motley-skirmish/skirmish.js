@@ -759,10 +759,74 @@
     var keep = state;
     state = { sides: [{ team: team, alt: !!alt }], time: -99, sections: [] };
     var u = { id: o.id || 0, kind: kind, side: 0, x: 0, y: 0, face: o.face || 1, path: o.walk ? [1] : [], anim: o.hit ? 1 : 0,
-      hp: 1, maxHp: 1, cd: 0, inciteCd: o.cheer ? 1e9 : 0, charge: false, portrait: !!o.portrait };
+      hp: 1, maxHp: 1, cd: 0, inciteCd: o.cheer ? 1e9 : 0, charge: false, portrait: !!o.portrait, armor: !!o.armor, weapon: !!o.weapon };
     ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(zoom, zoom);
     try { drawUnit(u, false); } finally { ctx.restore(); state = keep; }
   }
+  /* ---------- small pictures for the menus: each drawn once, off screen, then kept ---------- */
+  var ICONS = {};
+  function paintTo(w, h, fn) {                             // draw with the usual drawing code onto a spare canvas
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var keepCtx = ctx, keepState = state, keepClock = clock;
+    ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false; clock = 0.3;
+    try { fn(); } finally { ctx = keepCtx; state = keepState; clock = keepClock; }
+    var d = c.getContext('2d').getImageData(0, 0, w, h).data, x0 = w, y0 = h, x1 = -1, y1 = -1;   // trim to what was drawn
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return c.toDataURL();
+    var t = document.createElement('canvas'); t.width = x1 - x0 + 1; t.height = y1 - y0 + 1;
+    t.getContext('2d').drawImage(c, -x0, -y0);
+    return t.toDataURL();
+  }
+  function fakeSide(team, alt) { state = { sides: [{ team: team, alt: !!alt }], time: -99, sections: [], units: [] }; }
+  function buildingIcon(team, alt, type) {
+    var key = 'b:' + team + alt + type;
+    if (ICONS[key]) return ICONS[key];
+    return (ICONS[key] = paintTo(72, 96, function () {
+      fakeSide(team, alt);
+      var trim = TRIM[team][alt ? 1 : 0], X = 6, Y = 28, lot = { side: 0, id: 1 }, b = { aim: null, cd: 1 }, i;
+      if (type === 'tower') { if (team === 'good') drawElfTower(X, Y, trim, b, lot); else drawEyeTower(X, Y, trim, b, lot); }
+      else if (type === 'shop') { if (team === 'good') drawWorkshop(X, Y, trim); else drawForge(X, Y, trim); }
+      else if (type === 'army') { if (team === 'good') drawTavern(X, Y, trim); else drawCrypt(X, Y, trim); }
+      else {                                               // a plot, tended: crops for Good, bones for Evil
+        var evil = team === 'evil';
+        px(ctx, evil ? '#3d3a36' : '#6f5230', X + 6, Y + 8, 48, 46);
+        for (i = 0; i < 4; i++) px(ctx, evil ? '#2b2826' : '#5e4426', X + 6, Y + 17 + i * 10, 48, 2);
+        if (!evil) for (i = 0; i < 20; i++) { var gx = X + 10 + (i % 5) * 9, gy = Y + 10 + Math.floor(i / 5) * 10; px(ctx, '#4f9a3a', gx + 1, gy + 2, 2, 6); px(ctx, '#f0d04e', gx, gy - 1, 4, 4); }
+        else { for (i = 0; i < 3; i++) { px(ctx, '#a9adb6', X + 11 + i * 15, Y + 11 + (i % 2) * 8, 6, 9); px(ctx, '#c8ccd2', X + 12 + i * 15, Y + 12 + (i % 2) * 8, 2, 2); } for (i = 0; i < 6; i++) drawBone(X + 9 + (hash(i, 9) * 36 | 0), Y + 32 + (hash(5, i) * 16 | 0)); }
+        var rail = evil ? '#5f626a' : '#c9a06a';
+        px(ctx, rail, X + 4, Y + 5, 52, 3); px(ctx, rail, X + 4, Y + 53, 52, 3); px(ctx, rail, X + 4, Y + 5, 3, 50); px(ctx, rail, X + 53, Y + 5, 3, 50);
+        px(ctx, trim, X + 4, Y + 5, 6, 3);
+      }
+    }));
+  }
+  function unitIcon(team, alt, kind, kit) {
+    var key = 'u:' + team + alt + kind + (kit || '');
+    if (ICONS[key]) return ICONS[key];
+    return (ICONS[key] = paintTo(96, 80, function () {
+      drawFigure(kind, team, alt, 48, 70, 1, { face: 1, portrait: true, armor: kit === 'armor' || kit === 'both', weapon: kit === 'weapon' || kit === 'both' });
+    }));
+  }
+  function moneyIcon(team) {
+    var key = 'm:' + team;
+    if (ICONS[key]) return ICONS[key];
+    return (ICONS[key] = paintTo(24, 24, function () {
+      if (team === 'evil') { drawBone(4, 6); drawBone(9, 13); }
+      else { px(ctx, '#4f9a3a', 6, 8, 2, 12); px(ctx, '#4f9a3a', 12, 6, 2, 14); px(ctx, '#f0d04e', 4, 3, 6, 6); px(ctx, '#f0d04e', 10, 1, 6, 6); px(ctx, '#e8862a', 15, 12, 6, 6); }
+    }));
+  }
+  function picHtml(src, cls, title) { return '<img class="' + cls + '" src="' + src + '" alt=""' + (title ? ' title="' + esc(title) + '"' : '') + '>'; }
+  /* What a building makes, as a row of small pictures. */
+  function makesHtml(side, type) {
+    var team = teamOf(side), alt = altOf(side), tm = TEAMS[team], h = '';
+    if (type === 'plot') h = picHtml(moneyIcon(team), 'mk', tm.Money) + '<span class="mkt">+' + (TUNE.incomeRate * TUNE.openShare) + ' ' + tm.money + ' a second</span>';
+    else {
+      var kinds = (type === 'shop' ? L.SHOP : type === 'tower' ? L.TOWER_TRAIN : L.TRAIN)[team];
+      kinds.forEach(function (k) { h += picHtml(unitIcon(team, alt, k), 'mk', KINDS[k].name); });
+      if (type === 'shop') { var kn = team === 'good' ? 'knight' : 'graveknight'; h += picHtml(unitIcon(team, alt, kn, 'both'), 'mk', KINDS[kn].name + 's, from weapon and armor packs'); }
+    }
+    return '<span class="makes">' + h + '</span>';
+  }
+
   var ART = { ctx: ctx, W: W, H: H, fig: drawFigure, sound: function (tone) { if (gestured) beep(tone); } };
 
   /* Is this unit on (pad 0) or right beside (pad 1) a wall or gate that is still standing? */
@@ -1242,12 +1306,14 @@
   }
   function reachWord(r) { return !r ? 'None' : r <= 1.2 ? 'Touch' : r <= 3 ? 'Short' : r <= 5 ? 'Medium' : r <= 8 ? 'Long' : 'Far'; }
 
-  function optBtn(attrs, name, cost, time, note, ok, why, side) {
+  function optBtn(attrs, name, cost, time, note, ok, why, side, pic, extra, big) {
     var sd = state.sides[side], tm = TEAMS[sd.team], need = cost - Math.floor(sd.money);
     var later = !ok && /^Not enough/.test(why || '');        // short of money only: it can wait in line
     if (later) why = (need > 0 ? 'Need ' + need + ' more ' + tm.money + '. ' : '') + 'Click to line it up.';
-    return '<button type="button" class="opt' + (later ? ' later' : '') + '" ' + attrs + (ok || later ? '' : ' disabled') + '><span class="on1"><b>' + esc(name) + '</b><span class="cost">' + cost + ' ' + tm.money + (time ? ', ' + secs(time) : '') + '</span></span>' +
-      (note ? '<span class="note">' + esc(note) + '</span>' : '') + (!ok && why ? '<span class="why">' + esc(why) + '</span>' : '') + '</button>';
+    var body = '<span class="on1"><b>' + esc(name) + '</b><span class="cost">' + cost + ' ' + tm.money + (time ? ', ' + secs(time) : '') + '</span></span>' +
+      (note ? '<span class="note">' + esc(note) + '</span>' : '') + (!ok && why ? '<span class="why">' + esc(why) + '</span>' : '') + (extra || '');
+    return '<button type="button" class="opt' + (later ? ' later' : '') + (pic ? ' pic' + (big ? ' big' : '') : '') + '" ' + attrs + (ok || later ? '' : ' disabled') + '>' +
+      (pic ? '<span class="ppic"><img src="' + pic + '" alt=""></span><span class="pbody">' + body + '</span>' : body) + '</button>';
   }
   function queueLine(q) {
     if (!q.length) return '';
@@ -1255,7 +1321,7 @@
     return '<div class="q">Training ' + esc(KINDS[q[0].kind].name) + (q.length > 1 ? ', and ' + (q.length - 1) + ' waiting' : '') + '<span class="bar"><i style="width:' + Math.round(done * 20) * 5 + '%"></i></span></div>';
   }
   function trainOpts(where, attrs, side) {
-    return L.trainList(state, where).map(function (o) { return optBtn('data-act="train" ' + attrs + ' data-kind="' + o.kind + '"', o.name, o.cost, KINDS[o.kind].time, kindNote(o.kind), o.ok, o.why, side); }).join('');
+    return L.trainList(state, where).map(function (o) { return optBtn('data-act="train" ' + attrs + ' data-kind="' + o.kind + '"', o.name, o.cost, KINDS[o.kind].time, kindNote(o.kind), o.ok, o.why, side, unitIcon(teamOf(side), altOf(side), o.kind)); }).join('');
   }
   /* What this fort has lined up to buy at one place (a keep or a lot), each with a way to cancel it. */
   function lineHtml(side, match) {
@@ -1285,7 +1351,7 @@
       if (!b) {
         var basic = KINDS[tm.basic].name, notes = { plot: 'Earns +' + (TUNE.incomeRate * TUNE.openShare) + ' a second while one of your ' + KINDS[tm.basic].name + 's tends it.', army: 'Trains the leader, bruiser, healer and repairer. Each one supports ' + TUNE.armyRoom + ' of them.', shop: 'Makes the artillery, ' + TUNE.shopRoom + ' engines each. Sells weapons and armor for your ' + basic + 's.', tower: 'Shoots what comes near, and trains your shooters, ' + TUNE.towerRoom + ' each. The ring shows its reach.' };
         h += '<div class="ptitle">Build here</div><div class="psub">' + (lot.inside ? 'Inside the walls: safe until a wall falls.' : 'Outside the walls: anyone can attack it.') + '</div>';
-        L.buildOptions(state, lot.id).forEach(function (o) { h += optBtn('data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"', o.name, o.cost, o.type === 'tower' ? TUNE.towerBuildTime : o.type === 'plot' ? TUNE.plotBuildTime : TUNE.armyBuildTime, notes[o.type], o.ok, o.why, side); });
+        L.buildOptions(state, lot.id).forEach(function (o) { h += optBtn('data-act="build" data-lot="' + lot.id + '" data-type="' + o.type + '"', o.name, o.cost, o.type === 'tower' ? TUNE.towerBuildTime : o.type === 'plot' ? TUNE.plotBuildTime : TUNE.armyBuildTime, notes[o.type], o.ok, o.why, side, buildingIcon(teamOf(side), altOf(side), o.type), makesHtml(side, o.type), true); });
         h += lineHtml(side, function (w) { return w.lot === lot.id; });
       } else {
         h += '<div class="ptitle">' + esc(bName(tm, b.type)) + '</div>';
@@ -1299,7 +1365,7 @@
           h += '<div class="psub">Room: ' + hr.have + ' of ' + hr.room + ' used. Each ' + esc(bName(tm, b.type)) + ' adds ' + TUNE[b.type === 'tower' ? 'towerRoom' : b.type === 'shop' ? 'shopRoom' : 'armyRoom'] + '.</div>';
           h += trainOpts({ lot: lot.id }, 'data-lot="' + lot.id + '"', side);
           if (b.type === 'shop') L.equipOptions(state, lot.id).forEach(function (o) {
-            h += optBtn('data-act="equip" data-lot="' + lot.id + '" data-what="' + o.what + '"', o.name, o.cost, 0, o.what === 'weapon' ? 'Three random ' + KINDS[tm.basic].name + 's hit harder.' : 'Three random ' + KINDS[tm.basic].name + 's get more health.', o.ok, o.why, side);
+            h += optBtn('data-act="equip" data-lot="' + lot.id + '" data-what="' + o.what + '"', o.name, o.cost, 0, o.what === 'weapon' ? 'Three random ' + KINDS[tm.basic].name + 's hit harder.' : 'Three random ' + KINDS[tm.basic].name + 's get more health.', o.ok, o.why, side, unitIcon(teamOf(side), altOf(side), teamOf(side) === 'good' ? 'knight' : 'graveknight', o.what));
           });
           h += queueLine(b.queue);
           h += lineHtml(side, function (w) { return w.lot === lot.id; });
