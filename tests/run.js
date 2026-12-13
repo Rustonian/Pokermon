@@ -527,6 +527,9 @@ function badges(start) {
   }
   { const x = pos('rudolph', 'coal'); let n = 0; const rng = () => (n++ % 2 ? 0.9 : 0.1); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Reindeer Games') }, rng); ok(x.foe.dmg > 0 && x.foe.dmg < 100 && x.foe.dmg % 20 === 0, 'rule: Reindeer Games', 'a mixed flip did ' + x.foe.dmg); }
   { const x = pos('rudolph', 'coal'); ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[idx(x.me, 'Reindeer Games')]).printed === 100 && E.snapMax({}) === 90, 'rule: Reindeer Games', 'the best case shown is not 100, or 3 coin attacks changed'); }
+  // Street Rat's Bite infects the target (Dec 12), like Undead Infection
+  { const x = pos('street_rat', 'minotaur'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bite') }, tails);
+    ok(!e && x.foe.dmg > 0 && x.foe.status.infect === true && x.foe.status.pest && x.foe.status.infectBy === x.me.iid, 'rule: Bite infects', 'Bite did not hit and infect the target: ' + e + ' ' + JSON.stringify(x.foe.status) + ' ' + x.foe.dmg); }
   // Undead Infection: the target is infected; going to the Bench infects the rest of its team, staying or healing first does not
   for (const mode of ['retreat', 'stay', 'heal']) {
     const x = pos('zombie_barbarian', 'coal'); const o = 1 - x.p;
