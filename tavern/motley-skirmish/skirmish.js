@@ -88,13 +88,13 @@
       { h: '#2a2438', w: '#efeadc', d: '#1c1c22', r: '#5a3a8a', b: '#1c1c22' },
       { h: '#33261a', w: '#efeadc', d: '#1c1c22', r: '#a85a1a', b: '#1c1c22' }
     ],
-    skeleton: [
-      { k: '#2b2b36', g: '#7dff6a' },
-      { k: '#3a2a26', g: '#ffb04a' }
+    skeleton: [                                     // raised by the Necromancer (Dec 12, 9:17pm): the same bare bones, red eyes, and a red glow drawn round them
+      { w: '#f2e2d8', d: '#ff2a1a', r: '#f2e2d8', l: '#f2e2d8' },
+      { w: '#e6d2b8', d: '#ff2a1a', r: '#e6d2b8', l: '#e6d2b8' }
     ],
-    deadpeasant: [                                  // Evil's horde (Dec 12): skeletons, dead peasants in a straw hat and what is left of their rags
-      { h: '#c9a052', w: '#ece6d2', d: '#2a1c1c', r: '#6a5a48', m: '#4a3a2a' },
-      { h: '#8a7a5a', w: '#ece6d2', d: '#2a1c1c', r: '#3f5a8a', m: '#2a3a5a' }
+    deadpeasant: [                                  // Evil's horde (Dec 12, 9:17pm): bare bones. Skull w, eyes d, body r, legs l (armor paints r and l black)
+      { w: '#ece6d2', d: '#2a1c1c', r: '#ece6d2', l: '#ece6d2' },
+      { w: '#ddd0b0', d: '#2a1c1c', r: '#ddd0b0', l: '#ddd0b0' }      // a mirror match's other side: older, yellower bones
     ],
     zombie: [                                       // the wandering zombie: nobody's, a sickly green
       { z: '#8fae7a', d: '#2a1c1c', m: '#4a2a2a', r: '#6a5a48' }
@@ -132,8 +132,8 @@
     blacksmith: ['..ssss..', '.ssssss.', '..dssd..', '..bbbb..', '.taaaat.', 'staaaats', 'staaaats', '.taaaat.', '..pppp..'],
     alchemist: ['...hh...', '..hhhh..', '.hhhhhh.', '..sdds..', '..ssss..', '.rrrrrr.', 'srrrrrrs', '.rrrrrr.', '.rrrrrr.'],
     necromancer: ['..hhhh..', '.hhhhhh.', '.hwwwwh.', '.hdwwdh.', '..wwww..', '.rrrrrr.', 'wrrrrrrw', '.rrrrrr.', '.rrrrrr.'],
-    skeleton: ['..kkkk..', '.kkkkkk.', '.kgkkgk.', '..kkkk..', '...kk...', '.kkkkkk.', 'k.kkkk.k', '..kkkk..'],
-    deadpeasant: ['..hhhh..', '.hhhhhh.', '..wwww..', '..dwwd..', '...ww...', '.rrwwrr.', 'w.rwmr.w', '..rmwr..', '..rrrr..'],
+    skeleton: ['..wwww..', '.wwwwww.', '.wdwwdw.', '..wwww..', '..w.ww..', '...rr...', 'r.rrrr.r', '.r.rr.r.', '..rrrr..'],
+    deadpeasant: ['..wwww..', '.wwwwww.', '.wdwwdw.', '..wwww..', '..w.ww..', '...rr...', 'r.rrrr.r', '.r.rr.r.', '..rrrr..'],
     zombie: ['..zzzz..', '.zzzzzz.', '.zdzzdz.', '..zmmz..', '..rrrr..', 'zzrrrrzz', '..rrrr..', '..rrrr..'],
     troll: ['...tttt...', '..tttttt..', '..tdttdt..', '..twttwt..', '.tttttttt.', 'tttllllttt', 'tt.llll.tt', 'tt.llll.tt', 'tt.llll.tt', '...llll...'],
     cyclops: ['...cccc...', '..cccccc..', '..cwwwwc..', '..cwddwc..', '..cccccc..', '.cccmmccc.', 'cccvvvvccc', 'cc.vvvv.cc', 'cc.vvvv.cc', '...vvvv...']
@@ -155,8 +155,8 @@
     blacksmith: [['..p..p..', '..o..o..'], ['...pp...', '..o..o..']],
     alchemist: [['.rrrrrr.', '..b..b..'], ['.rrrrrr.', '...bb...']],
     necromancer: [['.rrrrrr.', '..b..b..'], ['.rrrrrr.', '...bb...']],
-    skeleton: [['..k..k..', '..k..k..'], ['...kk...', '..k..k..']],
-    deadpeasant: [['..w..w..', '..w..w..'], ['...ww...', '..w..w..']],
+    skeleton: [['..l..l..', '..l..l..'], ['...ll...', '..l..l..']],
+    deadpeasant: [['..l..l..', '..l..l..'], ['...ll...', '..l..l..']],
     zombie: [['..z..z..', '..z..z..'], ['...zz...', '..z..z..']],
     troll: [['...t..t...', '..tt..tt..'], ['....tt....', '..tt..tt..']],
     cyclops: [['...c..c...', '..cc..cc..'], ['....cc....', '..cc..cc..']]
@@ -604,7 +604,7 @@
   /* Knights are the horde in new kit, so they share its drawing. Armor recolors them, a weapon swaps what they hold. */
   SPRITE.knight = PEASANT; LEGS.knight = LEGS.peasant; PAL.knight = PAL.peasant;
   SPRITE.graveknight = SPRITE.deadpeasant; LEGS.graveknight = LEGS.deadpeasant; PAL.graveknight = PAL.deadpeasant;
-  var ARMOR = { knight: { h: '#c8ccd2', t: '#8a8f98', p: '#5f626a' }, graveknight: { r: '#3d3d46', m: '#2a2a30' } };
+  var ARMOR = { knight: { h: '#c8ccd2', t: '#8a8f98', p: '#5f626a' }, graveknight: { r: '#1c1c22', l: '#14141a' }, skeleton: { r: '#1c1c22', l: '#14141a' } };     // Evil's armor is black
   function kitPal(u, pal) {
     if (!u.armor || !ARMOR[u.kind]) return pal;
     var o = {}, a = ARMOR[u.kind], k; for (k in pal) o[k] = pal[k]; for (k in a) o[k] = a[k];
@@ -703,16 +703,23 @@
       var wdt = rows[0].length * sc, hgt = (rows.length + 2) * sc, X = cx - wdt / 2, Y = cy - hgt + 3, f = u.face, hit = u.anim > 0 ? (sc === 3 ? 5 : 3) * f : 0;
       ctx.fillStyle = '#0000003a'; ctx.fillRect(X + 2, cy + 1, wdt - 4, sc + 1);
       if (KINDS[u.kind].hero && !u.portrait) { ctx.strokeStyle = teamOf(u.side) === 'good' ? '#ffd76a' : '#7dff6a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(clock * 4); ctx.strokeRect(X - 2, cy - 1, wdt + 4, 6); ctx.globalAlpha = 1; }
+      if (u.kind === 'skeleton') {                                           // raised: a pulsing red glow round the bones
+        var gl = 0.45 + 0.25 * Math.sin(clock * 6 + u.id), red = { w: '#ff2a1a', d: '#ff2a1a', r: '#ff2a1a', l: '#ff2a1a' }, o = sc;
+        ctx.globalAlpha = gl;                                                // the outline of the bones, drawn in red a step out each way
+        [[-o, 0], [o, 0], [0, -o], [0, o]].forEach(function (dd) { drawSprite(rows, red, X + dd[0], Y + dd[1], sc); drawSprite(LEGS[u.kind][frame], red, X + dd[0], Y + rows.length * sc + dd[1], sc); });
+        ctx.globalAlpha = gl * 0.35; px(ctx, '#ff4a2a', X - o * 2, Y - o * 2, wdt + o * 4, hgt + o * 2);      // and a faint haze
+        ctx.globalAlpha = 1;
+      }
       drawSprite(rows, pal, X, Y, sc);
       drawSprite(LEGS[u.kind][frame], pal, X, Y + rows.length * sc, sc);
       var hx = f > 0 ? X + wdt - 1 : X - 1;                                  // the hand on the side it faces
       if (u.haul) {                                                          // at work: a hoe, or a shovel, on the plot
         if (u.hstate === 1) { var hoe = Math.floor(clock * 4 + u.id) % 2; px(ctx, '#7c5229', hx, Y + 6 + hoe * 4, 2, 12); px(ctx, '#c8ccd2', hx - 2, Y + 5 + hoe * 4, 6, 2); }
       } else if (KINDS[u.kind].base) {                                       // a Knight or Grave Knight
-        if (u.armor) { px(ctx, trimOf(u.side), X + 3, Y + 11, wdt - 6, 2); if (u.kind === 'graveknight') { px(ctx, '#5f626a', X + 2, Y - 2, wdt - 4, 4); px(ctx, '#3d3d46', X + 4, Y - 4, wdt - 8, 2); } }
+        if (u.armor) { px(ctx, trimOf(u.side), X + 3, Y + 11, wdt - 6, 2); if (u.kind === 'graveknight') blackHelm(X, Y, wdt); }
         if (u.weapon) { px(ctx, '#d8dce2', hx + hit, Y - 2, 2, 14); px(ctx, '#e8c040', hx - 2 + hit, Y + 11, 6, 2); px(ctx, '#5a3d24', hx + hit, Y + 13, 2, 4); }
         else if (u.kind === 'knight') { px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16); px(ctx, '#c8ccd2', hx - 2 + hit, Y + 2, 6, 2); }
-        if (u.armor) { var sx = f > 0 ? X - 3 : X + wdt - 3; px(ctx, '#8a8f98', sx, Y + 10, 6, 8); px(ctx, trimOf(u.side), sx + 2, Y + 12, 2, 4); }
+        if (u.armor) { var sx = f > 0 ? X - 3 : X + wdt - 3; px(ctx, u.kind === 'graveknight' ? '#1c1c22' : '#8a8f98', sx, Y + 10, 6, 8); px(ctx, trimOf(u.side), sx + 2, Y + 12, 2, 4); }
       } else if (u.kind === 'peasant') {                                     // a pitchfork
         px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16);
         px(ctx, '#c8ccd2', hx - 2 + hit, Y + 2, 6, 2);
@@ -750,7 +757,8 @@
         px(ctx, '#efeadc', hx - 5 + hit, Y + 3, 3, 3); px(ctx, '#efeadc', hx + 6 + hit, Y + 8, 3, 3); px(ctx, '#efeadc', hx + 1 + hit, Y - 2, 3, 3);
       } else if (u.kind === 'cyclops') {                                     // a rock, when he has one ready
         if (u.cd <= 0.8) { px(ctx, '#8a8f98', hx - 3, Y + 6, 10, 9); px(ctx, '#a9adb6', hx - 2, Y + 6, 6, 3); px(ctx, '#5f626a', hx - 3, Y + 13, 10, 2); }
-      } else if (u.kind === 'skeleton') {                                    // a rusty blade
+      } else if (u.kind === 'skeleton') {                                    // a rusty blade, and black armor if it kept it when raised
+        if (u.armor) { blackHelm(X, Y, wdt); var ss = f > 0 ? X - 3 : X + wdt - 3; px(ctx, '#1c1c22', ss, Y + 10, 6, 8); px(ctx, trimOf(u.side), ss + 2, Y + 12, 2, 4); }
         px(ctx, '#8a8f98', hx + hit, Y - 1, 2, 13); px(ctx, '#a0522d', hx - 1 + hit, Y + 11, 4, 2); px(ctx, '#5a3d24', hx + hit, Y + 13, 2, 4);
       } else if (u.kind === 'necromancer') {                                 // a staff with a green light
         px(ctx, '#5a3d24', hx, Y + 2, 2, 20);
@@ -853,6 +861,7 @@
 
   var ART = { ctx: ctx, W: W, H: H, fig: drawFigure, sound: function (tone) { if (gestured) beep(tone); } };
 
+  function blackHelm(X, Y, wdt) { px(ctx, '#1c1c22', X + 2, Y - 2, wdt - 4, 4); px(ctx, '#3a3a44', X + 4, Y - 4, wdt - 8, 2); px(ctx, '#3a3a44', X + 3, Y - 2, wdt - 6, 1); }
   /* Is this unit on (pad 0) or right beside (pad 1) a wall or gate that is still standing? */
   function wallNear(u, pad) {
     var ux = Math.floor(u.x), uy = Math.floor(u.y);
