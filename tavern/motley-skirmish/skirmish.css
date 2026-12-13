@@ -139,3 +139,4 @@ button.minor { background: none; border-color: #4a3f33; color: #b3a48c; font-siz
 /* the plague */
 .sidebox .chip.sick { border-color: #5f9a3a; color: #9cff6a; font-weight: bold; }
 .tip .does.sick { color: #9cff6a; }
+.tip .does.fired { color: #ff9a6a; }

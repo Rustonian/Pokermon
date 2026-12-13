@@ -1,5 +1,5 @@
 /* Motley Skirmish: the computer opponent.
-   It plays one fort through the same moves a person has: build, train, march, attack, incite.
+   It plays one fort through the same moves a person has: build, train, march, attack, and keep its leader with the horde.
    It reads the board, never changes it directly, and never rolls dice, so a match replays the same way. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./logic.js'));
@@ -157,11 +157,9 @@
       var turns = KINDS[ld.kind].turns;
       var pool = mine.filter(function (u) { return (u.kind === turns || KINDS[u.kind].base === turns) && !u.haul; });
       if (pool.length < 2) { tell(s, b, ld, 'home', function () { var r = rally(me); L.orderMove(s, [ld.id], r.x, r.y, false); }); return; }
-      // turning the horde sends it at the other keep for good, so wait until there is a crowd worth sending
-      if (s.time < PLAN.chargeAt || pool.length < PLAN.chargeWith) { tell(s, b, ld, 'home', function () { var r = rally(me); L.orderMove(s, [ld.id], r.x, r.y, false); }); return; }
-      if (L.inciteTargets(s, ld).length >= Math.min(PLAN.chargeWith, pool.length)) { L.incite(s, ld.id); return; }
+      // the horde hits harder near him (Dec 12, 9:22pm), so he walks in the middle of it, wherever it goes
       var cx = 0, cy = 0; pool.forEach(function (u) { cx += u.x; cy += u.y; }); cx /= pool.length; cy /= pool.length;
-      if (dist(ld.x, ld.y, cx, cy) > 2) { b.orders[ld.id] = 'join'; if (!ld.dest || dist(ld.dest.x, ld.dest.y, cx, cy) > 2) L.orderMove(s, [ld.id], cx, cy, false); }
+      if (dist(ld.x, ld.y, cx, cy) > 1.5) { b.orders[ld.id] = 'join'; if (!ld.dest || dist(ld.dest.x, ld.dest.y, cx, cy) > 2) L.orderMove(s, [ld.id], cx, cy, false); }
     });
 
     /* ----- the hero's move: heal when two or more are hurt nearby, plague when two or more enemies are close ----- */

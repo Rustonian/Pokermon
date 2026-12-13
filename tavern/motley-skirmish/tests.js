@@ -329,8 +329,8 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   check(s.time === before, 'the match stops when a keep falls');
 })();
 
-/* 10. The Village Idiot and the mob. */
-(function mob() {
+/* 10. The Village Idiot and the Necromancer (Dec 12, 9:22pm): the horde near them hits harder. No turning, no charge. */
+(function leaders() {
   var s = L.newGame('good', 'evil');
   s.sides[0].money = 1000;
   var out = s.lots.filter(function (l) { return l.side === 0 && !l.inside; });
@@ -339,39 +339,32 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   run(s, 6);
   var idiot = s.units.filter(function (u) { return u.kind === 'idiot'; })[0];
   check(!!idiot, 'the Village Idiot walks out of the Tavern');
-  check(L.incite(s, idiot.id) === 0, 'nobody near him yet');
-  var peasants = s.units.filter(function (u) { return u.kind === 'peasant'; });
-  peasants.slice(0, 6).forEach(function (p, i) { p.x = idiot.x + 0.5 + i * 0.4; p.y = idiot.y; p.path = []; });
-  check(L.incite(s, idiot.id) === 6, 'Incite the mob turns every Peasant near him');
-  check(s.units.filter(function (u) { return u.kind === 'mob'; }).length === 6, 'they are the mob now');
-  check(s.units.filter(function (u) { return u.kind === 'peasant'; }).length === 4, 'the ones out of earshot are still Peasants');
-  check(L.incomeShare(s, 0) <= 1 && s.units.filter(function (u) { return u.kind === 'mob' && u.haul; }).length === 0, 'nobody in the mob is still tending a plot');
-  check(L.incite(s, idiot.id) === 0, 'he needs a breather before the next one');
-  check(K.mob.hp > K.peasant.hp && K.mob.dmg > K.peasant.dmg, 'the mob is tougher and angrier than Peasants');
-  run(s, 3);
-  check(s.units.filter(function (u) { return u.kind === 'mob'; }).length === 6, 'the mob never calms down');
+  idiot.hold = true; idiot.path = []; idiot.dest = null;
+  var peasants = s.units.filter(function (u) { return u.kind === 'peasant' && !u.haul; });
+  peasants.slice(0, 4).forEach(function (p, i) { p.x = idiot.x + 0.5 + i * 0.4; p.y = idiot.y; p.path = []; p.stance = 'hold'; });
+  peasants.slice(4).forEach(function (p) { p.x = idiot.x; p.y = idiot.y - 6; p.path = []; p.stance = 'hold'; });
+  run(s, 0.1);
+  check(peasants.slice(0, 4).every(function (p) { return p.boost; }), 'every Peasant near him is fired up');
+  check(peasants.slice(4).every(function (p) { return !p.boost; }), 'the ones out of earshot are not');
+  check(L.incite(s, idiot.id) === 0 && !s.units.some(function (u) { return u.kind === 'mob' || u.charge; }), 'nobody is turned and nobody charges');
+  var foe = L.spawn(s, 1, 'barbarian', 0, 0), info = { cls: 'bruiser', structure: false };
+  var near = peasants[0], away = peasants[5];
+  check(Math.abs(L.damageFor(near, info, s) / L.damageFor(away, info, s) - TUNE.leaderHit) < 1e-9, 'near him they hit ' + TUNE.leaderHit + ' times as hard');
+  check(near.maxHp === K.peasant.hp, 'but are no tougher');
+  check(L.orderMove(s, [near.id], 30, 18) === 0 || near.dest, 'and they still take orders');
+  idiot.x += 20; run(s, 0.1);
+  check(!near.boost, 'walk him away and they are back to normal');
   idiot.hp = 0; run(s, 0.1);
+  check(!s.units.some(function (u) { return u.boost; }), 'with him dead, nobody is fired up');
   check(L.train(s, { lot: out[3].id }, 'idiot') === true, 'if he dies, Good can train another');
-  // Evil's equal: the Necromancer and the black skeletons
-  var v = L.newGame('good', 'evil');
-  v.sides[1].money = 1000;
-  var lot = v.lots.filter(function (l) { return l.side === 1 && l.inside; })[0];
-  L.build(v, lot.id, 'army'); run(v, 13);
-  check(L.train(v, { lot: lot.id }, 'necromancer') === true, 'train a Necromancer at the Crypt');
-  run(v, 6);
-  var necro = v.units.filter(function (u) { return u.kind === 'necromancer'; })[0];
-  check(!!necro, 'the Necromancer steps out');
-  var skels = v.units.filter(function (u) { return u.kind === 'deadpeasant'; });
-  skels.slice(0, 7).forEach(function (z, i) { z.x = necro.x + 0.4 + i * 0.35; z.y = necro.y; z.path = []; });
-  skels.slice(7).forEach(function (z) { z.x = necro.x; z.y = necro.y - 5; z.path = []; });
-  check(L.incite(v, necro.id) === 7, 'he strengthens every Skeleton near him');
-  check(v.units.filter(function (u) { return u.kind === 'skeleton'; }).length === 7, 'into black skeletons');
-  check(v.units.filter(function (u) { return u.kind === 'peasant'; }).length === 10, 'and Peasants are not his to command');
-  var sk = v.units.filter(function (u) { return u.kind === 'skeleton'; })[0];
-  check(sk.maxHp === K.mob.hp && K.skeleton.dmg === K.mob.dmg, 'a black skeleton is exactly as strong as one of the mob');
-  check(L.incite(v, necro.id) === 0, 'he needs a breather too');
-  run(v, 3);
-  check(v.units.filter(function (u) { return u.kind === 'skeleton'; }).length === 7, 'a black skeleton stays a black skeleton');
+  // Evil's equal: the Necromancer
+  var v = arena('good', 'evil'), necro = L.spawn(v, 1, 'necromancer', 40.5, 18.5); necro.hold = true;
+  var sk = [0, 1, 2].map(function (i) { var u = L.spawn(v, 1, 'deadpeasant', 41 + i * 0.4, 18.5); u.stance = 'hold'; return u; });
+  var gk = L.spawn(v, 1, 'graveknight', 40.5, 19.2); gk.armor = true; gk.stance = 'hold';
+  var pz = L.spawn(v, 0, 'peasant', 40.5, 17.8); pz.stance = 'hold';
+  run(v, 0.05);
+  check(sk.every(function (u) { return u.boost; }) && gk.boost, 'the Necromancer fires up the Skeletons and Grave Knights near him');
+  check(!pz.boost, 'and not the enemy');
 })();
 
 /* 11. Orders. */
@@ -547,9 +540,9 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   var g = match('evil', 'good', false, true, 3).s;
   check(L.tenderOf(g, 1, 'garden') && L.tenderOf(g, 1, 'field'), 'a Good computer keeps a Peasant on each plot at home');
   check(g.lots.some(function (l) { return l.side === 1 && l.building && l.inside; }), 'it builds inside its walls first');
-  var raised = false, early = false;
-  var e = match('good', 'evil', false, true, 5, function (st) { if (st.units.some(function (u) { return u.side === 1 && u.kind === 'skeleton'; })) { raised = true; if (st.time < A.PLAN.chargeAt) early = true; } }).s;
-  check(raised && !early, 'an Evil computer has its Necromancer raise black skeletons, and not before it has a crowd to send');
+  var walks = false;
+  var e = match('good', 'evil', false, true, 8, function (st) { if (st.units.some(function (u) { return u.side === 1 && u.boost; })) walks = true; }).s;
+  check(walks, 'an Evil computer keeps its Necromancer with its horde, so they hit harder');
   // in Evil against Evil the graveyards feed both forts, so it leaves them alone
   var ee = match('evil', 'evil', true, true, 10).s;
   check(ee.graves.every(function (gr) { return gr.hp === gr.maxHp; }), 'Evil against Evil: the computer never knocks down the shared graveyards');
@@ -926,7 +919,8 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
     // still one of the leader's
     var ld = L.spawn(s, 0, t[3], 30.5, 18.5);
     free.forEach(function (u) { u.x = ld.x + 0.3; u.y = ld.y; u.path = []; });
-    check(L.incite(s, ld.id) === free.length && free.every(function (u) { return u.kind === t[4] && u.charge && u.maxHp === K[t[4]].hp + TUNE.armorHp && u.armor; }), t[0] + ': a ' + t[2] + ' can still be turned, and keeps his kit');
+    run(s, 0.05);
+    check(free.every(function (u) { return u.boost && u.kind === t[2]; }), t[0] + ': a ' + t[2] + ' near his leader is fired up too, and stays a ' + t[2]);
     // fifteen at most
     var c = L.newGame(t[0], t[0] === 'good' ? 'evil' : 'good'); c.sides[0].money = 1000;
     for (var n = 0; n < 12; n++) { L.train(c, { home: 0 }, t[1]); run(c, 4); }
@@ -991,38 +985,11 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
 /* 20. Dec 11, 5pm: a bigger army, the charge over and under the walls, healers, the second pair of heroes, pirates. */
 (function fivePm() {
   check(TUNE.maxUnits === undefined, 'there is no overall army limit any more: buildings set the limit');
-  // the charge
-  var s = arena('good', 'evil');
-  var idiot = L.spawn(s, 0, 'idiot', 12.5, 27.5), mob = [];
+  // the charge is gone (Dec 12, 9:22pm)
+  var s = arena('good', 'evil'), idiot = L.spawn(s, 0, 'idiot', 12.5, 27.5), mob = [];
   for (var i = 0; i < 6; i++) mob.push(L.spawn(s, 0, 'peasant', 13 + i * 0.3, 27.5));
-  check(L.incite(s, idiot.id) === 6 && mob.every(function (u) { return u.charge && u.kind === 'mob'; }), 'the incited mob is on the charge');
-  var before = mob.map(function (u) { return u.x; });
-  check(L.orderMove(s, mob.map(function (u) { return u.id; }), 5, 25) === 0, 'the mob takes no marching orders');
-  check(L.orderAttack(s, [mob[0].id], { k: 'home', id: 1 }).length === 1 && L.orderHaul(s, [mob[0].id]).length === 1, 'nor any other order');
-  var crossed = false, foeWalls = true;
-  run(s, 60, function () {
-    mob.forEach(function (u) { var c = Math.floor(u.y) * C + Math.floor(u.x); if (u.hp > 0 && MAP.owner[c] === 1 && MAP.terrain[c] === T.YARD) crossed = true; });
-    if (s.sections.some(function (x) { return x.side === 1 && x.broken; })) foeWalls = false;
-  });
-  check(crossed && foeWalls, 'they get inside the enemy fort with every wall still standing');
-  check(s.homes[1].hp < s.homes[1].maxHp, 'and those who get there hit the keep');
-  check(s.sections.every(function (x) { return x.hp === x.maxHp; }), 'they do not hurt the walls on the way');
-  // they fight back when an enemy closes with them (Dec 12), and carry on afterwards
-  var f = arena('good', 'evil');
-  var id2 = L.spawn(f, 0, 'idiot', 24.5, 20.5), m2 = L.spawn(f, 0, 'peasant', 25, 20.5), z = L.spawn(f, 1, 'deadpeasant', 30.5, 17.5);
-  L.incite(f, id2.id); run(f, 4);
-  check(z.hp < z.maxHp && m2.hp < m2.maxHp, 'the mob swings back at an enemy who attacks it');
-  var far = arena('good', 'evil');
-  var id3 = L.spawn(far, 0, 'idiot', 24.5, 20.5), m3 = L.spawn(far, 0, 'peasant', 25, 20.5), elf = L.spawn(far, 1, 'goblin', 27.5, 26.5); elf.hold = true;
-  L.incite(far, id3.id); var x0 = m3.x; run(far, 4);
-  check(m3.x > x0 + 4 && elf.hp === elf.maxHp, 'but does not leave its line to chase one who is not in its face');
-  z.hp = 0; run(f, 6);
-  check(m2.hp <= 0 || m2.x > 27, 'and carries on to the keep once the enemy is dead');
-  // Evil's is the same thing
-  var e = arena('evil', 'good');
-  var nec = L.spawn(e, 0, 'necromancer', 12.5, 27.5), sk = L.spawn(e, 0, 'deadpeasant', 13, 27.5);
-  L.incite(e, nec.id); run(e, 60);
-  check(sk.charge && e.homes[1].hp < e.homes[1].maxHp, 'black skeletons burrow under and reach the keep too');
+  check(L.incite(s, idiot.id) === 0 && mob.every(function (u) { return !u.charge && u.kind === 'peasant'; }), 'incite no longer turns anyone or sends them off');
+  check(L.orderMove(s, mob.map(function (u) { return u.id; }), 5, 25) === 6, 'they take marching orders as usual');
 
   // healers
   ['hp', 'dmg', 'cd', 'range', 'speed', 'cost', 'time'].forEach(function (k) { check(K.pixie[k] === K.redmage[k], 'Pixie and Red Mage have the same ' + k); });

@@ -611,6 +611,17 @@
     return o;
   }
   var BIG = { barbarian: 3, troll: 3, cyclops: 3, demigod: 4, undead: 4, wizard: 4, ratking: 4, dragon: 4, darkwizard: 4 };      // drawn half as big again as everyone else
+  /* Fired up: a Peasant takes on the mob's red, angry face. A Skeleton's eyes burn red (a Grave Knight's visor slit too). */
+  var FIRED = {};
+  function firedPal(u, pal) {
+    var key = u.kind + JSON.stringify(pal);
+    if (FIRED[key]) return FIRED[key];
+    var o = {}, k; for (k in pal) o[k] = pal[k];
+    if (u.kind === 'peasant') { var m = PAL.mob[altOf(u.side)]; o.d = m.d; o.s = m.s; }
+    else if (u.kind === 'knight') o.d = '#c01818';
+    else o.d = '#ff2a1a';
+    return (FIRED[key] = o);
+  }
   /* The sick turn green: every color is pulled halfway to a sickly green. */
   var SICK = {};
   function sickPal(pal) {
@@ -680,6 +691,7 @@
   function drawUnit(u, chosen) {
     var cx = Math.round(u.x * CELL), cy = Math.round(u.y * CELL), z = unitSize(u);
     var pal = PAL[u.kind] ? kitPal(u, PAL[u.kind][altOf(u.side)]) : null;
+    if (u.boost && pal) pal = firedPal(u, pal);             // fired up by a leader nearby (Dec 12, 9:22pm)
     if (u.sick && pal) pal = sickPal(pal);
     if (chosen) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(cx - z.w / 2 - 1, cy - 2, z.w + 2, 6); }
     if (u.kind === 'tank') drawTank(u, pal, cx, cy);
@@ -703,7 +715,7 @@
       var wdt = rows[0].length * sc, hgt = (rows.length + 2) * sc, X = cx - wdt / 2, Y = cy - hgt + 3, f = u.face, hit = u.anim > 0 ? (sc === 3 ? 5 : 3) * f : 0;
       ctx.fillStyle = '#0000003a'; ctx.fillRect(X + 2, cy + 1, wdt - 4, sc + 1);
       if (KINDS[u.kind].hero && !u.portrait) { ctx.strokeStyle = teamOf(u.side) === 'good' ? '#ffd76a' : '#7dff6a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(clock * 4); ctx.strokeRect(X - 2, cy - 1, wdt + 4, 6); ctx.globalAlpha = 1; }
-      if (u.kind === 'skeleton') {                                           // raised: a pulsing red glow round the bones
+      if (u.kind === 'skeleton' || (u.boost && (u.kind === 'deadpeasant' || u.kind === 'graveknight'))) {      // fired up: a pulsing red glow round the bones
         var gl = 0.45 + 0.25 * Math.sin(clock * 6 + u.id), red = { w: '#ff2a1a', d: '#ff2a1a', r: '#ff2a1a', l: '#ff2a1a' }, o = sc;
         ctx.globalAlpha = gl;                                                // the outline of the bones, drawn in red a step out each way
         [[-o, 0], [o, 0], [0, -o], [0, o]].forEach(function (dd) { drawSprite(rows, red, X + dd[0], Y + dd[1], sc); drawSprite(LEGS[u.kind][frame], red, X + dd[0], Y + rows.length * sc + dd[1], sc); });
@@ -719,7 +731,12 @@
         if (u.armor) { px(ctx, trimOf(u.side), X + 3, Y + 11, wdt - 6, 2); if (u.kind === 'graveknight') blackHelm(X, Y, wdt); }
         if (u.weapon) { px(ctx, '#d8dce2', hx + hit, Y - 2, 2, 14); px(ctx, '#e8c040', hx - 2 + hit, Y + 11, 6, 2); px(ctx, '#5a3d24', hx + hit, Y + 13, 2, 4); }
         else if (u.kind === 'knight') { px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16); px(ctx, '#c8ccd2', hx - 2 + hit, Y + 2, 6, 2); }
+        if (u.boost && u.kind === 'knight') { var kf = Math.floor(clock * 10 + u.id) % 2; px(ctx, '#e8622a', X + wdt / 2 - 2, Y - 8 - kf, 4, 5); px(ctx, '#ffd76a', X + wdt / 2 - 1, Y - 6 - kf, 2, 2); }      // fired up: a flame of anger over his head
         if (u.armor) { var sx = f > 0 ? X - 3 : X + wdt - 3; px(ctx, u.kind === 'graveknight' ? '#1c1c22' : '#8a8f98', sx, Y + 10, 6, 8); px(ctx, trimOf(u.side), sx + 2, Y + 12, 2, 4); }
+      } else if (u.kind === 'peasant' && u.boost) {                          // fired up: a torch in place of the pitchfork
+        px(ctx, '#7c5229', hx + hit, Y + 4, 2, 12);
+        var tf = Math.floor(clock * 10 + u.id) % 2;
+        px(ctx, '#e8622a', hx - 1 + hit, Y - 2 - tf, 4, 6); px(ctx, '#ffd76a', hx + hit, Y - tf, 2, 3);
       } else if (u.kind === 'peasant') {                                     // a pitchfork
         px(ctx, '#7c5229', hx + hit, Y + 3, 2, 16);
         px(ctx, '#c8ccd2', hx - 2 + hit, Y + 2, 6, 2);
@@ -762,10 +779,10 @@
         px(ctx, '#8a8f98', hx + hit, Y - 1, 2, 13); px(ctx, '#a0522d', hx - 1 + hit, Y + 11, 4, 2); px(ctx, '#5a3d24', hx + hit, Y + 13, 2, 4);
       } else if (u.kind === 'necromancer') {                                 // a staff with a green light
         px(ctx, '#5a3d24', hx, Y + 2, 2, 20);
-        var glow = u.inciteCd > TUNE.inciteCooldown - 1 ? 3 : Math.floor(clock * 3 + u.id) % 2;
+        var glow = L.inciteTargets(state, u).length ? 2 + Math.floor(clock * 6 + u.id) % 2 : Math.floor(clock * 3 + u.id) % 2;
         px(ctx, '#7dff6a', hx - 2 - glow, Y - 4 - glow, 6 + glow * 2, 6 + glow * 2); px(ctx, '#e6ffe0', hx, Y - 2, 2, 2);
       } else if (u.kind === 'idiot') {
-        if (u.inciteCd > TUNE.inciteCooldown - 1) { px(ctx, '#ffd76a', X + 4, Y - 9, 2, 6); px(ctx, '#ffd76a', X + 10, Y - 9, 2, 6); px(ctx, '#ffd76a', X + 7, Y - 11, 2, 6); }
+        if (u.inciteCd > TUNE.inciteCooldown - 1 || (state.units && L.inciteTargets(state, u).length && Math.floor(clock * 2 + u.id) % 2)) { px(ctx, '#ffd76a', X + 4, Y - 9, 2, 6); px(ctx, '#ffd76a', X + 10, Y - 9, 2, 6); px(ctx, '#ffd76a', X + 7, Y - 11, 2, 6); }
       } else if (u.kind === 'blacksmith') {                                  // a hammer
         px(ctx, '#7c5229', hx, Y + 7 + up * 4, 2, 10); px(ctx, '#8a8f98', hx - 2, Y + 4 + up * 4, 6, 4);
         if (u.fixing && up) { px(ctx, '#ffd76a', hx + f * 4, Y + 14, 2, 2); px(ctx, '#ffffff', hx + f * 6, Y + 11, 2, 2); }
@@ -789,7 +806,7 @@
   function drawFigure(kind, team, alt, x, y, zoom, o) {
     o = o || {};
     var keep = state;
-    state = { sides: [{ team: team, alt: !!alt }], time: -99, sections: [] };
+    state = { sides: [{ team: team, alt: !!alt }], time: -99, sections: [], units: [] };
     var u = { id: o.id || 0, kind: kind, side: 0, x: 0, y: 0, face: o.face || 1, path: o.walk ? [1] : [], anim: o.hit ? 1 : 0,
       hp: 1, maxHp: 1, cd: 0, inciteCd: o.cheer ? 1e9 : 0, charge: false, portrait: !!o.portrait, armor: !!o.armor, weapon: !!o.weapon };
     ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(zoom, zoom);
@@ -1251,7 +1268,7 @@
     if (u.stance === 'guard') { var wd = L.unitById(state, u.ward); return 'guarding the ' + (wd ? KINDS[wd.kind].name : 'fallen'); }
     if (u.stance === 'hold' && !u.dest) return u.target ? 'holding, and fighting' : 'holding';
     if (u.charge) return u.path.length ? 'charging the enemy keep' : 'at the enemy keep';
-    if (KINDS[u.kind].turns) return u.inciteCd > 0 ? 'catching his breath' : 'ready';
+    if (KINDS[u.kind].turns) { var fu = L.inciteTargets(state, u).length; return fu ? 'firing up ' + fu : 'nobody near to fire up'; }
     if (u.target) return u.path.length ? 'closing in' : 'fighting';
     return u.dest ? 'marching' : 'standing guard';
   }
@@ -1358,10 +1375,10 @@
       if (us.every(function (u) { return KINDS[u.kind].heal; })) h += '<span class="info">Steadily mends everyone on your side inside the ring.</span>';
       var leaders = us.filter(function (u) { return KINDS[u.kind].turns; }), peasants = us.filter(function (u) { return u.kind === 'peasant' || u.kind === 'deadpeasant'; });
       if (leaders.length) {
-        var near = 0, ready = false, lk = KINDS[leaders[0].kind], who = KINDS[lk.turns].name;
-        leaders.forEach(function (u) { near += L.inciteTargets(state, u).length; if (u.inciteCd <= 0) ready = true; });
-        h += '<button data-act="incite"' + (near && ready ? '' : ' disabled') + '>' + esc(lk.move) + ' (' + near + ' ' + who + (near === 1 ? '' : 's') + ' near)</button>';
-        h += '<span class="hint">Walk him up to ' + who + 's first. ' + (leaders[0].kind === 'idiot' ? 'The mob is tougher and hits harder than Peasants. Once incited it goes straight over the walls on ladders for the enemy keep, and takes no more orders.' : 'Black skeletons are tougher and hit harder than Skeletons. Once raised they burrow straight under the walls for the enemy keep, and take no more orders.') + ' Everyone inside the ring is turned.' + '</span>';
+        var near = 0, lk = KINDS[leaders[0].kind], who = KINDS[lk.turns].name;
+        leaders.forEach(function (u) { near += L.inciteTargets(state, u).length; });
+        h += '<span class="info"><b>' + near + '</b> ' + who + (near === 1 ? '' : 's') + ' fired up</span>';
+        h += '<span class="hint">Every ' + who + ' (and ' + (lk.turns === 'peasant' ? 'Knight' : 'Grave Knight') + ') inside his ring hits ' + TUNE.leaderHit + ' times as hard, for as long as they stay near him. March him with your horde.</span>';
       } else if (peasants.length) {
         var sd0 = us[0].side, idle = peasants.some(function (u) { return !u.haul; });
         var vacant = ['garden', 'field'].some(function (nm) { var pl = nm === 'field' ? state.fields[sd0] : state.gardens[sd0]; return pl.exists && pl.hp > 0 && !L.tenderOf(state, sd0, nm); });
@@ -1396,7 +1413,7 @@
     siege: { job: 'Artillery', beats: 'Walls and buildings', loses: 'The horde', note: 'Artillery. The only thing that cracks a wall.' },
     healer: { job: 'Healer', does: 'Mends everyone close by', beats: 'Armor, tanks and Cyclops', loses: 'Almost everyone else', note: 'Healer. Mends those close by. Burns through armor, tanks and Cyclops, but easily cut down.' },
     light: { job: 'Light artillery', beats: 'Armored horde and mob, walls', loses: 'Shooters, healers, a horde up close', note: 'Light artillery. Lobs at the end of a short reach. Crushes armor, loses to shooters.' },
-    idiot: { job: 'Horde leader', does: 'Turns the horde near him and sends it at the enemy keep', note: 'Turns the horde near him and sends it at the enemy keep.' },
+    idiot: { job: 'Horde leader', does: 'The horde near him hits harder', note: 'Horde leader. The horde near him hits harder.' },
     fixer: { job: 'Repairer', does: 'Mends cracked walls. Does not fight', note: 'Mends cracked walls. Does not fight.' },
     hero: { job: 'Hero', beats: 'Everyone in reach of each swing', loses: 'Nothing counters a hero' }
   };
@@ -1542,6 +1559,7 @@
     if (j.even) h += '<div class="does">' + esc(j.even) + '.</div>';
     if (j.beats) h += row('Beats', j.beats) + row('Loses to', j.loses);
     if (dayLine(u.kind)) h += '<div class="does">' + dayLine(u.kind) + '</div>';
+    if (u.boost) h += '<div class="does fired">Fired up by the ' + (teamOf(u.side) === 'good' ? 'Village Idiot' : 'Necromancer') + ': hits ' + TUNE.leaderHit + ' times as hard.</div>';
     if (u.armor) h += '<div class="does">Armor and shield: arrows and knives barely scratch it. Tanks, Cyclops and healers crush it.</div>';
     if (u.sick) h += '<div class="does sick">Sick: losing health. Any healing cures it.</div>';
     else if (L.UNDEAD[u.kind]) h += '<div class="does">Already dead: cannot catch the plague.</div>';

@@ -56,7 +56,8 @@
     armyHp: 900,
     structureMult: 0.5,        // swords and arrows are poor at knocking down buildings
     sight: 6.5,                // how far a fighter notices an enemy
-    inciteRadius: 3.5,
+    inciteRadius: 3.5,         // how far the Village Idiot's and the Necromancer's pull reaches
+    leaderHit: 1.6,            // the horde near its leader hits this much harder (Dec 12, 9:22pm): the old mob's hit next to a Peasant's
     inciteCooldown: 8,
 
     heroPowerRadius: 4,        // the White Wizard's heal and the Rat King's plague reach this far
@@ -982,10 +983,19 @@
     var k = KINDS[leader.kind];
     if (!k.turns) return [];
     return s.units.filter(function (p) {
-      return p.side === leader.side && (p.kind === k.turns || KINDS[p.kind].base === k.turns) && dist(p.x, p.y, leader.x, leader.y) <= TUNE.inciteRadius;
+      return p.side === leader.side && p.hp > 0 && (p.kind === k.turns || KINDS[p.kind].base === k.turns) && dist(p.x, p.y, leader.x, leader.y) <= TUNE.inciteRadius;
     });
   }
-  function incite(s, leaderId) {
+  /* The leaders (Dec 12, 9:22pm): no more turning the horde and sending it at the keep. Any of the horde near the Village Idiot
+     or the Necromancer simply hits harder while it stays near him, and is back to normal when it walks away. Still under your orders,
+     and the walls stop it like everyone else. incite is kept only so an old order does nothing. */
+  function stepLeaders(s) {
+    var i, j, leaders = [];
+    for (i = 0; i < s.units.length; i++) { s.units[i].boost = false; if (KINDS[s.units[i].kind].turns && s.units[i].hp > 0) leaders.push(s.units[i]); }
+    for (j = 0; j < leaders.length; j++) inciteTargets(s, leaders[j]).forEach(function (p) { p.boost = true; });
+  }
+  function incite(s, leaderId) { return 0; }
+  function turnForGood(s, leaderId) {                      // the old move, not used by the game any more
     var u = unitById(s, leaderId);
     if (!u || !KINDS[u.kind].turns || u.inciteCd > 0) return 0;
     var near = inciteTargets(s, u), into = KINDS[u.kind].into;
@@ -1113,6 +1123,7 @@
       if (info.armor) m *= k.cls === 'shooter' ? TUNE.armorVsShot : k.light ? TUNE.lightVsArmor : k.cls === 'healer' ? TUNE.healerVsArmor : 1;
       if (info.light) m *= k.cls === 'shooter' ? TUNE.shotVsLight : k.cls === 'healer' ? TUNE.healerVsLight : u.armor ? TUNE.armorVsLight : 1;
     }
+    if (u.boost) m *= TUNE.leaderHit;                       // near the Village Idiot or the Necromancer
     return (k.dmg + (u.weapon ? TUNE.weaponDmg : 0)) * m;        // a weapon from the Workshop or Forge stays with its owner
   }
 
@@ -1884,6 +1895,7 @@
       }
     }
     stepWishes(s);
+    stepLeaders(s);
     for (i = 0; i < s.units.length; i++) {
       var u = s.units[i];
       if (u.hp <= 0) continue;
