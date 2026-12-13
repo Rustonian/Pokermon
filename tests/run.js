@@ -195,6 +195,17 @@ function rules() {
     const tp = E.apply(st, p, { type: 'teleportIn', iid: mage }, rng);
     ok(!!tp, 'rule: one retreat', 'the Mage Teleported in after a Teleport Scroll');
   }
+  // the feather status (Dec 13): a Phoenix Feather marks the Player it brings back, for the rest of the game
+  {
+    const { st, rng, p } = start(14); const P = st.players[p];
+    E.apply(st, p, { type: 'draw' }, rng);
+    const gone = P.bench.pop(); P.ko.push(gone); P.chars[gone].dmg = 999;
+    const hearts = st.deck.filter(c => c.s === 'H').slice(0, 2);
+    for (const h of hearts) { st.deck = st.deck.filter(x => x !== h); P.hand.push(h); }
+    P.acts.push({ id: 'ph1', k: 'phoenix' });
+    const r = E.apply(st, p, { type: 'activity', actId: 'ph1', iid: gone, cardIds: hearts.map(h => h.id) }, rng);
+    ok(!r && P.bench.includes(gone) && P.chars[gone].phoenix === true, 'rule: feather', 'a Phoenix Feather did not mark the Player it brought back: ' + r);
+  }
   // Thieves' Glove takes only playing cards from the opponent's hand, never an Activity card
   for (let seed = 30; seed < 230; seed++) {
     const { st, rng, p } = start(seed); const P = st.players[p], O = st.players[1 - p];

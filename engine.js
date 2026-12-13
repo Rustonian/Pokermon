@@ -898,7 +898,7 @@
         const ids = a.cardIds || []; const cs = ids.map(id => P.hand.find(x => x.id === id));
         if (ids.length !== 2 || cs.some(c => !c || !isHeart(c)) || ids[0] === ids[1]) return 'Discard 2 hearts.';
         takeFromHand(P, ids); st.discard.push(...cs);
-        const c = P.chars[a.iid]; c.dmg = def(c).hp - 30; c.status = {};
+        const c = P.chars[a.iid]; c.dmg = def(c).hp - 30; c.status = {}; c.phoenix = true; // the feather status icon (Dec 13)
         P.ko = P.ko.filter(x => x !== a.iid); P.bench.push(a.iid);
         xv = { a: shortName(c) }; msg = `revives ${shortName(c)} to the Bench with 30 HP`; break;
       }
