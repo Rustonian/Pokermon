@@ -156,7 +156,7 @@
       { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1, paper: 72,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
-      { name: 'Bite', dmg: 20, total: 0, min: 0, effect: 'pestilence', text: 'Infects the target' },
+      { name: 'Bite', dmg: 10, total: 0, min: 0, effect: 'pestilence', text: 'Infects the target' },
       { name: 'The Plague', dmg: 40, total: 14, min: 8, effect: 'plague', selfKO: true, text: 'Double infection on the opposing Arena Player and every opposing Bench Player at once: 20 damage every turn until it is knocked out. Any heal cures it. Then Street Rat is knocked out' } ] },
 
     // ---- Classless (no class suit, no weakness; costs are a total only) ----
@@ -190,7 +190,7 @@
     { id: 'stressed_mom', icon: '🍻', name: 'Tavern Keeper', cls: 'royal', hp: 80, retreat: 1, paper: 45, retreatAura: 1,
       ability: 'On the House: while she is on your Bench, your retreats cost 1 card less', attacks: [
       { name: 'House Stew', dmg: 0, total: 3, min: 0, effect: 'mend', mend: 20, mendPerHeart: 20, text: 'Heal 20 on your most damaged Player, plus 20 for every heart card attached to her' },
-      { name: 'Bar Brawl', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
+      { name: 'Bar Brawl', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player and 20 to herself' } ] },
     { id: 'dragon', icon: '🐉', name: 'Dragon', cls: 'royal', hp: 120, retreat: 2, paper: 60, attacks: [
       { name: 'Fire Breath', dmg: 30, total: 10, min: 0, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
       { name: 'Backdraft', dmg: 120, total: 22, min: 0, charge: true, text: 'Charge-up: the first use only inhales (no damage). Once charged, it does 120. The charge is lost if he leaves the Arena' } ] },

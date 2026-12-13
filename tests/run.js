@@ -479,7 +479,7 @@ function badges(start) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bar Brawl') }, tails);
     ok(!e && x.foe.dmg === 20 + 20 * n && x.me.dmg === 20, 'rule: Bar Brawl', `${n} hearts did ${x.foe.dmg} (want ${20 + 20 * n}) and ${x.me.dmg} to herself (want 20): ${e}`);
-    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 20), 'rule: Bar Brawl', 'the Bench damage is no longer a flat 20');
+    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 0), 'rule: Bar Brawl', 'opposing Bench should take 20 and her own Bench none');
   }
   // ----- the 36 Player deck: drain, Thorns, the Bench auras, pairs, charge-up, Last Laugh, Juggle and Undertow -----
   const pass = x => { E.apply(x.st, 1 - x.p, { type: 'draw' }, tails); return E.apply(x.st, 1 - x.p, { type: 'endTurn' }, tails); }; // the other player draws and ends the turn
@@ -529,7 +529,7 @@ function badges(start) {
   { const x = pos('rudolph', 'coal'); ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[idx(x.me, 'Reindeer Games')]).printed === 100 && E.snapMax({}) === 90, 'rule: Reindeer Games', 'the best case shown is not 100, or 3 coin attacks changed'); }
   // Street Rat's Bite infects the target (Dec 12), like Undead Infection
   { const x = pos('street_rat', 'minotaur'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bite') }, tails);
-    ok(!e && x.foe.dmg > 0 && x.foe.status.infect === true && x.foe.status.pest && x.foe.status.infectBy === x.me.iid, 'rule: Bite infects', 'Bite did not hit and infect the target: ' + e + ' ' + JSON.stringify(x.foe.status) + ' ' + x.foe.dmg); }
+    ok(E.def(x.me).attacks[idx(x.me, 'Bite')].dmg === 10, 'rule: Bite infects', 'Bite should print 10 damage'); ok(!e && x.foe.dmg > 0 && x.foe.status.infect === true && x.foe.status.pest && x.foe.status.infectBy === x.me.iid, 'rule: Bite infects', 'Bite did not hit and infect the target: ' + e + ' ' + JSON.stringify(x.foe.status) + ' ' + x.foe.dmg); }
   // Undead Infection: the target is infected; going to the Bench infects the rest of its team, staying or healing first does not
   for (const mode of ['retreat', 'stay', 'heal']) {
     const x = pos('zombie_barbarian', 'coal'); const o = 1 - x.p;

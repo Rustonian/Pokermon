@@ -2988,3 +2988,60 @@ begin
 end $$;
 revoke all on function public.arcade_score(bigint, int) from public, anon;
 grant execute on function public.arcade_score(bigint, int) to authenticated;
+
+-- =====================================================================================================
+-- 27. Stale games expire after 7 days (Dec 12). Tournament matches are left to tourney_sweep.
+--   * A room code nobody joined, or a challenge nobody accepted, is deleted 7 days after it was made.
+--   * A started game with no move for 7 days ends: the player it was waiting on forfeits, so whoever moved
+--     last wins. It counts like any forfeit (the winner gets 1 coin in a ranked game, the staller gets
+--     nothing and it counts toward Rage Quit). A game waiting on both players ends with no winner.
+-- Runs every hour (pg_cron, at the bottom of this section).
+-- =====================================================================================================
+create or replace function public.games_expire() returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  g record;
+  w smallint;
+  msg text;
+  n int := 0;
+begin
+  delete from public.games
+    where tourney is null and status in ('waiting', 'challenge') and created_at < now() - interval '7 days';
+  get diagnostics n = row_count;
+  for g in select * from public.games
+      where tourney is null and status = 'active' and updated_at < now() - interval '7 days'
+      for update skip locked
+  loop
+    if g.waiting_on in (0, 1) then
+      w := 1 - g.waiting_on;
+      msg := case g.waiting_on when 0 then g.host_name else g.guest_name end || ' made no move for 7 days and forfeits. '
+          || case w when 0 then g.host_name else g.guest_name end || ' wins!';
+    else
+      w := null;
+      msg := 'No move for 7 days. The game is closed with no winner.';
+    end if;
+    update public.games set status = 'over', winner = w, waiting_on = null, ver = ver + 1,
+        state = case when state is null then null else
+          state || jsonb_build_object('phase', 'over', 'winner', w, 'forfeit', w is not null, 'timeout', true, 'pending', '[]'::jsonb,
+            'log', coalesce(state->'log', '[]'::jsonb) || to_jsonb(msg))
+          -- a forfeit summary, so both devices report the same result and it pays and counts like a forfeit
+          || case when w is null or state ? 'sum' then '{}'::jsonb else jsonb_build_object('sum', jsonb_build_object(
+               'v', 1, 'mode', coalesce(state->>'teams', g.teams), 'turns', coalesce(g.turn_no, 0), 'forfeit', true,
+               'roster', '[]'::jsonb, 'seats', jsonb_build_array(
+                 jsonb_build_object('team', '[]'::jsonb, 'lost', 0, 'left', 0, 'hp', 0),
+                 jsonb_build_object('team', '[]'::jsonb, 'lost', 0, 'left', 0, 'hp', 0)))) end end
+      where id = g.id;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.games_expire() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'games-expire';
+    perform cron.schedule('games-expire', '17 * * * *', 'select public.games_expire()');
+  end if;
+end $$;
