@@ -105,7 +105,16 @@
     crowSit: 8,                // seconds in the crops before it decides
     crowAttack: 0.5,           // the share of visits it goes for Evil's skeletons. The rest it just flies off.
     crowPecks: 5,              // skeletons it pecks at most, each one losing half the health it has
-    crowSpeed: 6
+    crowSpeed: 6,
+
+    /* Armor counters (Dec 12, 9:12pm). Armor here means a Knight or Grave Knight wearing it, or the mob or black skeletons who kept it. */
+    armorVsShot: 0.1,          // arrows and knives barely scratch armor and a shield
+    lightVsArmor: 3,           // a lobbed tomato or boulder crushes armor
+    armorVsLight: 0.25,        // and armor does little to a tomato tank or a Cyclops
+    shotVsLight: 2.2,          // but Elves and Goblins pick the light artillery apart
+    healerVsArmor: 3,          // the Pixie's spark and the Red Mage's ember burn through armor
+    healerVsLight: 3,          // and through tanks and Cyclops
+    lobSplash: 1.0             // a lob that lands on units also hits the enemies right around it
   };
   /* Day and night (Dec 12). Whose half of the clock it is. Knights and Grave Knights are the same Peasants and Skeletons in kit. */
   var DAY_SPEED = { peasant: 'day', knight: 'day', deadpeasant: 'night', graveknight: 'night' };
@@ -132,11 +141,11 @@
   var SHOOTER = { cls: 'shooter', hp: 60, speed: 3.0, dmg: 14, cd: 0.9, range: 5, cost: 45, time: 7 };
   /* Light artillery lobs (Dec 12): a little faster, a short reach, and it cannot hit anything closer than minRange.
      The shot lands only between minRange and range, so it has to put its target right at the end of its reach. Walls still stop it. */
-  var LIGHT = { cls: 'siege', hp: 160, speed: 2.3, dmg: 40, cd: 3, range: 4, minRange: 3, cost: 90, time: 12 };
+  var LIGHT = { cls: 'siege', light: true, hp: 160, speed: 2.3, dmg: 40, cd: 3, range: 4, minRange: 3, cost: 90, time: 12 };
   var HEAVY = { cls: 'siege', hp: 200, speed: 1.0, dmg: 160, cd: 7, range: 10, cost: 150, time: 14 };
   /* The healers are back (Dec 11, 5pm): they mend whoever stands close, all the time, and throw a small spark:
      twice a Peasant's hit, half as often as the shooter, at short range. */
-  var HEALER = { cls: 'healer', hp: 60, speed: 3.0, dmg: 10, cd: 1.8, range: 3, cost: 50, time: 7, heal: true };
+  var HEALER = { cls: 'healer', hp: 40, speed: 3.0, dmg: 10, cd: 1.8, range: 3, cost: 50, time: 7, heal: true };
   var KINDS = {
     pixie:      twin(HEALER, { name: 'Pixie', shot: 'spark' }),
     redmage:    twin(HEALER, { name: 'Red Mage', shot: 'ember' }),
@@ -1061,7 +1070,7 @@
     if (ref.k === 'unit') {
       o = unitById(s, ref.id);
       if (!o || o.hp <= 0) return null;
-      return { x: o.x, y: o.y, cls: o.cls, owner: o.side, structure: false, d: dist(fx, fy, o.x, o.y) };
+      return { x: o.x, y: o.y, cls: o.cls, owner: o.side, structure: false, d: dist(fx, fy, o.x, o.y), armor: !!o.armor, light: !!KINDS[o.kind].light };
     }
     if (ref.k === 'wall') {
       o = s.sections[ref.id];
@@ -1091,7 +1100,7 @@
     if (!k.dmg) return false;
     if (info.grave) return false;                          // the graveyards are scenery now
     else if (info.owner === u.side) return false;
-    if (k.cls === 'siege') return info.structure;
+    if (k.cls === 'siege') return info.structure || !!k.light;      // the tomato tank and the Cyclops lob at units too (Dec 12). The trebuchets do not.
     return info.cls !== 'wall';
   }
 
@@ -1100,6 +1109,10 @@
     if (k.extra && k.extra[info.cls]) m *= k.extra[info.cls];           // a unit's own edge on top of its class
     if (info.structure && k.cls !== 'siege') m *= TUNE.structureMult;
     if (s && s.dayNight && DAY_HIT[u.kind] && inItsHalf(s, DAY_HIT[u.kind])) m *= TUNE.dayHit;      // Barbarians by day, Trolls by night
+    if (!info.structure) {                                   // armor and the light artillery (Dec 12)
+      if (info.armor) m *= k.cls === 'shooter' ? TUNE.armorVsShot : k.light ? TUNE.lightVsArmor : k.cls === 'healer' ? TUNE.healerVsArmor : 1;
+      if (info.light) m *= k.cls === 'shooter' ? TUNE.shotVsLight : k.cls === 'healer' ? TUNE.healerVsLight : u.armor ? TUNE.armorVsLight : 1;
+    }
     return (k.dmg + (u.weapon ? TUNE.weaponDmg : 0)) * m;        // a weapon from the Workshop or Forge stays with its owner
   }
 
@@ -1111,7 +1124,7 @@
       info = targetInfo(s, ref, u.x, u.y);
       if (info && info.d <= sight && info.d + pen < bs) { bs = info.d + pen; best = ref; }
     }
-    if (k.cls !== 'siege') {
+    if (k.cls !== 'siege' || k.light) {
       for (i = 0; i < s.units.length; i++) {
         o = s.units[i];
         if (o.side === u.side || o.hp <= 0) continue;
@@ -1119,7 +1132,7 @@
         if (d <= sight && d < bs && !skipped('unit:' + o.id)) { bs = d; best = { k: 'unit', id: o.id }; }
       }
     }
-    var pen = k.cls === 'siege' ? 0 : 100;          // fighters deal with enemy units before buildings
+    var pen = k.cls === 'siege' && !k.light ? 0 : 100;          // fighters, and the light artillery, deal with enemy units before buildings
     for (i = 0; i < s.lots.length; i++) if (s.lots[i].side === foe && s.lots[i].building) consider({ k: 'lot', id: i }, pen);
     consider({ k: 'home', id: foe }, pen);
     consider({ k: 'garden', id: foe }, pen);
@@ -1257,7 +1270,7 @@
     if (foe && info.d > k.range + 0.4) {
       u.target = { k: 'unit', id: foe.id }; u.path = [];
       if (Math.abs(foe.x - u.x) > 0.05) u.face = foe.x > u.x ? 1 : -1;
-      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: u.target, dmg: damageFor(u, { cls: foe.cls, structure: false }, s) }); }
+      if (strike && u.cd <= 0) { u.cd = k.cd; u.anim = 0.25; s.blows.push({ ref: u.target, dmg: damageFor(u, { cls: foe.cls, structure: false, armor: !!foe.armor, light: !!KINDS[foe.kind].light }, s) }); }
       return;
     }
     u.target = ref;
@@ -1344,7 +1357,8 @@
           var dmg = damageFor(u, info, s);
           if (k.shot) {
             s.shots.push({ kind: k.shot, side: u.side, x0: u.x, y0: u.y, x1: info.x, y1: info.y, t: 0,
-              dur: Math.max(0.12, info.d / SHOT_SPEED[k.shot]), ref: { k: u.target.k, id: u.target.id }, dmg: dmg });
+              dur: Math.max(0.12, info.d / SHOT_SPEED[k.shot]), ref: { k: u.target.k, id: u.target.id }, dmg: dmg,
+              splash: k.light && u.target.k === 'unit' ? { kind: u.kind, weapon: !!u.weapon, side: u.side } : null });
           } else if (k.cleave && u.target.k === 'unit') {      // a hero's swing hits every enemy in reach
             for (var ci = 0; ci < s.units.length; ci++) {
               var o2 = s.units[ci];
@@ -1439,6 +1453,14 @@
       if (sh.t < sh.dur) continue;
       s.events.push({ type: 'land', kind: sh.kind, x: sh.x1, y: sh.y1 });
       if (sh.ref) applyDamage(s, sh.ref, sh.dmg, sh.pirate);
+      if (sh.splash) {                                     // a lob on units also hits the enemies right around where it lands
+        var by = { kind: sh.splash.kind, weapon: sh.splash.weapon };
+        for (var q = 0; q < s.units.length; q++) {
+          var v = s.units[q];
+          if (v.side === sh.splash.side || v.hp <= 0 || (sh.ref && sh.ref.id === v.id) || dist(v.x, v.y, sh.x1, sh.y1) > TUNE.lobSplash) continue;
+          v.hp -= damageFor(by, { cls: v.cls, structure: false, armor: !!v.armor, light: !!KINDS[v.kind].light }, s);
+        }
+      }
       if (sh.blast) {                                      // a cannonball also hurts that fort's units near where it lands
         for (var j = 0; j < s.units.length; j++) {
           var o = s.units[j];

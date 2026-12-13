@@ -388,7 +388,9 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   run(s, 2);
   check(b.run === true && b.target === null, 'a running fighter does not stop to fight');
   var tank = L.spawn(s, 0, 'tank', 20.5, 5.5);
-  check(L.orderAttack(s, [tank.id], { k: 'unit', id: t.id }).length === 1, 'siege cannot be aimed at a unit');
+  check(L.orderAttack(s, [tank.id], { k: 'unit', id: t.id }).length === 0, 'the light artillery can be aimed at a unit (Dec 12)');
+  var tre = L.spawn(s, 0, 'trebuchet', 20.5, 6.5);
+  check(L.orderAttack(s, [tre.id], { k: 'unit', id: t.id }).length === 1, 'a trebuchet cannot');
   check(L.orderAttack(s, [b.id], { k: 'unit', id: tank.id }).length === 1, 'no attacking your own side');
   L.orderMove(s, [tank.id], 2, 2);
   run(s, 60);
@@ -1429,6 +1431,38 @@ function many(k, n) { var out = []; for (var i = 0; i < n; i++) out.push(k); ret
   }
   check(!firedClose, 'too close, it backs off before it fires');
   check(!lotL.building || lotL.building.hp < hpB, 'and then it lobs from the end of its reach');
+})();
+
+/* 31. Armor counters (Dec 12, 9:12pm). */
+(function armorCounters() {
+  function kit(o) { return o; }
+  function clashKit(A, B) {
+    var s = arena('good', 'good'), a = [], b = [];
+    function put(side, k, i) { var u = L.spawn(s, side, k.k || k, side ? 33.5 : 24.5, 2.5 + i * 0.9); if (k.armor) { u.armor = true; u.hp = u.maxHp = u.maxHp + TUNE.armorHp; } if (k.weapon) u.weapon = true; return u.id; }
+    A.forEach(function (k, i) { a.push(put(0, k, i)); }); B.forEach(function (k, i) { b.push(put(1, k, i)); });
+    L.orderAttack(s, a, { k: 'unit', id: b[0] }); L.orderAttack(s, b, { k: 'unit', id: a[0] });
+    run(s, 300);
+    var x = alive(s, 0), y = alive(s, 1);
+    return x && !y ? 0 : y && !x ? 1 : -1;
+  }
+  [['good', 'knight', 'mob', 'tank', 'elf', 'pixie'], ['evil', 'graveknight', 'skeleton', 'cyclops', 'goblin', 'redmage']].forEach(function (t) {
+    var AK = { k: t[1], armor: true }, AM = { k: t[2], armor: true }, light = t[3], sh = t[4], heal = t[5], name = t[0] + ': ';
+    var s = arena('good', 'evil'), side = t[0] === 'good' ? 0 : 1, foe = 1 - side;
+    var tgt = L.spawn(s, foe, t[1], 30, 20); tgt.armor = true;
+    var plain = L.spawn(s, foe, t[1], 31, 20);
+    var dShot = L.damageFor(L.spawn(s, side, sh, 25, 20), L.targetInfo(s, { k: 'unit', id: tgt.id }, 25, 20), s);
+    check(dShot < K[sh].dmg * 0.2, name + 'arrows and knives barely scratch an armored, shielded one');
+    check(L.damageFor(L.spawn(s, side, sh, 25, 21), L.targetInfo(s, { k: 'unit', id: plain.id }, 25, 21), s) >= K[sh].dmg, name + 'but still hurt one with no armor');
+    check(clashKit([AK, AK, AK, AK, AK, AK], [sh, sh, sh, sh]) === 0, name + 'armored horde beats shooters at the same cost (6 against 4)');
+    check(clashKit([light, light], [AK, AK, AK, AK, AK, AK]) === 0, name + 'tanks and Cyclops beat an armored horde at the same cost (2 against 6)');
+    check(clashKit([light, light], [AM, AM, AM, AM, AM, AM]) === 0, name + 'and an armored mob (2 against 6)');
+    check(clashKit([light, light], [sh, sh, sh, sh]) === 1, name + 'but lose to shooters (2 against 4)');
+    check(clashKit([light, light], ['peasant', 'peasant', 'peasant', 'peasant', 'peasant', 'peasant']) === 1, name + 'and still lose to a plain horde');
+    check(clashKit([heal, heal], [AK, AK, AK]) === 0, name + 'healers beat an armored horde');
+    check(clashKit([heal, heal], [light]) === 0, name + 'and a tank or Cyclops');
+    check(clashKit([heal, heal], ['peasant', 'peasant', 'peasant']) === 1 && clashKit([heal, heal], [sh, sh]) === 1 && clashKit([heal, heal], ['barbarian']) === 1, name + 'but are easily cut down by anyone else');
+  });
+  check(K.trebuchet.light !== true && K.tank.light === true && K.cyclops.light === true, 'only the tomato tank and Cyclops are light artillery');
 })();
 
 console.log(passed + ' checks passed, ' + failed + ' failed');

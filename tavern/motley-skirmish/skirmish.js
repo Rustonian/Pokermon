@@ -1382,10 +1382,11 @@
   var JOB = {
     swarm: { job: 'Horde', beats: 'Shooters, artillery', loses: 'Bruisers, towers', note: 'Horde. Beats shooters and artillery.' },
     knight: { job: 'Kitted horde', even: 'Even against everyone' },
-    shooter: { job: 'Shooter', beats: 'Bruisers', loses: 'The horde', note: 'Shooter. Beats bruisers.' },
+    shooter: { job: 'Shooter', beats: 'Bruisers, tanks and Cyclops', loses: 'The horde, anything armored', note: 'Shooter. Beats bruisers and the light artillery. Useless against armor.' },
     bruiser: { job: 'Bruiser', beats: 'The horde', loses: 'Shooters', note: 'Bruiser. Beats the horde.' },
     siege: { job: 'Artillery', beats: 'Walls and buildings', loses: 'The horde', note: 'Artillery. The only thing that cracks a wall.' },
-    healer: { job: 'Healer', does: 'Mends everyone close by', note: 'Healer. Mends everyone close by.' },
+    healer: { job: 'Healer', does: 'Mends everyone close by', beats: 'Armor, tanks and Cyclops', loses: 'Almost everyone else', note: 'Healer. Mends those close by. Burns through armor, tanks and Cyclops, but easily cut down.' },
+    light: { job: 'Light artillery', beats: 'Armored horde and mob, walls', loses: 'Shooters, healers, a horde up close', note: 'Light artillery. Lobs at the end of a short reach. Crushes armor, loses to shooters.' },
     idiot: { job: 'Horde leader', does: 'Turns the horde near him and sends it at the enemy keep', note: 'Turns the horde near him and sends it at the enemy keep.' },
     fixer: { job: 'Repairer', does: 'Mends cracked walls. Does not fight', note: 'Mends cracked walls. Does not fight.' },
     hero: { job: 'Hero', beats: 'Everyone in reach of each swing', loses: 'Nothing counters a hero' }
@@ -1393,7 +1394,7 @@
   function kindNote(kind) {
     var k = KINDS[kind];
     if (k.hero) return k.power ? (k.power.type === 'heal' ? 'Hero. Heals everyone near him.' : k.power.type === 'bomb' ? 'Hero. Throws a long-range fireball.' : 'Hero. Hurts every enemy near him.') : 'Hero. Double the health.';
-    if (k.cls === 'siege') return k.dmg >= 100 ? 'Heavy artillery. Cracks walls from far off.' : 'Light artillery. Lobs at the end of a short reach, nothing up close.';
+    if (k.cls === 'siege') return k.dmg >= 100 ? 'Heavy artillery. Cracks walls from far off.' : JOB.light.note;
     return (JOB[k.cls] || {}).note || '';
   }
   function hitWord(u) {
@@ -1521,7 +1522,7 @@
 
   /* ---------- the card for the unit under the mouse ---------- */
   function tipHtml(u) {
-    var k = KINDS[u.kind], j = JOB[k.cls] || { job: '' }, h = '';
+    var k = KINDS[u.kind], j = (k.light ? JOB.light : JOB[k.cls]) || { job: '' }, h = '';
     function row(a, b) { return '<div class="row"><span>' + a + '</span><span>' + esc(b) + '</span></div>'; }
     h += '<div class="tname">' + esc(k.name) + '</div><div class="tjob">' + esc(k.cls === 'siege' ? (k.dmg >= 100 ? 'Heavy artillery' : 'Light artillery') : k.cls === 'swarm' && !k.cost ? 'Turned horde' : j.job) + ', ' + esc(whoIs(u.side) === 'You' ? 'yours' : brains[0] || brains[1] ? "the enemy's" : FORT_NAME[u.side].toLowerCase()) + '</div>';
     h += row('Health', Math.ceil(u.hp) + ' of ' + u.maxHp) + '<div class="bar"><i style="width:' + Math.round(100 * u.hp / u.maxHp) + '%"></i></div>';
@@ -1532,6 +1533,7 @@
     if (j.even) h += '<div class="does">' + esc(j.even) + '.</div>';
     if (j.beats) h += row('Beats', j.beats) + row('Loses to', j.loses);
     if (dayLine(u.kind)) h += '<div class="does">' + dayLine(u.kind) + '</div>';
+    if (u.armor) h += '<div class="does">Armor and shield: arrows and knives barely scratch it. Tanks, Cyclops and healers crush it.</div>';
     if (u.sick) h += '<div class="does sick">Sick: losing health. Any healing cures it.</div>';
     else if (L.UNDEAD[u.kind]) h += '<div class="does">Already dead: cannot catch the plague.</div>';
     if (u.weapon || u.armor) h += '<div class="does">Carries ' + (u.weapon && u.armor ? 'a weapon and armor' : u.weapon ? 'a weapon' : 'armor') + '.</div>';
