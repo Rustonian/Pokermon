@@ -4082,10 +4082,15 @@
   // The Ranks tab: the player leaderboard, every character (with the card rankings), every Activity card, and the rules.
   // Signed out, the card pages keep their old look (a back link and a Play button) for people arriving from a shared link.
   const lb = { rows: null, at: 0, err: '', busy: false };
+  // the leaderboard rows, each with that player's trophies (`trophies`) for the icons beside their name
+  function lbFetch() {
+    return Promise.all([ACCT.leaderboard(), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
+      .then(([rows, t]) => (rows || []).map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })));
+  }
   function lbLoad(force) {
     if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
     lb.busy = true;
-    ACCT.leaderboard().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r || []; if (!app.mode && app.page === 'ranks') render(); },
+    lbFetch().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r || []; if (!app.mode && app.page === 'ranks') render(); },
       e => { lb.busy = false; lb.at = Date.now(); lb.err = e.message; if (!app.mode && app.page === 'ranks') render(); });
   }
   function renderLibrary() {
@@ -4372,9 +4377,7 @@
       out.push([f[1], f[2], `Won ${p.streak} in a row`]);
     }
     if (p.streak <= -3) out.push(['🧊', 'Cold Streak', `Lost ${-p.streak} in a row`]);
-    // pace is the player's usual time per turn; the quickest quarter of players are rabbits, the slowest quarter turtles
-    if (p.pace != null && p.pace25 != null && p.pace < p.pace25) out.push(['🐇', 'Rabbit', 'One of the quickest players: about ' + paceText(p.pace) + ' a turn']);
-    if (p.pace != null && p.pace75 != null && p.pace > p.pace75) out.push(['🐢', 'Turtle', 'One of the slowest players: about ' + paceText(p.pace) + ' a turn']);
+    // (the Rabbit and Turtle pace icons were removed Dec 12, 2026; pace still shows as a number on the profile)
     return out;
   }
   // seconds as "42s", "1m 20s", "3h 5m" or "2d 4h"
@@ -4384,12 +4387,6 @@
     if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
     if (s < 86400) return Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm';
     return Math.floor(s / 86400) + 'd ' + Math.floor(s % 86400 / 3600) + 'h';
-  }
-  // the value a fraction q of the way through a list of numbers, worked out the way the database does (percentile_cont)
-  function quart(vals, q) {
-    const a = vals.filter(x => x != null).map(Number).sort((x, y) => x - y); if (!a.length) return null;
-    const pos = q * (a.length - 1), lo = Math.floor(pos);
-    return a[lo] + (a[Math.min(lo + 1, a.length - 1)] - a[lo]) * (pos - lo);
   }
   // Rank, streak and pace for the players in the game on screen. Fetched when first needed, again every few
   // minutes, and straight after a result is saved.
@@ -4407,18 +4404,17 @@
     }
     return c.p;
   }
-  // under a name at the top of a game: "#2 👑 🔥", the things worth bragging about. The pace icons (rabbit, turtle)
-  // stay on the profile only. A Loaded Coin in play shows here too, as a coin.
+  // under a name at the top of a game: "#2 👑 🔥", the things worth bragging about. A Loaded Coin in play shows here too, as a coin.
   function whoStat(v, seat) {
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
     const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
     if (u && u[seat]) beerLoad();
     if (u && u[seat]) regLoad();
-    const t = [u && u[seat] ? regLamp(u[seat], stz(16)) : '', p ? profIcons(p, true) : '', u && u[seat] ? beerChip(u[seat], stz(16)) : '', coin].filter(Boolean).join(' ');
+    const t = [u && u[seat] ? regLamp(u[seat], stz(16)) : '', p ? profIcons(p) : '', u && u[seat] ? beerChip(u[seat], stz(16)) : '', coin].filter(Boolean).join(' ');
     return t ? `<span class="wst">${t}</span>` : '';
   }
   // (named apart from statusIcons above: two functions with one name left the cards without their status icons)
-  function profIcons(p, brag) { return statuses(p).filter(s => !brag || (s[1] !== 'Rabbit' && s[1] !== 'Turtle')).map(s => s[0]).join(' '); }
+  function profIcons(p) { return statuses(p).map(s => s[0]).join(' '); }
   // ---------- crests ----------
   // A crest is a player's picture: shape, pattern, colors and a center (crest.js). Looks only. It shows beside
   // the name at the top of a game, on the leaderboard, on the profile and on the home screen. A player who has
@@ -4905,17 +4901,18 @@
   }
   function showLeaderboard() {
     const me = ACCT.uid();
-    loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, ACCT.leaderboard, rows => lbBody(rows, son, true));
+    loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, lbFetch, rows => lbBody(rows, son, true));
   }
   // the leaderboard table: in a sheet (sheet = true, reg = son) or on the Ranks tab (reg = on)
   function lbBody(rows, reg, sheet) {
     const me = ACCT.uid();
     if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
-    const p25 = quart(rows.map(r => r.pace), 0.25), p75 = quart(rows.map(r => r.pace), 0.75);
-    const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak, pace: r.pace == null ? null : +r.pace, pace25: p25, pace75: p75 });
+    const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
+    // the player's trophies, small, after their name: tap or hover one to read how it was won
+    const lbTro = r => (r.trophies || []).length ? ` <span class="lbtros">${r.trophies.map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
     return `<p class="lbnote">Ranked by wins. Only your first game against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
       ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;

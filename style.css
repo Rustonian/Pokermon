@@ -512,6 +512,8 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .who[data-tap] { cursor: pointer; }
 .pname { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
+.lbtros { display: inline-flex; gap: 2px; vertical-align: -3px; white-space: nowrap; }
+.lbtros .tro { font-size: 17px; border-radius: 4px; }
 .who b { display: flex; align-items: baseline; gap: 5px; }
 .who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the name box: name; rank and bragging icons get their own line underneath */
