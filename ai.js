@@ -14,17 +14,24 @@
     const sure = st.players[me.owner].loaded > 0; // our Loaded Coin: every flip goes our way
     const doomed = !sure && st.players[1 - me.owner].loaded > 0; // theirs: every flip of ours lands tails
     const odds = sure ? 1 : doomed ? 0 : 0.5;
+    if (atk.effect === 'extinction') return target.status.mirror ? 0 : hpLeft(target) * (E.abil(target, 'ghost') || E.abil(target, 'street_rat') ? 0.5 : 1);
     if (E.uncharged(me, atk)) return 0; // a charge-up attack does nothing on the turn it charges
     let d = atk.effect === 'triplesnap' ? (atk.plus || 0) + (E.snapMax(atk) - (atk.plus || 0)) * odds : atk.effect === 'fate' ? 80 * odds : atk.dmg + (atk.flipBonus ? atk.flipBonus * odds : 0);
     d += E.pairBonus(me, atk); // Righteous Hand
     if (boost) d += atk.boost;
     if (atk.perOwnEnergy) d += Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - d));
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
+    if (E.sureCoins(me, atk)) d = E.snapMax(atk);
+    const own = st.players[me.owner];
+    for (const x of E.handBonus(own, me, atk, target, null)) d += x.n;
+    if (atk.perFoeFace) d += atk.perFoeFace * Math.round(st.players[target.owner].hand.length * 0.23); // the odds, not a look at the hand
+    if (d > 0) for (const x of E.doubles(me, atk)) d *= 2;
     if (d <= 0) return 0;
     if (E.abil(target, 'grendel') && !me.faced && !sure) d *= doomed ? 0 : 0.5; // Dread: the first attack on him is a coin flip
     d += st.t.rage || 0;
     if (def(me).lastNerve && hpLeft(me) <= def(me).nerveAt) d += def(me).lastNerve; // Stressed Mom's Last Nerve
     d += E.benchBoost(st.players[me.owner], me); // Rudolph's Light the Way
+    for (const x of E.powerBonus(own, me, st.t)) d += x.n;
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (def(me).feud && target.cid === def(me).feud.vs) d += def(me).feud.n; // Undead Barbarian's Blood Feud
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
@@ -33,6 +40,7 @@
     if (target.status.shell) d -= target.status.shell;
     if (def(target).armor) d -= def(target).armor; // Volcano's Rock Solid
     if (!inArena) d -= E.benchSum(st.players[target.owner], 'benchArmor'); // Hunchback's Sanctuary
+    const bd = E.bonded(st.players[target.owner], target); if (bd) d -= bd.armor; // Command Ship, Destiny
     return Math.max(0, d);
   }
 
@@ -42,13 +50,18 @@
     if (!me || !foe || st.turnNo === 1 || st.t.sleepBlocked) return null;
     let best = null;
     const consider = (action, atk) => {
-      const targets = atk.target === 'any' ? alive(O) : [foe];
+      const targets = E.targets(O, me, atk).map(i => O.chars[i]), open = O.bench.filter(i => !E.hidden(O, O.chars[i]));
       for (const t of targets) for (const boost of (atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
         const d = estimate(st, atk, me, t, t === foe, boost);
         let score = d + (d >= hpLeft(t) ? 100 : 0);
         if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
         if (atk.discard) score -= 4 * atk.discard;
         if (['infect', 'pestilence', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        if (['mark', 'undo', 'racket'].includes(atk.effect)) score += 10;
+        if (atk.effect === 'train') score += 14;
+        if (atk.effect === 'rewind') score += (E.rewinds(st, p)[0] || { n: 0 }).n / 2;
+        if (atk.healAll) score += alive(P).filter(c => c.dmg).length * 6;
+        if (atk.recharge || atk.pairDiscard) score += atk.recharge ? -15 : 4;
         if (E.uncharged(me, atk)) score += hpLeft(me) > 50 ? 48 : 10; // charging is worth a turn while he is healthy enough to live to use it
         if (atk.drain && d > 0) score += Math.min(atk.drain, me.dmg) / 2;
         if (d > 0 && def(t).thorns) score -= def(t).thorns >= hpLeft(me) ? 200 : def(t).thorns / 2;
@@ -82,8 +95,8 @@
         if (boost) a.boost = true;
         if (hurt) a.hurt = hurt;
         if (possessIdx !== null) a.possessIdx = possessIdx;
-        if (atk.target === 'any') a.target = t.iid;
-        if (atk.effect === 'twinbite' && O.bench.length) a.target2 = maxBy(O.bench, i => -hpLeft(O.chars[i]));
+        if (atk.target === 'any' || t !== foe) a.target = t.iid;
+        if (atk.effect === 'twinbite' && open.length) a.target2 = maxBy(open, i => -hpLeft(O.chars[i]));
         if (atk.effect === 'nightraid') { // take the most valuable energy card on their Bench
           const loot = O.bench.flatMap(i => O.chars[i].energy);
           if (loot.length) a.stealId = maxBy(loot, cardValue).id;
@@ -137,10 +150,19 @@
     const P = st.players[p], me = P.arena && P.chars[P.arena];
     if (!me || !me.status.possessed || st.t.retreated || me.status.noRetreat || (atk && atk.ko)) return null;
     const off = def(me).attacks[me.status.possessed - 1], cost = E.retreatCost(P, me);
+    if ((def(me).retreatHurt || 0) >= hpLeft(me)) return null; // No Way Out
     if (!off || !canPay(me, off) || (atk && atk.dmg >= off.dmg) || me.energy.length < cost) return null;
     const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => !E.sunk(P, c.iid) && def(c).attacks.some(x => x.dmg > 0 && canPay(c, x))), c => energyTotals(c).total * 2 + hpLeft(c));
     if (!t) return null;
     return { type: 'retreat', to: t.iid, cardIds: [...me.energy].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, cost).map(c => c.id) };
+  }
+  // Fuzzy Sidekick's Partners: hand his card to the Arena Player when it makes an attack ready that wasn't
+  function partners(st, p) {
+    const P = st.players[p], me = P.arena && P.chars[P.arena], f = E.partner(P);
+    if (!me || !f || f === me || st.t.partners || !f.energy.length) return null;
+    const unpaid = def(me).attacks.filter(x => x.total && !canPay(me, x));
+    const c = f.energy.find(x => unpaid.some(k => canPay(Object.assign({}, me, { energy: me.energy.concat(x) }), k)));
+    return c ? { type: 'partners', from: f.iid, to: me.iid, cardId: c.id } : null;
   }
   function activity(st, p, atk) {
     const P = st.players[p], O = st.players[1 - p], T = st.t;
@@ -220,12 +242,17 @@
         const k = order.find(x => pd.acts.includes(x)) || pd.acts[0];
         return { type: 'mapPick', cardId: c ? c.id : null, actK: k || null };
       }
+      if (pd.type === 'racket') { // pay with a small card, or with any card when the hit would finish the Player
+        const low = maxBy(P.hand, c => -cardValue(c)), c = P.chars[pd.iid];
+        return { type: 'racket', cardId: low && (cardValue(low) <= 6 || (c && hpLeft(c) <= pd.n)) ? low.id : null };
+      }
       if (pd.type === 'crystal') return { type: 'crystalPick', cardId: maxBy(pd.cards, cardValue).id };
       if (pd.type === 'discardDown') return { type: 'discardDown', cardIds: [...P.hand].sort((a, b) => cardValue(a) - cardValue(b)).slice(0, pd.n).map(c => c.id) };
     }
     if (st.t.drawn === false) return { type: 'draw' };
     const play = cardPlay(st, p);
     if (play) return play;
+    const share = partners(st, p); if (share) return share;
     const atk = bestAttack(st, p);
     return activity(st, p, atk) || teleportIn(st, p, atk) || shakeOff(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
   }

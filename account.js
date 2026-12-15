@@ -205,7 +205,7 @@
   };
 
   // Saved games: a game between two signed-in players lives in the database (see section 7 of schema.sql).
-  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch';
+  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, deck, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch';
   A.gameCreate = async (code, name, teams) => {
     const { data, error } = await sb.from('games').insert({ code, host_name: name, teams }).select().single();
     if (error) { const e = new Error(friendly(error)); e.dup = error.code === '23505'; throw e; }
@@ -232,7 +232,7 @@
   A.gameDelete = async id => { const { error } = await sb.from('games').delete().eq('id', id); if (error) fail(error); };
   // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
   // Declining or withdrawing a challenge is gameDelete.
-  A.challenge = async (opponentId, teams) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams }); if (error) fail(error); return data; };
+  A.challenge = async (opponentId, teams, deck) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
   // tell the challenged player by email (supabase/functions/challenge-email). Best effort: a challenge still works without it.
   A.challengeEmail = id => { try { if (sb && id) sb.functions.invoke('challenge-email', { body: { game: id } }).catch(() => { }); } catch (e) { } };
   // the player's own switch for emails from the game (challenges)
@@ -349,7 +349,7 @@
   A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
   // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up, answer yes or no
   A.duels = async () => { const { data, error } = await sb.rpc('duel_board'); if (error) fail(error); return data || []; };
-  A.duelThrow = async teams => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams }); if (error) fail(error); return data; };
+  A.duelThrow = async (teams, deck) => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
   A.duelWithdraw = async id => { const { error } = await sb.rpc('duel_withdraw', { p_id: id }); if (error) fail(error); };
   A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
   A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };

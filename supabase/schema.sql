@@ -85,6 +85,7 @@ create table if not exists public.matches (
   check (winner <> loser)
 );
 alter table public.matches add column if not exists stats jsonb;
+alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 27
 create index if not exists matches_winner on public.matches (winner);
 create index if not exists matches_loser on public.matches (loser);
 alter table public.matches enable row level security;
@@ -145,12 +146,13 @@ begin
   if not found then return 'pending'; end if;          -- waiting for the other player's report
   if theirs.won = mine.won then return 'disputed'; end if; -- both claim the same result: not counted
 
-  insert into public.matches (game_id, winner, loser, turns, stats)
+  insert into public.matches (game_id, winner, loser, turns, stats, deck)
   values (p_game,
           case when mine.won then me else mine.opponent end,
           case when mine.won then mine.opponent else me end,
           greatest(mine.turns, theirs.turns),
-          case when mine.stats = theirs.stats then mine.stats end)
+          case when mine.stats = theirs.stats then mine.stats end,
+          case when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end)
   on conflict (game_id) do nothing;
   get diagnostics added = row_count;
   if added > 0 then
@@ -267,6 +269,8 @@ alter table public.games add column if not exists tourney uuid;
 alter table public.games add column if not exists tmatch text;
 -- true on a game that began as a challenge (section 8): the deck wears the challenger's crest. Players cannot write it.
 alter table public.games add column if not exists chal boolean not null default false;
+-- which deck it is dealt from (section 27). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
+alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
@@ -330,6 +334,17 @@ begin
       if exists (select 1 from public.tourney_matches m where m.tourney = old.tourney and m.id = old.tmatch and m.due_at < now()) then
         raise exception 'This tournament match ended at midnight. Reload to see the result.';
       end if;
+    end if;
+  end if;
+  -- the Space Bar deck (section 27): a game is dealt from it only when its challenger picked it, and only by a copy of the
+  -- game that knows its cards (an old copy would deal or save Classic Players). While Christmas is on, it is dealt the Christmas deck.
+  if new.state is not null then
+    if new.deck = 'space' and (new.state->>'space') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
+      raise exception 'Reload the page to play the Space Bar deck.';
+    end if;
+    if (new.state->>'space') = 'true' and (new.deck <> 'space' or exists (
+        select 1 from jsonb_array_elements(new.state->'players') pl, jsonb_each(pl->'chars') c where c.value->>'cid' not like 'sb\_%')) then
+      raise exception 'Reload the page to play this game.';
     end if;
   end if;
   new.updated_at := now();
@@ -415,7 +430,8 @@ drop policy if exists "players drop an open challenge" on public.games;
 create policy "players drop an open challenge" on public.games for delete to authenticated
   using ((select auth.uid()) in (host, guest) and status = 'challenge');
 
-create or replace function public.challenge(p_opponent uuid, p_teams text default 'random')
+drop function if exists public.challenge(uuid, text); -- before decks (section 27)
+create or replace function public.challenge(p_opponent uuid, p_teams text default 'random', p_deck text default 'classic')
 returns uuid
 language plpgsql security definer set search_path = public
 as $$
@@ -432,6 +448,7 @@ begin
   select username into them from public.profiles where id = p_opponent;
   if them is null then raise exception 'That player is no longer here.'; end if;
   if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  perform public.deck_check(me, p_deck);
 
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- one challenge at a time per challenger
   delete from public.games where status = 'challenge' and created_at < now() - interval '7 days';
@@ -450,17 +467,17 @@ begin
   end if;
 
   begin
-    insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
+    insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal, deck)
     values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
-            me, p_opponent, nm, them, p_teams, 'challenge', true)
+            me, p_opponent, nm, them, p_teams, 'challenge', true, p_deck)
     returning id into gid;
   exception when unique_violation then
     raise exception 'You and % already have an open challenge.', them;
   end;
   return gid;
 end $$;
-revoke all on function public.challenge(uuid, text) from public, anon;
-grant execute on function public.challenge(uuid, text) to authenticated;
+revoke all on function public.challenge(uuid, text, text) from public, anon;
+grant execute on function public.challenge(uuid, text, text) to authenticated;
 
 -- the challenged player accepts: the challenge becomes a saved game, dealt when either player opens it
 create or replace function public.accept_challenge(p_game uuid)
@@ -616,7 +633,7 @@ begin
     'mode', case when s->>'mode' in ('random', 'pick', 'pick3') then s->>'mode' else 'random' end,
     'forfeit', coalesce((s->>'forfeit')::boolean, false),
     'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
-    'p', seats);
+    'p', seats) || case when s->>'deck' = 'space' then '{"deck": "space"}'::jsonb else '{}'::jsonb end;  -- section 27
 exception when others then
   return null;
 end $$;
@@ -628,7 +645,7 @@ returns int
 language sql stable security definer set search_path = public
 as $$
   select coalesce(sum(((m.stats->'p'->((case when m.winner = p_user then m.loser else m.winner end)::text))->>'lost')::int), 0)::int
-  from public.matches m where p_user in (m.winner, m.loser) and m.stats is not null;
+  from public.matches m where p_user in (m.winner, m.loser) and m.stats is not null and m.deck = 'classic';
 $$;
 revoke all on function public.player_knockouts(uuid) from public, anon, authenticated;
 
@@ -639,7 +656,7 @@ language sql stable security definer set search_path = public
 as $$
   select coalesce(array_agg(distinct t order by t), '{}')
   from public.matches m, jsonb_array_elements_text(m.stats->'p'->(p_user::text)->'team') t
-  where m.winner = p_user and m.stats is not null and not (m.stats->>'forfeit')::boolean;
+  where m.winner = p_user and m.stats is not null and m.deck = 'classic' and not (m.stats->>'forfeit')::boolean;
 $$;
 revoke all on function public.player_won_with(uuid) from public, anon, authenticated;
 
@@ -694,9 +711,10 @@ declare
 begin
   select * into m from public.matches where game_id = p_game;
   if not found then return; end if;
+  if m.deck <> 'classic' then return; end if; -- these 52 badges belong to the Classic deck; another deck has its own (section 27)
 
   foreach u in array array[m.winner, m.loser] loop
-    select count(*) into n from public.matches where u in (winner, loser);
+    select count(*) into n from public.matches where u in (winner, loser) and deck = 'classic';
     if n >= 10 then perform public.badge_give(u, 'veteran_1', p_game); end if;
     if n >= 50 then perform public.badge_give(u, 'veteran_2', p_game); end if;
     if n >= 250 then perform public.badge_give(u, 'veteran_3', p_game); end if;
@@ -725,7 +743,7 @@ begin
   end if;
 
   -- Nemesis and Punching Bag: the fifth time this winner beats this loser
-  select count(*) into n from public.matches x where x.winner = m.winner and x.loser = m.loser;
+  select count(*) into n from public.matches x where x.winner = m.winner and x.loser = m.loser and x.deck = 'classic';
   if n >= 5 then
     perform public.badge_give(m.winner, 'nemesis', p_game);
     perform public.badge_give(m.loser, 'punching_bag', p_game);
@@ -771,7 +789,7 @@ begin
   end loop;
   w := s->'p'->(m.winner::text);
   if (s->>'forfeit')::boolean then
-    select count(*) into n from public.matches x where x.loser = m.loser and (x.stats->>'forfeit')::boolean;
+    select count(*) into n from public.matches x where x.loser = m.loser and x.deck = 'classic' and (x.stats->>'forfeit')::boolean;
     if n >= 5 then perform public.badge_give(m.loser, 'rage_quit', p_game); end if;
     return;
   end if;
@@ -978,9 +996,10 @@ as $$
     'pace75', (select percentile_cont(0.75) within group (order by pace) from lb where pace is not null),
     'rank', lb.rank, 'ranked', (select count(*) from lb),
     'knockouts', public.player_knockouts(p.id),
-    'forfeits', (select count(*) from public.matches x where x.loser = p.id and (x.stats->>'forfeit')::boolean),
-    'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id group by x.loser) q), 0),  -- most wins over one player (Nemesis)
-    'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
+    'classic_games', (select count(*) from public.matches x where p.id in (x.winner, x.loser) and x.deck = 'classic'),  -- Veteran
+    'forfeits', (select count(*) from public.matches x where x.loser = p.id and x.deck = 'classic' and (x.stats->>'forfeit')::boolean),
+    'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id and x.deck = 'classic' group by x.loser) q), 0),  -- most wins over one player (Nemesis)
+    'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id and x.deck = 'classic' group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
     'won_with', to_jsonb(public.player_won_with(p.id)),
     'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
     'trophies', coalesce((select jsonb_agg(jsonb_build_object('kind', y.kind, 'place', y.place, 'name', t.name, 'at', y.earned_at) order by y.earned_at desc, y.place)
@@ -1776,6 +1795,7 @@ create table if not exists public.duels (
   created_at timestamptz not null default now(),
   check (taker is null or taker <> host)
 );
+alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 27
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
 alter table public.duels enable row level security;
@@ -1829,7 +1849,7 @@ begin
   if me is null then return '[]'::jsonb; end if;
   perform public.duel_sweep();
   return coalesce((select jsonb_agg(jsonb_build_object(
-      'id', d.id, 'host', d.host, 'host_name', d.host_name, 'teams', d.teams, 'created_at', d.created_at,
+      'id', d.id, 'host', d.host, 'host_name', d.host_name, 'teams', d.teams, 'deck', d.deck, 'created_at', d.created_at,
       'taker', d.taker, 'taker_name', d.taker_name, 'asked_at', d.asked_at,
       'game', case when me in (d.host, d.taker) then d.game end,
       'block', case when d.game is not null or d.host = me then null
@@ -1842,7 +1862,8 @@ revoke all on function public.duel_board() from public, anon;
 grant execute on function public.duel_board() to authenticated;
 
 -- throw down the gauntlet; returns the duel's id
-create or replace function public.duel_throw(p_teams text default 'random')
+drop function if exists public.duel_throw(text); -- before decks (section 27)
+create or replace function public.duel_throw(p_teams text default 'random', p_deck text default 'classic')
 returns bigint
 language plpgsql security definer set search_path = public
 as $$
@@ -1855,15 +1876,16 @@ begin
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t throw down a gauntlet in the Tavern.'; end if;
   if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  perform public.deck_check(me, p_deck);
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
   perform public.duel_sweep();
   if exists (select 1 from public.duels where host = me and game is null) then raise exception 'Your gauntlet is already down.'; end if;
-  insert into public.duels (host, host_name, teams) values (me, nm, p_teams) returning id into did;
+  insert into public.duels (host, host_name, teams, deck) values (me, nm, p_teams, p_deck) returning id into did;
   -- (no Tavern line any more: the Tavern is messages only; the open gauntlet shows on the duel board)
   return did;
 end $$;
-revoke all on function public.duel_throw(text) from public, anon;
-grant execute on function public.duel_throw(text) to authenticated;
+revoke all on function public.duel_throw(text, text) from public, anon;
+grant execute on function public.duel_throw(text, text) to authenticated;
 
 -- pick the gauntlet back up
 create or replace function public.duel_withdraw(p_id bigint)
@@ -1942,9 +1964,9 @@ begin
   if why = 'busy' then                                  -- they became busy after asking: the challenger can still say no
     raise exception 'You and % already have a game going.', d.taker_name;
   end if;
-  insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal, deck)
   values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
-          me, d.taker, d.host_name, d.taker_name, d.teams, 'active', true)
+          me, d.taker, d.host_name, d.taker_name, d.teams, 'active', true, d.deck)
   returning id into gid;
   update public.duels set game = gid where id = p_id;
   -- both players are seated now: any other gauntlet either of them was waiting on is let go
@@ -1955,7 +1977,7 @@ revoke all on function public.duel_answer(bigint, boolean) from public, anon;
 grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 
 -- 16. Coins and the merchant ------------------------------------------------------------
--- Coins buy crest pieces from the merchant. Looks only: nothing here touches the rules.
+-- Coins buy crest pieces from the merchant (looks only) and decks to deal (section 27).
 -- Earning (each one paid once, so running anything twice never pays twice):
 --   win    2 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
 --          1 coin for an unranked win (a later game that day); nothing if the other player forfeited (report_match)
@@ -1985,7 +2007,7 @@ revoke all on public.coins from anon, authenticated;
 grant select on public.coins to authenticated;
 
 create table if not exists public.shop_items (
-  id text primary key check (id ~ '^(paint|shape|pattern|symbol):[a-z]+$'),
+  id text primary key check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$'),   -- deck: section 27
   price int check (price is null or price between 0 and 10000), -- 0: everyone has it; null: not sold (a badge symbol)
   badge text,                                   -- a symbol that comes with this badge (any tier) instead of coins
   sort int not null default 0
@@ -2988,3 +3010,31 @@ begin
 end $$;
 revoke all on function public.arcade_score(bigint, int) from public, anon;
 grant execute on function public.arcade_score(bigint, int) to authenticated;
+
+-- =====================================================================================================
+-- 27. Decks (Dec 14): a second deck of Players, the Space Bar, bought once with coins and kept for good.
+--   Buying: the shop item 'deck:space' (20 coins), through shop_buy like a crest piece; owning it is a row in crest_items,
+--     so my_wallet lists it under "owned". Change the price in the Table Editor (shop_items).
+--   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
+--     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
+--     game is dealt the Christmas deck instead (SEASON in data.js).
+--   Guarding: players can't write games.deck, and games_touch (section 7) refuses a saved game whose cards and deck disagree.
+--   Results: a Space Bar game counts on the leaderboard and pays coins like any other (matches.deck = 'space'), but earns
+--     none of the 52 badges, which belong to the Classic deck, and doesn't count toward them.
+-- The columns and the function changes are in the sections above; this section is the rest.
+-- =====================================================================================================
+alter table public.shop_items drop constraint if exists shop_items_id_check;
+alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$');
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', 20, null, 100) on conflict (id) do nothing;
+
+-- may this player deal that deck? Says why not.
+create or replace function public.deck_check(p_user uuid, p_deck text) returns void
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if p_deck is null or p_deck not in ('classic', 'space') then raise exception 'Pick a deck.'; end if;
+  if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
+    raise exception 'You don''t own the Space Bar deck yet.';
+  end if;
+end $$;
+revoke all on function public.deck_check(uuid, text) from public, anon, authenticated;

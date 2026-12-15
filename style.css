@@ -1780,3 +1780,15 @@ html.desk #app:has(> .tabbar.ingame) .dgame { padding-left: calc(max(-24px, 50% 
 .desk .tray .hand > .hgrp { flex: 0 1 auto !important; min-width: 0; }
 .desk .tray .hand .cards:not(.grid) > .slot { flex: 0 1 34px; min-width: 16px; }
 .desk .tray .hand .cards:not(.grid) > .slot:last-child { flex: 0 0 55px; }
+
+/* ---------- decks (Dec 14): the Space Bar deck on the profile, in the challenge sheets and in the character list ---------- */
+.themes.decks .opt { flex: 1; }
+.themes.decks .opt small { font-weight: 600; }
+.deckrow .deckico { flex: none !important; font-size: 28px; line-height: 1; width: 30px; text-align: center; }
+.deckfaces { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.deckfaces span { font-size: 38px; line-height: 1; }
+.decknote { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.deckown { text-align: center; font-weight: 800; color: var(--gold); }
+.decktabs { margin: 0 0 12px; }
+.peekbox .cards.grid { justify-content: center; margin: 14px 0; }
+.pc.small .nm.lw { font-size: 9px; letter-spacing: -.3px; } /* a one-word name too long for a small Bench card (Mothership, Shapeshifter) */

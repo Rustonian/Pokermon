@@ -280,18 +280,18 @@
   // (Attack damage and coin flips are timed with their animations instead, in app.js.)
   const RULES = [
     [/^\u{1F4AC}/u, 'say'], // a chat message: checked first, so the words in it can't set off another sound
-    [/Nine Lives!|Revival!|Immortality!/, 'revive'],
-    [/wakes up/, 'good'],
-    [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|Dodge:|Dread: heads|wears off|^New game|Teams are set|revealed/, null],
+    [/Nine Lives!|Revival!|Immortality!|Relentless!|Spare Copy!/, 'revive'],
+    [/wakes up| trains:|collects the bounty/, 'good'],
+    [/^---|wins!|Flips:|Coin flip|flips (heads|tails)|Apparition|Beam Out:|Dodge:|Scurry:|Dread: heads|wears off|^New game|Teams are set|revealed/, null],
     [/is knocked out!/, 'ko'],
     [/takes \d+ from (infection|poison|burn)/, 'tick'],
     [/infection is cured/, 'heal'], [/is infected/, 'infect'], [/is poisoned/, 'poison'], [/is burned/, 'burn'], [/is cursed/, 'curse'],
     [/falls asleep|stays asleep/, 'sleep'], [/dazzled|confused/, 'dazzle'],
-    [/can't retreat|Dread: tails|is winded|is recovering|Booby Trap!/, 'debuff'],
+    [/can't retreat|Dread: tails|is winded|is recovering|Booby Trap!|is marked/, 'debuff'],
     [/ plays .+: .*heal/, 'heal'],
     [/ plays .+:/, 'activity'],
     [/heals? (by )?\d+|to heal|Fully healed/, 'heal'],
-    [/blocks|takes no damage|misses|shells up/, 'block'],
+    [/blocks|takes no damage|misses|shells up|braces/, 'block'],
     [/ uses .+!$/, 'whoosh'],
     [/takes \d+( recoil)?\.$/, null],
     [/shuffle/, 'shuffle'],
