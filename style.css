@@ -789,7 +789,27 @@ html:has(.lobby.tavern), .sheet-panel:has(> .tsheet) {
 @keyframes tomdrop { 0% { transform: translate(0, 0) scale(var(--ds)); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(calc(var(--ds) * .4)); opacity: 0; } }
 .pc.tomhit { animation: tomhit .32s ease-out; }
 @keyframes tomhit { 0% { transform: none; } 20% { transform: translate(-3px, 2px) rotate(-1.2deg); } 45% { transform: translate(3px, -1px) rotate(1deg); } 70% { transform: translate(-1px, 1px) rotate(-.4deg); } 100% { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .pc.tomhit, .tombtn.wind { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pc.tomhit, .pc.mslhit, .tombtn.wind, .mslboom * { animation: none; } .mslboom { display: none; } }
+/* the Space Bar's homing missiles (mslFly and mslBoom in app.js) */
+.mslfly { position: fixed; left: 0; top: 0; width: 40px; height: 40px; z-index: 2; will-change: transform; filter: drop-shadow(0 0 6px #ffb02099) drop-shadow(0 4px 4px #0006); }
+.mslpuff { position: fixed; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #c9cbd8 60%, #9a9cb0); animation: mslpuff .7s ease-out forwards; }
+@keyframes mslpuff { 0% { transform: scale(.7); opacity: .9; background-color: #ffb040; } 100% { transform: scale(2.5) translateY(-3px); opacity: 0; } }
+.msllock { position: fixed; left: 0; top: 0; width: 52px; height: 52px; opacity: 0; will-change: transform; }
+.msllock i { position: absolute; width: 15px; height: 15px; border: 3px solid #ff3b4e; border-right: 0; border-bottom: 0; filter: drop-shadow(0 0 2px #fff); }
+.msllock i:nth-child(1) { left: 0; top: 0; } .msllock i:nth-child(2) { right: 0; top: 0; transform: rotate(90deg); } .msllock i:nth-child(3) { right: 0; bottom: 0; transform: rotate(180deg); } .msllock i:nth-child(4) { left: 0; bottom: 0; transform: rotate(270deg); }
+.msllock.on i { animation: msllock .16s steps(2) infinite; }
+@keyframes msllock { 50% { opacity: .25; } }
+.mslboom { position: fixed; width: 0; height: 0; z-index: 3; }
+.mslboom > * { position: absolute; border-radius: 50%; }
+.mslboom u { width: 150px; height: 150px; margin: -75px; background: radial-gradient(circle, #fff, #fff6c0 30%, #ffd24a66 55%, transparent 70%); animation: mslflash .28s ease-out forwards; }
+.mslboom b { width: 108px; height: 108px; margin: -54px; background: radial-gradient(circle at 45% 45%, #fff8d0, #ffc83a 28%, #ff7a1a 52%, #d8301a 70%, #5a2030aa 84%, transparent 92%); animation: mslball .6s cubic-bezier(.1,.8,.3,1) forwards; }
+.mslboom s { width: 120px; height: 120px; margin: -63px; border: 3px solid #ffe9a8; animation: mslring .5s ease-out forwards; }
+.mslboom i { width: 8px; height: 8px; margin: -4px; background: #ffc83a; box-shadow: 0 0 6px #ff7a1a; animation: tomdrop .65s ease-out forwards; }
+@keyframes mslflash { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(1.25); opacity: 0; } }
+@keyframes mslball { 0% { transform: scale(.15); opacity: 1; } 45% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.22) translateY(-8px); opacity: 0; } }
+@keyframes mslring { 0% { transform: scale(.2); opacity: .9; } 100% { transform: scale(1.4); opacity: 0; } }
+.pc.mslhit { animation: mslhit .45s ease-out; }
+@keyframes mslhit { 0% { transform: none; } 12% { transform: translate(-6px, 5px) rotate(-2.2deg); } 30% { transform: translate(6px, -4px) rotate(1.9deg); } 50% { transform: translate(-4px, 2px) rotate(-1.1deg); } 72% { transform: translate(2px, -1px) rotate(.5deg); } 100% { transform: none; } }
 
 /* Tavern feed filters (Dec 7): show or hide ranked wins and badges beside the "here now" pill */
 .tavern .tavbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 0 auto 10px; }

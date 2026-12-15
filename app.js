@@ -3051,8 +3051,10 @@
   // board redraw or a scroll mid-splat doesn't knock them off.
   const tom = { last: 0, inLast: 0, live: [], raf: 0, said: 0 };
   const TOM_GAP = 700; // ms between your own throws
+  // In a Space Bar game the tomatoes are homing missiles: same button, same rules, a different thing to throw.
+  const MISSILE = '🍅🛸', armed = v => !!(v && v.space);
   function tomOn(v) { return !!(v && v.phase === 'play' && v.players[1 - v.me].arena != null); }
-  function tomBtn(v) { return tomOn(v) ? `<button class="tombtn" title="Throw a tomato" aria-label="Throw a tomato at ${esc(v.players[1 - v.me].name)}'s Arena Player" ${on(e => throwTomato(e && e.target && e.target.closest('button')))}>🍅</button>` : ''; }
+  function tomBtn(v) { return tomOn(v) ? `<button class="tombtn" title="${armed(v) ? 'Fire a homing missile' : 'Throw a tomato'}" aria-label="${armed(v) ? 'Fire a homing missile' : 'Throw a tomato'} at ${esc(v.players[1 - v.me].name)}'s Arena Player" ${on(e => throwTomato(e && e.target && e.target.closest('button')))}>${armed(v) ? MISSILE : '🍅'}</button>` : ''; }
   function midBtns(v) { const a = sayBtn(v), b = tomBtn(v); return a || b ? `<div class="midbtns">${a}${b}</div>` : ''; }
   const tomCard = side => document.querySelector(`#app .side.${side} .pc.big`);
   function tomLayer() {
@@ -3072,7 +3074,7 @@
     if (app.mode === 'cloud' && cloud.id) {
       const id = cloud.id, nm = v.players[v.me].name;
       try { if (cloud.ch) cloud.ch.send({ type: 'broadcast', event: 't', payload: { n: String(nm).slice(0, 16) } }); } catch (e) { }
-      if (ACCT.tomatoPush && now - tom.said > 5000) ACCT.tomatoPush(id).then(res => { if (res && res.sent && cloud.id === id) { tom.said = Date.now(); toast(`🍅 Splat! Word of it reached ${v.players[1 - v.me].name}.`); } });
+      if (ACCT.tomatoPush && now - tom.said > 5000) ACCT.tomatoPush(id).then(res => { if (res && res.sent && cloud.id === id) { tom.said = Date.now(); toast(armed(v) ? `${MISSILE} Direct hit! Word of it reached ${v.players[1 - v.me].name}.` : `🍅 Splat! Word of it reached ${v.players[1 - v.me].name}.`); } });
     } else if ((app.mode === 'host' || app.mode === 'guest') && app.conn && app.conn.open) {
       try { app.conn.send({ t: 'tomato' }); } catch (e) { }
     }
@@ -3083,7 +3085,7 @@
     const now = Date.now(); if (now - tom.inLast < 350) return; // a flood of them: let some drop
     tom.inLast = now;
     const nm = String(name || (v.players[1 - v.me] || {}).name || 'Thy foe').slice(0, 16);
-    if (!sheetOpen()) toast(`🍅 ${nm} hurled a tomato at thee!`);
+    if (!sheetOpen()) toast(armed(v) ? `${MISSILE} Incoming! ${nm} fired a homing missile at you!` : `🍅 ${nm} hurled a tomato at thee!`);
     // it comes from the other player's side of the table: the top of the screen
     const c = tomCard('mine'), r = c && c.getBoundingClientRect();
     const x = r ? r.left + r.width * (0.3 + Math.random() * 0.4) : innerWidth / 2;
@@ -3094,6 +3096,7 @@
     const card = tomCard(side); if (!card) return;
     if (tom.live.length > 8) { const old = tom.live.shift(); old.el.remove(); } // keep it light
     const spot = { fx: 0.28 + Math.random() * 0.44, fy: 0.16 + Math.random() * 0.3, rot: Math.random() * 360, size: 0.5 + Math.random() * 0.14 };
+    if (armed(app.view)) return mslFly(side, from, spot);
     SFX.play('toss');
     if (calm() || !from) { tomSplat(side, spot); return; }
     const t = document.createElement('img');
@@ -3112,6 +3115,57 @@
       if (k < 1) requestAnimationFrame(step); else { t.remove(); tomSplat(side, spot); }
     };
     requestAnimationFrame(step);
+  }
+  // one missile: pops up out of the button, swerves wide, locks on, then runs its target down, trailing smoke. The
+  // target is looked up every frame, so it follows the card through a scroll or a redraw.
+  function mslFly(side, from, spot) {
+    spot.size = 0.62 + Math.random() * 0.12;
+    if (calm() || !from) { mslBoom(side, spot); return; }
+    SFX.play('missile');
+    const put = (cls, html) => { const d = document.createElement(cls === 'mslfly' ? 'img' : 'div'); d.className = cls; if (html) d.innerHTML = html; tomLayer().appendChild(d); return d; };
+    const lock = put('msllock', '<i></i><i></i><i></i><i></i>'), m = put('mslfly'); m.src = 'emoji/sa-missile.svg'; m.alt = '';
+    const dur = side === 'opp' ? 1080 : 1180, t0 = performance.now(), sw = from.x > innerWidth * 0.66 ? -1 : from.x < innerWidth * 0.34 ? 1 : Math.random() < 0.5 ? -1 : 1, up = side === 'opp' ? -1 : 1;
+    const wide = Math.min(innerWidth * 0.42, 230) * (0.8 + Math.random() * 0.4);
+    let smoke = 0;
+    const done = hit => { m.remove(); lock.remove(); if (hit) mslBoom(side, spot); };
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), c = tomCard(side);
+      if (!c || !armed(app.view)) return done(false);
+      const r = c.getBoundingClientRect(), tx = r.left + r.width * spot.fx, ty = r.top + r.height * spot.fy, dy = ty - from.y;
+      const c1 = { x: from.x + sw * wide, y: from.y + up * Math.max(70, Math.abs(dy) * 0.3) }, c2 = { x: tx - sw * wide * 0.95, y: ty - dy * 0.22 };
+      const at = q => { const e = 0.35 * q + 0.65 * q * q, a = 1 - e, wob = Math.sin(q * 15) * 9 * (1 - q) * Math.min(1, q * 5); // slow off the rail, fast at the end
+        return { x: Math.max(16, Math.min(innerWidth - 16, a * a * a * from.x + 3 * a * a * e * c1.x + 3 * a * e * e * c2.x + e * e * e * tx + wob)), y: a * a * a * from.y + 3 * a * a * e * c1.y + 3 * a * e * e * c2.y + e * e * e * ty }; };
+      const p = at(k), n = at(Math.min(1, k + 0.012)), b = at(Math.max(0, k - 0.012)), ang = Math.atan2(n.y - b.y, n.x - b.x);
+      const s = side === 'opp' ? 1.2 - 0.25 * k : 0.85 + 0.45 * k;
+      m.style.transform = `translate(${p.x - 20}px, ${p.y - 20}px) rotate(${ang * 180 / Math.PI + 45}deg) scale(${s})`; // the picture points up and to the right
+      const lk = Math.min(1, k / 0.55), ls = 2.1 - 1.1 * lk;
+      lock.style.transform = `translate(${tx - 26}px, ${ty - 26}px) scale(${ls}) rotate(${(1 - lk) * 90}deg)`; lock.style.opacity = Math.min(1, k * 4); lock.classList.toggle('on', lk === 1);
+      if (now - smoke > 26) { // a puff of smoke from the tail
+        smoke = now; const f = put('mslpuff'), z = 7 + Math.random() * 7;
+        Object.assign(f.style, { left: p.x - Math.cos(ang) * 19 * s - z / 2 + 'px', top: p.y - Math.sin(ang) * 19 * s - z / 2 + 'px', width: z + 'px', height: z + 'px' });
+        setTimeout(() => f.remove(), 720);
+      }
+      if (k < 1) requestAnimationFrame(step); else done(true);
+    };
+    requestAnimationFrame(step);
+  }
+  // the hit: a flash and a fireball over the card, sparks, a harder shake, and a scorch mark that smokes and fades
+  const SCORCH_SVG = (id, rot) => `<svg viewBox="-60 -60 120 120" class="splatsvg"><defs><radialGradient id="sg${id}"><stop offset="0" stop-color="#08050c" stop-opacity=".95"/><stop offset=".45" stop-color="#1c1318" stop-opacity=".88"/><stop offset=".75" stop-color="#4a3428" stop-opacity=".5"/><stop offset="1" stop-color="#6a4a30" stop-opacity="0"/></radialGradient><filter id="sb${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter></defs>
+    <g transform="rotate(${rot.toFixed(0)})"><g filter="url(#sb${id})" fill="url(#sg${id})"><ellipse rx="50" ry="44"/><ellipse cx="14" cy="-12" rx="38" ry="30"/><ellipse cx="-14" cy="13" rx="36" ry="32"/></g><g fill="#0b0710" opacity=".75"><path d="M0 -30 C16 -33 30 -20 31 -3 C33 14 20 29 3 30 C-14 32 -30 20 -30 2 C-31 -16 -17 -28 0 -30Z" filter="url(#sb${id})"/><circle cx="46" cy="-26" r="2.6"/><circle cx="-47" cy="-20" r="2"/><circle cx="-37" cy="38" r="2.8"/><circle cx="41" cy="33" r="1.8"/></g>
+    <g class="embers" stroke="#ff8a30" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-21 -11 L-9 -5 L-13 7 L-4 13"/><path d="M5 -21 L11 -8 L24 -5"/><path d="M5 9 L14 14 L12 24"/></g></g></svg>`;
+  function mslBoom(side, spot) {
+    const card = tomCard(side); if (!card) return;
+    SFX.play('boom');
+    card.classList.remove('tomhit', 'mslhit'); void card.offsetWidth; card.classList.add('mslhit');
+    const r = card.getBoundingClientRect(), b = document.createElement('div'); b.className = 'mslboom';
+    Object.assign(b.style, { left: r.left + r.width * spot.fx + 'px', top: r.top + r.height * spot.fy + 'px' });
+    b.innerHTML = '<u></u><b></b><s></s>' + Array.from({ length: 11 }, () => { const a = Math.random() * Math.PI * 2, d = 38 + Math.random() * 48; return `<i style="--dx:${(Math.cos(a) * d).toFixed(0)}px;--dy:${(Math.sin(a) * d).toFixed(0)}px;--ds:${(0.5 + Math.random()).toFixed(2)}"></i>`; }).join('');
+    tomLayer().appendChild(b); setTimeout(() => b.remove(), 900);
+    const box = document.createElement('div'); box.className = 'tombox';
+    const sp = document.createElement('div'); sp.className = 'splat scorch'; sp.innerHTML = SCORCH_SVG(++splatN, spot.rot); box.appendChild(sp);
+    tomLayer().appendChild(box);
+    tom.live.push({ el: box, sp, side, spot, burn: true, t0: performance.now() });
+    if (!tom.raf) tom.raf = requestAnimationFrame(tomTick);
   }
   // the splat: a pop, a little shake of the card, droplets, then a slow slide down the card and away
   const SPLAT_SVG = (id, rot) => `<svg viewBox="-60 -60 120 150" class="splatsvg"><defs><radialGradient id="tg${id}" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ff6b4a"/><stop offset=".55" stop-color="#e5322b"/><stop offset="1" stop-color="#a8151b"/></radialGradient></defs>
@@ -3148,6 +3202,11 @@
       const r = card.getBoundingClientRect(), cs = getComputedStyle(card);
       Object.assign(s.el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: cs.borderRadius });
       const w = r.width * s.spot.size;
+      if (s.burn) { // a scorch mark stays where it is: the embers cool, then it fades
+        Object.assign(s.sp.style, { width: w + 'px', left: (r.width * s.spot.fx - w / 2) + 'px', top: (r.height * s.spot.fy - w / 2) + 'px', transform: `scale(${Math.min(1, 0.4 + age / 200)})`, opacity: age > 1900 ? Math.max(0, 1 - (age - 1900) / 1700) : 1 });
+        const em = s.sp.querySelector('.embers'); if (em) em.style.opacity = Math.max(0, 1 - age / 1800) * (0.75 + 0.25 * Math.sin(age / 70));
+        return true;
+      }
       const pop = age < 180 ? 0.3 + 0.95 * (age / 180) : age < 280 ? 1.25 - 0.25 * ((age - 180) / 100) : 1;
       const sk = Math.max(0, Math.min(1, (age - 900) / 2700)), ease = sk * sk; // slow at first, then it lets go
       const slide = ease * (r.height * 0.75 + w * 0.3);
@@ -4973,7 +5032,7 @@
   PUSH.onMessage = d => {
     if (!signedIn() || !/^[0-9a-f-]{36}$/i.test(d.game || '')) return;
     if (d.type === 'tomato') { // the game on screen already saw it fly in; from another game, just say so
-      if (!(app.mode === 'cloud' && cloud.id === d.game)) { toast(`🍅 ${d.from || 'Someone'} hurled a tomato at thee in another game.`); SFX.play('splat'); }
+      if (!(app.mode === 'cloud' && cloud.id === d.game)) { toast(d.missile ? `${MISSILE} ${d.from || 'Someone'} fired a homing missile at you in another game.` : `🍅 ${d.from || 'Someone'} hurled a tomato at thee in another game.`); SFX.play(d.missile ? 'boom' : 'splat'); }
       return;
     }
     if (app.mode === 'cloud' && cloud.id === d.game) return cloudPull();
@@ -5308,7 +5367,7 @@
   const NEWS = {
     deck: [
       [null, `<b>A second deck.</b> The Space Bar is ${E.SPACE.length} sci-fi Players, yours to keep for 🪙 20. Deal it when you challenge someone or throw down a gauntlet, and you both play it. Find it on your profile.`, '🛸'],
-      [null, `<b>It comes with extras.</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (mocktails, beer, whiskey and martinis, for themselves or anyone), and two table tops: Nebula felt and Space sky.`, '🍹'],
+      [null, `<b>It comes with extras.</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (mocktails, beer, whiskey and martinis, for themselves or anyone), and two table tops: Nebula felt and Space sky. And in a Space Bar game, the tomatoes are homing missiles.`, '🍹'],
     ],
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen by midnight Tuesday, December 15; play starts Wednesday the 16th.", '🎄'],

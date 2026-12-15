@@ -180,6 +180,19 @@
       noise(t + 0.9, 1.2, { f: 420, to: 230, q: 2.2, gain: 0.07, attack: 0.4 });
       tone(t + 1.5, 900, 0.05, { to: 1500, gain: 0.05, attack: 0.003 }); // a drip
     },
+    // the Space Bar's homing missiles, in place of the tomatoes
+    missile(t) { // ignition, the burn as it flies, and three lock-on beeps
+      noise(t, 0.16, { filter: 'lowpass', f: 900, to: 300, gain: 0.3, attack: 0.004 });
+      noise(t + 0.04, 1.15, { f: 420, to: 2300, q: 0.9, gain: 0.24, attack: 0.25 });
+      tone(t + 0.05, 95, 1.0, { to: 210, gain: 0.12, attack: 0.15 });
+      [0.36, 0.62, 0.82].forEach((d, i) => tone(t + d, 1250 + i * 190, 0.06, { gain: 0.07, attack: 0.003 }));
+    },
+    boom(t) { // a thump, the blast, and bits pattering down
+      tone(t, 120, 0.5, { to: 30, gain: 0.55, attack: 0.002 });
+      noise(t, 0.5, { filter: 'lowpass', f: 2400, to: 160, q: 0.6, gain: 0.5, attack: 0.002 });
+      noise(t + 0.05, 0.7, { f: 320, to: 120, q: 0.5, gain: 0.16, attack: 0.05 });
+      [0.3, 0.38, 0.5, 0.63].forEach(d => noise(t + d + rnd(0, 0.04), 0.03, { f: rnd(1800, 3600), q: 4, gain: rnd(0.05, 0.1), attack: 0.002 }));
+    },
     whoosh(t) { noise(t, 0.3, { f: 500, to: 3200, q: 1.1, gain: 0.3, attack: 0.16 }); },
     hit(t) {
       tone(t, 150, 0.2, { to: 48, gain: 0.5, attack: 0.002 });
@@ -259,7 +272,7 @@
   };
 
   // volume of each sound, balanced so the card sounds sit under the hits and chimes
-  const TRIM = { toss: 2, splat: 1.6, deal: 1.7, slide: 3, whoosh: 2.5, coin: 1.5, revive: 1.4, heal: 1.2, poison: 2.6, burn: 1.6, infect: 2.6, curse: 1.3, sleep: 3.2, dazzle: 1.4, lose: 1.5 };
+  const TRIM = { toss: 2, splat: 1.6, missile: 1.7, boom: 1.3, deal: 1.7, slide: 3, whoosh: 2.5, coin: 1.5, revive: 1.4, heal: 1.2, poison: 2.6, burn: 1.6, infect: 2.6, curse: 1.3, sleep: 3.2, dazzle: 1.4, lose: 1.5 };
   function play(name, o) {
     if (muted) return;
     init();
