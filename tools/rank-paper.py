@@ -23,7 +23,7 @@ P = {
  'elf':              ('Elf','Magic',           80,1,  50,14, 30,8, 6,'Heal, hits bench'),
  'gypsy':            ('Oracle','Magic',        80,1,  40,15, 35,6, 6,'Draw, Foresight'),
  'shapeshifter':     ('Shapeshifter','Magic',  80,1,  60,12, 30,8, 5,'Mimic'),
- 'barbarian':        ('Barbarian','Brute',    100,1,  60,20, 40,12,1,''),
+ 'barbarian':        ('Barbarian','Brute',    100,1,  70,22, 40,12,1,''),
  'poison_oak':       ('Poison Oak','Brute',   110,2,  60,18, 50,6, 4,'Poison 20/turn'),
  'snapping_turtle':  ('Giant Turtle','Brute', 120,2,  45,15, 40,6, 3,'Shell Up'),
  'volcanic_rock':    ('Volcano','Brute',      162,3,  90,30, 40,8, 3,'Armor 10 = x1.25 HP'),
