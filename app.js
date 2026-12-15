@@ -324,7 +324,9 @@
     // desktop: You sits at the far right as your crest, name and coins; a click on any of it opens your profile
     const me = dk ? ACCT.uid() : null, prof = dk ? { id: me, username: ACCT.profile.username, crest: ACCT.profile.crest } : null;
     const meBtn = dk ? `<button class="tab navme ${cur === 'you' ? 'on' : ''}" data-tab="you" aria-label="Your profile" ${on(() => navGo('you'))}>${crestOf(prof, 30)}<span class="nmn">${esc(prof.username)}</span><span class="nmc" role="button" title="Your wallet" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${shop.w && shop.uid === me ? num(shop.w.coins) : '…'}</span></span><i class="tdot${d.you ? '' : ' hidden'}">${d.you > 9 ? '9+' : d.you || ''}</i></button>` : '';
-    return `<nav class="tabbar${inGame ? ' ingame' : ''}">${tabs.map(([k, label]) =>
+    // desktop: the name on the left goes to the Games tab, which is the home screen
+    const logo = dk ? `<button class="navlogo" title="Games" aria-label="Motley52, go to Games" ${on(() => navGo('games'))}>Motley52</button>` : '';
+    return `<nav class="tabbar${inGame ? ' ingame' : ''}">${logo}${tabs.map(([k, label]) =>
       `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${dk ? `<span class="navpins">${navPins()}</span>` : ''}${meBtn}</nav>`;
   }
   // desktop: every game waiting on my move is pinned in the menu just left of my crest, as the opponent's crest (Dec 9).
