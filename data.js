@@ -490,9 +490,9 @@
   // The Space Bar deck's names and icons for the Activity cards (Ruston's picks, Dec 15). Same cards, same rules, same number of each.
   // The icons are our own artwork, emoji/sa-*.svg: each is written as the Classic icon followed by 🛸 (see MAP in emoji.js).
   const SPACE_ACTS = {
-    potion: { name: 'Nanobots', icon: '🧪🛸' },
+    potion: { name: 'Healing Nanobots', icon: '🧪🛸' },
     teleport: { name: 'Wormhole', icon: '📜🛸' },
-    banish: { name: 'Airlock', icon: '🌀🛸' },
+    banish: { name: 'Airlock Eject', icon: '🌀🛸' },
     chest: { name: 'Cargo Crate', icon: '💰🛸' },
     glove: { name: 'Tractor Beam', icon: '🧤🛸' },
     surge: { name: 'Cold Fusion', icon: '✨🛸' },
