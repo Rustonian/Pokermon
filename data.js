@@ -87,7 +87,7 @@
     // ---- Brute (♣) ----
     { id: 'barbarian', icon: '🪓', name: 'Barbarian', cls: 'brute', hp: 100, retreat: 1, paper: 41, attacks: [
       { name: 'Axe Swing', dmg: 40, total: 12, min: 6 },
-      { name: 'Berserk', dmg: 80, total: 22, min: 12, effect: 'self20', text: 'Deals 20 to itself' } ] },
+      { name: 'Berserk', dmg: 80, total: 26, min: 12, effect: 'self20', text: 'Deals 20 to itself' } ] },
     { id: 'poison_oak', icon: '🌿', name: 'Poison Oak', cls: 'brute', hp: 110, retreat: 2, paper: 59, thorns: 10,
       ability: 'Thorns: whoever hits it with an attack takes 10, every time', attacks: [
       { name: 'Rash', dmg: 10, total: 6, min: 3, effect: 'poison', text: 'Poison: 20 damage each turn until it retreats' },
