@@ -187,6 +187,9 @@ input.code { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; t
 .card.actc { background: #d5e6ff; border-color: #9dbdf0; color: #14254d; }
 .card.actc .rk { font-size: 16px; left: 3px; }
 .card.actc .nmx { font-size: 9.5px; font-weight: 800; line-height: 1.1; text-align: center; padding: 0 3px; margin-top: 12px; overflow-wrap: anywhere; }
+/* Space Bar names with a long word (Wormhole, Telescope, Invisibility Cloak): kept whole on the small card */
+.card.actc .nmx .lw { display: block; font-size: .9em; letter-spacing: -.02em; margin: 0 -3px; }
+.card.actc .nmx .lw.xl { font-size: .82em; }
 .card.sel { border-color: var(--gold); transform: translateY(-6px); }
 .card.fresh { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 14px var(--glow1); z-index: 2; }
 .card[data-nodrag] { cursor: pointer; }

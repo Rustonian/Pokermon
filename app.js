@@ -1861,7 +1861,7 @@
   function actFace(a, cls, attrs) {
     const d = E.act(app.view, a.k);
     return `<div class="slot"><div class="card actc ${cls || ''}" data-cid="${a.id}" ${attrs || ''}>
-      <b class="rk">${d.icon || '✦'}</b><span class="nmx">${esc(d.name)}</span><small>Activity</small></div></div>`;
+      <b class="rk">${d.icon || '✦'}</b><span class="nmx">${app.view && app.view.space && /\S{8}/.test(d.name) ? `<span class="lw${/\S{12}/.test(d.name) ? ' xl' : ''}">${esc(d.name)}</span>` : esc(d.name)}</span><small>Activity</small></div></div>`;
   }
 
   // Is this Bench Player one you may send into the Arena right now (after a knockout, or Oracle's Foresight on the other Bench)?
