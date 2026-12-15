@@ -1139,9 +1139,12 @@
     const id = cloud.id;
     ACCT.gameDelete(id).then(() => { toast('Game cancelled.'); if (cloud.id === id) leave(); }, e => toast(e.message));
   }
-  async function forfeitCloud() {
+  // saved games, and games against the computer (Dec 15): those used to have only "Leave game", so they could never be ended
+  async function forfeitGame() {
+    const st = app.state;
     const ok = await choose('Forfeit this game?', [{ label: 'Yes, forfeit', sub: `${esc(app.view.players[1 - app.seat].name)} wins the game`, value: 1 }]);
-    if (ok) act({ type: 'forfeit' });
+    if (!ok || !app.state || (app.mode === 'cpu' && app.state !== st)) return;
+    act({ type: 'forfeit' });
   }
 
   // ----- the "Your games" list on the home screen -----
@@ -3995,9 +3998,9 @@
       ${switchHtml()}
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <div class="barlinks"><button class="link" ${son(showRules)}>Rules</button><span>·</span><button class="link" ${son(showSettings)}>⚙️ Settings</button><span>·</span>
-        ${saved ? (live ? `<button class="link forfeit" ${son(forfeitCloud)}>Forfeit</button>` : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>`)
+        ${saved || app.mode === 'cpu' ? (live ? `<button class="link forfeit" ${son(forfeitGame)}>Forfeit</button>` : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>`)
           : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}</div>
-      ${saved ? '<p class="muted barfoot">This game is saved. The Games tab below takes you to your other games; this one waits for you.</p>' : ''}`);
+      ${saved ? '<p class="muted barfoot">This game is saved. The Games tab below takes you to your other games; this one waits for you.</p>' : app.mode === 'cpu' && live ? '<p class="muted barfoot">This game is kept on this device. The Games tab takes you out of it and you can pick it up later; Forfeit ends it.</p>' : ''}`);
     app.menuOpen = true;
   }
   function rulesHtml() {
