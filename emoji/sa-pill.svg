@@ -58,4 +58,4 @@
 <stop offset="1" stop-color="#FFFFE0" stop-opacity="0"/>
 </linearGradient>
 </defs>
-</g><path transform="translate(19.2 17.6) scale(0.98)" d="M5.4 0L0 8h4L2.6 14 9 5.4H5L7.6 0z" fill="#FFC21A" stroke="#B86A00" stroke-width=".7" stroke-linejoin="round"/><path d="M6 5q0.54 2.46 3 3q-2.46 0.54 -3 3q-0.54 -2.46 -3 -3q2.46 -0.54 3 -3z" fill="#FFB000"/><path d="M10.5 2.2q0.324 1.476 1.8 1.8q-1.476 0.324 -1.8 1.8q-0.324 -1.476 -1.8 -1.8q1.476 -0.324 1.8 -1.8z" fill="#FFB000"/></svg>
+</g><path d="M6 5q0.54 2.46 3 3q-2.46 0.54 -3 3q-0.54 -2.46 -3 -3q2.46 -0.54 3 -3z" fill="#FFB000"/><path d="M10.5 2.2q0.324 1.476 1.8 1.8q-1.476 0.324 -1.8 1.8q-0.324 -1.476 -1.8 -1.8q1.476 -0.324 1.8 -1.8z" fill="#FFB000"/></svg>
