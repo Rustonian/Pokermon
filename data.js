@@ -487,8 +487,28 @@
       },
     },
   };
+  // The Space Bar deck's names and icons for the Activity cards (Ruston's picks, Dec 15). Same cards, same rules, same number of each.
+  // The icons are our own artwork, emoji/sa-*.svg: each is written as the Classic icon followed by 🛸 (see MAP in emoji.js).
+  const SPACE_ACTS = {
+    potion: { name: 'Nanobots', icon: '🧪🛸' },
+    teleport: { name: 'Wormhole', icon: '📜🛸' },
+    banish: { name: 'Airlock', icon: '🌀🛸' },
+    chest: { name: 'Cargo Crate', icon: '💰🛸' },
+    glove: { name: 'Tractor Beam', icon: '🧤🛸' },
+    surge: { name: 'Cold Fusion', icon: '✨🛸' },
+    dispel: { name: 'Short Circuit', icon: '🚫🛸' },
+    rage: { name: 'Power Pill', icon: '🍺🛸' },
+    crystal: { name: 'Telescope', icon: '🔮🛸' },
+    soullink: { name: 'Docking Port', icon: '🔗🛸' },
+    mirror: { name: 'Invisibility Cloak', icon: '🪞🛸' },
+    phoenix: { name: 'Clone Vat', icon: '🪶🛸' },
+    map: { name: 'Galaxy Map', icon: '🗺🛸' },
+    loaded: { name: 'Lucky Moon Rock', icon: '🪙🛸', text: "For 2 turns (this one and your opponent's next), every coin flip goes your way: yours land heads and your opponent's land tails. Attacks, waking up, Scurry and Beam Out all count" },
+    grave: { name: 'Space Junk', icon: '⚰🛸' },
+    trap: { name: 'Tripwire', icon: '🪤🛸' },
+  };
   const SKINS = { xmas };
-  const data = { CLASSES, PLAYERS, ACTIVITIES, SKINS, SEASON };
+  const data = { CLASSES, PLAYERS, ACTIVITIES, SPACE_ACTS, SKINS, SEASON };
   if (typeof module !== 'undefined' && module.exports) module.exports = data;
   else root.POKERMON_DATA = data;
 })(typeof window !== 'undefined' ? window : globalThis);

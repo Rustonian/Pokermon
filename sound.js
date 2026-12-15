@@ -287,7 +287,7 @@
     [/takes \d+ from (infection|poison|burn)/, 'tick'],
     [/infection is cured/, 'heal'], [/is infected/, 'infect'], [/is poisoned/, 'poison'], [/is burned/, 'burn'], [/is cursed/, 'curse'],
     [/falls asleep|stays asleep/, 'sleep'], [/dazzled|confused/, 'dazzle'],
-    [/can't retreat|Dread: tails|is winded|is recovering|Booby Trap!|is marked/, 'debuff'],
+    [/can't retreat|Dread: tails|is winded|is recovering|(Booby Trap|Tripwire)!|is marked/, 'debuff'],
     [/ plays .+: .*heal/, 'heal'],
     [/ plays .+:/, 'activity'],
     [/heals? (by )?\d+|to heal|Fully healed/, 'heal'],

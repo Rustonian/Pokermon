@@ -614,7 +614,7 @@ console.log(`  Version numbers agree: ${v}`);
   }
   const used = new Set();
   for (const d of E.poolFor({ xmas: true }).concat(D.PLAYERS)) used.add(d.icon);
-  for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); }
+  for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); used.add(E.act({ space: true }, a.id).icon); }
   const keys = Object.keys(map).sort((a, b) => b.length - a.length);
   for (const ic of used) { let t = ic.replace(/️/g, ''); for (const k of keys) t = t.split(k).join(''); ok(!t, 'icons', `the icon ${ic} has no artwork in emoji.js`); }
   console.log(`  Icons: ${n} pictures, all real`);
@@ -920,10 +920,14 @@ rules();
   const words = [...new Set(E.REGULAR.flatMap(p => [p.name, ...p.attacks.map(a => a.name), ...(p.ability ? [p.ability.split(':')[0]] : [])]))];
   const own = new Set(S.flatMap(p => [p.name, ...p.attacks.map(a => a.name), ...(p.ability ? [p.ability.split(':')[0]] : [])]));
   const bad = new RegExp('(?:^|[^A-Za-z])(' + words.filter(w => !own.has(w) && w !== 'Teleport').concat(['Magic', 'Brute', 'Cunning', 'Classless']).join('|') + ')(?![A-Za-z])');
+  { const A = D.ACTIVITIES.map(a => [a, E.act({ space: true }, a.id), E.act({ space: true, xmas: true }, a.id), E.act({}, a.id)]);
+    ok(Object.keys(D.SPACE_ACTS).length === 16 && A.every(([a, s, x, c]) => s.name !== a.name && s.icon !== a.icon && s.copies === a.copies && s.id === a.id && (a.id === 'loaded' || s.text === a.text) && x.name === a.name && c === a), T, 'the Activity cards: 16 names of their own here, unchanged in every other deck');
+    ok(new Set(A.map(x => x[1].name)).size === 16 && !A.some(x => own.has(x[1].name)), T, 'an Activity card shares its name with another card'); }
+  const badAct = new RegExp('(?:^|[^A-Za-z])(' + D.ACTIVITIES.map(a => a.name).join('|') + ')(?![A-Za-z])');
   let lines = 0; const seen = new Set();
   for (let s = 1; s <= 150 && problems.length < 40; s++) {
     const rng = seeded(5000 + s); Math.random = rng; const st = E.newGame(['Avery', 'Blake'], rng, { space: true, teams: s % 4 ? undefined : 'pick' });
-    for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); E.apply(st, p, AI.next(st, p), rng); for (const l of st.log) if (!seen.has(l)) { seen.add(l); lines++; const t = l.replace(/\u0001\d/, ''); ok(!bad.test(t) && !/undefined|NaN|\[object/.test(t), T, `"${t}"`); } }
+    for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); E.apply(st, p, AI.next(st, p), rng); for (const l of st.log) if (!seen.has(l)) { seen.add(l); lines++; const t = l.replace(/\u0001\d/, ''); ok(!bad.test(t) && !badAct.test(t) && !/undefined|NaN|\[object/.test(t), T, `"${t}"`); } }
     ok(st.sum && st.sum.deck === 'space' && st.sum.roster.length === 36, T, 'the summary does not name the deck');
   }
   Math.random = realRandom;

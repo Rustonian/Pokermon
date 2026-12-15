@@ -137,7 +137,12 @@
     for (const p of E.REGULAR) if (p.ability) { const k = p.ability.split(':')[0]; m[k] = E.abilName({ xmas: true }, k); }
     const keys = Object.keys(m).filter(k => m[k] !== k).sort((a, b) => b.length - a.length);
     return { m, n: keys.length, re: new RegExp('\\b(' + keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'g') }; })();
-  function xs(t) { return app.view && app.view.xmas && XWORDS.n ? String(t).replace(XWORDS.re, k => XWORDS.m[k]) : t; }
+  // and in a Space Bar game, the Space Bar's names for the Activity cards
+  const SWORDS = { m: Object.fromEntries(E.DATA.ACTIVITIES.map(a => [a.name, E.act({ space: true }, a.id).name])), re: new RegExp('\\b(' + E.DATA.ACTIVITIES.map(a => a.name).join('|') + ')\\b', 'g') };
+  function xs(t) {
+    if (app.view && app.view.space) return String(t).replace(SWORDS.re, k => SWORDS.m[k]);
+    return app.view && app.view.xmas && XWORDS.n ? String(t).replace(XWORDS.re, k => XWORDS.m[k]) : t;
+  }
   // xmas: true for a tournament game; left out, the season decides
   // deck: 'space' deals the Space Bar deck, unless the game is a Christmas one
   function freshGame(names, teams, xmas, deck) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas, space: deck === 'space' }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
@@ -1753,7 +1758,7 @@
   const MARK_TIP = 'Marked: the Player that marked it can attack it on the Bench too, for the rest of the game';
   function markIcon(c) { return c.marked ? `<span class="sti" role="img" aria-label="${MARK_TIP}" data-tip="${MARK_TIP}">🎯</span>` : ''; }
   function statusIcons(c) {
-    const x = app.view && app.view.xmas; // in a Christmas game an Activity card's status wears that card's Christmas icon
+    const x = app.view && (app.view.xmas || app.view.space); // an Activity card's status wears that card's icon in this game's deck
     return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${x && E.ACT_BY_ID[s[0]] ? E.act(app.view, s[0]).icon : s[1]}</span>`).join('') + featherIcon(c) + markIcon(c);
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
@@ -4176,8 +4181,9 @@
   // and as a sheet during a game so nobody has to leave the table.
   // every Player in the game, grouped by class
   // space: list the Space Bar deck. Left out, it is the deck of the game being played, else the one picked on the page (app.libDeck).
+  function libSpace() { return app.mode && app.view ? !!app.view.space : app.libDeck === 'space'; }
   function rosterHtml(ranks, space) {
-    if (space == null) space = app.mode && app.view ? !!app.view.space : app.libDeck === 'space';
+    if (space == null) space = libSpace();
     ranks = ranks && ACCT.enabled;
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && d.paper != null ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
@@ -4222,11 +4228,11 @@
   function activitiesHtml() {
     const total = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
     return `<p>${D.ACTIVITIES.length} different Activity cards, ${total} in the pile. You start with 3 and draw one more each time one of your Players is knocked out. Play as many as you like on your turn.</p>
-      ${D.ACTIVITIES.map(a => `<div class="atkd rost actl"><div class="h"><span class="rname"><span class="rico">${a.icon}</span>${esc(a.name)}</span><span class="rhp">${a.copies} in the pile</span></div>
+      ${D.ACTIVITIES.map(x => E.act({ space: libSpace() }, x.id)).map(a => `<div class="atkd rost actl"><div class="h"><span class="rname"><span class="rico">${a.icon}</span>${esc(a.name)}</span><span class="rhp">${a.copies} in the pile</span></div>
         <div class="atxt">${esc(a.text)}</div></div>`).join('')}`;
   }
   function spaceRulesHtml() {
-    return `<p><b>🛸 The Space Bar deck</b> has ${E.SPACE.length} Players. It uses the same rules, Activity cards and playing cards as the Classic Tavern deck, with classes of its own: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
+    return `<p><b>🛸 The Space Bar deck</b> has ${E.SPACE.length} Players. It uses the same rules and playing cards as the Classic Tavern deck. The Activity cards do the same things under names of their own, and so do the classes: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
       <p><b>Poker hands:</b> some attacks do more for what is attached to that Player. A <b>run</b> is 3 in a row (Ace high or low), a <b>flush</b> is 3 of one suit, a <b>straight flush</b> is both with the same cards, and <b>face cards</b> are J, Q and K. A Joker is a 10 of any suit.</p>`;
   }
   // Classic or Space Bar, above the character list (not in a game: there it is that game's own deck)
@@ -4240,7 +4246,7 @@
   function libraryHtml(tab, reg, setTab, ranks) {
     return `<div class="themes libtabs"><button class="opt ${tab === 'characters' ? 'on' : ''}" ${reg(() => setTab('characters'))}>Characters</button>
       <button class="opt ${tab === 'activities' ? 'on' : ''}" ${reg(() => setTab('activities'))}>Activity cards</button></div>
-      ${tab === 'activities' ? activitiesHtml() : deckTabs(reg, () => setTab('characters')) + rosterHtml(ranks)}`;
+      ${deckTabs(reg, () => setTab(libTab(tab)))}${libraryBody(tab, ranks)}`;
   }
   function showRoster(tab) {
     tab = libTab(tab);
@@ -4286,7 +4292,7 @@
     let body;
     if (page === 'ranks') { lbLoad(); body = lb.rows ? lbBody(lb.rows, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
-    else body = (page === 'characters' ? deckTabs(on, render) : '') + libraryBody(page, true);
+    else body = deckTabs(on, render) + libraryBody(page, true);
     $('#app').innerHTML = `<div class="lobby library ranks">
       <h2 class="ptitle">${page === 'ranks' ? `${trophyIco()}Leaderboard` : page === 'rules' ? 'How to play' : 'Every card in the game'}</h2>
       <div class="subtabs">${sub.map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${on(() => setLibrary(k))}>${l}</button>`).join('')}</div>
@@ -4600,7 +4606,7 @@
   // under a name at the top of a game: "#2 👑 🔥", the things worth bragging about. A Loaded Coin in play shows here too, as a coin.
   function whoStat(v, seat) {
     const u = ACCT.enabled && v.meta && v.meta.uids, p = u && u[seat] ? profOf(u[seat]) : null;
-    const coin = v.players[seat].loaded ? '<span title="Loaded Coin in play">🪙</span>' : '';
+    const coin = v.players[seat].loaded ? `<span title="${E.act(v, 'loaded').name} in play">${E.act(v, 'loaded').icon}</span>` : '';
     if (u && u[seat]) beerLoad();
     if (u && u[seat]) regLoad();
     const t = [u && u[seat] ? regLamp(u[seat], stz(16)) : '', p ? profIcons(p) : '', u && u[seat] ? beerChip(u[seat], stz(16)) : '', coin].filter(Boolean).join(' ');

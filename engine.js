@@ -2,7 +2,7 @@
 // The host runs apply(); guests only send actions.
 (function (root) {
   const DATA = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.POKERMON_DATA;
-  const { CLASSES, PLAYERS, ACTIVITIES, SKINS, SEASON } = DATA;
+  const { CLASSES, PLAYERS, ACTIVITIES, SPACE_ACTS, SKINS, SEASON } = DATA;
   const BY_ID = Object.fromEntries(PLAYERS.map(p => [p.id, p]));
   // The regular roster. Event Players (Christmas) join the pool only in a game started with that event switched on.
   const REGULAR = PLAYERS.filter(p => !p.event);
@@ -58,7 +58,8 @@
   function AN(st, c, name) { const d = c && def(c); return d && d.event === 'space' && d.ability ? d.ability.split(':')[0] : AB(st, name); }
   // a class's name in the deck that Player is from (Magic is Tech at the Space Bar)
   function clsName(d) { const k = CLASSES[d.cls]; return d.event === 'space' ? k.space : k.name; }
-  function act(st, k) { return (st && st.xmas && XACT[k]) || ACT_BY_ID[k]; }
+  const SACT = Object.fromEntries(ACTIVITIES.map(a => [a.id, Object.assign({}, a, SPACE_ACTS[a.id])])); // the Space Bar's names for them
+  function act(st, k) { return (st && (st.xmas ? XACT[k] : st.space && SACT[k])) || ACT_BY_ID[k]; }
   // a Christmas log line for an Activity card: {me} {them} {a} {b} {n}
   function xline(t, P, O, v) {
     if (v.n === 1) t = t.replace('{n} cards', '1 card');
@@ -1052,7 +1053,7 @@
         }
         if (!cards.length) return 'The draw pile is empty.';
         st.pending.push({ type: 'crystal', player: p, cards });
-        msg = `gazes into the ${nm}`; break;
+        msg = st.space ? `looks through the ${nm}` : `gazes into the ${nm}`; break;
       }
       case 'soullink': {
         const to = P.chars[a.to]; if (!to || P.ko.includes(a.to)) return 'Choose one of your Players.';
@@ -1070,7 +1071,7 @@
       case 'mirror': {
         if (!arena) return 'No Arena Player.';
         arena.status.mirror = true; // free: no card from the hand
-        xv = { a: shortName(arena) }; msg = `shields ${shortName(arena)} until next turn`; break;
+        xv = { a: shortName(arena) }; msg = `${st.space ? 'hides' : 'shields'} ${shortName(arena)} until next turn`; break;
       }
       case 'phoenix': {
         if (!P.ko.includes(a.iid)) return 'Choose a knocked-out Player.';
@@ -1447,7 +1448,7 @@
       if (n && st.phase === 'play' && !P.ko.includes(me.iid)) { log(st, `${AB(st, 'Last Laugh')}! ${shortName(me)} takes ${n}.`); const by = st.by; st.by = iid; damage(st, p, me.iid, n, rng); st.by = by; }
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
-      log(st, st.xmas && XS.activities.trap ? xline(XS.activities.trap.log, O, P, { a: shortName(me) }) : `Booby Trap! ${shortName(me)} takes 30.`);
+      log(st, st.xmas && XS.activities.trap ? xline(XS.activities.trap.log, O, P, { a: shortName(me) }) : `${act(st, 'trap').name}! ${shortName(me)} takes 30.`);
       if (damage(st, p, me.iid, 30, rng) && st.tally) st.tally[1 - p].ge = true; // Got 'Em badge: the trap knocks out the attacker
     }
 
