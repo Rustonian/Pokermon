@@ -635,6 +635,19 @@ console.log(`  Version numbers agree: ${v}`);
   }
   console.log(`  Beers on tap: ${B.BEERS.length}, matching the database list`);
 }
+// the character rankings: each deck ranks its own 36, by win share in ranked games
+{
+  const W = 'character rankings', R = (card, games, wins) => ({ card, games, wins });
+  const full = (r, n) => r.decks[n].length === 36 && r.decks[n].every((x, i) => x.rank === i + 1);
+  const a = E.cardRanks([]), b = E.cardRanks([R('goblin', 4, 4), R('orc', 20, 14), R('wizard', 10, 7), R('ghost', 6, 1), R('elf', 12, 2), R('grinch', 9, 9), R('gingerbread', 5, 5), R('rudolph', 5, 5), R('sb_kaiju', 3, 2), R('sb_emperor', 3, 0), R('nobody', 3, 3)]);
+  for (const r of [a, b, E.cardRanks(null)]) ok(full(r, 'classic') && full(r, 'space') && Object.keys(r.byId).length === 72, W, 'a deck is not ranked 1 to 36, each number once');
+  const at = id => b.byId[id].rank;
+  ok(at('goblin') === 1 && at('orc') === 2 && at('wizard') === 3 && at('elf') === 36 && at('ghost') === 35, W, `wrong order: ${['goblin', 'orc', 'wizard', 'ghost', 'elf'].map(at)}`);
+  ok(at('sb_kaiju') === 1 && at('sb_emperor') === 36, W, 'the Space Bar deck is not ranked on its own');
+  ok(!D.PLAYERS.some(p => /^xmas/.test(p.event || '') && b.byId[p.id]), W, 'a Christmas Player has a place');
+  ok(E.SPACE.every(p => p.paper > 0) && E.REGULAR.every(p => p.paper > 0), W, 'a Player has nothing to settle a tie with');
+  ok(/where m\.ranked and not coalesce/.test((fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').match(/function public\.card_rankings[\s\S]*?\$\$;/) || [''])[0]), W, 'card_rankings() should count ranked games only');
+}
 // what comes with the Space Bar deck (space.js): the database's lists, the engine's badges and the artwork agree
 {
   const S = require(path.join(ROOT, 'space.js')), B = require(path.join(ROOT, 'beers.js')), W = 'space bar extras';

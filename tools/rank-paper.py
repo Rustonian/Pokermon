@@ -6,7 +6,7 @@ Run from the repo folder after changing a card:   python3 tools/rank-paper.py   
 On paper = 40% Offense + 35% Durability + 25% Utility, then scaled so the average regular card is 50,
 the same scale as a win rate. The inputs below are read by hand from data.js: effects are turned into rough
 damage, coin flips count at their average, and Utility is a 0 to 10 call on what the ability and side effects do.
-The game blends this score with each card's ranked results (see cardRanks in app.js).
+Since Dec 15 the character rankings go by ranked wins and losses alone; this score only settles ties (cardRanks in engine.js).
 
 Columns: name, class, effective HP, retreat cards, big attack value, its cost, small attack value, its cost,
 utility 0-10, note. Effective HP adds dodges, revives, armor and regrow.

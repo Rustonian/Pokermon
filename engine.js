@@ -1599,33 +1599,23 @@
 
 
   // ---------- card rankings ----------
-  // rows: [{ card, games, wins }] from the database (card_rankings). Every Player with a paper score gets an entry.
-  // Every card is ranked, even with no games. Its score blends its on-paper score with its win rate:
-  // (paper x RANK_MIN + win% x games) / (games + RANK_MIN), so a card with no games is ranked on paper alone,
-  // and real results count half at 10 games, 3/4 at 30.
-  const RANK_MIN = 10;
-  const RANK_TIERS = [[68, 'S'], [60, 'A'], [52, 'B'], [44, 'C'], [-Infinity, 'D']];
+  // rows: [{ card, games, wins }] from the database (card_rankings): ranked games only. Each deck ranks its own 36 Players,
+  // 1 to 36, by the share of those games they won (Ruston, Dec 15; before, a blend with an on-paper score). Christmas-only Players
+  // are in neither deck and get no number. A Player with no ranked game yet counts as even, one win for every loss. Same share: the
+  // better wins minus losses goes first, then `paper` (data.js: what we expected of the card before anyone played it), then the name.
   function cardRanks(rows) {
-    const got = {};
+    const got = {}, byId = {}, decks = {};
     for (const r of rows || []) if (r && BY_ID[r.card]) got[r.card] = { games: r.games | 0, wins: r.wins | 0 };
-    const out = {};
-    for (const d of DATA.PLAYERS) {
-      if (d.paper == null) continue;
-      const g = got[d.id] || { games: 0, wins: 0 };
-      const win = g.games ? g.wins / g.games : null;
-      const ranked = true;
-      const score = Math.round((d.paper * RANK_MIN + (win || 0) * 100 * g.games) / (g.games + RANK_MIN));
-      out[d.id] = { id: d.id, paper: d.paper, games: g.games, wins: g.wins, win, ranked, score,
-        tier: ranked ? RANK_TIERS.find(t => score >= t[0])[1] : null, rank: null };
+    for (const [name, deck] of [['classic', REGULAR], ['space', SPACE]]) {
+      const list = decks[name] = deck.map(d => { const g = got[d.id] || { games: 0, wins: 0 }; return { id: d.id, games: g.games, wins: g.wins, win: g.games ? g.wins / g.games : 0.5, up: 2 * g.wins - g.games, paper: d.paper || 0, name: d.name }; })
+        .sort((a, b) => b.win - a.win || b.up - a.up || b.paper - a.paper || (a.name < b.name ? -1 : 1));
+      list.forEach((r, i) => { r.rank = i + 1; byId[r.id] = r; });
     }
-    // best score first; a tie goes to the better win rate, then more games. Equal on all three share a rank.
-    const list = Object.values(out).filter(r => r.ranked).sort((a, b) => b.score - a.score || (b.win || 0) - (a.win || 0) || b.games - a.games);
-    list.forEach((r, i) => { const p = list[i - 1]; r.rank = p && p.score === r.score && p.win === r.win && p.games === r.games ? p.rank : i + 1; });
-    return { byId: out, ranked: list, count: list.length };
+    return { byId, decks };
   }
 
   const api = { SPACE_KO, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
+    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
