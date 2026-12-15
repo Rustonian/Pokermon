@@ -190,13 +190,13 @@
     const out = [], h = handOf(me);
     if (atk.pairDouble && h.pair) out.push('a pair');
     if (atk.sflushDouble && h.sflush) out.push('a straight flush');
-    if (def(me).quickDraw && !me.fired) out.push('Quick Draw');
     return out;
   }
   // Extra damage from abilities, added to any attack that does damage: [{ n, why }]. `T` is the turn (Final Lesson).
   function powerBonus(P, me, T) {
     const out = [], d = def(me), up = [P.arena, ...P.bench].filter(i => i && i !== me.iid).map(i => P.chars[i]);
     if (d.network) { const k = Math.min(d.network.max, d.network.n * up.filter(c => def(c).cls === d.cls).length); if (k) out.push({ n: k, why: 'Network' }); }
+    if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: 'Quick Draw' });
     if (d.benchCls) { const k = onBench(P, d.benchCls.cls) * d.benchCls.n; if (k) out.push({ n: k, why: d.ability.split(':')[0] }); }
     const b = bonded(P, me); if (b) out.push({ n: b.dmg, why: b.name });
     if (me.status.rally) out.push({ n: d.rally || 30, why: 'Rallying Cry' });
@@ -389,7 +389,7 @@
         if (a.status[k] && st.phase === 'play' && P.arena === a.iid) {
           const n = k === 'poison' ? 20 : 10; // poison 20 a turn, burn 10
           log(st, `${shortName(a)} takes ${n} from ${k}.`);
-          st.by = a.status[k + 'By']; st.dot = true; damage(st, p, a.iid, n, rng); delete st.by; delete st.dot;
+          st.by = a.status[k + 'By']; st.dot = k; damage(st, p, a.iid, n, rng); delete st.by; delete st.dot;
         }
       }
       if (st.phase !== 'play') return;
@@ -464,9 +464,10 @@
     if (d.revives && !c.revived) { // once per game: Pixie's Revival, Demi God's Immortality
       c.revived = true; c.dmg = d.reviveFull ? 0 : d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `${d.reviveName || (abil(c, 'pixie') ? 'Revival' : 'Immortality')}! ${d.name} ${d.reviveFull ? 'come right back with full HP' : 'comes right back with 10 HP'}.`); return false;
     }
-    st.discard.push(...c.energy); c.energy = []; c.status = {}; c.dmg = d.hp;
     // character matchup badges: who knocked out whom (the attacker, with the attack it used and where the target stood)
     const killer = st.by && st.players[1 - owner].chars[st.by];
+    if (st.space) spaceKO(st, owner, c, killer, P.bench.includes(iid));
+    st.discard.push(...c.energy); c.energy = []; c.status = {}; c.dmg = d.hp;
     if (killer && st.tally && !st.dot) {
       const fromBench = P.bench.includes(iid);
       for (const m of MATCHUPS) if (killer.cid === m.by && c.cid === m.ko && (!m.atk || st.atk === m.atk) && (!m.bench || fromBench)) st.tally[1 - owner][m.k] = true;
@@ -533,6 +534,75 @@
     delete c.status.pest;
     log(st, `${shortName(c)} carries the infection back to its team.`);
     for (const iid of [P.arena, ...P.bench]) { const o = P.chars[iid]; if (!o || o === c || P.ko.includes(iid) || o.status.infect) continue; o.status.infect = true; if (c.status.infectBy) o.status.infectBy = c.status.infectBy; log(st, `${shortName(o)} is infected.`); }
+  }
+  // No Way Out (Crime Boss, `leaveHurt`): it costs him every time he goes from the Arena to the Bench, whoever sent him there.
+  // Called once the swap is finished. He can be knocked out by it.
+  function noWayOut(st, c, rng) {
+    const n = def(c).leaveHurt; if (!n || st.phase !== 'play' || !st.players[c.owner].bench.includes(c.iid)) return;
+    log(st, `${def(c).ability.split(':')[0]}: ${shortName(c)} left the Arena and takes ${n}.`);
+    const by = st.by, atk = st.atk; delete st.by; delete st.atk; // nobody's attack
+    damage(st, c.owner, c.iid, n, rng);
+    if (by) st.by = by; if (atk) st.atk = atk;
+  }
+
+  // ---------- the Space Bar's badges ----------
+  // 52 of their own (space.js). 49 of them are worked out here while the game is played, as a list of ids for each player that
+  // goes into the result (summary, seat.b). The database gives them to a player who owns the deck (section 28 of schema.sql).
+  function spark(st, p, id) { if (st.space && st.tally) (st.tally[p].b = st.tally[p].b || {})[id] = true; }
+  function times(st, p, k) { if (!st.space || !st.tally) return 0; const c = st.tally[p].c = st.tally[p].c || {}; return (c[k] = (c[k] || 0) + 1); }
+  // who knocked out whom: [badge, killer, victim or null, attack or null]
+  const SPACE_KO = [['dead_or_alive', 'bounty_hunter', 'space_cowboy'], ['work_day', 'dark_lord', 'chosen_one'], ['rebellion', 'chosen_one', 'dark_lord'],
+    ['monster_mash', 'battle_mech', 'kaiju', 'Stomp'], ['city_limits', 'kaiju', 'battle_mech'], ['turned_off', 'hacker_kid', 'ai_overlord'], ['rebel_yell', 'rebel_princess', 'emperor'],
+    ['dino_killer', 'comet', 'kaiju', 'Extinction Event'], ['beginners_luck', 'rookie_cadet', null, 'Lucky Shot'], ['last_call', 'cantina_owner', null, 'Bar Fight'],
+    ['hug_it_out', 'fuzzy_sidekick', null, 'Bear Hug'], ['hug_it_out', 'little_green_men', null, 'Group Hug']];
+  function spaceKO(st, owner, c, killer, fromBench) { // before the Player's cards and statuses are cleared away
+    const q = 1 - owner, is = (x, id) => !!x && x.cid === 'sb_' + id;
+    if (is(c, 'rookie_cadet') && !st.players[0].ko.length && !st.players[1].ko.length) spark(st, owner, 'red_shirt');
+    if (is(c, 'space_cowboy') && c.energy.some(x => x.r === 'A') && c.energy.some(x => x.r === '8')) spark(st, owner, 'dead_mans_hand');
+    if (!killer) return;
+    if (st.dot) { if (is(killer, 'ancient_fungus') && st.dot === 'poison') spark(st, q, 'bad_trip'); return; }
+    for (const [id, k, v, a] of SPACE_KO) if (is(killer, k) && (!v || is(c, v)) && (!a || st.atk === a)) spark(st, q, id);
+    const Q = st.players[q];
+    if (is(killer, 'chosen_one') && bonded(Q, killer)) spark(st, q, 'foretold');
+    if (is(killer, 'little_green_men') && bonded(Q, killer)) spark(st, q, 'leader');
+    if (is(killer, 'loyal_droid') && def(c).hp >= 100) spark(st, q, 'not_the_droid');
+    if (is(killer, 'kill_bot') && killer.revived) spark(st, q, 'be_back');
+    if (is(killer, 'space_parasite') && st.atk === 'Burst Out' && c.status.infect) spark(st, q, 'dinner_guest');
+    if (is(killer, 'bounty_hunter') && fromBench && c.marked === killer.iid) spark(st, q, 'can_run');
+    if (is(killer, 'black_hole') && st.pulled === c.iid) spark(st, q, 'spaghettified');
+    if (is(killer, 'liquid_metal') && def(c).attacks.some(x => x.name === st.atk)) spark(st, q, 'own_medicine');
+  }
+  // what a Player is holding, looked at after every move
+  function spaceHands(st) {
+    if (!st.space || !st.tally || st.phase === 'draft' || st.phase === 'setup') return;
+    st.players.forEach((P, p) => { for (const i of [P.arena, ...P.bench]) {
+      const cs = i ? P.chars[i].energy : []; if (cs.length < 2) continue;
+      const n = {}, v = new Set(); for (const c of cs) { const r = c.r === 'JK' ? '10' : c.r; n[r] = (n[r] || 0) + 1; v.add(cardValue(c)); if (c.r === 'A') v.add(1); }
+      const many = Object.values(n).sort((a, b) => b - a);
+      if (cs.filter(c => c.r === 'JK').length >= 2) spark(st, p, 'clowns');
+      if (n.J && n.Q && n.K) spark(st, p, 'royal');
+      if (many[0] >= 3 && many[1] >= 2) spark(st, p, 'full_house');
+      if ((n['4'] || 0) >= 3) spark(st, p, 'fours');
+      if (['D', 'C', 'H', 'S'].some(s => cs.filter(c => c.s === s || c.s === 'J').length >= 5)) spark(st, p, 'flush_gordon');
+      if ([...v].some(x => [1, 2, 3].every(k => v.has(x + k)))) spark(st, p, 'to_the_moon');
+    } });
+  }
+  function spaceBadges(st, p) {
+    const T = st.tally && st.tally[p]; if (!T) return [];
+    const b = Object.assign({}, T.b), c = T.c || {}, P = st.players[p], cs = Object.values(P.chars), up = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]), mode = st.teams || 'random';
+    if (st.winner === p && !st.forfeit) {
+      b.small_step = true;
+      if (!T.ko) b.perfect_landing = true;
+      if (up.length === 1 && def(up[0]).hp - up[0].dmg <= 30) b.escape_pod = true;
+      if (st.turnNo < (mode === 'pick3' ? 17 : mode === 'pick' ? 28 : 25)) b.warp_speed = true;
+      if (st.turnNo >= 60) b.light_years = true;
+      const suit = teamSuit(cs.map(x => x.cid)); if (suit) b[{ D: 'machines', C: 'invaders', S: 'outlaw_country' }[suit]] = true;
+      if (cs.filter(x => def(x).cls === 'royal').length >= 3) b.skeleton_crew = true;
+      if (c.train >= 2) b.montage = true;
+      if (c.partners >= 3) b.partners = true;
+      if (up.some(x => x.cid === 'sb_mutant_clones' && x.revived)) b.clones = true;
+    } else if (!st.forfeit && !st.tally[1 - p].ko) b.houston = true;
+    return Object.keys(b).sort();
   }
   function moveToBench(c) { for (const k of ['poison', 'burn', 'sleep', 'noRetreat', 'dazzle', 'tired', 'possessed', 'charge']) delete c.status[k]; }
   // does this Player have that Player's ability?
@@ -609,6 +679,7 @@
       // Bench Warmer badge: note every Player that has stood in the Arena (not during setup, where the pick is secret)
       if (st.phase === 'play' || st.phase === 'over') for (const P of st.players) if (P.arena && P.chars[P.arena]) P.chars[P.arena].up = true;
       tickClock(st, Date.now());
+      spaceHands(st);
       if (st.phase === 'over' && !st.sum) st.sum = summary(st); // after the clock, so it holds each player's final time
       if (fl.length) { // flips with the same label are shown together, at once
         const sets = [];
@@ -649,7 +720,7 @@
         ff: !!(st.tally && st.tally[p].ff), dj: !!(st.tally && st.tally[p].dj), di: !!(st.tally && st.tally[p].di), be: !!(st.tally && st.tally[p].be), bd: !!(st.tally && st.tally[p].bd) };
     });
     const out = { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: (st.space ? SPACE : REGULAR).map(d => d.id).sort(), seats }; // Collector is the regular roster only
-    if (st.space) out.deck = 'space'; // the database gives no Classic badge for it (section 27 of schema.sql)
+    if (st.space) { out.deck = 'space'; seats.forEach((s, p) => { s.b = spaceBadges(st, p); }); } // its own badges, none of the Classic ones
     return out;
   }
   function applyInner(st, p, a, rng) {
@@ -709,6 +780,7 @@
         if (a.type !== 'racket') return `Discard a card, or take ${pd.n} more.`;
         if (a.cardId) {
           const cs = takeFromHand(P, [a.cardId]); if (!cs) return 'Card not in hand.';
+          if (times(st, 1 - p, 'paid') === 2) spark(st, 1 - p, 'protection');
           st.discard.push(...cs); log(st, `${P.name} pays up and discards ${cardLabel(cs[0])}.`);
         } else {
           const c = P.chars[pd.iid];
@@ -810,7 +882,7 @@
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.to); P.bench.push(arena.iid); P.arena = a.to; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
         log(st, `${shortName(arena)} retreats; ${shortName(P.chars[a.to])} enters the Arena.`); pestSpread(st, P, arena);
-        if (def(arena).retreatHurt) { log(st, `${def(arena).ability.split(':')[0]}: ${shortName(arena)} takes ${def(arena).retreatHurt}.`); damage(st, p, arena.iid, def(arena).retreatHurt, rng); }
+        noWayOut(st, arena, rng);
         return null;
       }
       case 'teleportIn': { // Mage's Teleport: from the Bench straight into the Arena, nothing discarded
@@ -820,7 +892,7 @@
         if (sunk(P, a.iid)) return `${shortName(m)} was dragged under and can't come back to the Arena this turn.`;
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.iid); P.bench.push(arena.iid); P.arena = a.iid; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
-        log(st, `${shortName(m)} ${def(m).event === 'space' ? 'blinks' : 'teleports'} into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena);
+        log(st, `${shortName(m)} ${def(m).event === 'space' ? 'blinks' : 'teleports'} into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena); noWayOut(st, arena, rng);
         return null;
       }
       case 'partners': { // Fuzzy Sidekick's Partners: one attached card between him and any of your Players, once a turn
@@ -830,7 +902,7 @@
         if (!from || !to || from === to || P.ko.includes(a.from) || P.ko.includes(a.to)) return 'Choose two of your Players.';
         if (from !== f && to !== f) return `${shortName(f)} has to give the card or take it.`;
         const c = from.energy.find(x => x.id === a.cardId); if (!c) return 'Choose a card attached to that Player.';
-        from.energy = from.energy.filter(x => x !== c); to.energy.push(c); T.partners = true;
+        from.energy = from.energy.filter(x => x !== c); to.energy.push(c); T.partners = true; times(st, p, 'partners');
         log(st, `${def(f).ability.split(':')[0]}: ${cardLabel(c)} moves from ${shortName(from)} to ${shortName(to)}.`);
         return null;
       }
@@ -1045,7 +1117,7 @@
     // the Christmas deck tells it its own way ("Ruston threw Henry's 7♦ in the fire.")
     const said = X ? xline(X.log, P, O, xv) + (xv.tail || '') : `${P.name} plays ${nm}: ${msg}.`;
     log(st, said);
-    if (pestOf) pestSpread(st, pestOf[0], pestOf[1]);
+    if (pestOf) { pestSpread(st, pestOf[0], pestOf[1]); noWayOut(st, pestOf[1], rng); }
     setEvent(st, { type: 'activity', by: p, icon: act(st, k).icon, lines: X ? [nm + ': ' + said] : [said] });
     return null;
   }
@@ -1138,7 +1210,8 @@
       O.bench = O.bench.filter(x => x !== a.pull); O.bench.push(foe.iid); O.arena = a.pull;
       const lured = foe;
       foe = O.chars[a.pull]; target = foe;
-      log(st, `${shortName(foe)} is lured into the Arena.`); pestSpread(st, O, lured);
+      log(st, `${shortName(foe)} is lured into the Arena.`); pestSpread(st, O, lured); noWayOut(st, lured, rng);
+      st.pulled = foe.iid;
     }
 
     const dodged = dreads(st, me, target, atk, rng) || dodges(st, target, atk, rng); // either way the whole attack misses
@@ -1214,7 +1287,7 @@
     if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `${atk.name}: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
     for (const x of handBonus(P, me, atk, target, O.hand)) { base += x.n; log(st, `${atk.name}: +${x.n} for ${x.why}.`); }
-    if (base > 0 && !wipe) for (const why of doubles(me, atk)) { base *= 2; log(st, `${why === 'Quick Draw' ? 'Quick Draw' : atk.name + ': ' + why}, double damage!`); }
+    if (base > 0 && !wipe) for (const why of doubles(me, atk)) { base *= 2; log(st, `${atk.name}: ${why}, double damage!`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
     const raged = T.rage > 0 && !dodged && !wipe; // Rage Draught adds its damage even to an attack that does none (Possession)
     const hostile = wipe || atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || raged;
@@ -1242,6 +1315,11 @@
       dmg = ghostly(st, target, dmg, rng);
     }
     delete me.status.curse; delete me.status.rally; if (myDef.quickDraw) me.fired = true;
+    if (st.space && dmg > 0) {
+      if (atk.sflushDouble && handOf(me).sflush) spark(st, p, 'high_roller');
+      if (atk.name === 'Death Sentence' && dmg >= 80) spark(st, p, 'helmets');
+      if (atk.perFoeFace && O.hand.filter(c => FACES.includes(c.r)).length >= 3) spark(st, p, 'read_em');
+    }
     let ko = false;
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
@@ -1275,6 +1353,7 @@
         target.energy = target.energy.filter(x => x !== c); st.discard.push(c); log(st, `${atk.name}: a pair, so ${shortName(target)} loses ${cardLabel(c)}.`);
       }
       if (atk.effect === 'undo' && target.energy.length) {
+        if (times(st, p, 'undo') === 2) spark(st, p, 'ctrl_freak');
         const c = target.energy.pop();
         if (O.hand.length < HAND_LIMIT) { O.hand.push(c); log(st, `${cardLabel(c)} goes back to ${O.name}'s hand.`); }
         else { st.discard.push(c); log(st, `${cardLabel(c)} comes off, but ${O.name}'s hand is full so it is discarded.`); }
@@ -1293,6 +1372,7 @@
           const free = others.filter(i => !O.chars[i].status.sunk), can = free.length ? free : others;
           if (can.length === 1) { O.bench = O.bench.filter(i => i !== can[0]); O.arena = can[0]; log(st, `${shortName(O.chars[can[0]])} steps into the Arena.`); }
           else st.pending.push({ type: 'promote', player: 1 - p });
+          noWayOut(st, target, rng); // after the Arena has someone coming, so a knockout here doesn't ask twice
         }
       }
       if (atk.effect === 'dazzle') {
@@ -1317,7 +1397,7 @@
       for (const iid of O.bench) { if (hidden(O, O.chars[iid]) || (iid === target.iid && dodged) || O.chars[iid].status.infect === 2) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; O.chars[iid].status.infectBy = me.iid; log(st, `${shortName(O.chars[iid])} catches the plague.`); }
       // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
       const up = [O.arena, ...O.bench].filter(Boolean);
-      if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) st.tally[p].pz = true;
+      if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) { st.tally[p].pz = true; spark(st, p, 'lab_leak'); }
     }
 
     // self effects
@@ -1325,8 +1405,8 @@
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.healAll) for (const c of mine) { const h = heal(st, c, atk.healAll); if (h) log(st, `${shortName(c)} heals ${h}.`); }
-    if (atk.effect === 'rewind' && st.phase === 'play') { const list = rewinds(st, p), x = list.find(y => y.c.iid === a.healIid) || list[0]; if (x) log(st, `${atk.name}: ${shortName(x.c)} heals ${heal(st, x.c, x.n)}.`); }
-    if (atk.effect === 'train') { me.status.train = 1; log(st, `${shortName(me)} trains: his attack next turn does 10 more.`); }
+    if (atk.effect === 'rewind' && st.phase === 'play') { const list = rewinds(st, p), x = list.find(y => y.c.iid === a.healIid) || list[0]; if (x) { const n = heal(st, x.c, x.n); log(st, `${atk.name}: ${shortName(x.c)} heals ${n}.`); if (n >= 50) spark(st, p, 'deja_vu'); } }
+    if (atk.effect === 'train') { me.status.train = 1; times(st, p, 'train'); log(st, `${shortName(me)} trains: his attack next turn does 10 more.`); }
     if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const h = heal(st, c, (atk.mend || 30) + (atk.mendPerHeart || 0) * hearts); log(st, `${shortName(c)} heals ${h}.`); if (atk.guard) { me.status.shell = atk.guard; log(st, `${shortName(me)} is guarded: it takes ${atk.guard} less from attacks on ${O.name}'s next turn.`); } }
     if (atk.effect === 'shellup') { me.status.shell = atk.shell || 30; log(st, `${shortName(me)} ${myDef.event === 'space' ? 'braces' : 'shells up'}: it takes ${atk.shell || 30} less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
@@ -1346,7 +1426,7 @@
     if ((atk.effect === 'recharge' || atk.recharge) && !P.ko.includes(me.iid)) { me.status.tired = 1; log(st, `${shortName(me)} is winded and can't attack on its next turn.`); }
     if (st.phase === 'play' && atk.effect === 'smokebomb' && a.swapTo && P.arena === me.iid && P.bench.includes(a.swapTo)) {
       moveToBench(me); P.bench = P.bench.filter(x => x !== a.swapTo); P.bench.push(me.iid); P.arena = a.swapTo;
-      log(st, `${shortName(me)} ${atk.swapSay || 'vanishes in the smoke'}; ${shortName(P.chars[a.swapTo])} enters the Arena.`); pestSpread(st, P, me);
+      log(st, `${shortName(me)} ${atk.swapSay || 'vanishes in the smoke'}; ${shortName(P.chars[a.swapTo])} enters the Arena.`); pestSpread(st, P, me); noWayOut(st, me, rng);
     }
     if (st.phase === 'play' && atk.selfPerHeart && !P.ko.includes(me.iid)) {
       const n = atk.selfPerHeart * me.energy.filter(isHeart).length;
@@ -1384,9 +1464,11 @@
     if (st.tally) {
       const theirs = O.ko.length - koWas[1], mine = P.ko.length - koWas[0];
       if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
-      if ((atk.base || atk.name) === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true; // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
+      if ((atk.base || atk.name) === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true;
+      if (atk.name === 'Meltdown' && theirs + mine >= 2) spark(st, p, 'core_breach');
+      // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
     }
-    delete st.by; delete st.atk;
+    delete st.by; delete st.atk; delete st.pulled;
     setEvent(st, { type: 'attack', by: p, src: me.iid, icon: myDef.icon, lines: st.cap, hits: st.hits });
     st.cap = null; st.hits = null;
     if (st.phase === 'play') endTurn(st, rng);
@@ -1541,7 +1623,7 @@
     return { byId: out, ranked: list, count: list.length };
   }
 
-  const api = { handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { SPACE_KO, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

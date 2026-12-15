@@ -628,6 +628,9 @@ begin
       'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
       'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
+    if s->>'deck' = 'space' and jsonb_typeof(x->'b') = 'array' then  -- the Space Bar's badges earned in this game (section 28)
+      seats := jsonb_set(seats, array[k::text, 'b'], (select coalesce(jsonb_agg(distinct t order by t), '[]'::jsonb) from jsonb_array_elements_text(x->'b') t where t = any (public.space_badges())));
+    end if;
   end loop;
   return jsonb_build_object('v', 1,
     'mode', case when s->>'mode' in ('random', 'pick', 'pick3') then s->>'mode' else 'random' end,
@@ -638,6 +641,25 @@ exception when others then
   return null;
 end $$;
 revoke all on function public.match_stats_clean(jsonb, uuid, uuid) from public, anon, authenticated;
+
+-- the same two numbers for one deck's games (the Space Bar's career badges, section 28)
+create or replace function public.deck_knockouts(p_user uuid, p_deck text)
+returns int
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(sum(((m.stats->'p'->((case when m.winner = p_user then m.loser else m.winner end)::text))->>'lost')::int), 0)::int
+  from public.matches m where p_user in (m.winner, m.loser) and m.stats is not null and m.deck = p_deck;
+$$;
+revoke all on function public.deck_knockouts(uuid, text) from public, anon, authenticated;
+create or replace function public.deck_won_with(p_user uuid, p_deck text)
+returns text[]
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(array_agg(distinct t order by t), '{}')
+  from public.matches m, jsonb_array_elements_text(m.stats->'p'->(p_user::text)->'team') t
+  where m.winner = p_user and m.stats is not null and m.deck = p_deck and not (m.stats->>'forfeit')::boolean;
+$$;
+revoke all on function public.deck_won_with(uuid, text) from public, anon, authenticated;
 
 -- knockouts: every opposing Player knocked out in the player's ranked games
 create or replace function public.player_knockouts(p_user uuid)
@@ -711,7 +733,8 @@ declare
 begin
   select * into m from public.matches where game_id = p_game;
   if not found then return; end if;
-  if m.deck <> 'classic' then return; end if; -- these 52 badges belong to the Classic deck; another deck has its own (section 27)
+  if m.deck = 'space' then perform public.award_space_badges(m); return; end if; -- its own 52 badges (section 28)
+  if m.deck <> 'classic' then return; end if; -- the 52 below belong to the Classic deck
 
   foreach u in array array[m.winner, m.loser] loop
     select count(*) into n from public.matches where u in (winner, loser) and deck = 'classic';
@@ -1001,6 +1024,8 @@ as $$
     'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id and x.deck = 'classic' group by x.loser) q), 0),  -- most wins over one player (Nemesis)
     'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id and x.deck = 'classic' group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
     'won_with', to_jsonb(public.player_won_with(p.id)),
+    'space_games', (select count(*) from public.matches x where p.id in (x.winner, x.loser) and x.deck = 'space'),  -- the Space Bar's career badges (section 28)
+    'space_knockouts', public.deck_knockouts(p.id, 'space'), 'space_won_with', to_jsonb(public.deck_won_with(p.id, 'space')),
     'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
     'trophies', coalesce((select jsonb_agg(jsonb_build_object('kind', y.kind, 'place', y.place, 'name', t.name, 'at', y.earned_at) order by y.earned_at desc, y.place)
                           from public.trophies y join public.tourneys t on t.id = y.tourney where y.user_id = p.id), '[]'::jsonb)
@@ -2254,6 +2279,67 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.beer_names() to anon, authenticated;
+-- the Space Bar's own drinks (section 28), id to name: SPACE_DRINKS in space.js (tests/run.js checks they match). Only an owner of the
+-- Space Bar deck can buy one, for anyone (buy_beer below)
+create or replace function public.space_drinks() returns jsonb
+language sql immutable set search_path = public
+as $$
+  select '{
+    "zerog": "Zero-G Zinger",
+    "shirley": "Shirley Temporal",
+    "orbitade": "Orbit Orangeade",
+    "rocketpop": "Rocket Pop Fizz",
+    "saturnslush": "Saturn Slush",
+    "cosmicade": "Cosmic Lemonade",
+    "milkyshake": "Milky Way Shake",
+    "limealien": "Alien Limeade",
+    "bubblegum": "Bubblegum Nebula",
+    "cometcoco": "Comet Coconut Cooler",
+    "sherbot": "Sherbet the Robot",
+    "blueberry": "Blueberry Black Hole",
+    "captainapple": "Captain''s Apple Juice",
+    "interipa": "Interplanetary Pale Ale",
+    "liftoff": "Liftoff Lager",
+    "redgiant": "Red Giant Ale",
+    "darkmatter": "Dark Matter Stout",
+    "smallsip": "Moon Landing Pilsner",
+    "hopdrive": "Hop Drive IPA",
+    "asteroid": "Asteroid Amber",
+    "martianred": "Martian Red",
+    "warpwheat": "Warp Wheat",
+    "slimemold": "Slime Mold Saison",
+    "wormhole": "Wormhole Porter",
+    "supernova": "Supernova Sour",
+    "jupiterbock": "Jupiter Bock",
+    "oldfuture": "Old Fashioned Future",
+    "moonshine": "Actual Moonshine",
+    "neutron": "Neutron Neat",
+    "rustyrobot": "Rusty Robot",
+    "gravity": "Gravity Sour",
+    "contraband": "Smuggler''s Cut",
+    "bountybourbon": "Bounty Hunter''s Bourbon",
+    "cryosleep": "Cryosleep on the Rocks",
+    "meteorrye": "Meteor Rye",
+    "degreaser": "Engine Degreaser",
+    "airlock": "Dead Man''s Airlock",
+    "saturnqueen": "Queen of Saturn",
+    "emperors": "Emperor''s Reserve",
+    "lasertini": "Laser Martini",
+    "eveningstar": "Evening Star Martini",
+    "cosmonaut": "Cosmonautopolitan",
+    "lightspeed": "Lightspeed Espresso Martini",
+    "greentini": "Little Green Martini",
+    "moonboots": "Dirty Moon Boots",
+    "electricsheep": "Electric Sheep",
+    "appletini": "Newton''s Appletini",
+    "plasmatini": "Plasma Martini",
+    "abduction": "Lychee Abduction",
+    "baydoor": "Bay Door Martini",
+    "venus": "Venus in Vermouth",
+    "voidtini": "Void Martini"
+  }'::jsonb
+$$;
+grant execute on function public.space_drinks() to anon, authenticated;
 
 create table if not exists public.beers (
   id bigint generated always as identity primary key,
@@ -2274,10 +2360,10 @@ begin
   update public.tavern t set data = jsonb_set(t.data, '{beer}', to_jsonb(g.new)) from _gone g where t.kind = 'beer' and t.data->>'beer' = g.old;
 end $$;
 alter table public.beers drop constraint if exists beers_beer_check;   -- was the first five only
-alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer);
+alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.space_drinks() ? beer);
 -- a player's favorite beer: theirs to set (the profiles update policy, section 1), one on tap or none
 alter table public.profiles drop constraint if exists profiles_fav_beer_check;
-alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer);
+alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer or public.space_drinks() ? fav_beer);
 alter table public.beers enable row level security;
 revoke all on public.beers from anon, authenticated;
 grant select on public.beers to authenticated;
@@ -2302,12 +2388,15 @@ declare
   for_nm text;
   held int;
   bid bigint;
-  names jsonb := public.beer_names();
+  names jsonb := public.beer_names() || public.space_drinks();
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
   if p_beer is null or not names ? p_beer then raise exception 'The barkeep has no such beer.'; end if;
+  if public.space_drinks() ? p_beer and not 'deck:space' = any (public.crest_owned(me)) then
+    raise exception 'That one is only poured at the Space Bar. You need the Space Bar deck to order it.';
+  end if;
   select username into for_nm from public.profiles where id = p_for;
   if for_nm is null then raise exception 'That player is no longer here.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));     -- one purchase at a time per buyer
@@ -3020,7 +3109,7 @@ grant execute on function public.arcade_score(bigint, int) to authenticated;
 --     game is dealt the Christmas deck instead (SEASON in data.js).
 --   Guarding: players can't write games.deck, and games_touch (section 7) refuses a saved game whose cards and deck disagree.
 --   Results: a Space Bar game counts on the leaderboard and pays coins like any other (matches.deck = 'space'), but earns
---     none of the 52 badges, which belong to the Classic deck, and doesn't count toward them.
+--     none of the 52 Classic badges and doesn't count toward them. It has 52 of its own: section 28.
 -- The columns and the function changes are in the sections above; this section is the rest.
 -- =====================================================================================================
 alter table public.shop_items drop constraint if exists shop_items_id_check;
@@ -3038,3 +3127,54 @@ begin
   end if;
 end $$;
 revoke all on function public.deck_check(uuid, text) from public, anon, authenticated;
+
+-- =====================================================================================================
+-- 28. The Space Bar's badges and drinks (Dec 15): what comes with owning the deck, besides dealing it.
+--   Badges: 52 of their own (SPACE_BADGES in space.js), each stored with sb_ in front. Earned in ranked Space Bar games, and only by a
+--     player who owns the deck: their opponent plays the same game but gets none. 49 are worked out by the game itself and come with
+--     the result both devices report (seat.b, cleaned by match_stats_clean against the list here); the rest are career counts.
+--     Career counts take in every ranked Space Bar game the player has played, also those from before they bought the deck.
+--   Drinks: space_drinks() and buy_beer in section 17.
+-- =====================================================================================================
+create or replace function public.space_badges() returns text[]
+language sql immutable set search_path = public
+as $$ select array[
+    'small_step', 'perfect_landing', 'escape_pod', 'warp_speed', 'light_years', 'houston', 'machines',
+    'invaders', 'outlaw_country', 'skeleton_crew', 'royal', 'full_house', 'to_the_moon', 'flush_gordon',
+    'clowns', 'dead_mans_hand', 'high_roller', 'fours', 'dead_or_alive', 'work_day', 'rebellion',
+    'foretold', 'monster_mash', 'city_limits', 'leader', 'turned_off', 'rebel_yell', 'dino_killer',
+    'not_the_droid', 'red_shirt', 'beginners_luck', 'montage', 'core_breach', 'clones', 'be_back',
+    'dinner_guest', 'lab_leak', 'can_run', 'read_em', 'ctrl_freak', 'deja_vu', 'protection',
+    'last_call', 'helmets', 'bad_trip', 'spaghettified', 'own_medicine', 'hug_it_out', 'partners'
+  ] $$;
+revoke all on function public.space_badges() from public, anon, authenticated;
+
+create or replace function public.award_space_badges(m public.matches) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  u uuid;
+  b text;
+  n int;
+begin
+  foreach u in array array[m.winner, m.loser] loop
+    continue when not 'deck:space' = any (public.crest_owned(u));
+    if m.stats is not null and jsonb_typeof(m.stats->'p'->(u::text)->'b') = 'array' then
+      for b in select jsonb_array_elements_text(m.stats->'p'->(u::text)->'b') loop
+        if b = any (public.space_badges()) then perform public.badge_give(u, 'sb_' || b, m.game_id); end if;
+      end loop;
+    end if;
+    select count(*) into n from public.matches where u in (winner, loser) and deck = 'space';
+    if n >= 10 then perform public.badge_give(u, 'sb_frequent_flyer_1', m.game_id); end if;
+    if n >= 50 then perform public.badge_give(u, 'sb_frequent_flyer_2', m.game_id); end if;
+    if n >= 250 then perform public.badge_give(u, 'sb_frequent_flyer_3', m.game_id); end if;
+    n := public.deck_knockouts(u, 'space');
+    if n >= 10 then perform public.badge_give(u, 'sb_exterminator_1', m.game_id); end if;
+    if n >= 100 then perform public.badge_give(u, 'sb_exterminator_2', m.game_id); end if;
+    if n >= 1000 then perform public.badge_give(u, 'sb_exterminator_3', m.game_id); end if;
+    if u = m.winner and (select count(*) from unnest(public.deck_won_with(u, 'space')) t where t like 'sb\_%') >= 36 then
+      perform public.badge_give(u, 'sb_full_manifest', m.game_id);
+    end if;
+  end loop;
+end $$;
+revoke all on function public.award_space_badges(public.matches) from public, anon, authenticated;

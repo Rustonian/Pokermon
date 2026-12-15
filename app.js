@@ -23,11 +23,15 @@
   const CARDS = [['classic', 'Classic'], ['cb', 'Colorblind']];
   const FELTS = [['green', 'Green felt', '#1f6b48'], ['purple', 'Purple felt', '#3d3275'], ['blue', 'Blue felt', '#1f5282'], ['red', 'Burgundy felt', '#7c2736'],
     ['midnight', 'Midnight felt', '#1b1d22'], ['sage', 'Sage wool', '#a9bfa6'], ['tavern', 'Candlelit tavern', '#3a2010']];
+  // two more that come with the Space Bar deck: yours to use if you like, never forced
+  const SPACE_FELTS = [['nebula', 'Nebula felt', '#4338a8'], ['space', 'Space sky', '#0b0a24']];
+  let noSpace = false; // true once the wallet has loaded and this account doesn't own the deck
   // People who were on the old dark Terminal skin start on Colorblind cards, the closest thing to it.
   function curCards() { const c = store.get('pkm-cards'); return CARDS.some(x => x[0] === c) ? c : store.get('pkm-skin') === 'terminal' ? 'cb' : 'classic'; }
-  function curFelt() { const f = store.get('pkm-felt'); return FELTS.some(x => x[0] === f) ? f : 'green'; }
+  const feltOf = f => FELTS.find(x => x[0] === f) || (!noSpace && SPACE_FELTS.find(x => x[0] === f)) || FELTS[0];
+  function curFelt() { return feltOf(store.get('pkm-felt'))[0]; }
   function applyTheme() {
-    const fl = FELTS.find(x => x[0] === curFelt()), de = document.documentElement;
+    const fl = feltOf(curFelt()), de = document.documentElement;
     de.dataset.theme = 'felt';
     de.dataset.cards = curCards();
     de.dataset.felt = fl[0];
@@ -38,8 +42,10 @@
     return `<div class="themes">${CARDS.map(c => `<button class="opt ${curCards() === c[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-cards', c[0]); applyTheme(); after(); })}>${c[1]}</button>`).join('')}</div>`;
   }
   function feltPicker(reg, after) {
-    return `<div class="felts">${FELTS.map(f => `<button class="fsw ${f[0]} ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]}" title="${f[1]}" ${reg(() => { store.set('pkm-felt', f[0]); applyTheme(); after(); })}></button>`).join('')}</div>
-      <p class="muted" style="margin:6px 0 0">${FELTS.find(f => f[0] === curFelt())[1]}</p>`;
+    const own = hasDeck(), sky = own ? SPACE_FELTS : [];
+    const locked = !own && deckSold() ? SPACE_FELTS.map(f => `<button class="fsw lock ${f[0]}" style="--c:${f[2]}" aria-label="${f[1]}, comes with the Space Bar deck" title="${f[1]}: comes with the Space Bar deck" ${reg(() => showDeck(after))}><i class="lk">🔒</i></button>`).join('') : '';
+    return `<div class="felts">${FELTS.concat(sky).map(f => `<button class="fsw ${f[0]} ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]}" title="${f[1]}" ${reg(() => { store.set('pkm-felt', f[0]); applyTheme(); after(); })}></button>`).join('')}${locked}</div>
+      <p class="muted" style="margin:6px 0 0">${feltOf(curFelt())[1]}${locked ? ' · 🔒 comes with the Space Bar deck' : ''}</p>`;
   }
   function lookPicker(reg, after) {
     return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}
@@ -61,6 +67,7 @@
   // The Classic deck is everyone's. The Space Bar deck (section 27 of schema.sql) is bought once with coins. Its owner can
   // deal it when they are the challenger: a challenge or a gauntlet. Both players play it. While Christmas is on, every game is
   // dealt the Christmas deck, so it can't be picked then.
+  const SB = window.MOTLEY_SPACE; // its badges and drinks (space.js)
   const SPACE_ITEM = 'deck:space', SPACE_BACK = 'December 26';
   const hasDeck = () => signedIn() && shop.uid === ACCT.uid() && !!shop.w && (shop.w.owned || []).includes(SPACE_ITEM);
   const deckSold = () => !!shopItem(SPACE_ITEM); // false until the database has the deck, and then nothing about it shows
@@ -88,7 +95,7 @@
       if (busy) return; busy = true; err = ''; draw();
       try {
         shop.w = await ACCT.buy(SPACE_ITEM); if (!holiday()) store.set('pkm-deck', 'space');
-        busy = false; SFX.play('good'); toast('The Space Bar deck is yours.'); if (!app.mode) render(); draw();
+        noSpace = !hasDeck(); busy = false; SFX.play('good'); toast('The Space Bar deck is yours.'); if (!app.mode) render(); draw();
       } catch (e) { busy = false; err = e.message; draw(); }
     };
     function draw() {
@@ -97,7 +104,8 @@
       openSheet(`<div class="deckshow"><h3>🛸 The Space Bar deck</h3>
         <div class="deckfaces">${faces.map(f => `<span>${f}</span>`).join('')}</div>
         <p>${E.SPACE.length} new Players in four classes: ♦ Tech, ♣ Cosmic, ♠ Outlaw and ♥ Crew. Many of them hit harder when the cards attached to them make a poker hand.</p>
-        <p><b>How you play it:</b> choose it when you challenge someone or throw down a gauntlet. You both play it in that game. It counts on the leaderboard and pays coins, but it doesn't earn the Classic badges.</p>
+        <p><b>How you play it:</b> choose it when you challenge someone or throw down a gauntlet. You both play it in that game. It counts on the leaderboard and pays coins. It has its own badges, not the Classic ones.</p>
+        <p><b>What else comes with it:</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (for anyone), and two table tops: Nebula felt and Space sky.</p>
         <p class="decknote">🎄 ${holiday() ? `Christmas is on, so every game is dealt the Christmas deck. You can deal the Space Bar from ${SPACE_BACK}.` : E.season(Date.now() + 14 * 864e5) === 'xmas' || Date.now() < Date.parse('2026-12-16T06:00:00Z') ? `Every game is dealt the Christmas deck ${XMAS.dates}. The Space Bar is back ${SPACE_BACK}.` : ''}</p>
         ${own ? '<p class="deckown">✔ You own this deck</p>' : w ? `<p style="text-align:center">${it ? coinTxt(it.price) : ''} · you have ${coinTxt(w.coins)}</p>${short ? `<p class="muted" style="text-align:center">You need ${num(it.price - w.coins)} more. Play games to earn coins.</p>` : ''}` : '<p class="muted" style="text-align:center">Loading your coins…</p>'}
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
@@ -3374,7 +3382,7 @@
       const what = `${aBeer(b && b.name)} <span class="tbadge">${esc(b ? b.name : 'beer')}</span>`;
       const to = `<b class="tname" data-u="${esc(d.for || '')}" data-n="${esc(d.for_name || '')}">${esc(d.for_name || 'someone')}</b>`;
       if (d.round) return `<div class="tev tbeer" data-id="${r.id}">🍻 ${nm} bought a round of <span class="tbadge">${esc(b ? b.name : 'draught')}</span> with ${to}</div>`;
-      return `<div class="tev tbeer" data-id="${r.id}">🍺 ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
+      return `<div class="tev tbeer" data-id="${r.id}">${drinkIco(d.beer)} ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
     }
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
@@ -3653,7 +3661,14 @@
   // beer (cut off at its level), and the head of foam, which fades with the first sips.
   const { BEERS, BEER_SUITS } = window.MOTLEY_BEERS; // 52 on tap, 13 to a suit (beers.js)
   const BEER_MS = 30 * 6e4;
-  const beerOf = id => BEERS.find(b => b.id === id);
+  // The Space Bar has 52 drinks of its own (space.js), in four kinds of glass. Only its owners can order them, for anyone.
+  const TAPS = BEERS.concat(SB.SPACE_DRINKS);
+  const beerOf = id => TAPS.find(b => b.id === id);
+  const barOf = id => (beerOf(id) || {}).bar || 'tavern';
+  const barSuits = bar => bar === 'space' ? SB.SPACE_SECTIONS : BEER_SUITS;
+  const drinkIco = id => barOf(id) === 'space' ? SB.SPACE_SECTIONS.find(s => s.suit === beerOf(id).suit).icon : '🍺';
+  const canOrder = id => !!beerOf(id) && (barOf(id) !== 'space' || hasDeck());
+  const GLASSES = { mock: [7.6, 21.6], whis: [17.9, 27], mart: [9.6, 19.4] }; // where the drink starts and ends in each glass, of 32
   const aBeer = n => /^[aeiou]/i.test(n || '') ? 'an' : 'a';
   const beerName = id => (beerOf(id) || { name: 'draught' }).name;
   const beers = { list: [], at: 0, busy: null, tm: 0 };
@@ -3673,6 +3688,11 @@
   function beerHeld(uid) { return beers.list.filter(b => b.holder === uid && beerLevel(b) > 0).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).slice(-2); }
   const beerMins = b => Math.max(1, Math.ceil((BEER_MS - (Date.now() - Date.parse(b.created_at))) / 6e4));
   function mugHtml(beer, l, h) {
+    const sd = beerOf(beer), gl = sd && sd.bar === 'space' && SB.SPACE_SECTIONS.find(s => s.suit === sd.suit).glass, at = GLASSES[gl];
+    if (at) { // a Space Bar glass: the empty glass, the drink cut off at its level, the ice (it sinks), then the straw or olive in front
+      const im = (n, st) => `<img src="emoji/beer/${n}.svg?v=${VER}"${st ? ` style="${st}"` : ''} alt="">`, low = (1 - l) * (at[1] - at[0]);
+      return `<span class="mug gl-${gl}" style="width:${h}px;height:${h}px${sd.glow && l > 0 ? `;filter:drop-shadow(0 0 4px ${sd.glow}cc)` : ''}">${im(gl + '-back')}${l > 0 ? im('beer-' + sd.id, `clip-path:inset(${((at[0] + low) / 32 * 100).toFixed(1)}% 0 0 0)`) : ''}${gl === 'whis' ? im('whis-ice', `transform:translateY(${(low / 32 * 100).toFixed(1)}%)`) : ''}${im(gl + '-front')}</span>`;
+    }
     const d = beerOf(beer) || {}, y = 9 + (1 - l) * 19, f = Math.max(0, Math.min(1, (l - .82) / .18)).toFixed(2), src = n => `emoji/beer/${n}.svg?v=${VER}`;
     const band = l > .03 && f < 1 ? `<i class="mband" style="top:${((y - .3) / 32 * 100).toFixed(1)}%${d.glow ? ';background:' + d.pal[3] : ''}"></i>` : '';
     const glow = d.glow && l > 0 ? `;filter:drop-shadow(0 0 4px ${d.glow}cc)` : '';
@@ -3729,7 +3749,7 @@
     const u = v.meta.uids, nm = id => { const k = u.indexOf(id); return k >= 0 && v.players[k] ? v.players[k].name : 'Someone'; };
     const n = beerName(b.beer), a = aBeer(n);
     if (b.round) return b.round === '*' ? `🍻 ${nm(b.by)} bought a round` : `🍻 ${nm(b.by)} bought a round of ${n}`;
-    return b.holder === b.by ? `🍺 ${nm(b.by)} ordered ${a} ${n}` : `🍺 ${nm(b.by)} bought ${nm(b.holder)} ${a} ${n}`;
+    return b.holder === b.by ? `${drinkIco(b.beer)} ${nm(b.by)} ordered ${a} ${n}` : `${drinkIco(b.beer)} ${nm(b.by)} bought ${nm(b.holder)} ${a} ${n}`;
   }
   // the log as rows: { l: text, at: time or 0, beer: true for a beer line }
   function logItems(v) {
@@ -3777,9 +3797,9 @@
     if (!f && !mine) return '';
     const b = beerOf(f);
     if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite draught</small><b>${esc(b.name)}</b></span></div>`;
-    return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true }) : beerMenu({ uid: p.id, name: p.username, pick: f, usual: f }))}>
+    return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true }) : beerMenu(canOrder(f) ? { uid: p.id, name: p.username, pick: f, usual: f } : { uid: p.id, name: p.username }))}>
       ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite draught</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
-      <em>${mine ? (f ? 'Change' : 'Pick') : 'Buy one 🪙 1'}</em></button>`;
+      <em>${mine ? (f ? 'Change' : 'Pick') : canOrder(f) ? 'Buy one 🪙 1' : '🛸 Space Bar'}</em></button>`;
   }
 
   // ---------- the beer menu: 52 on tap ----------
@@ -3794,29 +3814,34 @@
     o = Object.assign({ uid: ACCT.uid(), name: ACCT.profile.username }, o);
     if (!o.fav && beerHeld(o.uid).length >= 2) return beerFull(o.uid, o.name);
     if (o.round && beerHeld(ACCT.uid()).length >= 2) return beerFull(ACCT.uid(), ACCT.profile.username);
-    const me = o.uid === ACCT.uid(), usual = o.usual || favOf(o.uid);
-    bm.o = o; bm.pick = o.pick || (o.fav ? usual : null) || usual || null;
-    bm.suit = bm.pick ? beerOf(bm.pick).suit : (BEER_SUITS.find(s => s.suit === bm.suit) ? bm.suit : 'C');
+    const me = o.uid === ACCT.uid(), their = o.usual || favOf(o.uid), usual = canOrder(their) ? their : null, own = hasDeck();
+    // which bar: the one just tapped, else the picked drink's, else the Space Bar in one of its games, else the last one used
+    const bar = !own ? 'tavern' : o.bar || (o.pick || o.fav && usual ? barOf(o.pick || usual) : app.mode && app.view && app.view.space ? 'space' : store.get('pkm-bar') === 'space' ? 'space' : 'tavern');
+    const SECT = barSuits(bar), onTap = bar === 'space' ? SB.SPACE_DRINKS : BEERS;
+    bm.o = o; bm.bar = bar; bm.pick = [o.pick, usual].find(x => x && barOf(x) === bar) || null;
+    bm.suit = bm.pick ? beerOf(bm.pick).suit : (SECT.find(s => s.suit === bm.suit) ? bm.suit : 'C');
+    const sw = own ? `<div class="barsw">${[['tavern', '🍺 The Tavern'], ['space', '🛸 The Space Bar']].map(x => `<button class="opt ${bar === x[0] ? 'on' : ''}" ${son(() => { if (bar === x[0]) return; store.set('pkm-bar', x[0]); beerMenu(Object.assign({}, o, { bar: x[0], pick: null })); })}>${x[1]}</button>`).join('')}</div>` : '';
     const sym = s => E.SUIT_SYM[s];
     const head = o.fav ? 'Pick thy favorite. It shows on your profile and sits first on the menu.'
       : o.round ? `A round for you and ${esc(o.name)}: the same pour for both. 🪙 2, and the game log says who bought it.`
       : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : 'Pick your pour. 🪙 1 a mug.')
       : `A round for ${esc(o.name)}. 🪙 1, and the Tavern sees who bought it.`;
-    const usualRow = !o.fav && usual ? `<button class="bmusual" ${son(() => bmPick(usual, true))}>${mugHtml(usual, 1, 34)}<span><small>${me ? 'Your usual' : 'Their usual'}</small><b>${esc(beerName(usual))}</b></span></button>` : '';
+    const usualRow = !o.fav && usual && barOf(usual) === bar ? `<button class="bmusual" ${son(() => bmPick(usual, true))}>${mugHtml(usual, 1, 34)}<span><small>${me ? 'Your usual' : 'Their usual'}</small><b>${esc(beerName(usual))}</b></span></button>` : '';
     const tile = b => `<button class="btile${b.id === bm.pick ? ' on' : ''}" data-b="${b.id}" data-suit="${b.suit}" ${son(() => bmPick(b.id))}>
         <span class="brank s${b.suit}">${b.rank}${sym(b.suit)}</span>${b.id === usual ? '<span class="bfav">★</span>' : ''}${mugHtml(b.id, 1, 40)}<span class="btn2">${esc(b.name)}</span></button>`;
-    openSheet(`<div class="bmenu">
-      <div class="bmhead"><h3>🍺 52 on Tap</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
+    openSheet(`<div class="bmenu${bar === 'space' ? ' bmspace' : ''}">${sw}
+      <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Space Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
       <p class="bmsub">${head}</p>
       <div id="bmusual">${usualRow}</div>
-      <div class="bmtabs">${BEER_SUITS.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
-      <p class="bmcat">${esc(BEER_SUITS.find(s => s.suit === bm.suit).name)}</p>
-      <div class="bgrid" data-suit="${bm.suit}">${BEERS.map(tile).join('')}</div>
+      <div class="bmtabs">${SECT.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
+      <p class="bmcat">${esc(SECT.find(s => s.suit === bm.suit).name)}</p>
+      <div class="bgrid" data-suit="${bm.suit}">${onTap.map(tile).join('')}</div>
       <div class="bmfoot"><div id="bmsel" class="bmsel"></div>
         <div class="bmbtns"><button class="btn ghost" ${son(tavBack)}>Not now</button><button id="bmgo" class="btn" ${son(bmGo)}></button></div>
         <div id="ferr" class="ferr"></div></div></div>`);
     bmFoot();
-    if (!o.fav) loadWallet(true).then(w => document.querySelectorAll('.bmcoins').forEach(el => { el.textContent = num(w.coins); }), () => { });
+    const mtok = sheetTok;
+    if (!o.fav || !shop.w) loadWallet(true).then(w => { document.querySelectorAll('.bmcoins').forEach(el => { el.textContent = num(w.coins); }); if (hasDeck() && !own && sheetTok === mtok && $('#sheet .bmenu')) beerMenu(o); }, () => { }); // an owner whose wallet wasn't loaded yet gets the second bar
     beerLoad(true);
     // someone else's usual, when we don't know it yet
     if (!me && !usual && ACCT.crests && !tav.crestAsk.has(o.uid)) {
@@ -3824,7 +3849,7 @@
       ACCT.crests([o.uid]).then(ps => {
         ps.forEach(p => { tav.crest[p.id] = p; });
         const f = favOf(o.uid), box = $('#bmusual');
-        if (tok !== sheetTok || !f || !box) return;
+        if (tok !== sheetTok || !f || !box || barOf(f) !== bar || !canOrder(f)) return;
         box.innerHTML = `<button class="bmusual" ${son(() => bmPick(f, true))}>${mugHtml(f, 1, 34)}<span><small>Their usual</small><b>${esc(beerName(f))}</b></span></button>`;
         const t = document.querySelector(`.btile[data-b="${f}"]`); if (t) t.insertAdjacentHTML('afterbegin', '<span class="bfav">★</span>');
       }, () => { });
@@ -3834,7 +3859,7 @@
     bm.suit = s;
     const g = document.querySelector('.bgrid'); if (g) g.dataset.suit = s;
     document.querySelectorAll('.bmtab').forEach(t => t.classList.toggle('on', t.dataset.suit === s));
-    const c = document.querySelector('.bmcat'); if (c) c.textContent = BEER_SUITS.find(x => x.suit === s).name;
+    const c = document.querySelector('.bmcat'); if (c) c.textContent = barSuits(bm.bar).find(x => x.suit === s).name;
   }
   function bmPick(id, jump) {
     bm.pick = id;
@@ -3847,7 +3872,7 @@
   function bmFoot() {
     const b = beerOf(bm.pick), sel = $('#bmsel'), go = $('#bmgo'), o = bm.o;
     if (!sel || !go) return;
-    sel.innerHTML = b ? `${mugHtml(b.id, 1, 44)}<span><b>${esc(b.name)}</b><small>${esc(b.note)}</small></span>` : '<span class="muted">Tap a mug to pick it.</span>';
+    sel.innerHTML = b ? `${mugHtml(b.id, 1, 44)}<span><b>${esc(b.name)}</b><small>${esc(b.note)}</small></span>` : `<span class="muted">Tap a ${bm.bar === 'space' ? 'glass' : 'mug'} to pick it.</span>`;
     go.disabled = !b || (o.fav && b.id === favOf(o.uid));
     go.innerHTML = o.fav ? (b && b.id === favOf(o.uid) ? '★ Your favorite' : '★ Make it my favorite') : o.round ? 'Pour the round <small>🪙 2</small>' : 'Pour it <small>🪙 1</small>';
   }
@@ -4094,7 +4119,7 @@
     const me = ACCT.uid(), my = ACCT.profile.username, o = barOpp();
     const row = (ico, label, sub, fn) => `<button class="opt barrow" ${son(fn)}><span class="bric">${ico}</span><span class="brl">${label}<small>${sub}</small></span><b class="brc">🪙 ${label.startsWith('Buy a round') ? 2 : 1}</b></button>`;
     return `<div class="barlist">
-      ${row(mugHtml(favOf(me) || 'ipa', 1, 34), 'A draught for you', beerHeld(me).length ? 'One hand free' : 'Drains over 30 minutes', () => beerMenu({ uid: me, name: my }))}
+      ${row(mugHtml(favOf(me) || 'ipa', 1, 34), hasDeck() ? 'A drink for you' : 'A draught for you', beerHeld(me).length ? 'One hand free' : 'Drains over 30 minutes', () => beerMenu({ uid: me, name: my }))}
       ${o ? row(mugHtml(favOf(o.uid) || 'stout', 1, 34), `Buy ${esc(o.name)} a draught`, 'They see it by their name', () => beerMenu({ uid: o.uid, name: o.name }))
         + row(`<span class="brrnd">${mugHtml(favOf(me) || 'ipa', 1, 30)}${mugHtml(favOf(o.uid) || 'stout', 1, 30)}</span>`, 'Buy a round', `One for you, one for ${esc(o.name)}`, () => beerMenu({ uid: o.uid, name: o.name, round: true }))
         : '<p class="muted barnote">Your opponent here has no account, so the draughts are just for you.</p>'}
@@ -4505,10 +4530,27 @@
     { id: 'collector', icon: '🃏', name: 'Collector', how: `Win with all ${E.REGULAR.length} different Players`, of: E.REGULAR.length,
       count: p => E.REGULAR.filter(d => (p.won_with || []).includes(d.id)).length },
   ];
+  // the Space Bar's 52 (space.js, section 28): ids carry sb_ in the database, and a few icons are artwork of our own
+  const SPACE_BADGES = SB.SPACE_BADGES.map(b => Object.assign({}, b, { id: 'sb_' + b.id, icon: { four: art('badge-four', 'The number 4'), redshirt: art('badge-redshirt', 'Red shirt') }[b.icon] || b.icon }));
+  const ALL_BADGES = BADGES.concat(SPACE_BADGES);
+  const badgesGot = (list, has) => list.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length;
+  // every deck has its own badges. The Space Bar's show on an owner's profile, or on anyone's who has earned one
+  function badgeDecks(p) {
+    const has = (p && p.badges) || {}, mine = p && p.id === ACCT.uid();
+    const out = [{ name: 'Classic Tavern', list: BADGES, got: badgesGot(BADGES, has) }];
+    if (mine ? hasDeck() : Object.keys(has).some(k => k.startsWith('sb_'))) out.push({ name: '🛸 Space Bar', list: SPACE_BADGES, got: badgesGot(SPACE_BADGES, has) });
+    return out;
+  }
+  function badgeCase(p, reg) {
+    const ds = badgeDecks(p), two = ds.length > 1, mine = p.id === ACCT.uid();
+    return ds.map(d => `${two ? `<p class="step">${d.name} · ${d.got} of ${d.list.length}</p>` : ''}<div class="bdgs">${d.list.map(b => badgeTile(b, p)).join('')}</div>`).join('')
+      + (mine && !hasDeck() && deckSold() ? `<button class="favrow deckrow" ${reg(() => showDeck())}><span class="deckico">🔒</span><span><small>Space Bar</small><b>${SPACE_BADGES.length} more badges</b></span><em>See the deck</em></button>` : '')
+      + `<p class="muted">Badges are earned in ranked games only${two ? ', each deck\'s in its own games' : ''}.</p>`;
+  }
   const num = n => Number(n).toLocaleString('en-US');
   // a badge id from the database ("flawless", "headhunter_2") as icon and name
   function badgeLabel(id) {
-    const m = /^(.*)_(\d)$/.exec(id), b = BADGES.find(x => x.id === id) || (m && BADGES.find(x => x.id === m[1] && x.tiers));
+    const m = /^(.*)_(\d)$/.exec(id), b = ALL_BADGES.find(x => x.id === id) || (m && ALL_BADGES.find(x => x.id === m[1] && x.tiers));
     if (!b) return esc(id);
     return `${b.icon} ${b.name}${b.tiers && m ? ' (' + TIER[m[2] - 1] + ')' : ''}`;
   }
@@ -4600,7 +4642,7 @@
     if (!force && shop.w && shop.uid === me) return Promise.resolve(shop.w);
     if (shop.busy && shop.uid === me) return shop.busy;
     shop.uid = me;
-    return (shop.busy = ACCT.wallet().then(w => { shop.busy = null; if (ACCT.uid() === me) shop.w = w; return w; }, e => { shop.busy = null; throw e; }));
+    return (shop.busy = ACCT.wallet().then(w => { shop.busy = null; if (ACCT.uid() === me) { shop.w = w; const no = !(w.owned || []).includes(SPACE_ITEM); if (no !== noSpace) { noSpace = no; applyTheme(); } } return w; }, e => { shop.busy = null; throw e; }));
   }
   const coinTxt = n => `🪙 ${num(n)}`;
   const shopItem = id => shop.w && (shop.w.items || []).find(x => x.id === id);
@@ -4794,9 +4836,9 @@
       <small>${b.how}${b.of && !on ? ` · ${b.count(p)} of ${b.of}` : ''}</small></div>`;
   }
   function profileHtml(p, fromBoard) {
-    const mine = p.id === ACCT.uid(), games = p.wins + p.losses, has = p.badges || {};
+    const mine = p.id === ACCT.uid(), games = p.wins + p.losses;
     const st = statuses(p);
-    const earned = BADGES.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length;
+    const bds = badgeDecks(p), earned = bds.reduce((n, d) => n + d.got, 0), bdn = bds.reduce((n, d) => n + d.list.length, 0);
     const g = !mine && signedIn() ? chalWith(p.id) : null;
     const chal = mine || !signedIn() || app.mode ? ''
       : g && chalIn(g) ? `<button class="btn" ${son(() => showChallenge(g))}>⚔️ Answer their challenge</button>`
@@ -4814,9 +4856,8 @@
       ${pstatsHtml(p)}
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
       ${cabinetHtml(p)}
-      <p class="step">Badges · ${earned} of ${BADGES.length}</p>
-      <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
-      <p class="muted">Badges are earned in ranked games only. Space Bar games don't count toward these.</p>
+      <p class="step">Badges · ${earned} of ${bdn}</p>
+      ${badgeCase(p, son)}
       ${mine ? `<button class="btn alt" ${son(showSettings)}>⚙️ Settings</button>` : ''}
       <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`}`;
   }
@@ -4849,13 +4890,13 @@
     const prof = { id: me, username: ACCT.profile.username, crest: ACCT.profile.crest };
     const coins = shop.w && shop.uid === me ? num(shop.w.coins) : '…';
     const st = p ? statuses(p) : [];
-    const has = (p && p.badges) || {}, earned = p ? BADGES.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length : 0;
+    const bds = p ? badgeDecks(p) : [], earned = bds.reduce((n, d) => n + d.got, 0);
     const nIn = frIn();
     const tabs = `<div class="subtabs two three"><button class="opt ${you.tab === 'stats' ? 'on' : ''}" ${on(() => { you.tab = 'stats'; render(); })}>Stats</button>
-      <button class="opt ${you.tab === 'badges' ? 'on' : ''}" ${on(() => { you.tab = 'badges'; render(); })}>Badges${p ? ` · ${earned}/${BADGES.length}` : ''}</button>
+      <button class="opt ${you.tab === 'badges' ? 'on' : ''}" ${on(() => { you.tab = 'badges'; render(); })}>Badges${p ? ` · ${earned}/${bds.reduce((n, d) => n + d.list.length, 0)}` : ''}</button>
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
-      : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only. Space Bar games don't count toward these.</p>`
+      : you.tab === 'badges' ? badgeCase(p, on)
       : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
@@ -5258,6 +5299,7 @@
   const NEWS = {
     deck: [
       [null, `<b>A second deck.</b> The Space Bar is ${E.SPACE.length} sci-fi Players, yours to keep for 🪙 20. Deal it when you challenge someone or throw down a gauntlet, and you both play it. Find it on your profile.`, '🛸'],
+      [null, `<b>It comes with extras.</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (mocktails, beer, whiskey and martinis, for themselves or anyone), and two table tops: Nebula felt and Space sky.`, '🍹'],
     ],
     xmas: [
       [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen by midnight Tuesday, December 15; play starts Wednesday the 16th.", '🎄'],

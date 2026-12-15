@@ -635,6 +635,25 @@ console.log(`  Version numbers agree: ${v}`);
   }
   console.log(`  Beers on tap: ${B.BEERS.length}, matching the database list`);
 }
+// what comes with the Space Bar deck (space.js): the database's lists, the engine's badges and the artwork agree
+{
+  const S = require(path.join(ROOT, 'space.js')), B = require(path.join(ROOT, 'beers.js')), W = 'space bar extras';
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'), eng = fs.readFileSync(path.join(ROOT, 'engine.js'), 'utf8'), app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  let db = {}; try { db = JSON.parse(sql.match(/function public\.space_drinks\(\)[\s\S]*?select '(\{[\s\S]*?\})'::jsonb/)[1].replace(/''/g, "'")); } catch (e) { ok(false, W, 'space_drinks() in schema.sql does not parse'); }
+  ok(S.SPACE_DRINKS.length === 52 && new Set(S.SPACE_DRINKS.map(b => b.suit + b.rank)).size === 52 && Object.keys(db).length === 52, W, 'not 52 drinks, one per card');
+  for (const b of S.SPACE_DRINKS) {
+    ok(db[b.id] === b.name, W, `${b.id}: space.js says ${b.name}, schema.sql says ${db[b.id]}`);
+    ok(!B.BEERS.some(x => x.id === b.id || x.name === b.name), W, `${b.id} is already on the Tavern's menu`);
+    ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', 'beer-' + b.id + '.svg')), W, `the picture of ${b.id} is missing: run python3 tools/make-space-drinks.py`);
+  }
+  const ids = S.SPACE_BADGES.filter(b => !b.tiers && !b.of).map(b => b.id).sort(), list = (sql.match(/function public\.space_badges\(\)[\s\S]*?array\[([\s\S]*?)\]/) || ['', ''])[1].match(/[a-z_]+/g).sort();
+  ok(S.SPACE_BADGES.length === 52 && new Set(S.SPACE_BADGES.map(b => b.id)).size === 52 && new Set(S.SPACE_BADGES.map(b => b.icon)).size === 52, W, 'not 52 different badges');
+  ok(ids.join() === list.join(), W, 'space.js and space_badges() list different badges');
+  for (const id of ids) ok(new RegExp(`(spark\\([^)]*'${id}'|b\\.${id} = true|\\['${id}', '|[DCS]: '${id}')`).test(eng) || new RegExp(`'${id}'`).test(eng), W, `no rule in engine.js gives the badge ${id}`);
+  const map = fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8');
+  for (const b of S.SPACE_BADGES) ok(/^[a-z]+$/.test(b.icon) ? fs.existsSync(path.join(ROOT, 'emoji', `badge-${b.icon}.svg`)) && app.includes(`'badge-${b.icon}'`) : map.includes(`"${b.icon.replace(/\ufe0f/g, '')}":`), W, `no artwork for the badge ${b.id}`);
+  console.log(`  Space Bar extras: ${S.SPACE_BADGES.length} badges and ${S.SPACE_DRINKS.length} drinks, matching the database lists`);
+}
 // the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {
   const K = require(path.join(ROOT, 'tools', 'sync-keeper.js'));
@@ -829,8 +848,9 @@ rules();
   { const g = set('prophecy', 'emperor', { on: '9C 9D 9S' }); does('Three Omens, three of a kind', g, 1, 90); }
   { const g = set('prophecy', 'emperor', { on: 'KC 2C' }); g.hit(1); ok(g.F.dmg === 0, T, 'Three Omens hit on three tails'); }
   // Outlaw
-  { const g = set('space_cowboy', 'emperor', { on: '9S' }); does('Quick Draw', g, 0, 60); ok(g.A.fired, T, 'Quick Draw is not used up'); }
-  { const g = set('space_cowboy', 'emperor', { on: '4S 5D 6S' }); g.A.fired = true; does('Straight Shooter with a run', g, 0, 60); }
+  { const g = set('space_cowboy', 'emperor', { on: '9S' }); does('Quick Draw', g, 0, 50); ok(g.A.fired, T, 'Quick Draw is not used up'); }
+  { const g = set('space_cowboy', 'emperor', { on: '4S 5D 6S' }); g.A.fired = true; does('Straight Shooter with a run', g, 0, 50); }
+  { const g = set('space_cowboy', 'emperor', { on: '5S 6S 7S' }); does('Long Shot, straight flush, first attack: the most he can do', g, 1, 120); }
   { const g = set('space_cowboy', 'emperor', { on: '5S 6S 7S' }); g.A.fired = true; does('Long Shot with a straight flush', g, 1, 100); }
   { const g = set('space_cowboy', 'emperor', { on: '5S 6S 8S' }); g.A.fired = true; does('Long Shot without one', g, 1, 50); }
   { const g = set('space_cowboy', 'lab_rat', { on: '9S', rng: () => 0.1 }); g.hit(0); ok(g.F.dmg === 0 && g.A.fired, T, 'a missed first attack should still use up Quick Draw'); }
@@ -855,6 +875,29 @@ rules();
   { const g = set('crime_boss', 'emperor', { on: 'KS 10S' }); g.b[0].cid = 'sb_lab_rat'; g.b[1].cid = 'sb_telepath'; does('Henchmen, two Outlaws', g, 1, 80); }
   { const g = set('crime_boss', 'emperor', { on: '2S 3S 4S' }); const e = g.act({ type: 'retreat', to: g.b[0].iid, cardIds: g.A.energy.map(c => c.id) }); ok(!e && g.A.dmg === 40, T, 'No Way Out did not hurt him: ' + e);
     const h = set('crime_boss', 'emperor', { on: '2S 3S 4S' }); h.A.dmg = 110; h.act({ type: 'retreat', to: h.b[0].iid, cardIds: h.A.energy.map(c => c.id) }); ok(h.P.ko.includes(h.A.iid) && h.P.arena === h.b[0].iid, T, 'No Way Out should be able to knock him out'); }
+  // every other way out of the Arena costs him 40 as well
+  { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_telepath'; g.act({ type: 'teleportIn', iid: g.b[0].iid }); ok(g.A.dmg === 40, T, 'No Way Out: Blink let him out free'); }
+  { const g = set('crime_boss', 'emperor'); g.P.acts = [{ id: 'a99', k: 'teleport' }]; const e = g.act({ type: 'activity', actId: 'a99', to: g.b[0].iid }); ok(!e && g.A.dmg === 40, T, 'No Way Out: a Teleport Scroll let him out free: ' + e); }
+  { const g = set('emperor', 'crime_boss'); g.P.acts = [{ id: 'a99', k: 'banish' }]; const e = g.act({ type: 'activity', actId: 'a99', iid: g.fb[0].iid }); ok(!e && g.F.dmg === 40, T, 'No Way Out: Banish Hex moved him free: ' + e); }
+  { const g = set('black_hole', 'crime_boss', { on: 'KC' }); g.hit(0, { pull: g.fb[0].iid }); ok(g.F.dmg === 40 && g.fb[0].dmg === 40, T, 'No Way Out: Gravity Well moved him free'); }
+  { const g = set('black_hole', 'crime_boss', { on: 'KC' }); g.F.dmg = 110; g.hit(0, { pull: g.fb[0].iid }); ok(g.O.ko.includes(g.F.iid) && g.O.arena === g.fb[0].iid && g.fb[0].dmg === 40 && !g.st.pending.length, T, 'No Way Out: knocked out as he is pulled away'); }
+  { const g = set('sand_worm', 'crime_boss', { on: 'KC KC 5D' }); g.hit(1); ok(g.F.dmg === 90 && g.st.pending.length === 1, T, 'No Way Out: Swallow Whole'); }
+  { const g = set('sand_worm', 'crime_boss', { on: 'KC KC 5D' }); g.F.dmg = 60; g.hit(1); ok(g.O.ko.includes(g.F.iid) && g.st.pending.length === 1 && !g.foe({ type: 'promote', iid: g.fb[0].iid }) && g.O.arena === g.fb[0].iid, T, 'No Way Out: Swallow Whole, then knocked out by the 40'); }
+  { const g = set('emperor', 'crime_boss', { on: 'KD KD' }); g.F.dmg = 100; g.hit(1); ok(!g.st.log.some(l => /No Way Out/.test(l)), T, 'No Way Out counted a knockout as leaving'); }
+  // its badges: what earns one, and what must not
+  { const got = (g, p) => ((g.st.tally[p == null ? g.p : p] || {}).b || {}), want = (id, g, yes, p) => ok(!!got(g, p)[id] === (yes !== false), T, `badge ${id}: ${yes === false ? 'given when it should not be' : 'not given'}`);
+    const kill = (a, b, idx, on, x, pre) => { const g = set(a, b, { on }); g.F.dmg = E.BY_ID[g.F.cid].hp - 10; if (pre) pre(g); const e = g.hit(idx, x && x(g)); ok(!e, T, `${a} against ${b}: ${e}`); return g; };
+    want('spaghettified', kill('black_hole', 'emperor', 0, 'KC', g => ({ pull: g.fb[0].iid }), g => { g.fb[0].dmg = E.BY_ID[g.fb[0].cid].hp - 10; }));
+    want('spaghettified', kill('black_hole', 'emperor', 0, 'KC'), false);
+    want('work_day', kill('dark_lord', 'chosen_one', 0, 'KD KD KD')); want('rebellion', kill('chosen_one', 'dark_lord', 0, 'KD KD KD')); want('work_day', kill('dark_lord', 'emperor', 0, 'KD KD KD'), false);
+    want('rebel_yell', kill('rebel_princess', 'emperor', 0, 'KD KD KD')); want('turned_off', kill('hacker_kid', 'ai_overlord', 0, 'KS KS KS')); want('city_limits', kill('kaiju', 'battle_mech', 0, 'KC KC KC'));
+    want('not_the_droid', kill('loyal_droid', 'kaiju', 1, 'KD KD KD')); want('red_shirt', kill('emperor', 'rookie_cadet', 0, 'KD KD KD'), true, 1 - set('emperor', 'kaiju').p);
+    { const g = kill('emperor', 'space_cowboy', 0, 'KD KD KD', null, g => { g.F.energy = K('AS 8C'); }); want('dead_mans_hand', g, true, 1 - g.p); }
+    { const g = kill('emperor', 'space_cowboy', 0, 'KD KD KD', null, g => { g.F.energy = K('AS 9C'); }); want('dead_mans_hand', g, false, 1 - g.p); }
+    { const g = set('emperor', 'kaiju', { on: 'JD QS KC' }); g.act({ type: 'endTurn' }); want('royal', g); want('to_the_moon', g, false); want('full_house', g, false); }
+    { const g = set('emperor', 'kaiju', { on: '4D 4S 4C 7H 7D' }); g.act({ type: 'endTurn' }); want('full_house', g); want('fours', g); want('flush_gordon', g, false); }
+    { const g = set('emperor', 'kaiju', { on: 'AD 2S 3C 4H' }); g.act({ type: 'endTurn' }); want('to_the_moon', g); }
+    { const g = set('emperor', 'kaiju', { on: '2D 5D 7D 9D JD' }); g.act({ type: 'endTurn' }); want('flush_gordon', g); want('to_the_moon', g, false); } }
   { const g = set('space_pirates', 'emperor', { on: 'KD' }); g.F.energy = K('AS 2C'); g.hit(0); ok(g.A.energy.length === 2 && g.A.dmg === 20 && g.F.dmg === 20 && g.A.status.rest, T, 'Boarding Party'); }
   // Crew
   { const g = set('emperor', 'kaiju', { on: 'KD QD JS' }); does('Death Sentence, three face cards', g, 1, 80); }

@@ -141,7 +141,7 @@
   // Mage's Teleport: a free rescue when the Arena Player is nearly out and no knockout is on offer
   function teleportIn(st, p, atk) {
     const P = st.players[p], me = P.arena && P.chars[P.arena];
-    if (!me || st.t.retreated || (atk && atk.ko) || hpLeft(me) > 30) return null;
+    if (!me || st.t.retreated || (atk && atk.ko) || hpLeft(me) > 30 || (def(me).leaveHurt || 0) >= hpLeft(me)) return null;
     const m = P.bench.map(i => P.chars[i]).find(c => def(c).benchTeleport && hpLeft(c) >= 50 && !E.sunk(P, c.iid));
     return m ? { type: 'teleportIn', iid: m.iid } : null;
   }
@@ -150,7 +150,7 @@
     const P = st.players[p], me = P.arena && P.chars[P.arena];
     if (!me || !me.status.possessed || st.t.retreated || me.status.noRetreat || (atk && atk.ko)) return null;
     const off = def(me).attacks[me.status.possessed - 1], cost = E.retreatCost(P, me);
-    if ((def(me).retreatHurt || 0) >= hpLeft(me)) return null; // No Way Out
+    if ((def(me).leaveHurt || 0) >= hpLeft(me)) return null; // No Way Out
     if (!off || !canPay(me, off) || (atk && atk.dmg >= off.dmg) || me.energy.length < cost) return null;
     const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => !E.sunk(P, c.iid) && def(c).attacks.some(x => x.dmg > 0 && canPay(c, x))), c => energyTotals(c).total * 2 + hpLeft(c));
     if (!t) return null;
@@ -179,6 +179,7 @@
         case 'dispel': if (foe && foe.energy.length) return { ...base, iid: foe.iid, cardId: maxBy(foe.energy, cardValue).id }; break;
         case 'rage': if (atk && atk.dmg > 0 && !atk.ko) return base; break;
         case 'teleport': {
+          if (me && (def(me).leaveHurt || 0) >= hpLeft(me)) break; // No Way Out
           if (!me || hpLeft(me) > 30 || T.retreated) break;
           const t = maxBy(P.bench.map(i => P.chars[i]).filter(c => hpLeft(c) >= 60 && !E.sunk(P, c.iid)), c => energyTotals(c).total * 2 + hpLeft(c));
           if (t) return { ...base, to: t.iid }; break;

@@ -54,10 +54,10 @@
 //   Effects: `extinction` (knocks out the target whatever its HP; with selfKO, the attacker too), `mark` (the attacker can hit that Player anywhere for
 //   the rest of the game), `undo` (the target's last attached card goes back to its owner's hand), `rewind` (heal one of your Players by
 //   what it took on the opponent's last turn), `racket` (the opponent discards a card or takes 20 more), `train` (next turn's attack does 10 more).
-// On a Player: `reviveFull`, `quickDraw` (first attack of the game doubles), `network: { n, max }` (n more per other standing Player of its class),
+// On a Player: `reviveFull`, `quickDraw: n` (first attack of the game does n more), `network: { n, max }` (n more per other standing Player of its class),
 //   `benchCls: { cls, n }` (its attacks do n more per Player of that class on your Bench), `chain: { atk, n }` (that attack does n more with a run),
 //   `hidden` (can't be hit on the Bench), `bond: { with, dmg, armor, name }` (does more and takes less while that Player is on your Bench),
-//   `bounty: id` (an Activity card for knocking that Player out), `lesson: n`, `rally: n`, `partners`, `retreatHurt: n`.
+//   `bounty: id` (an Activity card for knocking that Player out), `lesson: n`, `rally: n`, `partners`, `leaveHurt: n` (damage whenever it leaves the Arena, however that happens).
 (function (root) {
   const CLASSES = {
     magic:   { name: 'Magic', space: 'Tech',   suit: 'D', beats: 'cunning', color: '#7c4dff' },
@@ -320,9 +320,9 @@
       { name: 'Foretold', dmg: 10, total: 6, min: 3, effect: 'shellup', text: 'Takes 30 less damage next turn' },
       { name: 'Three Omens', dmg: 0, total: 15, min: 8, effect: 'triplesnap', tripsHeads: true, text: 'Flip 3 coins: 30 damage per heads. With three of a kind attached, all three are heads' } ] },
     // ---- Outlaw (♠) ----
-    { id: 'sb_space_cowboy', icon: '🤠', name: 'Space Cowboy', cls: 'cunning', hp: 100, retreat: 1, event: 'space', quickDraw: true,
-      ability: 'Quick Draw: his first attack of the game does double damage', attacks: [
-      { name: 'Straight Shooter', dmg: 30, total: 8, min: 4, runBonus: 30, text: 'Does 30 more with a run of 3 attached (3 in a row)' },
+    { id: 'sb_space_cowboy', icon: '🤠', name: 'Space Cowboy', cls: 'cunning', hp: 100, retreat: 1, event: 'space', quickDraw: 20,
+      ability: 'Quick Draw: his first attack of the game does 20 more damage', attacks: [
+      { name: 'Straight Shooter', dmg: 30, total: 8, min: 4, runBonus: 20, text: 'Does 20 more with a run of 3 attached (3 in a row)' },
       { name: 'Long Shot', dmg: 50, total: 18, min: 10, sflushDouble: true, text: 'Double damage with a straight flush attached (3 in a row, all one suit)' } ] },
     { id: 'sb_bounty_hunter', icon: '🎯', name: 'Bounty Hunter', cls: 'cunning', hp: 100, retreat: 1, event: 'space', bounty: 'sb_space_cowboy',
       ability: 'Dead or Alive: when he knocks out the Space Cowboy, you draw an Activity card', attacks: [
@@ -347,8 +347,8 @@
       ability: 'Beam Out: when attacked, flip a coin; heads, the attack does no damage', attacks: [
       { name: 'Probe', dmg: 20, total: 6, min: 0 },
       { name: 'Group Hug', dmg: 60, total: 15, min: 8 } ] },
-    { id: 'sb_crime_boss', icon: '💰', name: 'Crime Boss', cls: 'cunning', hp: 140, retreat: 3, event: 'space', retreatHurt: 40,
-      ability: 'No Way Out: when he retreats, he takes 40', attacks: [
+    { id: 'sb_crime_boss', icon: '💰', name: 'Crime Boss', cls: 'cunning', hp: 140, retreat: 3, event: 'space', leaveHurt: 40,
+      ability: 'No Way Out: whenever he leaves the Arena, in any way, he takes 40 damage', attacks: [
       { name: 'Protection Racket', dmg: 20, total: 10, min: 5, effect: 'racket', text: 'Your opponent discards a card from their hand, or this does 20 more (their choice)' },
       { name: 'Henchmen', dmg: 60, total: 20, min: 11, perBenchCls: { cls: 'cunning', n: 10 }, text: 'Does 10 more for each Outlaw on your Bench' } ] },
     { id: 'sb_space_pirates', icon: '🏴‍☠️', name: 'Space Pirates', cls: 'cunning', hp: 110, retreat: 1, event: 'space', attacks: [
