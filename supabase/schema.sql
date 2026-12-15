@@ -2357,7 +2357,7 @@ as $$
     "emperors": "Emperor''s Reserve",
     "lasertini": "Laser Martini",
     "eveningstar": "Evening Star Martini",
-    "cosmonaut": "Cosmonautopolitan",
+    "cosmonaut": "Cosmonaut Cosmo",
     "lightspeed": "Lightspeed Espresso Martini",
     "greentini": "Little Green Martini",
     "moonboots": "Dirty Moon Boots",

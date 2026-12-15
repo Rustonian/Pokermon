@@ -337,7 +337,7 @@ html[data-theme="felt"][data-felt="space"] { min-height: 100%; background:
   radial-gradient(60% 34% at 82% 16%, #c03cb866, transparent 70%),
   radial-gradient(70% 40% at 12% 48%, #3a50e466, transparent 72%),
   radial-gradient(60% 34% at 78% 84%, #6a2cc870, transparent 72%),
-  var(--fuzz), linear-gradient(170deg, #0a0a2a, #0c0922 55%, #130a30); background-attachment: fixed; }
+  var(--fuzz), linear-gradient(170deg, #0a0a2a, #0c0922 55%, #130a30), var(--bg); background-attachment: fixed; }
 
 html[data-theme="felt"] { min-height: 100%; background:
   radial-gradient(130% 70% at 50% 0%, #ffffff1c, transparent 60%),
@@ -1071,6 +1071,8 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
 .barsw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 34px 12px 0; }
 .barsw .opt { margin: 0; padding: 9px 6px; text-align: center; font-weight: 800; font-size: 14px; }
 .bmspace { --gold: #8fd8ff; }
+html .sheet-panel.sheet-panel:has(.bmspace) { background: radial-gradient(80% 40% at 85% 0%, #7a2cb84d, transparent 70%), linear-gradient(#14123a, #090820); border-color: #5a54b0; --dim: #bdbbe6; --line: #3c387c; color: #f2f1ff; }
+.bmspace .bmfoot { background: linear-gradient(#09082000, #090820 14px); }
 .bmspace .btile { background: #0d0b2ecc; }
 .bmspace .btile.on { background: #2a2478; box-shadow: 0 0 0 1px var(--gold), 0 0 14px #8fd8ff50; }
 .bmspace .bmtab.on, .bmspace .bmusual { background: #12103ad9; }

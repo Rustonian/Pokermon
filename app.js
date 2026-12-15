@@ -3799,9 +3799,9 @@
     const mine = p.id === ACCT.uid(), f = mine ? favOf(p.id) : (beerOf(p.fav_beer) ? p.fav_beer : null);
     if (!f && !mine) return '';
     const b = beerOf(f);
-    if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite draught</small><b>${esc(b.name)}</b></span></div>`;
+    if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${esc(b.name)}</b></span></div>`;
     return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true }) : beerMenu(canOrder(f) ? { uid: p.id, name: p.username, pick: f, usual: f } : { uid: p.id, name: p.username }))}>
-      ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite draught</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
+      ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
       <em>${mine ? (f ? 'Change' : 'Pick') : canOrder(f) ? 'Buy one 🪙 1' : '🛸 Space Bar'}</em></button>`;
   }
 
@@ -3825,7 +3825,7 @@
     bm.suit = bm.pick ? beerOf(bm.pick).suit : (SECT.find(s => s.suit === bm.suit) ? bm.suit : 'C');
     const sw = own ? `<div class="barsw">${[['tavern', '🍺 The Tavern'], ['space', '🛸 The Space Bar']].map(x => `<button class="opt ${bar === x[0] ? 'on' : ''}" ${son(() => { if (bar === x[0]) return; store.set('pkm-bar', x[0]); beerMenu(Object.assign({}, o, { bar: x[0], pick: null })); })}>${x[1]}</button>`).join('')}</div>` : '';
     const sym = s => E.SUIT_SYM[s];
-    const head = o.fav ? 'Pick thy favorite. It shows on your profile and sits first on the menu.'
+    const head = o.fav ? bar === 'space' ? 'Pick your favorite. It shows on your profile and sits first on the menu.' : 'Pick thy favorite. It shows on your profile and sits first on the menu.'
       : o.round ? `A round for you and ${esc(o.name)}: the same pour for both. 🪙 2, and the game log says who bought it.`
       : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : 'Pick your pour. 🪙 1 a mug.')
       : `A round for ${esc(o.name)}. 🪙 1, and the Tavern sees who bought it.`;
@@ -3884,7 +3884,7 @@
     const btn = e && e.target.closest('button');
     if (o.fav) {
       if (btn) btn.disabled = true;
-      return ACCT.setFavBeer(b.id).then(() => { SFX.play('good'); toast(`${b.name}: thy favorite.`); closeSheet(); if (app.page === 'you' && !app.mode) render(); },
+      return ACCT.setFavBeer(b.id).then(() => { SFX.play('good'); toast(`${b.name}: ${b.bar === 'space' ? 'your' : 'thy'} favorite.`); closeSheet(); if (app.page === 'you' && !app.mode) render(); },
         err => { if (btn) btn.disabled = false; const f = $('#ferr'); if (f) f.textContent = err.message; });
     }
     if (o.round) return buyRound(o.uid, o.name, b, btn);

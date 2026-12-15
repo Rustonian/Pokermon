@@ -119,7 +119,7 @@
     D('S', 'K', 'emperors', "Emperor's Reserve", 'He will know if you touched it', '2a0408 5a0a14 981e2c e06a70', 'c02838'),
     D('D', 'A', 'lasertini', 'Laser Martini', 'Cuts right through a long day', '8a0410 f0102a ff5a6a ffd0d0', 'ff3048'),
     D('D', '2', 'eveningstar', 'Evening Star Martini', 'As dry as space itself', '6a9098 b0d4d8 e0f6f4 ffffff', 'd8fffa'),
-    D('D', '3', 'cosmonaut', 'Cosmonautopolitan', 'Pink, tart and cleared for launch', '9a0a4a e4307a ff80ac ffd8e4', 'ff80ac'),
+    D('D', '3', 'cosmonaut', 'Cosmonaut Cosmo', 'Pink, tart and cleared for launch', '9a0a4a e4307a ff80ac ffd8e4', 'ff80ac'),
     D('D', '4', 'lightspeed', 'Lightspeed Espresso Martini', "You'll sleep next week", '140804 341a0c 6a3c20 c09068'),
     D('D', '5', 'greentini', 'Little Green Martini', 'It comes in peace', '1a7a1a 3ccc3c 8cff7a e4ffd8', '6aff5a'),
     D('D', '6', 'moonboots', 'Dirty Moon Boots', 'Extra olives, extra dust', '4a4c2a 888a54 c0c28c eef0cc'),

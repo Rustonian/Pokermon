@@ -21,3 +21,4 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - `account.js`, `config.js`, `supabase/schema.sql` — optional accounts, game history and leaderboard (see `supabase/SETUP.md`)
 
 Play: open the site, tap **Create game**, and send your friend the link, or tap **Play vs computer** to try it alone. Add `?local=1` to practice on one device.
+- The Space Bar's badges and drinks: `space.js` (lists), the Space Bar's badges in `engine.js`, sections 17 and 28 of `supabase/schema.sql`; its glasses and drinks in `emoji/beer/` are built by `tools/make-space-drinks.py`. Its two table tops (Nebula felt, Space sky) are in `app.js` (`SPACE_FELTS`) and `style.css`.
