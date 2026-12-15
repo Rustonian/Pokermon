@@ -92,11 +92,22 @@ drop policy if exists "matches are public" on public.matches;
 create policy "matches are public" on public.matches for select using (true);
 -- no insert/update/delete policies: only report_match() can add a match
 
--- Only the first game between two players in a day counts on the leaderboard (wins, losses, rank).
--- Days run midnight to midnight, Central time. Before Dec 8 2026 the limit was one per week (Monday to
--- Sunday), and those weeks keep counting that way so old standings don't change. Every game is still saved
--- and still counts for badges, streaks, pace, game history and the head-to-head record on a profile.
--- (The name says week for the views and functions that already call it; it returns the ranking period.)
+-- Which games count on the leaderboard (wins, losses, rank), since Dec 15 2026: the first game a pair STARTS each
+-- day, Central time. A game is judged by the day it began, so an unranked game that runs past midnight stays
+-- unranked. A ranked game that runs past midnight uses up every day it touches: no other game the pair starts on
+-- those days is ranked. Put another way, two ranked games of a pair never share a day. The answer is worked out once,
+-- when the result is saved (report_match), and kept in `ranked`.
+-- Every game is still saved and still counts for badges, pace, game history and the head-to-head record on a profile.
+alter table public.matches add column if not exists began_at timestamptz;  -- when it was dealt (from game_log, section 24)
+alter table public.matches add column if not exists ended_at timestamptz;  -- when it finished (played_at is when both reports were in)
+alter table public.matches add column if not exists ranked boolean;
+
+-- the day a moment falls in, Central time
+create or replace function public.rank_day(t timestamptz) returns date
+language sql immutable as $$ select (t at time zone 'America/Chicago')::date $$;
+
+-- The old rules, kept only to fill in `ranked` for games saved before that: the first game to FINISH each day from
+-- Dec 8 2026, and one a week (Monday to Sunday) before then. Old standings don't change.
 create or replace function public.rank_week(t timestamptz) returns timestamp
 language sql immutable as $$
   select case when t >= timestamptz '2026-12-08 00:00:00 America/Chicago'
@@ -104,17 +115,27 @@ language sql immutable as $$
               else date_trunc('week', t at time zone 'America/Chicago') end
 $$;
 
+update public.matches m set ranked = q.r
+from (select game_id, row_number() over (partition by least(winner, loser), greatest(winner, loser), public.rank_week(played_at)
+                                         order by played_at, game_id) = 1 as r from public.matches) q
+where q.game_id = m.game_id and m.ranked is null;
+
 create or replace function public.match_ranked(p_game uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select ranked from public.matches where game_id = p_game), false) $$;
+revoke all on function public.match_ranked(uuid) from public, anon, authenticated;
+
+-- would a game these two began then and finished then be ranked? Not if it shares a day with one that already is.
+create or replace function public.pair_day_free(p_a uuid, p_b uuid, p_began timestamptz, p_ended timestamptz) returns boolean
 language sql stable security definer set search_path = public
 as $$
   select not exists (
-    select 1 from public.matches m join public.matches x
-      on least(x.winner, x.loser) = least(m.winner, m.loser) and greatest(x.winner, x.loser) = greatest(m.winner, m.loser)
-     and public.rank_week(x.played_at) = public.rank_week(m.played_at)
-     and (x.played_at, x.game_id) < (m.played_at, m.game_id)
-    where m.game_id = p_game)
+    select 1 from public.matches x
+    where x.ranked and least(x.winner, x.loser) = least(p_a, p_b) and greatest(x.winner, x.loser) = greatest(p_a, p_b)
+      and public.rank_day(coalesce(x.ended_at, x.played_at)) >= public.rank_day(p_began)
+      and public.rank_day(coalesce(x.began_at, x.ended_at, x.played_at)) <= public.rank_day(p_ended))
 $$;
-revoke all on function public.match_ranked(uuid) from public, anon, authenticated;
+revoke all on function public.pair_day_free(uuid, uuid, timestamptz, timestamptz) from public, anon, authenticated;
 
 -- p_stats is the game summary from the reporter's device. It is tidied by match_stats_clean and kept
 -- on the match only when both players sent the same one; badges (section 9) are worked out from it.
@@ -128,6 +149,7 @@ declare
   mine public.match_reports;
   theirs public.match_reports;
   added int;
+  t0 timestamptz; t1 timestamptz;               -- when the game began and ended
 begin
   if me is null then raise exception 'Sign in to save games.'; end if;
   if p_game is null or p_opponent is null or p_won is null or me = p_opponent then raise exception 'Bad game report.'; end if;
@@ -145,12 +167,18 @@ begin
   if not found then return 'pending'; end if;          -- waiting for the other player's report
   if theirs.won = mine.won then return 'disputed'; end if; -- both claim the same result: not counted
 
-  insert into public.matches (game_id, winner, loser, turns, stats)
+  -- the start comes from the dealing device's clock, so it is held between the saved game's creation and the end
+  select x.ended_at, greatest(coalesce(x.began_at, g.created_at), g.created_at) into t1, t0
+    from public.game_log x left join public.games g on g.id = x.game where x.gid = p_game;
+  t1 := coalesce(t1, now()); t0 := least(coalesce(t0, t1), t1);
+
+  insert into public.matches (game_id, winner, loser, turns, stats, began_at, ended_at, ranked)
   values (p_game,
           case when mine.won then me else mine.opponent end,
           case when mine.won then mine.opponent else me end,
           greatest(mine.turns, theirs.turns),
-          case when mine.stats = theirs.stats then mine.stats end)
+          case when mine.stats = theirs.stats then mine.stats end,
+          t0, t1, public.pair_day_free(me, mine.opponent, t0, t1))
   on conflict (game_id) do nothing;
   get diagnostics added = row_count;
   if added > 0 then
@@ -172,7 +200,7 @@ begin
     exception when others then null;                   -- nor a coin problem
     end;
   end if;
-  if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not their first game together today
+  if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not the first game they started that day
   return 'recorded';
 end $$;
 revoke all on function public.report_match(uuid, uuid, boolean, int, jsonb) from public, anon;
@@ -198,9 +226,7 @@ select p.id, p.username,
         where p.id in (m3.winner, m3.loser) and m3.turns >= 4 and (m3.stats->'p'->(p.id::text)->>'ms') is not null) as pace,
        p.crest
 from public.profiles p
-join (select m0.*, row_number() over (partition by least(m0.winner, m0.loser), greatest(m0.winner, m0.loser), public.rank_week(m0.played_at)
-                                      order by m0.played_at, m0.game_id) = 1 as ranked
-      from public.matches m0) m on p.id in (m.winner, m.loser)
+join public.matches m on p.id in (m.winner, m.loser)
 group by p.id, p.username, p.crest;
 
 create or replace view public.match_list with (security_invoker = true) as
@@ -669,9 +695,7 @@ returns int
 language sql stable security definer set search_path = public
 as $$
   with m0 as (
-    select m.*, row_number() over (partition by least(m.winner, m.loser), greatest(m.winner, m.loser), public.rank_week(m.played_at)
-                                   order by m.played_at, m.game_id) = 1 as ranked
-    from public.matches m where p_skip is null or m.game_id <> p_skip),
+    select m.* from public.matches m where p_skip is null or m.game_id <> p_skip),
   lb as (
     select p.id, p.username,
            count(*) filter (where m0.winner = p.id and m0.ranked) as wins,
@@ -1506,7 +1530,8 @@ grant execute on function public.push_unsubscribe(text) to authenticated;
 -- Two kinds of chat, both live:
 --   Game chat: the two players of a saved game talk while they play, on either turn. Messages live
 --     beside the game (never inside the saved game), so chatting can't clash with a move. Only the two
---     players can read them. The newest 200 per game are kept. Live rooms (games that are not saved)
+--     players can read them. Since Dec 15 the chat belongs to the two players, not to one game: it carries
+--     on into every later game between them. The newest 200 per pair are kept. Live rooms (games that are not saved)
 --     send their chat straight between the two devices and never touch the database.
 --   The Tavern: one room for every signed-in player. The newest 500 lines are kept and the game shows
 --     the last 100. Besides what players say, a line is posted when someone orders a beer (section 17).
@@ -1535,9 +1560,16 @@ create index if not exists game_chat_user on public.game_chat (user_id);
 alter table public.game_chat enable row level security;
 revoke all on public.game_chat from anon, authenticated;
 grant select on public.game_chat to authenticated;
+-- the two players the line belongs to (p1 the smaller id), so one chat runs through all their games
+alter table public.game_chat add column if not exists p1 uuid references public.profiles (id) on delete cascade;
+alter table public.game_chat add column if not exists p2 uuid references public.profiles (id) on delete cascade;
+update public.game_chat c set p1 = least(g.host, g.guest), p2 = greatest(g.host, g.guest)
+from public.games g where g.id = c.game and g.guest is not null and c.p1 is null;
+create index if not exists game_chat_pair on public.game_chat (p1, p2, id);
+create index if not exists game_chat_p2 on public.game_chat (p2);
 drop policy if exists "players read their game chat" on public.game_chat;
 create policy "players read their game chat" on public.game_chat for select to authenticated
-  using (exists (select 1 from public.games g where g.id = game_chat.game and (select auth.uid()) in (g.host, g.guest)));
+  using ((select auth.uid()) in (p1, p2));
 
 -- say something in a saved game; returns the new message's id
 create or replace function public.game_say(p_game uuid, p_text text)
@@ -1559,9 +1591,10 @@ begin
     raise exception 'Slow down a moment.';
   end if;
   select username into nm from public.profiles where id = me;
-  insert into public.game_chat (game, user_id, name, body) values (p_game, me, coalesce(nm, 'Player'), t) returning id into nid;
-  delete from public.game_chat where game = p_game
-    and id < (select id from public.game_chat where game = p_game order by id desc offset 199 limit 1);
+  insert into public.game_chat (game, user_id, name, body, p1, p2)
+    values (p_game, me, coalesce(nm, 'Player'), t, least(g.host, g.guest), greatest(g.host, g.guest)) returning id into nid;
+  delete from public.game_chat where p1 = least(g.host, g.guest) and p2 = greatest(g.host, g.guest)
+    and id < (select id from public.game_chat where p1 = least(g.host, g.guest) and p2 = greatest(g.host, g.guest) order by id desc offset 199 limit 1);
   return nid;
 end $$;
 revoke all on function public.game_say(uuid, text) from public, anon;
@@ -1756,7 +1789,7 @@ revoke all on public.tomato_pushes from anon, authenticated;
 -- can see. Another player takes it up, the challenger says yes or no, and on yes it becomes an ordinary saved
 -- game (section 7) between the two, already seated, with the deck wearing the challenger's crest like a challenge.
 -- A duel is an ordinary game, so it is ranked when it is the pair's first game together today (midnight to
--- midnight Central, the same day rank_week uses) and a friendly otherwise. Two players with a game or a
+-- midnight Central, see pair_day_free) and a friendly otherwise. Two players with a game or a
 -- challenge going can't start another (games_pair_busy, section 7).
 -- Limits: one open gauntlet per player; it comes down after 15 minutes. A player waits on one answer at a time;
 -- a challenger who has not answered in 60 seconds can be asked by someone else instead. A player who is told no
@@ -1810,9 +1843,7 @@ as $$
   select case
     when public.is_regular(p_a) or public.is_regular(p_b)               -- a Tavern Regular (section 19): always a friendly
       then case when public.games_pair_busy(p_a, p_b) then 'busy' else 'week' end
-    when exists (select 1 from public.matches m
-                 where least(m.winner, m.loser) = least(p_a, p_b) and greatest(m.winner, m.loser) = greatest(p_a, p_b)
-                   and public.rank_week(m.played_at) = public.rank_week(now())) then 'week'
+    when not public.pair_day_free(p_a, p_b, now(), now()) then 'week'
     when public.games_pair_busy(p_a, p_b) then 'busy'
   end;
 $$;
@@ -2735,6 +2766,11 @@ from public.games g
 where g.status = 'over' and g.guest is not null
 on conflict (gid) do nothing;
 
+-- when each already saved match began and ended (section 3), as far as the log knows
+update public.matches m set began_at = least(coalesce(x.began_at, x.ended_at), x.ended_at), ended_at = x.ended_at
+from public.game_log x where x.gid = m.game_id and m.ended_at is null;
+update public.matches set began_at = played_at, ended_at = played_at where ended_at is null;
+
 -- Everything the admin's Games sheet shows, in one call.
 --   live:  games in progress, open challenges and rooms waiting for a friend
 --   done:  finished games, newest first, p_limit at a time (p_before pages back). kind is
@@ -2758,8 +2794,7 @@ begin
   with fin as (
     select m.game_id as gid, m.played_at as at, m.winner as w, m.loser as l, null::text as w_was, null::text as l_was,
            true as decided, m.turns, m.stats->>'mode' as mode, coalesce(m.stats->>'forfeit', '') = 'true' as forfeit,
-           case when row_number() over (partition by least(m.winner, m.loser), greatest(m.winner, m.loser), public.rank_week(m.played_at)
-                                        order by m.played_at, m.game_id) = 1 then 'ranked' else 'repeat' end as kind,
+           case when m.ranked then 'ranked' else 'repeat' end as kind,
            m.stats->'p'->(m.winner::text)->'team' as w_team, m.stats->'p'->(m.loser::text)->'team' as l_team,
            m.stats->'p'->(m.winner::text)->'left' as w_left, m.stats->'p'->(m.loser::text)->'left' as l_left,
            m.stats->'p'->(m.winner::text)->'ms' as w_ms, m.stats->'p'->(m.loser::text)->'ms' as l_ms
@@ -2844,8 +2879,8 @@ revoke all on public.game_chat_reacts from anon, authenticated;
 grant select on public.game_chat_reacts to authenticated;
 drop policy if exists "players read their game chat reactions" on public.game_chat_reacts;
 create policy "players read their game chat reactions" on public.game_chat_reacts for select to authenticated
-  using (exists (select 1 from public.game_chat c join public.games g on g.id = c.game
-                 where c.id = game_chat_reacts.line_id and (select auth.uid()) in (g.host, g.guest)));
+  using (exists (select 1 from public.game_chat c
+                 where c.id = game_chat_reacts.line_id and (select auth.uid()) in (c.p1, c.p2)));
 
 -- react to a message in one of your games, or take the reaction back. Returns true when it is now on
 create or replace function public.game_react(p_id bigint, p_kind text)
@@ -2856,8 +2891,8 @@ declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   if p_kind not in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh') then raise exception 'Unknown reaction.'; end if;
-  if not exists (select 1 from public.game_chat c join public.games g on g.id = c.game
-                 where c.id = p_id and me in (g.host, g.guest)) then raise exception 'That message is gone.'; end if;
+  if not exists (select 1 from public.game_chat c
+                 where c.id = p_id and me in (c.p1, c.p2)) then raise exception 'That message is gone.'; end if;
   if exists (select 1 from public.game_chat_reacts where line_id = p_id and user_id = me and kind = p_kind) then
     delete from public.game_chat_reacts where line_id = p_id and user_id = me and kind = p_kind;
     return false;

@@ -153,7 +153,7 @@
     if (stats) args.p_stats = stats;
     const { data, error } = await sb.rpc('report_match', args);
     if (error) fail(error);
-    return data; // 'recorded' | 'repeat' (saved, not their first game together today) | 'pending' | 'disputed' | 'unranked'
+    return data; // 'recorded' | 'repeat' (saved, not the first game they started that day) | 'pending' | 'disputed' | 'unranked'
   };
   A.leaderboard = async () => {
     const { data, error } = await sb.from('leaderboard').select() // every column: crest is there once the database has it
@@ -194,12 +194,12 @@
     return data || [];
   };
 
-  // my ranked games from the last 9 days (game id, when, both players): enough to tell which pairs have
-  // already had their one leaderboard game today
+  // my saved games from the last 60 days (when each ended and whether it was ranked), newest first: enough to tell
+  // whether a game in progress, or one started now, is a pair's ranked game
   A.recentMatches = async id => {
-    const since = new Date(Date.now() - 9 * 864e5).toISOString();
-    const { data, error } = await sb.from('matches').select('game_id, played_at, winner, loser')
-      .or(`winner.eq.${id},loser.eq.${id}`).gte('played_at', since).order('played_at', { ascending: true }).limit(500);
+    const since = new Date(Date.now() - 60 * 864e5).toISOString();
+    const { data, error } = await sb.from('matches').select('game_id, ended_at, ranked, winner, loser')
+      .or(`winner.eq.${id},loser.eq.${id}`).gte('played_at', since).order('played_at', { ascending: false }).limit(1000);
     if (error) fail(error);
     return data || [];
   };
@@ -289,8 +289,10 @@
 
   // Chat (section 13 of schema.sql). Game chat: the two players of a saved game. The Tavern: every signed-in player.
   const CHAT_COLS = 'id, user_id, name, body, created_at';
-  A.gameChat = async id => {
-    const { data, error } = await sb.from('game_chat').select(CHAT_COLS).eq('game', id).order('id', { ascending: false }).limit(100);
+  // a game's chat is the two players' chat: it runs through every game between them
+  A.gameChat = async (a, b) => {
+    const [p1, p2] = [a, b].sort(); // lowercase ids: the same order the database's least() and greatest() use
+    const { data, error } = await sb.from('game_chat').select(CHAT_COLS + ', game').eq('p1', p1).eq('p2', p2).order('id', { ascending: false }).limit(100);
     if (error) fail(error);
     return (data || []).reverse();
   };

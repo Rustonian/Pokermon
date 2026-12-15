@@ -252,7 +252,7 @@
     const what = g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
       : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
     const oppId = seat ? g.host : g.guest;
-    const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid) : null;
+    const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
     const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
     return pinWrap(g, `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
       <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`);
@@ -1258,7 +1258,7 @@
         : g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
         : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
       const oppId = seat ? g.host : g.guest;
-      const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid) : null;
+      const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
       const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
       return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
         <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`;
@@ -1266,7 +1266,7 @@
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
   // board, so finished games are also reported from the home screen list.
-  // 'repeat' is a saved game that doesn't count on the leaderboard (not the pair's first game today): it still earns badges
+  // 'repeat' is a saved game that doesn't count on the leaderboard (not the first game the pair started that day): it still earns badges
   const saved = s => s === 'recorded' || s === 'repeat';
   function markReported(gid) { const r = store.get('pkm-reported') || []; if (!r.includes(gid)) { r.push(gid); store.set('pkm-reported', r.slice(-60)); } }
   function reportFinished(list) {
@@ -2601,12 +2601,13 @@
   // ---------- live chat in a game ----------
   // Either player can talk at any time, on either turn. Chat lives beside the game, never inside it, so a
   // message can't clash with a move. A saved game keeps its chat in the database (game_say, section 13 of
-  // schema.sql); a live room sends it straight between the two devices. Not in games against the computer.
+  // schema.sql), where it belongs to the two players: it carries on into every later game between them; a live room sends it straight between the two devices. Not in games against the computer.
   // (The old one-line-per-turn chat still shows in the log of games that used it.)
   const CHAT_MAX = 200;
   const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, sending: false, rx: [], rxLoaded: false, pick: null };
   function chatKey() { return app.mode === 'cloud' && cloud.id ? 'c:' + cloud.id : (app.mode === 'host' || app.mode === 'guest') && app.code ? 'r:' + app.code : null; }
-  const chatSeenKey = k => 'pkm-chatseen-' + k;
+  // the last message seen on this device: one mark per opponent for saved games (the chat runs through all of them)
+  const chatSeenKey = k => 'pkm-chatseen-' + (k && k[0] === 'c' && cloudOpp() ? 'p:' + ACCT.uid() + ':' + cloudOpp() : k);
   const chatRoomKey = k => 'pkm-chat-' + k;
   function chatTidy(t) { return Array.from(String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, CHAT_MAX).join('').trim(); }
   // the chat for the game on screen: switches over (and loads) when the game changes
@@ -2627,16 +2628,18 @@
   function chatMine(m) { return m.c ? m.u === ACCT.uid() : m.s === app.seat; }
   // a saved game's chat from the database. quiet: a refresh, so news from the other player gets a toast
   function chatLoad(quiet) {
-    const k = gchat.key, id = cloud.id;
-    if (!k || k[0] !== 'c') return;
+    const k = gchat.key, id = cloud.id, opp = cloudOpp();
+    if (!k || k[0] !== 'c' || !opp) return;
     if (gchat.busy) { gchat.again = true; return; }
     gchat.busy = true;
-    ACCT.gameChat(id).then(rows => {
+    ACCT.gameChat(ACCT.uid(), opp).then(rows => {
       gchat.busy = false;
       if (gchat.key !== k) return;
       const before = gchat.list.length ? gchat.list[gchat.list.length - 1].n : 0, first = !gchat.loaded;
       gchat.loaded = true;
       gchat.list = rows.map(r => ({ c: 1, n: r.id, u: r.user_id, name: r.name, body: r.body, at: Date.parse(r.created_at) }));
+      // first time here since the chat began to carry over: what was said in earlier games is not news
+      if (store.get(chatSeenKey(k)) == null) store.set(chatSeenKey(k), Math.max(store.get('pkm-chatseen-' + k) || 0, ...rows.filter(r => r.game !== id).map(r => r.id)));
       const fresh = gchat.list.filter(m => m.n > before && !chatMine(m));
       chatArrived(quiet && !first ? fresh : []);
       chatRxLoad(k, quiet);
@@ -4217,9 +4220,9 @@
     }, e => { rep.status = 'error'; rep.err = e.message; if (app.mode) render(); });
     send();
   }
-  // ----- does this game count? Only a pair's first game in a day (midnight to midnight, Central time) counts on the
-  // leaderboard (match_ranked in schema.sql; before Dec 8 2026 it was one a week). The answer comes from my ranked
-  // games of the last 9 days.
+  // ----- does this game count? The first game a pair starts each day (Central time) counts on the leaderboard. It is
+  // judged by the day it began, and a ranked game that runs past midnight uses up every day it touches (pair_day_free
+  // in schema.sql). The answer comes from my saved games of the last 60 days.
   const rk = { rows: null, at: 0, busy: false, uid: null };
   function loadRecent(force) {
     const me = ACCT.enabled && ACCT.uid();
@@ -4232,34 +4235,34 @@
       if (changed) { if (app.mode && app.view) render(); else if (!app.mode && !app.page) renderLobby(); }
     }, () => { rk.busy = false; rk.at = Date.now() - 45000; });
   }
-  // the ranking period a moment falls in, as 'YYYY-MM-DD': its day, Central time, from Dec 8 2026 (midnight
-  // Central = 06:00 UTC); the Monday of its week before then. Matches rank_week in schema.sql.
-  const DAILY_FROM = Date.UTC(2026, 11, 8, 6);
-  function rankWeek(t) {
-    const d = new Date(t), daily = d.getTime() >= DAILY_FROM, f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' });
-    const x = Object.fromEntries(f.formatToParts(d).map(p => [p.type, p.value]));
-    const back = daily ? 0 : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(x.weekday);
-    return new Date(Date.UTC(+x.year, +x.month - 1, +x.day - back)).toISOString().slice(0, 10);
+  // the day a moment falls in, Central time, as 'YYYY-MM-DD'. Matches rank_day in schema.sql.
+  const RANK_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' });
+  function rankDay(t) { return RANK_DAY.format(new Date(t)); }
+  // when a game began: the moment it was dealt, never before its saved row was made or after now (as report_match has it)
+  function beganAt(meta, row) {
+    const made = row && row.created_at ? Date.parse(row.created_at) : 0;
+    return Math.min(Date.now(), Math.max((meta && meta.at) || 0, made) || Date.now());
   }
-  // true: this game against opp counts on the leaderboard; false: a friendly; null: not known yet
-  function gameCounts(opp, gid) {
+  // true: this game against opp counts on the leaderboard; false: a friendly; null: not known yet.
+  // began: when it started (left out: a game started now)
+  function gameCounts(opp, gid, began) {
     if (isReg(opp)) return false; // a Tavern Regular: always a friendly
     loadRecent();
     if (!rk.rows || rk.uid !== ACCT.uid() || !opp) return null;
     const pair = rk.rows.filter(x => x.winner === opp || x.loser === opp);
     const self = gid && pair.find(x => x.game_id === gid);
-    const wk = rankWeek(self ? self.played_at : Date.now());
-    return !pair.some(x => x !== self && rankWeek(x.played_at) === wk &&
-      (!self || x.played_at < self.played_at || (x.played_at === self.played_at && x.game_id < self.game_id)));
+    if (self) return !!self.ranked; // finished and saved: the database has decided
+    const day = rankDay(began || Date.now());
+    return !pair.some(x => x.ranked && rankDay(x.ended_at) >= day);
   }
   // the trophy in the middle of the top bar: lit when this game counts, faded when it is a friendly
   function rankBadge(v) {
     const r = rankInfo(v);
     if (!r || !r.ranked) return '';
-    const c = gameCounts(r.opp, r.gid), O = esc(v.players[1 - v.me].name);
+    const c = gameCounts(r.opp, r.gid, beganAt(v.meta, app.mode === 'cloud' ? cloud.row : null)), O = esc(v.players[1 - v.me].name);
     if (c == null) return '';
-    const tip = c ? `Ranked: your first game against ${O} today. It counts on the leaderboard.`
-      : `Friendly: only your first game against ${O} each day counts on the leaderboard. Your next ranked game against them can be played tomorrow (from midnight Central).`;
+    const tip = c ? `Ranked: the first game you and ${O} started that day. It counts on the leaderboard, even if it runs past midnight.`
+      : `Friendly: only the first game you and ${O} start each day counts on the leaderboard. This one stays a friendly even if it runs past midnight. The next one you start tomorrow (from midnight Central) is ranked.`;
     return `<span class="rkd ${c ? '' : 'off'}" role="img" aria-label="${tip}" data-tip="${tip}">🏆</span>`;
   }
   // coins for a game (section 16): ranked win 2, ranked loss 1, unranked win 1; a forfeit pays only a ranked winner (1)
@@ -4279,7 +4282,7 @@
     const O = v.players[1 - v.me];
     const txt = {
       recorded: `Ranked game saved to the leaderboard.${gameCoins(v, true)}`,
-      repeat: `Game saved. Only your first game against ${esc(O.name)} each day counts on the leaderboard, so this one doesn't change the rankings.${gameCoins(v, false)}`,
+      repeat: `Game saved. Only the first game you and ${esc(O.name)} start each day counts on the leaderboard, so this one doesn't change the rankings.${gameCoins(v, false)}`,
       sending: 'Saving ranked result…',
       pending: rep.tries >= 8 ? `Waiting for ${esc(O.name)}'s device to confirm the result.` : 'Saving ranked result…',
       disputed: "This result wasn't counted because the two devices disagreed.",
@@ -4902,8 +4905,8 @@
   // how the leaderboard works: one list for the Ranks tab's sheet and the Rules page
   function rankRulesHtml() {
     return `<ul class="earn"><li><b>Your rank</b> is your number of ranked wins. Ties go to the player with fewer losses.</li>
-        <li><b>Ranked games:</b> your first game against each player each day. A new day starts at midnight Central.</li>
-        <li><b>Friendlies:</b> any more games against that player the same day, games against Tavern Regulars, and tournament games. They're saved to your match history but don't change the rankings.</li>
+        <li><b>Ranked games:</b> the first game you start against each player each day. A new day starts at midnight Central. If a ranked game runs past midnight, it's your ranked game for the new day too.</li>
+        <li><b>Friendlies:</b> any more games you start against that player the same day (they stay friendlies even if they finish the next day), games against Tavern Regulars, and tournament games. They're saved to your match history but don't change the rankings.</li>
         <li><b>A forfeit</b> counts as a loss.</li>
         <li><b>Badges</b> are earned in ranked games only.</li>
         <li>In a game, the 🏆 between the two names is gold when the game counts and grey when it won't.</li></ul>`;
@@ -4924,7 +4927,7 @@
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, small, after their name: tap or hover one to read how it was won
     const lbTro = r => (r.trophies || []).length ? ` <span class="lbtros">${r.trophies.map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
-    return `<p class="lbnote">Ranked by wins. Only your first game against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
+    return `<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
