@@ -3023,3 +3023,78 @@ begin
 end $$;
 revoke all on function public.arcade_score(bigint, int) from public, anon;
 grant execute on function public.arcade_score(bigint, int) to authenticated;
+
+-- 27. Tournament emails ----------------------------------------------------------
+-- Emails to the players in a daily tournament, sent by the Edge Function tourney-email (Resend), which pg_cron calls
+-- every 10 minutes. The database decides who is due what; the function only writes the email and sends it. Kinds:
+--   start  8 AM on Day 1: the bracket is drawn, and who you play today (or that you have a first-round bye)
+--   match  8 AM on a later day you have a match: who you play, and whether a loss puts you out
+--   out    the 8 AM after your second loss (the player who finishes third gets the trophy email instead)
+--   trophy the tournament is over and you placed: gold, silver or bronze
+-- Nothing goes out between 9 PM and 8 AM, or to anyone with emails switched off. tourney_mails has one row per email,
+-- claimed before it is sent, so nobody gets the same one twice.
+create table if not exists public.tourney_mails (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('start', 'match', 'out', 'trophy')),
+  ref text not null default '',                 -- match: the match id
+  sent_at timestamptz not null default now(),
+  primary key (tourney, user_id, kind, ref)
+);
+alter table public.tourney_mails enable row level security;   -- no policies: only the functions below touch it
+revoke all on public.tourney_mails from anon, authenticated;
+
+-- every email due at p_now that has not been sent
+create or replace function public.tourney_mail_due(p_now timestamptz default now())
+returns table (tourney uuid, user_id uuid, kind text, ref text, data jsonb)
+language sql stable security definer set search_path = public
+as $$
+  with t as (
+    select x.*, (p_now at time zone x.tz)::date as today, extract(hour from p_now at time zone x.tz)::int as hr
+    from public.tourneys x where x.daily and x.day1 is not null and x.status in ('live', 'done')
+  ), open as (select * from t where hr >= open_hour and hr < 21),
+  mine as (   -- each player's match today, if it can be played now
+    select m.tourney, u.id as user_id, m.id, m.bracket, m.round, m.game, u.id = m.p1 as first,
+      (select username from public.profiles where id = case when u.id = m.p1 then m.p2 else m.p1 end) as foe
+    from public.tourney_matches m cross join lateral (values (m.p1), (m.p2)) u(id)
+    where m.p1 is not null and m.p2 is not null and m.winner is null and m.game is not null and m.opens_at <= p_now and m.due_at > p_now
+  ), due as (
+    select t.id as tourney, e.user_id, 'start'::text as kind, ''::text as ref,
+      jsonb_build_object('foe', mine.foe, 'game', mine.game, 'seed', e.seed, 'players', (select count(*) from public.tourney_entries c where c.tourney = t.id),
+        'next', (select min(m.day) from public.tourney_matches m where m.tourney = t.id and m.winner is null and m.done_at is null and e.user_id in (m.p1, m.p2))) as data
+    from open t join public.tourney_entries e on e.tourney = t.id left join mine on mine.tourney = t.id and mine.user_id = e.user_id
+    where t.status = 'live' and t.today = t.day1
+      and (mine.foe is not null or exists (select 1 from public.tourney_matches b   -- a match today, or a true bye; nothing if today's match is already over
+        where b.tourney = t.id and b.bracket = 'W' and b.round = 1 and e.user_id in (b.p1, b.p2) and (b.p1 is null or b.p2 is null)))
+    union all
+    select t.id, mine.user_id, 'match', mine.id, jsonb_build_object('foe', mine.foe, 'game', mine.game, 'bracket', mine.bracket, 'round', mine.round, 'first', mine.first)
+    from open t join mine on mine.tourney = t.id
+    where t.status = 'live' and t.today > t.day1
+    union all
+    select t.id, m.loser, 'out', '', jsonb_build_object('foe', (select username from public.profiles where id = m.winner))
+    from open t join public.tourney_matches m on m.tourney = t.id
+    where m.bracket = 'L' and m.loser is not null and m.win_to <> 'F1' and (m.done_at at time zone t.tz) < t.today and p_now - m.done_at < interval '2 days'
+    union all
+    select t.id, y.user_id, 'trophy', '', jsonb_build_object('place', y.place, 'coins', coalesce((t.prizes->>y.place::text)::int, 0))
+    from open t join public.trophies y on y.tourney = t.id
+    where t.status = 'done' and p_now - t.ended_at < interval '2 days'
+  )
+  select d.tourney, d.user_id, d.kind, d.ref, d.data || jsonb_build_object('name', p.username, 'title', x.name, 'day1', x.day1)
+  from due d join public.profiles p on p.id = d.user_id join public.tourneys x on x.id = d.tourney
+  where p.emails and not exists (select 1 from public.regulars r where r.id = d.user_id)
+    and not exists (select 1 from public.tourney_mails s where s.tourney = d.tourney and s.user_id = d.user_id and s.kind = d.kind and s.ref = d.ref)
+  order by d.kind, p.username
+$$;
+revoke all on function public.tourney_mail_due(timestamptz) from public, anon, authenticated;
+grant execute on function public.tourney_mail_due(timestamptz) to service_role;
+grant select, insert, delete on public.tourney_mails to service_role;
+
+-- the function is called without a key, on purpose: it takes no input and can only send what is due, once
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-email';
+    perform cron.schedule('tourney-email', '*/10 * * * *', $job$
+      select net.http_post(url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/tourney-email', body := '{}'::jsonb)
+      where exists (select 1 from public.tourney_mail_due()) $job$);
+  end if;
+end $$;

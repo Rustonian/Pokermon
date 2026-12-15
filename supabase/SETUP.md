@@ -117,10 +117,23 @@ leaderboard. The game calls it after every challenge and carries on whether or n
    (default `Motley52 <duel@motley52.com>`) and `SITE_URL`.
 3. Deploy the function (`supabase functions deploy challenge-email`), leaving JWT verification on.
 
+## Tournament emails
+
+`supabase/functions/tourney-email` writes to the players in a daily tournament (the Christmas Tournament): the bracket
+and today's opponent at 8 AM on Day 1, the opponent each morning they have a match, a farewell the morning after their
+second loss, and a trophy email for the top three. `mail.ts` holds the words. Who is due what, and that nobody gets one twice,
+is section 27 of `schema.sql` (`tourney_mail_due`, `tourney_mails`). Only 8 AM to 9 PM Central, never with emails off.
+
+1. Release the site first: the pictures are in `icons/mail/` on motley52.com.
+2. Deploy with JWT verification **off**: `supabase functions deploy tourney-email --no-verify-jwt`. It takes no input.
+3. Run section 27 of `schema.sql`: it schedules the job `tourney-email` every 10 minutes.
+- **See who is due right now:** `select * from tourney_mail_due();`
+- **Stop them:** `select cron.unschedule('tourney-email');`
+
 ## The Emails switch
 
 - `profiles.emails` is each player's own switch (Profile > Emails: on / off). When it is off, challenge
-  emails are not sent to them.
+  and tournament emails are not sent to them.
 
 ## Turn notifications
 

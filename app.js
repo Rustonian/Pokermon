@@ -23,23 +23,32 @@
   const CARDS = [['classic', 'Classic'], ['cb', 'Colorblind']];
   const FELTS = [['green', 'Green felt', '#1f6b48'], ['purple', 'Purple felt', '#3d3275'], ['blue', 'Blue felt', '#1f5282'], ['red', 'Burgundy felt', '#7c2736'],
     ['midnight', 'Midnight felt', '#1b1d22'], ['sage', 'Sage wool', '#a9bfa6'], ['tavern', 'Candlelit tavern', '#3a2010']];
+  // The Christmas table: red felt with falling snow (.snow in style.css). It is only offered while the Christmas deck is
+  // dealt (SEASON in data.js), and everyone starts on it then, whatever table they had. A table picked during the season
+  // is kept apart (pkm-felt-xmas), so when the season ends each player is back on the table they had before it.
+  const XFELT = ['xmas', 'Christmas felt, with snow', '#a5161f'];
+  const snowy = () => E.season() === 'xmas';
+  const felts = () => (snowy() ? [XFELT, ...FELTS] : FELTS);
+  const feltKey = () => (snowy() ? 'pkm-felt-xmas' : 'pkm-felt');
   // People who were on the old dark Terminal skin start on Colorblind cards, the closest thing to it.
   function curCards() { const c = store.get('pkm-cards'); return CARDS.some(x => x[0] === c) ? c : store.get('pkm-skin') === 'terminal' ? 'cb' : 'classic'; }
-  function curFelt() { const f = store.get('pkm-felt'); return FELTS.some(x => x[0] === f) ? f : 'green'; }
+  function curFelt() { const f = store.get(feltKey()), L = felts(); return L.some(x => x[0] === f) ? f : L[0][0]; }
   function applyTheme() {
-    const fl = FELTS.find(x => x[0] === curFelt()), de = document.documentElement;
+    const fl = felts().find(x => x[0] === curFelt()), de = document.documentElement;
     de.dataset.theme = 'felt';
     de.dataset.cards = curCards();
     de.dataset.felt = fl[0];
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = fl[2];
   }
   applyTheme();
+  // a page left open over the midnight the season starts or ends changes its table by itself
+  setInterval(() => { if (document.documentElement.dataset.felt !== curFelt()) applyTheme(); }, 30000);
   function cardsPicker(reg, after) {
     return `<div class="themes">${CARDS.map(c => `<button class="opt ${curCards() === c[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-cards', c[0]); applyTheme(); after(); })}>${c[1]}</button>`).join('')}</div>`;
   }
   function feltPicker(reg, after) {
-    return `<div class="felts">${FELTS.map(f => `<button class="fsw ${f[0]} ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]}" title="${f[1]}" ${reg(() => { store.set('pkm-felt', f[0]); applyTheme(); after(); })}></button>`).join('')}</div>
-      <p class="muted" style="margin:6px 0 0">${FELTS.find(f => f[0] === curFelt())[1]}</p>`;
+    return `<div class="felts">${felts().map(f => `<button class="fsw ${f[0]} ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]}" title="${f[1]}" ${reg(() => { store.set(feltKey(), f[0]); applyTheme(); after(); })}></button>`).join('')}</div>
+      <p class="muted" style="margin:6px 0 0">${felts().find(f => f[0] === curFelt())[1]}</p>`;
   }
   function lookPicker(reg, after) {
     return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}
@@ -150,7 +159,7 @@
   function chooseFaceDown(title, n, sub) {
     return new Promise(res => {
       const ids = Array.from({ length: n }, (_, i) => son(() => { closeSheet(); res(i); }));
-      openSheet(`<h3>${esc(title)}</h3>${sub ? `<p>${sub}</p>` : ''}<div class="fan pickfan">${ids.map(a => `<button class="fcard" ${a} aria-label="Face-down card"><div class="ff fback"></div></button>`).join('')}</div>
+      openSheet(`<h3>${esc(title)}</h3>${sub ? `<p>${sub}</p>` : ''}<div class="fan pickfan">${ids.map(a => `<button class="fcard" ${a} aria-label="Face-down card"><div class="ff fback${app.view && app.view.xmas ? " candy" : ""}"></div></button>`).join('')}</div>
         <button class="btn ghost" ${son(() => { closeSheet(); res(null); })}>Cancel</button>`, () => res(null));
     });
   }
@@ -2106,8 +2115,8 @@
       key = 'pick' + pk.id; cls += ' light';
       html = `<div class="coinbox pickbox" data-ov="pick"><div class="evwho">${app.mode === 'local' ? `${who} takes a card from ${from}` : mine ? `You take a card from ${from}` : `${who} takes one of your cards`}</div>
         <div class="fan${pk.n > 6 ? ' many' : ''}">${Array.from({ length: pk.n }, (_, i) => i === pk.slot
-          ? `<div class="fcard picked" style="--i:${i};--mid:${(pk.n - 1) / 2}"><div class="ff fback"></div><div class="ff ffront">${cardFace(pk.card)}</div></div>`
-          : `<div class="fcard" style="--i:${i};--mid:${(pk.n - 1) / 2}"><div class="ff fback"></div></div>`).join('')}</div>
+          ? `<div class="fcard picked" style="--i:${i};--mid:${(pk.n - 1) / 2}"><div class="ff fback${app.view && app.view.xmas ? " candy" : ""}"></div><div class="ff ffront">${cardFace(pk.card)}</div></div>`
+          : `<div class="fcard" style="--i:${i};--mid:${(pk.n - 1) / 2}"><div class="ff fback${app.view && app.view.xmas ? " candy" : ""}"></div></div>`).join('')}</div>
         <div class="coinres">${esc(E.cardLabel(pk.card))}</div></div>`;
     } else if (v && app.box) {
       const ev = app.box, who = v.players[ev.by].name;
@@ -4451,7 +4460,9 @@
   // The draw pile. In a game that began as a challenge, or a rematch, the deck back is the challenger's crest pattern in
   // their two crest colors, without the crest itself (the challenger is `meta.by`, who clicked Rematch first, else the host, seat 0). The count is in
   // their crest's center color with the same outline as their letter or icon. Every other game keeps the normal deck.
+  // A game dealt from the Christmas deck has the candy cane back instead, challenge or not.
   function deckPile(v, n) {
+    if (v.xmas) return `<div class="deckpile candy" id="deckpile" title="Draw pile"><i><b>${n}</b><span>deck</span></i></div>`;
     const u = CR && ACCT.enabled && v.meta && v.meta.chal && v.meta.uids, who = u && (u.includes(v.meta.by) ? v.meta.by : u[0]), p = who ? profOf(who) : null;
     if (!p) return `<div class="deckpile" id="deckpile" title="Draw pile"><b>${n}</b><span>deck</span></div>`;
     const c = CR.clean(p.crest) || CR.defaultFor(p.id);
@@ -4748,7 +4759,7 @@
   function showSettings() {
     const inGame = !!app.mode, redo = () => { if (!app.mode) render(); showSettings(); };
     openSheet(`<h3>⚙️ Settings</h3>
-      ${signedIn() ? `<p class="step">Notices</p><div class="sets">${setRow('Emails', 'Challenges from other players', myEmails(), toggleEmails)}${pushRow()}</div>` : ''}
+      ${signedIn() ? `<p class="step">Notices</p><div class="sets">${setRow('Emails', 'Challenges and tournament news', myEmails(), toggleEmails)}${pushRow()}</div>` : ''}
       <p class="step">Look and sound</p>
       ${SFX.supported ? `<div class="sets">${setRow('Sound', 'Cards, hits, coin flips and chat', !SFX.muted(), () => { SFX.setMuted(!SFX.muted()); showSettings(); })}</div>` : ''}
       ${lookPicker(son, redo)}

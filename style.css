@@ -1793,3 +1793,33 @@ html.desk #app:has(> .tabbar.ingame) .dgame { padding-left: calc(max(-24px, 50% 
 .tavmus.tavdra { justify-self: start; opacity: 1; }
 .tshead .tavdra { flex: none; }
 .tshead:has(.tavdra) { margin-bottom: 8px; }
+
+/* Christmas table (December 16 through 25, the days the Christmas deck is dealt): red felt, with snow falling between
+   the felt and the cards. Three sheets of flakes slide down at different speeds; each one moves exactly one tile, so it loops.
+   Only transforms move, so it costs a phone next to nothing. */
+[data-theme="felt"][data-felt="xmas"] { --bg: #a5161f; --bg2: #7a0e16; --panel: #8a121a; --line: #d9606a; --dim: #f7d3d0; --nap: none; }
+[data-theme="felt"][data-felt="xmas"] .side { background: #00000029; }
+[data-theme="felt"][data-felt="xmas"] .side.opp { border-color: #f2d28cb3; }
+[data-theme="felt"][data-felt="xmas"] .side.mine { border-color: #ffffffb3; }
+[data-theme="felt"][data-felt="xmas"] .side.opp .bench-label { color: #ffe3a8; }
+[data-theme="felt"][data-felt="xmas"] .side.mine .bench-label { color: #fff; }
+[data-theme="felt"][data-felt="xmas"] .logstrip, html.desk[data-theme="felt"][data-felt="xmas"] .dbox { background: #5f0d14f2; } /* no flakes behind the words */
+[data-felt="xmas"] .suits .r { color: #ffb9b9; }
+.fsw.xmas { background: radial-gradient(circle at 30% 28%, #fff 2.5px, #fff0 3.5px), radial-gradient(circle at 68% 40%, #fff 3px, #fff0 4px), radial-gradient(circle at 40% 70%, #fff 3px, #fff0 4px), #a5161f; }
+.snow { display: none; }
+[data-felt="xmas"] .snow { display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
+.snow i { position: absolute; left: -60px; right: -60px; top: calc(-1 * var(--t)); bottom: 0; background-size: var(--t) var(--t); animation: snowfall var(--s) linear infinite; will-change: transform; }
+.snow i:nth-child(1) { --t: 260px; --s: 26s; --x: 14px; background-image: radial-gradient(circle at 247px 21px, #ffffffb3 1.1px, #fff0 2.5px), radial-gradient(circle at 185px 126px, #ffffffb3 1.0px, #fff0 2.2px), radial-gradient(circle at 238px 107px, #ffffffb3 0.9px, #fff0 1.9px), radial-gradient(circle at 53px 92px, #ffffffb3 1.0px, #fff0 2.2px), radial-gradient(circle at 162px 16px, #ffffffb3 1.0px, #fff0 2.2px), radial-gradient(circle at 102px 11px, #ffffffb3 0.9px, #fff0 1.9px), radial-gradient(circle at 25px 50px, #ffffffb3 0.8px, #fff0 1.9px), radial-gradient(circle at 217px 227px, #ffffffb3 0.9px, #fff0 1.9px), radial-gradient(circle at 149px 172px, #ffffffb3 1.1px, #fff0 2.4px); }
+.snow i:nth-child(2) { --t: 340px; --s: 21s; --x: -22px; background-image: radial-gradient(circle at 271px 221px, #ffffffcc 1.6px, #fff0 3.6px), radial-gradient(circle at 146px 17px, #ffffffcc 1.4px, #fff0 3.1px), radial-gradient(circle at 9px 220px, #ffffffcc 1.7px, #fff0 3.7px), radial-gradient(circle at 180px 156px, #ffffffcc 1.6px, #fff0 3.6px), radial-gradient(circle at 64px 48px, #ffffffcc 1.3px, #fff0 2.9px), radial-gradient(circle at 186px 249px, #ffffffcc 1.5px, #fff0 3.4px), radial-gradient(circle at 261px 57px, #ffffffcc 1.6px, #fff0 3.6px), radial-gradient(circle at 319px 284px, #ffffffcc 1.6px, #fff0 3.5px); }
+.snow i:nth-child(3) { --t: 460px; --s: 17s; --x: 34px; background-image: radial-gradient(circle at 407px 243px, #ffffffd9 2.4px, #fff0 5.3px), radial-gradient(circle at 306px 42px, #ffffffd9 2.3px, #fff0 5.1px), radial-gradient(circle at 330px 409px, #ffffffd9 2.4px, #fff0 5.4px), radial-gradient(circle at 173px 39px, #ffffffd9 2.0px, #fff0 4.5px), radial-gradient(circle at 27px 237px, #ffffffd9 2.3px, #fff0 5.0px), radial-gradient(circle at 77px 336px, #ffffffd9 1.9px, #fff0 4.3px); }
+@keyframes snowfall { 0% { transform: translate(0, 0); } 25% { transform: translate(var(--x), calc(var(--t) * .25)); } 50% { transform: translate(0, calc(var(--t) * .5)); } 75% { transform: translate(calc(var(--x) * -1), calc(var(--t) * .75)); } 100% { transform: translate(0, var(--t)); } }
+@media (prefers-reduced-motion: reduce) { .snow i { animation: none; } }
+
+/* the Christmas deck's back: candy cane stripes, a wide red one and a thin one, on white */
+.deckpile.candy, .fback.candy { background: repeating-linear-gradient(45deg, #fffaf5 0 4px, #cf1b28 4px 11px, #fffaf5 11px 14px, #cf1b28 14px 15.5px); border-color: #fffaf5; }
+.deckpile.candy { color: #fff; }
+.deckpile.candy i { display: flex; flex-direction: column; align-items: center; font-style: normal; font-weight: 800; padding: 3px 4px 4px; min-width: 30px; border-radius: 7px; background: #14603a; box-shadow: 0 0 0 1.5px #fffaf5; }
+.deckpile.candy span { font-size: 8px; letter-spacing: .5px; }
+.desk .dmid > .deckpile.candy { background: repeating-linear-gradient(45deg, #fffaf5 0 7px, #cf1b28 7px 19px, #fffaf5 19px 24px, #cf1b28 24px 27px); }
+.desk .dmid > .deckpile.candy i { padding: 6px 10px 7px; border-radius: 10px; }
