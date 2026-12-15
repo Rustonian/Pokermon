@@ -386,6 +386,7 @@ declare
   mine public.match_reports;
   theirs public.match_reports;
   added int;
+  t0 timestamptz; t1 timestamptz;               -- when the game began and ended
 begin
   if me is null then raise exception 'Sign in to save games.'; end if;
   if p_game is null or p_opponent is null or p_won is null or me = p_opponent then raise exception 'Bad game report.'; end if;
@@ -403,13 +404,19 @@ begin
   if not found then return 'pending'; end if;          -- waiting for the other player's report
   if theirs.won = mine.won then return 'disputed'; end if; -- both claim the same result: not counted
 
-  insert into public.matches (game_id, winner, loser, turns, stats, deck)
+  -- the start comes from the dealing device's clock, so it is held between the saved game's creation and the end
+  select x.ended_at, greatest(coalesce(x.began_at, g.created_at), g.created_at) into t1, t0
+    from public.game_log x left join public.games g on g.id = x.game where x.gid = p_game;
+  t1 := coalesce(t1, now()); t0 := least(coalesce(t0, t1), t1);
+
+  insert into public.matches (game_id, winner, loser, turns, stats, deck, began_at, ended_at, ranked)
   values (p_game,
           case when mine.won then me else mine.opponent end,
           case when mine.won then mine.opponent else me end,
           greatest(mine.turns, theirs.turns),
           case when mine.stats = theirs.stats then mine.stats end,
-          case when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end)
+          case when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end,
+          t0, t1, public.pair_day_free(me, mine.opponent, t0, t1))
   on conflict (game_id) do nothing;
   get diagnostics added = row_count;
   if added > 0 then
@@ -431,7 +438,7 @@ begin
     exception when others then null;                   -- nor a coin problem
     end;
   end if;
-  if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not their first game together today
+  if not public.match_ranked(p_game) then return 'repeat'; end if; -- saved, but not the first game they started that day
   return 'recorded';
 end $$;
 revoke all on function public.report_match(uuid, uuid, boolean, int, jsonb) from public, anon;
