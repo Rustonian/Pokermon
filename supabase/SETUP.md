@@ -153,6 +153,10 @@ is section 27 of `schema.sql` (`tourney_mail_due`, `tourney_mails`). Only 8 AM t
   saved game. At most one an hour from one thrower to one target (table `tomato_pushes`, section 14 of
   `schema.sql`). Uses the same keys as turn-push. Deploy it with JWT verification on
   (`supabase functions deploy tomato-push`).
+- `supabase/functions/mention-push` sends "X mentions thee in the Tavern" when a Tavern message @mentions a
+  player. At most one a minute from one player to another, and none from someone they muted (tables
+  `mention_pushes` and `chat_mutes`, section 30 of `schema.sql`). Uses the same keys as turn-push. Deploy it
+  with JWT verification on (`supabase functions deploy mention-push`).
 
 ## Chat and the Tavern
 - Section 13 of `schema.sql`. Nothing else to set up: the Tavern's live updates are switched on by the

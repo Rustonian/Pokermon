@@ -341,11 +341,25 @@
   };
   A.gameReact = async (id, kind) => { const { data, error } = await sb.rpc('game_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavern = async () => {
-    // messages, beer orders and Arcade high scores (Dec 16); older win, badge and gauntlet lines are left out
-    const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', ['say', 'beer', 'score']).order('id', { ascending: false }).limit(100);
-    if (error) fail(error);
-    return (data || []).reverse();
+    // messages, beer orders and Arcade high scores (Dec 16); older win, badge and gauntlet lines are left out.
+    // Messages are asked for on their own, so a run of drink orders can't crowd them out
+    const get = (kinds, n) => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', kinds).order('id', { ascending: false }).limit(n);
+    const [a, b] = await Promise.all([get(['say'], 100), get(['beer', 'score'], 100)]);
+    if (a.error || b.error) fail(a.error || b.error);
+    return (a.data || []).concat(b.data || []).sort((x, y) => x.id - y.id);
   };
+  // messages newer than one this device has seen, for the count on the Tavern tab (newest first, at most 30)
+  A.tavernSince = async id => {
+    let q = sb.from('tavern').select('id, user_id, name, data').eq('kind', 'say');
+    if (id != null) q = q.gt('id', id);
+    const { data, error } = await q.order('id', { ascending: false }).limit(id != null ? 30 : 1);
+    if (error) fail(error);
+    return data || [];
+  };
+  // my message @mentioned someone: let them know (supabase/functions/mention-push). Best effort
+  A.mentionPush = line => { try { if (sb && line && A.uid()) sb.functions.invoke('mention-push', { body: { line } }).catch(() => { }); } catch (e) { } };
+  // a muted player can't send me mention notifications either. Best effort: muting itself lives on the device
+  A.chatMute = async (ids, on) => { const { error } = await sb.rpc('chat_mute', { p_ids: ids, p_on: !!on }); if (error) fail(error); };
   // beers (section 17 of schema.sql): every beer poured in the last 30 minutes, with the buyer's name
   A.beers = async () => {
     const { data, error } = await sb.from('beers').select('id, holder, beer, bought_by, created_at, buyer:profiles!beers_bought_by_fkey(username)')

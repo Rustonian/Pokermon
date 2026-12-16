@@ -326,7 +326,7 @@
   // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
   function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
-  function navDots() { return { games: myTurnCount(), tavern: duelsWaiting(), you: frIn() }; }
+  function navDots() { return { games: myTurnCount(), tavern: duelsWaiting() + tavUnread(), you: frIn() }; }
   function navHtml(inGame) {
     if (!(inGame ? signedIn() && !phoneLocked() : navOn())) return '';
     const cur = inGame ? null : waitRoom() ? 'games' : tabOf(app.page), d = navDots(), dk = desk();
@@ -389,7 +389,8 @@
     }
     leave(); goTab(k);
   }
-  function withNav() { const h = navHtml(); if (h) $('#app').insertAdjacentHTML('beforeend', h); navCoins(); deskEven(); }
+  // joining the room here makes the Tavern tab's count work from the first page, not only after a visit (Dec 16)
+  function withNav() { if (signedIn()) tavernRoom(); const h = navHtml(); if (h) $('#app').insertAdjacentHTML('beforeend', h); navCoins(); deskEven(); }
   // desktop: every character box (and every Activity card box) as tall as the tallest one, so the grid lines up
   // desktop game: when the window is too short for the whole board (a laptop browser with its tabs and address bar),
   // the two sides and the middle strip shrink together, down to 80%, so nothing needs scrolling (Dec 9)
@@ -3035,7 +3036,7 @@
         body = `<div class="dtavsub"><span class="tavcount">${hereText(n)}</span><button class="link dfull" title="${pour('The whole Tavern: duels, draughts and more')}" ${on(openTavernSheet)}>Open ⤢</button></div>
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="tavdock"><input id="tavin" maxlength="200" placeholder="Say something in the Tavern" autocomplete="off"><button id="tavsend" class="btn" disabled ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
+        : `<div class="tavdock"><div id="tavat" class="tavat hidden" role="listbox" aria-label="Mention a player"></div><input id="tavin" maxlength="200" placeholder="Say something in the Tavern" autocomplete="off"><button id="tavsend" class="btn" disabled ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
       }
     }
     return `<aside class="dside dtav tavern${open ? ' dopen' : ' dshut'}"><div class="dtitle">The Tavern${!open && live && n ? `<small>${n} here</small>` : ''}</div>${btns}${body}${KEYS}</aside>`;
@@ -3329,11 +3330,13 @@
   }
   const muteKey = () => 'pkm-mutes-' + (ACCT.uid() || '');
   function muted() { return store.get(muteKey()) || []; }
-  function setMuted(id, on) { const m = muted().filter(x => x !== id); if (on) m.push(id); store.set(muteKey(), m.slice(-200)); }
+  function setMuted(id, on) { const m = muted().filter(x => x !== id); if (on) m.push(id); store.set(muteKey(), m.slice(-200)); if (ACCT.chatMute) ACCT.chatMute([id], on).catch(() => { }); }
   // keep listening to the room's count while signed in; rejoin under the new account when it changes
   function tavernRoom() {
     duelWatch(); regLoad(); frLoad();
     const me = signedIn() ? ACCT.uid() : null;
+    if (me && news.uid !== me) tavPeek();
+    if (me && ACCT.chatMute && muted().length && store.get('pkm-mutes-up') !== me) { store.set('pkm-mutes-up', me); ACCT.chatMute(muted(), true).catch(() => store.set('pkm-mutes-up', null)); } // mutes from before Dec 16
     if (tav.roomFor === me) return;
     if (tav.room) { try { ACCT.dropChannel(tav.room); } catch (e) { } }
     tav.room = null; tav.roomFor = me; tav.here = []; tav.joined = false;
@@ -3384,7 +3387,9 @@
   function tavernAdd(rows) {
     const byId = new Map((tav.list || []).map(r => [r.id, r]));
     for (const r of rows) if (r && r.id != null) byId.set(r.id, r);
-    tav.list = [...byId.values()].sort((a, b) => a.id - b.id).slice(-100);
+    // messages and everything else are capped apart, so drink orders never push a message out
+    const all = [...byId.values()].sort((a, b) => a.id - b.id), says = all.filter(r => r.kind === 'say').slice(-150), rest = all.filter(r => r.kind !== 'say').slice(-100);
+    tav.list = says.concat(rest).sort((a, b) => a.id - b.id);
     tavernCrests();
   }
   function tavernLoad() {
@@ -3463,8 +3468,8 @@
     }
     if (r.kind === 'score') return `<div class="tev tscore" data-id="${r.id}">${tavScore(r.data || {}, nm)}</div>`;
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
-    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div>${rxHtml(r)}</div></div>`;
+    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}${atMe(r) ? ' atme' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
+      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavText(r)}</div>${rxHtml(r)}</div></div>`;
   }
   // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
   // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the six to pick from; on a
@@ -3529,13 +3534,124 @@
     const tag = $('#tavnew');
     if (toEnd || atEnd) { box.scrollTop = box.scrollHeight; if (tag) tag.classList.add('hidden'); }
     else if (tag && box.querySelectorAll('[data-id]').length > before) tag.classList.remove('hidden');
+    tavSaw();
+  }
+  // ---------- what's new in the Tavern while you are elsewhere (Dec 16) ----------
+  // The Tavern tab counts messages from other players since you last had the chat on screen (not the Regulars, not anyone
+  // you muted), beside the open duels. Asked for every 45 seconds; the newest message you saw is kept on this device.
+  const news = { uid: null, n: 0, at: 0, busy: false, told: 0 };
+  const sawKey = () => 'pkm-tavsaw-' + (ACCT.uid() || '');
+  function tavUnread() { return signedIn() && news.uid === ACCT.uid() ? news.n : 0; }
+  function tavOnScreen() { const b = $('#tavlist'); return !!b && b.offsetParent !== null && document.visibilityState !== 'hidden'; }
+  function tavSaw() {
+    if (!tav.list || !signedIn() || !tavOnScreen()) return;
+    const top = Math.max(0, ...tav.list.filter(r => r.kind === 'say').map(r => r.id)), was = store.get(sawKey()) || 0;
+    if (top > was) store.set(sawKey(), top);
+    if (news.n) { news.n = 0; navPaint(); }
+  }
+  const atMe = r => !!(r.data && r.data.at && r.data.at.some(x => x.id === ACCT.uid()));
+  function tavPeek(force) {
+    if (!signedIn() || ACCT.offline || !ACCT.tavernSince || news.busy || document.visibilityState === 'hidden' || (!force && news.uid === ACCT.uid() && Date.now() - news.at < 40000)) return;
+    const uid = ACCT.uid(), saw = store.get(sawKey());
+    if (news.uid !== uid) Object.assign(news, { uid, n: 0, told: 0 });
+    if (tavOnScreen()) return tavSaw();
+    news.busy = true; news.at = Date.now();
+    ACCT.tavernSince(saw == null ? null : saw).then(rows => {
+      news.busy = false; if (ACCT.uid() !== uid || tavOnScreen()) return;
+      if (saw == null) return store.set(sawKey(), rows.length ? rows[0].id : 0); // first time on this device: start counting from here
+      const mute = muted(), fresh = rows.filter(r => r.user_id !== uid && !mute.includes(r.user_id) && !isReg(r.user_id));
+      const call = fresh.find(r => atMe(r) && r.id > news.told);
+      if (call) { news.told = call.id; toast(`💬 ${call.name} mentioned thee in the Tavern.`); }
+      if (fresh.length !== news.n) { news.n = fresh.length; navPaint(); }
+    }, () => { news.busy = false; });
+  }
+  setInterval(() => tavPeek(), 45000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') { if (tavOnScreen()) tavSaw(); else tavPeek(); } });
+  // ---------- @mentions (Dec 16) ----------
+  // Type @ in the Tavern's box and a short list of players comes up: who is here, who spoke lately, your company, then a
+  // search of everyone. The database decides who a message really mentions (tavern_mentions), so typing a name by hand works too.
+  const at = { q: null, start: 0, rows: [], sel: 0, moved: false, tm: 0, found: {} };
+  function atPool() {
+    const seen = new Set([ACCT.uid()].concat(muted())), out = [];
+    const add = (id, name) => { if (id && name && !seen.has(id)) { seen.add(id); out.push({ id, name }); } };
+    (tav.list || []).filter(r => r.kind === 'say' && !isReg(r.user_id)).slice().reverse().forEach(r => add(r.user_id, (tav.crest[r.user_id] || {}).username || r.name));
+    tav.here.forEach(h => add(h.id, h.name));
+    frMine().filter(f => f.status === 'friend').forEach(f => add(f.id, f.username));
+    hereList().forEach(h => add(h.id, h.name));
+    return out;
+  }
+  function atClose() { clearTimeout(at.tm); at.q = null; at.rows = []; const p = $('#tavat'); if (p) { p.classList.add('hidden'); p.innerHTML = ''; } }
+  function atLook() {
+    const i = $('#tavin'); if (!i || !$('#tavat')) return;
+    const upto = i.value.slice(0, i.selectionStart == null ? i.value.length : i.selectionStart), m = /(^|[^A-Za-z0-9_])@([A-Za-z0-9_ ]{0,16})$/.exec(upto);
+    if (!m) return atClose();
+    const q = m[2].toLowerCase(), was = at.q;
+    at.q = q; at.start = upto.length - m[2].length - 1;
+    if (was !== q) { at.sel = 0; at.moved = false; }
+    atDraw();
+    clearTimeout(at.tm);
+    if (q && !/ $/.test(q) && !at.found[q] && at.rows.length < 4 && ACCT.findPlayers) at.tm = setTimeout(() => {
+      ACCT.findPlayers(q).then(ps => { at.found[q] = ps; ps.forEach(p => { tav.crest[p.id] = tav.crest[p.id] || p; }); if (at.q === q) atDraw(); }, () => { });
+    }, 250);
+  }
+  function atDraw() {
+    const p = $('#tavat'); if (!p || at.q == null) return;
+    const q = at.q, pool = atPool(), ids = new Set(pool.map(x => x.id).concat(ACCT.uid(), muted()));
+    (at.found[q] || []).forEach(x => { if (!ids.has(x.id)) pool.push({ id: x.id, name: x.username }); });
+    const starts = pool.filter(x => x.name.toLowerCase().startsWith(q)), has = / /.test(q) ? [] : pool.filter(x => !starts.includes(x) && x.name.toLowerCase().includes(q));
+    at.rows = starts.concat(has).slice(0, 4);
+    if (!at.rows.length) { p.classList.add('hidden'); p.innerHTML = ''; return; }
+    at.sel = Math.min(at.sel, at.rows.length - 1);
+    p.innerHTML = at.rows.map((x, k) => `<button type="button" role="option" aria-selected="${k === at.sel}" class="atrow${k === at.sel ? ' on' : ''}" data-k="${k}">${tavCrest(x.id, x.name)}<span>${esc(x.name)}</span></button>`).join('');
+    p.classList.remove('hidden');
+  }
+  function atPick(k) {
+    const i = $('#tavin'), r = at.rows[k]; if (!i || !r) return;
+    const end = at.start + 1 + at.q.length, tail = i.value.slice(end).replace(/^ /, ''), put = i.value.slice(0, at.start) + '@' + r.name + ' ';
+    if ((put + tail).length > 200) return atClose();
+    i.value = put + tail; atClose(); i.focus();
+    try { i.setSelectionRange(put.length, put.length); } catch (e) { }
+    tavSendState();
+  }
+  // the keys while the list is up; true when the key was used here. Enter sends as usual once the name is typed out in full
+  function atKey(e) {
+    if (at.q == null || !at.rows.length) return false;
+    const n = at.rows.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at.sel = (at.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; at.moved = true; atDraw(); }
+    else if (e.key === 'Escape') atClose();
+    else if (e.key === 'Tab' || (e.key === 'Enter' && (at.moved || (at.q && !at.rows.some(x => x.name.toLowerCase() === at.q))))) atPick(at.sel);
+    else return false;
+    e.preventDefault(); e.stopPropagation();
+    return true;
+  }
+  // "Mention" in a name's menu: puts them in the message box
+  function atPut(name) {
+    const i = $('#tavin'); if (!i) return;
+    const v = i.value && !/ $/.test(i.value) ? i.value + ' ' : i.value;
+    if ((v + name).length < 198) i.value = v + '@' + name + ' ';
+    i.focus(); tavSendState();
+  }
+  // a message's text, with the players it mentions picked out (tap one for their menu)
+  function tavText(r) {
+    const who = (r.data && r.data.at) || [], b = r.body || '';
+    if (!who.length) return esc(b);
+    const byName = new Map(who.map(x => [String(x.name).toLowerCase(), x]));
+    const re = new RegExp('(^|[^A-Za-z0-9_])@(' + [...byName.keys()].sort((x, y) => y.length - x.length).map(n => n.replace(/[^a-z0-9_ ]/g, '\\$&')).join('|') + ')(?![A-Za-z0-9_])', 'gi');
+    let out = '', k = 0;
+    b.replace(re, (all, pre, n, pos) => {
+      const x = byName.get(n.toLowerCase());
+      out += esc(b.slice(k, pos) + pre) + `<b class="tat${x.id === ACCT.uid() ? ' me' : ''}" data-u="${esc(x.id)}" data-n="${esc(n)}">@${esc(n)}</b>`; k = pos + all.length; return all;
+    });
+    return out + esc(b.slice(k));
   }
   function tavernSend() {
     const i = $('#tavin'), e = $('#taverr'); if (!i || tav.sending) return;
     const text = i.value.trim();
     if (!text) return;
     tav.sending = true; if (e) e.textContent = '';
-    ACCT.tavernSay(text).then(() => {
+    atClose();
+    ACCT.tavernSay(text).then(id => {
+      if (id && text.includes('@') && ACCT.mentionPush) ACCT.mentionPush(id);
       tav.sending = false; const j = $('#tavin'); if (j) { j.value = ''; j.focus(); } tavSendState();
       setTimeout(() => { if (app.page === 'tavern' || tav.sheet || miniTavOn()) ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(true); }, () => { }); }, 1500); // in case the live feed missed it
     }, err => { tav.sending = false; const f = $('#taverr'); if (f) f.textContent = err.message; });
@@ -3556,6 +3672,7 @@
       else if (p) items.push({ label: '⚔️ Back to your game', sub: `You already have a game going with ${esc(name)}`, value: 'cg' });
       else items.push({ label: `⚔️ Challenge ${esc(name)}`, sub: 'Ask them to a game', value: 'c' });
     }
+    if (id !== me && $('#tavin')) items.push({ label: `💬 Mention ${esc(name)}`, sub: 'They get a notification if theirs are on', value: 'at' });
     items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and favorite draught' : 'Record, badges and favorite draught', value: 'p' });
     items.push({ label: id === me ? pour('🍺 Order yourself a draught') : `${pour('🍺')} Buy ${esc(name)} ${pour('a draught')}`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : '🪙 1', value: 'b' });
     if (id !== me) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
@@ -3572,7 +3689,8 @@
     if (pick === 'b') return beerBar(id, name);
     if (pick === 'f') return frAct(id, name, back || (tav.sheet ? tavBack : closeSheet));
     if (pick !== 'u0' && tav.sheet) tavBack();
-    if (pick === 'cw') toast(`Your challenge to ${name} is waiting on their answer.`);
+    if (pick === 'at') atPut(name);
+    else if (pick === 'cw') toast(`Your challenge to ${name} is waiting on their answer.`);
     else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); duelPaint(); }
     else if (pick === 'd') ACCT.tavernDelete(lineId).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lineId); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
     else if (pick === 'u0') {
@@ -3589,6 +3707,7 @@
   function tavInfo() {
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Messages, draught orders and new Arcade high scores show here.</p>
       <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The round <b>mug button</b> ${cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. So does the mug by the message box. A mug is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
+      <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
       <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, buy newcomers a drink, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
@@ -3610,8 +3729,8 @@
     return `${side ? `<div class="tavright">${duels}${bar}<button class="link tavhow" ${reg(tavInfo)}>ⓘ How the Tavern works</button></div>` : duels}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="tavdock">          <button class="tavmug" aria-label="${pour('Your draught')}" ${reg(() => beerMenu())}>${myMugHtml()}</button>
-          <input id="tavin" maxlength="200" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button id="tavsend" class="btn" disabled ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
+        : `<div class="tavdock"><div id="tavat" class="tavat hidden" role="listbox" aria-label="Mention a player"></div>${side ? `<button class="tavmug" aria-label="${pour('Your draught')}" ${reg(() => beerMenu())}>${myMugHtml()}</button>` : ''}
+          <input id="tavin" maxlength="200" placeholder="${side ? 'Say something' : 'Message the Tavern'}" autocomplete="off" enterkeyhint="send"><button id="tavsend" class="btn" disabled ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
   }
   function tavWire(typed) {
     const box = $('#tavlist');
@@ -3621,7 +3740,10 @@
     const hw = $('#tavwho'); if (hw) hw.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u && t.dataset.u !== ACCT.uid()) tavernWho(t.dataset.u, t.dataset.n, null); else if (t) showProfile(t.dataset.u); };
     const db = $('#duelbox'); if (db) db.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u) tavernWho(t.dataset.u, t.dataset.n, null); };
     tavernDraw(true);
-    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; i.oninput = tavSendState; i.onfocus = tavFollow; i.onblur = () => setTimeout(tavFollow, 50); tavSendState(); }
+    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (atKey(e)) return; if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; i.oninput = () => { tavSendState(); atLook(); }; i.onclick = atLook; i.onfocus = tavFollow; i.onblur = () => { atClose(); setTimeout(tavFollow, 50); }; tavSendState(); }
+    // tapping Send or a name keeps the keyboard up (and the room from shifting under the finger)
+    const sb = $('#tavsend'); if (sb) sb.onmousedown = e => e.preventDefault();
+    const ap = $('#tavat'); if (ap) { atClose(); ap.onmousedown = e => e.preventDefault(); ap.onclick = e => { const b = e.target.closest('[data-k]'); if (b) atPick(+b.dataset.k); }; }
     if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
     beerLoad();
   }
@@ -3629,7 +3751,7 @@
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo">${tavDraughtBtn(on)}<h1 class="tavttl">The Tavern</h1><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
+    const top = n => signedIn() ? `<div class="tavtop solo">${tavDraughtBtn(on)}<div class="tavmidt"><h1 class="tavttl">The Tavern</h1><button class="tavhn" aria-label="Who's here" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -5024,7 +5146,7 @@
     if (s === 'none') return '';
     if (s === 'install') return installBtn() ? setRow('Notifications', 'On iPhone and iPad these work from the home screen app. Tap to add Motley52 to your home screen, then switch them on there.', null, () => { closeSheet(); doInstall(); }, 'Set up') : '';
     if (s === 'blocked') return setRow('Notifications', "Blocked for Motley52 on this device. Allow them in your phone or browser settings, then come back.", null, null, 'Blocked');
-    return setRow('Notifications', s === 'on' ? 'This device is told when it is your turn' : 'Get told on this device when it is your turn', s === 'on', e => togglePush(e.target.closest('button')));
+    return setRow('Notifications', s === 'on' ? 'This device is told when it is your turn, or when someone @mentions you' : 'Get told on this device when it is your turn, or when someone @mentions you', s === 'on', e => togglePush(e.target.closest('button')));
   }
   // one line of the profile's settings: a name, a note, and an on/off switch (or a word when there is nothing to switch)
   function setRow(name, note, isOn, fn, word) {
@@ -5046,6 +5168,12 @@
   }
   // from sw.js: a notification was tapped ('open'), or one arrived while the game was on screen ('turn')
   PUSH.onMessage = d => {
+    if (signedIn() && (d.type === 'mention' || d.tavern)) { // an @mention: shown on screen by tavPeek; a tap on the notification goes to the Tavern
+      if (d.type === 'open' && !app.mode) { if (app.page !== 'tavern') openTavern(); else tavernLoad(); }
+      else if (d.type === 'open' && app.mode) openTavernSheet();
+      else tavPeek(true);
+      return;
+    }
     if (!signedIn() || !/^[0-9a-f-]{36}$/i.test(d.game || '')) return;
     if (d.type === 'tomato') { // the game on screen already saw it fly in; from another game, just say so
       if (!(app.mode === 'cloud' && cloud.id === d.game)) { toast(`🍅 ${d.from || 'Someone'} hurled a tomato at thee in another game.`); SFX.play('splat'); }

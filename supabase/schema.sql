@@ -1661,13 +1661,35 @@ begin
 end $$;
 revoke all on function public.chat_filter(text) from public, anon, authenticated;
 
--- keep the newest 500 lines
+-- keep the newest 500 messages and the newest 200 of everything else (drink orders, high scores), counted apart:
+-- until Dec 16 they shared one 500, and the Regulars' drinks pushed what people had said out of the Tavern
 create or replace function public.tavern_prune() returns void
 language sql security definer set search_path = public
 as $$
-  delete from public.tavern where id < (select id from public.tavern order by id desc offset 499 limit 1);
+  delete from public.tavern where id in (
+    select id from (select id, kind = 'say' as said, row_number() over (partition by kind = 'say' order by id desc) as n from public.tavern) x
+    where n > case when said then 500 else 200 end);
 $$;
 revoke all on function public.tavern_prune() from public, anon, authenticated;
+
+-- who a message @mentions (Dec 16): [{ id, name }], at most 5, never the writer. After each @ the longest username that
+-- fits wins, capitals or not ("@Bryan D" is Bryan D, "@Bryan did it" is Bryan); an @ inside a word (an email) is nobody.
+create or replace function public.tavern_mentions(p_body text, p_me uuid) returns jsonb
+language sql stable set search_path = public
+as $$
+  with ats as (
+    select i from generate_series(1, char_length(p_body)) i
+    where substr(p_body, i, 1) = '@' and (i = 1 or substr(p_body, i - 1, 1) !~ '[A-Za-z0-9_]') order by i limit 8),
+  hits as (
+    select distinct on (a.i) a.i, p.id, substr(p_body, a.i + 1, char_length(p.username)) as name
+    from ats a join public.profiles p
+      on lower(substr(p_body, a.i + 1, char_length(p.username))) = lower(p.username)
+     and substr(p_body, a.i + 1 + char_length(p.username), 1) !~ '[A-Za-z0-9_]'
+    order by a.i, char_length(p.username) desc),
+  who as (select distinct on (id) id, name, i from hits where id <> p_me order by id, i)
+  select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by i) from (select * from who order by i limit 5) w;
+$$;
+revoke all on function public.tavern_mentions(text, uuid) from public, anon, authenticated;
 
 -- say something in the Tavern; returns the new line's id
 create or replace function public.tavern_say(p_text text)
@@ -1679,6 +1701,7 @@ declare
   t text := public.chat_tidy(p_text, 200);
   nm text;
   nid bigint;
+  at jsonb;
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
@@ -1687,7 +1710,10 @@ begin
   if exists (select 1 from public.tavern where user_id = me and kind = 'say' and created_at > now() - interval '3 seconds') then
     raise exception 'Easy there. One message every few seconds.';
   end if;
-  insert into public.tavern (kind, user_id, name, body) values ('say', me, nm, public.chat_filter(t)) returning id into nid;
+  t := public.chat_filter(t);
+  at := public.tavern_mentions(t, me);
+  insert into public.tavern (kind, user_id, name, body, data)
+  values ('say', me, nm, t, case when at is not null then jsonb_build_object('at', at) end) returning id into nid;
   perform public.tavern_prune();
   return nid;
 end $$;
@@ -3214,3 +3240,45 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.tourney_watch(text, text) from public;
 grant execute on function public.tourney_watch(text, text) to anon, authenticated;
+
+-- 30. @mentions in the Tavern (Dec 16) ------------------------------------------------
+-- tavern_say() (section 13) notes who a message mentions in its data ({ at: [{ id, name }] }), and the mention-push
+-- function tells the ones who switched notifications on. At most one notification a minute from one player to another.
+create table if not exists public.mention_pushes (
+  sender uuid not null references public.profiles (id) on delete cascade,
+  target uuid not null references public.profiles (id) on delete cascade,
+  line bigint not null,
+  sent_at timestamptz not null default now(),
+  primary key (sender, target)
+);
+create index if not exists mention_pushes_target on public.mention_pushes (target);
+alter table public.mention_pushes enable row level security;
+revoke all on public.mention_pushes from anon, authenticated;
+
+-- Muting still hides messages on the device it was done on. It is noted here as well, only so that a muted player
+-- can't reach you with a notification by mentioning you.
+create table if not exists public.chat_mutes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  other uuid not null references public.profiles (id) on delete cascade,
+  primary key (user_id, other)
+);
+create index if not exists chat_mutes_other on public.chat_mutes (other);
+alter table public.chat_mutes enable row level security;
+revoke all on public.chat_mutes from anon, authenticated;
+
+create or replace function public.chat_mute(p_ids uuid[], p_on boolean)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_on then
+    insert into public.chat_mutes (user_id, other)
+    select me, p.id from public.profiles p where p.id = any (p_ids[1:200]) and p.id <> me on conflict do nothing;
+  else
+    delete from public.chat_mutes where user_id = me and other = any (p_ids);
+  end if;
+end $$;
+revoke all on function public.chat_mute(uuid[], boolean) from public, anon;
+grant execute on function public.chat_mute(uuid[], boolean) to authenticated;
