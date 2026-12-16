@@ -2050,10 +2050,10 @@
 
     // hand
     const dragOk = 'data-drag'; // always draggable: you can rearrange your hand even when it isn't your turn
-    html += `<div class="hand"><div class="hgrp" style="flex:${Math.max(myHand.length, 2)}"><h5>Cards ${myHand.length}/${E.HAND_LIMIT}</h5><div class="cards">${myHand.map(c =>
+    html += `<div class="hand"><div class="hgrp" style="flex:${hgrpFlex(myHand)}"><h5>Cards ${myHand.length}/${E.HAND_LIMIT}${sortBtn(myHand)}</h5><div class="cards">${myHand.map(c =>
       cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `${dragOk}="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || `<span class="muted">${undealt ? 'Dealt when the battle starts' : 'Empty'}</span>`}</div></div>
-      <div class="hgrp" style="flex:${Math.max(myActs.length, 2)}"><h5>Activity ${myActs.length}</h5><div class="cards">${myActs.map(a =>
-      actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `${dragOk}="act:${a.id}" ${on(() => clickAct(a))}`)).join('') || (undealt ? '' : '<span class="muted">None</span>')}</div></div></div></div>`;
+      <div class="hgrp" style="flex:${hgrpFlex(myActs)}"><h5>Activity ${myActs.length}</h5><div class="cards">${myActs.map(a =>
+      actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `${dragOk}="act:${a.id}" ${on(() => tapAct(a, myActs))}`)).join('') || (undealt ? '' : '<span class="muted">None</span>')}</div></div></div></div>`;
 
     if (v.phase === 'over') {
       const won = v.winner === me;
@@ -2413,6 +2413,29 @@
     const o = app.order[key] = (app.order[key] || []).filter(id => list.some(c => c.id === id));
     list.forEach(c => { if (!o.includes(c.id)) o.push(c.id); });
     return [...list].sort((a, b) => o.indexOf(a.id) - o.indexOf(b.id));
+  }
+  // phones: the two groups share the width so every overlapped card shows an equally wide strip (the last card of each shows whole)
+  function hgrpFlex(list) { return `${Math.max(list.length, 2) - 1} 1 56px`; }
+  // Sort (Dec 15): groups the hand by suit, low to high, Jokers last. Suits alternate color so the groups stand apart.
+  // It only sets the order once: cards drawn later still join at the right, and you can still drag cards around.
+  const SUIT_ORDER = 'DCHSJ';
+  function bySuit(list) { return [...list].sort((a, b) => SUIT_ORDER.indexOf(a.s) - SUIT_ORDER.indexOf(b.s) || E.cardValue(a) - E.cardValue(b)); }
+  function sortBtn(list) {
+    if (list.length < 3) return '';
+    const sorted = bySuit(list);
+    if (sorted.every((c, i) => c === list[i])) return '<button class="hsort" disabled>Sort</button>';
+    return `<button class="hsort" aria-label="Sort your cards by suit" ${on(() => { app.order[app.view.me + ':h'] = sorted.map(c => c.id); render(); })}>Sort</button>`;
+  }
+  // tap an Activity card: when they are squeezed too tightly to hit the right one, list them all at a readable size first
+  const ACT_TAP_MIN = 34; // px of a card that must show for a finger to pick it out
+  async function tapAct(card, list) {
+    const els = [...document.querySelectorAll('#app .hand .actc')].map(el => el.parentElement.getBoundingClientRect().left);
+    const tight = els.some((x, i) => i && x - els[i - 1] < (desk() ? 24 : ACT_TAP_MIN));
+    if (!tight) return clickAct(card);
+    const v = app.view, may = mayActNow(v);
+    const id = await choose('Your Activity cards', list.map(a => { const d = E.act(v, a.k); return { label: `${d.icon || '✦'} ${esc(d.name)}`, sub: esc(d.text) + (may && !actUsable(v, a) ? '<br><i>Nothing to use it on right now</i>' : ''), value: a.id }; }));
+    const now = app.view && app.view.players[app.view.me].acts.find(a => a.id === id); // the game may have moved on while the list was open
+    if (now) clickAct(now);
   }
   // where in the hand would the dragged card land? (null when the pointer isn't over the hand)
   function handSlot(x, y) {

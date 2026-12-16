@@ -1850,3 +1850,9 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
   .sheet-panel:has(> .findp) { top: 0; bottom: auto; max-height: 100dvh; border-radius: 0 0 20px 20px; padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: 14px; }
   .findp .plist { height: 36dvh; }
 }
+
+/* Sort button beside the Cards count in your hand (Dec 15). The ::after makes it easier to hit than it looks. */
+.hand h5 .hsort { position: relative; margin: -4px 0 -3px 8px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 99px; background: #ffffff1f; color: inherit; font: inherit; font-weight: 800; letter-spacing: .5px; line-height: 1.2; cursor: pointer; }
+.hand h5 .hsort::after { content: ''; position: absolute; inset: -9px -10px -7px; }
+.hand h5 .hsort:disabled { opacity: .4; cursor: default; }
+[data-theme="felt"] .hand h5 .hsort { border-color: #ffffff66; }
