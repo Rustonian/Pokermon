@@ -1562,17 +1562,89 @@
     };
     const later = live && notYet(m);
     const note = m.w ? (m.ff ? (t.daily ? 'decided at midnight' : 'ended at the deadline') : !m.game ? 'bye' : '') : m.done ? '' : later ? `starts ${esc(tourDay(t, m.day))}` : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : t.daily && m.day && t.day1 ? esc(tourDay(t, m.day)) : '';
-    const tap = mine && live && !later ? on(() => { toast('Opening your match…'); openGame(m.game); }) : '';
+    const tap = mine && live && !later ? on(() => { toast('Opening your match…'); openGame(m.game); }) : m.game && !later ? on(() => watchMatch(m.id)) : '';
     return `<div class="mt ${mine ? 'mine' : ''} ${live ? 'live' : ''} ${m.w ? 'over' : ''}" ${tap}>${row(m.p1, 1)}${row(m.p2, 2)}${note ? `<small>${note}</small>` : ''}</div>`;
   }
   function bracketHtml(t) {
     const col = (b, r) => { const ms = t.matches.filter(m => m.b === b && m.r === r).sort((x, y) => x.s - y.s); return ms.length ? `<div class="rnd"><h5>${esc(matchName(b + r).replace(/^(Winners|Losers) /, '').replace(/^./, c => c.toUpperCase()))}</h5>${ms.map(m => matchBox(t, m)).join('')}</div>` : ''; };
     const rounds = b => [...new Set(t.matches.filter(m => m.b === b).map(m => m.r))].sort((x, y) => x - y);
     const f2 = t.matches.find(m => m.id === 'F2'), fin = t.matches.filter(m => m.b === 'F' && (m.id === 'F1' || (f2 && f2.p1)));
-    return `<h4 class="rhead">Winners bracket</h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}</div>
+    const can = t.matches.some(m => m.game && !notYet(m));
+    return `${can ? '<p class="muted watchtip">👀 Tap a match to see its board and game log.</p>' : ''}<h4 class="rhead">Winners bracket</h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}</div>
       <h4 class="rhead">Losers bracket <small>lose here and you are out</small></h4><div class="brk">${rounds('L').map(r => col('L', r)).join('')}</div>
       <h4 class="rhead">Final <small>the winners bracket champion has to be beaten twice</small></h4><div class="brk">${fin.map(m => `<div class="rnd"><h5>${esc(matchName(m.id))}</h5>${matchBox(t, m)}</div>`).join('')}</div>`;
   }
+  // ---------- watching a tournament match ----------
+  // Tap a match in the bracket: both teams, whose move it is and the game log, for anyone who can see the bracket.
+  // The database sends only what both players can already see (tourney_watch, schema section 29): hands are counts.
+  const watch = { id: null, tok: 0, d: null, key: '', busy: false };
+  function watchOn() { return !!watch.id && watch.tok === sheetTok && sheetOpen(); }
+  function watchMatch(id) {
+    openSheet(`<h3>👀 ${esc(matchName(id))}</h3><p>Loading the match…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    Object.assign(watch, { id, tok: sheetTok, d: null, key: '', busy: false });
+    $('#sheet .sheet-panel').scrollTop = 0;
+    watchLoad();
+  }
+  function watchLoad() {
+    if (watch.busy) return; watch.busy = true;
+    const tok = watch.tok, mine = () => watch.tok === tok; // a newer pop-up has its own request running
+    ACCT.tourneyWatch(XMAS.slug, watch.id).then(d => {
+      if (!mine()) return; watch.busy = false; if (!watchOn()) return;
+      const key = JSON.stringify(Object.assign({}, d, { now: 0 }));
+      if (key !== watch.key) { watch.d = d; watch.key = key; watchDraw(); }
+    }, e => { if (!mine()) return; watch.busy = false; if (watchOn() && !watch.key) { const p = $('#sheet .sheet-panel p'); if (p) p.textContent = e.message; } });
+  }
+  function watchPlayer(g, P, iid, arena, seat) {
+    const c = P.chars[iid], d = c && E.def(c); if (!d) return '';
+    const out = P.ko.includes(iid), hp = out ? 0 : Math.max(0, d.hp - c.dmg), pct = hp / d.hp * 100;
+    const st = out ? '' : statusList(c).map(s => [g.xmas && E.ACT_BY_ID[s[0]] ? E.act(g, s[0]).icon : s[1], s[2]]).concat(arena && g.rage && g.turn === seat && g.phase === 'play' ? [[E.act(g, 'rage').icon, `${E.act(g, 'rage').name}: its attack this turn does ${g.rage} more`]] : [])
+      .map(s => `<span class="sti" role="img" aria-label="${esc(s[1])}" data-tip="${esc(s[1])}">${s[0]}</span>`).join('') + featherIcon(c);
+    return `<div class="wpl ${arena ? 'arena' : ''} ${out ? 'out' : ''}"><span class="wic">${d.icon}</span><div class="wbd">
+      <div class="wnm"><b>${esc(d.short || d.name)}</b>${st}<small>${out ? 'KO' : hp + '/' + d.hp}</small></div>
+      ${out ? '' : `<div class="hpbar ${pct > 50 ? '' : pct > 25 ? 'mid' : 'low'}" style="--w:${Math.max(8, pct).toFixed(1)}%"></div>`}
+      ${!out && c.energy.length ? `<div class="en mini">${c.energy.map(chip).join('')}</div>` : ''}</div></div>`;
+  }
+  function watchDraw() {
+    const t = tour.data, d = watch.d, m = t && t.matches.find(x => x.id === watch.id), g = d && d.game;
+    const uid = s => d ? (s ? d.guest : d.host) : null, nm = s => tourName(t || { entries: [] }, uid(s)) || (g && g.players[s].name) || 'Player';
+    const panel = $('#sheet .sheet-panel'), box = panel.querySelector('.wlog'), top = panel.scrollTop;
+    const logTop = box && box.scrollHeight - box.scrollTop - box.clientHeight > 30 ? box.scrollTop : null; // reading back: stay there
+    const over = !!d && d.status === 'over', win = over && d.winner != null ? nm(d.winner) : '';
+    let line, body = '';
+    if (!d) line = 'This match has not started yet.';
+    else if (over) line = `<b>${esc(win)}</b> won${!g ? '. The match ended before anyone played it' : g.forfeit ? `. ${esc(nm(1 - d.winner))} forfeited` : g.turnNo ? ` on turn ${g.turnNo}` : ''}.`;
+    else if (!g) line = 'Ready to start. Nobody has opened it yet.';
+    else line = `${g.phase === 'setup' ? 'Choosing Arena Players' : `<b>Turn ${g.turnNo}</b>`} · waiting on ${d.on === 2 ? 'both players' : d.on == null ? 'the next move' : `<b>${esc(nm(d.on))}</b>`} · last move <span data-wago>${ago(d.moved)}</span>`;
+    if (over && g && g.midnight) line = esc(midnightText({ midnight: g.midnight, winner: d.winner, players: [{ name: nm(0) }, { name: nm(1) }] }));
+    if (g) {
+      const side = s => { const P = g.players[s], bench = P.bench.filter(i => i !== P.arena && !P.ko.includes(i));
+        return `<div class="wside ${!over && (d.on === s || d.on === 2) ? 'on' : ''} ${over && d.winner === s ? 'won' : ''}">
+          <h4>${over && d.winner === s ? '👑 ' : ''}${esc(nm(s))}</h4>
+          <p class="wsub">${P.hand} card${P.hand === 1 ? '' : 's'} · ${P.acts} Activity<br>${Object.keys(P.chars).length - P.ko.length} of ${Object.keys(P.chars).length} standing${g.clock ? ` · <span data-wclk="${s}">${clockText(E.clockMs(g, s, Date.now()))}</span>` : ''}</p>
+          ${P.arena && !P.ko.includes(P.arena) ? `<h5>Arena</h5>${watchPlayer(g, P, P.arena, true, s)}` : ''}
+          ${bench.length ? `<h5>${g.phase === 'setup' ? 'Team' : 'Bench'}</h5>${bench.map(i => watchPlayer(g, P, i, false, s)).join('')}` : ''}
+          ${P.ko.length ? `<h5>Knocked out</h5>${P.ko.map(i => watchPlayer(g, P, i, false, s)).join('')}` : ''}</div>`; };
+      const rows = g.log.map(l => { const k = l.indexOf('\u0002'); return k < 0 ? { l, at: 0 } : { l: l.slice(0, k), at: +l.slice(k + 1) || 0 }; });
+      body = `<div class="wteams">${side(0)}${side(1)}</div><h4 class="wlh">Game log</h4><div class="logfull wlog">${rows.map(logFullLine).join('')}</div>`;
+    }
+    const me = ACCT.uid(), play = m && m.game && !over && me && (m.p1 === me || m.p2 === me) && !notYet(m);
+    sheetH = [];
+    panel.innerHTML = `<div class="watch"><h3>👀 ${esc(matchName(watch.id))}</h3>${g ? '' : d ? `<p><b>${esc(nm(0))}</b> vs <b>${esc(nm(1))}</b></p>` : ''}<p>${line}</p>${body}
+      ${play ? `<button class="btn" ${son(() => { closeSheet(); openGame(m.game); })}>Play your match</button>` : ''}
+      <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`;
+    panel.scrollTop = top;
+    const nb = panel.querySelector('.wlog'); if (nb) nb.scrollTop = logTop == null ? nb.scrollHeight : logTop;
+  }
+  // while the pop-up is open: new moves every 8 seconds, and the running clock every second
+  setInterval(() => {
+    if (!watchOn() || document.visibilityState === 'hidden') return;
+    if (!watch.d || watch.d.status !== 'over') watchLoad();
+  }, 8000);
+  setInterval(() => {
+    const d = watch.d; if (!watchOn() || !d || !d.game || d.status === 'over') return;
+    const w = $('#sheet [data-wago]'); if (w) w.textContent = ago(d.moved);
+    document.querySelectorAll('#sheet [data-wclk]').forEach(el => { el.textContent = clockText(E.clockMs(d.game, +el.dataset.wclk, Date.now())); });
+  }, 1000);
   function renderTourney() {
     handlers = [];
     loadTourney();

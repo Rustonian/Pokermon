@@ -1863,3 +1863,23 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .tour .hellogift { margin: 12px 0; } .tour .hellogift b { white-space: nowrap; }
 @keyframes giftdrop { from { transform: translateY(-40px) rotate(-160deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .giftpop .gcoin { animation: none; } }
+
+/* watching a tournament match (Dec 15): tap a match in the bracket */
+.watchtip { margin: 0 0 4px; font-size: 13px; }
+.wteams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.wside { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 8px; text-align: left; }
+.wside.on, .wside.won { border-color: var(--gold); }
+.wside h4 { margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wside h5 { margin: 9px 0 3px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); font-weight: 600; }
+.sheet-panel .wside .wsub { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--dim); font-variant-numeric: tabular-nums; }
+.wpl { display: flex; gap: 6px; padding: 4px 0; align-items: flex-start; }
+.wpl .wic { flex: none; font-size: 20px; line-height: 1.2; }
+.wpl.arena .wic { font-size: 30px; }
+.wpl.out { opacity: .5; }
+.wbd { flex: 1; min-width: 0; }
+.wnm { display: flex; align-items: center; gap: 3px; font-size: 12px; margin-bottom: 2px; }
+.wnm b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wnm small { flex: none; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.wbd .en.mini { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 2px; margin-top: 4px; }
+.wlh { margin: 14px 0 2px; font-size: 14px; text-align: left; }
+.wlog { max-height: 34dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; text-align: left; }

@@ -3162,3 +3162,35 @@ begin
 end $$;
 revoke all on function public.gift_claim() from public, anon;
 grant execute on function public.gift_claim() to authenticated;
+
+-- 29. Watching tournament matches (Dec 15) ------------------------------------------
+-- Anyone who can see the bracket can tap a match and read its board and game log. A match's saved game holds both
+-- hands, the decks and any hidden Booby Trap, and only its two players can read that row, so this hands out a picked
+-- copy instead: what both players can already see, and nothing else. Hands and Activity cards are only counted (a set
+-- trap still counts as one in hand, as it does for the opponent), lines private to one player (they start with
+-- chr(1)) and old chat lines are left out, and nobody's opening Arena pick shows until both have picked.
+create or replace function public.tourney_watch(p_slug text, p_match text)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', m.id, 'now', now(), 'status', g.status, 'on', g.waiting_on, 'winner', g.winner, 'moved', g.updated_at,
+    'host', g.host, 'guest', g.guest,
+    'game', case when g.state is null or jsonb_typeof(g.state->'players') is distinct from 'array' then null else
+      jsonb_build_object(
+        'phase', g.state->'phase', 'turn', g.state->'turn', 'turnNo', g.state->'turnNo', 'xmas', g.state->'xmas',
+        'winner', g.state->'winner', 'forfeit', g.state->'forfeit', 'midnight', g.state->'midnight', 'limit', g.state->'limit',
+        'clock', g.state->'clock', 'rage', g.state->'t'->'rage',
+        'players', (select jsonb_agg(jsonb_build_object(
+            'name', p.v->'name', 'ko', coalesce(p.v->'ko', '[]'::jsonb),
+            'arena', case when g.state->>'phase' = 'setup' then null else p.v->'arena' end,
+            'bench', case when g.state->>'phase' = 'setup' then (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from jsonb_object_keys(p.v->'chars') k) else p.v->'bench' end,
+            'hand', jsonb_array_length(coalesce(p.v->'hand', '[]'::jsonb)),
+            'acts', jsonb_array_length(coalesce(p.v->'acts', '[]'::jsonb)) + jsonb_array_length(coalesce(p.v->'traps', '[]'::jsonb)),
+            'chars', (select coalesce(jsonb_object_agg(c.key, c.value #- '{status,trap}'), '{}'::jsonb) from jsonb_each(p.v->'chars') c)) order by p.n)
+          from jsonb_array_elements(g.state->'players') with ordinality p(v, n)),
+        'log', (select coalesce(jsonb_agg(l.v order by l.n), '[]'::jsonb) from jsonb_array_elements_text(coalesce(g.state->'log', '[]'::jsonb)) with ordinality l(v, n)
+          where left(l.v, 1) not in (chr(1), chr(128172)))) end)
+  from public.tourneys t join public.tourney_matches m on m.tourney = t.id join public.games g on g.id = m.game
+  where t.slug = p_slug and m.id = p_match;
+$$;
+revoke all on function public.tourney_watch(text, text) from public;
+grant execute on function public.tourney_watch(text, text) to anon, authenticated;
