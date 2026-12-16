@@ -182,8 +182,8 @@ is section 27 of `schema.sql` (`tourney_mail_due`, `tourney_mails`). Only 8 AM t
 ## The Tavern Regulars
 - Section 19 of `schema.sql` (the `regulars` table itself is in section 1) and `supabase/functions/tavern-keeper`.
   Ten house players, listed in `tavern-keeper/regulars.ts`, made automatically on the keeper's first run
-  (accounts `regular-<key>@motley52.com`, emails switched off). They come and go, order beers, take up and throw
-  down gauntlets, accept challenges and play, always as friendlies (report_match refuses their games). Their
+  (accounts `regular-<key>@motley52.com`, emails switched off). They come and go, order beers, buy newcomers a
+  drink, take up gauntlets that have sat for 2 minutes, accept challenges and play, always as friendlies (report_match refuses their games). Their
   profiles say "Tavern Regular" and the Tavern's ⓘ explains them.
 - **Setup, once:**
   1. Make a long random key (32 characters or more) and keep it in the Vault:

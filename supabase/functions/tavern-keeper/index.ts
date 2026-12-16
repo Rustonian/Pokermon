@@ -2,11 +2,12 @@
 //
 // Called two ways:
 //   { tick: true }  every minute by pg_cron, with the header x-keeper-key (the Vault secret keeper_key). A tick runs for
-//                   about 50 seconds: Regulars come and go, order beers, greet newcomers, answer and take up
-//                   gauntlets, throw their own, accept challenges, play their games one move at a time, and say
-//                   their piece in the Tavern after every match (Dec 9: the only other time they talk there).
-//   { game: id } or { duel: id }  by a signed-in player's device right after they move against a Regular or take up
-//                   a Regular's gauntlet, so the Regular answers in seconds. Only duels and games run, for about 25s.
+//                   about 50 seconds: Regulars come and go, order beers, buy newcomers a drink, take up gauntlets that
+//                   have sat for 2 minutes, accept challenges, play their games one move at a time, and say their
+//                   piece in the Tavern after every match (the only time they talk there). Since Dec 16 they no
+//                   longer greet newcomers or throw down gauntlets of their own.
+//   { game: id } or { duel: id }  by a signed-in player's device right after they move against a Regular (or took
+//                   up a Regular's gauntlet, from before Dec 16), so the Regular answers in seconds. Only duels and games run, for about 25s.
 //
 // The Regulars play with the very same rules and computer player as the site: rules.ts brings in data.js, engine.js
 // and ai.js from the GitHub commit that last changed them, baked in at deploy (`node tools/sync-keeper.js` writes it;
@@ -43,7 +44,9 @@ const fixed = (s: string) => { let h = 2166136261; for (const ch of s) h = Math.
 
 const MAX_GAMES = 3;            // a Regular plays at most this many games at once
 const MAX_HERE = 4;             // at most this many Regulars in the Tavern at once
-const NEW_DAYS = 3;             // an account this many days old or less is a newcomer, welcomed on their first visit
+const NEW_DAYS = 3;             // an account this many days old or less is a newcomer, and a Regular buys them a drink
+const TAKE_AFTER = 2 * MIN;     // a player's gauntlet that has sat this long is taken up by a Regular (GAUNT_REG in app.js says so)
+const TREATS = ['stout', 'red', 'ipa', 'elven', 'poison', 'house']; // what they buy for others (a holiday drink in season)
 const IDLE_FORFEIT = 48 * 60 * MIN; // a game left waiting on a player this long: the Regular bows out
 
 const central = () => +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' }).format(new Date());
@@ -147,27 +150,26 @@ async function aftermath(regs: Reg[], only?: string) {
   return waiting;
 }
 
-// ---------- welcoming newcomers (Dec 9) ----------
-// A player whose account is a few days old, seen in the Tavern or saying something there for the first time, gets a
-// welcome from one Regular (one in the room if there is one), and sometimes a second Regular chimes in.
-async function welcomes(regs: Reg[], seen: string[]) {
-  const now = Date.now(), ids = new Set(regs.map(r => r.id));
-  const welcomed = new Set(regs.flatMap(r => r.data.welcomed || []));
-  const { data: said } = await admin.from('tavern').select('user_id').eq('kind', 'say').gt('created_at', new Date(now - 10 * MIN).toISOString());
-  const who = [...new Set([...seen, ...(said || []).map((x: Any) => x.user_id as string)])].filter(id => id && !ids.has(id) && !welcomed.has(id));
-  if (!who.length) return;
+// ---------- a drink for newcomers (Dec 16: no greeting any more, just the drink) ----------
+// A player whose account is a few days old, seen in the Tavern, gets one drink from a Regular (one in the room if
+// there is one). Remembered in that Regular's data ('stood'), so each newcomer gets it once. Returns who got one.
+async function newcomerDrinks(regs: Reg[], seen: string[]) {
+  const poured: string[] = [];
+  const now = Date.now(), stood = new Set(regs.flatMap(r => r.data.stood || []));
+  const who = seen.filter(id => !stood.has(id));
+  if (!who.length) return poured;
   const { data: newbies } = await admin.from('profiles').select('id, username, created_at').in('id', who).gt('created_at', new Date(now - NEW_DAYS * 24 * 60 * MIN).toISOString());
   const h = central();
   for (const p of (newbies || []) as Any[]) {
-    let room = regs.filter(r => here(r, now)).sort(() => Math.random() - 0.5);
-    let first = room[0];
-    if (!first) { first = regs.filter(r => inHours(r.p, h)).sort(() => Math.random() - 0.5)[0] || pick(regs); await arrive(first, now); room = [first]; }
-    await fresh(first);
-    await saveReg(first, { data: { ...first.data, welcomed: [...(first.data.welcomed || []), p.id].slice(-150) } });
-    await sayText(first, line(first.p.welcome, { opp: p.username }));
-    const second = room.find(r => r !== first);
-    if (second && Math.random() < 0.6 * second.p.chat + 0.15) { await sleep(rand(4000, 9000)); await sayText(second, line(second.p.welcome, {}, 0)); }
+    let r = regs.filter(x => here(x, now)).sort(() => Math.random() - 0.5)[0];
+    if (!r) { r = regs.filter(x => inHours(x.p, h)).sort(() => Math.random() - 0.5)[0] || pick(regs); await arrive(r, now); }
+    // both hands full, say: nothing is remembered, so the next tick tries again
+    try { await doAs(r, 'beer', { for: p.id, beer: pick(TREATS) }); } catch (e) { console.error('newcomer', (e as Error).message); continue; }
+    poured.push(p.id);
+    await fresh(r);
+    await saveReg(r, { data: { ...r.data, stood: [...(r.data.stood || []), p.id].slice(-150) } });
   }
+  return poured;
 }
 
 // ---------- who is around ----------
@@ -184,7 +186,7 @@ async function activeGames(ids: string[]) {
 const gamesOf = (games: Any[], id: string) => games.filter(g => g.status === 'active' && (g.host === id || g.guest === id));
 const busyWith = (games: Any[], a: string, b: string) => games.some(g => (g.host === a && g.guest === b) || (g.host === b && g.guest === a));
 
-// ---------- coming and going, beers, welcomes (once a tick) ----------
+// ---------- coming and going, beers (once a tick) ----------
 async function social(regs: Reg[], games: Any[]) {
   const now = Date.now(), h = central(), ids = new Set(regs.map(r => r.id));
   const seen = await humansSeen(ids, 3);
@@ -211,25 +213,14 @@ async function social(regs: Reg[], games: Any[]) {
   for (const r of present()) {
     if (!holding(r.id) && Math.random() < 0.1) { try { await doAs(r, 'beer', { beer: r.p.beer }); } catch (e) { console.error('beer', (e as Error).message); } }
   }
+  let poured: string[] = [];
+  // a newcomer's first drink comes first; the once-in-a-while round below then passes them over
+  try { poured = await newcomerDrinks(regs, seen); } catch (e) { console.error('newcomers', (e as Error).message); }
   const treated = (id: string) => (beers || []).some((b: Any) => b.holder === id && ids.has(b.bought_by));
-  const thirsty = seen.filter(id => !holding(id) && !treated(id));
+  const thirsty = seen.filter(id => !holding(id) && !treated(id) && !poured.includes(id));
   if (thirsty.length && present().length && Math.random() < 0.15) {
     const r = pick(present()), who = pick(thirsty);
-    try { await doAs(r, 'beer', { for: who, beer: pick(['stout', 'red', 'ipa', 'elven', 'poison', 'house']) }); } catch (e) { console.error('round', (e as Error).message); }
-  }
-  // newcomers: a welcome (the Regulars otherwise talk in the Tavern only after a match)
-  try { await welcomes(regs, seen); } catch (e) { console.error('welcome', (e as Error).message); }
-  // throwing down a gauntlet: when a player is in the Tavern and nothing is open
-  if (seen.length && Math.random() < 0.25) {
-    const { data: open } = await admin.from('duels').select('id, host, created_at').is('game', null).gt('created_at', new Date(now - 15 * MIN).toISOString());
-    const recent = regs.some(r => r.data.thrown_at && now - Date.parse(r.data.thrown_at) < 8 * MIN);
-    if (!(open || []).length && !recent) {
-      const r = present().filter(x => gamesOf(games, x.id).length < MAX_GAMES && !seen.every(s => busyWith(games, x.id, s)))[0];
-      if (r) {
-        try { await doAs(r, 'throw', { teams: 'random' }); await saveReg(r, { data: { ...r.data, thrown_at: new Date(now).toISOString() } }); }
-        catch (e) { console.error('throw', (e as Error).message); }
-      }
-    }
+    try { await doAs(r, 'beer', { for: who, beer: pick(TREATS) }); } catch (e) { console.error('round', (e as Error).message); }
   }
 }
 async function arrive(r: Reg, now: number) {
@@ -249,18 +240,18 @@ async function duels(regs: Reg[], games: Any[], only?: number) {
       if (d.taker && !byId.has(d.taker)) {
         if (now - Date.parse(d.asked_at) < 3000 + fixed(d.id + d.taker) * 6000) continue;
         try { await doAs(host, 'answer', { id: d.id, yes: true }); } catch (e) { console.error('answer', (e as Error).message); }
-      } else if (!d.taker && now - Date.parse(d.created_at) > 10 * MIN) {
+      } else if (!d.taker) { // Regulars don't throw gauntlets any more (Dec 16): one left from before comes up
         try { await doAs(host, 'withdraw', { id: d.id }); } catch (e) { console.error('withdraw', (e as Error).message); }
       }
       continue;
     }
-    // a player's gauntlet nobody has taken up after a minute or two: a Regular takes it up
+    // a player's gauntlet nobody has taken up after 2 minutes: a Regular takes it up
     const asked = d.taker && now - Date.parse(d.asked_at) < 60000;
-    if (asked || now - Date.parse(d.created_at) < (30 + fixed(String(d.id)) * 120) * 1000) continue;
+    if (asked || now - Date.parse(d.created_at) < TAKE_AFTER) continue;
     if (d.taker && byId.has(d.taker)) continue;
     const ok = (r: Reg) => !(d.refused || []).includes(r.id) && !busyWith(games, r.id, d.host) && gamesOf(games, r.id).length < MAX_GAMES;
     let r = regs.filter(x => here(x, now) && ok(x))[0];
-    if (!r) { r = regs.filter(x => inHours(x.p, h) && ok(x)).sort(() => Math.random() - 0.5)[0]; if (r) await arrive(r, now); }
+    if (!r) { r = regs.filter(x => inHours(x.p, h) && ok(x)).sort(() => Math.random() - 0.5)[0] || regs.filter(ok)[0]; if (r) await arrive(r, now); }
     if (!r) continue;
     try { await doAs(r, 'ask', { id: d.id }); } catch (e) { console.error('ask', (e as Error).message); }
   }

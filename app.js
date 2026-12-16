@@ -3216,7 +3216,7 @@
   // Mute is per device. Admins (chat_admins in the database) can take a line down or ban a player.
   const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '', rx: [], pick: null };
   // The Tavern Regulars (section 19 of schema.sql): ten house players run by the tavern-keeper function. They come and
-  // go, order beers, take up and throw down gauntlets and play whole games, always as friendlies. Their profiles say so.
+  // go, order beers, take up gauntlets that have sat for 2 minutes and play whole games, always as friendlies. Their profiles say so.
   const regs = { list: [], at: 0, busy: false, uid: null };
   function regLoad(force) {
     if (!signedIn() || !ACCT.regulars || regs.busy || (!force && regs.uid === ACCT.uid() && Date.now() - regs.at < 55000)) return;
@@ -3580,7 +3580,7 @@
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Messages, draught orders and new Arcade high scores show here.</p>
       <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The round <b>mug button</b> ${cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. So does the mug by the message box. A mug is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
-      <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
+      <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, buy newcomers a drink, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
@@ -4034,6 +4034,7 @@
   // says yes or no, and yes makes a saved game for the two of them (section 15 of schema.sql). Everyone signed in
   // hears the duels live, so the Tavern button glows from the home screen and an answer arrives wherever you are.
   // A duel is ranked when it is the pair's first game today and a friendly otherwise: the board says which.
+  const GAUNT_REG = 120; // seconds a gauntlet sits before a Tavern Regular takes it up (TAKE_AFTER in tavern-keeper)
   const DUEL_MIN = 15, DUEL_ASK = 60; // a gauntlet stays down 15 minutes; after 60 seconds unanswered, someone else can ask
   const duel = { list: [], feed: null, feedFor: null, busy: false, again: false, tm: 0, tick: 0, prompt: null, promptName: '', mine: null, sending: false };
   const duelSeenKey = () => 'pkm-duelseen-' + (ACCT.uid() || '');
@@ -4138,7 +4139,7 @@
     const back = () => { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); };
     const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams()); toast('Your gauntlet is down. Stay close.'); back(); duelLoad(); if (!app.mode && app.page !== 'tavern') openTavern(); });
     openSheet(`<h3>🧤 Throw down the gauntlet</h3>
-      <p>Anyone in the Tavern can take it up, and you say yes or no before the game starts. A duel is ranked if it's your first game against that player today, and a friendly if not. Your gauntlet comes down after ${DUEL_MIN} minutes.</p>
+      <p>Anyone in the Tavern can take it up, and you say yes or no before the game starts. A duel is ranked if it's your first game against that player today, and a friendly if not. If nobody has taken it up after 2 minutes, a Tavern Regular steps in for a friendly. Your gauntlet comes down after ${DUEL_MIN} minutes.</p>
       <p class="step">Game mode</p>${teamsPicker(son, duelThrowSheet)}
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(e => go(e.target.closest('button')))}>Throw it down</button>
@@ -4151,6 +4152,18 @@
   }
   function duelCancel(d) { duel.mine = null; ACCT.duelUnask(d.id).then(() => duelLoad(), e => { toast(e.message); duelLoad(); }); }
   function duelWithdraw(d) { ACCT.duelWithdraw(d.id).then(() => { toast('Gauntlet picked back up.'); duelLoad(); }, e => toast(e.message)); }
+  // my gauntlet while nobody has taken it up (Dec 16): a search with a running timer, so it never looks idle
+  const GAUNT_SAY = ['Seeking a rival', 'Asking around', 'Glove is down', 'Eyeing the bar', 'Calling a duel']; // short: one line beside the clock on a computer
+  function gauntSecs(d) { return Math.max(0, Math.floor((Date.now() - Date.parse(d.created_at)) / 1000)); }
+  function gauntClock(d) { const s = gauntSecs(d); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function gauntSay(d) { return GAUNT_SAY[Math.floor(gauntSecs(d) / 6) % GAUNT_SAY.length]; }
+  function gauntNote(d) { return gauntSecs(d) < GAUNT_REG ? 'A Regular steps in at 2:00' : gauntSecs(d) < GAUNT_REG + 30 ? 'A Regular is getting up' : `${Math.max(1, Math.ceil(duelLeft(d) / 6e4))} min left`; }
+  function gauntTick() {
+    const el = $('#duelbox .gsearch'), d = el && myDuel(); if (!d || d.taker) return;
+    const put = (q, t) => { const x = el.querySelector(q); if (x && x.textContent !== t) x.textContent = t; };
+    put('.gclock', gauntClock(d)); put('.gsay', gauntSay(d)); put('.gnote', gauntNote(d));
+  }
+  setInterval(gauntTick, 1000);
   // the strip above the Tavern chat: my gauntlet (or the button to throw one), then everyone else's
   function duelBoxHtml(reg) {
     if (!signedIn()) return '';
@@ -4158,9 +4171,10 @@
     const me = ACCT.uid(), m = muted(), mine = myDuel();
     const left = d => `${Math.max(1, Math.ceil(duelLeft(d) / 6e4))} min left`;
     let h = '', own = '';
-    if (mine) own = `<div class="drow mine"><span class="dtxt"><b>Your gauntlet is down</b><small>${esc(modeName(mine.teams))} · ${left(mine)}</small></span><span class="dact">${mine.taker
-      ? `<button class="dbtn go" ${reg(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button>`
-      : `<button class="dbtn" ${reg(() => duelWithdraw(mine))}>Pick it up</button>`}</span></div>`;
+    if (mine && !mine.taker) own = `<div class="drow mine gsearch"><span class="gradar" aria-hidden="true"><i></i><i></i><i></i><img src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></span>
+      <span class="dtxt"><b><span class="gsay">${gauntSay(mine)}</span><span class="gdots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></b><small>${esc(modeName(mine.teams))} · <span class="gnote">${gauntNote(mine)}</span></small></span>
+      <span class="dact"><span class="gclock" role="timer" aria-label="Time searching">${gauntClock(mine)}</span><button class="dbtn" ${reg(() => duelWithdraw(mine))}>Pick it up</button></span></div>`;
+    else if (mine) own = `<div class="drow mine"><span class="dtxt"><b>${esc(mine.taker_name)} takes it up!</b><small>${esc(modeName(mine.teams))} · ${left(mine)}</small></span><span class="dact"><button class="dbtn go" ${reg(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button></span></div>`;
     for (const d of duel.list.filter(x => duelOpen(x) && x.host !== me && !m.includes(x.host))) {
       const act = d.taker === me ? `<span class="dwait">Waiting…</span><button class="dbtn" ${reg(() => duelCancel(d))}>Cancel</button>`
         : d.block && d.block !== 'week' ? `<button class="dbtn" disabled>${d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
@@ -4175,7 +4189,7 @@
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
   function duelSig() {
     const me = ACCT.uid();
-    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), Math.ceil(duelLeft(d) / 6e4), ago(d.created_at), d.teams])]);
+    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams])]);
   }
   function duelPaint(force) {
     const box = $('#duelbox'), sig = duelSig();
