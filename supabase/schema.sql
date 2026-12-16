@@ -2399,7 +2399,7 @@ grant execute on function public.card_rankings() to anon, authenticated;
 
 -- 19. The Tavern Regulars -----------------------------------------------------------------
 -- Ten house players who keep the Tavern from ever feeling empty. They drop in and out on their own hours, order
--- beers (and now and then buy a newcomer one), take up gauntlets, throw their own down, accept challenges and
+-- beers (and now and then buy a newcomer one), take up gauntlets that have sat for 2 minutes, accept challenges and
 -- play whole games, at a person's pace. They speak only in short stock lines; they never hold a conversation.
 -- They are not hidden: each profile says "Tavern Regular" with a lantern, and the Tavern's ⓘ says who they are.
 -- Every game against a Regular is a friendly: report_match (section 3) refuses it, so no leaderboard, badges or

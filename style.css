@@ -1885,3 +1885,22 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .wbd .en.mini { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 2px; margin-top: 4px; }
 .wlh { margin: 14px 0 2px; font-size: 14px; text-align: left; }
 .wlog { max-height: 34dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; text-align: left; }
+
+/* ---------- Dec 16: your gauntlet is down and searching: the glove sends out rings, the dots walk, the clock runs ---------- */
+.tavern .duelbox .drow.gsearch { border: 1.5px solid var(--gold); padding: 12px; gap: 12px; position: relative; overflow: hidden; flex: none; animation: gsglow 2.4s ease-in-out infinite; }
+.tavern .gsearch::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 35%, #f2c14e24 50%, transparent 65%); transform: translateX(-100%); animation: gssweep 2.4s linear infinite; }
+.gradar { flex: none; position: relative; width: 48px; height: 48px; display: grid; place-items: center; }
+.gradar img { width: 34px; height: 34px; filter: drop-shadow(0 2px 3px #0009); animation: gswave 2.4s ease-in-out infinite; }
+.gradar i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--gold); opacity: 0; animation: gsping 2.4s ease-out infinite; }
+.gradar i:nth-child(2) { animation-delay: .8s; } .gradar i:nth-child(3) { animation-delay: 1.6s; }
+.tavern .gsearch .dact { flex-direction: column; align-items: flex-end; gap: 5px; position: relative; z-index: 1; }
+.tavern .gclock { font: 800 22px/1 Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--gold); }
+.tavern .gsearch .dbtn { padding: 6px 10px; font-size: 12px; }
+.gdots i { font-style: normal; opacity: .2; animation: gsdot 1.2s infinite; }
+.gdots i:nth-child(2) { animation-delay: .2s; } .gdots i:nth-child(3) { animation-delay: .4s; }
+@keyframes gsping { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(1.25); opacity: 0; } }
+@keyframes gswave { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+@keyframes gssweep { to { transform: translateX(100%); } }
+@keyframes gsglow { 0%, 100% { box-shadow: 0 0 6px #f2c14e33; } 50% { box-shadow: 0 0 18px #f2c14e73; } }
+@keyframes gsdot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tavern .duelbox .drow.gsearch, .tavern .gsearch::after, .gradar img, .gradar i, .gdots i { animation: none; } .gdots i { opacity: 1; } }
