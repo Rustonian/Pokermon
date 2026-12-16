@@ -4164,7 +4164,7 @@
   // every Player in the game, grouped by class
   function rosterHtml(ranks) {
     ranks = ranks && ACCT.enabled;
-    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && d.paper != null ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
+    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && rankable(d.id) ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
@@ -4182,16 +4182,15 @@
       ${groups.join('')}`;
   }
   // ---------- card rankings on the character list ----------
-  // Each card's ranked record comes from the database (card_rankings) and is blended with its on-paper score
-  // (paper in data.js) by E.cardRanks. Every card is ranked (no games yet means on paper alone). Shown on every
-  // character list opened outside a game, never during one,
-  // as a small "#4" beside each ranked card's HP. Fetched when the page opens, at most once a minute, so every
-  // new ranked game shows up the next time anyone looks. The list draws at once and the numbers fill in after.
+  // The 36 Classic Players, 1 to 36, by how often their team won, ranked games only (card_rankings in the database,
+  // ranks.js for the order). Christmas-only Players get no number. Shown on every character list opened outside a game,
+  // never during one, as a small "#4" beside each card's HP. Fetched when the page opens and once a minute while it stays
+  // open, so new ranked games show up on their own. The list draws at once and the numbers fill in after.
   const crank = { data: null, at: 0, busy: false };
   function loadCardRanks() {
-    if (!ACCT.enabled || crank.busy || Date.now() - crank.at < 60e3) return;
+    if (!ACCT.enabled || crank.busy || Date.now() - crank.at < 55e3) return;
     crank.busy = true;
-    ACCT.cardRankings().then(rows => { crank.data = E.cardRanks(rows); crank.at = Date.now(); },
+    ACCT.cardRankings().then(rows => { crank.data = window.MOTLEY_RANKS.cardRanks(E.REGULAR, rows); crank.at = Date.now(); },
       () => { crank.at = Date.now() - 45e3; }) // try again in 15 seconds
       .then(() => { crank.busy = false; paintRanks(); });
   }
@@ -4201,8 +4200,11 @@
   // every card shows its place, as "#4"
   function rankTag(id) {
     const r = crank.data && crank.data.byId[id];
-    return r && r.ranked ? `#${r.rank}` : '';
+    return r ? `#${r.rank}` : '';
   }
+  const rankIds = new Set(E.REGULAR.map(p => p.id));
+  function rankable(id) { return rankIds.has(id); }
+  setInterval(() => { if (document.visibilityState !== 'hidden' && document.querySelector('.rrank[data-c]')) loadCardRanks(); }, 60e3);
   function activitiesHtml() {
     const total = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
     return `<p>${D.ACTIVITIES.length} different Activity cards, ${total} in the pile. You start with 3 and draw one more each time one of your Players is knocked out. Play as many as you like on your turn.</p>

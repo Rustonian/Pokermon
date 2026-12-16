@@ -636,6 +636,18 @@ console.log(`  Version numbers agree: ${v}`);
   ok(sql.includes(`between date '${day(S.from)}' and date '${day(S.to)}'`), 'beers', 'cocoa_time() in schema.sql has different days from SEASON in data.js');
   console.log(`  On tap: ${B.BEERS.length} beers and ${B.COCOAS.length} holiday drinks, matching the database lists`);
 }
+// the character rankings: the Classic deck's 36, 1 to 36, by win share in ranked games
+{
+  const K = require(path.join(ROOT, 'ranks.js')), W = 'character rankings', R = (card, games, wins) => ({ card, games, wins });
+  const go = rows => K.cardRanks(E.REGULAR, rows);
+  const a = go([]), b = go([R('goblin', 4, 4), R('orc', 20, 14), R('wizard', 10, 7), R('ghost', 6, 1), R('elf', 12, 2), R('grinch', 9, 9), R('gingerbread', 5, 5), R('nobody', 3, 3)]);
+  for (const r of [a, b, go(null)]) ok(r.list.length === 36 && r.list.every((x, i) => x.rank === i + 1) && Object.keys(r.byId).length === 36, W, 'the deck is not ranked 1 to 36, each number once');
+  const at = id => b.byId[id].rank;
+  ok(at('goblin') === 1 && at('orc') === 2 && at('wizard') === 3 && at('elf') === 36 && at('ghost') === 35, W, `wrong order: ${['goblin', 'orc', 'wizard', 'ghost', 'elf'].map(at)}`);
+  ok(!D.PLAYERS.some(p => p.event && b.byId[p.id]), W, 'a Christmas Player has a place');
+  ok(E.REGULAR.every(p => p.paper > 0), W, 'a Player has nothing to settle a tie with');
+  ok(/where m\.ranked and not coalesce/.test((fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').match(/function public\.card_rankings[\s\S]*?\$\$;/) || [''])[0]), W, 'card_rankings() should count ranked games only');
+}
 // the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {
   const K = require(path.join(ROOT, 'tools', 'sync-keeper.js'));
