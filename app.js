@@ -2597,7 +2597,12 @@
   // One message per turn, on your own turn. It is a line in the game log, so both players see it there
   // and the other player gets it in their "what they did" recap.
   const isSay = l => l.startsWith(E.SAY);
-  function logLine(l) { return `<div${isSay(l) ? ' class="say"' : ''}>${esc(l)}</div>`; }
+  // Activity card plays are blue in the log (Dec 15): any "X plays <card>: ..." line, told by its wording so games
+  // already going get it too. Both decks use the same Activity card names; if the Christmas deck ever gets its own
+  // log lines again (parked in data.js), they need matching here.
+  const ACT_LINES = new RegExp(`^.+ plays (?:${D.ACTIVITIES.map(a => a.name).join('|')}): `);
+  const isActPlay = l => !isSay(l) && ACT_LINES.test(l);
+  function logLine(l) { return `<div${isSay(l) ? ' class="say"' : isActPlay(l) ? ' class="actp"' : ''}>${esc(l)}</div>`; }
   // the full log: a line that ended a turn shows the time it was sent, on the right (the date too if not today)
   function logTime(ms) {
     if (!ms) return '';
@@ -2610,7 +2615,7 @@
   function logFullLine(it) {
     const t = logTime(it.at);
     if (!t) return logRow(it);
-    return `<div class="${it.beer ? 'beer ' : isSay(it.l) ? 'say ' : ''}stamped"><span>${esc(it.l)}</span><span class="lt">${t}</span></div>`;
+    return `<div class="${it.beer ? 'beer ' : isSay(it.l) ? 'say ' : isActPlay(it.l) ? 'actp ' : ''}stamped"><span>${esc(it.l)}</span><span class="lt">${t}</span></div>`;
   }
   // ---------- live chat in a game ----------
   // Either player can talk at any time, on either turn. Chat lives beside the game, never inside it, so a
