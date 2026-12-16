@@ -259,12 +259,12 @@
     if (g.status === 'waiting') return `<div class="opt grow wrow"><span>New game<small>Invite link · code ${esc(g.code)} · ${ago(g.updated_at)}</small></span>
       <span class="wact"><button class="dbtn" ${on(() => openGame(g.id))}>Open</button><button class="dbtn" ${on(() => cancelWaiting(g))}>Cancel</button></span></div>`;
     const what = g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
-      : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
+      : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : tooSoon(g) ? opensText(g) : g.waiting_on == null ? 'Starting…' : 'Their turn';
     const oppId = seat ? g.host : g.guest;
     const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
     const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
     return pinWrap(g, `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`);
+      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`);
   }
   function cancelWaiting(g) {
     ACCT.gameDelete(g.id).then(() => { toast('Game cancelled.'); if (cloud.list) cloud.list = cloud.list.filter(x => x.id !== g.id); render(); loadGames(true); }, e => toast(e.message));
@@ -276,7 +276,8 @@
     const by = (a, b) => new Date(b.updated_at) - new Date(a.updated_at);
     return {
       needs: list.filter(g => chalIn(g) || myMove(g)).sort((a, b) => (chalIn(b) ? 1 : 0) - (chalIn(a) ? 1 : 0) || by(a, b)),
-      theirs: list.filter(g => g.status === 'active' && !myMove(g)).sort(by),
+      theirs: list.filter(g => g.status === 'active' && !myMove(g) && !tooSoon(g)).sort(by),
+      soon: list.filter(tooSoon).sort((a, b) => new Date(a.opens) - new Date(b.opens)),
       sent: list.filter(g => chalOut(g) || (g.status === 'waiting' && !quiet(g))).sort(by),
       quiet: list.filter(quiet).sort(by),
       done: list.filter(g => g.status === 'over').sort(by),
@@ -289,7 +290,7 @@
     loadGames(); loadTourney();
     const res = resumables(), G = gameGroups();
     const fin = G.done.slice(0, app.finAll ? G.done.length : FIN_SHOW);
-    const any = G.needs.length + G.theirs.length + G.sent.length + G.quiet.length + G.done.length;
+    const any = G.needs.length + G.theirs.length + G.soon.length + G.sent.length + G.quiet.length + G.done.length;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…';
     const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(hideKeyOf)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
     const dk = desk(); // desktop: Play and the tournament on the left, your games on the right
@@ -302,6 +303,7 @@
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
       ${gSection('Needs you', G.needs)}
       ${gSection('Waiting on them', G.theirs)}
+      ${gSection('Coming up', G.soon)}
       ${gSection('Sent', G.sent)}
       ${gSection('Gone quiet', G.quiet, '<span class="gnote">nobody joined</span>')}
       ${G.done.length ? `<div class="gsec done"><h4>Finished<span class="gcount">${G.done.length}</span>${finExtra}</h4>${fin.map(gameRow).join('')}
@@ -360,7 +362,7 @@
       const seat = gameSeat(g), oppId = seat ? g.host : g.guest, name = (seat ? g.host_name : g.guest_name) || 'a friend';
       const p = oppId ? profOf(oppId) : null, mine = myMove(g), here = !!app.mode && g.id === cloud.id;
       const face = p ? crestOf(p, 30) : `<span class="npi">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>`;
-      const state = here ? 'On screen now' : mine ? `Your move · waiting ${ago(g.updated_at).replace(' ago', '')}` : g.waiting_on == null ? 'Starting…' : `Their turn · ${ago(g.updated_at)}`;
+      const state = here ? 'On screen now' : mine ? `Your move · waiting ${ago(g.updated_at).replace(' ago', '')}` : tooSoon(g) ? opensText(g) : g.waiting_on == null ? 'Starting…' : `Their turn · ${ago(g.updated_at)}`;
       const tip = keep ? `Pinned · vs ${name}${g.tourney ? ' · Tournament' : ''} · ${state}` : `Your move vs ${name}${g.tourney ? ' · Tournament' : ''} · waiting ${ago(g.updated_at).replace(' ago', '')}`;
       return `<button class="npin${keep ? ' kept' : ''}${keep && !(mine && !here) ? ' idle' : ''}${here ? ' here' : ''}" data-gid="${esc(g.id)}" title="${esc(tip)}" aria-label="${esc(tip)}" ${on(() => { if (!(app.mode && g.id === cloud.id)) pinGo(g.id); })}>${face}${g.tourney ? '<i class="npt">🎄</i>' : ''}${keep ? `<i class="npk">${PIN_SVG}</i>` : ''}</button>`;
     };
@@ -1226,6 +1228,7 @@
     ACCT.gameList().then(list => {
       cloud.listBusy = false;
       if (ACCT.uid() !== uid) return;
+      list.forEach(g => { if (g.opens) g.soon = tooSoon(g); }); // so the page redraws by itself when a match opens
       const same = JSON.stringify(list) === JSON.stringify(cloud.list);
       const was = otherTurns();
       cloud.list = list; reportFinished(list); PUSH.badge(myTurnCount());
@@ -1240,7 +1243,14 @@
   }
   setInterval(() => { if ((app.mode ? app.view : !app.page || signedIn()) && document.visibilityState !== 'hidden') loadGames(); }, 20000);
   function gameSeat(g) { return g.host === ACCT.uid() ? 0 : 1; }
-  function myMove(g) { return g.status === 'active' && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
+  // a tournament match whose day hasn't come: nobody can move in it yet, so it is nobody's turn
+  function tooSoon(g) { return g.status === 'active' && !!g.opens && new Date(g.opens).getTime() > tourNow(); }
+  function opensText(g) {
+    const d = new Date(g.opens), day = x => x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    const when = day(d) === day(new Date()) ? 'today' : day(d) === day(new Date(Date.now() + 864e5)) ? 'tomorrow' : day(d);
+    return `Starts ${when}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(':00', '')}`;
+  }
+  function myMove(g) { return g.status === 'active' && !tooSoon(g) && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
   function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
   // challenges: a saved game that has not started yet, waiting for the challenged player (the guest) to answer
   const CHAL_DAYS = 7, CHAL_MAX = 5;
@@ -1278,9 +1288,9 @@
     return `<p style="margin:0">Switch game</p>
       ${list.length ? `<div class="games switch">${list.map(g => {
         const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
-        const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}` : mine ? '▶ Your turn' : g.waiting_on == null ? 'Starting…' : 'Their turn';
+        const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}` : mine ? '▶ Your turn' : tooSoon(g) ? opensText(g) : g.waiting_on == null ? 'Starting…' : 'Their turn';
         return `<button class="opt grow ${mine ? 'on' : ''}" ${son(() => switchGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-          <small>${what} · ${g.tourney ? 'Tournament' : modeName(g.teams)} · ${ago(g.updated_at)}</small></button>`;
+          <small>${what} · ${g.tourney ? 'Tournament' : modeName(g.teams)}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`;
       }).join('')}</div>
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
       : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
@@ -1332,12 +1342,12 @@
         <small>⚔️ Challenge sent · ${modeName(g.teams)} · ${chalExpires(g)}</small></button>`;
       const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}`
         : g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
-        : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : g.waiting_on == null ? 'Starting…' : 'Their turn';
+        : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : tooSoon(g) ? opensText(g) : g.waiting_on == null ? 'Starting…' : 'Their turn';
       const oppId = seat ? g.host : g.guest;
       const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
       const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
       return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag} · ${ago(g.updated_at)}</small></button>`;
+        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`;
     }).join('')}</div>`;
   }
   // ranked results count once both players report. In a saved game the loser may never open the final

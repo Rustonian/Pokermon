@@ -78,9 +78,16 @@ Deno.serve(async req => {
   if (logErr) return json({ sent: false, why: 'error' });
 
   // the number for the app icon: every game waiting on them
-  const { data: theirs } = await admin.from('games').select('host, waiting_on').eq('status', 'active').or(`host.eq.${target},guest.eq.${target}`);
+  const { data: theirs } = await admin.from('games').select('id, host, waiting_on, turn_no, tourney').eq('status', 'active').or(`host.eq.${target},guest.eq.${target}`);
+  // (a tournament match nobody has dealt yet may not open until its day, and doesn't count before that)
   // deno-lint-ignore no-explicit-any
-  const count = (theirs || []).filter((g: any) => g.waiting_on === 2 || g.waiting_on === (g.host === target ? 0 : 1)).length;
+  const undealt = (theirs || []).filter((g: any) => g.tourney && g.turn_no == null).map((g: any) => g.id);
+  const { data: later } = undealt.length
+    ? await admin.from('tourney_matches').select('game').in('game', undealt).gt('opens_at', new Date().toISOString()) : { data: [] };
+  // deno-lint-ignore no-explicit-any
+  const soon = new Set((later || []).map((m: any) => m.game));
+  // deno-lint-ignore no-explicit-any
+  const count = (theirs || []).filter((g: any) => !soon.has(g.id) && (g.waiting_on === 2 || g.waiting_on === (g.host === target ? 0 : 1))).length;
 
   const payload = JSON.stringify({ t: `${myName} awaits thy move`, b: "'Tis thy turn. Tarry not.", g: row.id, n: Math.max(1, count) });
   const options = {

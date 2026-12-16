@@ -249,8 +249,19 @@
     const { data, error } = await sb.from('games').select(GAME_LIST + ', meta:state->meta, sum:state->sum')
       .or(`status.neq.over,updated_at.gt.${since}`).order('updated_at', { ascending: false }).limit(40);
     if (error) fail(error);
-    return freshNames(data || []);
+    return withOpens(await freshNames(data || []));
   };
+  // A daily tournament match gets its game as soon as both players are known, often the day before it can be played.
+  // Each one nobody has dealt yet carries when it opens, so it isn't counted as waiting on anyone before that.
+  const opensOf = new Map(); // game id -> opens_at
+  async function withOpens(list) {
+    const un = list.filter(g => g.tourney && g.status === 'active' && g.turn_no == null), ask = un.filter(g => !opensOf.has(g.id)).map(g => g.id);
+    try {
+      if (ask.length) { const { data } = await sb.from('tourney_matches').select('game, opens_at').in('game', ask); (data || []).forEach(m => opensOf.set(m.game, m.opens_at)); }
+    } catch (e) { } // the list still shows without it
+    un.forEach(g => { if (opensOf.get(g.id)) g.opens = opensOf.get(g.id); });
+    return list;
+  }
   A.gameDelete = async id => { const { error } = await sb.from('games').delete().eq('id', id); if (error) fail(error); };
   // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
   // Declining or withdrawing a challenge is gameDelete.
