@@ -88,7 +88,7 @@
 
   // ---------- click handlers ----------
   let handlers = [];
-  const TIPS = '.abil, .abtx, .sti, .tro, .rkd'; // anything with a data-tip explanation
+  const TIPS = '.abil, .abtx, .sti, .tro, .rkd, .aff[data-tip]'; // anything with a data-tip explanation
   const on = fn => { handlers.push(fn); return `data-h="${handlers.length - 1}"`; };
   // sheet buttons use their own registry so a board re-render can't break an open sheet
   let sheetH = [], sheetTok = 0;
@@ -756,7 +756,7 @@
       <div class="hpbar ${bar}" style="--w:${Math.max(12, pct).toFixed(1)}%"></div><div class="hptxt">${hp} / ${d.hp} HP</div>
       <div class="en">${energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No pips</span>'}</div>
       ${energy.length ? `<div class="entot">Pips ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
-      ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${plainDmg(a)}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`).join('')}`;
+      ${d.attacks.map(a => `<div class="atk ${E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${plainDmg(a)}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`).join('')}`;
     return `<div class="pc big ${d.cls}">${inner}</div>`;
   }
   const pcd = (r, s) => ({ r, s, id: 'demo' + r + s });
@@ -1770,10 +1770,14 @@
   // previews (character list, Pick your team): a "+" after the number, and the condition icon beside it
   function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
   // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
-  const AFFLICTS = { infect: 'infect', plague: 'infect', pestilence: 'infect', poison: 'poison', burn: 'burn' };
-  function affIcon(a) {
-    const s = AFFLICTS[a.effect] && STATUS.find(x => x[0] === AFFLICTS[a.effect]);
-    return s ? `<span class="aff" role="img" aria-label="${esc(s[2])}" title="${esc(s[2])}">${s[1]}</span>` : '';
+  // an attack that leaves an effect on a Player shows that effect's own icon beside its name (Dec 16). Coin flips, discards and healing get none
+  const AFFLICTS = { infect: 'infect', plague: 'infect', pestilence: 'infect', poison: 'poison', burn: 'burn', sleep: 'sleep', dazzle: 'dazzle', curse: 'curse', noretreat: 'noRetreat', possess: 'possessed', undertow: 'sunk', shellup: 'shell' };
+  // plain: no tap-to-read, for icons inside a button where a tap has to press the button
+  function affIcon(a, plain) {
+    const k = a.guard ? 'shell' : AFFLICTS[a.effect], s = k && STATUS.find(x => x[0] === k);
+    if (!s) return '';
+    const ico = a.frozen ? '🧊' : s[1], tip = esc(xs(a.frozen ? 'Frozen: flips a coin each turn, tails it can\u2019t attack' : k === 'shell' ? `${a.name}: takes 30 less damage from attacks until its next turn` : s[2]));
+    return `<span class="aff" role="img" aria-label="${tip}"${plain ? '' : ` data-tip="${tip}"`}>${ico}</span>`;
   }
   function costText(a, cls) { return !a.total ? 'no pips' : a.min ? `${a.total} (${a.min}${suitSym(cls)})` : `${a.total} any`; }
   // small class icon so class never depends on colour alone
@@ -1791,7 +1795,7 @@
     ['noRetreat', '🔒', "Locked in: can't retreat this turn"],
     ['curse', '🌀', 'Cursed: its next attack does 20 less'],
     ['possessed', '👻', "Possessed: one of its attacks can't be used while it stays in the Arena"],
-    ['shell', '🐢', 'Shell Up: takes 30 less damage from attacks until its next turn'],
+    ['shell', '🛡️', 'Shell Up: takes 30 less damage from attacks until its next turn'],
     ['mirror', '🪞', 'Mirror Shield: takes no damage this turn'],
     ['charge', '⚡', 'Charged up: its big attack is ready. The charge is lost if it leaves the Arena'],
     ['sunk', '🌊', "Dragged under: can't come back to the Arena this turn"],
@@ -1930,7 +1934,7 @@
         <div class="en">${c.energy.map(chip).join('') || '<span class="muted" style="font-size:11px">No pips</span>'}</div>
         ${c.energy.length ? `<div class="entot">Pips ${et.total} · ${et.cls}${suitSym(d.cls)}</div>` : ''}
         <div class="atks">${d.attacks.map((a, i) => { const ld = ko ? { text: plainDmg(a), cls: '' } : liveDmg(v, owner, iid, a), off = E.attackOff(c, i) || E.resting(c, a) || E.spent(c, a);
-          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><b>${esc(a.name)}</b><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}</div>`;
+          return `<div class="atk ${off ? 'off' : E.canPay(c, a) ? 'ok' : ''}"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg ${ld.cls}">${ld.text}</strong></div><div class="aneed">${needText(c, a, d.cls)}</div></div>`; }).join('')}</div>`;
     } else {
       inner += `<div class="hpbar ${bar}" style="margin-top:3px;--w:${barW.toFixed(1)}%" data-hp="${hp}"></div><div class="hptxt">${ko ? 'KO' : hp + ' HP'}</div>
         ${benchChips(c)}`;
@@ -1953,7 +1957,7 @@
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Pips: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
       ${d.attacks.map((a, i) => { const ld = out ? { text: plainDmg(a), cls: '', why: '' } : liveDmg(v, owner, iid, a), rest = E.resting(c, a), off = E.attackOff(c, i) || rest || E.spent(c, a), pay = E.canPay(c, a) && !off;
-        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
+        return `<div class="atkd ${off ? 'off' : ''}"><div class="h"><span>${rest ? `<s>${esc(a.name)}</s> ⏳ resting this turn` : off ? `<s>${esc(a.name)}</s> 👻 switched off` : esc(a.name)}${affIcon(a)}</span><span class="admg ${ld.cls}">${ld.text}</span></div>
         <div class="cost ${pay ? 'ok' : ''}">${!a.total ? 'Needs no pips' : `Needs ${a.total} pips${a.min ? `, at least ${a.min}${suitSym(d.cls)}` : ' (any suits)'}`}${pay ? ' ✔ ready' : ''}</div>
         ${a.text ? `<div class="muted">${esc(a.text)}</div>` : ''}</div>`; }).join('')}
       ${mine && mayActNow(v) && v.turnNo > 1 && v.players[v.me].arena === iid ? `<button class="btn" ${son(() => { closeSheet(); doAttack(); })}>Attack</button>` : ''}
@@ -2333,7 +2337,7 @@
     return Object.values(P.chars).map(c => { const d = E.def(c); return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
   }
   function defStats(d) {
-    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b> ${affIcon(a)}${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
+    return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b>${affIcon(a, true)} ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
   }
   // tap a Player during the draft: read its card, and take it if it's your pick and it's still free
   async function showPick(cid) {
@@ -2631,19 +2635,19 @@
     const foe = O.chars[O.arena], fd = E.def(foe);
     const used = a => a.effect === 'possess' && foe.wasPossessed; // Possession works once on each opposing Player
     const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, me, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a), gone = E.spent(c, a); return {
-      label: `${esc(a.name)}<b class="admg r ${ld.cls}">${ld.text}</b>`,
+      label: `${esc(a.name)}${affIcon(a, true)}<b class="admg r ${ld.cls}">${ld.text}</b>`,
       sub: gone ? '✖ Already used. Once per game' : rest ? "⏳ Can't be used two turns in a row. Ready again next turn" : off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? `✖ ${esc(fd.short || fd.name)} has already been possessed once` : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
       disabled: blocked || off || rest || gone || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
     if (idx === null) return;
     const action = { type: 'attack', idx: +idx };
     let atk = d.attacks[+idx];
     if (atk.effect === 'mimic') {
-      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: E.spent(c, a) ? '✖ Already used. Once per game' : E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a) || E.spent(c, a), value: String(i) })));
+      const m = await choose(`Copy which of ${fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}${affIcon(a, true)} ${a.dmg ? '· ' + liveDmg(v, me, P.arena, a).text : ''}`, sub: E.spent(c, a) ? '✖ Already used. Once per game' : E.resting(c, a) ? "⏳ Can't be used two turns in a row" : used(a) ? `${esc(fd.short || fd.name)} has already been possessed once` : a.text ? esc(a.text) : '', disabled: a.effect === 'mimic' || used(a) || E.resting(c, a) || E.spent(c, a), value: String(i) })));
       if (m === null) return;
       action.mimicIdx = +m; atk = fd.attacks[+m];
     }
     if (atk.effect === 'possess') {
-      const k = await choose(`Switch off which of ${fd.short || fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}<b class="admg r">${plainDmg(a)}</b>`,
+      const k = await choose(`Switch off which of ${fd.short || fd.name}'s attacks?`, fd.attacks.map((a, i) => ({ label: `${esc(a.name)}${affIcon(a, true)}<b class="admg r">${plainDmg(a)}</b>`,
         sub: `${E.canPay(foe, a) ? 'Ready to use' : 'Not enough pips yet'}${a.text ? ' · ' + esc(a.text) : ''}`, value: String(i) })));
       if (k === null) return;
       action.possessIdx = +k;
@@ -4219,7 +4223,7 @@
   }
   // every status effect a Player can carry, from the same list the card icons use (the hidden Booby Trap is left out)
   function effectRulesHtml() {
-    const more = { infect: ' If an infected Player goes from the Arena to the Bench, the rest of its team is infected too, one time', shell: ' The White Wizard\u2019s Healing Light guards him the same way, shown as 🛡️' };
+    const more = { infect: ' If an infected Player goes from the Arena to the Bench, the rest of its team is infected too, one time', shell: ' The White Wizard\u2019s Healing Light guards him the same way' };
     return `<p>An effect shows as an icon on the Player's card. Tap the icon, or hover over it, to read it.</p>
       <ul class="earn fx">${STATUS.filter(s => s[0] !== 'trap').map(s => { const i = s[2].indexOf(':'); return `<li>${s[1]} <b>${esc(xs(s[2].slice(0, i)))}:</b>${esc(xs(s[2].slice(i + 1)))}.${more[s[0]] ? esc(xs(more[s[0]])) + '.' : ''}</li>`; }).join('')}</ul>`;
   }
@@ -4239,7 +4243,7 @@
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && rankable(d.id) ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
-      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
+      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const xm = holiday(), deck = xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
     const groups = ['magic', 'brute', 'cunning'].map(c => {
@@ -5223,7 +5227,7 @@
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright"><span class="rhp">${d.hp} HP</span></span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}${d.was ? ' · Classic: ' + esc(d.was) : d.unbuilt ? ' · <b>not built yet</b>' : d.missing ? ' · <b>no Christmas name yet</b>' : ' · Christmas only'}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
-      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><b>${esc(a.name)}</b><strong class="admg">${affIcon(a)}${dmgText(a)}</strong></div>
+      ${d.attacks.map(a => `<div class="ratk"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const groups = ['magic', 'brute', 'cunning', 'royal'].map(c => {
       const list = X.cards.filter(p => p.cls === c);
