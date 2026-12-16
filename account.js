@@ -213,7 +213,27 @@
   };
   A.gameJoin = async code => { const { data, error } = await sb.rpc('join_game', { p_code: code }); if (error) fail(error); return data || null; };
   A.gameOpen = async code => { const { data, error } = await sb.rpc('game_open', { p_code: code }); if (error) fail(error); return !!data; };
-  A.gameGet = async id => { const { data, error } = await sb.from('games').select().eq('id', id).maybeSingle(); if (error) fail(error); return data || null; };
+  // A game keeps a copy of both names from the day it was dealt, and rematches pass that copy on. Someone who has since
+  // been renamed would keep showing the old name there, so every game fetched gets today's names from the profiles.
+  const nameOf = new Map(); // account id -> { n: username, at: when it was read }
+  const NAME_MS = 5 * 60000;
+  async function freshNames(rows) {
+    try {
+      const ids = [...new Set(rows.flatMap(g => [g.host, g.guest]).filter(Boolean))], now = Date.now();
+      const ask = ids.filter(id => !nameOf.has(id) || now - nameOf.get(id).at > NAME_MS);
+      if (ask.length) {
+        const { data } = await sb.from('profiles').select('id, username').in('id', ask);
+        for (const p of data || []) nameOf.set(p.id, { n: p.username, at: now });
+      }
+    } catch (e) { } // names only: the game still opens with the saved ones
+    for (const g of rows) {
+      const h = nameOf.get(g.host), o = g.guest && nameOf.get(g.guest), pl = g.state && g.state.players;
+      if (h) { g.host_name = h.n; if (pl && pl[0]) pl[0].name = h.n; }
+      if (o) { g.guest_name = o.n; if (pl && pl[1]) pl[1].name = o.n; }
+    }
+    return rows;
+  }
+  A.gameGet = async id => { const { data, error } = await sb.from('games').select().eq('id', id).maybeSingle(); if (error) fail(error); return data ? (await freshNames([data]))[0] : null; };
   A.gameVer = async id => { const { data, error } = await sb.from('games').select('ver').eq('id', id).maybeSingle(); if (error) fail(error); return data ? data.ver : null; };
   // save only if nobody else saved first: true when it went in, false when the game has moved on
   A.gameSave = async (id, ver, patch) => {
@@ -227,7 +247,7 @@
     const { data, error } = await sb.from('games').select(GAME_LIST + ', meta:state->meta, sum:state->sum')
       .or(`status.neq.over,updated_at.gt.${since}`).order('updated_at', { ascending: false }).limit(40);
     if (error) fail(error);
-    return data || [];
+    return freshNames(data || []);
   };
   A.gameDelete = async id => { const { error } = await sb.from('games').delete().eq('id', id); if (error) fail(error); };
   // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
