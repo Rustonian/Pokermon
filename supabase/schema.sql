@@ -2263,26 +2263,23 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.beer_names() to anon, authenticated;
--- Hot chocolates (Dec 15): poured instead of beers on the days the Christmas deck is dealt. Listed in COCOAS in beers.js too.
+-- Holiday drinks (Dec 15; first 15 hot chocolates, then Ruston's own twelve): poured instead of beers on the days the Christmas deck is dealt. Listed in COCOAS in beers.js too.
 create or replace function public.cocoa_names() returns jsonb
 language sql immutable set search_path = public
 as $$
   select '{
-    "hc_hearth": "Hearthside Classic",
-    "hc_moat": "Marshmallow Moat",
-    "hc_lance": "Candy Cane Lance",
-    "hc_gingerkeep": "Gingerbread Keep",
-    "hc_snowmelt": "Snowmelt White Cocoa",
-    "hc_dragonfire": "Dragon’s Breath Cocoa",
-    "hc_reindeer": "Reindeer Fuel",
-    "hc_sleighbell": "Sleigh Bell Caramel",
-    "hc_yulelog": "Yule Log Cocoa",
-    "hc_nutcracker": "Nutcracker Hazelnut",
-    "hc_velvet": "Red Velvet Robe",
+    "hc_toddy": "Hot Toddy",
+    "hc_eggnog": "Spiked Eggnog",
+    "hc_mimosa": "Cranberry Mimosa",
+    "hc_coal": "Lump of Coal Cocoa",
+    "hc_toffee": "Troll Toll Toffee",
+    "hc_ginger": "Gingerbread House Party",
     "hc_sugarplum": "Sugar Plum Swirl",
-    "hc_golden": "The King’s Golden Cocoa",
-    "hc_mistletoe": "Mistletoe Mint",
-    "hc_coal": "Lump of Coal Cocoa"
+    "hc_classic": "Classic Hot Chocolate",
+    "hc_fudge": "Double Fudge",
+    "hc_pixie": "Pixie Dust Peppermint",
+    "hc_mallow": "Milk Chocolate Marshmallow",
+    "hc_caramel": "Salted Caramel"
   }'::jsonb
 $$;
 grant execute on function public.cocoa_names() to anon, authenticated;
@@ -2347,15 +2344,15 @@ begin
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
   if p_beer is null or not (names ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
-  -- Christmas: only hot chocolate is poured. A beer ordered then (by a Tavern Regular, or from a page left open) comes as one.
-  if not hot and public.cocoa_names() ? p_beer then raise exception 'The hot chocolate is gone until next Christmas. Reload for the draughts.'; end if;
+  -- Christmas: only holiday drinks are poured. A beer ordered then (by a Tavern Regular, or from a page left open) comes as one.
+  if not hot and public.cocoa_names() ? p_beer then raise exception 'The holiday drinks are gone until next Christmas. Reload for the draughts.'; end if;
   if hot then
     if not public.cocoa_names() ? p_beer then
       select k into p_beer from jsonb_object_keys(public.cocoa_names()) k order by md5(k || p_beer || me::text) limit 1;
     end if;
     names := public.cocoa_names();
   end if;
-  mug := case when hot then '☕' else '🍺' end;
+  mug := case when hot then '🎄' else '🍺' end;
   select username into for_nm from public.profiles where id = p_for;
   if for_nm is null then raise exception 'That player is no longer here.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));     -- one purchase at a time per buyer

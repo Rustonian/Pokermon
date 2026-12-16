@@ -3271,8 +3271,8 @@
       const d = r.data || {}, b = beerOf(d.beer), forMe = !d.for || d.for === r.user_id;
       const what = `${aBeer(b && b.name)} <span class="tbadge">${esc(b ? b.name : 'beer')}</span>`;
       const to = `<b class="tname" data-u="${esc(d.for || '')}" data-n="${esc(d.for_name || '')}">${esc(d.for_name || 'someone')}</b>`;
-      if (d.round) return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '☕' : '🍻'} ${nm} bought a round of <span class="tbadge">${esc(b ? b.name : 'draught')}</span> with ${to}</div>`;
-      return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '☕' : '🍺'} ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
+      if (d.round) return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '🎄' : '🍻'} ${nm} bought a round of <span class="tbadge">${esc(b ? b.name : 'draught')}</span> with ${to}</div>`;
+      return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '🎄' : '🍺'} ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
     }
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
@@ -3397,7 +3397,7 @@
   }
   function tavInfo() {
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Only messages and draught orders show here.</p>
-      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The round <b>mug button</b> ${cocoaTime() ? 'opens the menu: hot chocolates until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. So does the mug by the message box. A mug is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
+      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The round <b>mug button</b> ${cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. So does the mug by the message box. A mug is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
       <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, take up gauntlets and throw their own down, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
@@ -3551,14 +3551,14 @@
   // the game's own 🍺 (Fluent Emoji) in layers, with the beer recolored for each one (emoji/beer/): the mug, the
   // beer (cut off at its level), and the head of foam, which fades with the first sips.
   const { BEERS, BEER_SUITS, COCOAS } = window.MOTLEY_BEERS; // 52 on tap, 13 to a suit; and the hot chocolates (beers.js)
-  // While the Christmas deck is dealt the Tavern pours hot chocolate instead of beer (Dec 15): the menu, the buttons and their
+  // While the Christmas deck is dealt the Tavern pours holiday drinks instead of beer (Dec 15): the menu, the buttons and their
   // words. It works just like a beer. What someone is already holding keeps its own name and look, and favorite draughts are
-  // kept for when the beers come back. pour(t) turns "draught" into "hot chocolate" in a line of screen text.
+  // kept for when the beers come back. pour(t) turns "draught" into "holiday drink" in a line of screen text.
   function cocoaTime() { return E.season() === 'xmas'; }
-  function pour(t) { return cocoaTime() ? t.replace(/draughts/g, 'hot chocolates').replace(/Draughts/g, 'Hot chocolates').replace(/draught/g, 'hot chocolate').replace(/Draught/g, 'Hot Chocolate').replace(/🍺/g, '☕') : t; }
+  function pour(t) { return cocoaTime() ? t.replace(/draughts/g, 'holiday drinks').replace(/Draughts/g, 'Holiday drinks').replace(/draught/g, 'holiday drink').replace(/Draught/g, 'Holiday Drink').replace(/🍺/g, '🎄') : t; }
   const isCocoa = id => !!(beerOf(id) || {}).top;
   // the drink shown on a button: their favorite draught, or in the season the last hot chocolate you ordered (the first one for anyone else)
-  function usualOf(uid, other) { if (!cocoaTime()) return favOf(uid) || (other ? 'stout' : 'ipa'); const c = !other && store.get('pkm-cocoa'); return isCocoa(c) ? c : COCOAS[0].id; }
+  function usualOf(uid, other) { if (!cocoaTime()) return favOf(uid) || (other ? 'stout' : 'ipa'); const c = !other && store.get('pkm-cocoa'); return isCocoa(c) ? c : 'hc_classic'; }
   const BEER_MS = 30 * 6e4;
   const beerOf = id => BEERS.find(b => b.id === id) || COCOAS.find(b => b.id === id);
   const aBeer = n => /^[aeiou]/i.test(n || '') ? 'an' : 'a';
@@ -3600,7 +3600,7 @@
   function myMugHtml() {
     const held = beerHeld(ACCT.uid());
     return held.length ? held.map(b => mugHtml(b.beer, beerLevel(b), held.length === 2 ? 26 : 32)).join('') + (held.length < 2 ? '<i class="mplus">+</i>' : '')
-      : mugHtml(cocoaTime() ? COCOAS[0].id : 'ipa', 0, 32) + '<i class="mplus">+</i>';
+      : mugHtml(cocoaTime() ? 'hc_classic' : 'ipa', 0, 32) + '<i class="mplus">+</i>';
   }
   // ---------- beers in the game log (Dec 8) ----------
   // A beer either player of a game orders for themselves or buys the other, after the game began, gets a line in
@@ -3638,8 +3638,8 @@
   function glogText(v, b) {
     const u = v.meta.uids, nm = id => { const k = u.indexOf(id); return k >= 0 && v.players[k] ? v.players[k].name : 'Someone'; };
     const n = beerName(b.beer), a = aBeer(n);
-    if (b.round) return b.round === '*' ? `🍻 ${nm(b.by)} bought a round` : `${isCocoa(b.beer) ? '☕' : '🍻'} ${nm(b.by)} bought a round of ${n}`;
-    const ico = isCocoa(b.beer) ? '☕' : '🍺';
+    if (b.round) return b.round === '*' ? `🍻 ${nm(b.by)} bought a round` : `${isCocoa(b.beer) ? '🎄' : '🍻'} ${nm(b.by)} bought a round of ${n}`;
+    const ico = isCocoa(b.beer) ? '🎄' : '🍺';
     return b.holder === b.by ? `${ico} ${nm(b.by)} ordered ${a} ${n}` : `${ico} ${nm(b.by)} bought ${nm(b.holder)} ${a} ${n}`;
   }
   // the log as rows: { l: text, at: time or 0, beer: true for a beer line }
@@ -3690,7 +3690,7 @@
     if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite draught</small><b>${esc(b.name)}</b></span></div>`;
     return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true }) : beerMenu({ uid: p.id, name: p.username, pick: f, usual: f }))}>
       ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite draught</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
-      <em>${mine ? (f ? 'Change' : 'Pick') : cocoaTime() ? 'Buy a cocoa 🪙 1' : 'Buy one 🪙 1'}</em></button>`;
+      <em>${mine ? (f ? 'Change' : 'Pick') : cocoaTime() ? 'Buy a drink 🪙 1' : 'Buy one 🪙 1'}</em></button>`;
   }
 
   // ---------- the beer menu: 52 on tap ----------
@@ -3748,7 +3748,7 @@
     bm.o = o; bm.pick = me || o.round ? usualOf(ACCT.uid()) : null;
     const head = o.round ? `One for you, one for ${esc(o.name)}. 🪙 2` : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second mug.' : 'Warm thy hands. 🪙 1 a mug.') : `A mug for ${esc(o.name)}. 🪙 1`;
     openSheet(`<div class="bmenu cocoa">
-      <div class="bmhead"><h3>☕ Hot Chocolates</h3><span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span></div>
+      <div class="bmhead"><h3>🎄 Holiday Cheer</h3><span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span></div>
       <p class="bmsub">${head}</p>
       <div class="bgrid all">${COCOAS.map(b => `<button class="btile${b.id === bm.pick ? ' on' : ''}" data-b="${b.id}" ${son(() => bmPick(b.id))}><span class="brank">${b.rank}</span>${mugHtml(b.id, 1, 38)}<span class="btn2">${esc(b.name)}</span></button>`).join('')}</div>
       <div class="bmfoot"><div id="bmsel" class="bmsel"></div>
@@ -3815,7 +3815,7 @@
     if (shop.w && shop.uid === ACCT.uid()) shop.w.coins = res.coins;
     document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(res.coins); });
     SFX.play('good');
-    toast(`${b.top ? '☕' : '🍻'} A round of ${b.name} for you and ${name}!`);
+    toast(`${b.top ? '🎄' : '🍻'} A round of ${b.name} for you and ${name}!`);
     closeSheet(); glogPoke(); beerLoad(true);
   }
   // Two at once at most: asking for a third gets this, not the menu

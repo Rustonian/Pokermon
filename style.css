@@ -1824,7 +1824,7 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .desk .dmid > .deckpile.candy { background: repeating-linear-gradient(45deg, #fffaf5 0 7px, #cf1b28 7px 19px, #fffaf5 19px 24px, #cf1b28 24px 27px); }
 .desk .dmid > .deckpile.candy i { padding: 6px 10px 7px; border-radius: 10px; }
 
-/* the hot chocolate menu (the Christmas deck's days): all 15 on one screen, three across on a phone, five on a computer */
+/* the hot chocolate menu (the Christmas deck's days): all 12 on one screen, three across on a phone, four on a computer */
 .bgrid.all .btile { display: flex; }
 .bmenu.cocoa .bmsub { margin: 2px 0 8px; }
 .bmenu.cocoa .bgrid { gap: 6px; padding-bottom: 2px; }
@@ -1832,5 +1832,5 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .bmenu.cocoa .btn2 { font-size: 11.5px; line-height: 1.15; min-height: 27px; display: grid; place-items: center; }
 .bmenu.cocoa .brank { top: 4px; left: 6px; color: var(--gold); }
 .bmenu.cocoa .bmfoot { margin-top: 2px; padding-top: 8px; }
-.desk .bmenu.cocoa .bgrid { grid-template-columns: repeat(5, 1fr); }
+.desk .bmenu.cocoa .bgrid { grid-template-columns: repeat(4, 1fr); }
 @media (max-height: 740px) { html:not(.desk) .bmenu.cocoa .btile { padding: 1px 3px 2px; gap: 0; } html:not(.desk) .bmenu.cocoa .btn2 { font-size: 11px; min-height: 25px; } html:not(.desk) .bmenu.cocoa .bmsub { margin: 0 0 4px; font-size: 13px; } html:not(.desk) .bmenu.cocoa .bmsel { min-height: 38px; } html:not(.desk) .bmenu.cocoa .bmbtns { margin-top: 4px; } html:not(.desk) .bmenu.cocoa .btile .mug { width: 27px !important; height: 27px !important; } html:not(.desk) .bmenu.cocoa .bgrid { gap: 4px; } }

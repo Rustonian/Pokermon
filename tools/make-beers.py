@@ -53,6 +53,16 @@ TOPS = {
     'holly': WHITE + '<path fill="#1f7a3c" d="M12.700 6.200C10.500 7.400 8.400 6.600 7.400 4.400c2.300-.8 4.400-.2 5.300 1.800m.6 0c2.200 1.200 4.300.4 5.300-1.800c-2.300-.8-4.400-.2-5.300 1.800"/><g fill="#d81f2c"><circle cx="12" cy="6.600" r="1.100"/><circle cx="14" cy="6.600" r="1.100"/><circle cx="13" cy="5" r="1.100"/></g>',
     'coal': mallow(7, 8.600, -14, '#3c3638', '#1c181a') + mallow(18.600, 8.600, 16, '#3c3638', '#1c181a') + mallow(12.800, 8.800, 4, '#4a4446', '#221e20') + mallow(10.200, 5, 18, '#4a4446', '#221e20') + mallow(15.600, 5.100, -20, '#3c3638', '#1c181a'),
 }
+TOPS.update({
+    'lemon': STICK.format('#8a4a1e', '#c98548').replace('16.500 9', '8.500 10').replace('20.500 1.800', '5 1.600').replace('16.200 8.700', '8.200 9.700').replace('20.100 1.700', '4.800 1.800') + '<g transform="translate(16 6.4)"><circle r="3.600" fill="#e8b40c"/><circle r="2.900" fill="#fff6d8"/><circle r="2.500" fill="#ffd83a"/><path stroke="#fff6d8" stroke-width=".5" d="M-2.500 0h5M-1.250 -2.200l2.500 4.400M1.250 -2.200l-2.500 4.400"/></g>',
+    'nutmeg': WHITE + '<g fill="#9a5a24">' + ''.join(f'<circle cx="{x}" cy="{y}" r=".55"/>' for x, y in ((7.500, 8), (9.500, 6.800), (11, 5), (12.800, 6.800), (13.500, 4), (15.500, 6.200), (17.500, 8.200), (11.500, 8.600))) + '</g>',
+    'cranberry': '<g transform="translate(17.5 6)"><circle r="3.600" fill="#e8700c"/><circle r="2.900" fill="#fff6d8"/><circle r="2.500" fill="#ff9a2e"/><path stroke="#fff6d8" stroke-width=".5" d="M-2.500 0h5M-1.250 -2.200l2.500 4.400M1.250 -2.200l-2.500 4.400"/></g>' + ''.join(f'<circle cx="{x}" cy="{y}" r="2" fill="#b00c24"/><circle cx="{x - .6}" cy="{y - .6}" r=".6" fill="#ff9aa4"/>' for x, y in ((6.500, 8.600), (10.400, 8.800), (8.600, 5.800))),
+    'toffee': WHITE + ''.join(f'<g transform="translate({x} {y}) rotate({t})"><rect x="-1.800" y="-1.500" width="3.600" height="3" rx=".5" fill="#8a4a0c"/><rect x="-1.800" y="-1.500" width="3.600" height="2.200" rx=".5" fill="#d98a26"/></g>' for x, y, t in ((8.500, 6.800, -18), (13, 3.600, 12), (16.800, 7, 24))),
+    'fudge': cream('#4a2416', '#8a5236', '#3a1a0e') + ''.join(f'<g transform="translate({x} {y}) rotate({t})"><rect x="-2.200" y="-1.900" width="4.400" height="3.800" rx=".4" fill="#1e0c06"/><rect x="-2.200" y="-1.900" width="4.400" height="2.600" rx=".4" fill="#4a2212"/></g>' for x, y, t in ((9.500, 5, -14), (15.500, 5, 16))),
+})
+TOPS['caramel'] += '<g fill="#fff" stroke="#c9b8a8" stroke-width=".2">' + ''.join(f'<rect x="{x}" y="{y}" width=".9" height=".9"/>' for x, y in ((8, 6), (12, 3.600), (15, 5.200), (17.500, 7))) + '</g>'
+TOPS['cane'] += '<g fill="#ffe27a">' + ''.join(f'<path d="M{x} {y - 1.300}l.4 .9l.9 .4l-.9 .4l-.4 .9l-.4-.9l-.9-.4l.9-.4z"/>' for x, y in ((7, 4), (11, 6.500), (23.500, 4.500))) + '</g>'
+USED = set(json.loads(subprocess.check_output(['node', '-e', "process.stdout.write(JSON.stringify(require('./beers.js').COCOAS.map(c=>c.top)))"], cwd=ROOT)))
 IRON = ['#4a2e0a', '#a87420', '#f0c050', '#fff6cc']           # the gauntlet
 # the gradients that paint the beer and its bubbles in 1f37a.svg
 BEER_FILLS = ['iTqPdDc', 'ir8EDId', 'iZVjFdc', 'indvg8M', 'iYwAKMd', 'ijw5b2c', 'ih05Kmd', 'iZbGmUb', 'i6n5Kud', 'ihRsYFd', 'iciN6Eb']
@@ -113,6 +123,8 @@ def main():
                 d = d.replace(m.group(0), recolor(m.group(0), pal, .35, .95))
         files['beer-' + k] = doc(els[6:16] + [els[21]], d)
     for k, art in TOPS.items():
+        if k not in USED:
+            continue
         files['top-' + k] = doc([art], '')
     files['gauntlet'] = recolor(open(os.path.join(EMOJI, '1f9e4.svg')).read(), IRON, .08, .8)
     for name, text in files.items():

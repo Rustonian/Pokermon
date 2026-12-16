@@ -629,12 +629,12 @@ console.log(`  Version numbers agree: ${v}`);
     ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', 'beer-' + b.id + '.svg')), 'beers', `emoji/beer/beer-${b.id}.svg is missing: run python3 tools/make-beers.py`);
   }
   const cm = sql.match(/function public\.cocoa_names\(\)[\s\S]*?select '(\{[\s\S]*?\})'::jsonb/), cdb = cm ? JSON.parse(cm[1].replace(/''/g, "'")) : {};
-  ok(B.COCOAS.length >= 13 && Object.keys(cdb).length === B.COCOAS.length, 'beers', 'cocoa_names() and COCOAS list a different number of hot chocolates');
+  ok(B.COCOAS.length === 12 && Object.keys(cdb).length === B.COCOAS.length, 'beers', 'cocoa_names() and COCOAS list a different number of holiday drinks');
   for (const b of B.COCOAS) { ok(cdb[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${cdb[b.id]}`);
     for (const f of ['beer-' + b.id, 'top-' + b.top]) ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', f + '.svg')), 'beers', `emoji/beer/${f}.svg is missing: run python3 tools/make-beers.py`); }
   const S = D.SEASON.xmas, day = n => String(n).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3');
   ok(sql.includes(`between date '${day(S.from)}' and date '${day(S.to)}'`), 'beers', 'cocoa_time() in schema.sql has different days from SEASON in data.js');
-  console.log(`  On tap: ${B.BEERS.length} beers and ${B.COCOAS.length} hot chocolates, matching the database lists`);
+  console.log(`  On tap: ${B.BEERS.length} beers and ${B.COCOAS.length} holiday drinks, matching the database lists`);
 }
 // the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {
