@@ -330,8 +330,8 @@
   };
   A.gameReact = async (id, kind) => { const { data, error } = await sb.rpc('game_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavern = async () => {
-    // messages and beer orders only (Dec 8); older win, badge and gauntlet lines are left out
-    const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', ['say', 'beer']).order('id', { ascending: false }).limit(100);
+    // messages, beer orders and Arcade high scores (Dec 16); older win, badge and gauntlet lines are left out
+    const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', ['say', 'beer', 'score']).order('id', { ascending: false }).limit(100);
     if (error) fail(error);
     return (data || []).reverse();
   };

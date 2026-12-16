@@ -1825,7 +1825,7 @@ end $$;
 
 -- the Tavern used to post a line when a gauntlet went down (kind 'duel'); old lines of that kind may still be there.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer')); -- beer: section 17
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score')); -- beer: section 17, score: section 26
 
 -- gauntlets past 15 minutes come down; finished duels are kept an hour so both devices hear the answer
 create or replace function public.duel_sweep() returns void
@@ -2324,7 +2324,7 @@ alter table public.coins add constraint coins_reason_check check (reason in ('wi
 
 -- the Tavern posts beer orders. Its old line kinds stay allowed so old lines keep their place.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer'));
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score')); -- score: section 26
 
 -- buy a beer for p_for (yourself or anyone); returns the buyer's coins left
 create or replace function public.buy_beer(p_for uuid, p_beer text) returns jsonb
@@ -3032,6 +3032,9 @@ grant execute on function public.arcade_play(text) to authenticated;
 -- a game ended: write its score. Once per game, by the player who started it, within 6 hours of the start.
 -- The answer is arcade_state() plus { machine, score, place, was, new_best }: place is where the player now
 -- stands on that machine (1 to 3, or null) and was is where they stood before this game.
+-- The Tavern hears about it (kind 'score') when the game moves the player up into or within the top three, or when
+-- the leader beats their own high score. data: { machine, score, place, was, over, over_name }, where over is the player
+-- just knocked out of first place. Players banned from the Tavern's chat are not announced.
 create or replace function public.arcade_score(p_play bigint, p_score int) returns jsonb
 language plpgsql security definer set search_path = public
 as $$
@@ -3040,6 +3043,10 @@ declare
   r public.arcade_plays;
   was_place int;
   old_best int;
+  new_place int;
+  nm text;
+  led uuid;
+  led_name text;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   if p_score is null or p_score < 0 or p_score > 1000000 then raise exception 'That score cannot be saved.'; end if;
@@ -3052,10 +3059,23 @@ begin
   if r.started_at < now() - interval '6 hours' then raise exception 'That game was started too long ago to count.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('arcade:' || r.machine, 0)); -- one score at a time per machine, so "was" and "place" are true
   select t.place into was_place from public.arcade_top(r.machine) t where t.user_id = me;
+  select t.user_id, t.username into led, led_name from public.arcade_top(r.machine) t where t.place = 1;
   select coalesce(max(a.score), 0) into old_best from public.arcade_plays a where a.user_id = me and a.machine = r.machine;
   update public.arcade_plays set score = p_score, ended_at = now() where id = r.id;
+  select t.place into new_place from public.arcade_top(r.machine) t where t.user_id = me;
+  if p_score > old_best and (new_place < coalesce(was_place, 4) or new_place = 1)
+     and not exists (select 1 from public.chat_bans where user_id = me) then
+    begin
+      select username into nm from public.profiles where id = me;
+      insert into public.tavern (kind, user_id, name, data) values ('score', me, nm,
+        jsonb_build_object('machine', r.machine, 'score', p_score, 'place', new_place, 'was', was_place)
+        || case when new_place = 1 and led <> me then jsonb_build_object('over', led, 'over_name', led_name) else '{}'::jsonb end);
+      perform public.tavern_prune();
+    exception when others then null;                    -- the Tavern line is a nicety; the score stands without it
+    end;
+  end if;
   return public.arcade_state() || jsonb_build_object('machine', r.machine, 'score', p_score, 'was', was_place, 'new_best', p_score > old_best,
-    'place', (select t.place from public.arcade_top(r.machine) t where t.user_id = me));
+    'place', new_place);
 end $$;
 revoke all on function public.arcade_score(bigint, int) from public, anon;
 grant execute on function public.arcade_score(bigint, int) to authenticated;
