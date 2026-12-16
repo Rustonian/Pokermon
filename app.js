@@ -3404,7 +3404,8 @@
   function tavCrest(id, name) { const p = tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
   // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
   // beer orders show only when they're for you, by you, or by someone in your company (friends and foes)
-  const tavShown = r => r.kind === 'say' || (r.kind === 'beer' && (r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
+  // Arcade high scores (Dec 16) show to everyone
+  const tavShown = r => r.kind === 'say' || r.kind === 'score' || (r.kind === 'beer' && (r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
   // a round (Dec 9): the same draught bought for someone, then for yourself, within 2 minutes, shows as one line.
   // Display only: the two pours stay two rows in the database. Paired before the friends filter, so whoever
   // could see either half sees the round.
@@ -3423,6 +3424,16 @@
     });
     return out;
   }
+  // a high score on an Arcade machine (arcade_score() in schema.sql posts it). The machine's name leads there
+  const ARCS = { trebuchet: { name: 'Trebuchet of the Dead', trophy: 'zombie' }, pizza: { name: 'Pizza Tavern', trophy: 'beer' } };
+  function tavScore(d, nm) {
+    const m = ARCS[d.machine] || { name: 'an Arcade machine' }, pts = `<span class="tbadge">${num(d.score || 0)}</span>`;
+    const at = m.trophy && arcadeOk() ? `<button class="link tarc" data-arc="${MACHINE[m.trophy]}" title="Play ${esc(m.name)}">${esc(m.name)}</button>` : esc(m.name);
+    const over = d.over ? `, knocking <b class="tname" data-u="${esc(d.over)}" data-n="${esc(d.over_name || '')}">${esc(d.over_name || 'someone')}</b> off the top` : '';
+    const did = d.place !== 1 ? `took ${d.place === 2 ? 'second' : 'third'} place on ${at} with ${pts}`
+      : d.was === 1 ? `beat their own high score on ${at}: ${pts}` : `set the high score on ${at}: ${pts}${over}`;
+    return `${trophyIcon(m.trophy, d.place)} ${nm} ${did}`;
+  }
   function tavLine(r, prev) {
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
@@ -3432,6 +3443,7 @@
       if (d.round) return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '🎄' : '🍻'} ${nm} bought a round of <span class="tbadge">${esc(b ? b.name : 'draught')}</span> with ${to}</div>`;
       return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '🎄' : '🍺'} ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.two ? ' · now double fisting' : ''}</div>`;
     }
+    if (r.kind === 'score') return `<div class="tev tscore" data-id="${r.id}">${tavScore(r.data || {}, nm)}</div>`;
     const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
       <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${esc(r.body || '')}</div>${rxHtml(r)}</div></div>`;
@@ -3476,6 +3488,7 @@
   function tavClick(e) {
     const line = e.target.closest('[data-id]'), lid = line ? +line.dataset.id : null;
     const rb = e.target.closest('[data-rx]'); if (rb) { if (lid != null) rxTap(lid, rb.dataset.rx); return; }
+    const arc = e.target.closest('[data-arc]'); if (arc) { closeSheet(); goArcade(arc.dataset.arc); return; }
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
     if (line && line.classList.contains('tmsg') && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) { tav.pick = tav.pick === lid ? null : lid; tavernDraw(); }

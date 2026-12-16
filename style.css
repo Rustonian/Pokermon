@@ -727,6 +727,7 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tavern .tev { text-align: center; font-size: 13px; color: var(--dim); padding: 6px 4px; margin: 2px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
 .tavern .tev .tname { color: var(--text); }
 .tavern .tev .tbadge { color: var(--gold); font-weight: 700; }
+.tavern .tev .tarc { display: inline; margin: 0; padding: 0; font: inherit; color: var(--text); text-decoration: underline; }
 .tavern p.tempty { text-align: center; }
 .tavern .tnote { font-size: 12px; margin-top: 10px; }
 /* the Tavern as a panel over a game */
