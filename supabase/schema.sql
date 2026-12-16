@@ -3134,3 +3134,31 @@ do $$ begin
       where exists (select 1 from public.tourney_mail_due()) $job$);
   end if;
 end $$;
+
+-- 28. Coin gifts (Dec 15) --------------------------------------------------------
+-- Every new account starts with 10 coins ('gift', ref 'welcome'), given the moment it picks a username.
+-- Everyone who joined before that gets 10 the next time they open the game ('gift', ref 'thanks-2026-12'): the game asks
+-- gift_claim() when it is ready to show the pop-up, and it answers with the amount once, then null forever after.
+create or replace function public.profiles_welcome_coins() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.coin_give(new.id, 10, 'gift', 'welcome');
+  return null;
+exception when others then return null; -- coins must never stand in the way of signing up
+end $$;
+revoke all on function public.profiles_welcome_coins() from public, anon, authenticated;
+drop trigger if exists profiles_welcome_coins on public.profiles;
+create trigger profiles_welcome_coins after insert on public.profiles for each row execute function public.profiles_welcome_coins();
+
+create or replace function public.gift_claim() returns int
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); got int;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) or public.is_regular(me) then return null; end if;
+  if exists (select 1 from public.coins where user_id = me and reason = 'gift' and ref = 'welcome') then return null; end if;
+  insert into public.coins (user_id, amount, reason, ref) values (me, 10, 'gift', 'thanks-2026-12')
+    on conflict do nothing returning amount into got;
+  return got;
+end $$;
+revoke all on function public.gift_claim() from public, anon;
+grant execute on function public.gift_claim() to authenticated;

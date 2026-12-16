@@ -1856,3 +1856,10 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .hand h5 .hsort::after { content: ''; position: absolute; inset: -9px -10px -7px; }
 .hand h5 .hsort:disabled { opacity: .4; cursor: default; }
 [data-theme="felt"] .hand h5 .hsort { border-color: #ffffff66; }
+
+/* the gift of coins pop-up (Dec 15) */
+.giftpop { text-align: center; }
+.giftpop .gcoin { font-size: 64px; line-height: 1.15; animation: giftdrop .7s cubic-bezier(.3, 1.5, .5, 1) both; }
+.tour .hellogift { margin: 12px 0; } .tour .hellogift b { white-space: nowrap; }
+@keyframes giftdrop { from { transform: translateY(-40px) rotate(-160deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .giftpop .gcoin { animation: none; } }

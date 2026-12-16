@@ -129,6 +129,8 @@
     if (error) fail(/my_wallet/i.test(error.message || '') ? 'The merchant is not open yet. Try again later.' : error);
     return data;
   };
+  // the 10 coin gift for everyone from before new accounts started with 10 (section 28 of schema.sql): the amount the one time it is given, then null
+  A.giftClaim = async () => { const { data, error } = await sb.rpc('gift_claim'); if (error) fail(error); return data || null; };
   A.buy = async item => {
     const { data, error } = await sb.rpc('shop_buy', { p_item: item });
     if (error) fail(error);

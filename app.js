@@ -312,7 +312,7 @@
       ${arcadeOk() ? `<button class="btn arcbtn" ${on(() => goArcade())}>🕹️ Visit the Arcade</button>` : ''}
     </div>`;
     withNav();
-    if (!app.newsTm && needsTour()) maybeNews();
+    if (!app.newsTm && (needsTour() || giftDue())) maybeNews();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
   }
 
@@ -814,6 +814,7 @@
   // A brand new account sees the walkthrough on its own, with a welcome card in front (app.tourHello).
   const HELLO = { t: () => `Welcome to Motley52, ${(ACCT.profile && ACCT.profile.username) || app.name || 'friend'}!`, h: () => `
       <p>Thanks for joining. You are now part of a motley crew of mages, brutes and scoundrels, and we are glad to have you.</p>
+      ${CR ? '<p class="purse slim hellogift"><b>🪙 10</b><small>are in your wallet to get you started. Spend them on your crest or a draught in the Tavern.</small></p>' : ''}
       <p>Here is how the game works. It takes about a minute.</p>
       <p class="godspeed">Good luck and godspeed.</p>`, go: 'Show me how to play', skip: 'Skip, I know how to play' };
   const tourSteps = () => app.tourHello ? [HELLO].concat(TOUR) : TOUR;
@@ -4660,7 +4661,8 @@
   // how coins are earned and spent: one list for the Wallet sheet and the Rules page, so the two never disagree
   function coinRulesHtml() {
     return `<p class="step">Earning coins</p>
-      <ul class="earn"><li>🪙 2 for a ranked win, 1 for a ranked loss</li>
+      <ul class="earn"><li>🪙 10 to start with, for every new player</li>
+        <li>🪙 2 for a ranked win, 1 for a ranked loss</li>
         <li>🪙 1 for a friendly win (a later game against the same player that day)</li>
         <li>🪙 1 for a ranked win by forfeit. Forfeiting, or a friendly won by forfeit, earns nothing.</li>
         <li>🪙 5 for hosting a tournament that fills up</li>
@@ -5322,6 +5324,33 @@
     store.set(tourKey(), 1); store.set(newsKey(), NEWS_ID);
     app.tourHello = true; showQuick(0);
   }
+  // ---------- a gift of coins (Dec 15) ----------
+  // Everyone from before new accounts started with 10 coins gets 10, once, with a pop-up the next time they open the game.
+  // The database hands them over at that moment and only ever once, so the pop-up can't repeat on another device.
+  const giftKey = () => 'pkm-gift-2026-12-' + ACCT.user.id;
+  const giftDue = () => !!CR && signedIn() && !!ACCT.giftClaim && !app.giftOff && !store.get(giftKey());
+  function claimGift() {
+    if (app.giftBusy) return;
+    const who = ACCT.uid();
+    app.giftBusy = true;
+    ACCT.giftClaim().then(n => {
+      app.giftBusy = false;
+      if (ACCT.uid() !== who) return;
+      store.set(giftKey(), 1);
+      if (n) showGift(n, 0); else maybeNews();
+    }, () => { app.giftBusy = false; app.giftOff = true; maybeNews(); }); // not reachable: try again the next time the game opens
+  }
+  function showGift(n, tries) {
+    // the coins are already theirs: if something opened in the meantime, wait for it to close
+    if ((sheetOpen() || app.mode) && tries < 400) { setTimeout(() => showGift(n, tries + 1), 1500); return; }
+    const w = shop.w; loadWallet(true).then(x => document.querySelectorAll('.gcoinn, .tavcoinn').forEach(el => { el.textContent = num(x.coins); }), () => { shop.w = w; });
+    SFX.play('good');
+    openSheet(`<div class="giftpop"><div class="gcoin" aria-hidden="true">🪙</div><h3>A gift of ${num(n)} coins!</h3>
+      <p>For thee, with thanks for being part of our motley crew. They are already in your wallet.</p>
+      <p class="muted">Dress up your crest, or buy a friend a draught in the Tavern.</p>
+      <button class="btn" ${son(() => { closeSheet(); maybeNews(); })}>Huzzah!</button>
+      <button class="btn ghost" ${son(() => { closeSheet(); showCrest(); })}>🛡️ Spend them on my crest</button></div>`, () => maybeNews());
+  }
   // wait a moment so the sign-in sheet is out of the way; never cover another sheet.
   // The walkthrough keeps trying for a while (the player may be picking a username or a game); the news gets one try.
   function maybeNews(tries) {
@@ -5334,7 +5363,9 @@
         if (sheetOpen() || app.afterAuth || app.wantGame || app.box || app.coin || (app.mode && !app.view)) { if (tries < 60) maybeNews(tries + 1); return; }
         return showWelcomeTour();
       }
-      if (app.mode || app.page || app.wantGame || app.afterAuth || sheetOpen()) return;
+      if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
+      if (giftDue()) return claimGift(); // then the news, if there is any
+      if (app.page) return;
       if (store.get(newsKey()) === NEWS_ID) return;
       if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
       showNews();
