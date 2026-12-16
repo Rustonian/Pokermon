@@ -2263,6 +2263,34 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.beer_names() to anon, authenticated;
+-- Hot chocolates (Dec 15): poured instead of beers on the days the Christmas deck is dealt. Listed in COCOAS in beers.js too.
+create or replace function public.cocoa_names() returns jsonb
+language sql immutable set search_path = public
+as $$
+  select '{
+    "hc_hearth": "Hearthside Classic",
+    "hc_moat": "Marshmallow Moat",
+    "hc_lance": "Candy Cane Lance",
+    "hc_gingerkeep": "Gingerbread Keep",
+    "hc_snowmelt": "Snowmelt White Cocoa",
+    "hc_dragonfire": "Dragon’s Breath Cocoa",
+    "hc_reindeer": "Reindeer Fuel",
+    "hc_sleighbell": "Sleigh Bell Caramel",
+    "hc_yulelog": "Yule Log Cocoa",
+    "hc_nutcracker": "Nutcracker Hazelnut",
+    "hc_velvet": "Red Velvet Robe",
+    "hc_sugarplum": "Sugar Plum Swirl",
+    "hc_golden": "The King’s Golden Cocoa",
+    "hc_mistletoe": "Mistletoe Mint",
+    "hc_coal": "Lump of Coal Cocoa"
+  }'::jsonb
+$$;
+grant execute on function public.cocoa_names() to anon, authenticated;
+-- the same days as SEASON in data.js (December 16 through 25, 2026, Central time)
+create or replace function public.cocoa_time(p_at timestamptz default now()) returns boolean
+language sql stable set search_path = public
+as $$ select (p_at at time zone 'America/Chicago')::date between date '2026-12-16' and date '2026-12-25' $$;
+grant execute on function public.cocoa_time(timestamptz) to anon, authenticated;
 
 create table if not exists public.beers (
   id bigint generated always as identity primary key,
@@ -2283,7 +2311,7 @@ begin
   update public.tavern t set data = jsonb_set(t.data, '{beer}', to_jsonb(g.new)) from _gone g where t.kind = 'beer' and t.data->>'beer' = g.old;
 end $$;
 alter table public.beers drop constraint if exists beers_beer_check;   -- was the first five only
-alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer);
+alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.cocoa_names() ? beer);
 -- a player's favorite beer: theirs to set (the profiles update policy, section 1), one on tap or none
 alter table public.profiles drop constraint if exists profiles_fav_beer_check;
 alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer);
@@ -2312,11 +2340,22 @@ declare
   held int;
   bid bigint;
   names jsonb := public.beer_names();
+  hot boolean := public.cocoa_time();
+  mug text;
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
-  if p_beer is null or not names ? p_beer then raise exception 'The barkeep has no such beer.'; end if;
+  if p_beer is null or not (names ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  -- Christmas: only hot chocolate is poured. A beer ordered then (by a Tavern Regular, or from a page left open) comes as one.
+  if not hot and public.cocoa_names() ? p_beer then raise exception 'The hot chocolate is gone until next Christmas. Reload for the draughts.'; end if;
+  if hot then
+    if not public.cocoa_names() ? p_beer then
+      select k into p_beer from jsonb_object_keys(public.cocoa_names()) k order by md5(k || p_beer || me::text) limit 1;
+    end if;
+    names := public.cocoa_names();
+  end if;
+  mug := case when hot then '☕' else '🍺' end;
   select username into for_nm from public.profiles where id = p_for;
   if for_nm is null then raise exception 'That player is no longer here.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));     -- one purchase at a time per buyer
@@ -2331,7 +2370,7 @@ begin
   begin
     insert into public.tavern (kind, user_id, name, body, data)
       values ('beer', me, nm,
-        case when p_for = me then '🍺 ordered ' else '🍺 bought ' || for_nm || ' ' end || case when (names->>p_beer) ~* '^[aeiou]' then 'an ' else 'a ' end || (names->>p_beer) || case when held = 1 then ', now double fisting' else '' end,
+        case when p_for = me then mug || ' ordered ' else mug || ' bought ' || for_nm || ' ' end || case when (names->>p_beer) ~* '^[aeiou]' then 'an ' else 'a ' end || (names->>p_beer) || case when held = 1 then ', now double fisting' else '' end,
         jsonb_build_object('beer', p_beer, 'for', p_for, 'for_name', for_nm, 'two', held = 1));
     perform public.tavern_prune();
   exception when others then null;                      -- the Tavern line is a nicety; the beer stands without it

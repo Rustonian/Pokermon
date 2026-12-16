@@ -65,7 +65,28 @@
     {"id": "pear", "name": "Spiced Pear Cider", "note": "Orchard pears and a pinch of winter", "suit": "H", "rank": "K", "pal": ["#8a5a08", "#c48c1a", "#eabc46", "#fff0a8"]},
   ];
 
-  const data = { BEERS, BEER_SUITS };
+  // Hot chocolates (Dec 15): while the Christmas deck is dealt (SEASON in data.js) the Tavern pours these instead of beers. One short
+  // list, ace to king and two Jokers, so the whole menu fits on one screen. `top` is what floats on it (TOPS in tools/make-beers.py).
+  // They are kept in the same table as beers; the ids start with hc_. Adding or renaming one: also cocoa_names() in supabase/schema.sql.
+  const COCOAS = [
+    {"id": "hc_hearth", "name": "Hearthside Classic", "note": "Milk, chocolate and a warm fire", "suit": "X", "rank": "A", "pal": ["#2a1008", "#54261a", "#8a4a30", "#c88a66"], "top": "cream"},
+    {"id": "hc_moat", "name": "Marshmallow Moat", "note": "No knight has ever crossed it hungry", "suit": "X", "rank": "2", "pal": ["#341408", "#64301a", "#9a5834", "#d49c74"], "top": "marsh"},
+    {"id": "hc_lance", "name": "Candy Cane Lance", "note": "Stir well before jousting", "suit": "X", "rank": "3", "pal": ["#3a1010", "#6e2a22", "#a4523e", "#e0987c"], "top": "cane"},
+    {"id": "hc_gingerkeep", "name": "Gingerbread Keep", "note": "Spiced walls, gumdrop towers", "suit": "X", "rank": "4", "pal": ["#4a1c04", "#84400e", "#bc6c26", "#eeb06a"], "top": "ginger"},
+    {"id": "hc_snowmelt", "name": "Snowmelt White Cocoa", "note": "All that is left of the snowman", "suit": "X", "rank": "5", "pal": ["#a88a68", "#d6be9c", "#f0e0c6", "#fffaf0"], "top": "marsh"},
+    {"id": "hc_dragonfire", "name": "Dragon’s Breath Cocoa", "note": "Chili and dark chocolate. Mind thy beard", "suit": "X", "rank": "6", "pal": ["#2a0402", "#640e06", "#a82a10", "#f0703a"], "top": "chili"},
+    {"id": "hc_reindeer", "name": "Reindeer Fuel", "note": "Half cocoa, half coffee, all night long", "suit": "X", "rank": "7", "pal": ["#180a04", "#38200e", "#664026", "#a87c58"], "top": "cinnamon"},
+    {"id": "hc_sleighbell", "name": "Sleigh Bell Caramel", "note": "Sweet enough to ring", "suit": "X", "rank": "8", "pal": ["#4e2404", "#8e4c0c", "#ca8222", "#f8c468"], "top": "caramel"},
+    {"id": "hc_yulelog", "name": "Yule Log Cocoa", "note": "Smoky, like it fell in the hearth", "suit": "X", "rank": "9", "pal": ["#1c0c06", "#402014", "#6c4030", "#a87862"], "top": "cinnamon"},
+    {"id": "hc_nutcracker", "name": "Nutcracker Hazelnut", "note": "Cracks under pressure, in a good way", "suit": "X", "rank": "10", "pal": ["#34180a", "#6a3a1a", "#a06a3a", "#daa876"], "top": "caramel"},
+    {"id": "hc_velvet", "name": "Red Velvet Robe", "note": "Fit for a king, or a cake", "suit": "X", "rank": "J", "pal": ["#40040c", "#7e101e", "#b83038", "#f08a84"], "top": "cream"},
+    {"id": "hc_sugarplum", "name": "Sugar Plum Swirl", "note": "Visions of it dance in thy head", "suit": "X", "rank": "Q", "pal": ["#2e0c40", "#5e2478", "#944cb0", "#d8a4ea"], "top": "plum"},
+    {"id": "hc_golden", "name": "The King’s Golden Cocoa", "note": "Gold on top. Taxes not included", "suit": "X", "rank": "K", "pal": ["#4a2804", "#946008", "#dca01c", "#ffe080"], "top": "star"},
+    {"id": "hc_mistletoe", "name": "Mistletoe Mint", "note": "Beware who stands beside thee", "suit": "X", "rank": "★", "pal": ["#0a3420", "#1c6440", "#449a68", "#a4e0b8"], "top": "holly"},
+    {"id": "hc_coal", "name": "Lump of Coal Cocoa", "note": "For the naughty. Worth it", "suit": "X", "rank": "★", "pal": ["#060404", "#161010", "#322826", "#6e5e58"], "top": "coal"},
+  ];
+
+  const data = { BEERS, BEER_SUITS, COCOAS };
   if (typeof module !== 'undefined' && module.exports) module.exports = data;
   else root.MOTLEY_BEERS = data;
 })(typeof window !== 'undefined' ? window : globalThis);
