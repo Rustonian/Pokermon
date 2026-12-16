@@ -4149,7 +4149,7 @@
   function duelCancel(d) { duel.mine = null; ACCT.duelUnask(d.id).then(() => duelLoad(), e => { toast(e.message); duelLoad(); }); }
   function duelWithdraw(d) { ACCT.duelWithdraw(d.id).then(() => { toast('Gauntlet picked back up.'); duelLoad(); }, e => toast(e.message)); }
   // my gauntlet while nobody has taken it up (Dec 16): a search with a running timer, so it never looks idle
-  const GAUNT_SAY = ['Seeking a rival', 'Asking around', 'Waving the glove', 'Eyeing the bar', 'Calling a duel']; // short: one line beside the clock on a computer
+  const GAUNT_SAY = ['Seeking a rival', 'Asking around', 'Glove is down', 'Eyeing the bar', 'Calling a duel']; // short: one line beside the clock on a computer
   function gauntSecs(d) { return Math.max(0, Math.floor((Date.now() - Date.parse(d.created_at)) / 1000)); }
   function gauntClock(d) { const s = gauntSecs(d); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   function gauntSay(d) { return GAUNT_SAY[Math.floor(gauntSecs(d) / 6) % GAUNT_SAY.length]; }
