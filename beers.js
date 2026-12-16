@@ -66,21 +66,21 @@
   ];
 
   // Holiday drinks (Dec 15, Ruston's own twelve): while the Christmas deck is dealt (SEASON in data.js) the Tavern pours these
-  // instead of beers. One short list, so the whole menu fits on one screen. `top` is what floats on it (TOPS in tools/make-beers.py).
+  // instead of beers. One short list, so the whole menu fits on one screen: chocolates first, the ones with alcohol last. `top` is what floats on it (TOPS in tools/make-beers.py).
   // They are kept in the same table as beers; the ids start with hc_. Adding or renaming one: also cocoa_names() in supabase/schema.sql.
   const COCOAS = [
-    {"id": "hc_toddy", "name": "Hot Toddy", "note": "Whiskey, honey and lemon. Cures everything, says Grandpa", "suit": "X", "rank": "1", "pal": ["#6a3204", "#b06a12", "#e2a038", "#ffe09a"], "top": "lemon"},
-    {"id": "hc_eggnog", "name": "Spiked Eggnog", "note": "It is mostly egg. It is mostly not egg", "suit": "X", "rank": "2", "pal": ["#a87c3c", "#dcb878", "#f6e2b4", "#fffaea"], "top": "nutmeg"},
-    {"id": "hc_mimosa", "name": "Cranberry Mimosa", "note": "It is brunch somewhere in the North Pole", "suit": "X", "rank": "3", "pal": ["#8a0c22", "#cc2a3e", "#f26a5c", "#ffd0b0"], "top": "cranberry"},
+    {"id": "hc_classic", "name": "Classic Hot Chocolate", "note": "Milk, chocolate and a warm fire", "suit": "X", "rank": "1", "pal": ["#2a1008", "#54261a", "#8a4a30", "#c88a66"], "top": "cream"},
+    {"id": "hc_fudge", "name": "Double Fudge", "note": "One fudge was not enough", "suit": "X", "rank": "2", "pal": ["#140604", "#30140c", "#543020", "#94664e"], "top": "fudge"},
+    {"id": "hc_white", "name": "White Chocolate Marshmallow", "note": "More marshmallow than mug", "suit": "X", "rank": "3", "pal": ["#a88a68", "#d6be9c", "#f0e0c6", "#fffaf0"], "top": "marsh"},
     {"id": "hc_coal", "name": "Lump of Coal Cocoa", "note": "For the naughty. Worth it", "suit": "X", "rank": "4", "pal": ["#060404", "#161010", "#322826", "#6e5e58"], "top": "coal"},
-    {"id": "hc_toffee", "name": "Troll Toll Toffee", "note": "Pay the troll. He accepts toffee", "suit": "X", "rank": "5", "pal": ["#3c1a06", "#74380e", "#ae6220", "#eaa85a"], "top": "toffee"},
-    {"id": "hc_ginger", "name": "Gingerbread House Party", "note": "Somebody ate the front door", "suit": "X", "rank": "6", "pal": ["#4a1c04", "#84400e", "#bc6c26", "#eeb06a"], "top": "ginger"},
-    {"id": "hc_sugarplum", "name": "Sugar Plum Swirl", "note": "Visions of it dance in thy head", "suit": "X", "rank": "7", "pal": ["#2e0c40", "#5e2478", "#944cb0", "#d8a4ea"], "top": "plum"},
-    {"id": "hc_classic", "name": "Classic Hot Chocolate", "note": "Milk, chocolate and a warm fire", "suit": "X", "rank": "8", "pal": ["#2a1008", "#54261a", "#8a4a30", "#c88a66"], "top": "cream"},
-    {"id": "hc_fudge", "name": "Double Fudge", "note": "One fudge was not enough", "suit": "X", "rank": "9", "pal": ["#140604", "#30140c", "#543020", "#94664e"], "top": "fudge"},
-    {"id": "hc_pixie", "name": "Pixie Dust Peppermint", "note": "Tastes like flying, kicks like a candy cane", "suit": "X", "rank": "10", "pal": ["#8a2a4c", "#cc5a80", "#f29cb8", "#ffe4ee"], "top": "cane"},
-    {"id": "hc_mallow", "name": "Milk Chocolate Marshmallow", "note": "More marshmallow than mug", "suit": "X", "rank": "11", "pal": ["#341408", "#64301a", "#9a5834", "#d49c74"], "top": "marsh"},
-    {"id": "hc_caramel", "name": "Salted Caramel", "note": "Sweet, salty and a little smug", "suit": "X", "rank": "12", "pal": ["#4e2404", "#8e4c0c", "#ca8222", "#f8c468"], "top": "caramel"},
+    {"id": "hc_ginger", "name": "Gingerbread House Party", "note": "Somebody ate the front door", "suit": "X", "rank": "5", "pal": ["#4a1c04", "#84400e", "#bc6c26", "#eeb06a"], "top": "ginger"},
+    {"id": "hc_toffee", "name": "Troll Toll Toffee", "note": "Pay the troll. He accepts toffee", "suit": "X", "rank": "6", "pal": ["#3c1a06", "#74380e", "#ae6220", "#eaa85a"], "top": "toffee"},
+    {"id": "hc_pixie", "name": "Pixie Dust Peppermint", "note": "Tastes like flying, kicks like a candy cane", "suit": "X", "rank": "7", "pal": ["#8a2a4c", "#cc5a80", "#f29cb8", "#ffe4ee"], "top": "cane"},
+    {"id": "hc_sugarplum", "name": "Sugar Plum Swirl", "note": "Visions of it dance in thy head", "suit": "X", "rank": "8", "pal": ["#2e0c40", "#5e2478", "#944cb0", "#d8a4ea"], "top": "plum"},
+    {"id": "hc_apple", "name": "Candy Apple Cider", "note": "Sticky, shiny and gone before the fair closes", "suit": "X", "rank": "9", "pal": ["#5e0406", "#a8121a", "#e2382c", "#ff9a72"], "top": "apple"},
+    {"id": "hc_toddy", "name": "Hot Toddy", "note": "Whiskey, honey and lemon. Cures everything, says Grandpa", "suit": "X", "rank": "10", "pal": ["#6a3204", "#b06a12", "#e2a038", "#ffe09a"], "top": "lemon"},
+    {"id": "hc_eggnog", "name": "Spiked Eggnog", "note": "It is mostly egg. It is mostly not egg", "suit": "X", "rank": "11", "pal": ["#a87c3c", "#dcb878", "#f6e2b4", "#fffaea"], "top": "nutmeg"},
+    {"id": "hc_mimosa", "name": "Cranberry Mimosa", "note": "It is brunch somewhere in the North Pole", "suit": "X", "rank": "12", "pal": ["#8a0c22", "#cc2a3e", "#f26a5c", "#ffd0b0"], "top": "cranberry"},
   ];
 
   const data = { BEERS, BEER_SUITS, COCOAS };

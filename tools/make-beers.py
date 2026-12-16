@@ -60,6 +60,9 @@ TOPS.update({
     'toffee': WHITE + ''.join(f'<g transform="translate({x} {y}) rotate({t})"><rect x="-1.800" y="-1.500" width="3.600" height="3" rx=".5" fill="#8a4a0c"/><rect x="-1.800" y="-1.500" width="3.600" height="2.200" rx=".5" fill="#d98a26"/></g>' for x, y, t in ((8.500, 6.800, -18), (13, 3.600, 12), (16.800, 7, 24))),
     'fudge': cream('#4a2416', '#8a5236', '#3a1a0e') + ''.join(f'<g transform="translate({x} {y}) rotate({t})"><rect x="-2.200" y="-1.900" width="4.400" height="3.800" rx=".4" fill="#1e0c06"/><rect x="-2.200" y="-1.900" width="4.400" height="2.600" rx=".4" fill="#4a2212"/></g>' for x, y, t in ((9.500, 5, -14), (15.500, 5, 16))),
 })
+TOPS['apple'] = ('<path stroke="#e8c48a" stroke-width="1.100" stroke-linecap="round" d="M13.400 4L15.800 -.400" transform="translate(0 1)"/>'
+    '<path fill="#8e0a12" d="M13 4.600c2.200-1.500 5.600-.4 5.600 2.800c0 2-.9 3.700-2 4.600H9.400c-1.100-.9-2-2.600-2-4.600c0-3.200 3.400-4.300 5.600-2.800"/><path fill="#e01f28" d="M13 5c2-1.300 4.900-.4 4.900 2.300c0 1.700-.7 3-1.600 3.800H9.700c-.9-.8-1.600-2.100-1.600-3.800C8.100 4.600 11 3.700 13 5"/>'
+    '<path fill="none" stroke="#ffb3a8" stroke-width=".9" stroke-linecap="round" d="M9.500 8.200q-.1-1.500 1.100-2"/>')
 TOPS['caramel'] += '<g fill="#fff" stroke="#c9b8a8" stroke-width=".2">' + ''.join(f'<rect x="{x}" y="{y}" width=".9" height=".9"/>' for x, y in ((8, 6), (12, 3.600), (15, 5.200), (17.500, 7))) + '</g>'
 TOPS['cane'] += '<g fill="#ffe27a">' + ''.join(f'<path d="M{x} {y - 1.300}l.4 .9l.9 .4l-.9 .4l-.4 .9l-.4-.9l-.9-.4l.9-.4z"/>' for x, y in ((7, 4), (11, 6.500), (23.500, 4.500))) + '</g>'
 USED = set(json.loads(subprocess.check_output(['node', '-e', "process.stdout.write(JSON.stringify(require('./beers.js').COCOAS.map(c=>c.top)))"], cwd=ROOT)))

@@ -2268,18 +2268,18 @@ create or replace function public.cocoa_names() returns jsonb
 language sql immutable set search_path = public
 as $$
   select '{
-    "hc_toddy": "Hot Toddy",
-    "hc_eggnog": "Spiked Eggnog",
-    "hc_mimosa": "Cranberry Mimosa",
-    "hc_coal": "Lump of Coal Cocoa",
-    "hc_toffee": "Troll Toll Toffee",
-    "hc_ginger": "Gingerbread House Party",
-    "hc_sugarplum": "Sugar Plum Swirl",
     "hc_classic": "Classic Hot Chocolate",
     "hc_fudge": "Double Fudge",
+    "hc_white": "White Chocolate Marshmallow",
+    "hc_coal": "Lump of Coal Cocoa",
+    "hc_ginger": "Gingerbread House Party",
+    "hc_toffee": "Troll Toll Toffee",
     "hc_pixie": "Pixie Dust Peppermint",
-    "hc_mallow": "Milk Chocolate Marshmallow",
-    "hc_caramel": "Salted Caramel"
+    "hc_sugarplum": "Sugar Plum Swirl",
+    "hc_apple": "Candy Apple Cider",
+    "hc_toddy": "Hot Toddy",
+    "hc_eggnog": "Spiked Eggnog",
+    "hc_mimosa": "Cranberry Mimosa"
   }'::jsonb
 $$;
 grant execute on function public.cocoa_names() to anon, authenticated;
