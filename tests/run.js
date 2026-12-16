@@ -607,6 +607,20 @@ console.log(`  Version numbers agree: ${v}`);
     ok(fs.existsSync(png) && fs.statSync(png).size > 3000, 'icons', `emoji/${code}.png is missing or is a broken-image picture: render it again with tools/emoji-png.py`);
     n++;
   }
+  // the pack players download holds exactly these icons, matches the single files, and carries the fingerprint emoji.js asks for
+  {
+    const h = require('crypto').createHash('sha256'), buf = fs.readFileSync(path.join(ROOT, 'emoji', 'icons.pack'));
+    const len = buf.readUInt32LE(0), head = JSON.parse(buf.toString('utf8', 4, 4 + len)); let at = 4 + len;
+    for (const [code, size] of head.f) {
+      const pic = buf.subarray(at, at + size), one = path.join(ROOT, 'emoji', code + '.webp'); at += size;
+      h.update(code + '\0'); h.update(pic);
+      ok(fs.existsSync(one) && fs.readFileSync(one).equals(pic), 'icons', `emoji/${code}.webp is not the picture in icons.pack: run python3 tools/icon-pack.py`);
+    }
+    const want = [...new Set(Object.values(map))].sort().join(), fp = h.digest('hex').slice(0, 10);
+    const asked = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var PACK = '([0-9a-f]+)'/) || [])[1];
+    ok(at === buf.length && head.f.map(f => f[0]).sort().join() === want, 'icons', 'icons.pack does not hold the icons in emoji.js: run python3 tools/icon-pack.py');
+    ok(fp === head.h && fp === asked, 'icons', 'the icon fingerprint in emoji.js is not the one of icons.pack: run python3 tools/icon-pack.py');
+  }
   const used = new Set();
   for (const d of E.poolFor({ xmas: true }).concat(D.PLAYERS)) used.add(d.icon);
   for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); }

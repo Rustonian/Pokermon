@@ -6,6 +6,7 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - `engine.js` — the rules
 - `app.js`, `index.html`, `style.css` — the game page and online play
 - `update.js`, `version.json` — keeps open copies of the game on the newest build (bump `?v=` in `index.html`, `V` in `emoji.js` and `version.json` together)
+- `emoji/icons.pack` — every icon in one file that devices keep until the artwork changes. After adding or changing an icon run `tools/emoji-png.py`, then `tools/icon-pack.py`
 - `tests/run.js` — safety checks to run before every merge: `node tests/run.js` (quick) or `node tests/run.js full`
 - `push.js`, `sw.js`, `supabase/functions/turn-push` — "your turn" notifications for players who switch them on (see `supabase/SETUP.md`)
 - Tomatoes (looks only): the tomatoes section of `app.js`; `supabase/functions/tomato-push` sends the once-an-hour notification

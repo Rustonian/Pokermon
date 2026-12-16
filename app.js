@@ -1158,23 +1158,27 @@
     } finally { cloud.saving = false; }
   }
   // look for a newer save (called when the other player says they moved, and every few seconds as a backstop)
-  async function cloudPull() {
+  // moved: the other player just said they saved, so fetch the game straight away instead of asking for its version first
+  async function cloudPull(moved) {
     const id = cloud.id;
+    if (id && moved === true && cloud.pulling) { cloud.again = id; return; } // a check is already under way and may have missed this save: look again after it
     if (!id || cloud.saving || cloud.dirty || cloud.pulling) return;
     cloud.pulling = true;
     try {
-      const ver = await ACCT.gameVer(id);
-      if (cloud.id !== id || cloud.saving || cloud.dirty) return;
-      if (ver == null) { toast('That game was removed.'); leave(); return; }
-      if (ver <= cloud.ver) return;
+      if (moved !== true) {
+        const ver = await ACCT.gameVer(id);
+        if (cloud.id !== id || cloud.saving || cloud.dirty) return;
+        if (ver == null) { toast('That game was removed.'); leave(); return; }
+        if (ver <= cloud.ver) return;
+      }
       const row = await ACCT.gameGet(id);
       if (cloud.id !== id || cloud.saving || cloud.dirty || !row || row.ver <= cloud.ver) return;
       cloudTake(row); render();
-    } catch (e) { } finally { cloud.pulling = false; }
+    } catch (e) { } finally { cloud.pulling = false; const again = cloud.again; cloud.again = null; if (again && again === cloud.id) cloudPull(true); }
   }
   function cloudListen() {
     const id = cloud.id, ch = ACCT.channel && ACCT.channel('pkm-game-' + id);
-    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, () => { if (cloud.id === id) cloudPull(); }); ch.on('broadcast', { event: 'c' }, () => { if (cloud.id === id) chatLoad(true); }); ch.on('broadcast', { event: 't' }, m => { if (cloud.id === id) tomatoIn(m && m.payload && m.payload.n); }); ch.subscribe(); }
+    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, m => { if (cloud.id === id && !(m && m.payload && m.payload.ver <= cloud.ver)) cloudPull(true); }); ch.on('broadcast', { event: 'c' }, () => { if (cloud.id === id) chatLoad(true); }); ch.on('broadcast', { event: 't' }, m => { if (cloud.id === id) tomatoIn(m && m.payload && m.payload.n); }); ch.subscribe(); }
     clearInterval(cloud.poll);
     let tick = 0; // chat is checked every 30 seconds too, in case a live message was missed
     cloud.poll = setInterval(() => { if (document.visibilityState !== 'hidden') { cloudPull(); if (++tick % 5 === 0) chatLoad(true); } }, 6000);
