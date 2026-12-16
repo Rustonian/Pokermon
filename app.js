@@ -594,22 +594,79 @@
       <p class="duelmore"><button class="link" ${son(() => showPlay('join'))}>Join with a room code</button> · <button class="link" ${son(() => showPlay('local'))}>Two players, one device</button></p>
       <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
   }
-  // Challenge a player: everyone on the leaderboard plus anyone you have played, with a search box
-  function showPickPlayer() {
-    lbLoad();
-    const me = ACCT.uid(), seen = new Map();
-    for (const g of cloud.list || []) { const opp = gameSeat(g) ? { id: g.host, username: g.host_name } : { id: g.guest, username: g.guest_name }; if (opp.id && opp.id !== me && !seen.has(opp.id)) seen.set(opp.id, Object.assign({ recent: true }, opp)); }
-    for (const r of lb.rows || []) if (r.id !== me && !seen.has(r.id)) seen.set(r.id, r);
-    const list = [...seen.values()];
-    const row = r => `<button class="opt prow" data-n="${esc(String(r.username || '').toLowerCase())}" ${son(() => { const g = chalWith(r.id), b = busyWith(r.id); if (g && chalIn(g)) return showChallenge(g); if (g) return toast('You already challenged ' + r.username + '.'); if (b) { closeSheet(); return switchGame(b.id); } showChallengeTo(r, showPickPlayer); })}>
-      ${crestOf(r, 26)}<span><b>${esc(r.username)}</b><small>${r.recent ? 'Played recently' : `${r.wins}–${r.losses}`}${chalWith(r.id) ? ' · challenge open' : busyWith(r.id) ? ' · game going' : ''}</small></span></button>`;
-    openSheet(`<h3>⚔️ Challenge a friend</h3>
-      <input id="psearch" placeholder="Search by name" autocomplete="off">
-      <div id="plist" class="plist">${list.length ? list.map(row).join('') : `<p class="muted">${lb.rows ? 'No other players yet.' : 'Loading players…'}</p>`}</div>
-      <button class="btn ghost" ${son(showNewDuel)}>Back</button>`);
+  // ---------- find a player ----------
+  // Search every account by name, not only those on the leaderboard or in the Tavern. Before anything is typed it lists
+  // the players you know: recent opponents, your company, then the leaderboard. Opened from the Ranks tab and the You
+  // tab's Friends section, where a tap opens the same menu as a name in the Tavern (challenge, profile, draught, friend...),
+  // and from Play > Challenge a friend (duel = true), where a tap goes straight to the challenge.
+  const find = { q: '', hits: null, hitsFor: '', err: '', tm: 0, duel: false };
+  function showPickPlayer() { showFindPlayer(true); }
+  function showFindPlayer(duel, keep) {
+    if (!signedIn()) return needAcct(() => showFindPlayer(duel), 'play');
+    if (!keep) { find.q = ''; find.hits = null; find.hitsFor = ''; find.err = ''; }
+    find.duel = !!duel;
+    lbLoad(); frLoad();
+    openSheet(`<div class="findp"><h3>${duel ? '⚔️ Challenge a friend' : '🔎 Find a player'}</h3>
+      <input id="psearch" type="search" maxlength="16" placeholder="Search by username" aria-label="Search by username" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(find.q)}">
+      <div id="plist" class="plist" aria-live="polite"></div></div>
+      <button class="btn ghost" ${son(duel ? showNewDuel : closeSheet)}>${duel ? 'Back' : 'Close'}</button>`);
     const i = $('#psearch');
-    if (i) i.oninput = () => { const q = i.value.trim().toLowerCase(); document.querySelectorAll('#plist .prow').forEach(b => { b.style.display = !q || b.dataset.n.includes(q) ? '' : 'none'; }); };
-    if (!lb.rows) { const tok = sheetTok; const wait = setInterval(() => { if (tok !== sheetTok) return clearInterval(wait); if (lb.rows || lb.err) { clearInterval(wait); showPickPlayer(); } }, 400); }
+    i.oninput = () => {
+      find.q = i.value; find.err = ''; findPaint();
+      clearTimeout(find.tm); find.tm = setTimeout(findRun, 250);
+    };
+    if (!keep) i.focus(); // straight from the tap, so phones bring up the keyboard
+    findPaint();
+    if (find.q.trim() && find.hitsFor !== find.q.trim()) findRun();
+  }
+  function findRun() {
+    const q = find.q.trim();
+    if (!q || !$('#psearch')) return;
+    ACCT.findPlayers(q).then(rows => { if (find.q.trim() !== q) return; find.hits = rows; find.hitsFor = q; find.err = ''; findPaint(); },
+      e => { if (find.q.trim() !== q) return; find.err = e.message; findPaint(); });
+  }
+  // the players this page already knows about: shown before you type, and matched at once while the search is on its way
+  function findKnown() {
+    const me = ACCT.uid(), seen = new Map();
+    const add = (r, x) => { if (r.id && r.id !== me) seen.set(r.id, Object.assign({}, r, seen.get(r.id), x)); };
+    for (const g of cloud.list || []) add(gameSeat(g) ? { id: g.host, username: g.host_name } : { id: g.guest, username: g.guest_name }, { recent: true });
+    for (const f of frMine()) if (f.status === 'friend') add({ id: f.id, username: f.username, crest: f.crest });
+    for (const r of lb.rows || []) add(r);
+    return seen;
+  }
+  function findPaint() {
+    const box = $('#plist'); if (!box) return;
+    const q = find.q.trim(), low = q.toLowerCase(), known = findKnown(), done = find.hitsFor === q;
+    const list = new Map();
+    for (const [id, r] of known) if (!low || String(r.username || '').toLowerCase().includes(low)) list.set(id, r);
+    if (q && done) for (const r of find.hits || []) if (r.id !== ACCT.uid()) list.set(r.id, Object.assign({}, known.get(r.id), r));
+    let rows = [...list.values()];
+    // names that start with what you typed come first, the exact name on top
+    const rank = r => { const n = String(r.username || '').toLowerCase(); return n === low ? 0 : n.startsWith(low) ? 1 : 2; };
+    if (low) rows.sort((a, b) => rank(a) - rank(b) || String(a.username).localeCompare(String(b.username)));
+    const note = r => {
+      const g = chalWith(r.id), f = frRow(r.id), out = [];
+      if (g) out.push(chalIn(g) ? 'challenged you' : 'challenge sent'); else if (busyWith(r.id)) out.push('game going');
+      if (f) out.push(f.status === 'friend' ? 'your ' + (KIND[f.kind] || KIND.friend)[1] : f.status === 'in' ? 'wants to join your company' : 'request sent');
+      if (isReg(r.id)) out.push('Tavern Regular');
+      else if (r.wins != null) out.push(`${r.wins}–${r.losses} ranked`);
+      else if (r.recent) out.push('played recently');
+      const t = out.join(' · ') || (find.duel ? 'Tap to challenge' : 'Tap to challenge or befriend');
+      return t[0].toUpperCase() + t.slice(1);
+    };
+    const wait = q ? !done && !find.err : !lb.rows && !lb.err;
+    box.innerHTML = rows.map(r => `<button class="opt prow" ${son(() => findPick(r))}>${crestOf(r, 26)}<span><b>${esc(r.username)}</b><small>${esc(note(r))}</small></span></button>`).join('')
+      + (find.err && q ? `<p class="muted">${esc(find.err)}</p>` : wait ? `<p class="muted">${q ? 'Searching…' : 'Loading players…'}</p>`
+        : !rows.length ? `<p class="muted">${!q ? 'Type a name to search every player.' : low === String(ACCT.profile.username).toLowerCase() ? 'That’s you.' : `No player named “${esc(q)}”. Check the spelling, or invite them from Play.`}</p>` : '');
+  }
+  function findPick(r) {
+    const back = () => showFindPlayer(find.duel, true);
+    if (!find.duel) return tavernWho(r.id, r.username, null, back);
+    const g = chalWith(r.id), b = busyWith(r.id);
+    if (g && chalIn(g)) return showChallenge(g);
+    if (g) return toast('You already challenged ' + r.username + '.');
+    if (b) { closeSheet(); return switchGame(b.id); }
+    showChallengeTo(r, back);
   }
   function showPlay(who) {
     const link = (params().get('join') || '').toUpperCase();
@@ -3076,7 +3133,7 @@
       fr.busy = false; if (ACCT.uid() !== uid) return;
       const was = JSON.stringify(fr.list); fr.list = Array.isArray(l) ? l : []; fr.uid = uid; fr.at = Date.now();
       if (was === JSON.stringify(fr.list)) return;
-      tavernDraw(); navPaint();
+      tavernDraw(); navPaint(); findPaint();
       if (!app.mode && app.page === 'you') render();
     }, () => { fr.busy = false; fr.at = Date.now(); });
   }
@@ -3134,11 +3191,11 @@
     const row = (f, end) => `<div class="frrow"><button class="frwho" ${on(() => showProfile(f.id))}>${crestOf(f, 26)}<span><b>${esc(f.username)}</b>
         <small>${f.regular ? 'Tavern Regular' : f.status === 'friend' ? 'Tap to see their profile' : 'Sent ' + ago(f.at)}</small></span></button>${end}</div>`;
     const ins = fr.list.filter(f => f.status === 'in'), outs = fr.list.filter(f => f.status === 'out'), conn = fr.list.filter(f => f.status === 'friend');
-    let h = '';
+    let h = findBar();
     if (ins.length) h += `<p class="step">Asking to join your company</p>` + ins.map(f => row(f, `<button class="dbtn go" ${on(() => frAct(f.id, f.username))}>Answer</button>`)).join('');
     h += `<p class="step">Your friends and foes · ${conn.length}</p>` + (conn.length ? conn.map(f => { const k = KIND[f.kind] || KIND.friend;
       return row(f, `<button class="frchip${f.kind === 'foe' ? ' foe' : ''}" ${on(() => frAct(f.id, f.username))}>${k[0]} ${k[1][0].toUpperCase() + k[1].slice(1)}</button>`); }).join('')
-      : '<p class="muted">Nobody yet. Tap a name in the Tavern, or open a profile, and send a friend request. Once they accept, their draught orders show in your Tavern.</p>');
+      : '<p class="muted">Nobody yet. Find a player by name, or tap one in the Tavern, and send a friend request. Once they accept, their draught orders show in your Tavern.</p>');
     if (outs.length) h += `<p class="step">Waiting on their answer</p>` + outs.map(f => row(f, `<button class="dbtn" ${on(() => frAct(f.id, f.username))}>Cancel</button>`)).join('');
     return h;
   }
@@ -3358,8 +3415,9 @@
   }
   // Send is greyed out until there is something to send
   function tavSendState() { const i = $('#tavin'), b = $('#tavsend'); if (i && b) b.disabled = !i.value.trim(); }
+  // back: the sheet it was opened from (Find a player), if any.
   // tapping a name or a crest: challenge them (one tap, no detour through the profile), their profile, a beer, mute
-  async function tavernWho(id, name, lineId) {
+  async function tavernWho(id, name, lineId, back) {
     if (!id) return;
     const me = ACCT.uid(), admin = !!(tav.me && tav.me.admin), isMuted = muted().includes(id);
     const line = lineId && (tav.list || []).find(r => r.id === lineId);
@@ -3378,13 +3436,14 @@
     if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
     if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'u0' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
     const pick = await choose(name, items);
+    if (!pick && back) return back();
     if (!pick && tav.sheet) return tavBack();
-    if (pick === 'c') return showChallengeTo({ id, username: name });
+    if (pick === 'c') return showChallengeTo({ id, username: name }, back);
     if (pick === 'ca') return showChallenge(chalWith(id));
     if (pick === 'cg') { const p = busyWith(id); if (p) { closeSheet(); switchGame(p.id); } return; }
-    if (pick === 'p') return showProfile(id);
+    if (pick === 'p') return showProfile(id, back);
     if (pick === 'b') return beerBar(id, name);
-    if (pick === 'f') return frAct(id, name, tav.sheet ? tavBack : closeSheet);
+    if (pick === 'f') return frAct(id, name, back || (tav.sheet ? tavBack : closeSheet));
     if (pick !== 'u0' && tav.sheet) tavBack();
     if (pick === 'cw') toast(`Your challenge to ${name} is waiting on their answer.`);
     else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); duelPaint(); }
@@ -4157,9 +4216,11 @@
   function lbLoad(force) {
     if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
     lb.busy = true;
-    lbFetch().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r || []; if (!app.mode && app.page === 'ranks') render(); },
-      e => { lb.busy = false; lb.at = Date.now(); lb.err = e.message; if (!app.mode && app.page === 'ranks') render(); });
+    lbFetch().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r || []; if (!app.mode && app.page === 'ranks') render(); findPaint(); },
+      e => { lb.busy = false; lb.at = Date.now(); lb.err = e.message; if (!app.mode && app.page === 'ranks') render(); findPaint(); });
   }
+  // looks like a search box; tapping it opens Find a player
+  function findBar() { return `<button class="findbar" ${on(() => showFindPlayer())}><span aria-hidden="true">🔎</span> Find a player by name</button>`; }
   function renderLibrary() {
     handlers = [];
     if (!signedIn()) {
@@ -4175,7 +4236,7 @@
     const page = app.page; app.ranksTab = page;
     const sub = [['ranks', 'Players'], ['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']];
     let body;
-    if (page === 'ranks') { lbLoad(); body = lb.rows ? lbBody(lb.rows, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
+    if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody(lb.rows, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
     else body = libraryBody(page, true);
     $('#app').innerHTML = `<div class="lobby library ranks">
@@ -4714,6 +4775,7 @@
   }
   function profileHtml(p, fromBoard) {
     const mine = p.id === ACCT.uid(), games = p.wins + p.losses, has = p.badges || {};
+    const search = typeof fromBoard === 'function', leave = search ? fromBoard : fromBoard ? showLeaderboard : closeSheet; // where the last button goes
     const st = statuses(p);
     const earned = BADGES.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length;
     const g = !mine && signedIn() ? chalWith(p.id) : null;
@@ -4729,7 +4791,7 @@
       ${favRow(p, son)}
       ${signedIn() && !mine ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>${pour('🍺')} Buy ${esc(p.username)} ${pour('a draught')} <small>🪙 1</small></button>` : ''}
       ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
-      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>Close</button>` : `
+      <button class="btn ghost" ${son(leave)}>${search ? 'Back to search' : 'Close'}</button>` : `
       ${pstatsHtml(p)}
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
       ${cabinetHtml(p)}
@@ -4737,7 +4799,7 @@
       <div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div>
       <p class="muted">Badges are earned in ranked games only.</p>
       ${mine ? `<button class="btn alt" ${son(showSettings)}>⚙️ Settings</button>` : ''}
-      <button class="btn ghost" ${son(fromBoard ? showLeaderboard : closeSheet)}>${fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`}`;
+      <button class="btn ghost" ${son(leave)}>${search ? 'Back to search' : fromBoard ? trophyIco() + 'Back to leaderboard' : 'Close'}</button>`}`;
   }
   function pstatsHtml(p) {
     const games = p.wins + p.losses;

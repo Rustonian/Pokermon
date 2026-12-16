@@ -376,6 +376,17 @@
     ch.subscribe();
     return ch;
   };
+  // Find a player: accounts whose name holds what was typed, names that start with it first (at most 20 of each).
+  // Usernames are only letters, numbers, spaces and underscores, so anything else matches nobody.
+  A.findPlayers = async q => {
+    q = String(q || '').trim();
+    if (!/^[A-Za-z0-9_ ]{1,16}$/.test(q)) return [];
+    const pat = q.replace(/_/g, '\\_'), get = like => sb.from('profiles').select('id, username, crest').ilike('username', like).order('username').limit(20);
+    const [a, b] = await Promise.all([get(pat + '%'), get('%' + pat + '%')]);
+    if (a.error || b.error) fail(a.error || b.error);
+    const ids = new Set((a.data || []).map(r => r.id));
+    return (a.data || []).concat((b.data || []).filter(r => !ids.has(r.id)));
+  };
   // crests for the names in the Tavern
   A.crests = async ids => {
     if (!ids.length) return [];

@@ -1839,3 +1839,14 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .mid .logstrip div.actp, .sheet-panel .logfull div.actp, .desk .dmid .dlog > div.actp { color: #8fc7ff; }
 [data-felt="sage"] .mid .logstrip div.actp, [data-felt="sage"] .sheet-panel .logfull div.actp, .desk[data-felt="sage"] .dmid .dlog > div.actp { color: #174a94; }
 [data-felt="blue"] .mid .logstrip div.actp, [data-felt="blue"] .sheet-panel .logfull div.actp, .desk[data-felt="blue"] .dmid .dlog > div.actp { color: #5cc8ff; } /* stands out from the pale blue text there */
+
+/* Find a player (Dec 15): the search box on the Ranks tab and in Friends opens the sheet. On phones the sheet hangs from the top, clear of the keyboard */
+.findbar { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 12px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--dim); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.findbar:hover { border-color: var(--gold); color: var(--text); }
+.findp .plist { height: 46dvh; }
+.findp .prow span { min-width: 0; }
+.findp .prow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) {
+  .sheet-panel:has(> .findp) { top: 0; bottom: auto; max-height: 100dvh; border-radius: 0 0 20px 20px; padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: 14px; }
+  .findp .plist { height: 36dvh; }
+}
