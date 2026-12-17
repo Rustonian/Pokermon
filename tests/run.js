@@ -474,21 +474,21 @@ function badges(start) {
   // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----
   // the attacker keeps 8 plain energy cards plus exactly n heart cards
   const hearts = (x, n) => { const h = x.me.energy.filter(E.isHeart), o = x.me.energy.filter(c => !E.isHeart(c)); ok(h.length >= n, 'rule: hearts set-up', 'not enough hearts to test with'); x.me.energy = o.slice(0, 8).concat(h.slice(0, n)); return x; };
-  for (const [who, atk, base, per] of [['white_wizard', 'Healing Light', 30, 10], ['stressed_mom', 'House Stew', 20, 20]]) for (const n of [0, 1, 2]) {
+  for (const [who, atk, base, per] of [['stressed_mom', 'House Stew', 20, 20]]) for (const n of [0, 1, 2]) {
     const x = hearts(pos(who, 'coal'), n); x.me.dmg = 70;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
     ok(!e && x.me.dmg === 70 - (base + per * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + per * n}: ${e}`);
   }
-  { // Healing Light also guards the White Wizard: 30 less from attacks on the opponent's next turn, gone when his own turn comes round
-    const x = hearts(pos('white_wizard', 'barbarian'), 0); x.me.dmg = 40;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
-    ok(!e && x.me.status.shell === 30, 'rule: Healing Light guard', `no 30 guard after Healing Light: ${e}`);
-    x.foe.energy = x.st.deck.filter(c => !E.isHeart(c)).slice(0, 8); x.foe.status = {};
-    E.apply(x.st, 1 - x.p, { type: 'draw' }, tails);
-    const before = x.me.dmg, e2 = E.apply(x.st, 1 - x.p, { type: 'attack', idx: idx(x.foe, 'Axe Swing') }, tails);
-    ok(!e2 && x.me.dmg - before === 10, 'rule: Healing Light guard', `Axe Swing (40) did ${x.me.dmg - before} through the guard, not 10: ${e2}`);
-    ok(!x.me.status.shell, 'rule: Healing Light guard', 'the guard was still up on his own next turn');
+  // White Light: 10 plus 10 for every heart on him, and it heals him (nobody else) 20, even when the hit is blocked
+  for (const [n, block] of [[0, 0], [1, 0], [3, 0], [0, 30]]) {
+    const x = hearts(pos('white_wizard', 'coal'), n), pal = x.P.chars[x.P.bench[0]]; x.me.dmg = 50; pal.dmg = 60; if (block) x.foe.status.shell = block;
+    const want = Math.max(0, 10 + 10 * n - block), shown = E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[idx(x.me, 'White Light')], x.foe.iid);
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'White Light') }, tails);
+    ok(!e && x.foe.dmg === want, 'rule: White Light', `${n} hearts did ${x.foe.dmg}, not ${want}: ${e}`);
+    ok(shown.dmg === want, 'rule: White Light', `the card showed ${shown.dmg}, not ${want}`);
+    ok(x.me.dmg === 30 && pal.dmg === 60 && !x.me.status.shell, 'rule: White Light', `left him at ${x.me.dmg} damage (want 30), his Bench at ${pal.dmg} (want 60), shield ${x.me.status.shell}`);
   }
+  { const x = hearts(pos('white_wizard', 'street_rat'), 1); x.me.dmg = 50; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'White Light') }, heads); ok(!e && !x.foe.dmg && x.me.dmg === 50, 'rule: White Light', `a dodged White Light still healed him or hit: ${e}`); }
   for (const n of [0, 2]) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bar Brawl') }, tails);

@@ -40,7 +40,7 @@
   }
   function poolFor(st) { const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
   // a Player by its id, as the game `st` names it (the draft pool, lists)
-  // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck; White Wizard's Healing Light guards the same way)
+  // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck, or a `mend` attack with `guard`)
   function shellName(c) { const a = def(c).attacks.find(x => x.effect === 'shellup' || x.guard); return a ? a.name : 'Shell Up'; }
   // Gingerbread Man's Can't Catch Me (`slippery`): the opponent can't pull him from the Bench into the Arena.
   function slippery(c) { return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].slippery; }
@@ -1187,6 +1187,7 @@
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const h = heal(st, c, (atk.mend || 30) + (atk.mendPerHeart || 0) * hearts); log(st, `${shortName(c)} heals ${h}.`); if (atk.guard) { me.status.shell = atk.guard; log(st, `${shortName(me)} is guarded: it takes ${atk.guard} less from attacks on ${O.name}'s next turn.`); } }
+    if (atk.selfHeal && !P.ko.includes(me.iid)) { const h = heal(st, me, atk.selfHeal); if (h) log(st, `${atk.name} heals ${shortName(me)} ${h}.`); } // White Light
     if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up: it takes 30 less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
