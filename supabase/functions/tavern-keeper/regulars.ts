@@ -6,6 +6,7 @@
 // beer:    their usual, a beer id from beers.js (stout, red, ipa, elven or poison).
 // crest:   shape, pattern, two field colors, center, center color (crest.js lists the choices).
 // lore:    one line shown on their profile, under "Tavern Regular".
+// (Since Dec 16 the Regulars don't talk or order for themselves: beer, win, lose and after are kept here, unused.)
 // win/lose: the good game line in the game's own chat when a match ends.
 // after:   what they say in the Tavern after each match (the only time they talk there).
 //          win/lose fit any result; Big is a rout (3+ Players still standing for the winner), Close is down to the

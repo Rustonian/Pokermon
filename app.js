@@ -1985,6 +1985,7 @@
   function render() {
     if (tipFor && !document.contains(tipFor)) hideTip();
     handlers = [];
+    if (signedIn() && !phoneLocked()) { tavernRoom(); whereTell(); } // online for everyone's list, on every page and in games
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
     clearTimeout(app.autoTm);
     if ((app.mode ? !tav.sheet && !miniTavOn() : app.page !== 'tavern') && tav.feed) tavernStop();
@@ -3322,11 +3323,23 @@
   // the Tavern's who's here list and chat lines take a smaller size on a computer (Dec 9)
   function tsz(h) { return desk() ? 22 : stz(h); }
   function regLamp(id, h) { return isReg(id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.svg?v=${VER}" style="width:${h}px;height:${h}px" alt="Tavern Regular" title="Tavern Regular">` : ''; }
-  // who is in the Tavern: the players on the page, plus the Regulars who are in
+  // who is online (Dec 16): every signed-in player with the app open, wherever they are in it, and never the Regulars.
+  // at: 'game', 'tavern', 'arcade' or 'app'. Players in the Tavern come first, then games, then the rest
+  const WHERE = { tavern: 'In the Tavern', game: 'In a game', arcade: 'In the Arcade', app: 'Looking around' }, WHERE_ORDER = ['tavern', 'game', 'arcade', 'app'];
   function hereList() {
     const seen = new Set(), out = [];
-    for (const h of tav.here.concat(regs.list.filter(r => r.here).map(r => ({ id: r.id, name: r.username })))) if (h.id && !seen.has(h.id)) { seen.add(h.id); out.push(h); }
-    return out;
+    for (const h of tav.here) if (h.id && !seen.has(h.id) && !isReg(h.id)) { seen.add(h.id); out.push(h); }
+    const n = h => WHERE_ORDER.indexOf(h.at) < 0 ? 0 : WHERE_ORDER.indexOf(h.at); // an older copy of the app only reports itself from the Tavern
+    return out.sort((a, b) => n(a) - n(b) || String(a.name || '').localeCompare(String(b.name || '')));
+  }
+  const whereText = h => WHERE[h.at] || WHERE.tavern;
+  // tell the others where I am: on joining, and whenever that changes
+  function whereNow() { return app.mode ? 'game' : app.page === 'tavern' ? 'tavern' : 'app'; }
+  function whereTell(force) {
+    if (!tav.room || !tav.joined || !signedIn()) return;
+    const at = whereNow(); if (!force && tav.where === at) return;
+    tav.where = at;
+    try { tav.room.track({ id: ACCT.uid(), name: ACCT.profile.username, at }); } catch (e) { }
   }
   const muteKey = () => 'pkm-mutes-' + (ACCT.uid() || '');
   function muted() { return store.get(muteKey()) || []; }
@@ -3341,25 +3354,24 @@
     if (tav.room) { try { ACCT.dropChannel(tav.room); } catch (e) { } }
     tav.room = null; tav.roomFor = me; tav.here = []; tav.joined = false;
     if (!me || !ACCT.tavernRoom) return;
-    const room = ACCT.tavernRoom(list => { tav.here = list; tavernCount(); }, () => { if (tav.room !== room) return; tav.joined = true; if (tav.tracked) tavernTrack(true); });
+    const room = ACCT.tavernRoom(list => { tav.here = list; tavernCount(); }, () => { if (tav.room !== room) return; tav.joined = true; whereTell(true); });
     tav.room = room;
   }
-  // count me in while I am on the Tavern page
+  // on the Tavern page: the Regulars hear that someone is there to pour for
   function tavernTrack(on) {
     tav.tracked = on;
     clearInterval(tav.seenTm); tav.seenTm = null;
     if (on && ACCT.tavernSeen) { ACCT.tavernSeen(); tav.seenTm = setInterval(ACCT.tavernSeen, 60000); }
-    if (!tav.room || !tav.joined) return; // counted once the room is joined
-    try { if (on) tav.room.track({ id: ACCT.uid(), name: ACCT.profile.username }); else tav.room.untrack(); } catch (e) { }
+    whereTell();
   }
   function hereCount() { return hereList().length; }
   // desktop: everyone in the room, listed beside the chat. A click opens the same menu as a name in the chat
   function hereRows() {
     const list = hereList();
-    return list.length ? list.map(h => `<button class="hrow" data-u="${esc(h.id)}" data-n="${esc(h.name || 'Someone')}">${tavCrest(h.id, h.name)}<span class="hn">${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</span>${regLamp(h.id, tsz(18))}${beerChip(h.id, tsz(18))}</button>`).join('')
-      : '<p class="muted">Nobody here yet.</p>';
+    return list.length ? list.map(h => `<button class="hrow" data-u="${esc(h.id)}" data-n="${esc(h.name || 'Someone')}">${tavCrest(h.id, h.name)}<span class="hn">${esc(h.name || 'Someone')}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}<small class="hat">${whereText(h)}</small></span>${beerChip(h.id, tsz(18))}</button>`).join('')
+      : '<p class="muted">Nobody online yet.</p>';
   }
-  function hereText(n) { return n ? `${n} here now` : 'Nobody here yet'; }
+  function hereText(n) { return n ? `${n} online` : 'Nobody online yet'; }
   function tavernCount() {
     const n = hereCount();
     document.querySelectorAll('.tavcount').forEach(el => { el.textContent = hereText(n); });
@@ -3371,7 +3383,7 @@
     navPaint();
   }
   // under the Tavern button: an open duel says so first (the button glows too), then who is here
-  function tavSub(n) { const d = duelsWaiting(); return d ? `⚔️ ${d === 1 ? 'A duel awaits' : d + ' duels await'}${n ? ` · ${n} here` : ''}` : n ? `${n} here now` : 'Pull up a stool'; }
+  function tavSub(n) { const d = duelsWaiting(); return d ? `⚔️ ${d === 1 ? 'A duel awaits' : d + ' duels await'}${n ? ` · ${n} online` : ''}` : n ? `${n} online` : 'Pull up a stool'; }
   function tavernBtn(reg, fn) {
     if (!ACCT.enabled) return '';
     tavernRoom();
@@ -3471,11 +3483,11 @@
     const t = keeperTell(r); if (!t) return '';
     const x = s => esc(s).replace(/\[\[([^|\]]*)\|([0-9a-f-]{36})\]\]/g, '<b class="tname" data-u="$2" data-n="$1">$1</b>');
     return `<div class="tkeep${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><div class="tkhead"><span class="tkface">🍻</span><span><b>The Tavern Keeper</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
-      <div class="ttext"><p>${x(t.intro)}</p>${t.matches.map(m => `<p class="tkm">${x(m)}</p>`).join('')}
+      <div class="ttext"><p>${x(t.intro)}</p><ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>
       ${t.pair ? `<p class="tkpair"><b>Matchup of the day</b>${x(t.pair)}</p>` : ''}
       ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
       ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
-      ${t.next.length ? `<p class="tknext"><b>On the morrow</b>${t.next.map(x).join('<br>')}</p>` : ''}<p>${x(t.outro)}</p></div>${rxHtml(r)}</div>`;
+      ${t.next.length ? `<p class="tknext"><b>On the morrow</b>${t.next.map(x).join('<br>')}</p>` : ''}</div>${rxHtml(r)}</div>`;
   }
   function tavLine(r, prev) {
     if (r.kind === 'keeper') return keeperHtml(r);
@@ -3736,7 +3748,7 @@
   }
   function showHere() {
     const list = hereList();
-    openSheet(`<h3>🍺 In the Tavern</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${regLamp(h.id, stz(18))}${beerChip(h.id, stz(18))}${h.id === ACCT.uid() ? ' <small>you</small>' : ''}</button>`).join('') : '<p>Nobody right now.</p>'}
+    openSheet(`<h3>🟢 Online now</h3>${list.length ? list.map(h => `<button class="opt" ${son(() => { closeSheet(); showProfile(h.id); })}>${tavCrest(h.id, h.name)} ${esc(h.name || 'Someone')}${beerChip(h.id, stz(18))}${h.id === ACCT.uid() ? ' <small style="display:inline">you</small>' : ''}<small>${whereText(h)}</small></button>`).join('') : '<p>Nobody right now.</p>'}
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Close'}</button>`);
   }
   function tavInfo() {
@@ -3744,7 +3756,7 @@
       <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The round <b>mug button</b> ${cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. So does the mug by the message box. A mug is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show for 10 minutes, and only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
-      <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, buy newcomers a drink, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
+      <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
@@ -3786,7 +3798,7 @@
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo">${tavDraughtBtn(on)}<div class="tavmidt"><h1 class="tavttl">The Tavern</h1><button class="tavhn" aria-label="Who's here" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
+    const top = n => signedIn() ? `<div class="tavtop solo">${tavDraughtBtn(on)}<div class="tavmidt"><h1 class="tavttl">The Tavern</h1><button class="tavhn" aria-label="Who's online" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -3797,7 +3809,7 @@
     if (!tav.feed) tavernStart(); else { tavernRoom(); if (!tav.tracked) tavernTrack(true); }
     const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = desk()
-      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Who's here <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn() + tavArcadeBtn(), true)}</div></div></div>`
+      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Online now <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn() + tavArcadeBtn(), true)}</div></div></div>`
       : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
     tavWire(typed);

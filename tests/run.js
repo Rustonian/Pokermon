@@ -657,8 +657,8 @@ console.log(`  Version numbers agree: ${v}`);
 // the Tavern Keeper's nightly word (recap.js): a closing line for every Player, and every telling comes out whole
 {
   const R = require(path.join(ROOT, 'recap.js')), D = require(path.join(ROOT, 'data.js')), W = 'tavern keeper';
-  for (const id of Object.keys(E.BY_ID)) if (!/old/.test(E.BY_ID[id].event || '')) ok(!!R.END[id], W, 'no closing line for ' + id);
-  for (const id of Object.keys(R.END).concat(Object.keys(R.ENDX))) ok(!!E.BY_ID[id], W, 'a closing line for nobody: ' + id);
+  for (const id of Object.keys(E.BY_ID)) if (!/old/.test(E.BY_ID[id].event || '')) ok(!!R.END[id] && !!R.FALL[id], W, 'no matchup lines for ' + id);
+  for (const id of Object.keys(R.END).concat(Object.keys(R.ENDX), Object.keys(R.FALL), Object.keys(R.FALLX))) ok(!!E.BY_ID[id], W, 'a closing line for nobody: ' + id);
   for (const k of Object.keys(R.PAIR)) ok(k.split('>').every(id => E.BY_ID[id]), W, 'a matchup of nobody: ' + k);
   const u = n => '00000000-0000-4000-8000-00000000000' + n, P = n => ({ id: u(n), name: 'P' + n });
   const g = (o, up) => Object.assign({ turns: 32, xmas: true, why: null, quit: false, ms: [698251, 539237], tally: [{ hl: 310, pk: { p0_grinch: 2 } }, { hl: 140 }],
@@ -670,7 +670,8 @@ console.log(`  Version numbers agree: ${v}`);
       matches: [M('W1-1', {}, g()), M('W1-2', {}, g({ quit: true })), M('W1-3', {}, g({ why: { by: 'stall' } })), M('W1-4', {}, g({ why: { by: 'clock' } })), M('W1-5', {}, g({ why: { by: 'seed' } })),
         M('W1-6', {}, null), M('W1-7', { early: false, out: true }, null), M('W1-8', {}, null, null), M('W1-9', {}, g({}, ['p0_grinch', 'p0_goblin']))] }, E), all = JSON.stringify(t);
     ok(t.matches.length === 9 && !/undefined|null|NaN|[{}]\w+[{}]/.test(all.replace(/^\{|\}$/g, '')), W, 'a telling came out broken: ' + all.slice(0, 300));
-    ok(/Mr Grinch/.test(t.matches[0]) && /10 HP/.test(t.matches[0]), W, 'the last stand was not told first: ' + t.matches[0]);
+    ok(t.matches[0] === `[[P1|${u(1)}]] beat [[P2|${u(2)}]] with only Mr Grinch left (10 HP).`, W, 'a match line changed: ' + t.matches[0]);
+    ok(/Mr Grinch/.test(t.pair) && /Red Mage/.test(t.pair) && t.stats.length >= 4, W, 'no matchup or too few stats: ' + all);
   }
 }
 {

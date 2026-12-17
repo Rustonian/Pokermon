@@ -3305,7 +3305,7 @@ create or replace function public.tourney_recap_data(p_t uuid, p_day int)
 returns jsonb
 language sql stable security definer set search_path = public as $$
   with who as (
-    select e.user_id as id, jsonb_build_object('id', p.id, 'name', coalesce(p.username, e.username)) as j
+    select e.user_id as id, jsonb_build_object('id', p.id, 'name', coalesce(p.username, e.username), 'seed', e.seed) as j
     from public.tourney_entries e left join public.profiles p on p.id = e.user_id where e.tourney = p_t)
   select jsonb_build_object('slug', t.slug, 'name', t.name, 'size', t.size, 'day', p_day,
     'champion', case when t.champion is not null then (select j from who where id = t.champion) end,

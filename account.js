@@ -457,15 +457,18 @@
     ch.subscribe();
     return ch;
   };
-  // who is in the Tavern right now. Everyone signed in listens (the home screen shows the count);
-  // only players on the Tavern page are counted. onSync gets the list of { id, name } in the room;
-  // onReady runs once the room is joined (only then can a player be counted in).
+  // who is online right now: everyone signed in joins, from any page, and says where they are (Dec 16; before, only
+  // players on the Tavern page were counted). onSync gets the list of { id, name, at }; onReady runs once the room is
+  // joined (only then can a player be counted in). The Arcade's pages join it too (arcade/cabinet.js).
   A.tavernRoom = (onSync, onReady) => {
     if (!sb) return null;
     const ch = sb.channel('motley-tavern', { config: { presence: { key: (A.user && A.user.id) || 'x' + Math.random() } } });
     ch.on('presence', { event: 'sync' }, () => {
       const st = ch.presenceState(), list = [];
-      for (const k of Object.keys(st)) { const m = st[k] && st[k][0]; if (m && m.id) list.push({ id: m.id, name: m.name }); }
+      for (const k of Object.keys(st)) { // open on two devices: the one that is playing counts
+        const ms = (st[k] || []).filter(m => m && m.id), m = ['game', 'tavern', 'arcade'].map(at => ms.find(x => (x.at || 'tavern') === at)).find(Boolean) || ms[0];
+        if (m) list.push({ id: m.id, name: m.name, at: m.at || 'tavern' });
+      }
       onSync(list);
     });
     ch.subscribe(st => { if (st === 'SUBSCRIBED' && onReady) onReady(); });

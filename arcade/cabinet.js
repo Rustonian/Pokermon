@@ -279,6 +279,16 @@
     mvDraw(mine.length);
     if (fresh.length) mvSay(fresh[0], fresh.length - 1);
   }
+  // online for the list in the Tavern, as someone in the Arcade (account.js, tavernRoom)
+  var room = null;
+  A.onChange(function () {
+    if (!A.signedIn || !A.uid || room || !sb || !sb.channel) return;
+    try {
+      room = sb.channel('motley-tavern', { config: { presence: { key: A.uid } } });
+      room.on('presence', { event: 'sync' }, function () { });
+      room.subscribe(function (st) { if (st === 'SUBSCRIBED') room.track({ id: A.uid, name: A.name, at: 'arcade' }); });
+    } catch (e) { }
+  });
   A.onChange(function () { if (A.signedIn && !mv.started) { mv.started = true; A.checkMoves(); setInterval(A.checkMoves, 30000); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && mv.started) A.checkMoves(); });
 
