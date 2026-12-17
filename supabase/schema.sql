@@ -3299,8 +3299,7 @@ create table if not exists public.tourney_recaps (
 alter table public.tourney_recaps enable row level security;
 revoke all on public.tourney_recaps from anon, authenticated;
 
--- the facts of one day. From each finished game: what is left of both teams, the tallies, the time used, and the log
--- lines that tell of attacks and knockouts (never a line private to one player, or chat)
+-- the facts of one day. From each finished game: what is left of both teams, the tallies and the time used
 create or replace function public.tourney_recap_data(p_t uuid, p_day int)
 returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -3322,10 +3321,7 @@ language sql stable security definer set search_path = public as $$
             'pl', (select jsonb_agg(jsonb_build_object('ko', jsonb_array_length(coalesce(p.v->'ko', '[]'::jsonb)),
                 'up', case when jsonb_typeof(p.v->'arena') = 'string' then jsonb_build_array(p.v->'arena') else '[]'::jsonb end || coalesce(p.v->'bench', '[]'::jsonb),
                 'chars', (select jsonb_object_agg(c.key, jsonb_build_object('c', c.value->'cid', 'd', c.value->'dmg', 'r', coalesce(c.value->'revived', 'false'::jsonb)))
-                  from jsonb_each(p.v->'chars') c)) order by p.n) from jsonb_array_elements(g.state->'players') with ordinality p(v, n)),
-            'log', (select coalesce(jsonb_agg(split_part(l.v, chr(2), 1) order by l.n), '[]'::jsonb)
-                from jsonb_array_elements_text(coalesce(g.state->'log', '[]'::jsonb)) with ordinality l(v, n)
-                where left(l.v, 1) not in (chr(1), chr(128172)) and l.v ~ '(^--- )|( uses .+!)|( is knocked out!)')) end)
+                  from jsonb_each(p.v->'chars') c)) order by p.n) from jsonb_array_elements(g.state->'players') with ordinality p(v, n))) end)
           order by m.bracket desc, m.round, m.slot)
         from public.tourney_matches m left join who a on a.id = m.p1 left join who b on b.id = m.p2 left join public.games g on g.id = m.game
         where m.tourney = p_t and m.day = p_day and m.winner is not null), '[]'::jsonb))

@@ -1964,8 +1964,8 @@ html:not(.desk) .tavroom:has(#tavin:focus) > .tavwrap { margin-top: calc(8px + e
 .tkeep .tkm { margin: 0 0 10px; padding: 0; list-style: none; }
 .tkeep .tkm li { padding: 5px 0; border-bottom: 1px solid #f0a24a2e; }
 .tkeep .tkm li:last-child { border-bottom: 0; }
-.tkeep .tkpair b, .tkeep .tknext b:first-child { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #d9b98a; }
-.tkeep .tkpair b.tname, .tkeep .tknext b.tname { display: inline; font-size: inherit; text-transform: none; letter-spacing: 0; color: var(--gold); }
+.tkeep .tknext b:first-child { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #d9b98a; }
+.tkeep .tknext b.tname { display: inline; font-size: inherit; text-transform: none; letter-spacing: 0; color: var(--gold); }
 .tkstats { margin: 0 0 9px; padding: 8px 10px; border-radius: 10px; background: #0d090680; }
 .tkstats div { display: flex; gap: 10px; padding: 2px 0; font-size: 13.5px; }
 .tkstats dt { flex: 0 0 104px; color: #d9b98a; }
