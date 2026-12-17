@@ -341,10 +341,10 @@
   };
   A.gameReact = async (id, kind) => { const { data, error } = await sb.rpc('game_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavern = async () => {
-    // messages, beer orders and Arcade high scores (Dec 16); older win, badge and gauntlet lines are left out.
+    // messages, beer orders, Arcade high scores and the Tavern Keeper's word on the tournament (Dec 16); older win, badge and gauntlet lines are left out.
     // Messages are asked for on their own, so a run of drink orders can't crowd them out
     const get = (kinds, n) => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', kinds).order('id', { ascending: false }).limit(n);
-    const [a, b, c] = await Promise.all([get(['say'], 100), get(['score'], 100), get(['beer'], 60)]); // drink orders: the app shows the last 10 minutes
+    const [a, b, c] = await Promise.all([get(['say'], 100), get(['score', 'keeper'], 100), get(['beer'], 60)]); // drink orders: the app shows the last 10 minutes
     if (a.error || b.error || c.error) fail(a.error || b.error || c.error);
     return (a.data || []).concat(b.data || [], c.data || []).sort((x, y) => x.id - y.id);
   };

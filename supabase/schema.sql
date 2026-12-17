@@ -1854,7 +1854,7 @@ end $$;
 
 -- the Tavern used to post a line when a gauntlet went down (kind 'duel'); old lines of that kind may still be there.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score')); -- beer: section 17, score: section 26
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper')); -- beer: section 17, score: section 26
 
 -- gauntlets past 15 minutes come down; finished duels are kept an hour so both devices hear the answer
 create or replace function public.duel_sweep() returns void
@@ -2353,7 +2353,7 @@ alter table public.coins add constraint coins_reason_check check (reason in ('wi
 
 -- the Tavern posts beer orders. Its old line kinds stay allowed so old lines keep their place.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score')); -- score: section 26
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper')); -- score: section 26
 
 -- buy a beer for p_for (yourself or anyone); returns the buyer's coins left
 create or replace function public.buy_beer(p_for uuid, p_beer text) returns jsonb
@@ -2726,7 +2726,7 @@ begin
   if me is null then raise exception 'Sign in first.'; end if;
   if p_kind not in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh') then raise exception 'Unknown reaction.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t react in the Tavern.'; end if;
-  if not exists (select 1 from public.tavern where id = p_id and kind = 'say') then raise exception 'That message is gone.'; end if;
+  if not exists (select 1 from public.tavern where id = p_id and kind in ('say', 'keeper')) then raise exception 'That message is gone.'; end if;
   if exists (select 1 from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind) then
     delete from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind;
     return false;
@@ -3285,3 +3285,83 @@ begin
 end $$;
 revoke all on function public.chat_mute(uuid[], boolean) from public, anon;
 grant execute on function public.chat_mute(uuid[], boolean) to authenticated;
+
+-- 31. The Tavern Keeper's nightly word (Dec 16) ---------------------------------------
+-- Once a day of a daily tournament is settled (every match has a winner and midnight has passed), one Tavern line of
+-- kind 'keeper' is posted with that day's facts. The game writes what she says from them (recap.js). She is a voice of
+-- the house, not an account: the line has no user_id. Players can react to it like any message.
+create table if not exists public.tourney_recaps (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  day int not null,
+  posted_at timestamptz not null default now(),
+  primary key (tourney, day)
+);
+alter table public.tourney_recaps enable row level security;
+revoke all on public.tourney_recaps from anon, authenticated;
+
+-- the facts of one day. From each finished game: what is left of both teams, the tallies, the time used, and the log
+-- lines that tell of attacks and knockouts (never a line private to one player, or chat)
+create or replace function public.tourney_recap_data(p_t uuid, p_day int)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  with who as (
+    select e.user_id as id, jsonb_build_object('id', p.id, 'name', coalesce(p.username, e.username)) as j
+    from public.tourney_entries e left join public.profiles p on p.id = e.user_id where e.tourney = p_t)
+  select jsonb_build_object('slug', t.slug, 'name', t.name, 'size', t.size, 'day', p_day,
+    'champion', case when t.champion is not null then (select j from who where id = t.champion) end,
+    'rounds', (select jsonb_agg(r order by r desc) from (select distinct m.bracket || m.round as r from public.tourney_matches m
+        where m.tourney = p_t and m.day = p_day and (m.p1 is not null or m.p2 is not null)) x),
+    'next', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'a', a.j, 'b', b.j) order by m.bracket desc, m.round, m.slot)
+        from public.tourney_matches m join who a on a.id = m.p1 join who b on b.id = m.p2
+        where m.tourney = p_t and m.day = p_day + 1 and m.winner is null), '[]'::jsonb),
+    'matches', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'w', m.winner, 'a', a.j, 'b', b.j,
+          'early', m.done_at < m.due_at, 'out', m.bracket = 'L',
+          'g', case when jsonb_typeof(g.state->'players') = 'array' then jsonb_build_object(
+            'turns', g.state->'turnNo', 'xmas', g.state->'xmas', 'why', g.state->'midnight', 'tally', g.state->'tally', 'ms', g.state->'clock'->'ms',
+            'quit', coalesce((g.state->>'forfeit')::boolean, false) or coalesce((g.state->'sum'->>'forfeit')::boolean, false),
+            'pl', (select jsonb_agg(jsonb_build_object('ko', jsonb_array_length(coalesce(p.v->'ko', '[]'::jsonb)),
+                'up', case when jsonb_typeof(p.v->'arena') = 'string' then jsonb_build_array(p.v->'arena') else '[]'::jsonb end || coalesce(p.v->'bench', '[]'::jsonb),
+                'chars', (select jsonb_object_agg(c.key, jsonb_build_object('c', c.value->'cid', 'd', c.value->'dmg', 'r', coalesce(c.value->'revived', 'false'::jsonb)))
+                  from jsonb_each(p.v->'chars') c)) order by p.n) from jsonb_array_elements(g.state->'players') with ordinality p(v, n)),
+            'log', (select coalesce(jsonb_agg(split_part(l.v, chr(2), 1) order by l.n), '[]'::jsonb)
+                from jsonb_array_elements_text(coalesce(g.state->'log', '[]'::jsonb)) with ordinality l(v, n)
+                where left(l.v, 1) not in (chr(1), chr(128172)) and l.v ~ '(^--- )|( uses .+!)|( is knocked out!)')) end)
+          order by m.bracket desc, m.round, m.slot)
+        from public.tourney_matches m left join who a on a.id = m.p1 left join who b on b.id = m.p2 left join public.games g on g.id = m.game
+        where m.tourney = p_t and m.day = p_day and m.winner is not null), '[]'::jsonb))
+  from public.tourneys t where t.id = p_t;
+$$;
+revoke all on function public.tourney_recap_data(uuid, int) from public, anon, authenticated;
+
+-- post what is due. A day more than 12 hours gone is left alone, and so is a day nobody played (an unneeded deciding final)
+create or replace function public.tourney_recap()
+returns int
+language plpgsql security definer set search_path = public as $$
+declare x record; n int := 0;
+begin
+  for x in
+    select m.tourney, m.day from public.tourney_matches m join public.tourneys t on t.id = m.tourney
+    where t.daily and t.day1 is not null and m.day is not null
+      and not exists (select 1 from public.tourney_recaps r where r.tourney = m.tourney and r.day = m.day)
+    group by m.tourney, m.day
+    having max(m.due_at) <= now() and max(m.due_at) > now() - interval '12 hours'
+      and bool_or(m.winner is not null and m.p1 is not null and m.p2 is not null)
+      and not bool_or(m.winner is null and m.p1 is not null and m.p2 is not null)
+    order by m.tourney, m.day
+  loop
+    insert into public.tourney_recaps (tourney, day) values (x.tourney, x.day) on conflict do nothing;
+    if not found then continue; end if;
+    insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', public.tourney_recap_data(x.tourney, x.day));
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.tourney_recap() from public, anon, authenticated;
+
+-- every 5 minutes, a minute behind tourney_sweep, which settles the day at midnight: so she speaks at 12:01
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-recap';
+    perform cron.schedule('tourney-recap', '1-59/5 * * * *', 'select public.tourney_recap()');
+  end if;
+end $$;

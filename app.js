@@ -3431,7 +3431,7 @@
   // and only for 10 minutes (Dec 16): after that the line leaves the chat. The mug beside the name still drains over 30
   const DRINK_MS = 10 * 60000;
   const drinkOld = (r, extra) => r.kind === 'beer' && Date.now() - Date.parse(r.created_at) >= DRINK_MS + (extra || 0);
-  const tavShown = r => r.kind === 'say' || r.kind === 'score' || (r.kind === 'beer' && (r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
+  const tavShown = r => r.kind === 'say' || r.kind === 'score' || (r.kind === 'keeper' && !!window.MOTLEY_RECAP) || (r.kind === 'beer' && (r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
   // a round (Dec 9): the same draught bought for someone, then for yourself, within 2 minutes, shows as one line.
   // Display only: the two pours stay two rows in the database. Paired before the friends filter, so whoever
   // could see either half sees the round.
@@ -3460,7 +3460,25 @@
       : d.was === 1 ? `beat their own high score on ${at}: ${pts}` : `set the high score on ${at}: ${pts}${over}`;
     return `${trophyIcon(m.trophy, d.place)} ${nm} ${did}`;
   }
+  // The Tavern Keeper's nightly word on the tournament (Dec 16): the database posts the day's facts at midnight and
+  // recap.js writes what she says. She is the house, not an account, so her name opens nothing; the players' names do.
+  const keeperSaid = new Map();
+  function keeperTell(r) {
+    if (!keeperSaid.has(r.id)) { let t = null; try { t = MOTLEY_RECAP.tell(r.data || {}, E); } catch (e) { console.error(e); } keeperSaid.set(r.id, t); }
+    return keeperSaid.get(r.id);
+  }
+  function keeperHtml(r) {
+    const t = keeperTell(r); if (!t) return '';
+    const x = s => esc(s).replace(/\[\[([^|\]]*)\|([0-9a-f-]{36})\]\]/g, '<b class="tname" data-u="$2" data-n="$1">$1</b>');
+    return `<div class="tkeep${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><div class="tkhead"><span class="tkface">🍻</span><span><b>The Tavern Keeper</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
+      <div class="ttext"><p>${x(t.intro)}</p>${t.matches.map(m => `<p class="tkm">${x(m)}</p>`).join('')}
+      ${t.pair ? `<p class="tkpair"><b>Matchup of the day</b>${x(t.pair)}</p>` : ''}
+      ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
+      ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
+      ${t.next.length ? `<p class="tknext"><b>On the morrow</b>${t.next.map(x).join('<br>')}</p>` : ''}<p>${x(t.outro)}</p></div>${rxHtml(r)}</div>`;
+  }
   function tavLine(r, prev) {
+    if (r.kind === 'keeper') return keeperHtml(r);
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
       const d = r.data || {}, b = beerOf(d.beer), forMe = !d.for || d.for === r.user_id;
@@ -3489,7 +3507,7 @@
     return `${chips ? `<div class="treacts">${chips}${can ? '<button class="trx tradd" data-rxadd aria-label="Add a reaction">+</button>' : ''}</div>` : ''}${bar}`;
   }
   function rxLoad() {
-    const ids = (tav.list || []).filter(r => r.kind === 'say').map(r => r.id);
+    const ids = (tav.list || []).filter(r => r.kind === 'say' || r.kind === 'keeper').map(r => r.id);
     if (!ids.length || !ACCT.tavernReacts) return;
     ACCT.tavernReacts(ids).then(rows => { tav.rx = rows; tavernCrests(); tavernDraw(); }, () => { });
   }
@@ -3517,7 +3535,7 @@
     const arc = e.target.closest('[data-arc]'); if (arc) { closeSheet(); goArcade(arc.dataset.arc); return; }
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
-    if (line && line.classList.contains('tmsg') && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) { tav.pick = tav.pick === lid ? null : lid; tavernDraw(); }
+    if (line && (line.classList.contains('tmsg') || line.classList.contains('tkeep')) && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) { tav.pick = tav.pick === lid ? null : lid; tavernDraw(); }
     else if (tav.pick != null) { tav.pick = null; tavernDraw(); }
   }
   function tavListHtml() {
