@@ -348,10 +348,11 @@
     if (a.error || b.error || c.error) fail(a.error || b.error || c.error);
     return (a.data || []).concat(b.data || [], c.data || []).sort((x, y) => x.id - y.id);
   };
-  // messages newer than one this device has seen, for the count on the Tavern tab (newest first, at most 30)
-  A.tavernSince = async id => {
+  // messages that @mention me, newer than one this device has seen, for the red bubble on the Tavern tab (newest first,
+  // at most 30). With no id: just the newest message of all, to start counting from
+  A.tavernSince = async (id, me) => {
     let q = sb.from('tavern').select('id, user_id, name, data').eq('kind', 'say');
-    if (id != null) q = q.gt('id', id);
+    if (id != null) q = q.gt('id', id).contains('data', { at: [{ id: me }] });
     const { data, error } = await q.order('id', { ascending: false }).limit(id != null ? 30 : 1);
     if (error) fail(error);
     return data || [];

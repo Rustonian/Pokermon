@@ -326,7 +326,7 @@
   // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
   function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
-  function navDots() { return { games: myTurnCount(), tavern: duelsWaiting() + tavUnread(), you: frIn() }; }
+  function navDots() { return { games: myTurnCount(), tavern: tavCalls(), you: frIn() }; }
   function navHtml(inGame) {
     if (!(inGame ? signedIn() && !phoneLocked() : navOn())) return '';
     const cur = inGame ? null : waitRoom() ? 'games' : tabOf(app.page), d = navDots(), dk = desk();
@@ -3553,11 +3553,12 @@
   }
   setInterval(drinksFade, 10000);
   // ---------- what's new in the Tavern while you are elsewhere (Dec 16) ----------
-  // The Tavern tab counts messages from other players since you last had the chat on screen (not the Regulars, not anyone
-  // you muted), beside the open duels. Asked for every 45 seconds; the newest message you saw is kept on this device.
+  // The red bubble on the Tavern tab means one thing: someone @mentioned you since you last had the chat on screen (not
+  // anyone you muted). Other messages, open duels and who's here never light it (Ruston, Dec 16). Asked for every 45
+  // seconds; the newest message you saw is kept on this device.
   const news = { uid: null, n: 0, at: 0, busy: false, told: 0 };
   const sawKey = () => 'pkm-tavsaw-' + (ACCT.uid() || '');
-  function tavUnread() { return signedIn() && news.uid === ACCT.uid() ? news.n : 0; }
+  function tavCalls() { return signedIn() && news.uid === ACCT.uid() ? news.n : 0; }
   function tavOnScreen() { const b = $('#tavlist'); return !!b && b.offsetParent !== null && document.visibilityState !== 'hidden'; }
   function tavSaw() {
     if (!tav.list || !signedIn() || !tavOnScreen()) return;
@@ -3572,11 +3573,11 @@
     if (news.uid !== uid) Object.assign(news, { uid, n: 0, told: 0 });
     if (tavOnScreen()) return tavSaw();
     news.busy = true; news.at = Date.now();
-    ACCT.tavernSince(saw == null ? null : saw).then(rows => {
+    ACCT.tavernSince(saw == null ? null : saw, uid).then(rows => {
       news.busy = false; if (ACCT.uid() !== uid || tavOnScreen()) return;
       if (saw == null) return store.set(sawKey(), rows.length ? rows[0].id : 0); // first time on this device: start counting from here
-      const mute = muted(), fresh = rows.filter(r => r.user_id !== uid && !mute.includes(r.user_id) && !isReg(r.user_id));
-      const call = fresh.find(r => atMe(r) && r.id > news.told);
+      const mute = muted(), fresh = rows.filter(r => r.user_id !== uid && !mute.includes(r.user_id) && atMe(r));
+      const call = fresh.find(r => r.id > news.told);
       if (call) { news.told = call.id; toast(`💬 ${call.name} mentioned thee in the Tavern.`); }
       if (fresh.length !== news.n) { news.n = fresh.length; navPaint(); }
     }, () => { news.busy = false; });
