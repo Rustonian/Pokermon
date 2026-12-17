@@ -2447,13 +2447,19 @@ create table if not exists public.tavern_seen (
 alter table public.tavern_seen enable row level security;
 revoke all on public.tavern_seen from anon, authenticated;
 
-create or replace function public.tavern_seen() returns void
-language sql security definer set search_path = public
+-- Dec 16: whoever walks in gets a drink if someone has a tab open (section 33). Returns { from, beer } when one was poured.
+drop function if exists public.tavern_seen();   -- it used to return nothing
+create function public.tavern_seen() returns jsonb
+language plpgsql security definer set search_path = public
 as $$
-  insert into public.tavern_seen (user_id, at) select auth.uid(), now() where auth.uid() is not null
-    and exists (select 1 from public.profiles where id = auth.uid())
-  on conflict (user_id) do update set at = now();
-$$;
+begin
+  if auth.uid() is null or not exists (select 1 from public.profiles where id = auth.uid()) then return null; end if;
+  insert into public.tavern_seen (user_id, at) values (auth.uid(), now()) on conflict (user_id) do update set at = now();
+  begin
+    return public.tab_pour(auth.uid());
+  exception when others then return null;   -- a drink is a nicety; being seen is not
+  end;
+end $$;
 revoke all on function public.tavern_seen() from public, anon;
 grant execute on function public.tavern_seen() to authenticated;
 
@@ -3361,3 +3367,161 @@ do $$ begin
     perform cron.schedule('tourney-recap', '1-59/5 * * * *', 'select public.tourney_recap()');
   end if;
 end $$;
+
+-- 33. A round for the house ---------------------------------------------------------------
+-- A player buys everyone in the Tavern a drink (Dec 16), 1 coin a drink, two ways:
+--   here now    one drink for each player on the Tavern page (tavern_seen in the last 2 and a half minutes), buyer included
+--   an open tab the same, and then one for each player who walks in after, until the limit the buyer set is poured,
+--               a day has passed, the buyer closes it, or the buyer's coins run out. One drink a player on each tab.
+-- Anyone with both hands full is passed over and costs nothing; on a tab they get theirs once a hand is free.
+-- Coins are paid drink by drink, so nothing is ever held back or refunded. The Regulars are not poured for.
+create table if not exists public.tabs (
+  id bigint generated always as identity primary key,
+  buyer uuid not null references public.profiles (id) on delete cascade,
+  beer text not null,
+  cap int not null check (cap between 1 and 50),
+  poured int not null default 0,
+  opened_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+create unique index if not exists tabs_one_open on public.tabs (buyer) where closed_at is null;
+create table if not exists public.tab_pours (
+  tab bigint not null references public.tabs (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  primary key (tab, user_id)
+);
+alter table public.tabs enable row level security;        -- no policies: only the functions below touch them
+alter table public.tab_pours enable row level security;
+revoke all on public.tabs, public.tab_pours from anon, authenticated;
+
+-- who is in the Tavern now, the buyer always among them
+create or replace function public.round_here(p_me uuid) returns table (user_id uuid)
+language sql stable security definer set search_path = public
+as $$
+  select s.user_id from public.tavern_seen s
+    where s.at > now() - interval '150 seconds' and not exists (select 1 from public.regulars r where r.id = s.user_id)
+  union select p_me;
+$$;
+revoke all on function public.round_here(uuid) from public, anon, authenticated;
+
+-- one drink from p_buyer into p_for's hand: the beer's id, or null when their hands are full or the buyer has no coin.
+-- The caller already holds the buyer's coin lock (the same order as buy_beer: coins, then the drinker)
+create or replace function public.round_pour(p_buyer uuid, p_for uuid, p_beer text) returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare bid bigint;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('beers:' || p_for::text, 0));
+  if (select count(*) from public.beers where holder = p_for and created_at > now() - interval '30 minutes') >= 2 then return null; end if;
+  if public.coin_balance(p_buyer) < 1 then return null; end if;
+  insert into public.beers (holder, beer, bought_by) values (p_for, p_beer, p_buyer) returning id into bid;
+  insert into public.coins (user_id, amount, reason, ref) values (p_buyer, -1, 'beer', bid::text);
+  return bid;
+end $$;
+revoke all on function public.round_pour(uuid, uuid, text) from public, anon, authenticated;
+
+-- the drink as it is poured today: in the holiday season a draught comes as a holiday drink, and the other way round after it
+create or replace function public.round_drink(p_beer text) returns text
+language sql stable security definer set search_path = public
+as $$
+  select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k order by md5(k || p_beer) limit 1) end
+  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end as names) x;
+$$;
+revoke all on function public.round_drink(text) from public, anon, authenticated;
+
+-- what the round sheet shows: { others, pours, coins, tab: { beer, cap, poured } or null }. pours: how many would get one now
+create or replace function public.round_look() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'others', (select count(*) from public.round_here(auth.uid()) h where h.user_id <> auth.uid()),
+    'pours', (select count(*) from public.round_here(auth.uid()) h
+      where (select count(*) from public.beers b where b.holder = h.user_id and b.created_at > now() - interval '30 minutes') < 2),
+    'coins', public.coin_balance(auth.uid()),
+    'tab', (select jsonb_build_object('beer', t.beer, 'cap', t.cap, 'poured', t.poured) from public.tabs t
+      where t.buyer = auth.uid() and t.closed_at is null and t.opened_at > now() - interval '1 day'))
+  where auth.uid() is not null;
+$$;
+revoke all on function public.round_look() from public, anon;
+grant execute on function public.round_look() to authenticated;
+
+-- buy it. p_max: the most drinks to pour now (the number the buyer was shown, so it never costs more than that).
+-- p_tab: 0 for the players here now, or the limit of an open tab. Returns { coins, n, tab }
+create or replace function public.buy_round(p_beer text, p_max int, p_tab int default 0) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text; drink text; x record; n int := 0; most int; t bigint; have int;
+begin
+  select username into nm from public.profiles where id = me;
+  if me is null or nm is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
+  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if coalesce(p_tab, 0) <> 0 and p_tab not between 2 and 50 then raise exception 'A tab runs from 2 to 50 drinks.'; end if;
+  drink := public.round_drink(p_beer);
+  most := case when coalesce(p_tab, 0) > 0 then p_tab else least(greatest(coalesce(p_max, 0), 0), 50) end;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));
+  have := public.coin_balance(me);
+  if have < most then raise exception 'That is % coins, and you have %.', most, have; end if;
+  if coalesce(p_tab, 0) > 0 then
+    update public.tabs set closed_at = now() where buyer = me and closed_at is null and opened_at <= now() - interval '1 day';
+    if exists (select 1 from public.tabs where buyer = me and closed_at is null) then raise exception 'You already have a tab open. Close it first.'; end if;
+    insert into public.tabs (buyer, beer, cap) values (me, drink, p_tab) returning id into t;
+  elsif not exists (select 1 from public.round_here(me) h where h.user_id <> me) then
+    raise exception 'Nobody else is in the Tavern right now. Open a tab instead.';
+  end if;
+  for x in select h.user_id from public.round_here(me) h order by h.user_id loop   -- always in the same order, so two rounds at once never block each other
+    exit when n >= most;
+    if public.round_pour(me, x.user_id, drink) is null then continue; end if;
+    n := n + 1;
+    if t is not null then insert into public.tab_pours (tab, user_id) values (t, x.user_id); end if;
+  end loop;
+  if t is null and n = 0 then raise exception 'Every hand in the Tavern is full. Try again in a few minutes.'; end if;
+  if t is not null then update public.tabs set poured = n, closed_at = case when n >= cap then now() end where id = t; end if;
+  begin
+    insert into public.tavern (kind, user_id, name, body, data)
+      values ('beer', me, nm, '🍻 bought a round for the Tavern', jsonb_build_object('beer', drink, 'house', true, 'n', n, 'cap', case when t is not null then p_tab end));
+    perform public.tavern_prune();
+  exception when others then null;
+  end;
+  return jsonb_build_object('coins', public.coin_balance(me), 'n', n, 'tab', t is not null and n < p_tab);
+end $$;
+revoke all on function public.buy_round(text, int, int) from public, anon;
+grant execute on function public.buy_round(text, int, int) to authenticated;
+
+create or replace function public.close_tab() returns void
+language sql security definer set search_path = public
+as $$ update public.tabs set closed_at = now() where buyer = auth.uid() and closed_at is null $$;
+revoke all on function public.close_tab() from public, anon;
+grant execute on function public.close_tab() to authenticated;
+
+-- someone is in the Tavern (tavern_seen, section 19): pour them one from the oldest open tab they haven't had a drink on.
+-- Returns { from, beer } when a drink was poured, else null
+create or replace function public.tab_pour(p_for uuid) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare t public.tabs; who text; nm text; drink text;
+begin
+  for t in select * from public.tabs where closed_at is null and opened_at > now() - interval '1 day'
+    and not exists (select 1 from public.tab_pours p where p.tab = tabs.id and p.user_id = p_for) order by id
+  loop
+    perform pg_advisory_xact_lock(hashtextextended('coins:' || t.buyer::text, 0));
+    -- look again now that the tab is ours alone: someone else may have had the last one
+    select * into t from public.tabs where id = t.id and closed_at is null and poured < cap
+      and not exists (select 1 from public.tab_pours p where p.tab = tabs.id and p.user_id = p_for);
+    if not found then continue; end if;
+    if public.coin_balance(t.buyer) < 1 then update public.tabs set closed_at = now() where id = t.id; continue; end if;
+    drink := public.round_drink(t.beer);
+    if public.round_pour(t.buyer, p_for, drink) is null then return null; end if;   -- both hands full: next time
+    insert into public.tab_pours (tab, user_id) values (t.id, p_for);
+    update public.tabs set poured = poured + 1, closed_at = case when poured + 1 >= cap then now() end where id = t.id;
+    select username into who from public.profiles where id = t.buyer;
+    select username into nm from public.profiles where id = p_for;
+    insert into public.tavern (kind, user_id, name, body, data)
+      values ('beer', t.buyer, who, '🍻 bought ' || nm || ' a drink on the tab', jsonb_build_object('beer', drink, 'for', p_for, 'for_name', nm, 'tab', true));
+    return jsonb_build_object('from', who, 'beer', drink, 'mine', t.buyer = p_for);
+  end loop;
+  return null;
+end $$;
+revoke all on function public.tab_pour(uuid) from public, anon, authenticated;

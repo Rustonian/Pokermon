@@ -1097,6 +1097,8 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 .bmbtns { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 8px; }
 .bmbtns .btn { margin: 0; }
 .bmbtns .btn small { display: inline; color: inherit; opacity: .85; }
+.bmhouse { text-align: left; }
+.bmhouse .bmhico { font-size: 26px; line-height: 1; }
 .bfull { text-align: center; }
 .bfullmugs { display: flex; justify-content: center; gap: 6px; margin: 4px 0 8px; }
 .bfullmugs .mug:first-child { transform: rotate(-10deg); }

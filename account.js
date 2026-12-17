@@ -381,6 +381,11 @@
     if (error) fail(/buy_beer/i.test(error.message || '') ? 'The bar is not open yet. Try again later.' : error);
     return data || {};
   };
+  // a round for the whole Tavern (section 33): what it would cost now, buying it (tab: the limit of an open tab, or 0), closing a tab
+  const roundErr = e => fail(/could not find the function|schema cache/i.test(e.message || '') ? 'The bar is not ready for rounds yet. Try again later.' : e);
+  A.roundLook = async () => { const { data, error } = await sb.rpc('round_look'); if (error) roundErr(error); return data || {}; };
+  A.buyHouse = async (beer, max, tab) => { const { data, error } = await sb.rpc('buy_round', { p_beer: beer, p_max: max, p_tab: tab || 0 }); if (error) roundErr(error); return data || {}; };
+  A.closeTab = async () => { const { error } = await sb.rpc('close_tab'); if (error) roundErr(error); };
   A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
   // admins only (chat_admins): every game on the site, in progress and finished (schema section 24)
   A.adminGames = async (limit, before) => {
@@ -409,7 +414,8 @@
   // The Tavern Regulars (section 19 of schema.sql): who they are and which of them are in the Tavern now
   A.regulars = async () => { const { data, error } = await sb.rpc('regulars_list'); if (error) fail(error); return data || []; };
   // on the Tavern page: say so every minute, so the Regulars know someone is about. Best effort.
-  A.tavernSeen = () => { try { if (sb && A.uid()) sb.rpc('tavern_seen').then(() => { }, () => { }); } catch (e) { } };
+  // Resolves to { from, beer } when someone's open tab just poured you a drink (section 33), else null.
+  A.tavernSeen = () => (sb && A.uid() ? Promise.resolve(sb.rpc('tavern_seen')).then(r => (r && r.data) || null, () => null) : Promise.resolve(null));
   // after a move against a Regular, or taking up a Regular's gauntlet: wake the tavern keeper so they answer now
   A.keeperPoke = body => { try { if (sb && A.uid()) sb.functions.invoke('tavern-keeper', { body }).catch(() => { }); } catch (e) { } };
   // friends and foes (section 20 of schema.sql): requests, connections, and each player's own private label
