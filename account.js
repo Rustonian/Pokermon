@@ -344,9 +344,9 @@
     // messages, beer orders and Arcade high scores (Dec 16); older win, badge and gauntlet lines are left out.
     // Messages are asked for on their own, so a run of drink orders can't crowd them out
     const get = (kinds, n) => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', kinds).order('id', { ascending: false }).limit(n);
-    const [a, b] = await Promise.all([get(['say'], 100), get(['beer', 'score'], 100)]);
-    if (a.error || b.error) fail(a.error || b.error);
-    return (a.data || []).concat(b.data || []).sort((x, y) => x.id - y.id);
+    const [a, b, c] = await Promise.all([get(['say'], 100), get(['score'], 100), get(['beer'], 60)]); // drink orders: the app shows the last 10 minutes
+    if (a.error || b.error || c.error) fail(a.error || b.error || c.error);
+    return (a.data || []).concat(b.data || [], c.data || []).sort((x, y) => x.id - y.id);
   };
   // messages newer than one this device has seen, for the count on the Tavern tab (newest first, at most 30)
   A.tavernSince = async id => {

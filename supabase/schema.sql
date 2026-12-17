@@ -1662,13 +1662,16 @@ end $$;
 revoke all on function public.chat_filter(text) from public, anon, authenticated;
 
 -- keep the newest 500 messages and the newest 200 of everything else (drink orders, high scores), counted apart:
--- until Dec 16 they shared one 500, and the Regulars' drinks pushed what people had said out of the Tavern
+-- until Dec 16 they shared one 500, and the Regulars' drinks pushed what people had said out of the Tavern.
+-- Drink orders are erased for good once they're 15 minutes old. The app hides them at 10; the 5 spare minutes keep the
+-- two halves of a round together until both are off the screen.
 create or replace function public.tavern_prune() returns void
 language sql security definer set search_path = public
 as $$
   delete from public.tavern where id in (
     select id from (select id, kind = 'say' as said, row_number() over (partition by kind = 'say' order by id desc) as n from public.tavern) x
-    where n > case when said then 500 else 200 end);
+    where n > case when said then 500 else 200 end)
+    or (kind = 'beer' and created_at < now() - interval '15 minutes');
 $$;
 revoke all on function public.tavern_prune() from public, anon, authenticated;
 

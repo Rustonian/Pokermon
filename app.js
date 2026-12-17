@@ -3388,7 +3388,7 @@
     const byId = new Map((tav.list || []).map(r => [r.id, r]));
     for (const r of rows) if (r && r.id != null) byId.set(r.id, r);
     // messages and everything else are capped apart, so drink orders never push a message out
-    const all = [...byId.values()].sort((a, b) => a.id - b.id), says = all.filter(r => r.kind === 'say').slice(-150), rest = all.filter(r => r.kind !== 'say').slice(-100);
+    const all = [...byId.values()].filter(r => !drinkOld(r, 3 * 6e4)).sort((a, b) => a.id - b.id), says = all.filter(r => r.kind === 'say').slice(-150), rest = all.filter(r => r.kind !== 'say').slice(-100);
     tav.list = says.concat(rest).sort((a, b) => a.id - b.id);
     tavernCrests();
   }
@@ -3428,6 +3428,9 @@
   // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
   // beer orders show only when they're for you, by you, or by someone in your company (friends and foes)
   // Arcade high scores (Dec 16) show to everyone
+  // and only for 10 minutes (Dec 16): after that the line leaves the chat. The mug beside the name still drains over 30
+  const DRINK_MS = 10 * 60000;
+  const drinkOld = (r, extra) => r.kind === 'beer' && Date.now() - Date.parse(r.created_at) >= DRINK_MS + (extra || 0);
   const tavShown = r => r.kind === 'say' || r.kind === 'score' || (r.kind === 'beer' && (r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
   // a round (Dec 9): the same draught bought for someone, then for yourself, within 2 minutes, shows as one line.
   // Display only: the two pours stay two rows in the database. Paired before the friends filter, so whoever
@@ -3521,7 +3524,7 @@
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
     const mute = muted();
-    const rows = tavRounds(tav.list).filter(r => tavShown(r) && !mute.includes(r.user_id));
+    const rows = tavRounds(tav.list).filter(r => tavShown(r) && !drinkOld(r) && !mute.includes(r.user_id));
     if (!rows.length) return '<p class="muted tempty">The Tavern is quiet. Say something and get it going.</p>';
     return rows.map((r, i) => tavLine(r, rows[i - 1])).join('');
   }
@@ -3536,6 +3539,19 @@
     else if (tag && box.querySelectorAll('[data-id]').length > before) tag.classList.remove('hidden');
     tavSaw();
   }
+  // clear away drink orders as they turn 10 minutes old, keeping your place when you're scrolled up
+  function drinksFade() {
+    const box = $('#tavlist'); if (!box || !tav.list || document.visibilityState === 'hidden') return;
+    const old = new Set(tav.list.filter(r => drinkOld(r)).map(r => String(r.id)));
+    if (![...box.querySelectorAll('.tbeer[data-id]')].some(el => old.has(el.dataset.id))) return;
+    const top = box.getBoundingClientRect().top;
+    const keep = [...box.querySelectorAll('[data-id]')].find(el => !old.has(el.dataset.id) && el.getBoundingClientRect().bottom > top);
+    const at = keep && keep.getBoundingClientRect().top;
+    tavernDraw();
+    const now = keep && box.querySelector(`[data-id="${keep.dataset.id}"]`);
+    if (now && box.scrollHeight - box.scrollTop - box.clientHeight >= 80) box.scrollTop += now.getBoundingClientRect().top - at;
+  }
+  setInterval(drinksFade, 10000);
   // ---------- what's new in the Tavern while you are elsewhere (Dec 16) ----------
   // The Tavern tab counts messages from other players since you last had the chat on screen (not the Regulars, not anyone
   // you muted), beside the open duels. Asked for every 45 seconds; the newest message you saw is kept on this device.
@@ -3708,7 +3724,7 @@
     openSheet(`<h3>🍺 The Tavern</h3><p>One room for everyone signed in. Messages, draught orders and new Arcade high scores show here.</p>
       <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The round <b>mug button</b> ${cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. So does the mug by the message box. A mug is 🪙 1 coin, drains over 30 minutes, and shows as a mug beside your name. Two at once at most.</p>
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
-      <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
+      <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show for 10 minutes, and only when they're for you, from you, or from someone in your company (your friends and foes, under You).</p>
       <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players: the townsfolk who are always at the bar, played by the game itself. They drop in and out, buy newcomers a drink, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? 'Back to the Tavern' : 'Got it'}</button>`);
   }
