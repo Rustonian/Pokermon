@@ -668,6 +668,7 @@ console.log(`  Version numbers agree: ${v}`);
         M('W1-6', {}, null), M('W1-7', { early: false, out: true }, null), M('W1-8', {}, null, null), M('W1-9', {}, g({}, ['p0_grinch', 'p0_goblin']))] }, E), all = JSON.stringify(t);
     ok(t.matches.length === 9 && !/undefined|null|NaN|[{}]\w+[{}]/.test(all.replace(/^\{|\}$/g, '')), W, 'a telling came out broken: ' + all.slice(0, 300));
     ok(t.matches[0] === `[[P1|${u(1)}]] beat [[P2|${u(2)}]] with only Mr Grinch left (10 HP).`, W, 'a match line changed: ' + t.matches[0]);
+    ok(!t.notice, W, 'she announced a change of hours when there was none');
     ok(t.stats.length >= 4, W, 'too few stats: ' + all);
   }
 }
@@ -681,6 +682,10 @@ console.log(`  Version numbers agree: ${v}`);
   ok(!D.PLAYERS.some(p => p.event && b.byId[p.id]), W, 'a Christmas Player has a place');
   ok(E.REGULAR.every(p => p.paper > 0), W, 'a Player has nothing to settle a tie with');
   ok(/where m\.ranked and not coalesce/.test((fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').match(/function public\.card_rankings[\s\S]*?\$\$;/) || [''])[0]), W, 'card_rankings() should count ranked games only');
+}
+{ // the hour matches end changes: she says so the night before, and only then
+  const R = require(path.join(ROOT, 'recap.js')), n = (close, close_next) => R.tell({ day: 1, size: 16, matches: [], close, close_next }, E).notice;
+  ok(/end at 10 PM Central, not midnight/.test(n('midnight', '10 PM')) && !n('10 PM', '10 PM') && !n('10 PM', null), 'tavern keeper', 'the change of hours is announced wrong');
 }
 // the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {

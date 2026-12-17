@@ -1131,7 +1131,7 @@
         try { saved = await ACCT.gameSave(id, cloud.ver, patch); if (!saved) row = await ACCT.gameGet(id); }
         catch (e) {
           if (cloud.id !== id) return;
-          if (/starts at 8 AM|ended at midnight/.test(e.message)) { // a daily tournament match outside its hours (section 10)
+          if (/starts at 8 AM|tournament match ended at/.test(e.message)) { // a daily tournament match outside its hours (section 10)
             toast(e.message); cloud.queue = []; leave(); tour.at = 0; openTourney(); return;
           }
           if (/already have another game going/.test(e.message)) { // a rematch the database refused: put the finished game back
@@ -1417,14 +1417,22 @@
   function tourMine(t) { const me = ACCT.uid(); return me && t ? t.matches.filter(m => m.p1 === me || m.p2 === me) : []; }
   // when a match must be finished by, as "Mon, Dec 8, 3:00 PM"
   function tourDeadline(t, m) {
-    if (t.daily && m.due) return 'midnight ' + tourDay(t, m.day);
+    if (t.daily && m.due) return dueText(t, m) + ' ' + tourDay(t, m.day);
     const d = new Date(new Date(m.ready).getTime() + t.match_hours * 3600e3 - (tour.skew || 0));
     return d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
-  // ---- the daily schedule: every match has its own day, 8 AM to midnight in the tournament's time zone (Central)
+  // ---- the daily schedule: every match has its own day, 8 AM to close_hour (10 PM) in the tournament's time zone (Central)
   const TZ_NAME = { 'America/Chicago': 'Central', 'America/New_York': 'Eastern', 'America/Denver': 'Mountain', 'America/Los_Angeles': 'Pacific' };
   function tzName(t) { return TZ_NAME[t.tz] || t.tz; }
-  function hourText(h) { return h === 0 ? 'midnight' : h === 12 ? 'noon' : (h % 12) + (h < 12 ? ' AM' : ' PM'); }
+  function hourText(h) { return h % 24 === 0 ? 'midnight' : h === 12 ? 'noon' : (h % 12) + (h < 12 ? ' AM' : ' PM'); }
+  // the hour a match must be finished by: "10 PM", or "midnight" (Day 1 of the 2026 Christmas Tournament)
+  function dueText(t, m) {
+    if (!m || !m.due) return hourText((t && t.close_hour) || 24);
+    return hourText(+new Date(m.due).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: (t && t.tz) || 'America/Chicago' }));
+  }
+  function tourHours(t) { return `${hourText(t.open_hour)} to ${hourText(t.close_hour || 24)} ${tzName(t)}`; }
+  // today's matches when they end at another hour than the rest
+  function tourToday(t) { const m = (t.matches || []).find(x => x.due && !notYet(x) && new Date(x.due).getTime() > tourNow()); return m && dueText(t, m) !== hourText(t.close_hour || 24) ? dueText(t, m) : ''; }
   // "Wed, Dec 10" for day n of the bracket (needs day1, so only once it has started)
   function tourDay(t, n) {
     if (!t.day1) return 'day ' + n;
@@ -1450,11 +1458,11 @@
     const here = new Date(tourNow()).toLocaleDateString('en-CA', { timeZone: t.tz }); // today in the tournament's time zone, YYYY-MM-DD
     const today = t.day1 ? Math.round((Date.parse(here + 'T00:00:00Z') - Date.parse(t.day1 + 'T00:00:00Z')) / 864e5) + 1 : 0;
     return `<div class="box tsched"><h3>Schedule</h3>
-      <p class="muted">${t.day1 ? '' : 'Day 1 is the day after the bracket fills. '}One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</p>
+      <p class="muted">${t.day1 ? '' : 'Day 1 is the day after the bracket fills. '}One match a day, ${tourHours(t)}.${tourToday(t) ? ` Today's matches run to ${tourToday(t)}.` : ''}</p>
       ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${t.day1 ? esc(tourDay(t, x.d)) : 'Day ' + x.d}</b>${t.day1 && x.d === today ? ' · today' : ''}</span><span>${x.rounds.map(id => esc(matchName(id) + (id === 'F2' ? ' (if needed)' : ''))).join(', ')}</span></div>`).join('')}</div>`;
   }
   // ---- hourglasses and the midnight moon: tournament games show each player's turn clock as a small hourglass
-  // (sand drains as time is used, and falls only for the player whose clock is running), and the time left until midnight.
+  // (sand drains as time is used, and falls only for the player whose clock is running), and the time left until the match's deadline.
   // Tick in place every second, so the board is not redrawn.
   function tourGame(v) { return !!(v && v.meta && v.meta.tourney); }
   function tourMatchOf(v) {
@@ -1483,12 +1491,12 @@
     return `<span class="cdl ${c.lit ? 'lit' : ''}" data-clk="${seat}" title="Time on the turn clock">${hourglassSvg(c.left, c.lit)}<em>${clockText(c.ms)}</em></span>`;
   }
   function moonLeft(v) { const m = tourMatchOf(v); return m && m.due ? new Date(m.due).getTime() - tourNow() : null; }
-  function moonText(ms) { if (ms <= 0) return 'midnight'; const mm = Math.ceil(ms / 60e3), h = Math.floor(mm / 60);
+  function moonText(ms) { if (ms <= 0) return 'time'; const mm = Math.ceil(ms / 60e3), h = Math.floor(mm / 60);
     return h ? h + 'h ' + (mm % 60) + 'm' : mm + 'm'; }
   function moonHtml(v) {
     if (!tourGame(v) || v.phase === 'over') return '';
     const ms = moonLeft(v); if (ms == null) return '';
-    return `<span class="moon ${ms < 3600e3 ? 'late' : ''}" title="The match is decided at midnight"><b>🌙</b><span>${moonText(ms)}</span></span>`;
+    return `<span class="moon ${ms < 3600e3 ? 'late' : ''}" title="The match is decided at ${dueText(tour.data, tourMatchOf(v))}"><b>🌙</b><span>${moonText(ms)}</span></span>`;
   }
   setInterval(() => {
     if (!app.mode || !app.state || !tourGame(app.state) || document.visibilityState === 'hidden') return;
@@ -1500,11 +1508,11 @@
     if (mo && ms != null) { mo.classList.toggle('late', ms < 3600e3); mo.lastElementChild.textContent = moonText(ms); }
   }, 1000);
   function midnightText(v) {
-    const M = v.midnight, w = v.winner, nm = v.players[w].name, ln = v.players[1 - w].name;
+    const M = v.midnight, at = M.at || 'midnight', w = v.winner, nm = v.players[w].name, ln = v.players[1 - w].name;
     const mins = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-    return M.by === 'stall' ? `The match ran to midnight while the game was waiting on ${ln}, so ${nm} wins.`
-      : M.by === 'clock' ? `The match ran to midnight. ${nm} wins with less time on the clock (${mins(M.n[w])} to ${mins(M.n[1 - w])}).`
-      : `The match ran to midnight with the clocks level, so ${nm} advances as the higher seed.`;
+    return M.by === 'stall' ? `The match ran to ${at} while the game was waiting on ${ln}, so ${nm} wins.`
+      : M.by === 'clock' ? `The match ran to ${at}. ${nm} wins with less time on the clock (${mins(M.n[w])} to ${mins(M.n[1 - w])}).`
+      : `The match ran to ${at} with the clocks level, so ${nm} advances as the higher seed.`;
   }
   // whole days from today to a date ('YYYY-MM-DD'), both in the tournament's time zone
   function daysTo(t, ymd) {
@@ -1537,7 +1545,7 @@
       const n = t.day1 ? daysTo(t, t.day1) * -1 + 1 : 0;
       tile = n >= 1 ? `<b>${n}</b><i>DAY</i>` : '<b>🎄</b><i>LIVE</i>';
       sub = live ? (notYet(live) ? `Your next match: ${esc(tourDay(t, live.day))}, ${hourText(t.open_hour)}` : `Your match is ready: ${esc(matchName(live.id).toLowerCase())}`) : inIt ? 'Waiting for your next match' : 'The bracket is live';
-      tag = t.daily ? `Matches ${hourText(t.open_hour)} to midnight ${tzName(t)}` : '';
+      tag = t.daily ? `Matches ${hourText(t.open_hour)} to ${tourToday(t) || hourText(t.close_hour || 24)} ${tzName(t)}` : '';
     }
     return `<button class="btn alt xmasbtn xcard" ${on(openTourney)}><span class="xtile">${tile}</span><span class="xtxt"><strong>🎄 ${esc(t.name)}</strong><small>${sub}</small>${tag ? `<em>${esc(tag)}</em>` : ''}</span></button>`;
   }
@@ -1576,7 +1584,7 @@
       return `<div class="mrow ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${id && id === me ? 'me' : ''}"><span>${nm ? esc(nm) : m.done ? '<i>bye</i>' : '<i>to be decided</i>'}</span>${won ? '<b>✓</b>' : ''}</div>`;
     };
     const later = live && notYet(m);
-    const note = m.w ? (m.ff ? (t.daily ? 'decided at midnight' : 'ended at the deadline') : !m.game ? 'bye' : '') : m.done ? '' : later ? `starts ${esc(tourDay(t, m.day))}` : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : t.daily && m.day && t.day1 ? esc(tourDay(t, m.day)) : '';
+    const note = m.w ? (m.ff ? (t.daily ? 'decided at ' + dueText(t, m) : 'ended at the deadline') : !m.game ? 'bye' : '') : m.done ? '' : later ? `starts ${esc(tourDay(t, m.day))}` : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : t.daily && m.day && t.day1 ? esc(tourDay(t, m.day)) : '';
     const tap = mine && live && !later ? on(() => { toast('Opening your match…'); openGame(m.game); }) : m.game && !later ? on(() => watchMatch(m.id)) : '';
     return `<div class="mt ${mine ? 'mine' : ''} ${live ? 'live' : ''} ${m.w ? 'over' : ''}" ${tap}>${row(m.p1, 1)}${row(m.p2, 2)}${note ? `<small>${note}</small>` : ''}</div>`;
   }
@@ -1669,9 +1677,9 @@
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>
-      ${t.daily ? `<p><b>One match a day, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
+      ${t.daily ? `<p><b>One match a day, ${tourHours(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
       ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.</p>` : ''}
-      <p><b>At midnight an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
+      <p><b>At ${hourText(t.close_hour || 24)} an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
       : `<p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>`}
       <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze Christmas tree for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon('xmas', n)).join(' ')}</p>
       ${prizeLine(t)}
@@ -1691,7 +1699,7 @@
       if (t.status === 'done') you = `<div class="box winner"><div class="logo">${t.trophy ? trophyIcon(t.trophy, 1) : '🎄'} ${esc(t.champion_name || '')}</div><p>${t.champion === me ? 'You are the Christmas Champion!' : 'Christmas Champion'}</p>
         ${(t.podium || []).length ? `<div class="podium">${t.podium.map(y => `<span class="stchip ${y.id === me ? 'me' : ''}">${trophyIcon(t.trophy, y.place)} ${esc(y.name)}</span>`).join('')}</div>` : ''}</div>`;
       else if (live && notYet(live)) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
-        you = `<div class="box"><h3>Your next match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id))}, <b>${esc(tourDay(t, live.day))}</b>, ${hourText(t.open_hour)} to midnight ${tzName(t)}.</p>
+        you = `<div class="box"><h3>Your next match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id))}, <b>${esc(tourDay(t, live.day))}</b>, ${hourText(t.open_hour)} to ${dueText(t, live)} ${tzName(t)}.</p>
           <button class="btn" disabled>Starts at ${hourText(t.open_hour)}</button></div>`; }
       else if (live) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
         you = `<div class="box"><h3>Your match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id))}. Finish by <b>${esc(tourDeadline(t, live))}</b>${t.daily ? ' ' + tzName(t) : ''}.</p>
@@ -3480,7 +3488,7 @@
       : d.was === 1 ? `beat their own high score on ${at}: ${pts}` : `set the high score on ${at}: ${pts}${over}`;
     return `${trophyIcon(m.trophy, d.place)} ${nm} ${did}`;
   }
-  // The Tavern Keeper's nightly word on the tournament (Dec 16): the database posts the day's facts at midnight and
+  // The Tavern Keeper's nightly word on the tournament (Dec 16): the database posts the day's facts when its matches end and
   // recap.js writes what she says. She is the house, not an account, so her name opens nothing; the players' names do.
   const keeperSaid = new Map();
   function keeperTell(r) {
@@ -3494,6 +3502,7 @@
       <div class="ttext"><p>${x(t.intro)}</p><ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>
       ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
       ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
+      ${t.notice ? `<p class="tkcrown">🔔 ${x(t.notice)}</p>` : ''}
       ${t.next.length ? `<p class="tknext"><b>On the morrow</b>${t.next.map(x).join('<br>')}</p>` : ''}</div>${rxHtml(r)}</div>`;
   }
   function tavLine(r, prev) {

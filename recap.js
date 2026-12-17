@@ -1,10 +1,10 @@
-// The Tavern Keeper's nightly word on the tournament (Dec 16). At midnight the database posts one Tavern line of kind
+// The Tavern Keeper's nightly word on the tournament (Dec 16). When the day's matches end the database posts one Tavern line of kind
 // 'keeper' holding the day's facts (tourney_recap() in section 31 of schema.sql: who beat whom, what was left standing,
 // the knockouts). This file turns those facts into what she says. The same facts always give the same words, so every
 // player reads the same story, and a line can be reworded here without touching the database.
 //
 // Each match is one plain line, no jokes (Ruston, Dec 16; a Matchup of the day with jokes was tried and dropped that day).
-// tell(facts, E) -> { head, intro, matches: [text], stats: [[label, text]], gone, next: [text], crown }
+// tell(facts, E) -> { head, intro, matches: [text], stats: [[label, text]], gone, notice, next: [text], crown }
 // In the texts, [[name|id]] is a player (the app makes it a tappable name). Everything else is plain text.
 (function (root) {
   'use strict';
@@ -13,7 +13,7 @@
   const INTRO = [
     'Gather round and mind the wet floor. Here is how the day went.',
     'Chairs up, candles low. I saw the whole thing from behind the bar.',
-    'That is midnight, my loves. Blades down, ears open.',
+    'That is time, my loves. Blades down, ears open.',
     'I have swept up the teeth and counted the mugs. Now, the news.',
     'Hush, the lot of you. The Keeper has the floor.',
     'Last call has come and gone, so you will have to settle for gossip.',
@@ -32,7 +32,7 @@
       if (m.bye) return `${w} had a bye.`;
       if (!m.g) return m.early ? `${w} advances. ${l} withdrew.` : `${w} advances on seed. ${l} and ${w} never played.`;
       if (m.quit) return `${w} beat ${l} by forfeit.`;
-      if (m.why) return m.why === 'stall' ? `${w} beat ${l} at midnight, with ${l} to move.` : m.why === 'clock' ? `${w} beat ${l} at midnight on the clock.` : `${w} beat ${l} at midnight on seed.`;
+      if (m.why) return m.why === 'stall' ? `${w} beat ${l} at ${m.at}, with ${l} to move.` : m.why === 'clock' ? `${w} beat ${l} at ${m.at} on the clock.` : `${w} beat ${l} at ${m.at} on seed.`;
       return `${w} beat ${l} with ${m.last ? `only ${m.last.name} left (${m.last.hp} HP)` : `${pl(m.left)} left`}.`;
     };
     const rank = m => (m.bye ? 3 : !m.g ? 2 : m.quit || m.why ? 1 : 0);
@@ -76,6 +76,9 @@
       intro: INTRO[(hash(d.slug || '') + d.day) % INTRO.length], matches, stats,
       gone: gone.length ? `Out of the tournament: ${list(gone)}.` : '',
       next: champ ? [] : (d.next || []).map(m => `${who(m.a)} against ${who(m.b)}`),
+      // the hour matches end is different from tomorrow on (Dec 16: midnight became 10 PM)
+      notice: !champ && d.close && d.close_next && d.close !== d.close_next
+        ? `Hear this, all of you: from tomorrow, tournament matches end at ${d.close_next} Central, not ${d.close}. Finish your duel by then, or it is decided for you.` : '',
       crown: champ ? `And that is the tournament. All hail ${champ}, champion of the ${d.name || 'tournament'}. Mugs up!` : '',
     };
   }
@@ -94,7 +97,7 @@
     if (!g) return r;
     const nm = (c, short) => { const i = { cid: c, x: g.xmas ? 1 : 0 }; try { return short ? E.shortName(i) : E.def(i).name; } catch (e) { return c; } };
     const hp = c => { try { return E.def({ cid: c, x: g.xmas ? 1 : 0 }).hp; } catch (e) { return 0; } };
-    r.turns = g.turns || 0; r.quit = !!g.quit; r.why = (g.why && g.why.by) || '';
+    r.turns = g.turns || 0; r.quit = !!g.quit; r.why = (g.why && g.why.by) || ''; r.at = (g.why && g.why.at) || 'midnight';
     const T = g.tally || [], ms = g.ms || [];
     g.pl.forEach((p, i) => {
       const t = T[i] || {}, pk = Object.entries(t.pk || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0];

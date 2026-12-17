@@ -348,13 +348,14 @@ begin
     if new.state is not null and ((new.state->>'xmas') is distinct from 'true' or (new.state->'meta'->>'unranked') is distinct from 'true') then
       raise exception 'Reload the page to play this tournament match.';
     end if;
-    -- a daily tournament match (section 10) plays from 8 AM to midnight on its own day; the sweep closes it after
+    -- a daily tournament match (section 10) plays from 8 AM to its deadline on its own day; the sweep closes it after
     if coalesce(current_setting('motley.sweep', true), '') <> '1' then
       if exists (select 1 from public.tourney_matches m where m.tourney = old.tourney and m.id = old.tmatch and m.opens_at > now()) then
         raise exception 'This tournament match starts at 8 AM on its day.';
       end if;
       if exists (select 1 from public.tourney_matches m where m.tourney = old.tourney and m.id = old.tmatch and m.due_at < now()) then
-        raise exception 'This tournament match ended at midnight. Reload to see the result.';
+        raise exception 'This tournament match ended at %. Reload to see the result.',
+          (select public.tourney_hour(m.due_at, t.tz) from public.tourney_matches m join public.tourneys t on t.id = m.tourney where m.tourney = old.tourney and m.id = old.tmatch);
       end if;
     end if;
   end if;
@@ -841,10 +842,10 @@ revoke all on function public.award_badges(uuid) from public, anon, authenticate
 -- forfeits, or the lower seed when it is waiting on both. Any visitor's device calls the sweep now and then,
 -- and so does the database itself every 5 minutes (pg_cron, at the end of this section).
 -- A daily tournament (daily = true) runs on a fixed schedule instead: every match has its own day, and plays from
--- open_hour (8 AM) to midnight in the tournament's time zone (Central). Day 1 is the day after the bracket fills.
+-- open_hour (8 AM) to close_hour (24 is midnight) in the tournament's time zone (Central). Day 1 is the day after the bracket fills.
 -- Day of each match: winners round r on day r, losers round q on day q + 1, the final on day 2k and the deciding
 -- final on day 2k + 1 (k = rounds in the winners bracket), so nobody plays twice in one day. 16 players: 8 days,
--- 9 if the final needs its deciding game. A match can't be dealt before its 8 AM. At midnight an unfinished match
+-- 9 if the final needs its deciding game. A match can't be dealt before its 8 AM. At closing an unfinished match
 -- ends: a player the game has been waiting on for 10 minutes or more loses (so stalling never pays); otherwise
 -- whoever has less time on their turn clock wins; still level, or nobody started, the higher seed advances.
 -- Match ids: W<round>-<n> winners bracket, L<round>-<n> losers bracket, F1 final, F2 the deciding final.
@@ -894,13 +895,24 @@ alter table public.tourneys add column if not exists trophy text;
 alter table public.tourneys add column if not exists daily boolean not null default false;
 alter table public.tourneys add column if not exists tz text not null default 'America/Chicago';
 alter table public.tourneys add column if not exists open_hour int not null default 8;
+alter table public.tourneys add column if not exists close_hour int not null default 24;   -- 24 is midnight
+alter table public.tourneys drop constraint if exists tourneys_close_hour_check;
+alter table public.tourneys add constraint tourneys_close_hour_check check (close_hour between 1 and 24 and close_hour > open_hour);
 alter table public.tourneys add column if not exists day1 date;
+-- the hour of a deadline in words: 'midnight', '10 PM'
+create or replace function public.tourney_hour(p_at timestamptz, p_tz text)
+returns text
+language sql stable set search_path = public as $$
+  select case when to_char(p_at at time zone p_tz, 'HH24') = '00' then 'midnight' else to_char(p_at at time zone p_tz, 'FMHH12 AM') end;
+$$;
+revoke all on function public.tourney_hour(timestamptz, text) from public;
+grant execute on function public.tourney_hour(timestamptz, text) to anon, authenticated, service_role;
 -- a set start date (daily tournaments): Day 1 is this date whenever the bracket fills. Joining closes at midnight
 -- before it; if fewer than size players joined, the bracket starts anyway and the top seeds get first-round byes.
 alter table public.tourneys add column if not exists start_day date;
 alter table public.tourney_matches add column if not exists day int;               -- 1 = the first day of the bracket
 alter table public.tourney_matches add column if not exists opens_at timestamptz;  -- daily: 8 AM on its day
-alter table public.tourney_matches add column if not exists due_at timestamptz;    -- daily: midnight at the end of its day
+alter table public.tourney_matches add column if not exists due_at timestamptz;    -- daily: close_hour on its day
 -- host: the player who hosts it, paid 5 coins when it fills. prizes: coins by place, like {"1": 25, "2": 15, "3": 10}.
 alter table public.tourneys add column if not exists host uuid references public.profiles (id) on delete set null;
 alter table public.tourneys add column if not exists prizes jsonb not null default '{}'::jsonb;
@@ -1241,7 +1253,7 @@ begin
   if t.daily then
     update public.tourney_matches x set
         opens_at = ((d1 + x.day - 1)::timestamp + make_interval(hours => t.open_hour)) at time zone t.tz,
-        due_at = ((d1 + x.day)::timestamp) at time zone t.tz
+        due_at = ((d1 + x.day - 1)::timestamp + make_interval(hours => t.close_hour)) at time zone t.tz
       where x.tourney = p_t;
   end if;
   if t.host is not null then                            -- the host filled it: 5 coins (section 16)
@@ -1328,6 +1340,7 @@ declare
   nm text;
   msg text;
   why jsonb;
+  hr text;                                              -- the deadline in words: 'midnight', '10 PM'
   s0 int; s1 int;
   ms0 float8; ms1 float8; cut float8; clk jsonb;
   n int := 0; pass int;
@@ -1338,7 +1351,7 @@ begin
   loop
     pass := 0;
     for x in
-      select m.tourney, m.id, m.game, m.p1, m.p2, m.due_at, t.daily from public.tourney_matches m join public.tourneys t on t.id = m.tourney
+      select m.tourney, m.id, m.game, m.p1, m.p2, m.due_at, t.daily, t.tz from public.tourney_matches m join public.tourneys t on t.id = m.tourney
       where t.status = 'live' and m.winner is null and m.game is not null
         and coalesce(m.due_at, m.ready_at + make_interval(hours => t.match_hours)) < now()
       order by coalesce(m.due_at, m.ready_at), m.id
@@ -1349,28 +1362,29 @@ begin
       s1 := (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.guest);
       why := null;
       if x.daily then
-        -- midnight on a daily tournament
+        -- closing time on a daily tournament. The result is kept in the game as state.midnight, whatever the hour
+        hr := public.tourney_hour(x.due_at, x.tz);
         clk := g.state->'clock';
         if g.state is not null and g.waiting_on in (0, 1) and g.updated_at < x.due_at - interval '10 minutes' then
           w := 1 - g.waiting_on;
-          why := jsonb_build_object('by', 'stall');
-          msg := 'Midnight: the game was waiting on ' || case w when 0 then g.guest_name else g.host_name end || ', who loses.';
+          why := jsonb_build_object('by', 'stall', 'at', hr);
+          msg := overlay(hr placing upper(left(hr, 1)) from 1 for 1) || ': the game was waiting on ' || case w when 0 then g.guest_name else g.host_name end || ', who loses.';
         else
           ms0 := 0; ms1 := 0;
           if clk is not null and jsonb_typeof(clk->'ms') = 'array' then
-            cut := extract(epoch from x.due_at) * 1000;           -- a running clock counts up to midnight, no further
+            cut := extract(epoch from x.due_at) * 1000;           -- a running clock counts up to the deadline, no further
             ms0 := coalesce((clk->'ms'->>0)::float8, 0); ms1 := coalesce((clk->'ms'->>1)::float8, 0);
             if (clk->>'who') = '0' then ms0 := ms0 + greatest(0, cut - coalesce((clk->>'at')::float8, cut)); end if;
             if (clk->>'who') = '1' then ms1 := ms1 + greatest(0, cut - coalesce((clk->>'at')::float8, cut)); end if;
           end if;
           if g.state is not null and round(ms0 / 1000) <> round(ms1 / 1000) then
             w := case when ms0 < ms1 then 0 else 1 end;
-            why := jsonb_build_object('by', 'clock', 'n', jsonb_build_array(round(ms0), round(ms1)));
-            msg := 'Midnight: ' || case w when 0 then g.host_name else g.guest_name end || ' wins with less time on the clock.';
+            why := jsonb_build_object('by', 'clock', 'at', hr, 'n', jsonb_build_array(round(ms0), round(ms1)));
+            msg := overlay(hr placing upper(left(hr, 1)) from 1 for 1) || ': ' || case w when 0 then g.host_name else g.guest_name end || ' wins with less time on the clock.';
           else
             w := case when coalesce(s0, 99) <= coalesce(s1, 99) then 0 else 1 end;
-            why := jsonb_build_object('by', 'seed');
-            msg := 'Midnight: ' || case w when 0 then g.host_name else g.guest_name end || ' advances as the higher seed.';
+            why := jsonb_build_object('by', 'seed', 'at', hr);
+            msg := overlay(hr placing upper(left(hr, 1)) from 1 for 1) || ': ' || case w when 0 then g.host_name else g.guest_name end || ' advances as the higher seed.';
           end if;
         end if;
       else
@@ -1404,7 +1418,7 @@ language sql stable security definer set search_path = public
 as $$
   select jsonb_build_object(
     'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
-    'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'day1', coalesce(t.day1, t.start_day), 'start_day', t.start_day,
+    'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'close_hour', t.close_hour, 'day1', coalesce(t.day1, t.start_day), 'start_day', t.start_day,
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
     'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes,
     'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
@@ -1428,7 +1442,11 @@ values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas')
 on conflict (slug) do nothing;
 -- The Christmas Tournament runs on the daily schedule (Dec 8, 2026): one match a day, 8 AM to midnight Central.
 update public.tourneys set daily = true, tz = 'America/Chicago', open_hour = 8, start_day = '2026-12-16' where slug = 'xmas-2026' and status = 'open';
--- midnight is enforced by the database itself, not only when someone has the page open
+-- From Day 2 (Dec 17, 2026) matches end at 10 PM instead of midnight. Day 1 kept its midnight.
+update public.tourneys set close_hour = 22 where slug = 'xmas-2026';
+update public.tourney_matches m set due_at = ((t.day1 + m.day - 1)::timestamp + make_interval(hours => t.close_hour)) at time zone t.tz
+  from public.tourneys t where t.id = m.tourney and t.slug = 'xmas-2026' and t.day1 is not null and m.day >= 2;
+-- the deadline is enforced by the database itself, not only when someone has the page open
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-sweep';
@@ -3170,7 +3188,7 @@ as $$
     from open t join public.trophies y on y.tourney = t.id
     where t.status = 'done' and p_now - t.ended_at < interval '2 days'
   )
-  select d.tourney, d.user_id, d.kind, d.ref, d.data || jsonb_build_object('name', p.username, 'title', x.name, 'day1', x.day1)
+  select d.tourney, d.user_id, d.kind, d.ref, d.data || jsonb_build_object('name', p.username, 'title', x.name, 'day1', x.day1, 'close', x.close_hour)
   from due d join public.profiles p on p.id = d.user_id join public.tourneys x on x.id = d.tourney
   where p.emails and not exists (select 1 from public.regulars r where r.id = d.user_id)
     and not exists (select 1 from public.tourney_mails s where s.tourney = d.tourney and s.user_id = d.user_id and s.kind = d.kind and s.ref = d.ref)
@@ -3293,7 +3311,7 @@ revoke all on function public.chat_mute(uuid[], boolean) from public, anon;
 grant execute on function public.chat_mute(uuid[], boolean) to authenticated;
 
 -- 31. The Tavern Keeper's nightly word (Dec 16) ---------------------------------------
--- Once a day of a daily tournament is settled (every match has a winner and midnight has passed), one Tavern line of
+-- Once a day of a daily tournament is settled (every match has a winner and the deadline has passed), one Tavern line of
 -- kind 'keeper' is posted with that day's facts. The game writes what she says from them (recap.js). She is a voice of
 -- the house, not an account: the line has no user_id. Players can react to it like any message.
 create table if not exists public.tourney_recaps (
@@ -3313,6 +3331,9 @@ language sql stable security definer set search_path = public as $$
     select e.user_id as id, jsonb_build_object('id', p.id, 'name', coalesce(p.username, e.username), 'seed', e.seed) as j
     from public.tourney_entries e left join public.profiles p on p.id = e.user_id where e.tourney = p_t)
   select jsonb_build_object('slug', t.slug, 'name', t.name, 'size', t.size, 'day', p_day,
+    -- the hour this day's matches ended and the hour the next day's will, so she can say when it changes
+    'close', (select public.tourney_hour(max(m.due_at), t.tz) from public.tourney_matches m where m.tourney = p_t and m.day = p_day),
+    'close_next', (select public.tourney_hour(max(m.due_at), t.tz) from public.tourney_matches m where m.tourney = p_t and m.day = p_day + 1),
     'champion', case when t.champion is not null then (select j from who where id = t.champion) end,
     'rounds', (select jsonb_agg(r order by r desc) from (select distinct m.bracket || m.round as r from public.tourney_matches m
         where m.tourney = p_t and m.day = p_day and (m.p1 is not null or m.p2 is not null)) x),
@@ -3360,7 +3381,7 @@ begin
 end $$;
 revoke all on function public.tourney_recap() from public, anon, authenticated;
 
--- every 5 minutes, a minute behind tourney_sweep, which settles the day at midnight: so she speaks at 12:01
+-- every 5 minutes, a minute behind tourney_sweep, which settles the day at its deadline: so she speaks a minute after
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-recap';

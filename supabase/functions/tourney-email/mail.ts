@@ -12,7 +12,8 @@ type Parts = { subject: string; pic: string; alt: string; head: string; foe?: st
 function parts(d: Due, site: string): Parts {
   const x = d.data, me = String(x.name || 'duelist'), foe = x.foe ? String(x.foe) : '';
   const game = x.game ? site + '?game=' + x.game : site + '?tourney=1', page = site + '?tourney=1';
-  const hours = "Play any time today, 8 AM to midnight Central. At midnight the bells toll: if the game is waiting on thee, thou losest. Otherwise the duelist with less time on the clock wins.";
+  const h = Number(x.close) || 24, end = h === 24 ? 'midnight' : h === 12 ? 'noon' : (h % 12) + (h < 12 ? ' AM' : ' PM');
+  const hours = `Play any time today, 8 AM to ${end} Central. At ${end} the bells toll: if the game is waiting on thee, thou losest. Otherwise the duelist with less time on the clock wins.`;
   if (d.kind === 'start' && foe) return {
     subject: `The bracket is drawn. Thy first foe: ${foe}`, pic: 'tree', alt: 'A Christmas tree', head: `Hark, ${me}! The Christmas Tournament begins`, foe,
     lines: [`${x.players} duelists have hung their stockings by the fire. Only one shall have the golden tree.`, 'Lose once and thou still hast a chance in the losers bracket. Lose twice and it is off to bed with no pudding.'],
