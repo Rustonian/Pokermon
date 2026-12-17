@@ -297,6 +297,9 @@ function rules() {
     ok(!!E.apply(st, p, { type: 'attach', iid: P.arena, cardId: P.hand[0].id }, rng), 'rule: draw first', 'a card was played before drawing');
     E.apply(st, p, { type: 'draw' }, rng);
     ok(!!E.apply(st, p, { type: 'draw' }, rng), 'rule: draw first', 'a second draw was allowed');
+    // the draw line carries its time for the full game log, and the text both players read stays clean
+    for (const q of [0, 1]) { const v = E.viewFor(st, q), k = v.log.length - 1;
+      ok(/ draws a card\.$/.test(v.log[k]) && Math.abs(Date.now() - v.logAt[k]) < 5000, 'rule: log times', 'the draw line has no time, or it shows in the text: ' + JSON.stringify(v.log[k])); }
   }
   // Booby Trap: hidden from the opponent, seen by its owner, and the card is still counted
   {

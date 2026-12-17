@@ -221,6 +221,7 @@
   }
   // Turn times in the log: when a turn is handed over, the last line of that turn (the one just before the next
   // "--- X's turn ---" header, or the last line of a won game) gets LOG_AT + the time in ms on its end.
+  // The turn's own "draws a card" line gets one too (Dec 16). Only the full game log shows the times, never the preview.
   // viewFor() strips it back off into v.logAt, so nothing else ever sees the marker.
   const LOG_AT = '\u0002';
   function stampTurn(st, handed, now) {
@@ -662,7 +663,7 @@
     if (a.type === 'draw') {
       if (T.drawn !== false) return 'You already drew this turn.';
       T.drawn = true;
-      if (draw(st, p, 1)) log(st, `${P.name} draws a card.`);
+      if (draw(st, p, 1)) { log(st, `${P.name} draws a card.`); st.log[st.log.length - 1] += LOG_AT + Math.round(Date.now()); } // timed, so the full log shows when each turn got going
       return null;
     }
     if (T.drawn === false) return 'Draw your card first.';
