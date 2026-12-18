@@ -157,9 +157,18 @@
     if (error) fail(error);
     return data; // 'recorded' | 'repeat' (saved, not the first game they started that day) | 'pending' | 'disputed' | 'unranked'
   };
-  A.leaderboard = async () => {
-    const { data, error } = await sb.from('leaderboard').select() // every column: crest is there once the database has it
-      .order('wins', { ascending: false }).order('losses', { ascending: true }).order('username', { ascending: true }).limit(100);
+  // this year's board ('year', the leaderboard view) or this month's ('month', leaderboard_month). Ties: fewer losses, then
+  // whoever reached their win total first (reached), then the name. Before the database has the monthly boards (Dec 18),
+  // the month fails and the year falls back to the old order.
+  A.leaderboard = async scope => {
+    const q = full => {
+      let r = sb.from(scope === 'month' ? 'leaderboard_month' : 'leaderboard').select() // every column: crest is there once the database has it
+        .order('wins', { ascending: false }).order('losses', { ascending: true });
+      if (full) r = r.order('reached', { ascending: true, nullsFirst: false });
+      return r.order('username', { ascending: true }).limit(100);
+    };
+    let { data, error } = await q(true);
+    if (error && scope !== 'month') ({ data, error } = await q(false));
     if (error) fail(error);
     return data || [];
   };
@@ -168,9 +177,11 @@
   // the top three on each machine from arcade_state (signed-in players only). Either part failing just leaves it out.
   A.boardTrophies = async () => {
     const out = {}, add = (id, y) => (out[id] = out[id] || []).push(y);
-    const [t, a] = await Promise.all([
+    const [t, a, b] = await Promise.all([
       sb.from('trophies').select('user_id, kind, place, earned_at, tourneys(name)').order('earned_at', { ascending: false }).order('place', { ascending: true }),
-      A.uid && A.uid() ? sb.rpc('arcade_state') : Promise.resolve({ data: null })]);
+      A.uid && A.uid() ? sb.rpc('arcade_state') : Promise.resolve({ data: null }),
+      sb.from('board_trophies').select('user_id, kind, place, period, earned_at').order('period', { ascending: false }).order('place', { ascending: true })]);
+    if (!b.error) for (const y of b.data || []) add(y.user_id, { kind: y.kind, place: y.place, board: y.period, at: y.earned_at }); // the leaderboard's (Dec 18)
     if (!t.error) for (const y of t.data || []) add(y.user_id, { kind: y.kind, place: y.place, name: y.tourneys && y.tourneys.name, at: y.earned_at });
     const top = !a.error && a.data && a.data.top;
     if (top) {

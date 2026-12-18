@@ -1997,3 +1997,12 @@ html:not(.desk) .tavroom:has(#tavin:focus) > .tavwrap { margin-top: calc(8px + e
 .cmsg .cb.cbgif { padding: 3px; background: transparent; border-color: var(--line); }
 .cmsg.mine .cb.cbgif { background: transparent; border-color: var(--gold); }
 .desk .dmid .chatlist .cl .cgif { display: inline-block; vertical-align: top; max-width: 150px; max-height: 110px; margin: 2px 0; }
+
+/* Monthly and yearly leaderboards (Dec 18): the toggle, and what the top of the board is playing for */
+.subtabs.lbscope { margin: 0 0 8px; }
+.lbprize { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #0003; font-size: 13px; line-height: 1.35; color: var(--text); }
+.lbprize > span:last-child { flex: 1; min-width: 0; }
+.lbprize .lbprz { flex: none; display: inline-flex; }
+.lbprize .lbprz .emo { width: 34px; height: 34px; }
+.lbprize .lbprz + .lbprz { margin-left: -6px; }
+.sheet-panel .lbprize { color: var(--text); }
