@@ -2131,3 +2131,12 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .svlearn { display: flex; gap: 8px; margin: 6px 0; }
 .svlearn button { flex: 1; min-height: 44px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font-weight: 700; font-size: 14px; }
 .svlearn button.on { border-color: var(--gold); color: var(--gold); }
+
+/* Monthly and yearly leaderboards (Dec 18): the toggle, and what the top of the board is playing for */
+.subtabs.lbscope { margin: 0 0 8px; }
+.lbprize { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #0003; font-size: 13px; line-height: 1.35; color: var(--text); }
+.lbprize > span:last-child { flex: 1; min-width: 0; }
+.lbprize .lbprz { flex: none; display: inline-flex; }
+.lbprize .lbprz .emo { width: 34px; height: 34px; }
+.lbprize .lbprz + .lbprz { margin-left: -6px; }
+.sheet-panel .lbprize { color: var(--text); }

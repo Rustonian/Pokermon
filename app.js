@@ -4802,16 +4802,19 @@
   function openLibrary(tab) { setLibrary(libTab(tab), true); }
   // The Ranks tab: the player leaderboard, every character (with the card rankings), every Activity card, and the rules.
   // Signed out, the card pages keep their old look (a back link and a Play button) for people arriving from a shared link.
-  const lb = { rows: null, at: 0, err: '', busy: false };
-  // the leaderboard rows, each with that player's trophies (`trophies`) for the icons beside their name
+  // rows: this year's board (also what Find a player reads); month: this month's, null until the database has it (Dec 18)
+  const lb = { rows: null, month: null, at: 0, err: '', busy: false };
+  // which board shows, remembered on this device: 'month' or 'year'
+  const lbScope = () => store.get('pkm-lbscope') === 'year' ? 'year' : 'month';
+  // both boards, each row with that player's trophies (`trophies`) for the icons beside their name: { year, month }
   function lbFetch() {
-    return Promise.all([ACCT.leaderboard(), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
-      .then(([rows, t]) => (rows || []).map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })));
+    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
+      .then(([y, m, t]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })); return { year: add(y || []), month: add(m) }; });
   }
   function lbLoad(force) {
     if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
     lb.busy = true;
-    lbFetch().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r || []; if (!app.mode && app.page === 'ranks') render(); findPaint(); },
+    lbFetch().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r.year; lb.month = r.month; if (!app.mode && app.page === 'ranks') render(); findPaint(); },
       e => { lb.busy = false; lb.at = Date.now(); lb.err = e.message; if (!app.mode && app.page === 'ranks') render(); findPaint(); });
   }
   // looks like a search box; tapping it opens Find a player
@@ -4831,7 +4834,7 @@
     const page = app.page; app.ranksTab = page;
     const sub = [['ranks', 'Players'], ['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']];
     let body;
-    if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody(lb.rows, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
+    if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
     else body = libraryBody(page, true);
     $('#app').innerHTML = `<div class="lobby library ranks">
@@ -5335,8 +5338,22 @@
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
   const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' } };
+  // The leaderboard's trophies (Dec 18): the year's top three win its Chinese zodiac animal in gold, silver and bronze;
+  // the month's top player wins its star sign (one trophy, one color). Same orders as year_animal() and month_sign()
+  // in schema.sql and tools/make-trophies.py.
+  const YEAR_ANIMALS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
+  const MONTH_SIGNS = ['capricorn', 'aquarius', 'pisces', 'aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius'];
+  const cap = w => w[0].toUpperCase() + w.slice(1);
+  for (const a of YEAR_ANIMALS) TROPHIES[a] = { name: cap(a), file: 'trophy-' + a };
+  for (const g of MONTH_SIGNS) TROPHIES[g] = { name: cap(g), file: 'trophy-' + g, one: true };
+  const yearAnimal = y => YEAR_ANIMALS[(((y - 2020) % 12) + 12) % 12];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  // this year and month, Central time (the boards clear at midnight Central)
+  function boardNow() { const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number); return { y, m }; }
+  const MONTH_TROPHIES_FROM = 2027 * 12 + 1; // January 2027: the first month with a trophy
   function trophyIcon(kind, place) {
     const k = TROPHIES[kind], m = PLACE[place - 1];
+    if (k && k.one) return art(k.file, `${k.name} trophy`);
     return k && m ? art(k.file + '-' + m.toLowerCase(), `${m} ${k.name}`) : '🏆';
   }
   // how a trophy was won, read by tapping or hovering it: "2026 Christmas Tournament champion"
@@ -5344,6 +5361,11 @@
   const HELD = ['high score', 'second best score', 'third best score'];
   function trophyTip(y) {
     if (y.held) return `${y.name || 'Arcade'} ${HELD[y.place - 1] || 'high score'}: ${num(y.score || 0)}`; // "Pizza Tavern high score: 212"
+    if (y.board) { // the leaderboard's: "2026 Year of the Horse: leaderboard champion", "Top player of January 2027 (Capricorn)"
+      const [by, bm] = String(y.board).split('-').map(Number), k = TROPHIES[y.kind];
+      if (bm) return `Top player of ${MONTHS[bm - 1]} ${by}${k ? ` (${k.name})` : ''}`;
+      return `${by} Year of the ${k ? k.name : cap(yearAnimal(by))}: leaderboard ${PLACED[y.place - 1] || ''}`.trim();
+    }
     const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim();
   }
   // the cabinet shows only the trophies a player has won, as icons with no words
@@ -5356,7 +5378,7 @@
   function cabinetHtml(p) {
     const ts = p.trophies || [];
     return `<p class="step">Trophy Cabinet</p>
-      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament or hold an Arcade high score to earn a trophy.</p>'}`;
+      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
@@ -5620,7 +5642,10 @@
   }
   // how the leaderboard works: one list for the Ranks tab's sheet and the Rules page
   function rankRulesHtml() {
-    return `<ul class="earn"><li><b>Your rank</b> is your number of ranked wins. Ties go to the player with fewer losses.</li>
+    const a = cap(yearAnimal(boardNow().y));
+    return `<ul class="earn"><li><b>Your rank</b> is your number of ranked wins. Ties go to the player with fewer losses, then to whoever got to that many wins first.</li>
+        <li><b>Two boards:</b> this month and this year. The month clears on the 1st and the year on January 1, at midnight Central. A game counts in the month it ends.</li>
+        <li><b>Trophies:</b> the top player of each month wins that month's star sign trophy (January is Capricorn). The top three of the year win gold, silver and bronze trophies of the year's Chinese zodiac animal (${boardNow().y} is the ${a}). They're handed out at noon on the 1st, so a late result still counts, and they're yours to keep.</li>
         <li><b>Ranked games:</b> the first game you start against each player each day. A new day starts at midnight Central. If a ranked game runs past midnight, it's your ranked game for the new day too.</li>
         <li><b>Friendlies:</b> any more games you start against that player the same day (they stay friendlies even if they finish the next day), games against Tavern Regulars, and tournament games. They're saved to your match history but don't change the rankings.</li>
         <li><b>A forfeit</b> counts as a loss.</li>
@@ -5632,22 +5657,43 @@
     openSheet(`<h3><span class="lbl">${trophyIco()}How rankings work</span></h3>${rankRulesHtml()}
       <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back to leaderboard' : 'Got it'}</button>`, back);
   }
-  function showLeaderboard() {
-    const me = ACCT.uid();
-    loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, lbFetch, rows => lbBody(rows, son, true));
+  // have: boards already loaded (switching between month and year doesn't load them again)
+  function showLeaderboard(have) {
+    const t = `<span class="lbl">${trophyIco()}Leaderboard</span>`;
+    if (have && have.year) { sheetH = []; openSheet(`<h3>${t}</h3>${lbBody(have, son, true)}<button class="btn ghost" ${son(closeSheet)}>Close</button>`); return; }
+    loadSheet(t, lbFetch, d => lbBody(d, son, true));
   }
   // the leaderboard table: in a sheet (sheet = true, reg = son) or on the Ranks tab (reg = on)
-  function lbBody(rows, reg, sheet) {
-    const me = ACCT.uid();
-    if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
+  // The month and year boards (Dec 18): a toggle between them, and what the top of the board is playing for
+  function lbToggle(d, reg, sheet) {
+    if (!d.month) return '';
+    const sc = lbScope(), set = v => { store.set('pkm-lbscope', v); sheet ? showLeaderboard(d) : render(); };
+    return `<div class="subtabs two lbscope" role="tablist" aria-label="Which leaderboard">${[['month', 'This month'], ['year', 'This year']].map(([k, l]) =>
+      `<button class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => set(k))}>${l}</button>`).join('')}</div>`;
+  }
+  function lbPrize(scope) {
+    const { y, m } = boardNow(), ico = (k, p) => `<span class="lbprz">${trophyIcon(k, p)}</span>`;
+    if (scope === 'month') {
+      const name = `${MONTHS[m - 1]} ${y}`, next = MONTHS[m % 12] + ' 1';
+      if (y * 12 + m < MONTH_TROPHIES_FROM) return `<p class="lbprize"><b>${name}.</b> Clears on ${next}. Monthly trophies start in January: the top player of each month wins its star sign trophy.</p>`;
+      const k = MONTH_SIGNS[m - 1];
+      return `<p class="lbprize">${ico(k, 1)}<span><b>${name}.</b> The top player wins the ${TROPHIES[k].name} trophy. Clears on ${next}.</span></p>`;
+    }
+    const a = yearAnimal(y);
+    return `<p class="lbprize">${[1, 2, 3].map(p => ico(a, p)).join('')}<span><b>${y}, Year of the ${cap(a)}.</b> The top three win gold, silver and bronze ${cap(a)} trophies. Clears on January 1.</span></p>`;
+  }
+  function lbBody(d, reg, sheet) {
+    const me = ACCT.uid(), scope = d.month ? lbScope() : 'year', rows = (scope === 'month' ? d.month : d.year) || [];
+    const top = d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '';
+    if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, small, after their name: tap or hover one to read how it was won
     const lbTro = r => (r.trophies || []).length ? ` <span class="lbtros">${r.trophies.map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
-    return `<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
+    return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
-      ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
+      ${me && !rows.some(r => r.id === me) ? `<p>Play a ranked game to get on the board${scope === 'month' ? ' this month' : ''}.</p>` : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
   }
   // ----- challenges: start a game with a player straight from the leaderboard -----

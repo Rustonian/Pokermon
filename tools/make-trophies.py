@@ -1,18 +1,35 @@
 #!/usr/bin/env python3
-"""Arcade high score trophies: the game's own zombie and beer mug icons, cast in gold, silver and bronze
-and stood on a small plinth, so a trophy mug never looks like a draught in someone's hand.
+"""Trophies made from the game's own Fluent icons, cast in metal and stood on a small plinth.
 
     python3 tools/make-trophies.py
 
-Reads emoji/1f9df.svg (zombie), emoji/1f37a.svg (beer) and emoji/1f402.svg (the Minotaur's head with its nose
-ring, Magic Labyrinth, Dec 20) and writes emoji/trophy-{zombie,beer,minotaur}-{gold,silver,bronze}.svg.
-Every color in the icon is swapped for the metal's shade of the same brightness. Run it again after
-changing either icon. The Christmas tree trophies (trophy-xmas-*) are not made here.
+- Arcade high scores: the zombie (emoji/1f9df.svg) and beer mug (emoji/1f37a.svg) in gold, silver and bronze:
+  emoji/trophy-zombie-*.svg, emoji/trophy-beer-*.svg.
+- The year's leaderboard (Dec 18): that year's Chinese zodiac animal in gold, silver and bronze:
+  emoji/trophy-<animal>-*.svg (trophy-horse-gold.svg for 2026, trophy-goat-*.svg for 2027 ...).
+- The month's leaderboard (Dec 18): one trophy, the month's star sign on a medallion, in SIGN_COLOR:
+  emoji/trophy-<sign>.svg (trophy-capricorn.svg for January ...), sources in emoji/zodiac/.
+  emoji/trophy-sign-options.svg shows one sign in every color in SIGN_COLORS, to choose from.
+Every color in an icon is swapped for the metal's shade of the same brightness. Run it again after
+changing an icon. The Christmas tree trophies (trophy-xmas-*) are not made here.
 """
 import os, re
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'emoji')
-SOURCES = {'zombie': '1f9df', 'beer': '1f37a', 'minotaur': '1f402'}
+SOURCES = {'zombie': '1f9df', 'beer': '1f37a', 'minotaur': '1f402',
+           # the Chinese zodiac, in order from the rat (2020, 2032 ...): app.js YEAR_ANIMALS has the same order
+           'rat': '1f400', 'ox': 'zodiac/ox', 'tiger': '1f405', 'rabbit': '1f407', 'dragon': '1f409', 'snake': '1f40d',
+           'horse': '1f40e', 'goat': '1f410', 'monkey': '1f412', 'rooster': '1f413', 'dog': '1f415', 'pig': '1f416'}
+# the star signs, January to December by the sign that covers most of the month: app.js MONTH_SIGNS has the same order
+SIGNS = ['capricorn', 'aquarius', 'pisces', 'aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius']
+# the month's trophy: one color for every month. Ruston picked amethyst (Dec 18)
+SIGN_COLORS = {
+    'amethyst': ('#2e1760', '#8a5cd6', '#efe4ff'),
+    'midnight': ('#0b1433', '#2d4c9e', '#ffe9a6'),
+    'rosegold': ('#5a2a24', '#d38b78', '#ffe3d8'),
+    'crystal': ('#26485a', '#8fd0e6', '#f4fdff'),
+}
+SIGN_COLOR = 'amethyst'
 # dark, middle, light: the same metals as the Christmas tree trophies
 METALS = {
     'gold': ('#5a3606', '#dda320', '#fff6a8'),
@@ -55,7 +72,7 @@ def build(kind, metal):
     k = 23 / max(vb[2], vb[3])
     place = 'translate(%.3f %.3f) scale(%.4f)' % (4.6 - vb[0] * k, -0.4 - vb[1] * k, k)
     if vb == [0, 0, 32, 32]: place = 'translate(4.6 -.4) scale(.72)'  # the zombie and beer, exactly as before
-    pre = 't' + kind[0] + metal[0]                     # ids of their own, in case two trophies ever share a page inline
+    pre = 't' + kind + metal[0]                     # ids of their own, in case two trophies ever share a page inline
     inner = re.sub(r'id="', 'id="' + pre, inner)
     inner = re.sub(r'url\(#', 'url(#' + pre, inner)
     inner = cast(inner, metal)
@@ -70,8 +87,54 @@ def build(kind, metal):
             f'<g transform="{place}">{inner}</g>{plinth}</svg>')
 
 
+def glyph(sign):
+    """the white glyph of a Fluent star sign (its paths, or the shapes its light layer uses)"""
+    svg = open(os.path.join(ROOT, 'zodiac', sign + '.svg'), encoding='utf8').read()
+    ds = re.findall(r'<path fill="#FCF2FF" d="([^"]+)"', svg)
+    m = re.search(r'<g fill="#FCF2FF"[^>]*>(.*?)</g>', svg)
+    if m:
+        for ref in re.findall(r'href="#([^"]+)"', m.group(1)):
+            ds += re.findall(r'<path id="%s" d="([^"]+)"' % re.escape(ref), svg)
+    if not ds:
+        raise SystemExit('no glyph in ' + sign)
+    return ds
+
+
+def medal(sign, color):
+    """a medallion with the sign on it, on a short stem and the same plinth as the other trophies"""
+    d, m, l = SIGN_COLORS[color]
+    g = ''.join(f'<path d="{x}"/>' for x in glyph(sign))
+    # the glyphs sit in the emoji's 28px tile (about 4..28); shrink them into the disc (center 16, 11.6; radius 9.6)
+    gt = 'translate(16 11.6) scale(.5) translate(-16.4 -16)'
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            f'<path fill="{d}" d="M14 20.2h4l.6 3.4h-5.2z"/>'
+            f'<circle cx="16" cy="11.6" r="10.2" fill="{d}"/>'
+            f'<circle cx="16" cy="11.6" r="9.4" fill="{m}"/>'
+            f'<circle cx="16" cy="11.6" r="7.6" fill="none" stroke="{l}" stroke-opacity=".45" stroke-width=".5"/>'
+            f'<path fill="{l}" fill-opacity=".35" d="M8.2 7.6a9.4 9.4 0 0 1 13.6-3.6a8.4 8.4 0 0 0-12.6 4.6z"/>'
+            f'<g transform="translate(.45 .55)"><g transform="{gt}" fill="{d}" fill-opacity=".75">{g}</g></g>'
+            f'<g transform="{gt}" fill="{l}">{g}</g>'
+            '<path fill="#2a1709" d="M7 31.4h18l-1.3-5.6H8.3z"/>'
+            '<path fill="#4a2c16" d="M8.3 25.8h15.4l-.5-2.2H8.8z"/>'
+            f'<rect x="11.5" y="27.2" width="9" height="2.6" rx=".6" fill="{m}"/>'
+            f'<rect x="11.5" y="27.2" width="9" height=".8" rx=".4" fill="{l}"/>'
+            '</svg>')
+
+
 for kind in SOURCES:
     for metal in METALS:
         out = os.path.join(ROOT, 'trophy-%s-%s.svg' % (kind, metal))
         open(out, 'w', encoding='utf8').write(build(kind, metal))
         print('wrote', os.path.relpath(out))
+
+for sign in SIGNS:
+    out = os.path.join(ROOT, 'trophy-%s.svg' % sign)
+    open(out, 'w', encoding='utf8').write(medal(sign, SIGN_COLOR))
+    print('wrote', os.path.relpath(out))
+# the choices for the month's trophy, side by side (not used by the game)
+inner = []
+for i, c in enumerate(SIGN_COLORS):
+    body = re.search(r'<svg[^>]*>(.*)</svg>', medal('capricorn', c), re.S).group(1)
+    inner.append(f'<g transform="translate({i * 36} 0)">{body}</g>')
+open(os.path.join(ROOT, 'trophy-sign-options.svg'), 'w', encoding='utf8').write(
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {36 * len(SIGN_COLORS) - 4} 32">' + ''.join(inner) + '</svg>')
