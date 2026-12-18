@@ -2852,7 +2852,7 @@
     if (gchat.key && gchat.key[0] === 'r') store.set(chatRoomKey(gchat.key), gchat.list.slice(-100));
     chatDraw();
     const m = fresh[fresh.length - 1];
-    if (m && !gchat.open) { toast(`💬 ${m.name}: ${m.body}`); SFX.play('say'); }
+    if (m && !gchat.open) { toast(gifUrl(m.body) ? `💬 ${m.name} sent a GIF` : `💬 ${m.name}: ${m.body}`); SFX.play('say'); }
     else if (m) SFX.play('say');
   }
   // live rooms: a message from the other device, or the host's whole chat when a guest (re)joins
@@ -2896,13 +2896,105 @@
     return `<button class="saybtn${n ? ' unread' : ''}" title="Chat" aria-label="Chat${n ? `, ${n} new` : ''}" ${on(showChat)}>${E.SAY}${n ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : ''}</button>`;
   }
   function chatTime(ms) { return logTime(ms); }
+  // ---------- GIFs in a game's chat (Dec 18), from KLIPY ----------
+  // A GIF button beside Send opens a picker (trending, or search) that floats above the chat. Tapping one sends it
+  // as an ordinary message, "[gif] <url>", so the database, reactions, rematches and live rooms need nothing new.
+  // Only https addresses on klipy.com are ever shown as pictures; anything else stays plain text.
+  // Rating capped at PG-13 (game chat has no word filter). Off until a key is set in config.js (klipyKey).
+  const GIF_TAG = '[gif] ';
+  const GIF_RE = /^\[gif\] (https:\/\/(?:[a-z0-9-]+\.)*klipy\.com\/[A-Za-z0-9\-._~\/%?=&]+)$/; // klipy.com and its subdomains only
+  const gifKey = () => ((window.POKERMON_CONFIG || {}).klipyKey || '').trim();
+  const gifOn = () => !!gifKey();
+  function gifUrl(body) { const m = GIF_RE.exec(String(body || '')); return m ? m[1] : null; }
+  function chatBody(m) { const u = gifUrl(m.body); return u ? `<img class="cgif" src="${esc(u)}" alt="GIF" loading="lazy" decoding="async">` : esc(m.body); }
+  const gif = { open: false, q: '', items: [], busy: false, err: '', seq: 0, timer: null, btn: null };
+  function gifCid() { let c = store.get('pkm-gifcid'); if (!c) { c = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('pkm-gifcid', c); } return c; }
+  // the best small picture of one KLIPY item for a size (sm or md), webp first
+  function gifPick(it, size) {
+    const f = it && (it.file || it.files); if (!f) return null;
+    for (const s of size === 'md' ? ['md', 'sm', 'hd', 'xs'] : ['sm', 'xs', 'md']) {
+      const v = f[s]; if (!v) continue;
+      for (const k of ['webp', 'gif']) { const x = v[k]; if (x && x.url && GIF_RE.test(GIF_TAG + x.url) && (GIF_TAG + x.url).length <= CHAT_MAX) return { url: x.url, w: +x.width || 0, h: +x.height || 0 }; }
+    }
+    return null;
+  }
+  function gifFetch() {
+    const q = gif.q.trim(), n = ++gif.seq;
+    const base = 'https://api.klipy.com/api/v1/' + encodeURIComponent(gifKey()) + '/gifs/' + (q ? 'search' : 'trending');
+    const qs = new URLSearchParams({ per_page: '24', rating: 'pg-13', customer_id: gifCid(), locale: 'en_US' }); if (q) qs.set('q', q);
+    gif.busy = true; gif.err = ''; gifDraw();
+    fetch(base + '?' + qs).then(r => r.ok ? r.json() : Promise.reject(new Error('GIFs are not answering right now.'))).then(j => {
+      if (n !== gif.seq) return;
+      const list = (j && j.data && (j.data.data || j.data)) || [];
+      gif.items = (Array.isArray(list) ? list : []).filter(it => !it.type || it.type === 'gif').map(it => ({ th: gifPick(it, 'sm'), send: gifPick(it, 'sm') || gifPick(it, 'md'), t: String(it.title || 'GIF').slice(0, 60) })).filter(x => x.th && x.send);
+      gif.busy = false; gifDraw();
+    }, () => { if (n !== gif.seq) return; gif.busy = false; gif.items = []; gif.err = 'GIFs are not answering right now. Try again in a moment.'; gifDraw(); });
+  }
+  function gifBtn(sheet) { return gifOn() ? `<button class="btn ghost gifbtn" type="button" title="Send a GIF" aria-label="Send a GIF" aria-expanded="${gif.open}" ${(sheet ? son : on)(gifToggle)}>GIF</button>` : ''; }
+  function gifToggle(e) { if (gif.open) gifShut(); else gifOpen(e && e.target && e.target.closest ? e.target.closest('.gifbtn') : null); }
+  function gifPanel() { let p = document.getElementById('gifpick'); if (!p) { p = document.createElement('div'); p.id = 'gifpick'; p.className = 'gifpick hidden'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Pick a GIF'); document.body.appendChild(p); } return p; }
+  function gifOpen(btn) {
+    if (!gifOn() || !chatOn(app.view)) return;
+    gif.open = true; gif.btn = btn || null;
+    const p = gifPanel();
+    p.innerHTML = `<div class="gifhead"><input id="gifq" placeholder="Search GIFs" autocomplete="off" enterkeyhint="search" maxlength="50"><button class="link gifx" aria-label="Close" type="button">✕</button></div>
+      <div id="gifgrid" class="gifgrid"></div><div class="gifby">Powered by KLIPY</div>`;
+    p.classList.remove('hidden');
+    const i = p.querySelector('#gifq'); i.value = gif.q;
+    i.oninput = () => { gif.q = i.value; clearTimeout(gif.timer); gif.timer = setTimeout(gifFetch, 350); };
+    i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(gif.timer); gifFetch(); } else if (e.key === 'Escape') gifShut(); };
+    p.querySelector('.gifx').onclick = gifShut;
+    p.querySelector('#gifgrid').onclick = e => { const b = e.target.closest('[data-gi]'); if (b) gifSend(+b.dataset.gi); };
+    gifPlace(); gifFetch();
+    document.querySelectorAll('.gifbtn').forEach(b => b.setAttribute('aria-expanded', 'true'));
+    if (desk()) { try { i.focus({ preventScroll: true }); } catch (e) { } }
+  }
+  function gifShut() {
+    gif.open = false; gif.seq++; clearTimeout(gif.timer);
+    const p = document.getElementById('gifpick'); if (p) { p.classList.add('hidden'); p.innerHTML = ''; }
+    document.querySelectorAll('.gifbtn').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  }
+  // float just above the chat's message box (the button may have been redrawn: find the one on screen)
+  function gifPlace() {
+    const p = document.getElementById('gifpick'); if (!p || !gif.open) return;
+    const b = (gif.btn && gif.btn.isConnected ? gif.btn : null) || document.querySelector('#sheet .gifbtn') || document.querySelector('#app .gifbtn');
+    const row = b && b.closest('.chatin');
+    if (!row) { gifShut(); return; }
+    const r = row.getBoundingClientRect(), w = Math.min(340, window.innerWidth - 16);
+    p.style.width = w + 'px';
+    p.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+    p.style.bottom = Math.max(8, window.innerHeight - r.top + 6) + 'px';
+  }
+  window.addEventListener('resize', gifPlace);
+  // a GIF in the chat finished loading: keep the chat pinned to the bottom if it was there
+  document.addEventListener('load', e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('cgif')) return; const box = t.closest('#chatlist'); if (box && box.scrollHeight - box.scrollTop - box.clientHeight < t.offsetHeight + 80) box.scrollTop = box.scrollHeight; }, true);
+  document.addEventListener('click', e => {
+    if (!gif.open || !e.target.closest) return;
+    if (e.target.closest('#gifpick') || e.target.closest('.gifbtn')) return;
+    gifShut();
+  });
+  document.addEventListener('keydown', e => { if (gif.open && e.key === 'Escape') gifShut(); });
+  function gifDraw() {
+    const g = document.getElementById('gifgrid'); if (!g) return;
+    if (gif.err) { g.innerHTML = `<p class="muted gifmsg">${esc(gif.err)}</p>`; return; }
+    if (gif.busy && !gif.items.length) { g.innerHTML = '<p class="muted gifmsg">Finding GIFs…</p>'; return; }
+    if (!gif.items.length) { g.innerHTML = `<p class="muted gifmsg">No GIFs for “${esc(gif.q.trim())}”.</p>`; return; }
+    g.innerHTML = gif.items.map((x, i) => `<button class="gift" type="button" data-gi="${i}" title="${esc(x.t)}" aria-label="${esc(x.t)}"${x.th.w && x.th.h ? ` style="aspect-ratio:${x.th.w}/${x.th.h}"` : ''}><img src="${esc(x.th.url)}" alt="" loading="lazy" decoding="async"></button>`).join('');
+  }
+  function gifSend(i) {
+    const x = gif.items[i]; if (!x || gchat.sending) return;
+    const err = m => { const f = $('#ferr') || $('#dferr'); if (f) f.textContent = m; };
+    gchat.sending = true; gifShut();
+    chatSend(GIF_TAG + x.send.url).then(() => { gchat.sending = false; err(''); const b = document.querySelector('#chatlist'); if (b) b.scrollTop = b.scrollHeight; },
+      e => { gchat.sending = false; err(e.message); });
+  }
   function chatHtml() {
     if (!gchat.list.length) return `<p class="muted cempty">No messages yet. Say hello to ${esc(app.view ? app.view.players[1 - app.view.me].name : 'your opponent')}.</p>`;
-    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${esc(m.body)}${chatRxHtml(m)}</div>`; }).join(''); // computers: one line each, between the two sides
+    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${chatBody(m)}${chatRxHtml(m)}</div>`; }).join(''); // computers: one line each, between the two sides
     let last = '';
     return gchat.list.map(m => {
       const mine = chatMine(m), t = chatTime(m.at), head = (mine ? 'You' : m.name) + ' · ' + t, show = head !== last; last = head; // a new sender or a new minute
-      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}${m.c && gchat.pick === m.n ? ' rxpick' : ''}"${m.c ? ` data-cm="${m.n}"` : ''}>${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb">${esc(m.body)}</div>${chatRxHtml(m)}</div>`;
+      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}${m.c && gchat.pick === m.n ? ' rxpick' : ''}"${m.c ? ` data-cm="${m.n}"` : ''}>${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb${gifUrl(m.body) ? ' cbgif' : ''}">${chatBody(m)}</div>${chatRxHtml(m)}</div>`;
     }).join('');
   }
   // Reactions in a game's chat (Dec 11): the Tavern's six (RX) on any message of a saved game, yours or theirs.
@@ -2936,8 +3028,8 @@
       if (!tell || !had || gchat.open) return;
       const fresh = rows.filter(x => x.user_id !== me && !old.some(o => rxSame(o, x))).map(x => ({ x, m: gchat.list.find(m => m.n === x.line_id) })).filter(f => f.m && chatMine(f.m)).pop();
       if (!fresh) return;
-      const r = RX.find(a => a[0] === fresh.x.kind), body = fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body;
-      toast(`${r ? r[1] : '💬'} ${fresh.m && app.view ? app.view.players[1 - app.view.me].name : 'Your opponent'} reacted to “${body}”`);
+      const r = RX.find(a => a[0] === fresh.x.kind), wb = gifUrl(fresh.m.body) ? 'your GIF' : null, body = wb || (fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body);
+      toast(`${r ? r[1] : '💬'} ${fresh.m && app.view ? app.view.players[1 - app.view.me].name : 'Your opponent'} reacted to ${wb ? body : `“${body}”`}`);
     }, () => { }); // the table isn't there yet, or the network blinked: the chat still works
   }
   function chatRxSet(row, on) { gchat.rx = gchat.rx.filter(x => !rxSame(x, row)); if (on) gchat.rx.push(row); }
@@ -2978,7 +3070,7 @@
     if (desk() && $('#dsay')) { $('#dsay').focus(); return; }
     chatSync(); gchat.open = true; chatMarkSeen();
     const tok = () => sheetTok;
-    const shut = () => { gchat.open = false; chatMarkSeen(); chatDraw(); };
+    const shut = () => { gchat.open = false; gifShut(); chatMarkSeen(); chatDraw(); };
     const send = () => {
       const i = $('#say'), e = $('#ferr'); if (!i || gchat.sending) return;
       const text = i.value;
@@ -2989,7 +3081,7 @@
     };
     openSheet(`<h3>Chat with ${esc(v.players[1 - v.me].name)}</h3>
       <div id="chatlist" class="chatlist">${chatHtml()}</div>
-      <div class="chatin"><input id="say" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button class="btn" ${son(send)}>Send</button></div>
+      <div class="chatin"><input id="say" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" enterkeyhint="send">${gifBtn(true)}<button class="btn" ${son(send)}>Send</button></div>
       <div id="ferr" class="ferr"></div>
       <button class="btn ghost" ${son(() => { shut(); closeSheet(); })}>Close</button>`, shut);
     const t0 = tok();
@@ -3013,7 +3105,7 @@
         <div id="dlog" class="dlog" title="Click for the whole game log" ${on(showLog)}>${logItems(v).slice(-6).map(logRow).join('')}</div></div>
       ${chat ? `<div class="dbox dchat">
         <div class="dchrow"><div id="chatlist" class="chatlist" aria-label="Chat with ${esc(opp)}">${chatHtml()}</div>${(t => t ? `<div class="dtom">${t}</div>` : '')(tomBtn(v))}</div>
-        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something to ${esc(opp)}" autocomplete="off" aria-label="Message ${esc(opp)}"><button class="btn" ${on(deskSend)}>Send</button></div>
+        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something to ${esc(opp)}" autocomplete="off" aria-label="Message ${esc(opp)}">${gifBtn()}<button class="btn" ${on(deskSend)}>Send</button></div>
         <div id="dferr" class="ferr"></div></div>`
       : `<div class="dbox dchat dnochat"><p class="muted">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : 'No chat in this game.'}</p></div>`}
     </div>`;
