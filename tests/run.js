@@ -687,6 +687,16 @@ console.log(`  Version numbers agree: ${v}`);
   const R = require(path.join(ROOT, 'recap.js')), n = (close, close_next) => R.tell({ day: 1, size: 16, matches: [], close, close_next }, E).notice;
   ok(/end at 10 PM Central, not midnight/.test(n('midnight', '10 PM')) && !n('10 PM', '10 PM') && !n('10 PM', null), 'tavern keeper', 'the change of hours is announced wrong');
 }
+{ // the leaderboard's month and year ends (Dec 18): she names the top players and the trophy, and nothing comes out broken
+  const R = require(path.join(ROOT, 'recap.js')), u = n => '00000000-0000-4000-8000-00000000000' + n;
+  const T = (n, w, l, place) => ({ id: u(n), name: 'P' + n, wins: w, losses: l, place });
+  const yr = R.tell({ type: 'board', period: '2026', kind: 'horse', top: [T(1, 29, 9, 1), T(2, 15, 14, 2), T(3, 11, 16, 3)], busy: { id: u(1), name: 'P1', n: 38 }, sharp: { id: u(4), name: 'P4', wins: 5, losses: 1 }, games: 70, players: 9,
+    months: [{ period: '2026-11', id: u(2), name: 'P2' }] }, E);
+  const mo = R.tell({ type: 'board', period: '2027-01', kind: 'capricorn', top: [T(6, 2, 0, 1)], busy: null, sharp: null, games: 4, players: 4, months: null }, E);
+  for (const t of [yr, mo]) ok(!/undefined|null|NaN/.test(JSON.stringify(t)) && t.matches.length === 0 && t.stats.length >= 2 && t.crown && t.notice, 'tavern keeper', 'a leaderboard telling came out broken: ' + JSON.stringify(t));
+  ok(/champion of 2026 and takes the gold Horse/.test(yr.crown) && /Silver to \[\[P2/.test(yr.crown) && /Year of the Goat/.test(yr.notice) && yr.head === "2026 · The year's end", 'tavern keeper', 'the year end reads wrong: ' + JSON.stringify(yr));
+  ok(/Capricorn trophy goes to \[\[P6/.test(mo.crown) && /clean for February/.test(mo.notice) && mo.head === "January 2027 · The month's end", 'tavern keeper', 'the month end reads wrong: ' + JSON.stringify(mo));
+}
 // the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {
   const K = require(path.join(ROOT, 'tools', 'sync-keeper.js'));

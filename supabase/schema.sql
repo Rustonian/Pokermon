@@ -3622,9 +3622,33 @@ create or replace function public.year_animal(y int) returns text language sql i
 create or replace function public.month_sign(mo int) returns text language sql immutable as $$
   select (array['capricorn','aquarius','pisces','aries','taurus','gemini','cancer','leo','virgo','libra','scorpio','sagittarius'])[mo] $$;
 
+-- The Tavern Keeper's word when a month or a year is over (Dec 18): the facts for one Tavern line of kind 'keeper'
+-- (type 'board'); recap.js says it. The top three, who played the most, the best record over 5+ games, how many games,
+-- and for a year, each month's winner.
+create or replace function public.board_recap_data(p_period text, p_from timestamptz, p_to timestamptz)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  with g as (select m.* from public.matches m
+             where m.ranked and coalesce(m.ended_at, m.played_at) >= p_from and coalesce(m.ended_at, m.played_at) < p_to),
+  pl as (select p.id, p.username as name, count(*) filter (where g.winner = p.id)::int as wins, count(*) filter (where g.loser = p.id)::int as losses
+         from public.profiles p join g on p.id in (g.winner, g.loser) group by p.id, p.username)
+  select jsonb_build_object('type', 'board', 'period', p_period,
+    'kind', (select b.kind from public.board_trophies b where b.period = p_period limit 1),
+    'top', coalesce((select jsonb_agg(jsonb_build_object('id', t.user_id, 'name', p.username, 'place', t.place, 'wins', t.wins, 'losses', t.losses) order by t.place)
+                     from public.board_top(p_from, p_to, 3) t join public.profiles p on p.id = t.user_id), '[]'::jsonb),
+    'busy', (select jsonb_build_object('id', id, 'name', name, 'n', wins + losses) from pl order by wins + losses desc, wins desc, name limit 1),
+    'sharp', (select jsonb_build_object('id', id, 'name', name, 'wins', wins, 'losses', losses) from pl where wins + losses >= 5
+              order by wins::numeric / (wins + losses) desc, wins desc, name limit 1),
+    'games', (select count(*) from g), 'players', (select count(*) from pl),
+    'months', case when p_period !~ '-' then (select jsonb_agg(jsonb_build_object('period', b.period, 'id', b.user_id, 'name', p.username) order by b.period)
+                   from public.board_trophies b join public.profiles p on p.id = b.user_id where b.period like p_period || '-%' and b.place = 1) end);
+$$;
+revoke all on function public.board_recap_data(text, timestamptz, timestamptz) from public, anon, authenticated;
+
 -- Hands out the trophies of every year and month that is over: the year's top three from 2026, the month's top player
 -- from January 2027. It waits until noon Central on the 1st, so a game that ended just before midnight and was saved
--- late still counts. Once handed out, a trophy is kept. Safe to run any time: run by pg_cron every 15 minutes.
+-- late still counts. Once handed out, a trophy is kept, and the Tavern Keeper announces it (months first, then the year).
+-- Safe to run any time: run by pg_cron every 15 minutes.
 drop function if exists public.board_awards();  -- the first draft took no argument
 create or replace function public.board_awards(p_now timestamptz default now()) returns int  -- p_now: for testing
 language plpgsql security definer set search_path = public
@@ -3634,15 +3658,6 @@ declare
   done int := 0;
   y int; mo date; t0 timestamptz; t1 timestamptz;
 begin
-  for y in 2026 .. extract(year from now_c)::int - 1 loop
-    t0 := make_timestamp(y, 1, 1, 0, 0, 0) at time zone 'America/Chicago';
-    t1 := make_timestamp(y + 1, 1, 1, 0, 0, 0) at time zone 'America/Chicago';
-    if p_now < t1 + interval '12 hours' or exists (select 1 from public.board_trophies where period = y::text) then continue; end if;
-    insert into public.board_trophies (period, place, user_id, kind, wins, losses)
-      select y::text, b.place, b.user_id, public.year_animal(y), b.wins, b.losses from public.board_top(t0, t1, 3) b
-      on conflict do nothing;
-    done := done + 1;
-  end loop;
   for mo in select generate_series(date '2027-01-01', (date_trunc('month', now_c) - interval '1 month')::date, interval '1 month')::date loop
     t0 := mo::timestamp at time zone 'America/Chicago';
     t1 := (mo + interval '1 month')::timestamp at time zone 'America/Chicago';
@@ -3651,6 +3666,21 @@ begin
       select to_char(mo, 'YYYY-MM'), b.place, b.user_id, public.month_sign(extract(month from mo)::int), b.wins, b.losses
       from public.board_top(t0, t1, 1) b
       on conflict do nothing;
+    if found then
+      insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', public.board_recap_data(to_char(mo, 'YYYY-MM'), t0, t1));
+    end if;
+    done := done + 1;
+  end loop;
+  for y in 2026 .. extract(year from now_c)::int - 1 loop
+    t0 := make_timestamp(y, 1, 1, 0, 0, 0) at time zone 'America/Chicago';
+    t1 := make_timestamp(y + 1, 1, 1, 0, 0, 0) at time zone 'America/Chicago';
+    if p_now < t1 + interval '12 hours' or exists (select 1 from public.board_trophies where period = y::text) then continue; end if;
+    insert into public.board_trophies (period, place, user_id, kind, wins, losses)
+      select y::text, b.place, b.user_id, public.year_animal(y), b.wins, b.losses from public.board_top(t0, t1, 3) b
+      on conflict do nothing;
+    if found then
+      insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', public.board_recap_data(y::text, t0, t1));
+    end if;
     done := done + 1;
   end loop;
   return done;
