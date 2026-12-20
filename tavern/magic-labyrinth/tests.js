@@ -61,7 +61,7 @@ for (let l = 1; l < 20; l++) {
   ok(L.bullSpeed(l) === T.playerSpeed && L.bullsFor(l + 1) >= L.bullsFor(l), `level ${l + 1}: Minotaurs walk at your pace and never get fewer`);
 }
 ok(T.stagger === 5, 'cages open 5 seconds apart');
-ok(!L.isDark(1) && !L.isDark(2) && L.isDark(3) && L.isDark(10), 'lights out from level 3');
+ok(L.isDark(1) && L.isDark(10), 'every level goes dark after the preview');
 
 // 4. a new run and walking: never through a wall, never into a locked cage
 {
@@ -161,10 +161,60 @@ function drinkTest(kind) {
   }
   ok(s.lives === 0 && s.over, 'caught three times: game over, no extra lives');
 }
-{ // on a dark level, a restart skips the preview and is dark at once
-  const s = L.newRun(seeded(4)); s.level = 3; L.startLevel(s, seeded(4));
-  ok(s.dark && s.lightsAt === T.preview && s.bulls[0].openAt === T.preview, 'level 3: full light for the preview, cage opens as the lights go out');
-  L.resetLayout(s, false); ok(s.lightsAt === 0 && s.bulls[0].openAt === T.countdown, 'restart on a dark level: dark at once, normal countdown');
+{ // every level and every restart: 3 seconds of full light, then the torch burns down to nothing; cages 5 seconds apart
+  const s = L.newRun(seeded(4)); s.level = 5; L.startLevel(s, seeded(4));
+  ok(s.lightsAt === 3 && s.bulls[0].openAt === 3 && s.bulls[1].openAt === 8 && s.bulls[2].openAt === 13, 'preview 3 seconds, then a cage every 5 seconds');
+  L.resetLayout(s, false); ok(s.lightsAt === 3, 'a restart gets the preview too');
+  s.t = 1; ok(L.torchReach(s) === Infinity, 'all lit during the preview');
+  s.t = 3.01; ok(Math.abs(L.torchReach(s) - T.torch) < 0.01, 'the torch starts bright');
+  s.t = 3 + T.torchBurn / 2; ok(Math.abs(L.torchReach(s) - T.torch / 2) < 0.01, 'and burns down');
+  s.t = 3 + T.torchBurn + 5; ok(L.torchReach(s) === 0, 'until it goes out');
+}
+{ // sprint: 20% faster, stamina twice as fast; nothing once tired
+  const s = L.newRun(seeded(5)); s.bulls.forEach(b => b.openAt = 1e9);
+  s.sprinting = true; ok(Math.abs(L.playerSpeed(s) - T.playerSpeed * 1.2) < 1e-9, 'Sprint is 20% faster');
+  const a = L.newRun(seeded(6)), b = L.newRun(seeded(6)); a.bulls.forEach(x => x.openAt = 1e9); b.bulls.forEach(x => x.openAt = 1e9);
+  a.food.forEach(f => f.gone = true); b.food.forEach(f => f.gone = true); a.beers.forEach(f => f.gone = true); b.beers.forEach(f => f.gone = true);
+  a.shields.forEach(f => f.gone = true); b.shields.forEach(f => f.gone = true);
+  for (let k = 0; k < 60; k++) { L.step(a, 1 / 60, { want: Math.floor(k / 20) % 4 }, seeded(k)); L.step(b, 1 / 60, { want: Math.floor(k / 20) % 4, sprint: true }, seeded(k)); }
+  const usedA = a.staminaMax - a.stamina, usedB = b.staminaMax - b.stamina;
+  ok(usedB > usedA * 1.9, `sprinting uses stamina about twice as fast (${usedA.toFixed(2)} vs ${usedB.toFixed(2)})`);
+  b.stamina = 0; L.step(b, 1 / 60, { want: 1, sprint: true }, seeded(1)); ok(!b.sprinting && Math.abs(L.playerSpeed(b) - T.playerSpeed * T.tiredMult) < 1e-9, 'tired: Sprint does nothing');
+}
+{ // the stick: pushed into a wall at a corner, he takes the open way nearest to where it points
+  const s = L.newRun(seeded(8)); s.bulls.forEach(b => b.openAt = 1e9);
+  let tested = 0;
+  for (let y = 1; y < H - 1 && tested < 20; y++) for (let x = 1; x < W - 1 && tested < 20; x++) {
+    if (!L.playerCan(s, x, y) || L.playerCan(s, x, y - 1) || !L.playerCan(s, x + 1, y) || L.playerCan(s, x - 1, y)) continue;
+    s.player.tx = x; s.player.ty = y; s.player.p = 0; s.player.dir = -1;
+    L.step(s, 0.05, { x: 0.45, y: -1 }, seeded(1)); // mostly up (a wall), a little right (open)
+    ok(s.player.dir === 1, 'up is a wall: he goes right, the way nearest the stick'); tested++;
+    s.player.tx = x; s.player.ty = y; s.player.p = 0; s.player.dir = -1;
+    L.step(s, 0.05, { x: 0, y: -1 }, seeded(1));
+    ok(s.player.p === 0, 'straight into a wall: he stays put');
+    s.player.tx = x; s.player.ty = y; s.player.p = 0; s.player.dir = -1;
+    L.step(s, 0.05, {}, seeded(1)); ok(s.player.p === 0, 'stick let go: he stays put');
+  }
+  ok(tested > 0, 'found corners to test the stick');
+}
+{ // Swamp Ale: 20% slower and a tomato's worth of stamina
+  const s = L.newRun(seeded(12)); s.stamina = 10; const b = s.beers[0]; b.kind = 'swamp'; b.gone = false;
+  const before = s.stamina; L.step(s, 0, {}, seeded(1));
+  s.player.tx = b.x; s.player.ty = b.y; s.player.p = 0; L.step(s, 1 / 60, {}, seeded(1));
+  ok(b.gone && s.swamp > 0 && Math.abs(L.playerSpeed(s) - T.playerSpeed * 0.8) < 1e-9, 'Swamp Ale is 20% slower');
+  ok(s.stamina > before + s.staminaMax * T.tomatoGive - 1, 'and gives a tomato of stamina');
+  s.sprinting = true; ok(Math.abs(L.playerSpeed(s) - T.playerSpeed * 0.8 * 1.2) < 1e-9, 'Sprint nearly evens it out');
+}
+{ // Mirror Shield: the next Minotaur to touch you is stunned for 5 seconds instead, once
+  const s = L.newRun(seeded(14)); const m = s.shields[0];
+  ok(s.shields.length === 1 && !s.shield, 'one Mirror Shield on the floor each level');
+  s.player.tx = m.x; s.player.ty = m.y; s.player.p = 0; L.step(s, 1 / 60, {}, seeded(1));
+  ok(m.gone && s.shield, 'walking onto it picks it up');
+  const B = s.bulls[0]; B.state = 'out'; B.openAt = 0; B.tx = s.player.tx; B.ty = s.player.ty; B.p = 0; B.dir = -1;
+  L.step(s, 1 / 60, {}, seeded(1));
+  ok(s.lives === 3 && !s.shield && B.stun > 4.9, 'the shield stuns the Minotaur and is used up');
+  L.step(s, 1, {}, seeded(1)); ok(s.lives === 3 && B.tx === s.player.tx && B.ty === s.player.ty, 'a stunned Minotaur stands still and does no harm');
+  run(s, 4.2, -1, seeded(1)); ok(s.lives === 2, 'when the stun wears off, it catches you');
 }
 
 // 7. escaping: 1000 points and a new labyrinth

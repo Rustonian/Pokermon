@@ -16,7 +16,15 @@
   const img = src => { const i = new Image(); i.src = src; return i; };
   const IDIOT = img(ART ? ART.idiot : ROOT + 'emoji/1f92a.png'), BULL = img(ART ? ART.bull : ROOT + 'emoji/1f402.png');
   const FOOD = { tomato: img(ART ? ART.tomato : ROOT + 'emoji/1f345.png'), potion: img(ART ? ART.potion : ROOT + 'emoji/1f9ea.png') };
-  const FOOD_GLOW = { tomato: '#ff6a4a', potion: '#c9a0ff' };
+  const FOOD_GLOW = { tomato: '#ff6a4a', potion: '#6ab8ff' };
+  const MIRROR = img(ART ? ART.mirror : ROOT + 'emoji/1fa9e.png'); // the Mirror Shield card's own icon
+  // the potion is a blue potion: the 🧪 painted blue once it has loaded
+  function bluePotion() {
+    const c = document.createElement('canvas'); c.width = c.height = 144; const x = c.getContext('2d');
+    x.drawImage(FOOD.potion, 0, 0, 144, 144); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.55; x.fillStyle = '#2f7dff'; x.fillRect(0, 0, 144, 144);
+    FOOD.potionBlue = c;
+  }
+  if (FOOD.potion.complete && FOOD.potion.naturalWidth) bluePotion(); else FOOD.potion.onload = bluePotion;
   // the Minotaur's head painted blue (Bull's Bane) and pale (Bane wearing off), made once the picture is in
   const tinted = {};
   function tint(color, a) {
@@ -118,6 +126,8 @@
     chomp: () => { tone(500, 0.05, 'square', 0.05, 300); tone(420, 0.06, 'square', 0.05, 250, 0.08); },
     potion: () => { [440, 554, 659, 880].forEach((f, i) => tone(f, 0.1, 'sine', 0.06, 0, i * 0.06)); },
     tired: () => { tone(300, 0.4, 'triangle', 0.06, 120); },
+    block: () => { tone(1800, 0.08, 'square', 0.05, 900); tone(1200, 0.2, 'triangle', 0.06, 600, 0.05); },
+    out: () => { tone(220, 0.5, 'sine', 0.05, 60); },
   };
   const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
   function soundUi() {
@@ -128,7 +138,7 @@
   soundUi();
 
   // ---------- the run ----------
-  let s = null, want = -1, playing = false, best = 0, fx = [], banner = null, clock = 0, lastTick = -1, introAt = -99;
+  let s = null, playing = false, torchOutSaid = false, best = 0, fx = [], banner = null, clock = 0, lastTick = -1, introAt = -99;
   const INTRO = 2.6; // seconds of the big "here you are" show at the start of a level and after each restart
   try { best = +localStorage.getItem('tavern-labyrinth-best') || 0; } catch (e) { }
   const rnd = Math.random;
@@ -146,10 +156,9 @@
   function levelBanner() {
     const n = G.bullsFor(s.level);
     say('Level ' + s.level, n === 1 ? 'One Minotaur' : n + ' Minotaurs', 1.8);
-    if (s.dark) setTimeout(() => { if (s && s.t < s.lightsAt) say('Learn the way', 'The torches go out soon', 1.6, '#cdbfe0'); }, 1700);
   }
   function start() {
-    s = G.newRun(rnd); want = -1; fx = []; playing = true; mazeFor = null;
+    s = G.newRun(rnd); fx = []; playing = true; mazeFor = null;
     // playtest: add ?level=5 to the address to start on a later level
     const lv = +new URLSearchParams(location.search).get('level');
     if (lv > 1) { s.level = Math.min(lv, 30); G.startLevel(s, rnd); }
@@ -182,6 +191,12 @@
     } else if (e.type === 'tired') {
       SFX.tired(); const me = G.pos(s.player);
       fx.push({ kind: 'text', x: (me.x + 0.5) * TS, y: (me.y + 0.5) * TS - 16, text: 'Tired!', color: '#ff7a5a', born: clock, life: 1.4 });
+    } else if (e.type === 'shield') {
+      SFX.potion(); fx.push({ kind: 'text', x: px, y: py - 10, text: 'Mirror Shield', color: '#cfe6ff', born: clock, life: 1.3 });
+      fx.push({ kind: 'ring', x: px, y: py, color: '#cfe6ff', born: clock, life: 0.5 });
+    } else if (e.type === 'block') {
+      SFX.block(); fx.push({ kind: 'text', x: px, y: py - 12, text: 'Stunned!', color: '#cfe6ff', born: clock, life: 1.3 });
+      fx.push({ kind: 'ring', x: px, y: py, color: '#ffffff', born: clock, life: 0.5 });
     } else if (e.type === 'slay') {
       SFX.slay(); fx.push({ kind: 'text', x: px, y: py - 6, text: '+' + e.points, color: '#8fc0ff', born: clock, life: 1.1 });
       fx.push({ kind: 'ring', x: px, y: py, color: '#8fc0ff', born: clock, life: 0.45 });
@@ -190,34 +205,52 @@
       const l = $('lives'); l.classList.remove('hit'); void l.offsetWidth; l.classList.add('hit');
     } else if (e.type === 'escape') { SFX.escape(); say('Escaped!', '+' + e.points, T.escapePause, '#9be36a'); }
     else if (e.type === 'open') { SFX.open(); fx.push({ kind: 'ring', x: px, y: py, color: '#ff6a4a', born: clock, life: 0.6 }); }
-    else if (e.type === 'dark') { SFX.dark(); say('Lights out', '', 1.2, '#cdbfe0'); }
+    else if (e.type === 'dark') { SFX.dark(); say('Torch lit', 'It burns down as you go', 1.4, '#ffd77a'); }
     else if (e.type === 'level') { mazeFor = null; levelBanner(); introAt = clock; }
     else if (e.type === 'restart') { introAt = clock; }
     else if (e.type === 'over') { SFX.over(); gameOver(); }
   }
 
-  // ---------- controls: arrow keys or WASD, the stone cross, or a swipe on the screen ----------
-  const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
+  // ---------- controls: hold the joystick (or arrow keys / WASD) the way you want to go; hold Sprint (or Shift) ----------
+  // He goes the way the stick points. Pushed toward a wall at a turning, he takes the open way nearest the stick.
+  // Let go and he stops at the next tile.
+  const stick = { x: 0, y: 0 }, held = new Set();
+  let sprintHeld = false, sprintTouch = false, stickId = null;
+  const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowRight: [1, 0], KeyD: [1, 0], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0] };
+  const stickEl = $('stick'), knob = $('knob'), sprintEl = $('sprint');
+  function knobUi() {
+    const r = stickEl.getBoundingClientRect().width / 2 * 0.42;
+    knob.style.setProperty('--kx', (stick.x * r).toFixed(1) + 'px'); knob.style.setProperty('--ky', (stick.y * r).toFixed(1) + 'px');
+    stickEl.classList.toggle('on', stickId !== null);
+  }
   addEventListener('keydown', e => {
-    if (e.code in KEYS) { want = KEYS[e.code]; e.preventDefault(); return; }
+    if (e.code in KEYS) { held.add(e.code); e.preventDefault(); return; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { sprintHeld = true; return; }
     if ((e.code === 'Enter' || e.code === 'Space') && !playing) { e.preventDefault(); start(); }
   });
-  document.querySelectorAll('#pad .key').forEach(b => {
-    b.addEventListener('pointerdown', e => { e.preventDefault(); want = +b.dataset.dir; b.classList.add('on'); });
-    const up = () => b.classList.remove('on');
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
-  });
-  let swipe = null;
-  cv.addEventListener('pointerdown', e => { swipe = { x: e.clientX, y: e.clientY }; });
-  cv.addEventListener('pointermove', e => {
-    if (!swipe) return;
-    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 16) return;
-    want = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
-    swipe = { x: e.clientX, y: e.clientY };
-  });
-  const endSwipe = () => { swipe = null; };
-  cv.addEventListener('pointerup', endSwipe); cv.addEventListener('pointercancel', endSwipe);
+  addEventListener('keyup', e => { held.delete(e.code); if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintHeld = false; });
+  addEventListener('blur', () => { held.clear(); sprintHeld = sprintTouch = false; stickId = null; stick.x = stick.y = 0; knobUi(); });
+  function input() {
+    let x = stick.x, y = stick.y;
+    if (!x && !y) for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
+    return { x, y, sprint: sprintHeld || sprintTouch };
+  }
+  function aim(e) {
+    const b = stickEl.getBoundingClientRect(), r = b.width / 2;
+    let x = (e.clientX - b.left - r) / (r * 0.55), y = (e.clientY - b.top - r) / (r * 0.55);
+    const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    if (m < 0.22) { x = 0; y = 0; } // a small dead zone in the middle
+    stick.x = x; stick.y = y; knobUi();
+  }
+  stickEl.addEventListener('pointerdown', e => { e.preventDefault(); stickId = e.pointerId; try { stickEl.setPointerCapture(e.pointerId); } catch (x) { } aim(e); });
+  stickEl.addEventListener('pointermove', e => { if (e.pointerId === stickId) aim(e); });
+  const letGo = e => { if (e.pointerId !== stickId) return; stickId = null; stick.x = stick.y = 0; knobUi(); };
+  stickEl.addEventListener('pointerup', letGo); stickEl.addEventListener('pointercancel', letGo); stickEl.addEventListener('lostpointercapture', letGo);
+  sprintEl.addEventListener('pointerdown', e => { e.preventDefault(); sprintTouch = true; sprintEl.classList.add('on'); try { sprintEl.setPointerCapture(e.pointerId); } catch (x) { } });
+  const sprintUp = () => { sprintTouch = false; sprintEl.classList.remove('on'); };
+  sprintEl.addEventListener('pointerup', sprintUp); sprintEl.addEventListener('pointercancel', sprintUp); sprintEl.addEventListener('lostpointercapture', sprintUp);
+  sprintEl.addEventListener('contextmenu', e => e.preventDefault());
 
   // ---------- drawing ----------
   function drawIcon(im, x, y, size, flip, rot) {
@@ -302,17 +335,20 @@
 
   // darkness: a black sheet with a hole cut where the Idiot's torch shines, and small glows at the wall torches
   let darkLayer = null;
-  function drawDark(me) {
+  function drawDark(me, reach) {
     if (!darkLayer || darkLayer.width !== cv.width || darkLayer.height !== cv.height) { darkLayer = document.createElement('canvas'); darkLayer.width = cv.width; darkLayer.height = cv.height; }
     const d = darkLayer.getContext('2d');
     d.setTransform(1, 0, 0, 1, 0, 0); d.clearRect(0, 0, darkLayer.width, darkLayer.height);
     d.setTransform(scale, 0, 0, scale, 0, 0);
     d.globalCompositeOperation = 'source-over'; d.fillStyle = 'rgba(4,2,8,0.97)'; d.fillRect(0, 0, VW, VH);
     d.globalCompositeOperation = 'destination-out';
-    const r = T.torch * TS * (1 + Math.sin(clock * 9) * 0.02), cx = (me.x + 0.5) * TS, cy = (me.y + 0.5) * TS;
-    let g = d.createRadialGradient(cx, cy, r * 0.35, cx, cy, r);
-    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    d.fillStyle = g; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill();
+    const r = reach * TS * (1 + Math.sin(clock * 9) * 0.02), cx = (me.x + 0.5) * TS, cy = (me.y + 0.5) * TS;
+    let g;
+    if (r > 1) {
+      g = d.createRadialGradient(cx, cy, r * 0.35, cx, cy, r);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = g; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill();
+    }
     for (const t of s.layout.torches) {
       const tx = (t.x + 0.5) * TS, ty = (t.y + 0.5) * TS, tr = TS * 0.8;
       g = d.createRadialGradient(tx, ty, 2, tx, ty, tr); g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -330,15 +366,16 @@
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(mazeLayer, 0, 0); ctx.restore();
 
     const P = s.player, me = G.pos(P), lightsOut = s.dark && s.t >= s.lightsAt && !s.over;
-    const shown = (x, y) => !lightsOut || Math.hypot(x - me.x, y - me.y) <= T.torch - 0.3;
+    const reach = lightsOut ? G.torchReach(s) : Infinity;
+    const shown = (x, y) => !lightsOut || Math.hypot(x - me.x, y - me.y) <= reach - 0.3;
+    const lit = (x, y) => lightsOut ? Math.max(0, Math.min(1, (reach - Math.hypot(x - me.x, y - me.y)) / 0.8)) : 1;
     for (const t of L.torches) drawTorch(t, true);
     drawExit(L);
     for (const b of s.bulls) drawCage(b, b.state !== 'caged');
     // beers: only inside the torchlight once the lights are out
     for (const b of s.beers) {
       if (b.gone || !mugArt[b.kind]) continue;
-      const dist = Math.hypot(b.x - me.x, b.y - me.y);
-      const a = lightsOut ? Math.max(0, Math.min(1, (T.torch - dist) / 0.8)) : 1;
+      const a = lit(b.x, b.y);
       if (a <= 0) continue;
       const bx = (b.x + 0.5) * TS, by = (b.y + 0.5) * TS + Math.sin(clock * 3 + b.x) * 1.2;
       ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = MUGS[b.kind].glow; ctx.shadowBlur = 8;
@@ -347,12 +384,18 @@
     // tomatoes and potions, also only inside the torchlight once the lights are out
     for (const f of s.food) {
       if (f.gone) continue;
-      const dist = Math.hypot(f.x - me.x, f.y - me.y);
-      const a = lightsOut ? Math.max(0, Math.min(1, (T.torch - dist) / 0.8)) : 1;
+      const a = lit(f.x, f.y);
       if (a <= 0) continue;
       ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = FOOD_GLOW[f.kind]; ctx.shadowBlur = 7;
-      drawIcon(FOOD[f.kind], (f.x + 0.5) * TS, (f.y + 0.5) * TS + Math.sin(clock * 3 + f.y) * 1.2, 17);
+      drawIcon(f.kind === 'potion' ? (FOOD.potionBlue || FOOD.potion) : FOOD[f.kind], (f.x + 0.5) * TS, (f.y + 0.5) * TS + Math.sin(clock * 3 + f.y) * 1.2, 17);
       ctx.restore();
+    }
+    // the Mirror Shield, waiting on the floor
+    for (const m of s.shields) {
+      const a = m.gone ? 0 : lit(m.x, m.y);
+      if (a <= 0) continue;
+      ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = '#cfe6ff'; ctx.shadowBlur = 8 + 4 * Math.sin(clock * 4);
+      drawIcon(MIRROR, (m.x + 0.5) * TS, (m.y + 0.5) * TS + Math.sin(clock * 3 + m.x) * 1.2, 18); ctx.restore();
     }
     // the Minotaurs
     for (const b of s.bulls) {
@@ -362,8 +405,14 @@
       const size = b.state === 'out' ? 27 : 23;
       if (b.state !== 'reform' && shown(q.x, q.y)) halo((q.x + 0.5) * TS, (q.y + 0.5) * TS, b.scared ? '90,150,255' : '255,60,40', b.state === 'out' ? 1 : 0.7);
       ctx.save(); if (b.state === 'reform') ctx.globalAlpha = 0.35;
-      drawIcon(bullImage(b), (q.x + 0.5) * TS, (q.y + 0.5) * TS + bob, size, facing);
+      drawIcon(bullImage(b), (q.x + 0.5) * TS, (q.y + 0.5) * TS + (b.stun > 0 ? 0 : bob), size, facing, b.stun > 0 ? Math.sin(clock * 20) * 0.08 : 0);
       ctx.restore();
+      if (b.stun > 0 && shown(q.x, q.y)) { // stunned: little stars go round its head
+        for (let k = 0; k < 3; k++) {
+          const a = clock * 4 + k * 2.1, sx = (q.x + 0.5) * TS + Math.cos(a) * 11, sy = (q.y + 0.5) * TS - 13 + Math.sin(a) * 3;
+          ctx.fillStyle = '#fff3a0'; ctx.font = '700 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✦', sx, sy);
+        }
+      }
       if (b.state !== 'out') drawCage(b, false);
     }
     // the Village Idiot
@@ -375,6 +424,15 @@
     if (caught) { const k = 1 - Math.max(0, s.pause) / T.caughtPause; rot = k * 9; size = 27 * (1 - k * 0.5); }
     if (won) { const k = 1 - Math.max(0, s.pause) / T.escapePause; size = 27 * (1 - k * 0.9); py -= k * 6; }
     if (!caught && !won) halo(px, py, '255,220,110', 1.15);
+    if (s.shield && !caught && !won) { // holding the Mirror Shield: a silver ring round him
+      ctx.strokeStyle = `rgba(220,236,255,${0.55 + 0.3 * Math.sin(clock * 6)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.stroke();
+      drawIcon(MIRROR, px - 13, py + 9, 11);
+    }
+    if (s.sprinting && P.moving && !caught && !won) for (let k = 1; k <= 3; k++) { // dust behind him
+      const u = (clock * 3 + k / 3) % 1;
+      ctx.fillStyle = `rgba(200,180,150,${0.4 * (1 - u)})`; ctx.beginPath();
+      ctx.arc(px - (P.dir >= 0 ? G.DX[P.dir] : 0) * (8 + u * 10), py + 8 - u * 3, 2 + u * 2, 0, Math.PI * 2); ctx.fill();
+    }
     if (s.rage > 0 && P.moving) for (let k = 3; k >= 1; k--) {
       const bx = px - (P.dir >= 0 ? G.DX[P.dir] : 0) * k * 6, by = py - (P.dir >= 0 ? G.DY[P.dir] : 0) * k * 6;
       ctx.save(); ctx.globalAlpha = 0.14 * (4 - k); drawIcon(IDIOT, bx, by, size, P.dir === 3); ctx.restore();
@@ -388,7 +446,7 @@
     if (s.swamp > 0 && Math.floor(clock * 2) % 3 === 0) { ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#d8c48a'; ctx.fillText('hic!', px + 13, py - 13); }
 
     if (lightsOut) {
-      drawDark(me);
+      drawDark(me, reach);
       // what still shows in the dark: the exit's glow, and the Minotaurs' red eyes
       ctx.save(); ctx.globalAlpha = 0.35 + 0.15 * Math.sin(clock * 3); drawExit(L); ctx.restore();
       for (const b of s.bulls) {
@@ -402,6 +460,10 @@
     intro((me.x + 0.5) * TS, (me.y + 0.5) * TS);
     // the beers you are under, in the corner
     let cx = 6;
+    if (s.shield) {
+      ctx.fillStyle = '#000000a8'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, 5, 22, 18, 6) : ctx.rect(cx, 5, 22, 18); ctx.fill();
+      drawIcon(MIRROR, cx + 11, 14, 15); cx += 26;
+    }
     for (const [k, left, max] of [['rage', s.rage, T.rageTime], ['swamp', s.swamp, T.swampTime], ['bane', s.bane, T.baneTime]]) {
       if (left <= 0) continue;
       ctx.fillStyle = '#000000a8'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, 5, 64, 18, 6) : ctx.rect(cx, 5, 64, 18); ctx.fill();
@@ -452,7 +514,12 @@
     const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
     if (s && playing) {
       const sub = Math.ceil(dt / (1 / 120));
-      for (let k = 0; k < sub && !s.over; k++) G.step(s, dt / sub, { want }, rnd);
+      const inp = input();
+      for (let k = 0; k < sub && !s.over; k++) G.step(s, dt / sub, inp, rnd);
+      sprintEl.classList.toggle('off', s.stamina <= 0);
+      const reach = G.torchReach(s);
+      if (reach === 0 && !torchOutSaid) { torchOutSaid = true; SFX.out(); say('Your torch is out', 'Find the way in the dark', 1.6, '#cdbfe0'); }
+      if (reach > 0) torchOutSaid = false;
       const ev = s.events.splice(0); for (const e of ev) handle(e);
       // the cage ticks in its last three seconds
       for (const b of s.bulls) if (b.state === 'caged') { const left = Math.ceil(b.openAt - s.t); if (left <= 3 && left >= 1 && left !== lastTick && !(s.dark && s.t < s.lightsAt && b.openAt - s.t > 3)) { lastTick = left; SFX.tick(); } }
@@ -461,7 +528,6 @@
     if (cv.width > 1) draw();
     requestAnimationFrame(frame);
   }
-  addEventListener('pointerup', () => document.querySelectorAll('#pad .key.on').forEach(b => b.classList.remove('on')));
   window.MAGIC_LABYRINTH_NOW = () => s; // for playtesting from the browser console
   fit(); hud(); requestAnimationFrame(frame);
 })();

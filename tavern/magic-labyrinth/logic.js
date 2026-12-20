@@ -19,24 +19,28 @@
     // Minotaurs walk at your normal pace on every level (Dec 20): what grows is how many there are
     chase: 0.55,           // how often a Minotaur takes the turn toward you at a junction (the same every level)
     loops: 0.14,           // share of the leftover inner walls knocked out so the labyrinth has loops
-    countdown: 3,          // seconds before the first cage opens (levels 1 and 2, and every restart)
-    preview: 4,            // from level darkFrom: seconds of full light at the start of a level, then the cage opens
-    darkFrom: 3,           // the first level with the lights out
+    preview: 3,            // every level and every restart: the whole labyrinth lit for this long, then the first cage opens
+    darkFrom: 1,           // every level goes dark after the preview (Dec 20)
     stagger: 5,            // seconds between one cage opening and the next
-    torch: 2.6,            // how far the Idiot's torchlight reaches, in tiles
+    torch: 5,              // the torch's reach (tiles) when it is lit, right after the preview
+    torchBurn: 45,         // seconds for it to burn down from that to nothing
     beersFirst: 3,         // beers on level 1
     beersPerLevel: 0.5,    // one more every two levels
     beersMax: 7,
     // stamina: walking uses it up. Run out and you walk at half speed until you eat or drink something.
-    staminaPerPath: 2,     // a full bar lasts twice the shortest walk from spawn to exit
-    staminaMin: 40,        // but never fewer tiles than this
+    staminaPerPath: 2.4,   // a full bar lasts 2.4 times the shortest walk from spawn to exit (20% more than before, Dec 20)
+    staminaMin: 48,        // but never fewer tiles than this
     tiredMult: 0.5,
+    sprintMult: 1.2,       // holding Sprint: 20% faster, and stamina goes twice as fast
+    sprintDrain: 2,
+    shields: 1,            // Mirror Shield: one per level. Hold it and the next Minotaur to touch you is stunned instead
+    stun: 5,
     tomatoes: 3,           // each level: tomatoes (+tomatoGive of a full bar) and potions (fill it up)
     tomatoGive: 0.3,
     potions: 1,
     mix: { rage: 0.4, bane: 0.3, swamp: 0.3 }, // the odds of each beer (at least one Bull's Bane every level)
     rageTime: 6, rageMult: 1.55,   // Rage Draught: faster
-    swampTime: 5, swampMult: 0.55, // Swamp Ale: slower
+    swampTime: 5, swampMult: 0.8,  // Swamp Ale: a little slower (Sprint evens it out) and as much stamina as a tomato
     baneTime: 7, baneFlash: 2,     // Bull's Bane: every Minotaur out of its cage turns blue and runs
     scaredMult: 0.6,               // a blue Minotaur's speed
     reform: 5,             // seconds a slain Minotaur sits back in its cage before it breaks out again
@@ -182,6 +186,18 @@
         if (!list.length) break;
         const f = pick(list); food.push({ x: f[0], y: f[1], kind });
       }
+      // the Mirror Shield: on the floor somewhere away from the spawn, clear of everything else
+      const shields = [];
+      for (let k = 0; k < TUNE.shields; k++) {
+        const list = floor.filter(f => {
+          const i = idx(f[0], f[1]);
+          if (fromSpawn[i] < 6 || (f[0] === exit[0] && f[1] === exit[1])) return false;
+          if (cages.some(g => g[0] === f[0] && g[1] === f[1])) return false;
+          return ![].concat(beers, food, shields).some(b => Math.abs(b.x - f[0]) + Math.abs(b.y - f[1]) < 3);
+        });
+        if (!list.length) break;
+        const f = pick(list); shields.push({ x: f[0], y: f[1] });
+      }
       // torches: a few wall faces next to a hallway, just for looks and landmarks
       const torches = [];
       for (let k = 0; k < 40 && torches.length < 5; k++) {
@@ -190,7 +206,7 @@
         if (torches.some(o => Math.abs(o.x - f[0]) + Math.abs(o.y - f[1]) < 7)) continue;
         torches.push({ x: f[0], y: f[1] - 1 });
       }
-      return { level, tiles: t, spawn: { x: spawn[0], y: spawn[1] }, exit: { x: exit[0], y: exit[1] }, cages: cages.map(c => ({ x: c[0], y: c[1] })), beers, food, torches, toExit,
+      return { level, tiles: t, spawn: { x: spawn[0], y: spawn[1] }, exit: { x: exit[0], y: exit[1] }, cages: cages.map(c => ({ x: c[0], y: c[1] })), beers, food, shields, torches, toExit,
         stamina: Math.max(TUNE.staminaMin, Math.round(toExit * TUNE.staminaPerPath)) };
     }
   }
@@ -210,13 +226,14 @@
     const L = s.layout;
     s.t = 0; s.pause = 0; s.pending = ''; s.fresh = fresh;
     s.dark = isDark(s.level);
-    s.lightsAt = s.dark ? (fresh ? TUNE.preview : 0) : Infinity; // when the lights go out
-    const first = s.dark && fresh ? TUNE.preview : TUNE.countdown;
+    s.lightsAt = s.dark ? TUNE.preview : Infinity; // when the lights go out and the torch is lit
+    const first = TUNE.preview;
     s.player = { tx: L.spawn.x, ty: L.spawn.y, p: 0, dir: -1, want: -1, moving: false };
     s.beers = L.beers.map(b => ({ x: b.x, y: b.y, kind: b.kind, gone: false }));
     s.food = L.food.map(b => ({ x: b.x, y: b.y, kind: b.kind, gone: false }));
     s.staminaMax = L.stamina; s.stamina = L.stamina; // a full bar at the start of every level and every restart
-    s.bulls = L.cages.map((c, i) => ({ id: i, cage: c, tx: c.x, ty: c.y, p: 0, dir: -1, state: 'caged', openAt: first + i * TUNE.stagger, scared: false }));
+    s.bulls = L.cages.map((c, i) => ({ id: i, cage: c, tx: c.x, ty: c.y, p: 0, dir: -1, state: 'caged', openAt: first + i * TUNE.stagger, scared: false, stun: 0 }));
+    s.shields = L.shields.map(b => ({ x: b.x, y: b.y, gone: false })); s.shield = false; s.sprinting = false;
     s.rage = 0; s.swamp = 0; s.bane = 0; s.chain = 0;
     s.field = null; s.fieldAt = -1;
   }
@@ -250,13 +267,14 @@
     let m = 1;
     if (s.rage > 0) m = TUNE.rageMult; else if (s.swamp > 0) m = TUNE.swampMult;
     if (s.stamina <= 0) m *= TUNE.tiredMult;
+    else if (s.sprinting) m *= TUNE.sprintMult;
     return TUNE.playerSpeed * m;
   }
 
   function drink(s, beer) {
     beer.gone = true;
     if (beer.kind === 'rage') { s.rage = TUNE.rageTime; s.swamp = 0; }
-    else if (beer.kind === 'swamp') { s.swamp = TUNE.swampTime; s.rage = 0; }
+    else if (beer.kind === 'swamp') { s.swamp = TUNE.swampTime; s.rage = 0; s.stamina = Math.min(s.staminaMax, s.stamina + s.staminaMax * TUNE.tomatoGive); }
     else {
       s.bane = TUNE.baneTime; s.chain = 0;
       for (const b of s.bulls) if (b.state === 'out') {
@@ -308,17 +326,23 @@
     s.rage = Math.max(0, s.rage - dt); s.swamp = Math.max(0, s.swamp - dt);
     if (s.bane > 0) { s.bane = Math.max(0, s.bane - dt); if (s.bane === 0) { for (const b of s.bulls) b.scared = false; s.chain = 0; } }
 
-    // the Idiot
+    // the Idiot. The stick (input.x, input.y, each -1 to 1) or a direction (input.want) says where to go.
     const P = s.player;
-    P.want = input && input.want >= 0 ? input.want : -1;
+    let jx = 0, jy = 0;
+    if (input && input.want >= 0) { jx = DX[input.want]; jy = DY[input.want]; }
+    else if (input && (input.x || input.y)) { const m = Math.hypot(input.x, input.y); jx = input.x / m; jy = input.y / m; }
+    s.sprinting = !!(input && input.sprint) && s.stamina > 0;
+    // the way the stick points most, of the ways open from here (a wall in front: the nearest open way to the stick)
+    const lean = d => jx * DX[d] + jy * DY[d];
+    P.want = P.dir >= 0 && P.p > 0 && lean(OPP[P.dir]) > 0.5 ? OPP[P.dir] : -1; // turn round halfway between tiles
     const fromX = P.tx + (P.dir >= 0 ? DX[P.dir] * P.p : 0), fromY = P.ty + (P.dir >= 0 ? DY[P.dir] * P.p : 0);
     advance(P, playerSpeed(s) * dt, e => {
-      if (e.want >= 0 && playerCan(s, e.tx + DX[e.want], e.ty + DY[e.want])) return e.want;
-      if (e.dir >= 0 && playerCan(s, e.tx + DX[e.dir], e.ty + DY[e.dir])) return e.dir;
-      return -1;
+      let best = -1, score = 0.15; // let go of the stick, or push straight into a wall: he stands still
+      for (let d = 0; d < 4; d++) if (playerCan(s, e.tx + DX[d], e.ty + DY[d]) && lean(d) > score) { score = lean(d); best = d; }
+      return best;
     }, true);
     const moved = pos(P), walked = Math.abs(moved.x - fromX) + Math.abs(moved.y - fromY);
-    if (s.stamina > 0) { s.stamina = Math.max(0, s.stamina - walked); if (s.stamina === 0) s.events.push({ type: 'tired' }); }
+    if (s.stamina > 0) { s.stamina = Math.max(0, s.stamina - walked * (s.sprinting ? TUNE.sprintDrain : 1)); if (s.stamina === 0) s.events.push({ type: 'tired' }); }
     const at = tileOf(P);
     for (const f of s.food) if (!f.gone && f.x === at.x && f.y === at.y) {
       f.gone = true;
@@ -326,6 +350,7 @@
       s.events.push({ type: 'eat', kind: f.kind, x: f.x, y: f.y });
     }
     for (const b of s.beers) if (!b.gone && b.x === at.x && b.y === at.y) drink(s, b);
+    for (const m of s.shields) if (!m.gone && m.x === at.x && m.y === at.y) { m.gone = true; s.shield = true; s.events.push({ type: 'shield', x: m.x, y: m.y }); }
     if (at.x === s.layout.exit.x && at.y === s.layout.exit.y) {
       s.score += TUNE.levelPoints; s.escaped++;
       s.events.push({ type: 'escape', points: TUNE.levelPoints, level: s.level });
@@ -345,6 +370,7 @@
         if (t.x !== b.cage.x || t.y !== b.cage.y) { b.state = 'caged'; b.openAt = s.t + TUNE.reform; }
         continue;
       }
+      if (b.stun > 0) { b.stun = Math.max(0, b.stun - dt); continue; } // stunned by the Mirror Shield: stands there, harmless
       const speed = bullSpeed(s.level) * (b.scared ? TUNE.scaredMult : 1);
       advance(b, speed * dt, e => bullChoose(s, e, rnd), false);
       const q = pos(b);
@@ -354,6 +380,9 @@
           s.score += pts; s.slain++;
           s.events.push({ type: 'slay', points: pts, x: q.x, y: q.y, id: b.id });
           b.state = 'reform'; b.scared = false; b.tx = b.cage.x; b.ty = b.cage.y; b.p = 0; b.dir = -1;
+        } else if (s.shield) {
+          s.shield = false; b.stun = TUNE.stun;
+          s.events.push({ type: 'block', x: q.x, y: q.y, id: b.id });
         } else {
           s.lives--;
           s.events.push({ type: 'caught', x: me.x, y: me.y, lives: s.lives });
@@ -365,7 +394,13 @@
     return s;
   }
 
-  const api = { CELLS, TILES, TUNE, BEERS, DX, DY, OPP, idx, bullsFor, bullSpeed, chaseOdds, beersFor, isDark,
+  // how far the torch reaches right now (tiles): everything lit during the preview, then it burns down to nothing
+  function torchReach(s) {
+    if (!s.dark || s.t < s.lightsAt) return Infinity;
+    return Math.max(0, TUNE.torch * (1 - (s.t - s.lightsAt) / TUNE.torchBurn));
+  }
+
+  const api = { torchReach, CELLS, TILES, TUNE, BEERS, DX, DY, OPP, idx, bullsFor, bullSpeed, chaseOdds, beersFor, isDark,
     makeMaze, distances, makeLayout, newRun, startLevel, resetLayout, step, pos, tileOf, playerCan, floorAt, lockedCage, advance, playerSpeed };
   if (typeof window !== 'undefined') window.MAGIC_LABYRINTH = api;
   if (typeof module !== 'undefined') module.exports = api;
