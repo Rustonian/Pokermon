@@ -61,7 +61,7 @@
         if (atk.effect === 'train') score += 14;
         if (atk.effect === 'rewind') score += (E.rewinds(st, p)[0] || { n: 0 }).n / 2;
         if (atk.healAll) score += alive(P).filter(c => c.dmg).length * 6;
-        if (atk.recharge || atk.pairDiscard) score += atk.recharge ? -15 : 4;
+        if (atk.recharge || atk.pairDiscard || atk.foeDiscard) score += atk.recharge ? -15 : 4;
         if (E.uncharged(me, atk)) score += hpLeft(me) > 50 ? 48 : 10; // charging is worth a turn while he is healthy enough to live to use it
         if (atk.drain && d > 0) score += Math.min(atk.drain, me.dmg) / 2;
         if (d > 0 && def(t).thorns) score -= def(t).thorns >= hpLeft(me) ? 200 : def(t).thorns / 2;

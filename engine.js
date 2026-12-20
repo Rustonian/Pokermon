@@ -168,6 +168,16 @@
     return { pairs: Object.values(n).reduce((t, k) => t + Math.floor(k / 2), 0), pair: top >= 2, trips: top >= 3, faces: cs.filter(c => FACES.includes(c.r)).length,
       run: inRow(cs), flush: suits.some(x => x.length >= 3), sflush: suits.some(inRow) };
   }
+  // The poker hand rule (every deck): the best hand among a Player's attached cards adds to any attack that does damage.
+  // Only the best one counts. Flushes and straight flushes earn nothing extra (a class Player's own suit makes a flush too easily).
+  const POKER = [['trips', 30, 'three of a kind', 'Three of a kind'], ['run', 20, 'a run of 3', 'Run of 3'], ['pair', 20, 'a pair', 'Pair']];
+  let pokerOn = true; // tests switch it off to check other rules on their own
+  function setPoker(on) { pokerOn = !!on; }
+  function pokerHand(inst) {
+    if (!pokerOn || !inst || !inst.energy || inst.energy.length < 2) return null;
+    const h = handOf(inst), x = POKER.find(k => h[k[0]]);
+    return x ? { key: x[0], n: x[1], why: x[2], name: x[3] } : null;
+  }
   // is player P's Player c fighting beside the Player its bond is with (Command Ship, Destiny)?
   function bonded(P, c) { const b = c && def(c).bond; return b && P && P.bench.some(i => P.chars[i].cid === b.with) ? b : null; }
   function onBench(P, cls) { return P.bench.filter(i => def(P.chars[i]).cls === cls).length; }
@@ -196,6 +206,7 @@
   // Extra damage from abilities, added to any attack that does damage: [{ n, why }]. `T` is the turn (Final Lesson).
   function powerBonus(P, me, T) {
     const out = [], d = def(me), up = [P.arena, ...P.bench].filter(i => i && i !== me.iid).map(i => P.chars[i]);
+    const ph = pokerHand(me); if (ph) out.push({ n: ph.n, why: ph.why });
     if (d.network) { const k = Math.min(d.network.max, d.network.n * up.filter(c => def(c).cls === d.cls).length); if (k) out.push({ n: k, why: 'Network' }); }
     if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: 'Quick Draw' });
     if (d.benchCls) { const k = onBench(P, d.benchCls.cls) * d.benchCls.n; if (k) out.push({ n: k, why: d.ability.split(':')[0] }); }
@@ -1349,9 +1360,9 @@
       if (atk.effect === 'burn') { s.burn = true; s.burnBy = me.iid; log(st, `${shortName(target)} is burned.`); }
       if (atk.effect === 'noretreat') { if (slippery(target)) log(st, `${def(target).ability.split(':')[0]}: ${shortName(target)} can still retreat.`); else { s.noRetreat = true; log(st, `${shortName(target)} can't retreat next turn.`); } }
       if (atk.effect === 'mark') { target.marked = me.iid; log(st, `${shortName(target)} is marked: ${shortName(me)} can attack it anywhere for the rest of the game.`); }
-      if (atk.pairDiscard && target.energy.length && handOf(me).pair) {
+      if (target.energy.length && (atk.foeDiscard || (atk.pairDiscard && handOf(me).pair))) {
         const c = target.energy.reduce((b, x) => cardValue(x) > cardValue(b) ? x : b);
-        target.energy = target.energy.filter(x => x !== c); st.discard.push(c); log(st, `${atk.name}: a pair, so ${shortName(target)} loses ${cardLabel(c)}.`);
+        target.energy = target.energy.filter(x => x !== c); st.discard.push(c); log(st, `${atk.name}: ${atk.foeDiscard ? '' : 'a pair, so '}${shortName(target)} loses ${cardLabel(c)}.`);
       }
       if (atk.effect === 'undo' && target.energy.length) {
         if (times(st, p, 'undo') === 2) spark(st, p, 'ctrl_freak');
@@ -1405,7 +1416,7 @@
     const mine = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
-    if (atk.healAll) for (const c of mine) { const h = heal(st, c, atk.healAll); if (h) log(st, `${shortName(c)} heals ${h}.`); }
+    if (atk.healAll) { const n = atk.healAll + (atk.healAllPerHeart || 0) * me.energy.filter(isHeart).length; for (const c of mine) { const h = heal(st, c, n); if (h) log(st, `${shortName(c)} heals ${h}.`); } }
     if (atk.effect === 'rewind' && st.phase === 'play') { const list = rewinds(st, p), x = list.find(y => y.c.iid === a.healIid) || list[0]; if (x) { const n = heal(st, x.c, x.n); log(st, `${atk.name}: ${shortName(x.c)} heals ${n}.`); if (n >= 50) spark(st, p, 'deja_vu'); } }
     if (atk.effect === 'train') { me.status.train = 1; times(st, p, 'train'); log(st, `${shortName(me)} trains: his attack next turn does 10 more.`); }
     if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const h = heal(st, c, (atk.mend || 30) + (atk.mendPerHeart || 0) * hearts); log(st, `${shortName(c)} heals ${h}.`); if (atk.guard) { me.status.shell = atk.guard; log(st, `${shortName(me)} is guarded: it takes ${atk.guard} less from attacks on ${O.name}'s next turn.`); } }
@@ -1614,7 +1625,7 @@
     return { byId, decks };
   }
 
-  const api = { SPACE_KO, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { SPACE_KO, POKER, pokerHand, setPoker, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

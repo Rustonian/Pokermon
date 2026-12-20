@@ -137,13 +137,13 @@
     // Hercules: half god, all muscle
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, paper: 61, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
-      { name: 'Vanity Flex', dmg: 0, total: 0, min: 0, text: 'Does nothing' },
+      { name: 'Vanity Flex', dmg: 10, total: 0, min: 0 },
       { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, discard: 2, text: 'Does 10 more for every card attached to him, up to 100. Then discard 2 attached cards' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, paper: 54, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, rest: true, text: "Move 1 attached card from the opposing Arena Player to this one. Deals 20 to itself. Can't be used again on your next turn" },
-      { name: 'Cannonball', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
+      { name: 'Cannonball', dmg: 30, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, paper: 43, benchArmor: 10,
       ability: 'Sanctuary: while he is on your Bench, your Bench Players take 10 less from attacks', attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
@@ -162,7 +162,7 @@
     { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1, paper: 64,
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
-      { name: 'Zeitgeist Hypnosis', dmg: 50, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
+      { name: 'Zeitgeist Hypnosis', dmg: 40, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
     // The joker in the pack. Last Laugh: `lastLaugh`.
     { id: 'jester', icon: '🃏', name: 'Jester', cls: 'cunning', hp: 80, retreat: 0, paper: 52, lastLaugh: 30,
       ability: 'Last Laugh: when an attack knocks him out, the attacker takes 30', attacks: [
@@ -170,7 +170,7 @@
       { name: 'Pie in the Face', dmg: 40, total: 14, min: 8, effect: 'dazzle', text: "Flip a coin: heads, the target can't attack next turn" } ] },
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, paper: 33, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be used again on your next turn" },
-      { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
+      { name: 'Shiv', dmg: 50, total: 18, min: 10 } ] },
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1, paper: 72,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 10, total: 0, min: 0, effect: 'pestilence', text: 'Infects the target' },
@@ -188,29 +188,29 @@
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '🧟', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, paper: 48, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'pestilence', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
-      { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
+      { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, foeDiscard: true, text: 'Does 10 more for every heart card attached to him. The acid melts the highest card attached to the target: it is discarded' } ] },
     // A new Player, not the old Zombie Barbarian (that id is Zombie's). Blood Feud: `feud: { vs: 'barbarian', n: 30 }`.
     { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', cls: 'royal', hp: 80, retreat: 1, paper: 33, feud: { vs: 'barbarian', n: 30 },
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
-      { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, effect: 'pestilence', text: 'Does 20 more for every heart card attached to him. Infects the target' },
+      { name: 'Grave Axe', dmg: 40, total: 12, min: 0 },
       { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free, and he is good company on the Bench.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, paper: 26, koDraw: 1,
       ability: 'Comic Relief: while he is on your Bench, you draw a card whenever one of your Players is knocked out', attacks: [
-      { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
-      { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
+      { name: 'Stupid Question', dmg: 10, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
+      { name: 'Faceplant', dmg: 30, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
     // Jolly King was called Good King; the id stays 'good_king' so saved games keep working. He moved from Cunning to Classless.
     { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'royal', hp: 100, retreat: 2, paper: 54, attacks: [
       { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
-      { name: 'Righteous Hand', dmg: 60, total: 22, min: 0, pairBonus: [20, 40], text: 'Does 20 more for a pair among his attached cards, 40 more for three of a kind' } ] },
+      { name: 'Righteous Hand', dmg: 60, total: 22, min: 0 } ] },
     // Tavern Keeper was the Christmas Player Stressed Mom; the id stays 'stressed_mom' so saved games keep working. She is in the regular deck now.
     { id: 'stressed_mom', icon: '🍻', name: 'Tavern Keeper', cls: 'royal', hp: 80, retreat: 1, paper: 45, retreatAura: 1,
       ability: 'On the House: while she is on your Bench, your retreats cost 1 card less', attacks: [
-      { name: 'House Stew', dmg: 0, total: 3, min: 0, effect: 'mend', mend: 20, mendPerHeart: 20, text: 'Heal 20 on your most damaged Player, plus 20 for every heart card attached to her' },
-      { name: 'Bar Brawl', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
+      { name: 'House Stew', dmg: 0, total: 3, min: 0, healAll: 20, healAllPerHeart: 10, rest: true, text: "Heal 20 on every one of your Players, plus 10 for every heart card attached to her. Can't be used again on your next turn" },
+      { name: 'Bar Brawl', dmg: 30, total: 24, min: 0, effect: 'benchsplash', splash: 20, perHeart: 10, text: 'Does 10 more for every heart card attached to her. Also 20 to each opposing Bench Player' } ] },
     { id: 'dragon', icon: '🐉', name: 'Dragon', cls: 'royal', hp: 120, retreat: 2, paper: 60, attacks: [
       { name: 'Fire Breath', dmg: 30, total: 10, min: 0, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
-      { name: 'Backdraft', dmg: 120, total: 22, min: 0, charge: true, text: 'Charge-up: the first use only inhales (no damage). Once charged, it does 120. The charge is lost if he leaves the Arena' } ] },
+      { name: 'Backdraft', dmg: 110, total: 22, min: 0, charge: true, text: 'Charge-up: the first use only inhales (no damage). Once charged, it does 110. The charge is lost if he leaves the Arena' } ] },
     { id: 'kraken', icon: '🐙', name: 'Kraken', cls: 'royal', hp: 130, retreat: 3, paper: 58, attacks: [
       { name: 'Tentacles', dmg: 20, total: 10, min: 0, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Undertow', dmg: 50, total: 28, min: 0, effect: 'undertow', text: "If the target survives, it is dragged to its Bench and can't come back to the Arena next turn" } ] },
@@ -266,18 +266,17 @@
     { id: 'sb_battle_mech', icon: '🦿', name: 'Battle Mech', cls: 'magic', hp: 130, retreat: 3, paper: 46.3, event: 'space', attacks: [
       { name: 'Stomp', dmg: 30, total: 10, min: 5, vs: { id: 'sb_kaiju', n: 30 }, text: 'Does 30 more to the Kaiju' },
       { name: 'Missile Barrage', dmg: 80, total: 26, min: 14, effect: 'benchsplash', recharge: true, text: 'Also 10 to each opposing Bench Player. Battle Mech can\'t attack on its next turn' } ] },
-    { id: 'sb_nuclear_reactor', icon: '⚛️', name: 'Nuclear Reactor', cls: 'magic', hp: 120, retreat: 3, paper: 48.2, event: 'space', chain: { atk: 'Meltdown', n: 30 },
-      ability: 'Chain Reaction: Meltdown does 30 more with a run of 3 attached (3 in a row)', attacks: [
+    { id: 'sb_nuclear_reactor', icon: '⚛️', name: 'Nuclear Reactor', cls: 'magic', hp: 120, retreat: 3, paper: 48.2, event: 'space', attacks: [
       { name: 'Radiation Leak', dmg: 20, total: 8, min: 4, effect: 'poison', text: 'Poison: 20 damage each turn until it retreats' },
       { name: 'Meltdown', dmg: 100, total: 30, min: 20, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 30, discard: 1, text: 'Also 20 to every Bench Player on both sides. Deals 30 to itself. Then discard 1 attached card' } ] },
     { id: 'sb_singularity', icon: '🌀', name: 'The Singularity', cls: 'magic', hp: 90, retreat: 1, paper: 46.9, event: 'space', network: { n: 10, max: 30 },
       ability: 'Network: its attacks do 10 more for each other Tech Player still standing on your team, up to 30 more', attacks: [
       { name: 'Recursive Loop', dmg: 20, total: 8, min: 4, effect: 'tarot', text: 'Draw a card' },
-      { name: 'Runaway Code', dmg: 50, total: 18, min: 10, runBonus: 20, text: 'Does 20 more with a run of 3 attached (3 in a row)' } ] },
+      { name: 'Runaway Code', dmg: 50, total: 18, min: 10 } ] },
     { id: 'sb_mutant_clones', icon: '👥', name: 'Mutant Clones', cls: 'magic', hp: 60, retreat: 1, paper: 46.9, event: 'space', revives: true, reviveFull: true, reviveName: 'Spare Copy',
       ability: 'Spare Copy: once per game, when they are knocked out, they come right back with full HP', attacks: [
       { name: 'Copy Paste', dmg: 20, total: 6, min: 3, effect: 'twinbite', second: 20, text: '20 to the Arena Player and 20 to any other opposing Player' },
-      { name: 'Pile On', dmg: 30, total: 14, min: 8, perPair: 20, text: 'Does 20 more for each pair attached' } ] },
+      { name: 'Pile On', dmg: 40, total: 14, min: 8 } ] },
     { id: 'sb_cyborg', icon: '🦾', name: 'Cyborg', cls: 'magic', hp: 100, retreat: 2, paper: 56.3, event: 'space', armor: 10,
       ability: 'Armor Plating: takes 10 less damage from every attack', attacks: [
       { name: 'Arm Cannon', dmg: 40, total: 12, min: 0, target: 'any', text: 'Can hit any opposing Player, Bench included' },
@@ -324,7 +323,7 @@
     // ---- Outlaw (♠) ----
     { id: 'sb_space_cowboy', icon: '🤠', name: 'Space Cowboy', cls: 'cunning', hp: 100, retreat: 1, paper: 51.3, event: 'space', quickDraw: 20,
       ability: 'Quick Draw: his first attack of the game does 20 more damage', attacks: [
-      { name: 'Straight Shooter', dmg: 30, total: 8, min: 4, runBonus: 20, text: 'Does 20 more with a run of 3 attached (3 in a row)' },
+      { name: 'Straight Shooter', dmg: 30, total: 8, min: 4 },
       { name: 'Long Shot', dmg: 50, total: 18, min: 10, sflushDouble: true, text: 'Double damage with a straight flush attached (3 in a row, all one suit)' } ] },
     { id: 'sb_bounty_hunter', icon: '🎯', name: 'Bounty Hunter', cls: 'cunning', hp: 100, retreat: 1, paper: 46, event: 'space', bounty: 'sb_space_cowboy',
       ability: 'Dead or Alive: when he knocks out the Space Cowboy, you draw an Activity card', attacks: [

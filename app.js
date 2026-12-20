@@ -1757,9 +1757,15 @@
   // marked by the Bounty Hunter's Tracking Dart, for the rest of the game
   const MARK_TIP = 'Marked: the Player that marked it can attack it on the Bench too, for the rest of the game';
   function markIcon(c) { return c.marked ? `<span class="sti" role="img" aria-label="${MARK_TIP}" data-tip="${MARK_TIP}">🎯</span>` : ''; }
+  // the poker hand rule: the best hand among its attached cards, and what it adds to its attacks
+  function pokerIcon(c) {
+    const h = E.pokerHand(c); if (!h) return '';
+    const tip = `${h.name}: its attacks that do damage do ${h.n} more`;
+    return `<span class="sti" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">🃏</span>`;
+  }
   function statusIcons(c) {
     const x = app.view && (app.view.xmas || app.view.space); // an Activity card's status wears that card's icon in this game's deck
-    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${x && E.ACT_BY_ID[s[0]] ? E.act(app.view, s[0]).icon : s[1]}</span>`).join('') + featherIcon(c) + markIcon(c);
+    return pokerIcon(c) + statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${x && E.ACT_BY_ID[s[0]] ? E.act(app.view, s[0]).icon : s[1]}</span>`).join('') + featherIcon(c) + markIcon(c);
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
   function liveDmg(v, owner, iid, a, targetIid, boost) {
@@ -4212,6 +4218,7 @@
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
+      <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Three of a kind +${E.POKER[0][1]}, run of 3 (3 in a row, any suits) +${E.POKER[1][1]}, pair +${E.POKER[2][1]}. Only the best hand counts. Ace is high or low, a Joker is a 10 of any suit, and flushes earn nothing extra. A Player with a hand shows 🃏 on its card.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       ${spaceRulesHtml()}
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
@@ -5384,7 +5391,7 @@
     ],
     roster: [    // renames, class moves, departures; hides itself while empty
       [null, "<b>The deck is 36 Players now</b>, 9 in each class.", '🃏'],
-      ['good_king', "<b>Jolly King</b> is Classless now. <b>Righteous Hand</b> does 20 more for a pair among his attached cards and 40 more for three of a kind."],
+      ['good_king', "<b>Jolly King</b> is Classless now."],
       ['wizard', "<b>Dark Wizard's Black Magic Beam</b> heals him 20 when it lands."],
       ['poison_oak', "<b>Poison Oak</b> has <b>Thorns</b>: whoever hits it with an attack takes 10, every time."],
       ['orc', "<b>War Orc</b> has <b>War Drums</b>: while he is on your Bench, your Arena Player's attacks do 10 more."],
@@ -5393,6 +5400,8 @@
       ['village_idiot', "<b>Village Idiot</b> has <b>Comic Relief</b>: while he is on your Bench, you draw a card whenever one of your Players is knocked out."],
     ],
     rules: [
+      [null, "<b>Poker hands power up your attacks.</b> If the cards attached to a Player make a hand, its attacks that do damage hit harder: three of a kind +30, run of 3 +20, pair +20. Only the best hand counts. Look for 🃏 on the card.", '🃏'],
+      [null, "<b>Card changes.</b> Village Idiot: Stupid Question does 10, Faceplant 30. Demi God's Vanity Flex does 10. Zombie is the only Player that infects, and Acid Vomit melts the target's best card instead of hurting him. Undead Barbarian's Grave Axe is a plain 40. Tavern Keeper: House Stew heals your whole team (not two turns in a row), Bar Brawl no longer hurts her or your Bench. Goblin's Shiv 50. Dragon's Backdraft 110, Pirate Gang's Cannonball 30, Reptilian's Zeitgeist Hypnosis 40. Jolly King's pair bonus is gone: the poker rule covers it.", '⚖️'],
       [null, "<b>Duels in the Tavern.</b> Throw down the gauntlet and anyone in the Tavern can take it up. You say yes or no, then the ranked game starts for you both. The Tavern button glows when a gauntlet is down.", '🧤'],
       [null, "<b>Tomatoes.</b> Tap the tomato under the chat balloon to pelt your opponent's Arena Player. They see it splat on their screen too, and in a saved game they get a notification, at most once an hour.", '🍅'],
       [null, "<b>Live chat in your games.</b> Tap the speech balloon beside the game log to talk with the other player any time, on either turn. A gold number shows when you have new messages.", '💬'],

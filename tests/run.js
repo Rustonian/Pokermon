@@ -394,11 +394,11 @@ function badges(start) {
   { const x = pos('elf', 'elf'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].pk === 0 && x.st.sum.seats[1 - x.p].pk === 0, 'badge: Double Kill', 'a game with no knockouts has a kill count in the summary'); }
   // infection, poison and burn knockouts belong to the Player that gave them; the tick happens when the turn passes
   for (const k of ['infect', 'poison', 'burn']) {
-    const x = pos('demi_god', 'elf'); x.foe.status[k] = true; x.foe.status[k === 'infect' ? 'infectBy' : k + 'By'] = x.me.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+    const x = pos('white_wizard', 'elf'); x.foe.status[k] = true; x.foe.status[k === 'infect' ? 'infectBy' : k + 'By'] = x.me.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
     ok(!e && x.O.ko.includes(x.foe.iid) && pkOf(x, x.me) === 1, 'badge: Double Kill', `a ${k} knockout was not credited to the Player that gave it: ${e}`);
   }
-  { const x = pos('demi_god', 'elf'); x.foe.status.infect = true; x.foe.dmg = E.def(x.foe).hp - 10; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+  { const x = pos('white_wizard', 'elf'); x.foe.status.infect = true; x.foe.dmg = E.def(x.foe).hp - 10; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
     ok(x.O.ko.includes(x.foe.iid) && !x.T.pk && x.T.mk === 1, 'badge: Double Kill', 'an infection from before this change was credited to a Player, or lost its Bomb count'); }
   { const x = pos('poison_oak', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Rash') }, tails); ok(x.foe.status.poisonBy === x.me.iid, 'badge: Double Kill', 'Rash did not mark who poisoned the target'); }
   { const x = pos('zombie_barbarian', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undead Infection') }, tails);
@@ -417,8 +417,8 @@ function badges(start) {
   { const x = pos('pirate_gang', 'minotaur'); x.foe.energy = []; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Plunder') }, tails); ok(!x.T.sf, 'badge: Sticky Fingers', 'Plunder with nothing to take counted a steal'); }
   // Contagious: knockouts by infection, poison or burn
   for (const k of ['infect', 'poison', 'burn']) {
-    const x = pos('demi_god', 'elf'); x.foe.status[k] = true; x.foe.dmg = E.def(x.foe).hp - 10;
-    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+    const x = pos('white_wizard', 'elf'); x.foe.status[k] = true; x.foe.dmg = E.def(x.foe).hp - 10;
+    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
     ok(x.O.ko.includes(x.foe.iid) && x.T.ct === 1, 'badge: Contagious', `a ${k} knockout was not counted (${x.T.ct})`);
   }
   { const x = pos('minotaur', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.ct, 'badge: Contagious', 'an attack knockout was counted'); }
@@ -443,10 +443,10 @@ function badges(start) {
   // Black Death: Street Rat's The Plague knocks out the Jolly King, with the hit itself or later through its infection
   { const x = pos('street_rat', 'good_king', 0, 20); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when The Plague knocked out the Jolly King: ' + e); }
   { const x = pos('street_rat', 'good_king'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(x.foe.status.infect && !x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', 'earned for only infecting the Jolly King'); }
-  { const x = pos('demi_god', 'good_king'); const rat = x.P.chars[x.P.bench[0]]; rat.cid = 'street_rat'; x.foe.status.infect = 2; x.foe.status.infectBy = rat.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when the plague infection knocked out the Jolly King: ' + e); }
-  { const x = pos('demi_god', 'good_king'); const z = x.P.chars[x.P.bench[0]]; z.cid = 'zombie_barbarian'; x.foe.status.infect = true; x.foe.status.infectBy = z.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', "earned when the Zombie's infection knocked out the Jolly King"); }
+  { const x = pos('white_wizard', 'good_king'); const rat = x.P.chars[x.P.bench[0]]; rat.cid = 'street_rat'; x.foe.status.infect = 2; x.foe.status.infectBy = rat.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when the plague infection knocked out the Jolly King: ' + e); }
+  { const x = pos('white_wizard', 'good_king'); const z = x.P.chars[x.P.bench[0]]; z.cid = 'zombie_barbarian'; x.foe.status.infect = true; x.foe.status.infectBy = z.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', "earned when the Zombie's infection knocked out the Jolly King"); }
   { const x = pos('street_rat', 'elf', 0, 20); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', 'earned for knocking out someone other than the Jolly King'); }
   // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
@@ -476,7 +476,7 @@ function badges(start) {
   // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----
   // the attacker keeps 8 plain energy cards plus exactly n heart cards
   const hearts = (x, n) => { const h = x.me.energy.filter(E.isHeart), o = x.me.energy.filter(c => !E.isHeart(c)); ok(h.length >= n, 'rule: hearts set-up', 'not enough hearts to test with'); x.me.energy = o.slice(0, 8).concat(h.slice(0, n)); return x; };
-  for (const [who, atk, base, per] of [['white_wizard', 'Healing Light', 30, 10], ['stressed_mom', 'House Stew', 20, 20]]) for (const n of [0, 1, 2]) {
+  for (const [who, atk, base, per] of [['white_wizard', 'Healing Light', 30, 10], ['stressed_mom', 'House Stew', 20, 10]]) for (const n of [0, 1, 2]) {
     const x = hearts(pos(who, 'coal'), n); x.me.dmg = 70;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
     ok(!e && x.me.dmg === 70 - (base + per * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + per * n}: ${e}`);
@@ -494,8 +494,8 @@ function badges(start) {
   for (const n of [0, 2]) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bar Brawl') }, tails);
-    ok(!e && x.foe.dmg === 20 + 20 * n && x.me.dmg === 20, 'rule: Bar Brawl', `${n} hearts did ${x.foe.dmg} (want ${20 + 20 * n}) and ${x.me.dmg} to herself (want 20): ${e}`);
-    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 20), 'rule: Bar Brawl', 'the Bench damage is no longer a flat 20');
+    ok(!e && x.foe.dmg === 30 + 10 * n && x.me.dmg === 0, 'rule: Bar Brawl', `${n} hearts did ${x.foe.dmg} (want ${30 + 10 * n}) and ${x.me.dmg} to herself (want 0): ${e}`);
+    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 0), 'rule: Bar Brawl', 'the Bench damage is not 20 to theirs and 0 to her own');
   }
   // ----- the 36 Player deck: drain, Thorns, the Bench auras, pairs, charge-up, Last Laugh, Juggle and Undertow -----
   const pass = x => { E.apply(x.st, 1 - x.p, { type: 'draw' }, tails); return E.apply(x.st, 1 - x.p, { type: 'endTurn' }, tails); }; // the other player draws and ends the turn
@@ -511,17 +511,19 @@ function badges(start) {
   { const x = pos('minotaur', 'coal'); x.P.chars[x.P.bench[0]].cid = 'stressed_mom'; ok(E.retreatCost(x.P, x.me) === 1, 'rule: On the House', 'Minotaur\'s retreat does not cost 1 with Tavern Keeper on the Bench');
     const e = E.apply(x.st, x.p, { type: 'retreat', to: x.P.bench[1], cardIds: [x.me.energy[0].id] }, tails); ok(!e && x.P.bench.includes(x.me.iid), 'rule: On the House', 'the cheaper retreat was refused: ' + e); }
   { const x = pos('minotaur', 'coal'); x.me.cid = 'stressed_mom'; x.P.chars[x.P.bench[0]].cid = 'barbarian'; ok(E.retreatCost(x.P, x.me) === 1, 'rule: On the House', 'it worked from the Arena'); }
-  for (const [ranks, want] of [[['K', 'K', 'Q'], 80], [['K', 'K', 'K'], 100], [['K', 'Q', 'A'], 60], [['K', 'K', 'Q', 'Q'], 80]]) {
+  E.setPoker(true); // Righteous Hand is a plain 60 now: the poker hand rule does what its pair bonus did
+  for (const [ranks, want] of [[['K', 'K', 'Q'], 80], [['K', 'K', 'K'], 90], [['K', 'Q', 'A'], 80], [['K', 'K', 'Q', 'Q'], 80], [['K', '9', '4'], 60]]) {
     const x = pos('good_king', 'coal'); const all = x.me.energy.concat(x.st.deck, x.P.hand, x.O.hand); const used = new Set();
     x.me.energy = ranks.map(r => { const c = all.find(c => c.r === r && !used.has(c.id)); used.add(c.id); return c; });
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Righteous Hand') }, tails); ok(!e && x.foe.dmg === want, 'rule: pairs', `${ranks.join(' ')} did ${x.foe.dmg}, not ${want}: ${e}`);
   }
+  E.setPoker(false);
   { const x = pos('dragon', 'coal'); const i = idx(x.me, 'Backdraft');
     ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 0, 'rule: charge-up', 'an uncharged Backdraft shows damage');
     let e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 0 && x.me.status.charge === 'Backdraft' && x.st.turn === 1 - x.p, 'rule: charge-up', `the first use did ${x.foe.dmg} or did not charge: ${e}`);
     e = pass(x); E.apply(x.st, x.p, { type: 'draw' }, tails);
-    ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 120, 'rule: charge-up', 'a charged Backdraft does not show 120');
-    e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 120 && !x.me.status.charge, 'rule: charge-up', `the charged attack did ${x.foe.dmg}, not 120: ${e}`); }
+    ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 110, 'rule: charge-up', 'a charged Backdraft does not show 110');
+    e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 110 && !x.me.status.charge, 'rule: charge-up', `the charged attack did ${x.foe.dmg}, not 110: ${e}`); }
   { const x = pos('dragon', 'coal'); x.me.status.charge = 'Backdraft'; const e = E.apply(x.st, x.p, { type: 'retreat', to: x.P.bench[0], cardIds: x.me.energy.slice(0, 2).map(c => c.id) }, tails); ok(!e && !x.me.status.charge, 'rule: charge-up', 'the charge survived a retreat: ' + e); }
   { const x = pos('barbarian', 'jester', 0, 10); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.me.dmg === 30, 'rule: Last Laugh', `the attacker took ${x.me.dmg}, not 30: ${e}`); }
   { const x = pos('barbarian', 'jester'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(x.me.dmg === 0, 'rule: Last Laugh', 'it went off without a knockout'); }
@@ -679,6 +681,7 @@ console.log(`  Card data: ${D.PLAYERS.length} Players, ${D.ACTIVITIES.length} Ac
 batch('Computer vs computer', N.games, 0, false);
 batch('Computer with made-up moves mixed in', N.chaos, 0.3, false);
 batch('Save and reopen after every move', N.reload, 0.1, true);
+E.setPoker(false); // the single rule checks below each test one rule on its own; the poker hand rule has its own checks at the end
 rules();
 // a Christmas Tournament deal: one Christmas Player each, dealt first, then 4 more with no repeats
 {
@@ -833,10 +836,10 @@ rules();
   { const g = set('ai_overlord', 'crime_boss', { on: 'KD' }); does('Firewall', g, 0, 20 + 20, null); ok(g.A.status.shell === 20, T, 'Firewall does not block 20'); }
   { const g = set('battle_mech', 'kaiju', { on: 'KD' }); does('Stomp on the Kaiju', g, 0, 60); }
   { const g = set('battle_mech', 'dark_lord', { on: 'KD KD' }); does('Missile Barrage', g, 1, 80); ok(g.A.status.tired && g.fb.every(c => c.dmg === 10), T, 'Missile Barrage missed the Bench or did not wind him'); }
-  { const g = set('nuclear_reactor', 'emperor', { on: 'QD KD AD' }); does('Meltdown with a run', g, 1, 130); ok(g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.A.dmg === 30 && g.A.energy.length === 2, T, 'Meltdown: splash, recoil or discard'); }
+  { const g = set('nuclear_reactor', 'emperor', { on: 'QD KD AD' }); does('Meltdown with a run (no Chain Reaction now)', g, 1, 100); ok(g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.A.dmg === 30 && g.A.energy.length === 2, T, 'Meltdown: splash, recoil or discard'); }
   { const g = set('singularity', 'emperor', { on: '9D 10D' }); g.P.ko = []; does('Network, four other Tech', g, 1, 80); }
-  { const g = set('singularity', 'emperor', { on: '9D 10D JD' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Runaway Code with a run', g, 1, 70); }
-  { const g = set('mutant_clones', 'emperor', { on: '5D 5C 9D 9C' }); does('Pile On, two pairs', g, 1, 70); }
+  { const g = set('singularity', 'emperor', { on: '9D 10D JD' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Runaway Code with a run (plain 50 now)', g, 1, 50); }
+  { const g = set('mutant_clones', 'emperor', { on: '5D 5C 9D 9C' }); does('Pile On, two pairs (plain 40 now)', g, 1, 40); }
   { const g = set('mutant_clones', 'emperor', { on: '9D' }); does('Copy Paste', g, 0, 20, { target2: g.fb[0].iid }, true); ok(g.fb[0].dmg === 20, T, 'Copy Paste: the second hit is not 20'); }
   { const g = set('emperor', 'mutant_clones', { on: 'KD QD' }); g.A.energy = K('KD QD'); g.hit(1); ok(g.F.dmg === 0 && g.F.revived && g.O.arena === g.F.iid, T, 'Spare Copy did not bring the Clones back at full HP'); }
   { const g = set('cyborg', 'emperor', { on: 'QS' }); does('Arm Cannon on the Bench, any suit', g, 0, 40, { target: g.fb[0].iid }); }
@@ -862,7 +865,7 @@ rules();
   { const g = set('prophecy', 'emperor', { on: 'KC 2C' }); g.hit(1); ok(g.F.dmg === 0, T, 'Three Omens hit on three tails'); }
   // Outlaw
   { const g = set('space_cowboy', 'emperor', { on: '9S' }); does('Quick Draw', g, 0, 50); ok(g.A.fired, T, 'Quick Draw is not used up'); }
-  { const g = set('space_cowboy', 'emperor', { on: '4S 5D 6S' }); g.A.fired = true; does('Straight Shooter with a run', g, 0, 50); }
+  { const g = set('space_cowboy', 'emperor', { on: '4S 5D 6S' }); g.A.fired = true; does('Straight Shooter with a run (plain 30 now)', g, 0, 30); }
   { const g = set('space_cowboy', 'emperor', { on: '5S 6S 7S' }); does('Long Shot, straight flush, first attack: the most he can do', g, 1, 120); }
   { const g = set('space_cowboy', 'emperor', { on: '5S 6S 7S' }); g.A.fired = true; does('Long Shot with a straight flush', g, 1, 100); }
   { const g = set('space_cowboy', 'emperor', { on: '5S 6S 8S' }); g.A.fired = true; does('Long Shot without one', g, 1, 50); }
@@ -928,6 +931,29 @@ rules();
   { const g = set('rookie_cadet', 'emperor', { on: 'KD', rng: () => 0.1 }); g.hit(0); ok(g.A.status.train === 2, T, 'Training did not start'); g.foe({ type: 'draw' }); g.foe({ type: 'endTurn' }); g.act({ type: 'draw' }); const was = g.F.dmg; g.hit(1); ok(g.F.dmg - was === 70 && !g.A.status.train, T, `Training and Lucky Shot did ${g.F.dmg - was}, not 70`); }
   { const g = set('cantina_owner', 'emperor', { on: 'KH KD' }); does('Bar Fight, one heart', g, 1, 40); ok(g.A.dmg === 20 && g.fb.every(c => c.dmg === 20) && g.b.every(c => !c.dmg), T, 'Bar Fight splash'); }
   { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_cantina_owner'; ok(E.retreatCost(g.P, g.A) === 2, T, 'On the House'); }
+  // ----- the poker hand rule, every deck: the best hand attached adds to an attack that does damage. Pair 20, run of 3 20, three of a kind 30 -----
+  E.setPoker(true);
+  { const P = 'poker hand rule';
+    const axe = (on, n, what) => { const g = set('emperor', 'emperor', { on }); g.A.cid = 'barbarian'; does(P + ': ' + what, g, 0, n); };
+    axe('4C 9C', 40, 'no hand');
+    axe('4C 4H 9C', 60, 'a pair');
+    axe('4C 4D 4H 9C', 70, 'three of a kind (only the best hand counts)');
+    axe('7C 8D 9H', 60, 'a run of 3');
+    axe('7C 8C 9C', 60, 'a straight flush counts only as a run');
+    axe('2C 7C 9C', 40, 'a flush earns nothing');
+    axe('AC 2D 3H', 60, 'Ace low run');
+    axe('QC KD AC', 60, 'Ace high run');
+    axe('10C JK 5C', 60, 'a Joker pairs with a 10');
+    axe('4C 4H 7C 7D', 60, 'two pairs count once');
+    { const g = set('emperor', 'emperor', { on: '4C 4H 9D' }); g.A.cid = 'white_wizard'; g.A.dmg = 30; g.hit(0); ok(g.F.dmg === 0, P, 'a heal with no damage got the bonus'); }
+    { const g = set('emperor', 'emperor', { on: '4C 4H 9C' }); g.A.cid = 'barbarian'; ok(E.pokerHand(g.A).name === 'Pair' && E.pokerHand(g.F) === null, P, 'pokerHand() names the wrong hand'); }
+    // Acid Vomit melts the target's best attached card; House Stew heals the whole team and rests
+    { const g = set('emperor', 'emperor', { on: 'KC QD 9S 2D' }); g.A.cid = 'zombie_barbarian'; g.F.energy = K('5D 9S'); const e = g.hit(1);
+      ok(!e && g.F.energy.length === 1 && g.F.energy[0].r === '5' && g.A.dmg === 0, P, `Acid Vomit: target kept ${g.F.energy.map(c => c.r)}, Zombie took ${g.A.dmg}: ${e}`); }
+    { const g = set('emperor', 'emperor', { on: '5D 9S 2H' }); g.A.cid = 'stressed_mom'; g.A.dmg = 50; g.b[0].dmg = 50; const e = g.hit(0);
+      ok(!e && g.A.dmg === 20 && g.b[0].dmg === 20 && g.A.status.rest && g.A.status.rest.a === 'House Stew', P, `House Stew: she is at ${g.A.dmg} damage, the Bench at ${g.b[0].dmg}, rest ${JSON.stringify(g.A.status.rest)}: ${e}`); }
+  }
+  E.setPoker(false);
   Math.random = realRandom;
   // the summary names the deck, and whole games never use a Classic name
   const words = [...new Set(E.REGULAR.flatMap(p => [p.name, ...p.attacks.map(a => a.name), ...(p.ability ? [p.ability.split(':')[0]] : [])]))];
