@@ -15,6 +15,8 @@
   const ART = window.MAGIC_LABYRINTH_ART || null;
   const img = src => { const i = new Image(); i.src = src; return i; };
   const IDIOT = img(ART ? ART.idiot : ROOT + 'emoji/1f92a.png'), BULL = img(ART ? ART.bull : ROOT + 'emoji/1f402.png');
+  const FOOD = { tomato: img(ART ? ART.tomato : ROOT + 'emoji/1f345.png'), potion: img(ART ? ART.potion : ROOT + 'emoji/1f9ea.png') };
+  const FOOD_GLOW = { tomato: '#ff6a4a', potion: '#c9a0ff' };
   // the Minotaur's head painted blue (Bull's Bane) and pale (Bane wearing off), made once the picture is in
   const tinted = {};
   function tint(color, a) {
@@ -113,6 +115,9 @@
     dark: () => { tone(400, 0.6, 'sine', 0.06, 90); },
     over: () => { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.07, 0, i * 0.22)); },
     tick: () => tone(660, 0.05, 'square', 0.03),
+    chomp: () => { tone(500, 0.05, 'square', 0.05, 300); tone(420, 0.06, 'square', 0.05, 250, 0.08); },
+    potion: () => { [440, 554, 659, 880].forEach((f, i) => tone(f, 0.1, 'sine', 0.06, 0, i * 0.06)); },
+    tired: () => { tone(300, 0.4, 'triangle', 0.06, 120); },
   };
   const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
   function soundUi() {
@@ -132,6 +137,10 @@
     $('level').textContent = s ? s.level : '-';
     $('lives').textContent = s ? '♥'.repeat(Math.max(0, s.lives)) + '♡'.repeat(Math.max(0, T.lives - s.lives)) : '♥♥♥';
     $('best').textContent = Math.max(best, s ? s.score : 0);
+    const k = s ? s.stamina / s.staminaMax : 1, bar = $('stam');
+    $('stamFill').style.width = (k * 100).toFixed(1) + '%';
+    bar.classList.toggle('mid', k < 0.5 && k >= 0.2); bar.classList.toggle('low', k < 0.2); bar.classList.toggle('out', !!s && k <= 0);
+    $('stamWord').textContent = s && k <= 0 ? 'Tired: half speed' : 'Stamina';
   }
   function say(text, sub, secs, color) { banner = { text, sub, until: clock + (secs || 1.6), color: color || '#f2c14e', from: clock }; }
   function levelBanner() {
@@ -166,6 +175,13 @@
       const n = G.BEERS[e.kind];
       fx.push({ kind: 'text', x: px, y: py - 10, text: n.name, color: MUGS[e.kind].glow, born: clock, life: 1.3 });
       fx.push({ kind: 'ring', x: px, y: py, color: MUGS[e.kind].glow, born: clock, life: 0.5 });
+    } else if (e.type === 'eat') {
+      SFX[e.kind === 'potion' ? 'potion' : 'chomp']();
+      fx.push({ kind: 'text', x: px, y: py - 10, text: e.kind === 'potion' ? 'Full stamina' : '+Stamina', color: FOOD_GLOW[e.kind], born: clock, life: 1.2 });
+      fx.push({ kind: 'ring', x: px, y: py, color: FOOD_GLOW[e.kind], born: clock, life: 0.5 });
+    } else if (e.type === 'tired') {
+      SFX.tired(); const me = G.pos(s.player);
+      fx.push({ kind: 'text', x: (me.x + 0.5) * TS, y: (me.y + 0.5) * TS - 16, text: 'Tired!', color: '#ff7a5a', born: clock, life: 1.4 });
     } else if (e.type === 'slay') {
       SFX.slay(); fx.push({ kind: 'text', x: px, y: py - 6, text: '+' + e.points, color: '#8fc0ff', born: clock, life: 1.1 });
       fx.push({ kind: 'ring', x: px, y: py, color: '#8fc0ff', born: clock, life: 0.45 });
@@ -328,6 +344,16 @@
       ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = MUGS[b.kind].glow; ctx.shadowBlur = 8;
       ctx.drawImage(mugArt[b.kind], bx - 10, by - 10, 20, 20); ctx.restore();
     }
+    // tomatoes and potions, also only inside the torchlight once the lights are out
+    for (const f of s.food) {
+      if (f.gone) continue;
+      const dist = Math.hypot(f.x - me.x, f.y - me.y);
+      const a = lightsOut ? Math.max(0, Math.min(1, (T.torch - dist) / 0.8)) : 1;
+      if (a <= 0) continue;
+      ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = FOOD_GLOW[f.kind]; ctx.shadowBlur = 7;
+      drawIcon(FOOD[f.kind], (f.x + 0.5) * TS, (f.y + 0.5) * TS + Math.sin(clock * 3 + f.y) * 1.2, 17);
+      ctx.restore();
+    }
     // the Minotaurs
     for (const b of s.bulls) {
       const q = b.state === 'out' ? G.pos(b) : { x: b.cage.x, y: b.cage.y };
@@ -343,7 +369,8 @@
     // the Village Idiot
     const caught = s.pending === 'restart' || s.pending === 'over', won = s.pending === 'next';
     let rot = 0, size = 27, px = (me.x + 0.5) * TS, py = (me.y + 0.5) * TS;
-    if (P.moving && !s.pause) py -= Math.abs(Math.sin(clock * 14)) * 2.5;
+    const tired = s.stamina <= 0;
+    if (P.moving && !s.pause) py -= Math.abs(Math.sin(clock * (tired ? 7 : 14))) * 2.5;
     if (s.swamp > 0) rot = Math.sin(clock * 5) * 0.28;
     if (caught) { const k = 1 - Math.max(0, s.pause) / T.caughtPause; rot = k * 9; size = 27 * (1 - k * 0.5); }
     if (won) { const k = 1 - Math.max(0, s.pause) / T.escapePause; size = 27 * (1 - k * 0.9); py -= k * 6; }
@@ -354,6 +381,10 @@
     }
     if (s.rage > 0) { ctx.save(); ctx.shadowColor = '#7dff8a'; ctx.shadowBlur = 12; drawIcon(IDIOT, px, py, size, P.dir === 3, rot); ctx.restore(); }
     else drawIcon(IDIOT, px, py, size, P.dir === 3, rot);
+    if (tired && !caught && !won) { // a drop of sweat
+      const u = (clock * 1.5) % 1; ctx.fillStyle = `rgba(140,200,255,${1 - u})`;
+      ctx.beginPath(); ctx.ellipse(px + 12, py - 10 + u * 8, 2, 3, 0, 0, Math.PI * 2); ctx.fill();
+    }
     if (s.swamp > 0 && Math.floor(clock * 2) % 3 === 0) { ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#d8c48a'; ctx.fillText('hic!', px + 13, py - 13); }
 
     if (lightsOut) {

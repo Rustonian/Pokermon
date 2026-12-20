@@ -58,9 +58,9 @@ for (let seed = 1; seed <= 200; seed++) {
 // 3. more Minotaurs and faster ones as the levels go on; dark from level 3
 ok(L.bullsFor(1) === 1 && L.bullsFor(3) === 2 && L.bullsFor(9) === 5 && L.bullsFor(30) === 5, 'Minotaurs: 1 at level 1, 2 at level 3, up to 5');
 for (let l = 1; l < 20; l++) {
-  ok(L.bullSpeed(l + 1) >= L.bullSpeed(l) && L.bullsFor(l + 1) >= L.bullsFor(l), `level ${l + 1} should be no easier than level ${l}`);
+  ok(L.bullSpeed(l) === T.playerSpeed && L.bullsFor(l + 1) >= L.bullsFor(l), `level ${l + 1}: Minotaurs walk at your pace and never get fewer`);
 }
-ok(L.bullSpeed(1) < T.playerSpeed, 'early Minotaurs should be slower than you');
+ok(T.stagger === 5, 'cages open 5 seconds apart');
 ok(!L.isDark(1) && !L.isDark(2) && L.isDark(3) && L.isDark(10), 'lights out from level 3');
 
 // 4. a new run and walking: never through a wall, never into a locked cage
@@ -123,6 +123,27 @@ function drinkTest(kind) {
   for (const B of s.bulls) { if (!B.scared) continue; B.tx = P.tx; B.ty = P.ty; B.p = 0; B.dir = -1; const was = s.score; L.step(s, 1 / 60, { want: -1 }, seeded(5)); got.push(s.score - was); }
   ok(got.length < 2 || (got[0] === 200 && got[1] === 400), 'the second Minotaur on one Bane is worth 400');
 }
+
+// 5b. stamina: walking uses it, empty means half speed, tomatoes top it up, potions fill it
+{
+  const s = L.newRun(seeded(13)); s.bulls.forEach(b => b.openAt = 1e9); s.beers.forEach(b => b.gone = true);
+  ok(s.stamina === s.staminaMax && s.staminaMax >= T.staminaMin, 'a level starts with a full stamina bar');
+  const full = s.stamina; s.food.forEach(f => f.gone = true);
+  for (let k = 0; k < 3000 && s.stamina > 0; k++) L.step(s, 1 / 60, { want: Math.floor(k / 20) % 4 }, seeded(k));
+  ok(s.stamina === 0, 'walking around uses stamina up');
+  ok(Math.abs(L.playerSpeed(s) - T.playerSpeed * T.tiredMult) < 1e-9, 'out of stamina: half speed');
+  for (const kind of ['tomato', 'potion']) {
+    const f = s.food.find(x => x.kind === kind); if (!f) continue;
+    f.gone = false; s.stamina = 0;
+    const d = nextTo(s, f.x, f.y); s.player.tx = f.x - L.DX[d]; s.player.ty = f.y - L.DY[d]; s.player.p = 0; s.player.dir = -1;
+    run(s, 0.6, d, seeded(1));
+    ok(f.gone && s.stamina > 0, kind + ' eaten when walked onto');
+    if (kind === 'tomato') ok(s.stamina <= s.staminaMax * T.tomatoGive + 0.01 && s.stamina > s.staminaMax * T.tomatoGive - 3, 'a tomato gives back part of the bar');
+    else ok(s.stamina > s.staminaMax - 3, 'a potion fills the bar');
+  }
+  L.resetLayout(s, false); ok(s.stamina === full && s.food.every(f => !f.gone), 'a restart brings back full stamina and the food');
+}
+{ const Lo = L.makeLayout(4, seeded(77)); ok(Lo.food.filter(f => f.kind === 'tomato').length === T.tomatoes && Lo.food.filter(f => f.kind === 'potion').length === T.potions, 'each level has its tomatoes and potion'); }
 
 // 6. caught: a life gone, the same labyrinth again with everything back; three times and it is over
 {

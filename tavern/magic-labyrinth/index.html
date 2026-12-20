@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="labyrinth.css?v=1">
+<link rel="stylesheet" href="labyrinth.css?v=2">
 </head>
 <body>
 <main id="lab">
@@ -29,6 +29,8 @@
     <div><span>Lives</span><b id="lives" class="lives">♥♥♥</b></div>
     <div><span>Best</span><b id="best">0</b></div>
   </div>
+
+  <div class="stam" id="stam"><i id="stamFill"></i><span id="stamWord">Stamina</span></div>
 
   <div class="glass">
   <div class="bezel">
@@ -58,13 +60,12 @@
     <div class="pad" id="pad">
       <button class="key up" data-dir="0" type="button" aria-label="Up">▲</button>
       <button class="key left" data-dir="3" type="button" aria-label="Left">◀</button>
-      <div class="hub" aria-hidden="true"></div>
       <button class="key right" data-dir="1" type="button" aria-label="Right">▶</button>
       <button class="key down" data-dir="2" type="button" aria-label="Down">▼</button>
     </div>
   </div>
 </main>
-<script src="logic.js?v=1"></script>
-<script src="labyrinth.js?v=2"></script>
+<script src="logic.js?v=2"></script>
+<script src="labyrinth.js?v=3"></script>
 </body>
 </html>
