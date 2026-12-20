@@ -85,7 +85,7 @@ create table if not exists public.matches (
   check (winner <> loser)
 );
 alter table public.matches add column if not exists stats jsonb;
-alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 27
+alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
 create index if not exists matches_winner on public.matches (winner);
 create index if not exists matches_loser on public.matches (loser);
 alter table public.matches enable row level security;
@@ -295,7 +295,7 @@ alter table public.games add column if not exists tourney uuid;
 alter table public.games add column if not exists tmatch text;
 -- true on a game that began as a challenge (section 8): the deck wears the challenger's crest. Players cannot write it.
 alter table public.games add column if not exists chal boolean not null default false;
--- which deck it is dealt from (section 27). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
+-- which deck it is dealt from (section 34). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
 alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
@@ -352,17 +352,18 @@ begin
     if new.state is not null and ((new.state->>'xmas') is distinct from 'true' or (new.state->'meta'->>'unranked') is distinct from 'true') then
       raise exception 'Reload the page to play this tournament match.';
     end if;
-    -- a daily tournament match (section 10) plays from 8 AM to midnight on its own day; the sweep closes it after
+    -- a daily tournament match (section 10) plays from 8 AM to its deadline on its own day; the sweep closes it after
     if coalesce(current_setting('motley.sweep', true), '') <> '1' then
       if exists (select 1 from public.tourney_matches m where m.tourney = old.tourney and m.id = old.tmatch and m.opens_at > now()) then
         raise exception 'This tournament match starts at 8 AM on its day.';
       end if;
       if exists (select 1 from public.tourney_matches m where m.tourney = old.tourney and m.id = old.tmatch and m.due_at < now()) then
-        raise exception 'This tournament match ended at midnight. Reload to see the result.';
+        raise exception 'This tournament match ended at %. Reload to see the result.',
+          (select public.tourney_hour(m.due_at, t.tz) from public.tourney_matches m join public.tourneys t on t.id = m.tourney where m.tourney = old.tourney and m.id = old.tmatch);
       end if;
     end if;
   end if;
-  -- the Space Bar deck (section 27): a game is dealt from it only when its challenger picked it, and only by a copy of the
+  -- the Space Bar deck (section 34): a game is dealt from it only when its challenger picked it, and only by a copy of the
   -- game that knows its cards (an old copy would deal or save Classic Players). While Christmas is on, it is dealt the Christmas deck.
   if new.state is not null then
     if new.deck = 'space' and (new.state->>'space') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
@@ -456,7 +457,7 @@ drop policy if exists "players drop an open challenge" on public.games;
 create policy "players drop an open challenge" on public.games for delete to authenticated
   using ((select auth.uid()) in (host, guest) and status = 'challenge');
 
-drop function if exists public.challenge(uuid, text); -- before decks (section 27)
+drop function if exists public.challenge(uuid, text); -- before decks (section 34)
 create or replace function public.challenge(p_opponent uuid, p_teams text default 'random', p_deck text default 'classic')
 returns uuid
 language plpgsql security definer set search_path = public
@@ -654,7 +655,7 @@ begin
       'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
       'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
-    if s->>'deck' = 'space' and jsonb_typeof(x->'b') = 'array' then  -- the Space Bar's badges earned in this game (section 28)
+    if s->>'deck' = 'space' and jsonb_typeof(x->'b') = 'array' then  -- the Space Bar's badges earned in this game (section 35)
       seats := jsonb_set(seats, array[k::text, 'b'], (select coalesce(jsonb_agg(distinct t order by t), '[]'::jsonb) from jsonb_array_elements_text(x->'b') t where t = any (public.space_badges())));
     end if;
   end loop;
@@ -662,13 +663,13 @@ begin
     'mode', case when s->>'mode' in ('random', 'pick', 'pick3') then s->>'mode' else 'random' end,
     'forfeit', coalesce((s->>'forfeit')::boolean, false),
     'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
-    'p', seats) || case when s->>'deck' = 'space' then '{"deck": "space"}'::jsonb else '{}'::jsonb end;  -- section 27
+    'p', seats) || case when s->>'deck' = 'space' then '{"deck": "space"}'::jsonb else '{}'::jsonb end;  -- section 34
 exception when others then
   return null;
 end $$;
 revoke all on function public.match_stats_clean(jsonb, uuid, uuid) from public, anon, authenticated;
 
--- the same two numbers for one deck's games (the Space Bar's career badges, section 28)
+-- the same two numbers for one deck's games (the Space Bar's career badges, section 35)
 create or replace function public.deck_knockouts(p_user uuid, p_deck text)
 returns int
 language sql stable security definer set search_path = public
@@ -757,7 +758,7 @@ declare
 begin
   select * into m from public.matches where game_id = p_game;
   if not found then return; end if;
-  if m.deck = 'space' then perform public.award_space_badges(m); return; end if; -- its own 52 badges (section 28)
+  if m.deck = 'space' then perform public.award_space_badges(m); return; end if; -- its own 52 badges (section 35)
   if m.deck <> 'classic' then return; end if; -- the 52 below belong to the Classic deck
 
   foreach u in array array[m.winner, m.loser] loop
@@ -882,10 +883,10 @@ revoke all on function public.award_badges(uuid) from public, anon, authenticate
 -- forfeits, or the lower seed when it is waiting on both. Any visitor's device calls the sweep now and then,
 -- and so does the database itself every 5 minutes (pg_cron, at the end of this section).
 -- A daily tournament (daily = true) runs on a fixed schedule instead: every match has its own day, and plays from
--- open_hour (8 AM) to midnight in the tournament's time zone (Central). Day 1 is the day after the bracket fills.
+-- open_hour (8 AM) to close_hour (24 is midnight) in the tournament's time zone (Central). Day 1 is the day after the bracket fills.
 -- Day of each match: winners round r on day r, losers round q on day q + 1, the final on day 2k and the deciding
 -- final on day 2k + 1 (k = rounds in the winners bracket), so nobody plays twice in one day. 16 players: 8 days,
--- 9 if the final needs its deciding game. A match can't be dealt before its 8 AM. At midnight an unfinished match
+-- 9 if the final needs its deciding game. A match can't be dealt before its 8 AM. At closing an unfinished match
 -- ends: a player the game has been waiting on for 10 minutes or more loses (so stalling never pays); otherwise
 -- whoever has less time on their turn clock wins; still level, or nobody started, the higher seed advances.
 -- Match ids: W<round>-<n> winners bracket, L<round>-<n> losers bracket, F1 final, F2 the deciding final.
@@ -935,13 +936,24 @@ alter table public.tourneys add column if not exists trophy text;
 alter table public.tourneys add column if not exists daily boolean not null default false;
 alter table public.tourneys add column if not exists tz text not null default 'America/Chicago';
 alter table public.tourneys add column if not exists open_hour int not null default 8;
+alter table public.tourneys add column if not exists close_hour int not null default 24;   -- 24 is midnight
+alter table public.tourneys drop constraint if exists tourneys_close_hour_check;
+alter table public.tourneys add constraint tourneys_close_hour_check check (close_hour between 1 and 24 and close_hour > open_hour);
 alter table public.tourneys add column if not exists day1 date;
+-- the hour of a deadline in words: 'midnight', '10 PM'
+create or replace function public.tourney_hour(p_at timestamptz, p_tz text)
+returns text
+language sql stable set search_path = public as $$
+  select case when to_char(p_at at time zone p_tz, 'HH24') = '00' then 'midnight' else to_char(p_at at time zone p_tz, 'FMHH12 AM') end;
+$$;
+revoke all on function public.tourney_hour(timestamptz, text) from public;
+grant execute on function public.tourney_hour(timestamptz, text) to anon, authenticated, service_role;
 -- a set start date (daily tournaments): Day 1 is this date whenever the bracket fills. Joining closes at midnight
 -- before it; if fewer than size players joined, the bracket starts anyway and the top seeds get first-round byes.
 alter table public.tourneys add column if not exists start_day date;
 alter table public.tourney_matches add column if not exists day int;               -- 1 = the first day of the bracket
 alter table public.tourney_matches add column if not exists opens_at timestamptz;  -- daily: 8 AM on its day
-alter table public.tourney_matches add column if not exists due_at timestamptz;    -- daily: midnight at the end of its day
+alter table public.tourney_matches add column if not exists due_at timestamptz;    -- daily: close_hour on its day
 -- host: the player who hosts it, paid 5 coins when it fills. prizes: coins by place, like {"1": 25, "2": 15, "3": 10}.
 alter table public.tourneys add column if not exists host uuid references public.profiles (id) on delete set null;
 alter table public.tourneys add column if not exists prizes jsonb not null default '{}'::jsonb;
@@ -1048,7 +1060,7 @@ as $$
     'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id and x.deck = 'classic' group by x.loser) q), 0),  -- most wins over one player (Nemesis)
     'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id and x.deck = 'classic' group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
     'won_with', to_jsonb(public.player_won_with(p.id)),
-    'space_games', (select count(*) from public.matches x where p.id in (x.winner, x.loser) and x.deck = 'space'),  -- the Space Bar's career badges (section 28)
+    'space_games', (select count(*) from public.matches x where p.id in (x.winner, x.loser) and x.deck = 'space'),  -- the Space Bar's career badges (section 35)
     'space_knockouts', public.deck_knockouts(p.id, 'space'), 'space_won_with', to_jsonb(public.deck_won_with(p.id, 'space')),
     'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
     'trophies', coalesce((select jsonb_agg(jsonb_build_object('kind', y.kind, 'place', y.place, 'name', t.name, 'at', y.earned_at) order by y.earned_at desc, y.place)
@@ -1285,7 +1297,7 @@ begin
   if t.daily then
     update public.tourney_matches x set
         opens_at = ((d1 + x.day - 1)::timestamp + make_interval(hours => t.open_hour)) at time zone t.tz,
-        due_at = ((d1 + x.day)::timestamp) at time zone t.tz
+        due_at = ((d1 + x.day - 1)::timestamp + make_interval(hours => t.close_hour)) at time zone t.tz
       where x.tourney = p_t;
   end if;
   if t.host is not null then                            -- the host filled it: 5 coins (section 16)
@@ -1372,6 +1384,7 @@ declare
   nm text;
   msg text;
   why jsonb;
+  hr text;                                              -- the deadline in words: 'midnight', '10 PM'
   s0 int; s1 int;
   ms0 float8; ms1 float8; cut float8; clk jsonb;
   n int := 0; pass int;
@@ -1382,7 +1395,7 @@ begin
   loop
     pass := 0;
     for x in
-      select m.tourney, m.id, m.game, m.p1, m.p2, m.due_at, t.daily from public.tourney_matches m join public.tourneys t on t.id = m.tourney
+      select m.tourney, m.id, m.game, m.p1, m.p2, m.due_at, t.daily, t.tz from public.tourney_matches m join public.tourneys t on t.id = m.tourney
       where t.status = 'live' and m.winner is null and m.game is not null
         and coalesce(m.due_at, m.ready_at + make_interval(hours => t.match_hours)) < now()
       order by coalesce(m.due_at, m.ready_at), m.id
@@ -1393,28 +1406,29 @@ begin
       s1 := (select seed from public.tourney_entries where tourney = x.tourney and user_id = g.guest);
       why := null;
       if x.daily then
-        -- midnight on a daily tournament
+        -- closing time on a daily tournament. The result is kept in the game as state.midnight, whatever the hour
+        hr := public.tourney_hour(x.due_at, x.tz);
         clk := g.state->'clock';
         if g.state is not null and g.waiting_on in (0, 1) and g.updated_at < x.due_at - interval '10 minutes' then
           w := 1 - g.waiting_on;
-          why := jsonb_build_object('by', 'stall');
-          msg := 'Midnight: the game was waiting on ' || case w when 0 then g.guest_name else g.host_name end || ', who loses.';
+          why := jsonb_build_object('by', 'stall', 'at', hr);
+          msg := overlay(hr placing upper(left(hr, 1)) from 1 for 1) || ': the game was waiting on ' || case w when 0 then g.guest_name else g.host_name end || ', who loses.';
         else
           ms0 := 0; ms1 := 0;
           if clk is not null and jsonb_typeof(clk->'ms') = 'array' then
-            cut := extract(epoch from x.due_at) * 1000;           -- a running clock counts up to midnight, no further
+            cut := extract(epoch from x.due_at) * 1000;           -- a running clock counts up to the deadline, no further
             ms0 := coalesce((clk->'ms'->>0)::float8, 0); ms1 := coalesce((clk->'ms'->>1)::float8, 0);
             if (clk->>'who') = '0' then ms0 := ms0 + greatest(0, cut - coalesce((clk->>'at')::float8, cut)); end if;
             if (clk->>'who') = '1' then ms1 := ms1 + greatest(0, cut - coalesce((clk->>'at')::float8, cut)); end if;
           end if;
           if g.state is not null and round(ms0 / 1000) <> round(ms1 / 1000) then
             w := case when ms0 < ms1 then 0 else 1 end;
-            why := jsonb_build_object('by', 'clock', 'n', jsonb_build_array(round(ms0), round(ms1)));
-            msg := 'Midnight: ' || case w when 0 then g.host_name else g.guest_name end || ' wins with less time on the clock.';
+            why := jsonb_build_object('by', 'clock', 'at', hr, 'n', jsonb_build_array(round(ms0), round(ms1)));
+            msg := overlay(hr placing upper(left(hr, 1)) from 1 for 1) || ': ' || case w when 0 then g.host_name else g.guest_name end || ' wins with less time on the clock.';
           else
             w := case when coalesce(s0, 99) <= coalesce(s1, 99) then 0 else 1 end;
-            why := jsonb_build_object('by', 'seed');
-            msg := 'Midnight: ' || case w when 0 then g.host_name else g.guest_name end || ' advances as the higher seed.';
+            why := jsonb_build_object('by', 'seed', 'at', hr);
+            msg := overlay(hr placing upper(left(hr, 1)) from 1 for 1) || ': ' || case w when 0 then g.host_name else g.guest_name end || ' advances as the higher seed.';
           end if;
         end if;
       else
@@ -1448,7 +1462,7 @@ language sql stable security definer set search_path = public
 as $$
   select jsonb_build_object(
     'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
-    'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'day1', coalesce(t.day1, t.start_day), 'start_day', t.start_day,
+    'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'close_hour', t.close_hour, 'day1', coalesce(t.day1, t.start_day), 'start_day', t.start_day,
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
     'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes,
     'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
@@ -1472,7 +1486,11 @@ values ('xmas-2026', 'Christmas Tournament', 16, 72, 'xmas')
 on conflict (slug) do nothing;
 -- The Christmas Tournament runs on the daily schedule (Dec 8, 2026): one match a day, 8 AM to midnight Central.
 update public.tourneys set daily = true, tz = 'America/Chicago', open_hour = 8, start_day = '2026-12-16' where slug = 'xmas-2026' and status = 'open';
--- midnight is enforced by the database itself, not only when someone has the page open
+-- From Day 2 (Dec 17, 2026) matches end at 10 PM instead of midnight. Day 1 kept its midnight.
+update public.tourneys set close_hour = 22 where slug = 'xmas-2026';
+update public.tourney_matches m set due_at = ((t.day1 + m.day - 1)::timestamp + make_interval(hours => t.close_hour)) at time zone t.tz
+  from public.tourneys t where t.id = m.tourney and t.slug = 'xmas-2026' and t.day1 is not null and m.day >= 2;
+-- the deadline is enforced by the database itself, not only when someone has the page open
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-sweep';
@@ -1705,13 +1723,38 @@ begin
 end $$;
 revoke all on function public.chat_filter(text) from public, anon, authenticated;
 
--- keep the newest 500 lines
+-- keep the newest 500 messages and the newest 200 of everything else (drink orders, high scores), counted apart:
+-- until Dec 16 they shared one 500, and the Regulars' drinks pushed what people had said out of the Tavern.
+-- Drink orders are erased for good once they're 15 minutes old. The app hides them at 10; the 5 spare minutes keep the
+-- two halves of a round together until both are off the screen.
 create or replace function public.tavern_prune() returns void
 language sql security definer set search_path = public
 as $$
-  delete from public.tavern where id < (select id from public.tavern order by id desc offset 499 limit 1);
+  delete from public.tavern where id in (
+    select id from (select id, kind = 'say' as said, row_number() over (partition by kind = 'say' order by id desc) as n from public.tavern) x
+    where n > case when said then 500 else 200 end)
+    or (kind = 'beer' and created_at < now() - interval '15 minutes');
 $$;
 revoke all on function public.tavern_prune() from public, anon, authenticated;
+
+-- who a message @mentions (Dec 16): [{ id, name }], at most 5, never the writer. After each @ the longest username that
+-- fits wins, capitals or not ("@Bryan D" is Bryan D, "@Bryan did it" is Bryan); an @ inside a word (an email) is nobody.
+create or replace function public.tavern_mentions(p_body text, p_me uuid) returns jsonb
+language sql stable set search_path = public
+as $$
+  with ats as (
+    select i from generate_series(1, char_length(p_body)) i
+    where substr(p_body, i, 1) = '@' and (i = 1 or substr(p_body, i - 1, 1) !~ '[A-Za-z0-9_]') order by i limit 8),
+  hits as (
+    select distinct on (a.i) a.i, p.id, substr(p_body, a.i + 1, char_length(p.username)) as name
+    from ats a join public.profiles p
+      on lower(substr(p_body, a.i + 1, char_length(p.username))) = lower(p.username)
+     and substr(p_body, a.i + 1 + char_length(p.username), 1) !~ '[A-Za-z0-9_]'
+    order by a.i, char_length(p.username) desc),
+  who as (select distinct on (id) id, name, i from hits where id <> p_me order by id, i)
+  select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by i) from (select * from who order by i limit 5) w;
+$$;
+revoke all on function public.tavern_mentions(text, uuid) from public, anon, authenticated;
 
 -- say something in the Tavern; returns the new line's id
 create or replace function public.tavern_say(p_text text)
@@ -1723,6 +1766,7 @@ declare
   t text := public.chat_tidy(p_text, 200);
   nm text;
   nid bigint;
+  at jsonb;
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
@@ -1731,7 +1775,10 @@ begin
   if exists (select 1 from public.tavern where user_id = me and kind = 'say' and created_at > now() - interval '3 seconds') then
     raise exception 'Easy there. One message every few seconds.';
   end if;
-  insert into public.tavern (kind, user_id, name, body) values ('say', me, nm, public.chat_filter(t)) returning id into nid;
+  t := public.chat_filter(t);
+  at := public.tavern_mentions(t, me);
+  insert into public.tavern (kind, user_id, name, body, data)
+  values ('say', me, nm, t, case when at is not null then jsonb_build_object('at', at) end) returning id into nid;
   perform public.tavern_prune();
   return nid;
 end $$;
@@ -1853,7 +1900,7 @@ create table if not exists public.duels (
   created_at timestamptz not null default now(),
   check (taker is null or taker <> host)
 );
-alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 27
+alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
 alter table public.duels enable row level security;
@@ -1870,7 +1917,7 @@ end $$;
 
 -- the Tavern used to post a line when a gauntlet went down (kind 'duel'); old lines of that kind may still be there.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer')); -- beer: section 17
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper')); -- beer: section 17, score: section 26
 
 -- gauntlets past 15 minutes come down; finished duels are kept an hour so both devices hear the answer
 create or replace function public.duel_sweep() returns void
@@ -1918,7 +1965,7 @@ revoke all on function public.duel_board() from public, anon;
 grant execute on function public.duel_board() to authenticated;
 
 -- throw down the gauntlet; returns the duel's id
-drop function if exists public.duel_throw(text); -- before decks (section 27)
+drop function if exists public.duel_throw(text); -- before decks (section 34)
 create or replace function public.duel_throw(p_teams text default 'random', p_deck text default 'classic')
 returns bigint
 language plpgsql security definer set search_path = public
@@ -2033,7 +2080,7 @@ revoke all on function public.duel_answer(bigint, boolean) from public, anon;
 grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 
 -- 16. Coins and the merchant ------------------------------------------------------------
--- Coins buy crest pieces from the merchant (looks only) and decks to deal (section 27).
+-- Coins buy crest pieces from the merchant (looks only) and decks to deal (section 34).
 -- Earning (each one paid once, so running anything twice never pays twice):
 --   win    2 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
 --          1 coin for an unranked win (a later game that day); nothing if the other player forfeited (report_match)
@@ -2063,7 +2110,7 @@ revoke all on public.coins from anon, authenticated;
 grant select on public.coins to authenticated;
 
 create table if not exists public.shop_items (
-  id text primary key check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$'),   -- deck: section 27
+  id text primary key check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$'),   -- deck: section 34
   price int check (price is null or price between 0 and 10000), -- 0: everyone has it; null: not sold (a badge symbol)
   badge text,                                   -- a symbol that comes with this badge (any tier) instead of coins
   sort int not null default 0
@@ -2310,7 +2357,7 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.beer_names() to anon, authenticated;
--- the Space Bar's own drinks (section 28), id to name: SPACE_DRINKS in space.js (tests/run.js checks they match). Only an owner of the
+-- the Space Bar's own drinks (section 35), id to name: SPACE_DRINKS in space.js (tests/run.js checks they match). Only an owner of the
 -- Space Bar deck can buy one, for anyone (buy_beer below)
 create or replace function public.space_drinks() returns jsonb
 language sql immutable set search_path = public
@@ -2371,6 +2418,31 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.space_drinks() to anon, authenticated;
+-- Holiday drinks (Dec 15; first 15 hot chocolates, then Ruston's own twelve): poured instead of beers on the days the Christmas deck is dealt. Listed in COCOAS in beers.js too.
+create or replace function public.cocoa_names() returns jsonb
+language sql immutable set search_path = public
+as $$
+  select '{
+    "hc_classic": "Classic Hot Chocolate",
+    "hc_fudge": "Double Fudge",
+    "hc_white": "White Chocolate Marshmallow",
+    "hc_coal": "Lump of Coal Cocoa",
+    "hc_ginger": "Gingerbread House Party",
+    "hc_toffee": "Troll Toll Toffee",
+    "hc_pixie": "Pixie Dust Peppermint",
+    "hc_sugarplum": "Sugar Plum Swirl",
+    "hc_apple": "Candy Apple Cider",
+    "hc_toddy": "Hot Toddy",
+    "hc_eggnog": "Spiked Eggnog",
+    "hc_mimosa": "Cranberry Mimosa"
+  }'::jsonb
+$$;
+grant execute on function public.cocoa_names() to anon, authenticated;
+-- the same days as SEASON in data.js (December 16 through 25, 2026, Central time)
+create or replace function public.cocoa_time(p_at timestamptz default now()) returns boolean
+language sql stable set search_path = public
+as $$ select (p_at at time zone 'America/Chicago')::date between date '2026-12-16' and date '2026-12-25' $$;
+grant execute on function public.cocoa_time(timestamptz) to anon, authenticated;
 
 create table if not exists public.beers (
   id bigint generated always as identity primary key,
@@ -2391,7 +2463,7 @@ begin
   update public.tavern t set data = jsonb_set(t.data, '{beer}', to_jsonb(g.new)) from _gone g where t.kind = 'beer' and t.data->>'beer' = g.old;
 end $$;
 alter table public.beers drop constraint if exists beers_beer_check;   -- was the first five only
-alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.space_drinks() ? beer);
+alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.space_drinks() ? beer or public.cocoa_names() ? beer);
 -- a player's favorite beer: theirs to set (the profiles update policy, section 1), one on tap or none
 alter table public.profiles drop constraint if exists profiles_fav_beer_check;
 alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer or public.space_drinks() ? fav_beer);
@@ -2407,7 +2479,7 @@ alter table public.coins add constraint coins_reason_check check (reason in ('wi
 
 -- the Tavern posts beer orders. Its old line kinds stay allowed so old lines keep their place.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer'));
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper')); -- score: section 26
 
 -- buy a beer for p_for (yourself or anyone); returns the buyer's coins left
 create or replace function public.buy_beer(p_for uuid, p_beer text) returns jsonb
@@ -2420,14 +2492,25 @@ declare
   held int;
   bid bigint;
   names jsonb := public.beer_names() || public.space_drinks();
+  hot boolean := public.cocoa_time();
+  mug text;
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
-  if p_beer is null or not names ? p_beer then raise exception 'The barkeep has no such beer.'; end if;
+  if p_beer is null or not (names ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
   if public.space_drinks() ? p_beer and not 'deck:space' = any (public.crest_owned(me)) then
     raise exception 'That one is only poured at the Space Bar. You need the Space Bar deck to order it.';
   end if;
+  -- Christmas: only holiday drinks are poured. A beer ordered then (by a Tavern Regular, or from a page left open) comes as one.
+  if not hot and public.cocoa_names() ? p_beer then raise exception 'The holiday drinks are gone until next Christmas. Reload for the draughts.'; end if;
+  if hot then
+    if not public.cocoa_names() ? p_beer then
+      select k into p_beer from jsonb_object_keys(public.cocoa_names()) k order by md5(k || p_beer || me::text) limit 1;
+    end if;
+    names := public.cocoa_names();
+  end if;
+  mug := case when hot then '🎄' else '🍺' end;
   select username into for_nm from public.profiles where id = p_for;
   if for_nm is null then raise exception 'That player is no longer here.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));     -- one purchase at a time per buyer
@@ -2442,7 +2525,7 @@ begin
   begin
     insert into public.tavern (kind, user_id, name, body, data)
       values ('beer', me, nm,
-        case when p_for = me then '🍺 ordered ' else '🍺 bought ' || for_nm || ' ' end || case when (names->>p_beer) ~* '^[aeiou]' then 'an ' else 'a ' end || (names->>p_beer) || case when held = 1 then ', now double fisting' else '' end,
+        case when p_for = me then mug || ' ordered ' else mug || ' bought ' || for_nm || ' ' end || case when (names->>p_beer) ~* '^[aeiou]' then 'an ' else 'a ' end || (names->>p_beer) || case when held = 1 then ', now double fisting' else '' end,
         jsonb_build_object('beer', p_beer, 'for', p_for, 'for_name', for_nm, 'two', held = 1));
     perform public.tavern_prune();
   exception when others then null;                      -- the Tavern line is a nicety; the beer stands without it
@@ -2474,7 +2557,7 @@ grant execute on function public.card_rankings() to anon, authenticated;
 
 -- 19. The Tavern Regulars -----------------------------------------------------------------
 -- Ten house players who keep the Tavern from ever feeling empty. They drop in and out on their own hours, order
--- beers (and now and then buy a newcomer one), take up gauntlets, throw their own down, accept challenges and
+-- beers (and now and then buy a newcomer one), take up gauntlets that have sat for 2 minutes, accept challenges and
 -- play whole games, at a person's pace. They speak only in short stock lines; they never hold a conversation.
 -- They are not hidden: each profile says "Tavern Regular" with a lantern, and the Tavern's ⓘ says who they are.
 -- Every game against a Regular is a friendly: report_match (section 3) refuses it, so no leaderboard, badges or
@@ -2493,13 +2576,19 @@ create table if not exists public.tavern_seen (
 alter table public.tavern_seen enable row level security;
 revoke all on public.tavern_seen from anon, authenticated;
 
-create or replace function public.tavern_seen() returns void
-language sql security definer set search_path = public
+-- Dec 16: whoever walks in gets a drink if someone has a tab open (section 33). Returns { from, beer } when one was poured.
+drop function if exists public.tavern_seen();   -- it used to return nothing
+create function public.tavern_seen() returns jsonb
+language plpgsql security definer set search_path = public
 as $$
-  insert into public.tavern_seen (user_id, at) select auth.uid(), now() where auth.uid() is not null
-    and exists (select 1 from public.profiles where id = auth.uid())
-  on conflict (user_id) do update set at = now();
-$$;
+begin
+  if auth.uid() is null or not exists (select 1 from public.profiles where id = auth.uid()) then return null; end if;
+  insert into public.tavern_seen (user_id, at) values (auth.uid(), now()) on conflict (user_id) do update set at = now();
+  begin
+    return public.tab_pour(auth.uid());
+  exception when others then return null;   -- a drink is a nicety; being seen is not
+  end;
+end $$;
 revoke all on function public.tavern_seen() from public, anon;
 grant execute on function public.tavern_seen() to authenticated;
 
@@ -2772,7 +2861,7 @@ begin
   if me is null then raise exception 'Sign in first.'; end if;
   if p_kind not in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh') then raise exception 'Unknown reaction.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t react in the Tavern.'; end if;
-  if not exists (select 1 from public.tavern where id = p_id and kind = 'say') then raise exception 'That message is gone.'; end if;
+  if not exists (select 1 from public.tavern where id = p_id and kind in ('say', 'keeper')) then raise exception 'That message is gone.'; end if;
   if exists (select 1 from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind) then
     delete from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind;
     return false;
@@ -3107,6 +3196,9 @@ grant execute on function public.arcade_play(text) to authenticated;
 -- a game ended: write its score. Once per game, by the player who started it, within 6 hours of the start.
 -- The answer is arcade_state() plus { machine, score, place, was, new_best }: place is where the player now
 -- stands on that machine (1 to 3, or null) and was is where they stood before this game.
+-- The Tavern hears about it (kind 'score') when the game moves the player up into or within the top three, or when
+-- the leader beats their own high score. data: { machine, score, place, was, over, over_name }, where over is the player
+-- just knocked out of first place. Players banned from the Tavern's chat are not announced.
 create or replace function public.arcade_score(p_play bigint, p_score int) returns jsonb
 language plpgsql security definer set search_path = public
 as $$
@@ -3115,6 +3207,10 @@ declare
   r public.arcade_plays;
   was_place int;
   old_best int;
+  new_place int;
+  nm text;
+  led uuid;
+  led_name text;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   if p_score is null or p_score < 0 or p_score > 1000000 then raise exception 'That score cannot be saved.'; end if;
@@ -3127,15 +3223,27 @@ begin
   if r.started_at < now() - interval '6 hours' then raise exception 'That game was started too long ago to count.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('arcade:' || r.machine, 0)); -- one score at a time per machine, so "was" and "place" are true
   select t.place into was_place from public.arcade_top(r.machine) t where t.user_id = me;
+  select t.user_id, t.username into led, led_name from public.arcade_top(r.machine) t where t.place = 1;
   select coalesce(max(a.score), 0) into old_best from public.arcade_plays a where a.user_id = me and a.machine = r.machine;
   update public.arcade_plays set score = p_score, ended_at = now() where id = r.id;
+  select t.place into new_place from public.arcade_top(r.machine) t where t.user_id = me;
+  if p_score > old_best and (new_place < coalesce(was_place, 4) or new_place = 1)
+     and not exists (select 1 from public.chat_bans where user_id = me) then
+    begin
+      select username into nm from public.profiles where id = me;
+      insert into public.tavern (kind, user_id, name, data) values ('score', me, nm,
+        jsonb_build_object('machine', r.machine, 'score', p_score, 'place', new_place, 'was', was_place)
+        || case when new_place = 1 and led <> me then jsonb_build_object('over', led, 'over_name', led_name) else '{}'::jsonb end);
+      perform public.tavern_prune();
+    exception when others then null;                    -- the Tavern line is a nicety; the score stands without it
+    end;
+  end if;
   return public.arcade_state() || jsonb_build_object('machine', r.machine, 'score', p_score, 'was', was_place, 'new_best', p_score > old_best,
-    'place', (select t.place from public.arcade_top(r.machine) t where t.user_id = me));
+    'place', new_place);
 end $$;
 revoke all on function public.arcade_score(bigint, int) from public, anon;
 grant execute on function public.arcade_score(bigint, int) to authenticated;
 
--- =====================================================================================================
 -- 27. Decks (Dec 14): a second deck of Players, the Space Bar, bought once with coins and kept for good.
 --   Buying: the shop item 'deck:space' (20 coins), through shop_buy like a crest piece; owning it is a row in crest_items,
 --     so my_wallet lists it under "owned". Change the price in the Table Editor (shop_items).
@@ -3144,7 +3252,7 @@ grant execute on function public.arcade_score(bigint, int) to authenticated;
 --     game is dealt the Christmas deck instead (SEASON in data.js).
 --   Guarding: players can't write games.deck, and games_touch (section 7) refuses a saved game whose cards and deck disagree.
 --   Results: a Space Bar game counts on the leaderboard and pays coins like any other (matches.deck = 'space'), but earns
---     none of the 52 Classic badges and doesn't count toward them. It has 52 of its own: section 28.
+--     none of the 52 Classic badges and doesn't count toward them. It has 52 of its own: section 35.
 -- The columns and the function changes are in the sections above; this section is the rest.
 -- =====================================================================================================
 alter table public.shop_items drop constraint if exists shop_items_id_check;
@@ -3213,3 +3321,419 @@ begin
   end loop;
 end $$;
 revoke all on function public.award_space_badges(public.matches) from public, anon, authenticated;
+=======
+-- 27. Tournament emails ----------------------------------------------------------
+-- Emails to the players in a daily tournament, sent by the Edge Function tourney-email (Resend), which pg_cron calls
+-- every 10 minutes. The database decides who is due what; the function only writes the email and sends it. Kinds:
+--   start  8 AM on Day 1: the bracket is drawn, and who you play today (or that you have a first-round bye)
+--   match  8 AM on a later day you have a match: who you play, and whether a loss puts you out
+--   out    the 8 AM after your second loss (the player who finishes third gets the trophy email instead)
+--   trophy the tournament is over and you placed: gold, silver or bronze
+-- Nothing goes out between 9 PM and 8 AM, or to anyone with emails switched off. tourney_mails has one row per email,
+-- claimed before it is sent, so nobody gets the same one twice.
+create table if not exists public.tourney_mails (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('start', 'match', 'out', 'trophy')),
+  ref text not null default '',                 -- match: the match id
+  sent_at timestamptz not null default now(),
+  primary key (tourney, user_id, kind, ref)
+);
+alter table public.tourney_mails enable row level security;   -- no policies: only the functions below touch it
+revoke all on public.tourney_mails from anon, authenticated;
+
+-- every email due at p_now that has not been sent
+create or replace function public.tourney_mail_due(p_now timestamptz default now())
+returns table (tourney uuid, user_id uuid, kind text, ref text, data jsonb)
+language sql stable security definer set search_path = public
+as $$
+  with t as (
+    select x.*, (p_now at time zone x.tz)::date as today, extract(hour from p_now at time zone x.tz)::int as hr
+    from public.tourneys x where x.daily and x.day1 is not null and x.status in ('live', 'done')
+  ), open as (select * from t where hr >= open_hour and hr < 21),
+  mine as (   -- each player's match today, if it can be played now
+    select m.tourney, u.id as user_id, m.id, m.bracket, m.round, m.game, u.id = m.p1 as first,
+      (select username from public.profiles where id = case when u.id = m.p1 then m.p2 else m.p1 end) as foe
+    from public.tourney_matches m cross join lateral (values (m.p1), (m.p2)) u(id)
+    where m.p1 is not null and m.p2 is not null and m.winner is null and m.game is not null and m.opens_at <= p_now and m.due_at > p_now
+  ), due as (
+    select t.id as tourney, e.user_id, 'start'::text as kind, ''::text as ref,
+      jsonb_build_object('foe', mine.foe, 'game', mine.game, 'seed', e.seed, 'players', (select count(*) from public.tourney_entries c where c.tourney = t.id),
+        'next', (select min(m.day) from public.tourney_matches m where m.tourney = t.id and m.winner is null and m.done_at is null and e.user_id in (m.p1, m.p2))) as data
+    from open t join public.tourney_entries e on e.tourney = t.id left join mine on mine.tourney = t.id and mine.user_id = e.user_id
+    where t.status = 'live' and t.today = t.day1
+      and (mine.foe is not null or exists (select 1 from public.tourney_matches b   -- a match today, or a true bye; nothing if today's match is already over
+        where b.tourney = t.id and b.bracket = 'W' and b.round = 1 and e.user_id in (b.p1, b.p2) and (b.p1 is null or b.p2 is null)))
+    union all
+    select t.id, mine.user_id, 'match', mine.id, jsonb_build_object('foe', mine.foe, 'game', mine.game, 'bracket', mine.bracket, 'round', mine.round, 'first', mine.first)
+    from open t join mine on mine.tourney = t.id
+    where t.status = 'live' and t.today > t.day1
+    union all
+    select t.id, m.loser, 'out', '', jsonb_build_object('foe', (select username from public.profiles where id = m.winner))
+    from open t join public.tourney_matches m on m.tourney = t.id
+    where m.bracket = 'L' and m.loser is not null and m.win_to <> 'F1' and (m.done_at at time zone t.tz) < t.today and p_now - m.done_at < interval '2 days'
+    union all
+    select t.id, y.user_id, 'trophy', '', jsonb_build_object('place', y.place, 'coins', coalesce((t.prizes->>y.place::text)::int, 0))
+    from open t join public.trophies y on y.tourney = t.id
+    where t.status = 'done' and p_now - t.ended_at < interval '2 days'
+  )
+  select d.tourney, d.user_id, d.kind, d.ref, d.data || jsonb_build_object('name', p.username, 'title', x.name, 'day1', x.day1, 'close', x.close_hour)
+  from due d join public.profiles p on p.id = d.user_id join public.tourneys x on x.id = d.tourney
+  where p.emails and not exists (select 1 from public.regulars r where r.id = d.user_id)
+    and not exists (select 1 from public.tourney_mails s where s.tourney = d.tourney and s.user_id = d.user_id and s.kind = d.kind and s.ref = d.ref)
+  order by d.kind, p.username
+$$;
+revoke all on function public.tourney_mail_due(timestamptz) from public, anon, authenticated;
+grant execute on function public.tourney_mail_due(timestamptz) to service_role;
+grant select, insert, delete on public.tourney_mails to service_role;
+
+-- the function is called without a key, on purpose: it takes no input and can only send what is due, once
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-email';
+    perform cron.schedule('tourney-email', '*/10 * * * *', $job$
+      select net.http_post(url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/tourney-email', body := '{}'::jsonb)
+      where exists (select 1 from public.tourney_mail_due()) $job$);
+  end if;
+end $$;
+
+-- 28. Coin gifts (Dec 15) --------------------------------------------------------
+-- Every new account starts with 10 coins ('gift', ref 'welcome'), given the moment it picks a username.
+-- Everyone who joined before that gets 10 the next time they open the game ('gift', ref 'thanks-2026-12'): the game asks
+-- gift_claim() when it is ready to show the pop-up, and it answers with the amount once, then null forever after.
+create or replace function public.profiles_welcome_coins() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.coin_give(new.id, 10, 'gift', 'welcome');
+  return null;
+exception when others then return null; -- coins must never stand in the way of signing up
+end $$;
+revoke all on function public.profiles_welcome_coins() from public, anon, authenticated;
+drop trigger if exists profiles_welcome_coins on public.profiles;
+create trigger profiles_welcome_coins after insert on public.profiles for each row execute function public.profiles_welcome_coins();
+
+create or replace function public.gift_claim() returns int
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); got int;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) or public.is_regular(me) then return null; end if;
+  if exists (select 1 from public.coins where user_id = me and reason = 'gift' and ref = 'welcome') then return null; end if;
+  insert into public.coins (user_id, amount, reason, ref) values (me, 10, 'gift', 'thanks-2026-12')
+    on conflict do nothing returning amount into got;
+  return got;
+end $$;
+revoke all on function public.gift_claim() from public, anon;
+grant execute on function public.gift_claim() to authenticated;
+
+-- 29. Watching tournament matches (Dec 15) ------------------------------------------
+-- Anyone who can see the bracket can tap a match and read its board and game log. A match's saved game holds both
+-- hands, the decks and any hidden Booby Trap, and only its two players can read that row, so this hands out a picked
+-- copy instead: what both players can already see, and nothing else. Hands and Activity cards are only counted (a set
+-- trap still counts as one in hand, as it does for the opponent), lines private to one player (they start with
+-- chr(1)) and old chat lines are left out, and nobody's opening Arena pick shows until both have picked.
+create or replace function public.tourney_watch(p_slug text, p_match text)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', m.id, 'now', now(), 'status', g.status, 'on', g.waiting_on, 'winner', g.winner, 'moved', g.updated_at,
+    'host', g.host, 'guest', g.guest,
+    'game', case when g.state is null or jsonb_typeof(g.state->'players') is distinct from 'array' then null else
+      jsonb_build_object(
+        'phase', g.state->'phase', 'turn', g.state->'turn', 'turnNo', g.state->'turnNo', 'xmas', g.state->'xmas',
+        'winner', g.state->'winner', 'forfeit', g.state->'forfeit', 'midnight', g.state->'midnight', 'limit', g.state->'limit',
+        'clock', g.state->'clock', 'rage', g.state->'t'->'rage',
+        'players', (select jsonb_agg(jsonb_build_object(
+            'name', p.v->'name', 'ko', coalesce(p.v->'ko', '[]'::jsonb),
+            'arena', case when g.state->>'phase' = 'setup' then null else p.v->'arena' end,
+            'bench', case when g.state->>'phase' = 'setup' then (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from jsonb_object_keys(p.v->'chars') k) else p.v->'bench' end,
+            'hand', jsonb_array_length(coalesce(p.v->'hand', '[]'::jsonb)),
+            'acts', jsonb_array_length(coalesce(p.v->'acts', '[]'::jsonb)) + jsonb_array_length(coalesce(p.v->'traps', '[]'::jsonb)),
+            'chars', (select coalesce(jsonb_object_agg(c.key, c.value #- '{status,trap}'), '{}'::jsonb) from jsonb_each(p.v->'chars') c)) order by p.n)
+          from jsonb_array_elements(g.state->'players') with ordinality p(v, n)),
+        'log', (select coalesce(jsonb_agg(l.v order by l.n), '[]'::jsonb) from jsonb_array_elements_text(coalesce(g.state->'log', '[]'::jsonb)) with ordinality l(v, n)
+          where left(l.v, 1) not in (chr(1), chr(128172)))) end)
+  from public.tourneys t join public.tourney_matches m on m.tourney = t.id join public.games g on g.id = m.game
+  where t.slug = p_slug and m.id = p_match;
+$$;
+revoke all on function public.tourney_watch(text, text) from public;
+grant execute on function public.tourney_watch(text, text) to anon, authenticated;
+
+-- 30. @mentions in the Tavern (Dec 16) ------------------------------------------------
+-- tavern_say() (section 13) notes who a message mentions in its data ({ at: [{ id, name }] }), and the mention-push
+-- function tells the ones who switched notifications on. At most one notification a minute from one player to another.
+create table if not exists public.mention_pushes (
+  sender uuid not null references public.profiles (id) on delete cascade,
+  target uuid not null references public.profiles (id) on delete cascade,
+  line bigint not null,
+  sent_at timestamptz not null default now(),
+  primary key (sender, target)
+);
+create index if not exists mention_pushes_target on public.mention_pushes (target);
+alter table public.mention_pushes enable row level security;
+revoke all on public.mention_pushes from anon, authenticated;
+
+-- Muting still hides messages on the device it was done on. It is noted here as well, only so that a muted player
+-- can't reach you with a notification by mentioning you.
+create table if not exists public.chat_mutes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  other uuid not null references public.profiles (id) on delete cascade,
+  primary key (user_id, other)
+);
+create index if not exists chat_mutes_other on public.chat_mutes (other);
+alter table public.chat_mutes enable row level security;
+revoke all on public.chat_mutes from anon, authenticated;
+
+create or replace function public.chat_mute(p_ids uuid[], p_on boolean)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_on then
+    insert into public.chat_mutes (user_id, other)
+    select me, p.id from public.profiles p where p.id = any (p_ids[1:200]) and p.id <> me on conflict do nothing;
+  else
+    delete from public.chat_mutes where user_id = me and other = any (p_ids);
+  end if;
+end $$;
+revoke all on function public.chat_mute(uuid[], boolean) from public, anon;
+grant execute on function public.chat_mute(uuid[], boolean) to authenticated;
+
+-- 31. The Tavern Keeper's nightly word (Dec 16) ---------------------------------------
+-- Once a day of a daily tournament is settled (every match has a winner and the deadline has passed), one Tavern line of
+-- kind 'keeper' is posted with that day's facts. The game writes what she says from them (recap.js). She is a voice of
+-- the house, not an account: the line has no user_id. Players can react to it like any message.
+create table if not exists public.tourney_recaps (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  day int not null,
+  posted_at timestamptz not null default now(),
+  primary key (tourney, day)
+);
+alter table public.tourney_recaps enable row level security;
+revoke all on public.tourney_recaps from anon, authenticated;
+
+-- the facts of one day. From each finished game: what is left of both teams, the tallies and the time used
+create or replace function public.tourney_recap_data(p_t uuid, p_day int)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  with who as (
+    select e.user_id as id, jsonb_build_object('id', p.id, 'name', coalesce(p.username, e.username), 'seed', e.seed) as j
+    from public.tourney_entries e left join public.profiles p on p.id = e.user_id where e.tourney = p_t)
+  select jsonb_build_object('slug', t.slug, 'name', t.name, 'size', t.size, 'day', p_day,
+    -- the hour this day's matches ended and the hour the next day's will, so she can say when it changes
+    'close', (select public.tourney_hour(max(m.due_at), t.tz) from public.tourney_matches m where m.tourney = p_t and m.day = p_day),
+    'close_next', (select public.tourney_hour(max(m.due_at), t.tz) from public.tourney_matches m where m.tourney = p_t and m.day = p_day + 1),
+    'champion', case when t.champion is not null then (select j from who where id = t.champion) end,
+    'rounds', (select jsonb_agg(r order by r desc) from (select distinct m.bracket || m.round as r from public.tourney_matches m
+        where m.tourney = p_t and m.day = p_day and (m.p1 is not null or m.p2 is not null)) x),
+    'next', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'a', a.j, 'b', b.j) order by m.bracket desc, m.round, m.slot)
+        from public.tourney_matches m join who a on a.id = m.p1 join who b on b.id = m.p2
+        where m.tourney = p_t and m.day = p_day + 1 and m.winner is null), '[]'::jsonb),
+    'matches', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'w', m.winner, 'a', a.j, 'b', b.j,
+          'early', m.done_at < m.due_at, 'out', m.bracket = 'L',
+          'g', case when jsonb_typeof(g.state->'players') = 'array' then jsonb_build_object(
+            'turns', g.state->'turnNo', 'xmas', g.state->'xmas', 'why', g.state->'midnight', 'tally', g.state->'tally', 'ms', g.state->'clock'->'ms',
+            'quit', coalesce((g.state->>'forfeit')::boolean, false) or coalesce((g.state->'sum'->>'forfeit')::boolean, false),
+            'pl', (select jsonb_agg(jsonb_build_object('ko', jsonb_array_length(coalesce(p.v->'ko', '[]'::jsonb)),
+                'up', case when jsonb_typeof(p.v->'arena') = 'string' then jsonb_build_array(p.v->'arena') else '[]'::jsonb end || coalesce(p.v->'bench', '[]'::jsonb),
+                'chars', (select jsonb_object_agg(c.key, jsonb_build_object('c', c.value->'cid', 'd', c.value->'dmg', 'r', coalesce(c.value->'revived', 'false'::jsonb)))
+                  from jsonb_each(p.v->'chars') c)) order by p.n) from jsonb_array_elements(g.state->'players') with ordinality p(v, n))) end)
+          order by m.bracket desc, m.round, m.slot)
+        from public.tourney_matches m left join who a on a.id = m.p1 left join who b on b.id = m.p2 left join public.games g on g.id = m.game
+        where m.tourney = p_t and m.day = p_day and m.winner is not null), '[]'::jsonb))
+  from public.tourneys t where t.id = p_t;
+$$;
+revoke all on function public.tourney_recap_data(uuid, int) from public, anon, authenticated;
+
+-- post what is due. A day more than 12 hours gone is left alone, and so is a day nobody played (an unneeded deciding final)
+create or replace function public.tourney_recap()
+returns int
+language plpgsql security definer set search_path = public as $$
+declare x record; n int := 0;
+begin
+  for x in
+    select m.tourney, m.day from public.tourney_matches m join public.tourneys t on t.id = m.tourney
+    where t.daily and t.day1 is not null and m.day is not null
+      and not exists (select 1 from public.tourney_recaps r where r.tourney = m.tourney and r.day = m.day)
+    group by m.tourney, m.day
+    having max(m.due_at) <= now() and max(m.due_at) > now() - interval '12 hours'
+      and bool_or(m.winner is not null and m.p1 is not null and m.p2 is not null)
+      and not bool_or(m.winner is null and m.p1 is not null and m.p2 is not null)
+    order by m.tourney, m.day
+  loop
+    insert into public.tourney_recaps (tourney, day) values (x.tourney, x.day) on conflict do nothing;
+    if not found then continue; end if;
+    insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', public.tourney_recap_data(x.tourney, x.day));
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.tourney_recap() from public, anon, authenticated;
+
+-- every 5 minutes, a minute behind tourney_sweep, which settles the day at its deadline: so she speaks a minute after
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-recap';
+    perform cron.schedule('tourney-recap', '1-59/5 * * * *', 'select public.tourney_recap()');
+  end if;
+end $$;
+
+-- 33. A round for the house ---------------------------------------------------------------
+-- A player buys everyone in the Tavern a drink (Dec 16), 1 coin a drink, two ways:
+--   here now    one drink for each player on the Tavern page (tavern_seen in the last 2 and a half minutes), buyer included
+--   an open tab the same, and then one for each player who walks in after, until the limit the buyer set is poured,
+--               a day has passed, the buyer closes it, or the buyer's coins run out. One drink a player on each tab.
+-- Anyone with both hands full is passed over and costs nothing; on a tab they get theirs once a hand is free.
+-- Coins are paid drink by drink, so nothing is ever held back or refunded. The Regulars are not poured for.
+create table if not exists public.tabs (
+  id bigint generated always as identity primary key,
+  buyer uuid not null references public.profiles (id) on delete cascade,
+  beer text not null,
+  cap int not null check (cap between 1 and 50),
+  poured int not null default 0,
+  opened_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+create unique index if not exists tabs_one_open on public.tabs (buyer) where closed_at is null;
+create table if not exists public.tab_pours (
+  tab bigint not null references public.tabs (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  primary key (tab, user_id)
+);
+alter table public.tabs enable row level security;        -- no policies: only the functions below touch them
+alter table public.tab_pours enable row level security;
+revoke all on public.tabs, public.tab_pours from anon, authenticated;
+
+-- who is in the Tavern now, the buyer always among them
+create or replace function public.round_here(p_me uuid) returns table (user_id uuid)
+language sql stable security definer set search_path = public
+as $$
+  select s.user_id from public.tavern_seen s
+    where s.at > now() - interval '150 seconds' and not exists (select 1 from public.regulars r where r.id = s.user_id)
+  union select p_me;
+$$;
+revoke all on function public.round_here(uuid) from public, anon, authenticated;
+
+-- one drink from p_buyer into p_for's hand: the beer's id, or null when their hands are full or the buyer has no coin.
+-- The caller already holds the buyer's coin lock (the same order as buy_beer: coins, then the drinker)
+create or replace function public.round_pour(p_buyer uuid, p_for uuid, p_beer text) returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare bid bigint;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('beers:' || p_for::text, 0));
+  if (select count(*) from public.beers where holder = p_for and created_at > now() - interval '30 minutes') >= 2 then return null; end if;
+  if public.coin_balance(p_buyer) < 1 then return null; end if;
+  insert into public.beers (holder, beer, bought_by) values (p_for, p_beer, p_buyer) returning id into bid;
+  insert into public.coins (user_id, amount, reason, ref) values (p_buyer, -1, 'beer', bid::text);
+  return bid;
+end $$;
+revoke all on function public.round_pour(uuid, uuid, text) from public, anon, authenticated;
+
+-- the drink as it is poured today: in the holiday season a draught comes as a holiday drink, and the other way round after it
+create or replace function public.round_drink(p_beer text) returns text
+language sql stable security definer set search_path = public
+as $$
+  select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k order by md5(k || p_beer) limit 1) end
+  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end as names) x;
+$$;
+revoke all on function public.round_drink(text) from public, anon, authenticated;
+
+-- what the round sheet shows: { others, pours, coins, tab: { beer, cap, poured } or null }. pours: how many would get one now
+create or replace function public.round_look() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'others', (select count(*) from public.round_here(auth.uid()) h where h.user_id <> auth.uid()),
+    'pours', (select count(*) from public.round_here(auth.uid()) h
+      where (select count(*) from public.beers b where b.holder = h.user_id and b.created_at > now() - interval '30 minutes') < 2),
+    'coins', public.coin_balance(auth.uid()),
+    'tab', (select jsonb_build_object('beer', t.beer, 'cap', t.cap, 'poured', t.poured) from public.tabs t
+      where t.buyer = auth.uid() and t.closed_at is null and t.opened_at > now() - interval '1 day'))
+  where auth.uid() is not null;
+$$;
+revoke all on function public.round_look() from public, anon;
+grant execute on function public.round_look() to authenticated;
+
+-- buy it. p_max: the most drinks to pour now (the number the buyer was shown, so it never costs more than that).
+-- p_tab: 0 for the players here now, or the limit of an open tab. Returns { coins, n, tab }
+create or replace function public.buy_round(p_beer text, p_max int, p_tab int default 0) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text; drink text; x record; n int := 0; most int; t bigint; have int;
+begin
+  select username into nm from public.profiles where id = me;
+  if me is null or nm is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
+  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if coalesce(p_tab, 0) <> 0 and p_tab not between 2 and 50 then raise exception 'A tab runs from 2 to 50 drinks.'; end if;
+  drink := public.round_drink(p_beer);
+  most := case when coalesce(p_tab, 0) > 0 then p_tab else least(greatest(coalesce(p_max, 0), 0), 50) end;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));
+  have := public.coin_balance(me);
+  if have < most then raise exception 'That is % coins, and you have %.', most, have; end if;
+  if coalesce(p_tab, 0) > 0 then
+    update public.tabs set closed_at = now() where buyer = me and closed_at is null and opened_at <= now() - interval '1 day';
+    if exists (select 1 from public.tabs where buyer = me and closed_at is null) then raise exception 'You already have a tab open. Close it first.'; end if;
+    insert into public.tabs (buyer, beer, cap) values (me, drink, p_tab) returning id into t;
+  elsif not exists (select 1 from public.round_here(me) h where h.user_id <> me) then
+    raise exception 'Nobody else is in the Tavern right now. Open a tab instead.';
+  end if;
+  for x in select h.user_id from public.round_here(me) h order by h.user_id loop   -- always in the same order, so two rounds at once never block each other
+    exit when n >= most;
+    if public.round_pour(me, x.user_id, drink) is null then continue; end if;
+    n := n + 1;
+    if t is not null then insert into public.tab_pours (tab, user_id) values (t, x.user_id); end if;
+  end loop;
+  if t is null and n = 0 then raise exception 'Every hand in the Tavern is full. Try again in a few minutes.'; end if;
+  if t is not null then update public.tabs set poured = n, closed_at = case when n >= cap then now() end where id = t; end if;
+  begin
+    insert into public.tavern (kind, user_id, name, body, data)
+      values ('beer', me, nm, '🍻 bought a round for the Tavern', jsonb_build_object('beer', drink, 'house', true, 'n', n, 'cap', case when t is not null then p_tab end));
+    perform public.tavern_prune();
+  exception when others then null;
+  end;
+  return jsonb_build_object('coins', public.coin_balance(me), 'n', n, 'tab', t is not null and n < p_tab);
+end $$;
+revoke all on function public.buy_round(text, int, int) from public, anon;
+grant execute on function public.buy_round(text, int, int) to authenticated;
+
+create or replace function public.close_tab() returns void
+language sql security definer set search_path = public
+as $$ update public.tabs set closed_at = now() where buyer = auth.uid() and closed_at is null $$;
+revoke all on function public.close_tab() from public, anon;
+grant execute on function public.close_tab() to authenticated;
+
+-- someone is in the Tavern (tavern_seen, section 19): pour them one from the oldest open tab they haven't had a drink on.
+-- Returns { from, beer } when a drink was poured, else null
+create or replace function public.tab_pour(p_for uuid) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare t public.tabs; who text; nm text; drink text;
+begin
+  for t in select * from public.tabs where closed_at is null and opened_at > now() - interval '1 day'
+    and not exists (select 1 from public.tab_pours p where p.tab = tabs.id and p.user_id = p_for) order by id
+  loop
+    perform pg_advisory_xact_lock(hashtextextended('coins:' || t.buyer::text, 0));
+    -- look again now that the tab is ours alone: someone else may have had the last one
+    select * into t from public.tabs where id = t.id and closed_at is null and poured < cap
+      and not exists (select 1 from public.tab_pours p where p.tab = tabs.id and p.user_id = p_for);
+    if not found then continue; end if;
+    if public.coin_balance(t.buyer) < 1 then update public.tabs set closed_at = now() where id = t.id; continue; end if;
+    drink := public.round_drink(t.beer);
+    if public.round_pour(t.buyer, p_for, drink) is null then return null; end if;   -- both hands full: next time
+    insert into public.tab_pours (tab, user_id) values (t.id, p_for);
+    update public.tabs set poured = poured + 1, closed_at = case when poured + 1 >= cap then now() end where id = t.id;
+    select username into who from public.profiles where id = t.buyer;
+    select username into nm from public.profiles where id = p_for;
+    insert into public.tavern (kind, user_id, name, body, data)
+      values ('beer', t.buyer, who, '🍻 bought ' || nm || ' a drink on the tab', jsonb_build_object('beer', drink, 'for', p_for, 'for_name', nm, 'tab', true));
+    return jsonb_build_object('from', who, 'beer', drink, 'mine', t.buyer = p_for);
+  end loop;
+  return null;
+end $$;
+revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
+
+-- ==============================================================================================

@@ -302,6 +302,9 @@ function rules() {
     ok(!!E.apply(st, p, { type: 'attach', iid: P.arena, cardId: P.hand[0].id }, rng), 'rule: draw first', 'a card was played before drawing');
     E.apply(st, p, { type: 'draw' }, rng);
     ok(!!E.apply(st, p, { type: 'draw' }, rng), 'rule: draw first', 'a second draw was allowed');
+    // the draw line carries its time for the full game log, and the text both players read stays clean
+    for (const q of [0, 1]) { const v = E.viewFor(st, q), k = v.log.length - 1;
+      ok(/ draws a card\.$/.test(v.log[k]) && Math.abs(Date.now() - v.logAt[k]) < 5000, 'rule: log times', 'the draw line has no time, or it shows in the text: ' + JSON.stringify(v.log[k])); }
   }
   // Booby Trap: hidden from the opponent, seen by its owner, and the card is still counted
   {
@@ -394,11 +397,11 @@ function badges(start) {
   { const x = pos('elf', 'elf'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].pk === 0 && x.st.sum.seats[1 - x.p].pk === 0, 'badge: Double Kill', 'a game with no knockouts has a kill count in the summary'); }
   // infection, poison and burn knockouts belong to the Player that gave them; the tick happens when the turn passes
   for (const k of ['infect', 'poison', 'burn']) {
-    const x = pos('white_wizard', 'elf'); x.foe.status[k] = true; x.foe.status[k === 'infect' ? 'infectBy' : k + 'By'] = x.me.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
+    const x = pos('pixie', 'elf'); x.foe.status[k] = true; x.foe.status[k === 'infect' ? 'infectBy' : k + 'By'] = x.me.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails);
     ok(!e && x.O.ko.includes(x.foe.iid) && pkOf(x, x.me) === 1, 'badge: Double Kill', `a ${k} knockout was not credited to the Player that gave it: ${e}`);
   }
-  { const x = pos('white_wizard', 'elf'); x.foe.status.infect = true; x.foe.dmg = E.def(x.foe).hp - 10; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
+  { const x = pos('pixie', 'elf'); x.foe.status.infect = true; x.foe.dmg = E.def(x.foe).hp - 10; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails);
     ok(x.O.ko.includes(x.foe.iid) && !x.T.pk && x.T.mk === 1, 'badge: Double Kill', 'an infection from before this change was credited to a Player, or lost its Bomb count'); }
   { const x = pos('poison_oak', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Rash') }, tails); ok(x.foe.status.poisonBy === x.me.iid, 'badge: Double Kill', 'Rash did not mark who poisoned the target'); }
   { const x = pos('zombie_barbarian', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undead Infection') }, tails);
@@ -417,8 +420,8 @@ function badges(start) {
   { const x = pos('pirate_gang', 'minotaur'); x.foe.energy = []; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Plunder') }, tails); ok(!x.T.sf, 'badge: Sticky Fingers', 'Plunder with nothing to take counted a steal'); }
   // Contagious: knockouts by infection, poison or burn
   for (const k of ['infect', 'poison', 'burn']) {
-    const x = pos('white_wizard', 'elf'); x.foe.status[k] = true; x.foe.dmg = E.def(x.foe).hp - 10;
-    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
+    const x = pos('pixie', 'elf'); x.foe.status[k] = true; x.foe.dmg = E.def(x.foe).hp - 10;
+    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails);
     ok(x.O.ko.includes(x.foe.iid) && x.T.ct === 1, 'badge: Contagious', `a ${k} knockout was not counted (${x.T.ct})`);
   }
   { const x = pos('minotaur', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.ct, 'badge: Contagious', 'an attack knockout was counted'); }
@@ -443,10 +446,10 @@ function badges(start) {
   // Black Death: Street Rat's The Plague knocks out the Jolly King, with the hit itself or later through its infection
   { const x = pos('street_rat', 'good_king', 0, 20); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when The Plague knocked out the Jolly King: ' + e); }
   { const x = pos('street_rat', 'good_king'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(x.foe.status.infect && !x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', 'earned for only infecting the Jolly King'); }
-  { const x = pos('white_wizard', 'good_king'); const rat = x.P.chars[x.P.bench[0]]; rat.cid = 'street_rat'; x.foe.status.infect = 2; x.foe.status.infectBy = rat.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when the plague infection knocked out the Jolly King: ' + e); }
-  { const x = pos('white_wizard', 'good_king'); const z = x.P.chars[x.P.bench[0]]; z.cid = 'zombie_barbarian'; x.foe.status.infect = true; x.foe.status.infectBy = z.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', "earned when the Zombie's infection knocked out the Jolly King"); }
+  { const x = pos('pixie', 'good_king'); const rat = x.P.chars[x.P.bench[0]]; rat.cid = 'street_rat'; x.foe.status.infect = 2; x.foe.status.infectBy = rat.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when the plague infection knocked out the Jolly King: ' + e); }
+  { const x = pos('pixie', 'good_king'); const z = x.P.chars[x.P.bench[0]]; z.cid = 'zombie_barbarian'; x.foe.status.infect = true; x.foe.status.infectBy = z.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', "earned when the Zombie's infection knocked out the Jolly King"); }
   { const x = pos('street_rat', 'elf', 0, 20); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', 'earned for knocking out someone other than the Jolly King'); }
   // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
@@ -476,21 +479,21 @@ function badges(start) {
   // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----
   // the attacker keeps 8 plain energy cards plus exactly n heart cards
   const hearts = (x, n) => { const h = x.me.energy.filter(E.isHeart), o = x.me.energy.filter(c => !E.isHeart(c)); ok(h.length >= n, 'rule: hearts set-up', 'not enough hearts to test with'); x.me.energy = o.slice(0, 8).concat(h.slice(0, n)); return x; };
-  for (const [who, atk, base, per] of [['white_wizard', 'Healing Light', 30, 10], ['stressed_mom', 'House Stew', 20, 10]]) for (const n of [0, 1, 2]) {
+  for (const [who, atk, base, per] of [['stressed_mom', 'House Stew', 20, 10]]) for (const n of [0, 1, 2]) {
     const x = hearts(pos(who, 'coal'), n); x.me.dmg = 70;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
     ok(!e && x.me.dmg === 70 - (base + per * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + per * n}: ${e}`);
   }
-  { // Healing Light also guards the White Wizard: 30 less from attacks on the opponent's next turn, gone when his own turn comes round
-    const x = hearts(pos('white_wizard', 'barbarian'), 0); x.me.dmg = 40;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Healing Light') }, tails);
-    ok(!e && x.me.status.shell === 30, 'rule: Healing Light guard', `no 30 guard after Healing Light: ${e}`);
-    x.foe.energy = x.st.deck.filter(c => !E.isHeart(c)).slice(0, 8); x.foe.status = {};
-    E.apply(x.st, 1 - x.p, { type: 'draw' }, tails);
-    const before = x.me.dmg, e2 = E.apply(x.st, 1 - x.p, { type: 'attack', idx: idx(x.foe, 'Axe Swing') }, tails);
-    ok(!e2 && x.me.dmg - before === 10, 'rule: Healing Light guard', `Axe Swing (40) did ${x.me.dmg - before} through the guard, not 10: ${e2}`);
-    ok(!x.me.status.shell, 'rule: Healing Light guard', 'the guard was still up on his own next turn');
+  // White Light: 10 plus 10 for every heart on him, and it heals him (nobody else) 20, even when the hit is blocked
+  for (const [n, block] of [[0, 0], [1, 0], [3, 0], [0, 30]]) {
+    const x = hearts(pos('white_wizard', 'coal'), n), pal = x.P.chars[x.P.bench[0]]; x.me.dmg = 50; pal.dmg = 60; if (block) x.foe.status.shell = block;
+    const want = Math.max(0, 10 + 10 * n - block), shown = E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[idx(x.me, 'White Light')], x.foe.iid);
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'White Light') }, tails);
+    ok(!e && x.foe.dmg === want, 'rule: White Light', `${n} hearts did ${x.foe.dmg}, not ${want}: ${e}`);
+    ok(shown.dmg === want, 'rule: White Light', `the card showed ${shown.dmg}, not ${want}`);
+    ok(x.me.dmg === 30 && pal.dmg === 60 && !x.me.status.shell, 'rule: White Light', `left him at ${x.me.dmg} damage (want 30), his Bench at ${pal.dmg} (want 60), shield ${x.me.status.shell}`);
   }
+  { const x = hearts(pos('white_wizard', 'street_rat'), 1); x.me.dmg = 50; const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'White Light') }, heads); ok(!e && !x.foe.dmg && x.me.dmg === 50, 'rule: White Light', `a dodged White Light still healed him or hit: ${e}`); }
   for (const n of [0, 2]) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bar Brawl') }, tails);
@@ -614,6 +617,20 @@ console.log(`  Version numbers agree: ${v}`);
     ok(fs.existsSync(png) && fs.statSync(png).size > 3000, 'icons', `emoji/${code}.png is missing or is a broken-image picture: render it again with tools/emoji-png.py`);
     n++;
   }
+  // the pack players download holds exactly these icons, matches the single files, and carries the fingerprint emoji.js asks for
+  {
+    const h = require('crypto').createHash('sha256'), buf = fs.readFileSync(path.join(ROOT, 'emoji', 'icons.pack'));
+    const len = buf.readUInt32LE(0), head = JSON.parse(buf.toString('utf8', 4, 4 + len)); let at = 4 + len;
+    for (const [code, size] of head.f) {
+      const pic = buf.subarray(at, at + size), one = path.join(ROOT, 'emoji', code + '.webp'); at += size;
+      h.update(code + '\0'); h.update(pic);
+      ok(fs.existsSync(one) && fs.readFileSync(one).equals(pic), 'icons', `emoji/${code}.webp is not the picture in icons.pack: run python3 tools/icon-pack.py`);
+    }
+    const want = [...new Set(Object.values(map))].sort().join(), fp = h.digest('hex').slice(0, 10);
+    const asked = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var PACK = '([0-9a-f]+)'/) || [])[1];
+    ok(at === buf.length && head.f.map(f => f[0]).sort().join() === want, 'icons', 'icons.pack does not hold the icons in emoji.js: run python3 tools/icon-pack.py');
+    ok(fp === head.h && fp === asked, 'icons', 'the icon fingerprint in emoji.js is not the one of icons.pack: run python3 tools/icon-pack.py');
+  }
   const used = new Set();
   for (const d of E.poolFor({ xmas: true }).concat(D.PLAYERS)) used.add(d.icon);
   for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); used.add(E.act({ space: true }, a.id).icon); }
@@ -635,7 +652,36 @@ console.log(`  Version numbers agree: ${v}`);
     ok(db[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${db[b.id]}`);
     ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', 'beer-' + b.id + '.svg')), 'beers', `emoji/beer/beer-${b.id}.svg is missing: run python3 tools/make-beers.py`);
   }
-  console.log(`  Beers on tap: ${B.BEERS.length}, matching the database list`);
+  const cm = sql.match(/function public\.cocoa_names\(\)[\s\S]*?select '(\{[\s\S]*?\})'::jsonb/), cdb = cm ? JSON.parse(cm[1].replace(/''/g, "'")) : {};
+  ok(B.COCOAS.length === 12 && Object.keys(cdb).length === B.COCOAS.length, 'beers', 'cocoa_names() and COCOAS list a different number of holiday drinks');
+  for (const b of B.COCOAS) { ok(cdb[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${cdb[b.id]}`);
+    for (const f of ['beer-' + b.id, 'top-' + b.top]) ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', f + '.svg')), 'beers', `emoji/beer/${f}.svg is missing: run python3 tools/make-beers.py`); }
+  const S = D.SEASON.xmas, day = n => String(n).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3');
+  ok(sql.includes(`between date '${day(S.from)}' and date '${day(S.to)}'`), 'beers', 'cocoa_time() in schema.sql has different days from SEASON in data.js');
+  console.log(`  On tap: ${B.BEERS.length} beers and ${B.COCOAS.length} holiday drinks, matching the database lists`);
+}
+// the character rankings: the Classic deck's 36, 1 to 36, by win share in ranked games
+// the Tavern Keeper's nightly word (recap.js): every telling comes out whole
+{
+  const R = require(path.join(ROOT, 'recap.js')), W = 'tavern keeper';
+  const u = n => '00000000-0000-4000-8000-00000000000' + n, P = n => ({ id: u(n), name: 'P' + n });
+  const g = (o, up) => Object.assign({ turns: 32, xmas: true, why: null, quit: false, ms: [698251, 539237], tally: [{ hl: 310, pk: { p0_grinch: 2 } }, { hl: 140 }],
+    pl: [{ ko: 4, up: up || ['p0_grinch'], chars: { p0_grinch: { c: 'grinch', d: 80, r: true }, p0_goblin: { c: 'goblin', d: 0, r: false } } }, { ko: 5, up: [], chars: { p1_witch: { c: 'witch', d: 80, r: false } } }],
+    log: ["--- P1's turn ---", 'Mr Grinch uses Garlic Breath!', 'Red Mage is knocked out!'] }, o);
+  const M = (id, x, gg, b) => Object.assign({ id, w: u(1), a: P(1), b: b === undefined ? P(2) : b, early: true, out: false, g: gg }, x);
+  for (let day = 1; day <= 12; day++) {
+    const t = R.tell({ slug: 'x', day, size: 16, rounds: ['W1', 'L1', 'F1'], next: [{ a: P(1), b: P(3) }], champion: day === 12 ? P(1) : null,
+      matches: [M('W1-1', {}, g()), M('W1-2', {}, g({ quit: true })), M('W1-3', {}, g({ why: { by: 'stall' } })), M('W1-4', {}, g({ why: { by: 'clock' } })), M('W1-5', {}, g({ why: { by: 'seed' } })),
+        M('W1-6', {}, null), M('W1-7', { early: false, out: true }, null), M('W1-8', {}, null, null), M('W1-9', {}, g({}, ['p0_grinch', 'p0_goblin']))] }, E), all = JSON.stringify(t);
+    ok(t.matches.length === 9 && !/undefined|null|NaN|[{}]\w+[{}]/.test(all.replace(/^\{|\}$/g, '')), W, 'a telling came out broken: ' + all.slice(0, 300));
+    ok(t.matches[0] === `[[P1|${u(1)}]] beat [[P2|${u(2)}]] with only Mr Grinch left (10 HP).`, W, 'a match line changed: ' + t.matches[0]);
+    ok(!t.notice, W, 'she announced a change of hours when there was none');
+    ok(t.stats.length >= 4, W, 'too few stats: ' + all);
+  }
+}
+{ // the hour matches end changes: she says so the night before, and only then
+  const R = require(path.join(ROOT, 'recap.js')), n = (close, close_next) => R.tell({ day: 1, size: 16, matches: [], close, close_next }, E).notice;
+  ok(/end at 10 PM Central, not midnight/.test(n('midnight', '10 PM')) && !n('10 PM', '10 PM') && !n('10 PM', null), 'tavern keeper', 'the change of hours is announced wrong');
 }
 // the character rankings: each deck ranks its own 36, by win share in ranked games
 {
@@ -973,7 +1019,7 @@ rules();
     axe('QC KD AC', 60, 'Ace high run');
     axe('10C JK 5C', 60, 'a Joker pairs with a 10');
     axe('4C 4H 7C 7D', 60, 'two pairs count once');
-    { const g = set('emperor', 'emperor', { on: '4C 4H 9D' }); g.A.cid = 'white_wizard'; g.A.dmg = 30; g.hit(0); ok(g.F.dmg === 0, P, 'a heal with no damage got the bonus'); }
+    { const g = set('emperor', 'emperor', { on: '4C 4H 9D' }); g.A.cid = 'pixie'; g.A.dmg = 30; g.hit(0); ok(g.F.dmg === 0, P, 'a heal with no damage got the bonus'); }
     { const g = set('emperor', 'emperor', { on: '4C 4H 9C' }); g.A.cid = 'barbarian'; ok(E.pokerHand(g.A).name === 'Pair' && E.pokerHand(g.F) === null, P, 'pokerHand() names the wrong hand'); }
     // Hammer Punch: 40, plus 20 for each attached card he chooses to discard. Zeus's Thunderbolt discards 1
     for (const k of [0, 2, 3]) { const g = set('emperor', 'emperor', { on: '9C 8C 6C 2D 4H' }); g.A.cid = 'demi_god'; g.F.dmg = 0; const said = g.see(1); const e = g.act({ type: 'attack', idx: 1, extra: k });

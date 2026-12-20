@@ -70,6 +70,7 @@
         if (atk.recharge || atk.pairDiscard || atk.foeDiscard) score += atk.recharge ? -15 : 4;
         if (E.uncharged(me, atk)) score += hpLeft(me) > 50 ? 48 : 10; // charging is worth a turn while he is healthy enough to live to use it
         if (atk.drain && d > 0) score += Math.min(atk.drain, me.dmg) / 2;
+        if (atk.selfHeal) score += Math.min(atk.selfHeal, me.dmg) / 2;
         if (d > 0 && def(t).thorns) score -= def(t).thorns >= hpLeft(me) ? 200 : def(t).thorns / 2;
         if (d >= hpLeft(t) && def(t).lastLaugh) score -= def(t).lastLaugh >= hpLeft(me) ? 150 : def(t).lastLaugh / 2;
         if (atk.effect === 'undertow' && t === foe && d < hpLeft(t) && O.bench.length) score += 10 + 4 * foe.energy.length; // sends a loaded-up attacker to the Bench

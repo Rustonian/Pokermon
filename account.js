@@ -129,6 +129,8 @@
     if (error) fail(/my_wallet/i.test(error.message || '') ? 'The merchant is not open yet. Try again later.' : error);
     return data;
   };
+  // the 10 coin gift for everyone from before new accounts started with 10 (section 28 of schema.sql): the amount the one time it is given, then null
+  A.giftClaim = async () => { const { data, error } = await sb.rpc('gift_claim'); if (error) fail(error); return data || null; };
   A.buy = async item => {
     const { data, error } = await sb.rpc('shop_buy', { p_item: item });
     if (error) fail(error);
@@ -213,7 +215,27 @@
   };
   A.gameJoin = async code => { const { data, error } = await sb.rpc('join_game', { p_code: code }); if (error) fail(error); return data || null; };
   A.gameOpen = async code => { const { data, error } = await sb.rpc('game_open', { p_code: code }); if (error) fail(error); return !!data; };
-  A.gameGet = async id => { const { data, error } = await sb.from('games').select().eq('id', id).maybeSingle(); if (error) fail(error); return data || null; };
+  // A game keeps a copy of both names from the day it was dealt, and rematches pass that copy on. Someone who has since
+  // been renamed would keep showing the old name there, so every game fetched gets today's names from the profiles.
+  const nameOf = new Map(); // account id -> { n: username, at: when it was read }
+  const NAME_MS = 5 * 60000;
+  async function freshNames(rows) {
+    try {
+      const ids = [...new Set(rows.flatMap(g => [g.host, g.guest]).filter(Boolean))], now = Date.now();
+      const ask = ids.filter(id => !nameOf.has(id) || now - nameOf.get(id).at > NAME_MS);
+      if (ask.length) {
+        const { data } = await sb.from('profiles').select('id, username').in('id', ask);
+        for (const p of data || []) nameOf.set(p.id, { n: p.username, at: now });
+      }
+    } catch (e) { } // names only: the game still opens with the saved ones
+    for (const g of rows) {
+      const h = nameOf.get(g.host), o = g.guest && nameOf.get(g.guest), pl = g.state && g.state.players;
+      if (h) { g.host_name = h.n; if (pl && pl[0]) pl[0].name = h.n; }
+      if (o) { g.guest_name = o.n; if (pl && pl[1]) pl[1].name = o.n; }
+    }
+    return rows;
+  }
+  A.gameGet = async id => { const { data, error } = await sb.from('games').select().eq('id', id).maybeSingle(); if (error) fail(error); return data ? (await freshNames([data]))[0] : null; };
   A.gameVer = async id => { const { data, error } = await sb.from('games').select('ver').eq('id', id).maybeSingle(); if (error) fail(error); return data ? data.ver : null; };
   // save only if nobody else saved first: true when it went in, false when the game has moved on
   A.gameSave = async (id, ver, patch) => {
@@ -227,8 +249,19 @@
     const { data, error } = await sb.from('games').select(GAME_LIST + ', meta:state->meta, sum:state->sum')
       .or(`status.neq.over,updated_at.gt.${since}`).order('updated_at', { ascending: false }).limit(40);
     if (error) fail(error);
-    return data || [];
+    return withOpens(await freshNames(data || []));
   };
+  // A daily tournament match gets its game as soon as both players are known, often the day before it can be played.
+  // Each one nobody has dealt yet carries when it opens, so it isn't counted as waiting on anyone before that.
+  const opensOf = new Map(); // game id -> opens_at
+  async function withOpens(list) {
+    const un = list.filter(g => g.tourney && g.status === 'active' && g.turn_no == null), ask = un.filter(g => !opensOf.has(g.id)).map(g => g.id);
+    try {
+      if (ask.length) { const { data } = await sb.from('tourney_matches').select('game, opens_at').in('game', ask); (data || []).forEach(m => opensOf.set(m.game, m.opens_at)); }
+    } catch (e) { } // the list still shows without it
+    un.forEach(g => { if (opensOf.get(g.id)) g.opens = opensOf.get(g.id); });
+    return list;
+  }
   A.gameDelete = async id => { const { error } = await sb.from('games').delete().eq('id', id); if (error) fail(error); };
   // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
   // Declining or withdrawing a challenge is gameDelete.
@@ -275,6 +308,8 @@
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.
   // The sweep ends matches that ran past their deadline; any visitor's device may call it.
   A.tourney = async slug => { const { data, error } = await sb.rpc('tourney_state', { p_slug: slug }); if (error) fail(error); return data || null; };
+  // one match as a watcher sees it: the board and the log, never a hand (section 29 of schema.sql). null: no game yet
+  A.tourneyWatch = async (slug, match) => { const { data, error } = await sb.rpc('tourney_watch', { p_slug: slug, p_match: match }); if (error) fail(/tourney_watch/i.test(error.message || '') ? 'Watching matches is not open yet. Try again later.' : error); return data || null; };
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
   A.tourneyLeave = async slug => { const { error } = await sb.rpc('tourney_leave', { p_slug: slug }); if (error) fail(error); };
   A.tourneySweep = async () => { const { data, error } = await sb.rpc('tourney_sweep'); if (error) fail(error); return data || 0; };
@@ -306,11 +341,26 @@
   };
   A.gameReact = async (id, kind) => { const { data, error } = await sb.rpc('game_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavern = async () => {
-    // messages and beer orders only (Dec 8); older win, badge and gauntlet lines are left out
-    const { data, error } = await sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', ['say', 'beer']).order('id', { ascending: false }).limit(100);
-    if (error) fail(error);
-    return (data || []).reverse();
+    // messages, beer orders, Arcade high scores and the Tavern Keeper's word on the tournament (Dec 16); older win, badge and gauntlet lines are left out.
+    // Messages are asked for on their own, so a run of drink orders can't crowd them out
+    const get = (kinds, n) => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', kinds).order('id', { ascending: false }).limit(n);
+    const [a, b, c] = await Promise.all([get(['say'], 100), get(['score', 'keeper'], 100), get(['beer'], 60)]); // drink orders: the app shows the last 10 minutes
+    if (a.error || b.error || c.error) fail(a.error || b.error || c.error);
+    return (a.data || []).concat(b.data || [], c.data || []).sort((x, y) => x.id - y.id);
   };
+  // messages that @mention me, newer than one this device has seen, for the red bubble on the Tavern tab (newest first,
+  // at most 30). With no id: just the newest message of all, to start counting from
+  A.tavernSince = async (id, me) => {
+    let q = sb.from('tavern').select('id, user_id, name, data').eq('kind', 'say');
+    if (id != null) q = q.gt('id', id).contains('data', { at: [{ id: me }] });
+    const { data, error } = await q.order('id', { ascending: false }).limit(id != null ? 30 : 1);
+    if (error) fail(error);
+    return data || [];
+  };
+  // my message @mentioned someone: let them know (supabase/functions/mention-push). Best effort
+  A.mentionPush = line => { try { if (sb && line && A.uid()) sb.functions.invoke('mention-push', { body: { line } }).catch(() => { }); } catch (e) { } };
+  // a muted player can't send me mention notifications either. Best effort: muting itself lives on the device
+  A.chatMute = async (ids, on) => { const { error } = await sb.rpc('chat_mute', { p_ids: ids, p_on: !!on }); if (error) fail(error); };
   // beers (section 17 of schema.sql): every beer poured in the last 30 minutes, with the buyer's name
   A.beers = async () => {
     const { data, error } = await sb.from('beers').select('id, holder, beer, bought_by, created_at, buyer:profiles!beers_bought_by_fkey(username)')
@@ -331,6 +381,11 @@
     if (error) fail(/buy_beer/i.test(error.message || '') ? 'The bar is not open yet. Try again later.' : error);
     return data || {};
   };
+  // a round for the whole Tavern (section 33): what it would cost now, buying it (tab: the limit of an open tab, or 0), closing a tab
+  const roundErr = e => fail(/could not find the function|schema cache/i.test(e.message || '') ? 'The bar is not ready for rounds yet. Try again later.' : e);
+  A.roundLook = async () => { const { data, error } = await sb.rpc('round_look'); if (error) roundErr(error); return data || {}; };
+  A.buyHouse = async (beer, max, tab) => { const { data, error } = await sb.rpc('buy_round', { p_beer: beer, p_max: max, p_tab: tab || 0 }); if (error) roundErr(error); return data || {}; };
+  A.closeTab = async () => { const { error } = await sb.rpc('close_tab'); if (error) roundErr(error); };
   A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
   // admins only (chat_admins): every game on the site, in progress and finished (schema section 24)
   A.adminGames = async (limit, before) => {
@@ -359,7 +414,8 @@
   // The Tavern Regulars (section 19 of schema.sql): who they are and which of them are in the Tavern now
   A.regulars = async () => { const { data, error } = await sb.rpc('regulars_list'); if (error) fail(error); return data || []; };
   // on the Tavern page: say so every minute, so the Regulars know someone is about. Best effort.
-  A.tavernSeen = () => { try { if (sb && A.uid()) sb.rpc('tavern_seen').then(() => { }, () => { }); } catch (e) { } };
+  // Resolves to { from, beer } when someone's open tab just poured you a drink (section 33), else null.
+  A.tavernSeen = () => (sb && A.uid() ? Promise.resolve(sb.rpc('tavern_seen')).then(r => (r && r.data) || null, () => null) : Promise.resolve(null));
   // after a move against a Regular, or taking up a Regular's gauntlet: wake the tavern keeper so they answer now
   A.keeperPoke = body => { try { if (sb && A.uid()) sb.functions.invoke('tavern-keeper', { body }).catch(() => { }); } catch (e) { } };
   // friends and foes (section 20 of schema.sql): requests, connections, and each player's own private label
@@ -375,6 +431,17 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'duels' }, () => onChange());
     ch.subscribe();
     return ch;
+  };
+  // Find a player: accounts whose name holds what was typed, names that start with it first (at most 20 of each).
+  // Usernames are only letters, numbers, spaces and underscores, so anything else matches nobody.
+  A.findPlayers = async q => {
+    q = String(q || '').trim();
+    if (!/^[A-Za-z0-9_ ]{1,16}$/.test(q)) return [];
+    const pat = q.replace(/_/g, '\\_'), get = like => sb.from('profiles').select('id, username, crest').ilike('username', like).order('username').limit(20);
+    const [a, b] = await Promise.all([get(pat + '%'), get('%' + pat + '%')]);
+    if (a.error || b.error) fail(a.error || b.error);
+    const ids = new Set((a.data || []).map(r => r.id));
+    return (a.data || []).concat((b.data || []).filter(r => !ids.has(r.id)));
   };
   // crests for the names in the Tavern
   A.crests = async ids => {
@@ -396,15 +463,18 @@
     ch.subscribe();
     return ch;
   };
-  // who is in the Tavern right now. Everyone signed in listens (the home screen shows the count);
-  // only players on the Tavern page are counted. onSync gets the list of { id, name } in the room;
-  // onReady runs once the room is joined (only then can a player be counted in).
+  // who is online right now: everyone signed in joins, from any page, and says where they are (Dec 16; before, only
+  // players on the Tavern page were counted). onSync gets the list of { id, name, at }; onReady runs once the room is
+  // joined (only then can a player be counted in). The Arcade's pages join it too (arcade/cabinet.js).
   A.tavernRoom = (onSync, onReady) => {
     if (!sb) return null;
     const ch = sb.channel('motley-tavern', { config: { presence: { key: (A.user && A.user.id) || 'x' + Math.random() } } });
     ch.on('presence', { event: 'sync' }, () => {
       const st = ch.presenceState(), list = [];
-      for (const k of Object.keys(st)) { const m = st[k] && st[k][0]; if (m && m.id) list.push({ id: m.id, name: m.name }); }
+      for (const k of Object.keys(st)) { // open on two devices: the one that is playing counts
+        const ms = (st[k] || []).filter(m => m && m.id), m = ['game', 'tavern', 'arcade'].map(at => ms.find(x => (x.at || 'tavern') === at)).find(Boolean) || ms[0];
+        if (m) list.push({ id: m.id, name: m.name, at: m.at || 'tavern' });
+      }
       onSync(list);
     });
     ch.subscribe(st => { if (st === 'SUBSCRIBED' && onReady) onReady(); });

@@ -259,16 +259,36 @@
   }
   A.checkMoves = function () {
     if (!sb || !A.signedIn || document.hidden) return Promise.resolve();
-    return sb.from('games').select('id, host, guest, host_name, guest_name, waiting_on').eq('status', 'active')
+    return sb.from('games').select('id, host, guest, host_name, guest_name, waiting_on, turn_no, tourney').eq('status', 'active')
       .or('host.eq.' + A.uid + ',guest.eq.' + A.uid).then(function (r) {
         if (!r || r.error || !r.data) return;
-        var mine = r.data.filter(function (g) { var seat = g.host === A.uid ? 0 : 1; return g.waiting_on === seat || g.waiting_on === 2; });
-        var fresh = mv.known ? mine.filter(function (g) { return !mv.known[g.id]; }) : []; // games already waiting when you walked in are not news
-        mv.known = {}; mine.forEach(function (g) { mv.known[g.id] = 1; });
-        mvDraw(mine.length);
-        if (fresh.length) mvSay(fresh[0], fresh.length - 1);
+        // a tournament match nobody has dealt yet may not open until its day: those don't count as my move
+        var un = r.data.filter(function (g) { return g.tourney && g.turn_no == null; }).map(function (g) { return g.id; });
+        if (!un.length) return mvTake(r.data, {});
+        return sb.from('tourney_matches').select('game, opens_at').in('game', un).then(function (o) {
+          var soon = {};
+          ((o && o.data) || []).forEach(function (m) { if (m.opens_at && new Date(m.opens_at).getTime() > Date.now()) soon[m.game] = 1; });
+          mvTake(r.data, soon);
+        });
       }, function () { });
   };
+  function mvTake(list, soon) {
+    var mine = list.filter(function (g) { if (soon[g.id]) return false; var seat = g.host === A.uid ? 0 : 1; return g.waiting_on === seat || g.waiting_on === 2; });
+    var fresh = mv.known ? mine.filter(function (g) { return !mv.known[g.id]; }) : []; // games already waiting when you walked in are not news
+    mv.known = {}; mine.forEach(function (g) { mv.known[g.id] = 1; });
+    mvDraw(mine.length);
+    if (fresh.length) mvSay(fresh[0], fresh.length - 1);
+  }
+  // online for the list in the Tavern, as someone in the Arcade (account.js, tavernRoom)
+  var room = null;
+  A.onChange(function () {
+    if (!A.signedIn || !A.uid || room || !sb || !sb.channel) return;
+    try {
+      room = sb.channel('motley-tavern', { config: { presence: { key: A.uid } } });
+      room.on('presence', { event: 'sync' }, function () { });
+      room.subscribe(function (st) { if (st === 'SUBSCRIBED') room.track({ id: A.uid, name: A.name, at: 'arcade' }); });
+    } catch (e) { }
+  });
   A.onChange(function () { if (A.signedIn && !mv.started) { mv.started = true; A.checkMoves(); setInterval(A.checkMoves, 30000); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && mv.started) A.checkMoves(); });
 

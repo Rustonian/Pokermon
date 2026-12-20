@@ -41,7 +41,7 @@
   const SPACE = PLAYERS.filter(p => p.event === 'space'); // the Space Bar deck: 36 Players of its own; a game dealt from it has st.space
   function poolFor(st) { if (st && st.space) return SPACE; const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
   // a Player by its id, as the game `st` names it (the draft pool, lists)
-  // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck; White Wizard's Healing Light guards the same way)
+  // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck, or a `mend` attack with `guard`)
   function shellName(c) { const a = def(c).attacks.find(x => x.effect === 'shellup' || x.guard); return a ? a.name : 'Shell Up'; }
   // Gingerbread Man's Can't Catch Me (`slippery`): the opponent can't pull him from the Bench into the Arena.
   function slippery(c) { return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].slippery; }
@@ -322,6 +322,7 @@
   }
   // Turn times in the log: when a turn is handed over, the last line of that turn (the one just before the next
   // "--- X's turn ---" header, or the last line of a won game) gets LOG_AT + the time in ms on its end.
+  // The turn's own "draws a card" line gets one too (Dec 16). Only the full game log shows the times, never the preview.
   // viewFor() strips it back off into v.logAt, so nothing else ever sees the marker.
   const LOG_AT = '\u0002';
   function stampTurn(st, handed, now) {
@@ -573,7 +574,7 @@
 
   // ---------- the Space Bar's badges ----------
   // 52 of their own (space.js). 49 of them are worked out here while the game is played, as a list of ids for each player that
-  // goes into the result (summary, seat.b). The database gives them to a player who owns the deck (section 28 of schema.sql).
+  // goes into the result (summary, seat.b). The database gives them to a player who owns the deck (section 35 of schema.sql).
   function spark(st, p, id) { if (st.space && st.tally) (st.tally[p].b = st.tally[p].b || {})[id] = true; }
   function times(st, p, k) { if (!st.space || !st.tally) return 0; const c = st.tally[p].c = st.tally[p].c || {}; return (c[k] = (c[k] || 0) + 1); }
   // who knocked out whom: [badge, killer, victim or null, attack or null]
@@ -853,7 +854,7 @@
     if (a.type === 'draw') {
       if (T.drawn !== false) return 'You already drew this turn.';
       T.drawn = true;
-      if (draw(st, p, 1)) log(st, `${P.name} draws a card.`);
+      if (draw(st, p, 1)) { log(st, `${P.name} draws a card.`); st.log[st.log.length - 1] += LOG_AT + Math.round(Date.now()); } // timed, so the full log shows when each turn got going
       return null;
     }
     if (T.drawn === false) return 'Draw your card first.';
@@ -1459,6 +1460,7 @@
     if (atk.effect === 'rewind' && st.phase === 'play') { const list = rewinds(st, p), x = list.find(y => y.c.iid === a.healIid) || list[0]; if (x) { const n = heal(st, x.c, x.n * healMult(me, atk)); log(st, `${atk.name}: ${shortName(x.c)} heals ${n}${healMult(me, atk) > 1 ? ' (double, for a run of 3)' : ''}.`); if (n >= 50) spark(st, p, 'deja_vu'); } }
     if (atk.effect === 'train') { me.status.train = 1; times(st, p, 'train'); log(st, `${shortName(me)} trains: his attack next turn does 10 more.`); }
     if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const x2 = healMult(me, atk); if (x2 > 1) log(st, `${atk.name}: a ${atk.healDouble === 'run' ? 'run of 3' : 'pair'}, so it heals double.`); const h = heal(st, c, ((atk.mend || 30) + (atk.mendPerHeart || 0) * hearts) * x2); log(st, `${shortName(c)} heals ${h}.`); if (atk.guard) { me.status.shell = atk.guard; log(st, `${shortName(me)} is guarded: it takes ${atk.guard} less from attacks on ${O.name}'s next turn.`); } }
+    if (atk.selfHeal && !P.ko.includes(me.iid)) { const h = heal(st, me, atk.selfHeal); if (h) log(st, `${atk.name} heals ${shortName(me)} ${h}.`); } // White Light
     if (atk.effect === 'overclock' || atk.healPick) { // Overclock and Monkey Wrench: one of your Players you choose (the computer's pick when none is named)
       const pick = mine.find(c => c.iid === a.ally && !P.ko.includes(c.iid)) || (atk.healPick ? mine.reduce((b, x) => x.dmg > b.dmg ? x : b) : me);
       if (atk.effect === 'overclock') { pick.status.overclock = atk.boostAlly || 30; log(st, `${atk.name}: ${shortName(pick)}'s next attack does ${pick.status.overclock} more.`); }
