@@ -8,15 +8,15 @@
 //
 // Nothing in this file is loaded by the card game.
 (function () {
-  const FIELD = { w: 360, h: 560, trebY: 505, wallY: 470, edge: 34 };
+  const FIELD = { w: 360, h: 504, trebY: 449, wallY: 414, edge: 34 }; // 10% shorter than the first 560 (Dec 20): room for bigger controls
 
   // the knobs to tune in playtesting
   const TUNE = {
     moveSpeed: 150,   // how fast the orcs push the trebuchet (field units a second)
     reload: 2.2,      // seconds between rocks (was 2.5 until Dec 12)
-    notches: 5,       // lever steps
+    notches: 4,       // lever steps (was 5 until Dec 20)
     nearest: 95,      // how far notch 1 throws (field units up the field from the trebuchet)
-    step: 88,         // how much further each notch throws
+    step: 99,         // how much further each notch throws (was 88 with 5 notches; 4 now reach the same top line)
     flightBase: 0.55, // seconds in the air for the shortest throw
     flightPer: 0.0012,// extra seconds per field unit of distance
     blast: 40,        // blast radius of a plain rock
@@ -39,7 +39,7 @@
     skeletonMax: 15,
     riseTime: 1.2,        // seconds to climb out of the ground
     riseTop: 90,          // skeletons rise somewhere between these two lines
-    riseBottom: 310,
+    riseBottom: 260,      // (was 310 on the taller field; keeps them as far from the stakes)
 
     // goblins: walk a bit, stop and look, hop sideways, carry on. Close to the stakes they stop hopping and just run.
     gobWalkMin: 1.2,      // seconds of walking between sidesteps
@@ -109,7 +109,7 @@
   const POWERS = ['fire', 'bolt', 'water']; // bolt is lightning (it replaced snowballs, Dec 12). Bombs are not a power-up: you get 3 every wave.
   // A draught is dropped the same way but is not one of these: it is drunk on the spot and gives a heart back.
 
-  // where a rock thrown from the trebuchet lands, for each lever notch (1 to 5)
+  // where a rock thrown from the trebuchet lands, for each lever notch (1 to TUNE.notches)
   function throwDistance(notch) { return TUNE.nearest + (notch - 1) * TUNE.step; }
   function landY(notch) { return FIELD.trebY - throwDistance(notch); }
   function flightTime(notch) { return TUNE.flightBase + TUNE.flightPer * throwDistance(notch); }
@@ -146,7 +146,7 @@
       t: 0,
       x: FIELD.w / 2,        // trebuchet position
       moving: 0,             // -1 left, 0 still, 1 right (for the orcs' legs)
-      notch: 3,
+      notch: 2,
       reload: 0,             // seconds left until the next shot is ready
       reloadFull: TUNE.reload, // how long this reload is (for the bar)
       rocks: [],             // { x, fromY, toY, t, T, kind }

@@ -10,7 +10,7 @@ const run = (s, secs, input, rnd, dt = 1 / 60) => { for (let t = 0; t < secs; t 
 
 // 1. the lever
 { const s = L.newGame();
-  ok(s.notch === 3 && s.lives === 3 && s.score === 0 && !s.over, 'a new game should start on notch 3 with 3 lives and no score');
+  ok(s.notch === 2 && s.lives === 3 && s.score === 0 && !s.over, 'a new game should start on notch 2 with 3 lives and no score');
   for (let i = 0; i < 10; i++) L.lever(s, 1); ok(s.notch === T.notches, 'the lever should stop at the top notch');
   for (let i = 0; i < 10; i++) L.lever(s, -1); ok(s.notch === 1, 'the lever should stop at notch 1');
   for (let n = 1; n < T.notches; n++) ok(L.landY(n + 1) < L.landY(n) && L.flightTime(n + 1) > L.flightTime(n), `notch ${n + 1} should throw further and fly longer than notch ${n}`);
