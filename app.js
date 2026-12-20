@@ -81,6 +81,13 @@
   const SPACE_ITEM = 'deck:space', SPACE_BACK = 'December 26';
   const hasDeck = () => signedIn() && shop.uid === ACCT.uid() && !!shop.w && (shop.w.owned || []).includes(SPACE_ITEM);
   const deckSold = () => !!shopItem(SPACE_ITEM); // false until the database has the deck, and then nothing about it shows
+  // Dec 20, 2026: the deck shop is hidden. The Space Bar deck is earned: 10 ranked games and it is yours for good (crest_owned
+  // in schema.sql). Anyone who bought it before keeps it.
+  const SPACE_GAMES = 10;
+  const rankedDone = () => (shop.w && shop.uid === ACCT.uid() && +shop.w.ranked) || 0;
+  const deckEarn = () => `${Math.min(rankedDone(), SPACE_GAMES)} of ${SPACE_GAMES} ranked games`;
+  // hidden features (features and testers in schema.sql): built, but only testers see them until Ruston opens them
+  const featOk = name => !!(signedIn() && shop.w && shop.uid === ACCT.uid() && shop.w.features && shop.w.features[name]);
   function curDeck() { return hasDeck() && !holiday() && store.get('pkm-deck') === 'space' ? 'space' : 'classic'; }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Space Bar deck' : '';
   // "Classic · 🛸 Space Bar deck": how a game, challenge or gauntlet is set up
@@ -91,25 +98,18 @@
     if (!shop.w || shop.uid !== ACCT.uid()) { const tok = sheetTok; loadWallet().then(() => { if (sheetOpen() && sheetTok <= tok + 1) again(); }, () => { }); return ''; }
     if (!deckSold()) return '';
     const own = hasDeck(), xm = holiday(), cur = curDeck();
-    const note = !own ? `${coinTxt(shopItem(SPACE_ITEM).price)} · tap to see it` : xm ? `Back ${SPACE_BACK}` : 'You both play it';
+    const note = !own ? `Unlocks at ${SPACE_GAMES} ranked games · ${Math.min(rankedDone(), SPACE_GAMES)} so far` : xm ? `Back ${SPACE_BACK}` : 'You both play it';
     return `<p class="step">Deck</p><div class="themes decks">
       <button class="opt ${cur === 'classic' ? 'on' : ''}" ${son(() => { store.set('pkm-deck', 'classic'); again(); })}>${xm ? '🎄 Christmas' : 'Classic Tavern'}<small>Everyone's deck</small></button>
       <button class="opt ${cur === 'space' ? 'on' : ''}" ${own && xm ? 'disabled' : ''} ${son(() => { if (!own) return showDeck(again); store.set('pkm-deck', 'space'); again(); })}>${own ? '🛸' : '🔒'} Space Bar<small>${note}</small></button></div>`;
   }
-  // the Space Bar deck: what it is, its price, and the button that buys it
+  // the Space Bar deck: what it is, and how close you are to earning it (10 ranked games)
   function showDeck(back) {
     back = typeof back === 'function' ? back : null;
-    let busy = false, err = '';
+    let err = '';
     const leave = back || closeSheet;
-    const buy = async () => {
-      if (busy) return; busy = true; err = ''; draw();
-      try {
-        shop.w = await ACCT.buy(SPACE_ITEM); if (!holiday()) store.set('pkm-deck', 'space');
-        noSpace = !hasDeck(); busy = false; SFX.play('good'); toast('The Space Bar deck is yours.'); if (!app.mode) render(); draw();
-      } catch (e) { busy = false; err = e.message; draw(); }
-    };
     function draw() {
-      const w = shop.uid === ACCT.uid() ? shop.w : null, it = w && shopItem(SPACE_ITEM), own = hasDeck(), short = it && it.price > w.coins;
+      const w = shop.uid === ACCT.uid() ? shop.w : null, own = hasDeck(), n = Math.min(rankedDone(), SPACE_GAMES);
       const faces = ['sb_kaiju', 'sb_kill_bot', 'sb_emperor', 'sb_little_green_men', 'sb_space_cowboy', 'sb_mothership'].map(id => E.BY_ID[id].icon);
       openSheet(`<div class="deckshow"><h3>🛸 The Space Bar deck</h3>
         <div class="deckfaces">${faces.map(f => `<span>${f}</span>`).join('')}</div>
@@ -117,9 +117,10 @@
         <p><b>How you play it:</b> choose it when you challenge someone or throw down a gauntlet. You both play it in that game. It counts on the leaderboard and pays coins. It has its own badges, not the Classic ones.</p>
         <p><b>What else comes with it:</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (for anyone), and two table tops: Nebula felt and Space sky.</p>
         <p class="decknote">🎄 ${holiday() ? `Christmas is on, so every game is dealt the Christmas deck. You can deal the Space Bar from ${SPACE_BACK}.` : E.season(Date.now() + 14 * 864e5) === 'xmas' || Date.now() < Date.parse('2026-12-16T06:00:00Z') ? `Every game is dealt the Christmas deck ${XMAS.dates}. The Space Bar is back ${SPACE_BACK}.` : ''}</p>
-        ${own ? '<p class="deckown">✔ You own this deck</p>' : w ? `<p style="text-align:center">${it ? coinTxt(it.price) : ''} · you have ${coinTxt(w.coins)}</p>${short ? `<p class="muted" style="text-align:center">You need ${num(it.price - w.coins)} more. Play games to earn coins.</p>` : ''}` : '<p class="muted" style="text-align:center">Loading your coins…</p>'}
+        ${own ? '<p class="deckown">✔ You own this deck</p>' : w ? `<p style="text-align:center"><b>Play ${SPACE_GAMES} ranked games and it is yours for good.</b></p>
+          <div class="deckprog" role="progressbar" aria-valuemin="0" aria-valuemax="${SPACE_GAMES}" aria-valuenow="${n}"><i style="width:${n / SPACE_GAMES * 100}%"></i></div>
+          <p class="muted" style="text-align:center">${n} of ${SPACE_GAMES} so far. ${SPACE_GAMES - n === 1 ? 'One more to go!' : `${SPACE_GAMES - n} to go.`}</p>` : '<p class="muted" style="text-align:center">Loading…</p>'}
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
-        ${own || !it ? '' : `<button class="btn" ${busy || short ? 'disabled' : ''} ${son(buy)}>${busy ? 'Buying…' : `Buy for ${coinTxt(it.price)}`}</button>`}
         <button class="btn alt" ${son(() => showSpaceCards(() => showDeck(back)))}>See all ${E.SPACE.length} cards</button>
         <button class="btn ghost" ${son(leave)}>${back ? 'Back' : 'Close'}</button></div>`.replace('<p class="decknote">🎄 </p>', ''));
     }
@@ -132,8 +133,8 @@
   // the decks on your profile
   function deckRow() {
     if (!signedIn() || !deckSold() || shop.uid !== ACCT.uid()) return '';
-    const own = hasDeck(), price = shopItem(SPACE_ITEM).price;
-    return `<button class="favrow deckrow" ${on(() => showDeck())}><span class="deckico">🛸</span><span><small>Decks</small><b>Space Bar</b></span><em>${own ? '✔ Yours' : `Buy ${coinTxt(price)}`}</em></button>`;
+    const own = hasDeck();
+    return `<button class="favrow deckrow" ${on(() => showDeck())}><span class="deckico">🛸</span><span><small>Decks</small><b>Space Bar</b></span><em>${own ? '✔ Yours' : esc(deckEarn())}</em></button>`;
   }
 
   // ---------- Christmas ----------
@@ -363,7 +364,7 @@
     return rows.length ? `<div class="gsec"><h4>${title}<span class="gcount">${rows.length}</span>${extra || ''}</h4>${rows.map(gameRow).join('')}</div>` : '';
   }
   function renderGamesTab() {
-    loadGames(); loadTourney();
+    loadGames(); loadTourney(false, XMAS.slug); loadHosted();
     const res = resumables(), G = gameGroups();
     const fin = G.done.slice(0, app.finAll ? G.done.length : FIN_SHOW);
     const any = G.needs.length + G.theirs.length + G.soon.length + G.sent.length + G.quiet.length + G.done.length;
@@ -373,9 +374,9 @@
     $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
       <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
       <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
-      ${dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
+      ${dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${dk ? hostedTiles() : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
-      ${!dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}
+      ${!dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${!dk ? hostedTiles() : ''}
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
       ${gSection('Needs you', G.needs)}
       ${gSection('Waiting on them', G.theirs)}
@@ -391,18 +392,18 @@
     </div>`;
     withNav();
     if (!app.newsTm && (needsTour() || giftDue())) maybeNews();
-    if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
+    if (CR && !shop.w) loadWallet().then(w => { document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); }); loadHosted(); }, () => { });
   }
 
   // ---------- tab bar ----------
   // Shown on every page outside a game once you are signed in: Games, the Tavern, Ranks and You.
   // It sits at the end of #app and sticks to the bottom of the screen (in the Tavern it is the last row of the room).
-  const RANK_PAGES = ['ranks', 'characters', 'activities', 'rules'];
-  function tabOf(page) { return !page || page === 'tourney' ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
+  const RANK_PAGES = ['ranks', 'characters', 'activities', 'rules', 'tourneys'];
+  function tabOf(page) { return page === 'tourney' && tour.data && tour.data.hosted ? 'ranks' : !page || page === 'tourney' ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
   // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
   function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
-  function navDots() { return { games: myTurnCount(), tavern: tavCalls(), you: frIn() }; }
+  function navDots() { return { games: myTurnCount(), tavern: tavCalls(), you: frIn(), ranks: hostedUnseen().length }; }
   function navHtml(inGame) {
     if (!(inGame ? signedIn() && !phoneLocked() : navOn())) return '';
     const cur = inGame ? null : waitRoom() ? 'games' : tabOf(app.page), d = navDots(), dk = desk();
@@ -1153,9 +1154,9 @@
     go(() => { closeSheet(); startGuest(c); });
   }
   function openGame(id) {
-    const tm = tour.data && tour.data.matches && tour.data.matches.find(m => m.game === id);
-    if (tm && notYet(tm)) { toast(`That match starts ${tourDay(tour.data, tm.day)} at ${hourText(tour.data.open_hour)} ${tzName(tour.data)}.`); history.replaceState(null, '', location.pathname); openTourney(); return; }
-    ACCT.gameGet(id).then(row => { if (row && row.tourney && row.status === 'over' && !row.state) { history.replaceState(null, '', location.pathname); toast('That match ended at its deadline before anyone played it.'); openTourney(); }
+    const tt = Object.values(tour.cache).find(t => t && t.matches && t.matches.some(m => m.game === id)), tm = tt && tt.matches.find(m => m.game === id);
+    if (tm && notYet(tm)) { toast(`That match starts ${tourDay(tt, tm.day)} at ${hourText(tt.open_hour)} ${tzName(tt)}.`); history.replaceState(null, '', location.pathname); openTourney(tt.slug); return; }
+    ACCT.gameGet(id).then(row => { if (row && row.tourney && row.status === 'over' && !row.state) { history.replaceState(null, '', location.pathname); toast('That match ended at its deadline before anyone played it.'); openTourney(row.tourney); }
       else if (row && isChal(row)) { history.replaceState(null, '', location.pathname); if (!app.mode) render(); showChallenge(row); } else if (row) openCloud(row); else { toast('That game is no longer there.'); history.replaceState(null, '', location.pathname); loadGames(true); } },
       e => toast(e.message));
   }
@@ -1176,7 +1177,7 @@
     if (app.state) E.syncClock(E.migrate(app.state), Date.now(), was); // the other device stamped the clock, or left it alone
     // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
     if (!app.state && row.guest && !isChal(row) && row.status !== 'over') {
-      app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney ? true : null, row.deck);
+      app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney && row.txmas !== false ? true : null, row.deck); // txmas: the Christmas Tournament (a hosted one deals by the season)
       app.state.meta = { gid: uuid(), uids: [row.host, row.guest], at: Date.now() };
       if (row.chal) app.state.meta.chal = true; // began as a challenge: the deck wears the challenger's crest
       if (isReg(row.host) || isReg(row.guest)) Object.assign(app.state.meta, { unranked: true, regular: true }); // a Tavern Regular: always a friendly
@@ -1208,7 +1209,7 @@
         catch (e) {
           if (cloud.id !== id) return;
           if (/starts at 8 AM|tournament match ended at/.test(e.message)) { // a daily tournament match outside its hours (section 10)
-            toast(e.message); cloud.queue = []; leave(); tour.at = 0; openTourney(); return;
+            toast(e.message); cloud.queue = []; const tk = cloud.row && cloud.row.tourney; leave(); openTourney(tk || undefined); return;
           }
           if (/already have another game going/.test(e.message)) { // a rematch the database refused: put the finished game back
             toast(e.message); cloud.queue = [];
@@ -1465,26 +1466,38 @@
   // A 16-player double elimination bracket (section 10 of supabase/schema.sql). The database runs it: it seats every
   // match as a saved game, moves winners and losers on, and ends matches that run past their deadline. This is the
   // home screen button and the tournament page (linkable: ?tourney=1).
-  const tour = { data: null, at: 0, busy: false, swept: 0 };
-  function loadTourney(force) {
-    if (!ACCT.enabled || !ACCT.ready || ACCT.offline || !ACCT.tourney || tour.busy || (!force && Date.now() - tour.at < 15000)) return;
-    tour.busy = true; tour.at = Date.now();
+  // tour.slug: the tournament the page (or the game on screen) is about, tour.data its state. Since Dec 20 players host their
+  // own (section 36 of schema.sql), so every tournament loaded is kept in tour.cache, by slug and by id; the Christmas
+  // Tournament's tile on the Games tab reads it from there.
+  const tour = { slug: 'xmas-2026', data: null, at: {}, busy: {}, swept: 0, cache: {} };
+  const tourOf = key => tour.cache[key] || null;
+  function loadTourney(force, slug) {
+    const key = slug || tour.slug;
+    if (!ACCT.enabled || !ACCT.ready || ACCT.offline || !ACCT.tourney || !key || tour.busy[key] || (!force && Date.now() - (tour.at[key] || 0) < 15000)) return;
+    tour.busy[key] = true; tour.at[key] = Date.now();
+    const old = tourOf(key);
     // every few minutes, ask the database to end any match that is past its deadline (it does nothing otherwise)
-    const sweep = tour.data && tour.data.status === 'live' && Date.now() - tour.swept > 5 * 60000 ? (tour.swept = Date.now(), ACCT.tourneySweep().catch(() => 0)) : Promise.resolve(0);
-    sweep.then(() => ACCT.tourney(XMAS.slug)).then(t => {
-      tour.busy = false;
-      const same = JSON.stringify(Object.assign({}, t, { now: 0 })) === JSON.stringify(Object.assign({}, tour.data, { now: 0 }));
-      tour.data = t;
+    const sweep = old && old.status === 'live' && Date.now() - tour.swept > 5 * 60000 ? (tour.swept = Date.now(), ACCT.tourneySweep().catch(() => 0)) : Promise.resolve(0);
+    sweep.then(() => ACCT.tourney(key)).then(t => {
+      tour.busy[key] = false;
+      const same = JSON.stringify(Object.assign({}, t, { now: 0 })) === JSON.stringify(Object.assign({}, old, { now: 0 }));
+      tour.cache[key] = t; if (t) { tour.cache[t.slug] = t; tour.cache[t.id] = t; }
+      if (key === tour.slug || (t && (t.slug === tour.slug || t.id === tour.slug))) tour.data = t;
       if (t) tour.skew = new Date(t.now).getTime() - Date.now(); // the deadline runs on the database's clock
       if (!same && !app.mode && (!app.page || app.page === 'tourney')) render();
       else if (!same && app.mode && app.state && tourGame(app.state)) render(); // the midnight moon needs the match's day
-    }, () => { tour.busy = false; });
+    }, () => { tour.busy[key] = false; });
   }
-  setInterval(() => { if (!app.mode && (!app.page || app.page === 'tourney') && document.visibilityState !== 'hidden') loadTourney(); }, 20000);
+  setInterval(() => { if (!app.mode && (!app.page || app.page === 'tourney') && document.visibilityState !== 'hidden') { loadTourney(); if (!app.page) loadTourney(false, XMAS.slug); } }, 20000);
   // "Winners round 2", "Losers final", "Final"
-  function matchName(id) {
+  function matchName(id, t) {
+    t = t || tour.data;
     const m = /^([WLF])(\d+)/.exec(id || ''); if (!m) return 'Match';
-    const size = (tour.data && tour.data.size) || 16, k = Math.round(Math.log2(size)), r = +m[2];
+    const size = (t && t.size) || 16, k = Math.round(Math.log2(size)), r = +m[2];
+    if (t && t.format === 'single') { // single elimination: rounds, then the final and the match for third on the same day
+      if (m[1] === 'F') return r === 3 ? 'Third place' : 'Final';
+      return r === k - 1 ? 'Semifinal' : r === k - 2 ? 'Quarterfinal' : 'Round ' + r;
+    }
     if (m[1] === 'F') return r === 1 ? 'Final' : 'Final, deciding game';
     if (m[1] === 'W') return r === k ? 'Winners final' : 'Winners round ' + r;
     return r === 2 * (k - 1) ? 'Losers final' : 'Losers round ' + r;
@@ -1523,6 +1536,9 @@
     const days = {};
     const add = (d, id) => { (days[d] = days[d] || []).includes(id) || days[d].push(id); };
     if (t.matches && t.matches.length) t.matches.filter(m => m.day && (m.id !== 'F2' || m.p1 || !t.matches.some(x => x.id === 'F1' && x.w))).forEach(m => add(m.day, m.b === 'F' ? m.id : m.b + m.r));
+    else if (t.format === 'single') { const k = Math.round(Math.log2(t.size || 16));
+      for (let r = 1; r < k; r++) add(r, 'W' + r);
+      add(k, 'F1'); add(k, 'F3'); }
     else { const k = Math.round(Math.log2(t.size || 16));
       for (let r = 1; r <= k; r++) add(r, 'W' + r);
       for (let q = 1; q <= 2 * (k - 1); q++) add(q + 1, 'L' + q);
@@ -1535,13 +1551,14 @@
     const today = t.day1 ? Math.round((Date.parse(here + 'T00:00:00Z') - Date.parse(t.day1 + 'T00:00:00Z')) / 864e5) + 1 : 0;
     return `<div class="box tsched"><h3>Schedule</h3>
       <p class="muted">${t.day1 ? '' : 'Day 1 is the day after the bracket fills. '}One match a day, ${tourHours(t)}.${tourToday(t) ? ` Today's matches run to ${tourToday(t)}.` : ''}</p>
-      ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${t.day1 ? esc(tourDay(t, x.d)) : 'Day ' + x.d}</b>${t.day1 && x.d === today ? ' · today' : ''}</span><span>${x.rounds.map(id => esc(matchName(id) + (id === 'F2' ? ' (if needed)' : ''))).join(', ')}</span></div>`).join('')}</div>`;
+      ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${t.day1 ? esc(tourDay(t, x.d)) : 'Day ' + x.d}</b>${t.day1 && x.d === today ? ' · today' : ''}</span><span>${x.rounds.map(id => esc(matchName(id, t) + (id === 'F2' ? ' (if needed)' : ''))).join(', ')}</span></div>`).join('')}</div>`;
   }
   // ---- hourglasses and the midnight moon: tournament games show each player's turn clock as a small hourglass
   // (sand drains as time is used, and falls only for the player whose clock is running), and the time left until the match's deadline.
   // Tick in place every second, so the board is not redrawn.
   function tourGame(v) { return !!(v && v.meta && v.meta.tourney); }
   function tourMatchOf(v) {
+    if (tourGame(v) && tour.slug !== v.meta.tourney && (!tour.data || tour.data.id !== v.meta.tourney)) { tour.slug = v.meta.tourney; tour.data = tourOf(v.meta.tourney); }
     const t = tour.data; if (!tourGame(v) || !t || t.id !== v.meta.tourney) { if (tourGame(v)) loadTourney(); return null; }
     return (t.matches || []).find(m => m.id === v.meta.tmatch) || null;
   }
@@ -1599,8 +1616,9 @@
   // or the tree once it is over)
   function tourneyBtn() {
     if (!ACCT.enabled) return '';
-    loadTourney();
-    const t = tour.data; if (!t) return '';
+    loadTourney(false, XMAS.slug);
+    const t = tourOf(XMAS.slug); if (!t) return '';
+    if (t.status === 'done' && t.ended_at && Date.now() - Date.parse(t.ended_at) > 14 * 864e5) return ''; // two weeks after it ends, the tile goes
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
     let tile, sub, tag;
@@ -1623,7 +1641,7 @@
       sub = live ? (notYet(live) ? `Your next match: ${esc(tourDay(t, live.day))}, ${hourText(t.open_hour)}` : `Your match is ready: ${esc(matchName(live.id).toLowerCase())}`) : inIt ? 'Waiting for your next match' : 'The bracket is live';
       tag = t.daily ? `Matches ${hourText(t.open_hour)} to ${tourToday(t) || hourText(t.close_hour || 24)} ${tzName(t)}` : '';
     }
-    return `<button class="btn alt xmasbtn xcard" ${on(openTourney)}><span class="xtile">${tile}</span><span class="xtxt"><strong>🎄 ${esc(t.name)}</strong><small>${sub}</small>${tag ? `<em>${esc(tag)}</em>` : ''}</span></button>`;
+    return `<button class="btn alt xmasbtn xcard" ${on(() => openTourney(XMAS.slug))}><span class="xtile">${tile}</span><span class="xtxt"><strong>🎄 ${esc(t.name)}</strong><small>${sub}</small>${tag ? `<em>${esc(tag)}</em>` : ''}</span></button>`;
   }
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
@@ -1633,24 +1651,36 @@
   }
   // every page has its own address, so a link (or the back button) lands on it
   function pageQuery(page) {
-    return page === 'tourney' ? '?tourney=1' : page === 'tavern' ? '?tavern=1' : page === 'you' ? '?you=1' : page === 'ranks' ? '?ranks=1'
+    return page === 'tourney' ? '?tourney=' + (tour.slug === XMAS.slug ? '1' : encodeURIComponent((tour.data && tour.data.slug) || tour.slug)) : page === 'tourneys' ? '?ranks=tourneys'
+      : page === 'tavern' ? '?tavern=1' : page === 'you' ? '?you=1' : page === 'ranks' ? '?ranks=1'
       : page === 'rules' ? '?ranks=rules' : page === 'characters' || page === 'activities' ? '?cards=' + page : '';
   }
   function pageFromUrl() {
     const q = params();
-    return q.get('tourney') ? 'tourney' : q.get('tavern') ? 'tavern' : q.get('you') ? 'you' : q.get('ranks') ? (q.get('ranks') === 'rules' ? 'rules' : 'ranks')
+    if (q.get('tourney')) { const s = q.get('tourney') === '1' ? XMAS.slug : q.get('tourney'); if (s !== tour.slug) { tour.slug = s; tour.data = tourOf(s); } }
+    return q.get('tourney') ? 'tourney' : q.get('tavern') ? 'tavern' : q.get('you') ? 'you' : q.get('ranks') ? (q.get('ranks') === 'rules' ? 'rules' : q.get('ranks') === 'tourneys' ? 'tourneys' : 'ranks')
       : q.get('cards') ? libTab(q.get('cards')) : null;
   }
-  function openTourney() { closeSheet(); tour.at = 0; setPage('tourney', true); }
+  // open a tournament's page: the one named (a slug or an id), else the one last shown
+  function openTourney(key) {
+    closeSheet();
+    if (typeof key === 'string' && key && key !== tour.slug) { tour.slug = key; tour.data = tourOf(key); }
+    tour.at[tour.slug] = 0; setPage('tourney', true);
+  }
   function tourneyJoin(btn) {
     if (!signedIn()) { app.afterAuth = () => { openTourney(); }; showAuth('up'); toast('Create an account (or sign in) to join the tournament.'); return; }
     if (btn) btn.disabled = true;
-    ACCT.tourneyJoin(XMAS.slug).then(s => { toast(s === 'live' ? 'You were the last one in. The bracket is live!' : 'You are in!'); loadTourney(true); loadGames(true); },
-      e => { toast(e.message); loadTourney(true); });
+    const t = tour.data; if (!t) return;
+    const go = () => ACCT.tourneyJoin(t.slug).then(s => { toast(s === 'live' ? 'You were the last one in. The bracket is live!' : 'You are in!'); loadTourney(true); loadGames(true); loadHosted(true); if (t.fee) loadWallet(true).catch(() => { }); },
+      e => { toast(e.message); loadTourney(true); if (btn) btn.disabled = false; });
+    if (!t.hosted || !t.fee) return go();
+    choose(`Join ${t.name}?`, [{ label: `Yes, pay 🪙 ${t.fee}`, sub: 'You get it back if you leave before it starts, or if it is called off', value: 1 }])
+      .then(ok => { if (ok) go(); else if (btn) btn.disabled = false; });
   }
   async function tourneyLeave() {
-    const ok = await choose('Leave the tournament?', [{ label: 'Yes, take me out', sub: 'You can join again while places are open', value: 1 }]);
-    if (ok) ACCT.tourneyLeave(XMAS.slug).then(() => { toast('You are out of the tournament.'); loadTourney(true); }, e => { toast(e.message); loadTourney(true); });
+    const t = tour.data; if (!t) return;
+    const ok = await choose('Leave the tournament?', [{ label: 'Yes, take me out', sub: t.hosted && t.fee ? `Your 🪙 ${t.fee} comes back. You can join again while it is open` : 'You can join again while places are open', value: 1 }]);
+    if (ok) ACCT.tourneyLeave(t.slug).then(() => { toast(t.hosted && t.fee ? `You are out. 🪙 ${t.fee} back in your purse.` : 'You are out of the tournament.'); loadTourney(true); loadHosted(true); if (t.fee) loadWallet(true).catch(() => { }); }, e => { toast(e.message); loadTourney(true); });
   }
   // one match box in the bracket
   function matchBox(t, m) {
@@ -1665,13 +1695,16 @@
     return `<div class="mt ${mine ? 'mine' : ''} ${live ? 'live' : ''} ${m.w ? 'over' : ''}" ${tap}>${row(m.p1, 1)}${row(m.p2, 2)}${note ? `<small>${note}</small>` : ''}</div>`;
   }
   function bracketHtml(t) {
-    const col = (b, r) => { const ms = t.matches.filter(m => m.b === b && m.r === r).sort((x, y) => x.s - y.s); return ms.length ? `<div class="rnd"><h5>${esc(matchName(b + r).replace(/^(Winners|Losers) /, '').replace(/^./, c => c.toUpperCase()))}</h5>${ms.map(m => matchBox(t, m)).join('')}</div>` : ''; };
+    const col = (b, r) => { const ms = t.matches.filter(m => m.b === b && m.r === r).sort((x, y) => x.s - y.s); return ms.length ? `<div class="rnd"><h5>${esc(matchName(b + r, t).replace(/^(Winners|Losers) /, '').replace(/^./, c => c.toUpperCase()))}</h5>${ms.map(m => matchBox(t, m)).join('')}</div>` : ''; };
     const rounds = b => [...new Set(t.matches.filter(m => m.b === b).map(m => m.r))].sort((x, y) => x - y);
+    const can1 = t.matches.some(m => m.game && !notYet(m));
+    if (t.format === 'single') return `${can1 ? '<p class="muted watchtip">👀 Tap a match to see its board and game log.</p>' : ''}<h4 class="rhead">Bracket <small>lose once and you are out</small></h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}
+      ${['F1', 'F3'].map(id => t.matches.find(m => m.id === id)).filter(Boolean).map(m => `<div class="rnd"><h5>${esc(matchName(m.id, t))}</h5>${matchBox(t, m)}</div>`).join('')}</div>`;
     const f2 = t.matches.find(m => m.id === 'F2'), fin = t.matches.filter(m => m.b === 'F' && (m.id === 'F1' || (f2 && f2.p1)));
     const can = t.matches.some(m => m.game && !notYet(m));
     return `${can ? '<p class="muted watchtip">👀 Tap a match to see its board and game log.</p>' : ''}<h4 class="rhead">Winners bracket</h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}</div>
       <h4 class="rhead">Losers bracket <small>lose here and you are out</small></h4><div class="brk">${rounds('L').map(r => col('L', r)).join('')}</div>
-      <h4 class="rhead">Final <small>the winners bracket champion has to be beaten twice</small></h4><div class="brk">${fin.map(m => `<div class="rnd"><h5>${esc(matchName(m.id))}</h5>${matchBox(t, m)}</div>`).join('')}</div>`;
+      <h4 class="rhead">Final <small>the winners bracket champion has to be beaten twice</small></h4><div class="brk">${fin.map(m => `<div class="rnd"><h5>${esc(matchName(m.id, t))}</h5>${matchBox(t, m)}</div>`).join('')}</div>`;
   }
   // ---------- watching a tournament match ----------
   // Tap a match in the bracket: both teams, whose move it is and the game log, for anyone who can see the bracket.
@@ -1687,7 +1720,7 @@
   function watchLoad() {
     if (watch.busy) return; watch.busy = true;
     const tok = watch.tok, mine = () => watch.tok === tok; // a newer pop-up has its own request running
-    ACCT.tourneyWatch(XMAS.slug, watch.id).then(d => {
+    ACCT.tourneyWatch((tour.data && tour.data.slug) || tour.slug, watch.id).then(d => {
       if (!mine()) return; watch.busy = false; if (!watchOn()) return;
       const key = JSON.stringify(Object.assign({}, d, { now: 0 }));
       if (key !== watch.key) { watch.d = d; watch.key = key; watchDraw(); }
@@ -1747,9 +1780,10 @@
   function renderTourney() {
     handlers = [];
     loadTourney();
+    if (tour.data && tour.data.hosted) return renderHosted();
     const t = tour.data, me = ACCT.uid();
     const back = signedIn() ? '' : `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
-    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
+    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">${tour.slug === XMAS.slug ? 'Christmas Tournament' : 'Tournament'}</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>
@@ -1786,6 +1820,170 @@
     $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">🎄 ${esc(t.name)}</div>${body}
       ${signedIn() ? '' : `<button class="btn ghost" ${on(() => setPage(null))}>Back to home</button>`}</div>`;
     withNav();
+  }
+
+  // ---------- player-hosted tournaments (Dec 20, 2026) ----------
+  // A HIDDEN feature: only testers see any of it until the feature 'hosted_tournaments' is opened (featOk; features and
+  // testers in schema.sql, section 36 for the rest). Any ranked player hosts one: name, game mode, single or double
+  // elimination, an entry of 1, 3, 5 or 10 coins, a start date, and who may enter (anyone ranked, or their friends, foes or
+  // both). The Christmas Tournament's rails: one match a day, 8 AM to 10 PM Central. Up to 32; the bracket is drawn at midnight
+  // before the start date at the size that fits. The pot is paid by place (the more players, the more places).
+  // Where it shows: the Tournaments tab under Ranks (with a red dot for new ones and invites), tiles on the Games tab (the ones
+  // you are in, plus up to 2 new ones you can put away with ✕), and each tournament's own page (renderHosted).
+  const HOSTED = 'hosted_tournaments', HFEES = [1, 3, 5, 10];
+  const HVIS = { public: 'Anyone ranked', friends: 'Your friends', foes: 'Your foes', both: 'Friends and foes' };
+  const hl = { list: null, at: 0, busy: false, marking: false };
+  function loadHosted(force) {
+    if (!featOk(HOSTED) || !ACCT.tourneyList || hl.busy || (!force && Date.now() - hl.at < 30000)) return;
+    hl.busy = true; hl.at = Date.now();
+    ACCT.tourneyList().then(l => {
+      hl.busy = false; const same = JSON.stringify(l) === JSON.stringify(hl.list); hl.list = l || [];
+      if (!same && !app.mode && (!app.page || app.page === 'tourneys')) render(); else if (!same) navPaint();
+    }, () => { hl.busy = false; });
+  }
+  setInterval(() => { if (featOk(HOSTED) && document.visibilityState !== 'hidden' && !app.mode) loadHosted(); }, 60000);
+  function navPaint() { const n = document.querySelector('.tabbar'); if (n && navOn()) { const d = document.createElement('div'); d.innerHTML = navHtml(); n.replaceWith(d.firstElementChild); } }
+  // new to you: open, you may enter, not joined, never looked at or put away
+  const hFresh = t => t.status === 'open' && t.can && !t.joined && !t.mine && !t.dismissed;
+  function hostedUnseen() { return featOk(HOSTED) && hl.list ? hl.list.filter(t => hFresh(t) && !t.seen) : []; }
+  function hostedMarkSeen() {
+    const ids = hostedUnseen().map(t => t.id); if (!ids.length || hl.marking) return;
+    hl.marking = true; ids.forEach(id => { const t = hl.list.find(x => x.id === id); if (t) t.seen = true; });
+    ACCT.tourneyMark(ids, false).then(() => { hl.marking = false; navPaint(); }, () => { hl.marking = false; });
+  }
+  function hostedDismiss(t) {
+    t.dismissed = true; render();
+    ACCT.tourneyMark([t.id], true).catch(() => { });
+    toast(`${t.name} put away. It is still under Ranks, Tournaments.`);
+  }
+  // how many places a pot pays and their shares (tourney_split in the database)
+  function hSplit(n) { return n <= 5 ? [100] : n <= 10 ? [70, 30] : n <= 15 ? [50, 30, 20] : [40, 30, 20, 10]; }
+  function hPays(n) { const k = hSplit(n).length; return k === 1 ? 'Winner takes all' : `Pays the top ${k}`; }
+  function hDate(ymd) { return ymd ? new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''; }
+  function hHow(t) { return `${modeName(t.teams)} · ${t.format === 'single' ? 'Single' : 'Double'} elimination`; }
+  function hWhen(t) {
+    if (t.status === 'cancelled') return 'Called off';
+    if (t.status === 'done') return t.champion_name ? `Won by ${t.champion_name}` : 'Finished';
+    if (t.status === 'live') { const n = t.next; return n && n.game ? (notYet(n) ? `Your next match: ${hDate(new Date(n.opens).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }))}` : 'Your match is ready') : 'Under way'; }
+    const d = t.start_day ? daysTo({ tz: 'America/Chicago' }, t.start_day) : 0;
+    return `Starts ${hDate(t.start_day)}${d > 0 ? ` · ${d} day${d === 1 ? '' : 's'}` : ''}`;
+  }
+  // one tournament in a list: name, host, what it is, the pot and when
+  function hostedRow(t, x) {
+    const tag = t.status === 'done' || t.status === 'cancelled' ? '' : t.mine ? 'Yours' : t.joined ? 'You are in' : t.invited && t.status === 'open' ? 'Invited' : '';
+    return `<div class="hostrow${hFresh(t) && !t.seen ? ' new' : ''}"><button class="hmain" ${on(() => openTourney(t.slug))}>
+      <span class="hcrest">${crestOf({ id: t.host, username: t.host_name || '?', crest: t.host_crest }, 34)}</span>
+      <span class="htxt"><b>${esc(t.name)}${tag ? ` <em class="htag">${tag}</em>` : ''}</b><small>${esc(hHow(t))} · by ${esc(t.host_name || 'someone')}</small>
+        <small>🪙 ${t.fee} to enter · pot 🪙 ${num(t.pot || 0)} · ${t.players}${t.status === 'open' ? ' of 32' : ''} players${t.status === 'open' ? ' · ' + hPays(t.players) : t.won ? ` · you won 🪙 ${t.won}` : ''}</small>
+        <small class="hwhen">${esc(hWhen(t))}</small></span></button>${x ? `<button class="hx" aria-label="Not interested" title="Not interested" ${on(() => hostedDismiss(t))}>✕</button>` : ''}</div>`;
+  }
+  // the Games tab: tournaments you are in (always), then up to 2 new ones you could join
+  function hostedTiles() {
+    if (!featOk(HOSTED) || !hl.list) return '';
+    const mine = hl.list.filter(t => (t.joined || t.mine) && (t.status === 'open' || t.status === 'live' || (t.status === 'done' && Date.now() - Date.parse(t.ended_at) < 3 * 864e5)));
+    const fresh = hl.list.filter(hFresh).sort((a, b) => (b.invited - a.invited) || (a.start_day < b.start_day ? -1 : 1));
+    if (!mine.length && !fresh.length) return '';
+    return `<div class="gsec hsec"><h4>Tournaments</h4>${mine.map(t => hostedRow(t, false)).join('')}${fresh.slice(0, 2).map(t => hostedRow(t, true)).join('')}
+      <button class="glink more" ${on(() => setLibrary('tourneys'))}>See all tournaments${fresh.length > 2 ? ` (${fresh.length - 2} more new)` : ''}</button></div>`;
+  }
+  // Ranks, Tournaments
+  function hostedListHtml() {
+    loadHosted();
+    if (!hl.list || !featOk(HOSTED)) return '<p class="muted">Loading the tournaments…</p>';
+    setTimeout(hostedMarkSeen, 1500); // looked at: the red dot goes
+    const L = hl.list, hosting = L.find(t => t.mine && (t.status === 'open' || t.status === 'live'));
+    const sec = (title, list, note) => list.length ? `<h4 class="rhead">${title}${note ? ` <small>${note}</small>` : ''}</h4>${list.map(t => hostedRow(t, false)).join('')}` : '';
+    const invited = L.filter(t => t.status === 'open' && t.invited && t.can && !t.joined), open = L.filter(t => t.status === 'open' && !t.invited && !t.joined && !t.mine && t.can);
+    const inIt = L.filter(t => (t.joined || t.mine) && (t.status === 'open' || t.status === 'live')), done = L.filter(t => t.status === 'done' || t.status === 'cancelled');
+    return `<div class="hosted">
+      ${hosting ? `<button class="btn alt" ${on(() => openTourney(hosting.slug))}>🏰 You are hosting ${esc(hosting.name)}<small>one at a time</small></button>`
+        : `<button class="btn" ${on(showHostSheet)}>🏰 Host a tournament<small>your rules, your pot</small></button>`}
+      ${sec('Invited', invited, 'private, from friends and foes')}${sec('Open', open, 'anyone ranked can join')}${sec('You are in', inIt)}${sec('Finished', done, 'the last 30 days')}
+      ${!invited.length && !open.length && !inIt.length && !done.length ? '<p class="muted">No tournaments yet. Host the first one!</p>' : ''}
+      <p class="muted htip">One match a day, 8 AM to 10 PM Central. The entry fees make the pot, and the more players join, the more places it pays. Tournament games don't count on the leaderboard.</p></div>`;
+  }
+  // the host sheet: everything on one screen, with what it will pay shown as you go
+  function showHostSheet() {
+    if (!featOk(HOSTED)) return;
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+    const plus = n => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const f = { name: (ACCT.profile.username || 'My') + "'s Melee", teams: 'random', format: 'double', fee: 3, start: plus(3), visibility: 'public', enter: true, busy: false, err: '' };
+    const opt = (k, v, label, sub) => `<button class="opt ${f[k] === v ? 'on' : ''}" ${son(() => { keep(); f[k] = v; draw(); })}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+    const keep = () => { const n = $('#hname'), d = $('#hstart'), e = $('#henter'); if (n) f.name = n.value; if (d && d.value) f.start = d.value; if (e) f.enter = e.checked; };
+    async function go() {
+      keep(); if (f.busy) return; f.busy = true; f.err = ''; draw();
+      try {
+        const sl = await ACCT.tourneyHost(f);
+        SFX.play('good'); toast('Thy tournament is posted!'); hl.at = 0; loadHosted(true); loadWallet(true).catch(() => { });
+        closeSheet(); openTourney(sl);
+      } catch (e) { f.busy = false; f.err = e.message; draw(); }
+    }
+    function draw() {
+      const ex = [8, 16, 32].map(n => `${n} players: ${hSplit(n).map(p => '🪙 ' + Math.floor(f.fee * n * p / 100)).join(' / ')}`).join('<br>');
+      openSheet(`<div class="hostsheet"><h3>🏰 Host a tournament</h3>
+        <p class="step">Name</p><input id="hname" class="tin" maxlength="40" value="${esc(f.name)}" autocomplete="off">
+        <p class="step">Game mode</p><div class="themes">${TEAMS.map(x => opt('teams', x[0], x[1])).join('')}</div>
+        <p class="step">Format</p><div class="themes">${opt('format', 'double', 'Double elimination', 'lose twice and you are out')}${opt('format', 'single', 'Single elimination', 'lose once and you are out')}</div>
+        <p class="step">Entry</p><div class="themes">${HFEES.map(n => opt('fee', n, '🪙 ' + n)).join('')}</div>
+        <p class="step">Starts</p><input id="hstart" class="tin" type="date" min="${plus(2)}" max="${plus(30)}" value="${f.start}">
+        <p class="muted">Joining closes at midnight before. The bracket is drawn then, at the size that fits (up to 32). Fewer than 4 and it is called off, with everyone's coins back.</p>
+        <p class="step">Who may enter</p><div class="themes">${Object.keys(HVIS).map(k => opt('visibility', k, HVIS[k])).join('')}</div>
+        ${f.visibility === 'public' ? '' : '<p class="muted">Private: only the players on your friends list with that label see it, and they get an invite.</p>'}
+        <label class="hchk"><input id="henter" type="checkbox" ${f.enter ? 'checked' : ''}> I'll play in it too (🪙 ${f.fee})</label>
+        <div class="box hpot"><b>The pot</b><p class="muted">Every entry adds 🪙 ${f.fee}. 1 to 5 players: winner takes all. 6 or more pay the top 2, 11 or more the top 3, 16 or more the top 4.</p><p class="muted">${ex}</p></div>
+        <p class="muted">One match a day, 8 AM to 10 PM Central, and one tournament at a time per host.</p>
+        ${f.err ? `<p class="status">${esc(f.err)}</p>` : ''}
+        <button class="btn" ${f.busy ? 'disabled' : ''} ${son(go)}>${f.busy ? 'Posting…' : 'Post the tournament'}</button>
+        <button class="btn ghost" ${son(closeSheet)}>Not now</button></div>`);
+    }
+    draw();
+  }
+  async function hostedCancel(t) {
+    const ok = await choose(`Call off ${t.name}?`, [{ label: 'Yes, call it off', sub: t.fee ? 'Everyone who joined gets their coins back' : 'It ends here', value: 1 }]);
+    if (ok) ACCT.tourneyHostCancel(t.slug).then(() => { toast('Called off. Everyone has their coins back.'); loadTourney(true); loadHosted(true); loadWallet(true).catch(() => { }); }, e => toast(e.message));
+  }
+  // a hosted tournament's page
+  function renderHosted() {
+    const t = tour.data, me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me), host = t.host === me;
+    const n = t.entries.length, pays = hSplit(Math.max(n, 1));
+    const who = t.visibility === 'public' ? 'Open to any ranked player.' : `Private: ${t.visibility === 'both' ? 'friends and foes' : t.visibility} of ${esc(t.host_name || 'the host')} only.`;
+    const rules = `<div class="box trules">
+      <p><b>${esc(hHow(t))}.</b> ${t.format === 'single' ? 'Lose once and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the losers bracket. Lose twice and you are out.'}</p>
+      <p><b>Up to 32 players.</b> Join by ${esc(tourEve(t))} at midnight. The bracket is drawn then, at the size that fits, and seeds follow the leaderboard: the top seeds get first-round byes. Fewer than 4 and it is called off, with every coin given back.</p>
+      <p><b>One match a day, ${tourHours(t)}.</b> At ${hourText(t.close_hour || 22)} an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
+      <p><b>🪙 ${t.fee} to enter.</b> The entries make the pot, paid when it ends: ${pays.length === 1 ? 'the winner takes it all' : pays.map((p, i) => `${['1st', '2nd', '3rd', '4th'][i]} ${p}%`).join(', ')}${n < 16 ? ` (more places as more join: 6 players pay 2, 11 pay 3, 16 pay 4)` : ''}. Leave before it starts and your coins come back.</p>
+      <p class="muted">${who} Tournament games don't count on the leaderboard.</p></div>`;
+    let body;
+    if (t.status === 'cancelled') body = `<div class="box"><h3>Called off</h3><p>${n < 4 ? 'Fewer than 4 joined.' : 'The host called it off.'} Everyone who joined got their coins back.</p></div>`;
+    else if (t.status === 'open') {
+      body = `<div class="box hpotbox"><h3>🪙 ${num(t.pot || 0)} in the pot</h3><p class="muted">${n} of 32 joined · starts <b>${esc(tourDay(t, 1))}</b> at ${hourText(t.open_hour)} ${tzName(t)}</p>
+        <div class="tents">${t.entries.map(e => `<span class="stchip ${e.id === me ? 'me' : ''}">${esc(e.name)}</span>`).join('') || '<span class="muted">Nobody yet.</span>'}</div>
+        ${inIt ? `<p><b>You are in.</b> Places are open until ${esc(tourEve(t))} at midnight.</p><button class="link one" ${on(tourneyLeave)}>Leave the tournament${t.fee ? ` (get your 🪙 ${t.fee} back)` : ''}</button>`
+          : n >= 32 ? '<p>Full.</p>' : `<button class="btn" ${on(e => tourneyJoin(e.target.closest('button')))}>Join for 🪙 ${t.fee}</button>`}
+        ${host ? `<button class="link one" ${on(() => shareHosted(t))}>Share the link</button><button class="link one danger" ${on(() => hostedCancel(t))}>Call it off</button>` : ''}</div>${rules}`;
+    } else {
+      const mine = tourMine(t), live = mine.find(m => m.game && !m.w), lost = mine.filter(m => m.w && m.w !== me).length;
+      let you = '';
+      if (t.status === 'done') you = `<div class="box winner"><div class="logo">🏆 ${esc(t.champion_name || '')}</div><p>${t.champion === me ? `You won ${esc(t.name)}!` : 'Champion'}</p>
+        ${(t.payouts || []).length ? `<div class="podium">${t.payouts.map(y => `<span class="stchip ${y.id === me ? 'me' : ''}">${['🥇', '🥈', '🥉', '4th'][y.place - 1] || y.place} ${esc(y.name)} · 🪙 ${y.coins}</span>`).join('')}</div>` : ''}</div>`;
+      else if (live && notYet(live)) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
+        you = `<div class="box"><h3>Your next match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id, t))}, <b>${esc(tourDay(t, live.day))}</b>, ${hourText(t.open_hour)} to ${dueText(t, live)} ${tzName(t)}.</p><button class="btn" disabled>Starts at ${hourText(t.open_hour)}</button></div>`; }
+      else if (live) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
+        you = `<div class="box"><h3>Your match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id, t))}. Finish by <b>${esc(tourDeadline(t, live))}</b> ${tzName(t)}.</p>
+          <button class="btn" ${on(() => { toast('Opening your match…'); openGame(live.game); })}>Play your match</button></div>`; }
+      else if (inIt) you = `<div class="box"><p>${lost >= (t.format === 'single' ? 1 : 2) && !mine.some(m => m.id === 'F3' && !m.w) ? 'You are out of the tournament. Thanks for playing!' : `Waiting for your next opponent.${lost === 1 && t.format !== 'single' ? ' You are in the losers bracket: one more loss and you are out.' : ''}`}</p></div>`;
+      body = `${you}<div class="box hpotbox"><p>🪙 <b>${num(t.pot || 0)}</b> in the pot · ${n} players · ${pays.length === 1 ? 'winner takes all' : `pays the top ${pays.length}`}</p></div>
+        ${t.status === 'live' ? scheduleHtml(t) : ''}<div class="detail">${bracketHtml(t)}</div>${rules}`;
+    }
+    $('#app').innerHTML = `<div class="lobby library tourney hostedpage"><button class="link back" ${on(() => setLibrary('tourneys'))}>← Tournaments</button>
+      <h2 class="ptitle">${esc(t.name)}</h2><div class="tag">Hosted by ${esc(t.host_name || 'someone')}</div>${body}</div>`;
+    withNav();
+  }
+  function shareHosted(t) {
+    const url = location.origin + location.pathname + '?tourney=' + encodeURIComponent(t.slug);
+    const text = `${ACCT.profile.username} calls thee to ${t.name}, a Motley52 tournament. 🪙 ${t.fee} to enter. What say ye?`;
+    if (navigator.share) { try { return Promise.resolve(navigator.share({ title: t.name, text, url })).catch(e => { if (!e || e.name !== 'AbortError') copyInvite(text + ' ' + url); }); } catch (e) { } }
+    copyInvite(text + ' ' + url);
   }
 
   // ---------- local practice ----------
@@ -4859,17 +5057,28 @@
         <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
       return;
     }
-    const page = app.page; app.ranksTab = page;
-    const sub = [['ranks', 'Players'], ['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']];
+    // With hosted tournaments open to this player (a hidden feature, featOk), the Activities tab gives way to Tournaments and the
+    // Activity cards sit at the bottom of the Characters page (Ruston, Dec 20). Everyone else sees the tabs as before.
+    const walletIn = !!shop.w && shop.uid === ACCT.uid(), wait = signedIn() && !walletIn;   // whether this player may see it is in the wallet
+    if (wait) loadWallet().then(() => { loadHosted(true); if (!app.mode && RANK_PAGES.includes(app.page)) render(); }, () => { });
+    const hosting = featOk(HOSTED) || (wait && app.page === 'tourneys');
+    if (!hosting && app.page === 'tourneys') app.page = 'ranks';
+    const page = hosting && app.page === 'activities' ? 'characters' : app.page; app.ranksTab = page;
+    const sub = hosting ? [['ranks', 'Players'], ['characters', 'Characters'], ['tourneys', 'Tournaments'], ['rules', 'Rules']]
+      : [['ranks', 'Players'], ['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']];
     let body;
     if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody(lb.rows, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
+    else if (page === 'tourneys') body = hostedListHtml();
+    else if (hosting && page === 'characters') body = deckTabs(on, render) + libraryBody('characters', true) + `<h3 class="ptitle" id="acts">Activity cards</h3>` + activitiesHtml();
     else body = deckTabs(on, render) + libraryBody(page, true);
+    const dot = hostedUnseen().length;
     $('#app').innerHTML = `<div class="lobby library ranks">
-      <h2 class="ptitle">${page === 'ranks' ? `${trophyIco()}Leaderboard` : page === 'rules' ? 'How to play' : 'Every card in the game'}</h2>
-      <div class="subtabs">${sub.map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${on(() => setLibrary(k))}>${l}</button>`).join('')}</div>
+      <h2 class="ptitle">${page === 'ranks' ? `${trophyIco()}Leaderboard` : page === 'rules' ? 'How to play' : page === 'tourneys' ? '🏰 Tournaments' : 'Every card in the game'}</h2>
+      <div class="subtabs">${sub.map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${on(() => setLibrary(k))}>${l}${k === 'tourneys' && dot ? `<i class="sdot">${dot > 9 ? '9+' : dot}</i>` : ''}</button>`).join('')}</div>
       <div class="detail">${body}</div></div>`;
     withNav();
+    if (hosting && app.page === 'activities') { const a = $('#acts'); if (a) a.scrollIntoView(); }
   }
   window.addEventListener('popstate', () => { if (app.mode) return; app.page = pageFromUrl(); render(); });
   function shareLink() {
@@ -5012,8 +5221,9 @@
     const r = rankInfo(v);
     if (!r) return '';
     const lb = `<button class="btn alt lbl" ${on(showLeaderboard)}>${trophyIco()}Leaderboard</button>`;
-    if (r.tourney) { tour.at = 0; return `<p class="muted">Christmas Tournament, ${esc(matchName(r.tmatch).toLowerCase())}. The bracket moves on by itself. Tournament games don't count on the leaderboard.</p>
-      <button class="btn" ${on(() => { leave(); openTourney(); })}>🎄 See the bracket</button>`; }
+    if (r.tourney) { const tt = tourOf(r.tourney); tour.at[r.tourney] = 0;
+      return `<p class="muted">${esc(tt ? tt.name : 'Tournament')}, ${esc(matchName(r.tmatch, tt).toLowerCase())}. The bracket moves on by itself. Tournament games don't count on the leaderboard.</p>
+      <button class="btn" ${on(() => { leave(); openTourney(r.tourney); })}>${tt && tt.hosted ? '⚔️' : '🎄'} See the bracket</button>`; }
     if (!r.ranked) return `<p class="muted">Unranked game. It counts on the leaderboard when both players are signed in before the game starts.</p>${lb}`;
     const rep = app.reports[r.gid] || { status: 'sending' };
     const O = v.players[1 - v.me];
@@ -5291,8 +5501,8 @@
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on Customize Crest)</li>
         <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
         <li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>
-        ${deckSold() ? `<li>🛸 The Space Bar deck, ${coinTxt(shopItem(SPACE_ITEM).price)}: a second deck to deal when you are the challenger. Both players play it, so it gives nobody an edge</li>` : ''}
-        <li>Coins can't be bought with real money.</li></ul>`;
+        <li>Coins can't be bought with real money.</li></ul>
+      ${deckSold() ? `<p class="muted">🛸 The Space Bar deck isn't sold: play ${SPACE_GAMES} ranked games and it is yours.</p>` : ''}`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
   function showWallet(back) {
@@ -5553,6 +5763,7 @@
       else tavPeek(true);
       return;
     }
+    if (signedIn() && d.type === 'open' && d.tourney && !d.game && !app.mode) return openTourney(d.tourney); // a hosted tournament's notice
     if (!signedIn() || !/^[0-9a-f-]{36}$/i.test(d.game || '')) return;
     if (d.type === 'tomato') { // the game on screen already saw it fly in; from another game, just say so
       if (!(app.mode === 'cloud' && cloud.id === d.game)) { toast(d.missile ? `${MISSILE} ${d.from || 'Someone'} fired a homing missile at you in another game.` : `🍅 ${d.from || 'Someone'} hurled a tomato at thee in another game.`); SFX.play(d.missile ? 'boom' : 'splat'); }
@@ -5889,7 +6100,7 @@
   const NEWS_ID = '2026-12-14-space-bar';
   const NEWS = {
     deck: [
-      [null, `<b>A second deck.</b> The Space Bar is ${E.SPACE.length} sci-fi Players, yours to keep for 🪙 20. Deal it when you challenge someone or throw down a gauntlet, and you both play it. Find it on your profile.`, '🛸'],
+      [null, `<b>A second deck.</b> The Space Bar is ${E.SPACE.length} sci-fi Players, yours to keep once you have played ${SPACE_GAMES} ranked games. Deal it when you challenge someone or throw down a gauntlet, and you both play it. Find it on your profile.`, '🛸'],
       [null, `<b>It comes with extras.</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (mocktails, beer, whiskey and martinis, for themselves or anyone), and two table tops: Nebula felt and Space sky. And in a Space Bar game, the tomatoes are homing missiles.`, '🍹'],
     ],
     xmas: [
@@ -5939,7 +6150,7 @@
       <h4 class="rhead">The Space Bar deck</h4>${NEWS.deck.map(line).join('')}
       <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the deck</button>
       <h4 class="rhead">Christmas</h4>${NEWS.xmas.map(line).join('')}
-      <button class="btn alt" ${son(() => { done(); closeSheet(); openTourney(); })}>🎄 Christmas Tournament</button>
+      <button class="btn alt" ${son(() => { done(); closeSheet(); openTourney(XMAS.slug); })}>🎄 Christmas Tournament</button>
       ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${sec('Rule changes', NEWS.rules, line)}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, done);
@@ -6012,7 +6223,7 @@
     if (ACCT.linkError && ACCT.ready && !app.linkShown) { app.linkShown = true; setTimeout(() => toast(ACCT.linkError), 400); }
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); PUSH.sync(); }
     else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
-    tour.at = 0;
+    tour.at = {}; hl.at = 0; hl.list = null;
     if (phoneLocked()) { render(); if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); } return; }
     if (app.mode === 'cloud' && !signedIn()) return leave();
     if (app.mode) return;

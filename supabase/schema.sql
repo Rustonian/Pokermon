@@ -4227,3 +4227,6 @@ do $$ begin
       where exists (select 1 from public.tourney_notice_due()) $job$);
   end if;
 end $$;
+
+-- tournament games made before games.txmas existed were all the Christmas Tournament's
+update public.games set txmas = true where not txmas and tourney in (select id from public.tourneys where trophy = 'xmas');

@@ -130,6 +130,19 @@ is section 27 of `schema.sql` (`tourney_mail_due`, `tourney_mails`). Only 8 AM t
 - **See who is due right now:** `select * from tourney_mail_due();`
 - **Stop them:** `select cron.unschedule('tourney-email');`
 
+## Hosted tournament notices
+
+`supabase/functions/tourney-notice` sends the notices of player-hosted tournaments (section 36 of `schema.sql`, a hidden
+feature: only testers get any until it is opened) by email (Emails on) and push (notifications on): invites to private ones,
+the evening before it starts, the morning of each match, 2 hours before an unstarted match is decided, the host when it starts,
+coins won, and refunds when one is called off. `mail.ts` holds the words; `tourney_notice_due()` and `tourney_notices` decide
+who gets what, once. The Christmas Tournament keeps its own emails above (`tourney_mail_due` leaves hosted ones out).
+
+1. Deploy with JWT verification **off**: `supabase functions deploy tourney-notice --no-verify-jwt`. It takes no input.
+2. Run section 36 of `schema.sql` (in `after-christmas.sql`): it schedules the job `tourney-notice` every 10 minutes.
+- **See who is due right now:** `select * from tourney_notice_due();`
+- **Stop them:** `select cron.unschedule('tourney-notice');`
+
 ## The Emails switch
 
 - `profiles.emails` is each player's own switch (Profile > Emails: on / off). When it is off, challenge
