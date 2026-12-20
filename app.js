@@ -1696,10 +1696,10 @@
   }
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
-  function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.pairBonus || a.effect === 'warpath'
+  function varies(a) { return !!(a.perDiscard || a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.pairBonus || a.effect === 'warpath'
     || a.runBonus || a.flushBonus || a.perPair || a.perFace || a.perFoeFace || a.infectedBonus || a.vs || a.perBenchCls || a.pairDouble || a.sflushDouble); }
   // on the game screen a printed number keeps its old form (ranges, no icon): live cards show the real damage there
-  function plainDmg(a) { return a.effect === 'extinction' ? 'KO' : a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  function plainDmg(a) { return a.effect === 'extinction' ? 'KO' : a.perDiscard ? a.dmg + '+' : a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   // previews (character list, Pick your team): a "+" after the number, and the condition icon beside it
   function dmgText(a) { return a.effect === 'extinction' ? 'KO' : a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
   // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
@@ -2664,6 +2664,16 @@
           const ids = await chooseMulti(`${atk.name}: discard ${cards}`, c.energy.map(x => ({ label: E.cardLabel(x), value: x.id })), s => ({ ok: s.length === n, note: `Selected ${s.length} of ${n}` }));
           if (!ids) return; action.payIds = ids;
         }
+      }
+    }
+    if (atk.perDiscard && c.energy.length) { // Hammer Punch: you choose how many attached cards to throw in, perDiscard more damage each
+      const opts = [...Array(c.energy.length + 1).keys()].map(k => ({ label: `${k ? 'Discard ' + k + ' card' + (k === 1 ? '' : 's') : 'Keep your cards'}<b class="admg r">${liveDmg(v, me, P.arena, atk, aim.iid, k).text}</b>`, value: String(k) }));
+      const pick = await choose(`${atk.name}: how many attached cards to discard?`, opts, `Each card you discard adds ${atk.perDiscard} damage.`);
+      if (!pick) return;
+      const k = +pick; action.extra = k;
+      if (k && k < c.energy.length) {
+        const ids = await chooseMulti(`${atk.name}: discard ${k} attached card${k === 1 ? '' : 's'}`, c.energy.map(x => ({ label: E.cardLabel(x), value: x.id })), s => ({ ok: s.length === k, note: `Selected ${s.length} of ${k}` }));
+        if (!ids) return; action.payIds = ids;
       }
     }
     if (atk.discard) { // discard cost: pick whole cards, never points
@@ -5401,7 +5411,7 @@
     ],
     rules: [
       [null, "<b>Poker hands power up your attacks.</b> If the cards attached to a Player make a hand, its attacks that do damage hit harder: three of a kind +30, run of 3 +20, pair +20. Only the best hand counts. Look for 🃏 on the card.", '🃏'],
-      [null, "<b>Card changes.</b> Village Idiot: Stupid Question does 10, Faceplant 30. Demi God's Vanity Flex does 10. Zombie is the only Player that infects, and Acid Vomit melts the target's best card instead of hurting him. Undead Barbarian's Grave Axe is a plain 40. Tavern Keeper: House Stew heals your whole team (not two turns in a row), Bar Brawl no longer hurts her or your Bench. Goblin's Shiv 50. Dragon's Backdraft 110, Pirate Gang's Cannonball 30, Reptilian's Zeitgeist Hypnosis 40. Jolly King's pair bonus is gone: the poker rule covers it.", '⚖️'],
+      [null, "<b>Card changes.</b> Village Idiot: Stupid Question does 10, Faceplant 30. Demi God: Vanity Flex does 10, and Hammer Punch does 40 plus 20 for every attached card you choose to discard. Zeus's Thunderbolt discards 1 attached card. Zombie is the only Player that infects, and Acid Vomit melts the target's best card instead of hurting him. Undead Barbarian's Grave Axe is a plain 40. Tavern Keeper: House Stew heals your whole team (not two turns in a row), Bar Brawl no longer hurts her or your Bench. Goblin's Shiv 50. Dragon's Backdraft 110, Pirate Gang's Cannonball 30, Reptilian's Zeitgeist Hypnosis 40. Jolly King's pair bonus is gone: the poker rule covers it.", '⚖️'],
       [null, "<b>Duels in the Tavern.</b> Throw down the gauntlet and anyone in the Tavern can take it up. You say yes or no, then the ranked game starts for you both. The Tavern button glows when a gauntlet is down.", '🧤'],
       [null, "<b>Tomatoes.</b> Tap the tomato under the chat balloon to pelt your opponent's Arena Player. They see it splat on their screen too, and in a saved game they get a notification, at most once an hour.", '🍅'],
       [null, "<b>Live chat in your games.</b> Tap the speech balloon beside the game log to talk with the other player any time, on either turn. A gold number shows when you have new messages.", '💬'],

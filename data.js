@@ -138,7 +138,7 @@
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, paper: 61, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Vanity Flex', dmg: 10, total: 0, min: 0 },
-      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, discard: 2, text: 'Does 10 more for every card attached to him, up to 100. Then discard 2 attached cards' } ] },
+      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perDiscard: 20, text: 'Discard as many attached cards as you like: 20 more for each one' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, paper: 54, attacks: [
@@ -181,7 +181,7 @@
     // (Demi God is now a separate Brute Player, id 'demi_god'.)
     { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 1, paper: 44, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
+      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, discard: 1, text: 'Also 10 to each of your own Bench Players. Then discard 1 attached card' } ] },
     { id: 'white_wizard', icon: '🧙‍♂️', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, paper: 50, heartsDouble: true,
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
       { name: 'Healing Light', dmg: 0, total: 8, min: 0, effect: 'mend', mendPerHeart: 10, guard: 30, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to him. He also takes 30 less damage next turn' },

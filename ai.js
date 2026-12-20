@@ -18,7 +18,7 @@
     if (E.uncharged(me, atk)) return 0; // a charge-up attack does nothing on the turn it charges
     let d = atk.effect === 'triplesnap' ? (atk.plus || 0) + (E.snapMax(atk) - (atk.plus || 0)) * odds : atk.effect === 'fate' ? 80 * odds : atk.dmg + (atk.flipBonus ? atk.flipBonus * odds : 0);
     d += E.pairBonus(me, atk); // Righteous Hand
-    if (boost) d += atk.boost;
+    if (boost) d += atk.perDiscard ? atk.perDiscard * boost : atk.boost;
     if (atk.perOwnEnergy) d += Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - d));
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
     if (E.sureCoins(me, atk)) d = E.snapMax(atk);
@@ -51,10 +51,10 @@
     let best = null;
     const consider = (action, atk) => {
       const targets = E.targets(O, me, atk).map(i => O.chars[i]), open = O.bench.filter(i => !E.hidden(O, O.chars[i]));
-      for (const t of targets) for (const boost of (atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
+      for (const t of targets) for (const boost of (atk.perDiscard ? [...Array(me.energy.length + 1).keys()] : atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
         const d = estimate(st, atk, me, t, t === foe, boost);
         let score = d + (d >= hpLeft(t) ? 100 : 0);
-        if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
+        if (boost) score -= atk.perDiscard ? 22 * boost : 8 * atk.boostDiscard; // the extra damage costs cards (Hammer Punch: only worth it for a knockout)
         if (atk.discard) score -= 4 * atk.discard;
         if (['infect', 'pestilence', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
         if (['mark', 'undo', 'racket'].includes(atk.effect)) score += 10;
@@ -92,7 +92,7 @@
         }
         if (atk.ownBench) for (const i of P.bench) score -= atk.ownBench >= hpLeft(P.chars[i]) ? 60 : atk.ownBench / 2;
         const a = Object.assign({}, action);
-        if (boost) a.boost = true;
+        if (boost) { if (atk.perDiscard) a.extra = boost; else a.boost = true; }
         if (hurt) a.hurt = hurt;
         if (possessIdx !== null) a.possessIdx = possessIdx;
         if (atk.target === 'any' || t !== foe) a.target = t.iid;

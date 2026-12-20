@@ -1199,6 +1199,14 @@
       payIds = a.payIds ? a.payIds : autoPay(me, boostAtk);
       if (!payOk(me, boostAtk, payIds)) return `Choose ${atk.boostDiscard} attached card${atk.boostDiscard === 1 ? '' : 's'} to discard.`;
     }
+    // Hammer Punch: discard as many attached cards as you choose, `perDiscard` more damage for each (`extra` is how many)
+    const extra = atk.perDiscard ? (a.extra | 0) : 0;
+    if (atk.perDiscard && (extra < 0 || extra > me.energy.length)) return `${atk.name}: you can discard 0 to ${me.energy.length} attached cards.`;
+    if (extra) {
+      const x = { discard: extra };
+      payIds = a.payIds ? a.payIds : autoPay(me, x);
+      if (!payOk(me, x, payIds)) return `Choose ${extra} attached card${extra === 1 ? '' : 's'} to discard.`;
+    }
     if (atk.discard) {
       payIds = a.payIds ? a.payIds : autoPay(me, atk);
       if (!payOk(me, atk, payIds)) { const n = payCount(me, atk); return `Choose ${n} ${atk.discardClass ? 'class ' : ''}attached card${n === 1 ? '' : 's'} to discard.`; }
@@ -1298,6 +1306,7 @@
     if (atk.pairBonus && !dodged) { const n = pairBonus(me, atk); if (n) { base += n; log(st, `${atk.name}: +${n} for ${n === atk.pairBonus[1] ? 'three of a kind' : 'a pair'} attached.`); } }
     if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `${atk.name}: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
+    if (extra && !dodged) { base += atk.perDiscard * extra; log(st, `${atk.name}: +${atk.perDiscard * extra} for ${extra} card${extra === 1 ? '' : 's'} discarded.`); }
     for (const x of handBonus(P, me, atk, target, O.hand)) { base += x.n; log(st, `${atk.name}: +${x.n} for ${x.why}.`); }
     if (base > 0 && !wipe) for (const why of doubles(me, atk)) { base *= 2; log(st, `${atk.name}: ${why}, double damage!`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
@@ -1522,6 +1531,7 @@
     if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his attached cards');
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their attached cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
+    if (atk.perDiscard && boost) add(atk.perDiscard * Math.min(+boost, me.energy.length), `${+boost} card${+boost === 1 ? '' : 's'} discarded`);
     for (const x of handBonus(P, me, atk, target, null)) add(x.n, x.why);
     for (const why of doubles(me, atk)) { d *= 2; out.notes.push('×2 ' + why); }
     }
