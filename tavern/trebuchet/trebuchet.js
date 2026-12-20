@@ -294,7 +294,7 @@
     circle(px, py, 2.5, '#d9b26a');
     if (G.ready(s) && mode !== 'over') drawAmmo(G.ammo(s), tipX, tipY, 5);
     // the lever: leans further forward the further it throws
-    const la = -0.9 + (s.notch - 1) * 0.45, lx = x + 24, ly = y + 2;
+    const la = -0.9 + (s.notch - 1) * 1.8 / (T.notches - 1), lx = x + 24, ly = y + 2;
     ctx.strokeStyle = '#2a1c10'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13); ctx.stroke();
     circle(lx + Math.sin(la) * 13, ly - Math.cos(la) * 13, 2.5, '#f2c14e');
     drawOrc(x - 24 - fl * 0.85, y + 6, run, moving ? walk + 3 : 0); drawOrc(x + 24 + fl * 0.85, y + 6, -run, moving ? walk + 4.5 : 0);
@@ -637,7 +637,8 @@
   function leverUi() {
     $('ticks').innerHTML = Array.from({ length: T.notches }, (_, i) => `<i class="${T.notches - i === s.notch ? 'on' : ''}"></i>`).join('');
     $('handle').style.setProperty('--at', (T.notches - s.notch) / (T.notches - 1));
-    $('lever').setAttribute('aria-valuenow', s.notch);
+    $('lever').setAttribute('aria-valuenow', s.notch); $('lever').setAttribute('aria-valuemax', T.notches);
+    $('lever').style.setProperty('--n', T.notches);
   }
 
   function startGame() {
