@@ -123,7 +123,8 @@
   soundUi();
 
   // ---------- the run ----------
-  let s = null, want = -1, playing = false, best = 0, fx = [], banner = null, clock = 0, lastTick = -1;
+  let s = null, want = -1, playing = false, best = 0, fx = [], banner = null, clock = 0, lastTick = -1, introAt = -99;
+  const INTRO = 2.6; // seconds of the big "here you are" show at the start of a level and after each restart
   try { best = +localStorage.getItem('tavern-labyrinth-best') || 0; } catch (e) { }
   const rnd = Math.random;
   function hud() {
@@ -144,7 +145,7 @@
     const lv = +new URLSearchParams(location.search).get('level');
     if (lv > 1) { s.level = Math.min(lv, 30); G.startLevel(s, rnd); }
     $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
-    hud(); levelBanner();
+    hud(); levelBanner(); introAt = clock;
   }
   $('start').onclick = start; $('again').onclick = start;
 
@@ -174,7 +175,8 @@
     } else if (e.type === 'escape') { SFX.escape(); say('Escaped!', '+' + e.points, T.escapePause, '#9be36a'); }
     else if (e.type === 'open') { SFX.open(); fx.push({ kind: 'ring', x: px, y: py, color: '#ff6a4a', born: clock, life: 0.6 }); }
     else if (e.type === 'dark') { SFX.dark(); say('Lights out', '', 1.2, '#cdbfe0'); }
-    else if (e.type === 'level') { mazeFor = null; levelBanner(); }
+    else if (e.type === 'level') { mazeFor = null; levelBanner(); introAt = clock; }
+    else if (e.type === 'restart') { introAt = clock; }
     else if (e.type === 'over') { SFX.over(); gameOver(); }
   }
 
@@ -242,6 +244,46 @@
     return (flashing ? tinted.pale : tinted.blue) || BULL;
   }
 
+  // a soft glow that breathes under a character, always on, so you can find them at a glance
+  function halo(x, y, rgb, strength) {
+    const p = 0.5 + 0.5 * Math.sin(clock * 4), r = 17 + p * 3;
+    const g = ctx.createRadialGradient(x, y, 3, x, y, r);
+    g.addColorStop(0, `rgba(${rgb},${(0.42 + 0.18 * p) * strength})`); g.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb},${(0.35 + 0.35 * p) * strength})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, 13.5 + p * 1.5, 0, Math.PI * 2); ctx.stroke();
+  }
+  // the start of a level: rings close in on the Idiot with a bouncing arrow, and red rings ripple out of each cage
+  function intro(px, py) {
+    const t = clock - introAt; if (t < 0 || t > INTRO) return;
+    const fade = Math.min(1, (INTRO - t) / 0.5);
+    ctx.save(); ctx.globalAlpha = fade;
+    for (let k = 0; k < 3; k++) { // gold rings closing in, one after another
+      const u = ((t * 1.3) + k / 3) % 1, r = 70 * (1 - u) + 14;
+      ctx.strokeStyle = `rgba(255,214,90,${0.9 * u})`; ctx.lineWidth = 3 * u + 1;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
+    }
+    // the arrow points down at him from above, or up from below when a cage sits just above him (or he is at the top)
+    const crowded = s.bulls.some(b => { const dx = (b.cage.x + 0.5) * TS - px, dy = (b.cage.y + 0.5) * TS - py; return Math.abs(dx) < 60 && dy < 0 && dy > -90; });
+    const f = crowded || py < 60 ? -1 : 1, by = py - f * (30 + Math.abs(Math.sin(t * 6)) * 7);
+    ctx.fillStyle = '#ffd65a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(px, by + 9 * f); ctx.lineTo(px - 7, by); ctx.lineTo(px - 3, by); ctx.lineTo(px - 3, by - 8 * f); ctx.lineTo(px + 3, by - 8 * f); ctx.lineTo(px + 3, by); ctx.lineTo(px + 7, by); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.font = '900 12px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = f > 0 ? 'bottom' : 'top'; ctx.lineWidth = 3;
+    ctx.strokeText('YOU', px, by - 10 * f); ctx.fillText('YOU', px, by - 10 * f);
+    ctx.textAlign = 'center';
+    for (const b of s.bulls) {
+      const bx = (b.cage.x + 0.5) * TS, cy = (b.cage.y + 0.5) * TS;
+      for (let k = 0; k < 2; k++) {
+        const u = ((t * 1.1) + k / 2) % 1, r = 12 + u * 40;
+        ctx.strokeStyle = `rgba(255,70,50,${0.85 * (1 - u)})`; ctx.lineWidth = 3 * (1 - u) + 1;
+        ctx.beginPath(); ctx.arc(bx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.font = '900 10px Cinzel, serif'; ctx.textBaseline = 'top'; ctx.fillStyle = '#ff6a50'; ctx.lineWidth = 3;
+      ctx.strokeText('MINOTAUR', bx, cy + 15); ctx.fillText('MINOTAUR', bx, cy + 15);
+    }
+    ctx.restore();
+  }
+
   // darkness: a black sheet with a hole cut where the Idiot's torch shines, and small glows at the wall torches
   let darkLayer = null;
   function drawDark(me) {
@@ -292,6 +334,7 @@
       const bob = b.state === 'out' ? Math.abs(Math.sin(clock * 10 + b.id)) * -2 : Math.sin(clock * 2 + b.id) * 0.6;
       const facing = b.dir === 1 || (b.state !== 'out' && me.x > q.x);
       const size = b.state === 'out' ? 27 : 23;
+      if (b.state !== 'reform' && shown(q.x, q.y)) halo((q.x + 0.5) * TS, (q.y + 0.5) * TS, b.scared ? '90,150,255' : '255,60,40', b.state === 'out' ? 1 : 0.7);
       ctx.save(); if (b.state === 'reform') ctx.globalAlpha = 0.35;
       drawIcon(bullImage(b), (q.x + 0.5) * TS, (q.y + 0.5) * TS + bob, size, facing);
       ctx.restore();
@@ -304,6 +347,7 @@
     if (s.swamp > 0) rot = Math.sin(clock * 5) * 0.28;
     if (caught) { const k = 1 - Math.max(0, s.pause) / T.caughtPause; rot = k * 9; size = 27 * (1 - k * 0.5); }
     if (won) { const k = 1 - Math.max(0, s.pause) / T.escapePause; size = 27 * (1 - k * 0.9); py -= k * 6; }
+    if (!caught && !won) halo(px, py, '255,220,110', 1.15);
     if (s.rage > 0 && P.moving) for (let k = 3; k >= 1; k--) {
       const bx = px - (P.dir >= 0 ? G.DX[P.dir] : 0) * k * 6, by = py - (P.dir >= 0 ? G.DY[P.dir] : 0) * k * 6;
       ctx.save(); ctx.globalAlpha = 0.14 * (4 - k); drawIcon(IDIOT, bx, by, size, P.dir === 3); ctx.restore();
@@ -324,6 +368,7 @@
         ctx.beginPath(); ctx.arc(ex + f * 2, ey, 1.6, 0, Math.PI * 2); ctx.arc(ex + f * 7, ey, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
       }
     }
+    intro((me.x + 0.5) * TS, (me.y + 0.5) * TS);
     // the beers you are under, in the corner
     let cx = 6;
     for (const [k, left, max] of [['rage', s.rage, T.rageTime], ['swamp', s.swamp, T.swampTime], ['bane', s.bane, T.baneTime]]) {
