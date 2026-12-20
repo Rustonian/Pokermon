@@ -9,8 +9,8 @@
 //
 // Nothing in this file is loaded by the card game.
 (function () {
-  const CELLS = { w: 7, h: 11 };                              // maze cells; walls sit between them
-  const TILES = { w: CELLS.w * 2 + 1, h: CELLS.h * 2 + 1 };  // 15 x 23 tiles
+  const CELLS = { w: 8, h: 13 };                              // maze cells; walls sit between them (one more column, two more rows, Dec 20)
+  const TILES = { w: CELLS.w * 2 + 1, h: CELLS.h * 2 + 1 };  // 17 x 27 tiles
 
   // the knobs to tune in playtesting
   const TUNE = {

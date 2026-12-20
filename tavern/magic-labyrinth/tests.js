@@ -290,7 +290,7 @@ function drinkTest(kind) {
   // nothing stored: stops at the wall and waits
   for (let y = 1; y < H - 3; y++) { let x = 1; for (; x < W - 1; x++) if (L.playerCan(s, x, y) && L.playerCan(s, x, y + 1)) break; if (x >= W - 1) continue;
     P.tx = x; P.ty = y; P.p = 0; P.dir = -1; P.moving = false; P.queue = -1;
-    sw(2, 3); ok(!P.moving && P.p === 0 && !L.playerCan(s, P.tx, P.ty + 1), 'with nothing stored he stops at the wall'); 
+    sw(2, 8); ok(!P.moving && P.p === 0 && !L.playerCan(s, P.tx, P.ty + 1), 'with nothing stored he stops at the wall'); 
     const was = { x: P.tx, y: P.ty }; run2(1); ok(P.tx === was.x && P.ty === was.y, 'and waits'); break; }
   // reverse at once, halfway between tiles
   for (let y = 1; y < H - 3; y++) { let x = 1; for (; x < W - 1; x++) if (L.playerCan(s, x, y) && L.playerCan(s, x, y + 1) && L.playerCan(s, x, y + 2)) break; if (x >= W - 1) continue;

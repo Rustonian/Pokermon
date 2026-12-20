@@ -217,12 +217,13 @@
     else if (e.type === 'over') { SFX.over(); gameOver(); }
   }
 
-  // ---------- controls: swipe anywhere (or tap an arrow, or arrow keys / WASD), Sprint to hold (or Shift), Item (or E) ----------
-  // A swipe the opposite way turns him round at once. Standing still, a swipe sets him off. Any other swipe is stored:
-  // he runs straight on until he hits a wall, then takes it. Nothing stored at a wall: he stops and waits.
-  let swipeQ = -1, sprintHeld = false, sprintTouch = false, itemPress = false;
+  // ---------- controls: no buttons (Dec 20). Swipe anywhere to steer, hold a finger down to sprint, double tap to use your item ----------
+  // Steering: a swipe the opposite way turns him round at once; standing still, a swipe sets him off; any other swipe
+  // is stored and taken at the first opening that way. Nothing stored at a wall: he stops and waits.
+  // Keyboard: arrow keys or WASD steer, Shift sprints, E (or Space) uses the item.
+  let swipeQ = -1, sprintHeld = false, itemPress = false, lastTap = -1;
+  const HOLD = 0.2, TAP = 0.25, DOUBLE = 0.32; // seconds: a press longer than HOLD sprints; two short taps within DOUBLE use the item
   const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
-  const sprintEl = $('sprint'), itemEl = $('item');
   addEventListener('keydown', e => {
     if (e.code in KEYS) { if (!e.repeat) swipeQ = KEYS[e.code]; e.preventDefault(); return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { sprintHeld = true; return; }
@@ -230,44 +231,33 @@
     if (e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); itemPress = true; }
   });
   addEventListener('keyup', e => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintHeld = false; });
-  addEventListener('blur', () => { sprintHeld = sprintTouch = false; });
-  function input() { const i = { swipe: swipeQ, sprint: sprintHeld || sprintTouch, item: itemPress }; itemPress = false; swipeQ = -1; return i; }
-  // a swipe anywhere on the cabinet: the screen, the arrows, the empty spaces (not Sprint, Item or the buttons along the top)
-  let sw = null;
+  // every finger on the cabinet (not the links along the top or the start and game over cards)
+  const touches = new Map();
+  addEventListener('blur', () => { sprintHeld = false; touches.clear(); });
+  const holding = () => { const now = performance.now() / 1000; for (const t of touches.values()) if (now - t.t0 >= HOLD) return true; return false; };
+  function input() { const i = { swipe: swipeQ, sprint: sprintHeld || holding(), item: itemPress }; itemPress = false; swipeQ = -1; return i; }
   $('lab').addEventListener('pointerdown', e => {
-    if (sw || e.target.closest('#sprint, #item, .topbar, .overlay')) return;
-    sw = { id: e.pointerId, x: e.clientX, y: e.clientY, last: -1 };
+    if (e.target.closest('.topbar, .overlay')) return;
+    e.preventDefault();
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY, last: -1, moved: false, t0: performance.now() / 1000 });
   });
   addEventListener('pointermove', e => {
-    if (!sw || e.pointerId !== sw.id) return;
-    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    const t = touches.get(e.pointerId); if (!t) return;
+    const dx = e.clientX - t.x, dy = e.clientY - t.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
     const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
-    if (d !== sw.last) { swipeQ = d; sw.last = d; }
-    sw.x = e.clientX; sw.y = e.clientY;
+    if (d !== t.last) { swipeQ = d; t.last = d; }
+    t.moved = true; t.x = e.clientX; t.y = e.clientY;
   });
-  const endSw = e => { if (sw && e.pointerId === sw.id) sw = null; };
-  addEventListener('pointerup', endSw); addEventListener('pointercancel', endSw);
-  document.querySelectorAll('#pad .key').forEach(b => {
-    b.addEventListener('pointerdown', e => { e.preventDefault(); swipeQ = +b.dataset.dir; b.classList.add('on'); });
-    const up = () => b.classList.remove('on');
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
-  });
-  sprintEl.addEventListener('pointerdown', e => { e.preventDefault(); sprintTouch = true; sprintEl.classList.add('on'); try { sprintEl.setPointerCapture(e.pointerId); } catch (x) { } });
-  const sprintUp = () => { sprintTouch = false; sprintEl.classList.remove('on'); };
-  sprintEl.addEventListener('pointerup', sprintUp); sprintEl.addEventListener('pointercancel', sprintUp); sprintEl.addEventListener('lostpointercapture', sprintUp);
-  sprintEl.addEventListener('contextmenu', e => e.preventDefault());
-  itemEl.addEventListener('pointerdown', e => { e.preventDefault(); itemPress = true; itemEl.classList.add('on'); });
-  const itemUp = () => itemEl.classList.remove('on');
-  itemEl.addEventListener('pointerup', itemUp); itemEl.addEventListener('pointercancel', itemUp); itemEl.addEventListener('pointerleave', itemUp);
-  let itemShown = null;
-  function itemUi() {
-    const h = s ? s.held : '';
-    if (h === itemShown) return; itemShown = h;
-    itemEl.classList.toggle('has', !!h);
-    $('itemSlot').style.backgroundImage = h ? `url("${TRAP.src}")` : 'none';
-    $('itemWord').textContent = h ? 'Lay trap' : 'No item';
-  }
+  const lift = e => {
+    const t = touches.get(e.pointerId); if (!t) return;
+    touches.delete(e.pointerId);
+    const now = performance.now() / 1000;
+    if (e.type !== 'pointerup' || t.moved || now - t.t0 > TAP) return; // a swipe or a hold is not a tap
+    if (lastTap > 0 && now - lastTap < DOUBLE) { itemPress = true; lastTap = -1; } else lastTap = now;
+  };
+  addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+  addEventListener('contextmenu', e => { if (playing) e.preventDefault(); });
   // ---------- drawing ----------
   function drawIcon(im, x, y, size, flip, rot) {
     if (!im || (im.complete === false) || (im.naturalWidth === 0 && !(im instanceof HTMLCanvasElement))) return;
@@ -482,6 +472,11 @@
     intro((me.x + 0.5) * TS, (me.y + 0.5) * TS);
     // the beers you are under, in the corner
     let cx = 6;
+    if (s.held === 'trap') { // carrying a Booby Trap: double tap to lay it
+      ctx.fillStyle = '#000000a8'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, 5, 92, 18, 6) : ctx.rect(cx, 5, 92, 18); ctx.fill();
+      drawIcon(TRAP, cx + 10, 14, 14); ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#d8ffc8';
+      ctx.fillText('double tap', cx + 21, 14.5); cx += 96;
+    }
     if (s.bolt > 0) {
       ctx.fillStyle = '#000000a8'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, 5, 64, 18, 6) : ctx.rect(cx, 5, 64, 18); ctx.fill();
       drawIcon(BOLT, cx + 10, 14, 14); ctx.fillStyle = '#fff27a'; ctx.fillRect(cx + 20, 12, 40 * s.bolt / T.boltTime, 4); cx += 68;
@@ -539,14 +534,13 @@
       const sub = Math.ceil(dt / (1 / 120));
       const inp = input();
       for (let k = 0; k < sub && !s.over; k++) G.step(s, dt / sub, inp, rnd);
-      sprintEl.classList.toggle('off', s.stamina <= 0);
       const reach = G.torchReach(s);
       if (reach === 0 && !torchOutSaid) { torchOutSaid = true; SFX.out(); say('Your torch is out', 'Find the way in the dark', 1.6, '#cdbfe0'); }
       if (reach > 0) torchOutSaid = false;
       const ev = s.events.splice(0); for (const e of ev) handle(e);
       // the cage ticks in its last three seconds
       for (const b of s.bulls) if (b.state === 'caged') { const left = Math.ceil(b.openAt - s.t); if (left <= 3 && left >= 1 && left !== lastTick && !(s.dark && s.t < s.lightsAt && b.openAt - s.t > 3)) { lastTick = left; SFX.tick(); } }
-      hud(); itemUi();
+      hud();
     }
     if (cv.width > 1) draw();
     requestAnimationFrame(frame);

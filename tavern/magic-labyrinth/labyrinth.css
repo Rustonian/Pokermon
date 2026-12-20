@@ -1,5 +1,5 @@
 /* Magic Labyrinth: one arcade cabinet, laid out like Trebuchet of the Dead and Pizza Tavern. Navigation along the top,
-   the lit title, a row of lit readouts, the screen in its bezel, and the control deck. Fixed screen: the page never
+   a slim lit title, a row of lit readouts, and the screen as big as it can be: no buttons (Dec 20). Fixed screen: the page never
    scrolls and the screen takes whatever height is left (Dec 13 pattern). Colors copied here so this page stands alone. */
 :root {
   --bg: #120c16; --panel: #2e2236; --line: #6a5480;
@@ -14,8 +14,8 @@ body { position: fixed; inset: 0; touch-action: none; overscroll-behavior: none;
 button { font: inherit; color: inherit; cursor: pointer; }
 .hidden { display: none !important; }
 
-#lab { max-width: 460px; height: 100%; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; text-align: center;
-  padding: calc(6px + env(safe-area-inset-top)) 9px calc(8px + env(safe-area-inset-bottom));
+#lab { max-width: 560px; height: 100%; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; text-align: center;
+  padding: calc(4px + env(safe-area-inset-top)) 4px calc(4px + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, var(--body), var(--body2)); border-left: 3px solid #07040a; border-right: 3px solid #07040a;
   box-shadow: 0 0 60px -10px var(--glow), inset 0 0 0 2px #ffffff10; }
 #lab > * { flex: none; }
@@ -44,14 +44,15 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(9px, 2.9vw, 13px)/1 
 
 /* the screen: 15 x 23 tiles, kept in shape inside whatever room is left */
 .glass { flex: 1 1 0 !important; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
-.bezel { padding: 6px; background: #07040a; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff14, 0 3px 0 #00000066; }
-.stage { position: relative; width: min(calc(100cqw - 12px), 424px, calc((100cqh - 12px) * 360 / 552)); aspect-ratio: 360 / 552; }
+.bezel { padding: 3px; background: #07040a; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff14, 0 3px 0 #00000066; }
+.stage { position: relative; width: min(calc(100cqw - 6px), 560px, calc((100cqh - 6px) * 17 / 27)); aspect-ratio: 17 / 27; }
 #maze { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 5px; background: #0b0710; }
 .stage::after { content: ''; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; z-index: 1;
   background: repeating-linear-gradient(180deg, transparent 0 3px, #0000001a 3px 4px), radial-gradient(120% 80% at 25% 0, #ffffff12, transparent 45%); }
 .overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px;
   background: #0b0712d9; border-radius: 5px; animation: fade .3s ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.overlay .how { margin: 0; max-width: 240px; font: 600 12px/1.4 var(--font); color: var(--dim); }
 .overlay .title { font-family: var(--display); font-weight: 900; font-size: 28px; line-height: 1.1; color: var(--gold); }
 .hero { width: 76px; height: 76px; animation: bob 1.4s ease-in-out infinite; }
 .hero.bull { transform: scaleX(-1); }
@@ -99,3 +100,11 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(9px, 2.9vw, 13px)/1 
   .pad { height: 144px; }
 }
 @media (max-width: 350px) { .hud b { font-size: 15px; } .hud .lives { font-size: 13px; } .hud span { font-size: 7.5px; } }
+
+/* Dec 20: every button is gone, so the title sits on one line and the readouts and stamina are slim, leaving the
+   labyrinth as much of the screen as possible */
+.topbar { margin-bottom: 4px; } .tb { height: 24px; }
+.marquee { margin-bottom: 4px; padding: 3px 6px; }
+h1 b, h1 small { display: inline; } h1 b { font-size: clamp(16px, 5vw, 22px); } h1 small { font-size: clamp(8px, 2.5vw, 11px); letter-spacing: 2px; margin-left: 6px; }
+.hud { margin-bottom: 4px; } .hud b { font-size: 16px; } .hud .lives { font-size: 14px; }
+.stam { height: 13px; margin-bottom: 4px; }
