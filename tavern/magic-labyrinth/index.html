@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#140f1e">
+<meta name="robots" content="noindex">
+<title>Magic Labyrinth · Motley52 Arcade</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="labyrinth.css?v=1">
+</head>
+<body>
+<main id="lab">
+  <nav class="topbar" aria-label="Ways out">
+    <a class="tb" href="../../"><span aria-hidden="true">◀</span> <span class="w">Back to </span><span class="c">cards</span></a>
+    <span class="tbr">
+      <button class="tb icon" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
+      <a class="tb" href="../../arcade/"><span class="w">Back to </span><span class="c">arcade</span></a>
+    </span>
+  </nav>
+
+  <div class="marquee"><h1><b>Magic Labyrinth</b><small>Escape the Minotaur</small></h1></div>
+
+  <div class="hud">
+    <div><span>Score</span><b id="score">0</b></div>
+    <div><span>Level</span><b id="level">-</b></div>
+    <div><span>Lives</span><b id="lives" class="lives">♥♥♥</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+  </div>
+
+  <div class="glass">
+  <div class="bezel">
+    <div class="stage">
+      <canvas id="maze" aria-label="The labyrinth"></canvas>
+      <div class="overlay" id="startCard">
+        <img class="hero" src="../../emoji/1f92a.png" alt="">
+        <div class="title">Find the way out</div>
+        <button class="big" id="start" type="button">Start</button>
+      </div>
+      <div class="overlay hidden" id="overCard">
+        <img class="hero bull" src="../../emoji/1f402.png" alt="">
+        <div class="title">Gored</div>
+        <div class="stones">
+          <div><small>Points</small><b id="oPoints">0</b></div>
+          <div><small>Escaped</small><b id="oEscaped">0</b></div>
+          <div><small>Slain</small><b id="oSlain">0</b></div>
+        </div>
+        <i class="epitaph" id="epitaph"></i>
+        <button class="big" id="again" type="button">Play again</button>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="deck">
+    <div class="pad" id="pad">
+      <button class="key up" data-dir="0" type="button" aria-label="Up">▲</button>
+      <button class="key left" data-dir="3" type="button" aria-label="Left">◀</button>
+      <div class="hub" aria-hidden="true"></div>
+      <button class="key right" data-dir="1" type="button" aria-label="Right">▶</button>
+      <button class="key down" data-dir="2" type="button" aria-label="Down">▼</button>
+    </div>
+  </div>
+</main>
+<script src="logic.js?v=1"></script>
+<script src="labyrinth.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,391 @@
+// Magic Labyrinth: the screen. Draws the labyrinth, reads the keys, buttons and swipes, plays the sounds.
+// The rules live in logic.js. The characters are the card game's own icons (emoji/, Fluent Emoji, MIT license,
+// adjusted for Motley52): the Village Idiot (1f92a) and the Minotaur's head with its nose ring (1f402). The beers are
+// the Tavern's own mug (emoji/beer/), recolored. Everything else is drawn here in code.
+(function () {
+  'use strict';
+  const G = window.MAGIC_LABYRINTH, T = G.TUNE, TS = 24;           // one tile is 24 screen units
+  const VW = G.TILES.w * TS, VH = G.TILES.h * TS;                  // 360 x 552
+  const $ = id => document.getElementById(id);
+  const cv = $('maze'), ctx = cv.getContext('2d');
+  const ROOT = '../../';
+
+  // ---------- art ----------
+  // A playtest copy carries its art inside the page (window.MAGIC_LABYRINTH_ART); the site loads the files.
+  const ART = window.MAGIC_LABYRINTH_ART || null;
+  const img = src => { const i = new Image(); i.src = src; return i; };
+  const IDIOT = img(ART ? ART.idiot : ROOT + 'emoji/1f92a.png'), BULL = img(ART ? ART.bull : ROOT + 'emoji/1f402.png');
+  // the Minotaur's head painted blue (Bull's Bane) and pale (Bane wearing off), made once the picture is in
+  const tinted = {};
+  function tint(color, a) {
+    const c = document.createElement('canvas'); c.width = c.height = 144;
+    const x = c.getContext('2d'); x.drawImage(BULL, 0, 0, 144, 144);
+    x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.fillStyle = color; x.fillRect(0, 0, 144, 144);
+    return c;
+  }
+  BULL.onload = () => { tinted.blue = tint('#2f6dff', 0.62); tinted.pale = tint('#e8f0ff', 0.6); };
+  // the beers: the 🍺 mug in layers with the beer recolored. Rage Draught is Morning Dew green, Bull's Bane is
+  // Moonbeam blue, Swamp Ale is Black Bog Bock brown.
+  const MUGS = { rage: { beer: 'dew', glow: '#7dff8a' }, bane: { beer: 'moonbeam', glow: '#5aa0ff' }, swamp: { beer: 'bogbock', glow: '#b08a4a' } };
+  const mugArt = {};
+  function svgImg(name) {
+    const text = ART ? Promise.resolve(ART.beer[name]) : fetch(ROOT + 'emoji/beer/' + name + '.svg').then(r => r.text());
+    return text.then(t => new Promise(res => {
+      const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null);
+      i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t.replace('<svg ', '<svg width="96" height="96" '));
+    })).catch(() => null);
+  }
+  Promise.all(['foam-back', 'glass', 'foam-top', 'shine', 'beer-dew', 'beer-moonbeam', 'beer-bogbock'].map(svgImg))
+    .then(([back, glass, top, shine, dew, moon, bog]) => {
+      const beer = { dew, moonbeam: moon, bogbock: bog };
+      for (const k in MUGS) {
+        const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
+        for (const l of [back, glass, beer[MUGS[k].beer], top, shine]) if (l) x.drawImage(l, 0, 0, 96, 96);
+        mugArt[k] = c;
+      }
+    });
+
+  // ---------- sizing: the canvas matches the stage, sharp on any screen ----------
+  let scale = 1, mazeLayer = null, mazeFor = null;
+  function fit() {
+    const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; mazeFor = null; }
+    scale = cv.width / VW;
+  }
+  new ResizeObserver(fit).observe(cv);
+
+  // ---------- the labyrinth itself, drawn once per level ----------
+  function hash(x, y, k) { let h = (x * 374761393 + y * 668265263 + k * 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  function drawMaze(layout) {
+    const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+    const x = c.getContext('2d'); x.setTransform(scale, 0, 0, scale, 0, 0);
+    const t = layout.tiles, wall = (i, j) => i < 0 || j < 0 || i >= G.TILES.w || j >= G.TILES.h || t[G.idx(i, j)];
+    // floor: dark flagstones
+    for (let j = 0; j < G.TILES.h; j++) for (let i = 0; i < G.TILES.w; i++) {
+      if (wall(i, j)) continue;
+      const v = hash(i, j, 1), px = i * TS, py = j * TS;
+      x.fillStyle = `rgb(${34 + v * 10},${27 + v * 8},${40 + v * 10})`; x.fillRect(px, py, TS, TS);
+      x.strokeStyle = '#0000004d'; x.lineWidth = 1;
+      x.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
+      if (hash(i, j, 2) < 0.25) { x.fillStyle = '#ffffff0a'; x.fillRect(px + 4 + hash(i, j, 3) * 10, py + 5 + hash(i, j, 4) * 10, 3, 2); }
+      if (wall(i, j - 1)) { const g = x.createLinearGradient(0, py, 0, py + 9); g.addColorStop(0, '#000000a0'); g.addColorStop(1, '#00000000'); x.fillStyle = g; x.fillRect(px, py, TS, 9); }
+      if (wall(i - 1, j)) { const g = x.createLinearGradient(px, 0, px + 5, 0); g.addColorStop(0, '#00000070'); g.addColorStop(1, '#00000000'); x.fillStyle = g; x.fillRect(px, py, 5, TS); }
+    }
+    // walls: stone blocks, lit from above, with a darker face where a hallway lies below
+    for (let j = 0; j < G.TILES.h; j++) for (let i = 0; i < G.TILES.w; i++) {
+      if (!wall(i, j)) continue;
+      const px = i * TS, py = j * TS, v = hash(i, j, 5);
+      x.fillStyle = `rgb(${74 + v * 14},${64 + v * 12},${86 + v * 14})`; x.fillRect(px, py, TS, TS);
+      x.strokeStyle = '#1a1220'; x.lineWidth = 1.2;
+      const off = (j % 2) * 8;
+      x.beginPath(); x.moveTo(px, py + 12); x.lineTo(px + TS, py + 12);
+      for (const k of [off, off + 16]) { const bx = px + (k % TS); x.moveTo(bx, py); x.lineTo(bx, py + 12); x.moveTo((bx + 8) % TS + px, py + 12); x.lineTo((bx + 8) % TS + px, py + TS); }
+      x.stroke();
+      x.fillStyle = '#ffffff1a'; x.fillRect(px, py, TS, 2);
+      if (!wall(i, j + 1)) { x.fillStyle = '#00000059'; x.fillRect(px, py + TS - 6, TS, 6); x.fillStyle = '#ffffff10'; x.fillRect(px, py + TS - 6, TS, 1); }
+    }
+    return c;
+  }
+
+  // ---------- sound: little tones made on the spot ----------
+  let ac = null, soundOn = true;
+  try { soundOn = localStorage.getItem('tavern-labyrinth-sound') !== 'off'; } catch (e) { }
+  function tone(f, d, type, vol, slide, delay) {
+    if (!soundOn) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'square'; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t0 + d);
+      g.gain.setValueAtTime(vol || 0.06, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.02);
+    } catch (e) { }
+  }
+  const SFX = {
+    gulp: () => { tone(300, 0.08, 'sine', 0.09, 180); tone(260, 0.1, 'sine', 0.09, 150, 0.1); tone(220, 0.12, 'sine', 0.08, 120, 0.2); },
+    rage: () => { tone(330, 0.12, 'sawtooth', 0.05, 660); tone(440, 0.15, 'sawtooth', 0.05, 880, 0.1); },
+    swamp: () => { tone(200, 0.35, 'triangle', 0.08, 70); tone(140, 0.2, 'square', 0.03, 90, 0.3); },
+    bane: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'triangle', 0.06, 0, i * 0.07)); },
+    slay: () => { tone(880, 0.06, 'square', 0.05); tone(1320, 0.1, 'square', 0.05, 0, 0.06); tone(1760, 0.14, 'triangle', 0.05, 0, 0.12); },
+    caught: () => { tone(160, 0.35, 'sawtooth', 0.09, 50); tone(90, 0.4, 'square', 0.05, 40, 0.15); },
+    escape: () => { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.06, 0, i * 0.09)); },
+    open: () => { tone(120, 0.25, 'square', 0.05, 60); tone(70, 0.4, 'sawtooth', 0.06, 50, 0.08); },
+    dark: () => { tone(400, 0.6, 'sine', 0.06, 90); },
+    over: () => { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.3, 'triangle', 0.07, 0, i * 0.22)); },
+    tick: () => tone(660, 0.05, 'square', 0.03),
+  };
+  const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
+  function soundUi() {
+    const b = $('sound'); b.setAttribute('aria-pressed', soundOn); b.setAttribute('aria-label', soundOn ? 'Sound is on' : 'Sound is off');
+    b.innerHTML = SPEAKER + (soundOn ? '<path d="M13 7a4.5 4.5 0 010 6M15 4.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' : '<path d="M13 7.5l5 5M18 7.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>');
+  }
+  $('sound').onclick = () => { soundOn = !soundOn; try { localStorage.setItem('tavern-labyrinth-sound', soundOn ? 'on' : 'off'); } catch (e) { } soundUi(); };
+  soundUi();
+
+  // ---------- the run ----------
+  let s = null, want = -1, playing = false, best = 0, fx = [], banner = null, clock = 0, lastTick = -1;
+  try { best = +localStorage.getItem('tavern-labyrinth-best') || 0; } catch (e) { }
+  const rnd = Math.random;
+  function hud() {
+    $('score').textContent = s ? s.score : 0;
+    $('level').textContent = s ? s.level : '-';
+    $('lives').textContent = s ? '♥'.repeat(Math.max(0, s.lives)) + '♡'.repeat(Math.max(0, T.lives - s.lives)) : '♥♥♥';
+    $('best').textContent = Math.max(best, s ? s.score : 0);
+  }
+  function say(text, sub, secs, color) { banner = { text, sub, until: clock + (secs || 1.6), color: color || '#f2c14e', from: clock }; }
+  function levelBanner() {
+    const n = G.bullsFor(s.level);
+    say('Level ' + s.level, n === 1 ? 'One Minotaur' : n + ' Minotaurs', 1.8);
+    if (s.dark) setTimeout(() => { if (s && s.t < s.lightsAt) say('Learn the way', 'The torches go out soon', 1.6, '#cdbfe0'); }, 1700);
+  }
+  function start() {
+    s = G.newRun(rnd); want = -1; fx = []; playing = true; mazeFor = null;
+    // playtest: add ?level=5 to the address to start on a later level
+    const lv = +new URLSearchParams(location.search).get('level');
+    if (lv > 1) { s.level = Math.min(lv, 30); G.startLevel(s, rnd); }
+    $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
+    hud(); levelBanner();
+  }
+  $('start').onclick = start; $('again').onclick = start;
+
+  const EPITAPHS = ['He took a left. He should have taken a left.', 'Lost his way, his bucket and his dignity.', 'The bull never forgets. The Idiot never remembers.',
+    'Here lies a man who drank the brown one.', 'He found the exit. It was a wall.', 'Gored, but in high spirits.'];
+  function gameOver() {
+    playing = false;
+    if (s.score > best) { best = s.score; try { localStorage.setItem('tavern-labyrinth-best', best); } catch (e) { } }
+    $('oPoints').textContent = s.score; $('oEscaped').textContent = s.escaped; $('oSlain').textContent = s.slain;
+    $('epitaph').textContent = EPITAPHS[Math.floor(Math.random() * EPITAPHS.length)];
+    $('overCard').classList.remove('hidden'); hud();
+  }
+
+  function handle(e) {
+    const px = (e.x + 0.5) * TS, py = (e.y + 0.5) * TS;
+    if (e.type === 'drink') {
+      SFX.gulp(); setTimeout(SFX[e.kind], 200);
+      const n = G.BEERS[e.kind];
+      fx.push({ kind: 'text', x: px, y: py - 10, text: n.name, color: MUGS[e.kind].glow, born: clock, life: 1.3 });
+      fx.push({ kind: 'ring', x: px, y: py, color: MUGS[e.kind].glow, born: clock, life: 0.5 });
+    } else if (e.type === 'slay') {
+      SFX.slay(); fx.push({ kind: 'text', x: px, y: py - 6, text: '+' + e.points, color: '#8fc0ff', born: clock, life: 1.1 });
+      fx.push({ kind: 'ring', x: px, y: py, color: '#8fc0ff', born: clock, life: 0.45 });
+    } else if (e.type === 'caught') {
+      SFX.caught(); say('Caught!', s.lives > 0 ? 'Back to the start' : '', T.caughtPause, '#ff5a4a');
+      const l = $('lives'); l.classList.remove('hit'); void l.offsetWidth; l.classList.add('hit');
+    } else if (e.type === 'escape') { SFX.escape(); say('Escaped!', '+' + e.points, T.escapePause, '#9be36a'); }
+    else if (e.type === 'open') { SFX.open(); fx.push({ kind: 'ring', x: px, y: py, color: '#ff6a4a', born: clock, life: 0.6 }); }
+    else if (e.type === 'dark') { SFX.dark(); say('Lights out', '', 1.2, '#cdbfe0'); }
+    else if (e.type === 'level') { mazeFor = null; levelBanner(); }
+    else if (e.type === 'over') { SFX.over(); gameOver(); }
+  }
+
+  // ---------- controls: arrow keys or WASD, the stone cross, or a swipe on the screen ----------
+  const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
+  addEventListener('keydown', e => {
+    if (e.code in KEYS) { want = KEYS[e.code]; e.preventDefault(); return; }
+    if ((e.code === 'Enter' || e.code === 'Space') && !playing) { e.preventDefault(); start(); }
+  });
+  document.querySelectorAll('#pad .key').forEach(b => {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); want = +b.dataset.dir; b.classList.add('on'); });
+    const up = () => b.classList.remove('on');
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+  });
+  let swipe = null;
+  cv.addEventListener('pointerdown', e => { swipe = { x: e.clientX, y: e.clientY }; });
+  cv.addEventListener('pointermove', e => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 16) return;
+    want = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    swipe = { x: e.clientX, y: e.clientY };
+  });
+  const endSwipe = () => { swipe = null; };
+  cv.addEventListener('pointerup', endSwipe); cv.addEventListener('pointercancel', endSwipe);
+
+  // ---------- drawing ----------
+  function drawIcon(im, x, y, size, flip, rot) {
+    if (!im || (im.complete === false) || (im.naturalWidth === 0 && !(im instanceof HTMLCanvasElement))) return;
+    ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(im, -size / 2, -size / 2, size, size); ctx.restore();
+  }
+  function drawExit(L) {
+    const x = L.exit.x * TS, y = L.exit.y * TS, cx = x + TS / 2, p = 0.5 + 0.5 * Math.sin(clock * 3);
+    const g = ctx.createRadialGradient(cx, y + TS / 2, 2, cx, y + TS / 2, TS * 1.4);
+    g.addColorStop(0, `rgba(255,214,120,${0.5 + 0.2 * p})`); g.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - TS, y - TS, TS * 3, TS * 3);
+    ctx.fillStyle = '#5a3a1a'; ctx.beginPath(); ctx.moveTo(x + 3, y + TS - 2); ctx.lineTo(x + 3, y + 10); ctx.arc(cx, y + 10, TS / 2 - 3, Math.PI, 0); ctx.lineTo(x + TS - 3, y + TS - 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = `rgba(255,236,170,${0.75 + 0.25 * p})`; ctx.beginPath(); ctx.moveTo(x + 6, y + TS - 3); ctx.lineTo(x + 6, y + 11); ctx.arc(cx, y + 11, TS / 2 - 6, Math.PI, 0); ctx.lineTo(x + TS - 6, y + TS - 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f2c14e'; ctx.fillRect(x + 2, y + TS - 3, TS - 4, 2);
+  }
+  function drawTorch(t, lit) {
+    const x = (t.x + 0.5) * TS, y = (t.y + 0.5) * TS + 4, f = Math.sin(clock * 13 + t.x * 3) * 1.2;
+    ctx.fillStyle = '#3a2410'; ctx.fillRect(x - 1.5, y, 3, 7);
+    ctx.fillStyle = lit ? '#ffb13a' : '#7a4a1a'; ctx.beginPath(); ctx.ellipse(x, y - 2 + f * 0.3, 3, 5 + f * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = lit ? '#fff1a0' : '#a06a2a'; ctx.beginPath(); ctx.ellipse(x, y - 1, 1.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  function drawCage(b, open) {
+    const x = b.cage.x * TS, y = b.cage.y * TS;
+    ctx.strokeStyle = open ? '#4a4652' : '#8a8494'; ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1.5, y + 1.5, TS - 3, TS - 3);
+    if (open) return;
+    ctx.beginPath(); for (let k = 1; k < 5; k++) { ctx.moveTo(x + k * TS / 5, y + 2); ctx.lineTo(x + k * TS / 5, y + TS - 2); } ctx.stroke();
+    ctx.fillStyle = '#c9c3d4'; for (let k = 1; k < 5; k++) ctx.fillRect(x + k * TS / 5 - 1, y + 2, 2, 2);
+    const left = b.openAt - s.t;
+    if (b.state === 'caged' && left <= 3.05 && left > 0 && !(s.dark && s.t < s.lightsAt && left > 3)) {
+      ctx.font = '900 14px Cinzel, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(Math.ceil(left), x + TS / 2, y - 7);
+      ctx.fillStyle = '#ff7a5a'; ctx.fillText(Math.ceil(left), x + TS / 2, y - 7);
+    }
+  }
+  function bullImage(b) {
+    if (!b.scared) return BULL;
+    const flashing = s.bane < T.baneFlash && Math.floor(clock * 6) % 2 === 0;
+    return (flashing ? tinted.pale : tinted.blue) || BULL;
+  }
+
+  // darkness: a black sheet with a hole cut where the Idiot's torch shines, and small glows at the wall torches
+  let darkLayer = null;
+  function drawDark(me) {
+    if (!darkLayer || darkLayer.width !== cv.width || darkLayer.height !== cv.height) { darkLayer = document.createElement('canvas'); darkLayer.width = cv.width; darkLayer.height = cv.height; }
+    const d = darkLayer.getContext('2d');
+    d.setTransform(1, 0, 0, 1, 0, 0); d.clearRect(0, 0, darkLayer.width, darkLayer.height);
+    d.setTransform(scale, 0, 0, scale, 0, 0);
+    d.globalCompositeOperation = 'source-over'; d.fillStyle = 'rgba(4,2,8,0.97)'; d.fillRect(0, 0, VW, VH);
+    d.globalCompositeOperation = 'destination-out';
+    const r = T.torch * TS * (1 + Math.sin(clock * 9) * 0.02), cx = (me.x + 0.5) * TS, cy = (me.y + 0.5) * TS;
+    let g = d.createRadialGradient(cx, cy, r * 0.35, cx, cy, r);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    d.fillStyle = g; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill();
+    for (const t of s.layout.torches) {
+      const tx = (t.x + 0.5) * TS, ty = (t.y + 0.5) * TS, tr = TS * 0.8;
+      g = d.createRadialGradient(tx, ty, 2, tx, ty, tr); g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = g; d.beginPath(); d.arc(tx, ty, tr, 0, Math.PI * 2); d.fill();
+    }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(darkLayer, 0, 0); ctx.restore();
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (!s) { drawAttract(); return; }
+    const L = s.layout;
+    if (mazeFor !== L || !mazeLayer || mazeLayer.width !== cv.width) { mazeLayer = drawMaze(L); mazeFor = L; }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(mazeLayer, 0, 0); ctx.restore();
+
+    const P = s.player, me = G.pos(P), lightsOut = s.dark && s.t >= s.lightsAt && !s.over;
+    const shown = (x, y) => !lightsOut || Math.hypot(x - me.x, y - me.y) <= T.torch - 0.3;
+    for (const t of L.torches) drawTorch(t, true);
+    drawExit(L);
+    for (const b of s.bulls) drawCage(b, b.state !== 'caged');
+    // beers: only inside the torchlight once the lights are out
+    for (const b of s.beers) {
+      if (b.gone || !mugArt[b.kind]) continue;
+      const dist = Math.hypot(b.x - me.x, b.y - me.y);
+      const a = lightsOut ? Math.max(0, Math.min(1, (T.torch - dist) / 0.8)) : 1;
+      if (a <= 0) continue;
+      const bx = (b.x + 0.5) * TS, by = (b.y + 0.5) * TS + Math.sin(clock * 3 + b.x) * 1.2;
+      ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = MUGS[b.kind].glow; ctx.shadowBlur = 8;
+      ctx.drawImage(mugArt[b.kind], bx - 10, by - 10, 20, 20); ctx.restore();
+    }
+    // the Minotaurs
+    for (const b of s.bulls) {
+      const q = b.state === 'out' ? G.pos(b) : { x: b.cage.x, y: b.cage.y };
+      const bob = b.state === 'out' ? Math.abs(Math.sin(clock * 10 + b.id)) * -2 : Math.sin(clock * 2 + b.id) * 0.6;
+      const facing = b.dir === 1 || (b.state !== 'out' && me.x > q.x);
+      const size = b.state === 'out' ? 27 : 23;
+      ctx.save(); if (b.state === 'reform') ctx.globalAlpha = 0.35;
+      drawIcon(bullImage(b), (q.x + 0.5) * TS, (q.y + 0.5) * TS + bob, size, facing);
+      ctx.restore();
+      if (b.state !== 'out') drawCage(b, false);
+    }
+    // the Village Idiot
+    const caught = s.pending === 'restart' || s.pending === 'over', won = s.pending === 'next';
+    let rot = 0, size = 27, px = (me.x + 0.5) * TS, py = (me.y + 0.5) * TS;
+    if (P.moving && !s.pause) py -= Math.abs(Math.sin(clock * 14)) * 2.5;
+    if (s.swamp > 0) rot = Math.sin(clock * 5) * 0.28;
+    if (caught) { const k = 1 - Math.max(0, s.pause) / T.caughtPause; rot = k * 9; size = 27 * (1 - k * 0.5); }
+    if (won) { const k = 1 - Math.max(0, s.pause) / T.escapePause; size = 27 * (1 - k * 0.9); py -= k * 6; }
+    if (s.rage > 0 && P.moving) for (let k = 3; k >= 1; k--) {
+      const bx = px - (P.dir >= 0 ? G.DX[P.dir] : 0) * k * 6, by = py - (P.dir >= 0 ? G.DY[P.dir] : 0) * k * 6;
+      ctx.save(); ctx.globalAlpha = 0.14 * (4 - k); drawIcon(IDIOT, bx, by, size, P.dir === 3); ctx.restore();
+    }
+    if (s.rage > 0) { ctx.save(); ctx.shadowColor = '#7dff8a'; ctx.shadowBlur = 12; drawIcon(IDIOT, px, py, size, P.dir === 3, rot); ctx.restore(); }
+    else drawIcon(IDIOT, px, py, size, P.dir === 3, rot);
+    if (s.swamp > 0 && Math.floor(clock * 2) % 3 === 0) { ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#d8c48a'; ctx.fillText('hic!', px + 13, py - 13); }
+
+    if (lightsOut) {
+      drawDark(me);
+      // what still shows in the dark: the exit's glow, and the Minotaurs' red eyes
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.15 * Math.sin(clock * 3); drawExit(L); ctx.restore();
+      for (const b of s.bulls) {
+        if (b.state !== 'out') continue;
+        const q = G.pos(b); if (shown(q.x, q.y)) continue;
+        const ex = (q.x + 0.5) * TS, ey = (q.y + 0.5) * TS - 3, f = b.dir === 1 ? 1 : -1;
+        ctx.fillStyle = b.scared ? '#7ab0ff' : '#ff3a2a'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 6;
+        ctx.beginPath(); ctx.arc(ex + f * 2, ey, 1.6, 0, Math.PI * 2); ctx.arc(ex + f * 7, ey, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      }
+    }
+    // the beers you are under, in the corner
+    let cx = 6;
+    for (const [k, left, max] of [['rage', s.rage, T.rageTime], ['swamp', s.swamp, T.swampTime], ['bane', s.bane, T.baneTime]]) {
+      if (left <= 0) continue;
+      ctx.fillStyle = '#000000a8'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, 5, 64, 18, 6) : ctx.rect(cx, 5, 64, 18); ctx.fill();
+      if (mugArt[k]) ctx.drawImage(mugArt[k], cx + 2, 6, 16, 16);
+      ctx.fillStyle = MUGS[k].glow; ctx.fillRect(cx + 20, 12, 40 * left / max, 4);
+      cx += 68;
+    }
+    // little words that float up
+    fx = fx.filter(f => clock - f.born < f.life);
+    for (const f of fx) {
+      const k = (clock - f.born) / f.life;
+      if (f.kind === 'text') {
+        ctx.save(); ctx.globalAlpha = 1 - k; ctx.font = '800 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+        ctx.strokeText(f.text, f.x, f.y - k * 18); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y - k * 18); ctx.restore();
+      } else { ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, 6 + k * 22, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    }
+    // the light preview counting down
+    if (s.dark && s.t < s.lightsAt) {
+      const left = Math.ceil(s.lightsAt - s.t);
+      ctx.fillStyle = '#000000b0'; ctx.fillRect(VW / 2 - 70, VH - 30, 140, 22);
+      ctx.font = '800 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd77a';
+      ctx.fillText('Lights out in ' + left, VW / 2, VH - 19);
+    }
+    if (banner && clock < banner.until) drawBanner();
+  }
+  function drawBanner() {
+    const k = Math.min(1, (clock - banner.from) / 0.2), out = Math.min(1, (banner.until - clock) / 0.3);
+    ctx.save(); ctx.globalAlpha = Math.min(k, out);
+    ctx.fillStyle = '#0b0712d0'; ctx.fillRect(0, VH / 2 - 34, VW, banner.sub ? 62 : 46);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 30px Cinzel, serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.strokeText(banner.text, VW / 2, VH / 2 - 12);
+    ctx.fillStyle = banner.color; ctx.fillText(banner.text, VW / 2, VH / 2 - 12);
+    if (banner.sub) { ctx.font = '700 12px Inter, sans-serif'; ctx.fillStyle = '#e9def5'; ctx.fillText(banner.sub, VW / 2, VH / 2 + 15); }
+    ctx.restore();
+  }
+  // before the first game: a labyrinth sits behind the start card
+  let attract = null;
+  function drawAttract() {
+    if (!attract || attract.w !== cv.width) { const L = G.makeLayout(1, Math.random); attract = { L, layer: drawMaze(L), w: cv.width }; }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(attract.layer, 0, 0); ctx.restore();
+    for (const t of attract.L.torches) drawTorch(t, true);
+    drawExit(attract.L);
+  }
+
+  // ---------- the loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+    if (s && playing) {
+      const sub = Math.ceil(dt / (1 / 120));
+      for (let k = 0; k < sub && !s.over; k++) G.step(s, dt / sub, { want }, rnd);
+      const ev = s.events.splice(0); for (const e of ev) handle(e);
+      // the cage ticks in its last three seconds
+      for (const b of s.bulls) if (b.state === 'caged') { const left = Math.ceil(b.openAt - s.t); if (left <= 3 && left >= 1 && left !== lastTick && !(s.dark && s.t < s.lightsAt && b.openAt - s.t > 3)) { lastTick = left; SFX.tick(); } }
+      hud();
+    }
+    if (cv.width > 1) draw();
+    requestAnimationFrame(frame);
+  }
+  addEventListener('pointerup', () => document.querySelectorAll('#pad .key.on').forEach(b => b.classList.remove('on')));
+  window.MAGIC_LABYRINTH_NOW = () => s; // for playtesting from the browser console
+  fit(); hud(); requestAnimationFrame(frame);
+})();
