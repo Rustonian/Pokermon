@@ -274,23 +274,17 @@ function drinkTest(kind) {
   const sw = (d, secs) => { L.step(s, 1 / 60, { swipe: d }, seeded(1)); return run2(secs); };
   const run2 = secs => { for (let t = 0; t < secs; t += 1 / 60) L.step(s, 1 / 60, { swipe: -1 }, seeded(1)); };
   const P = s.player;
-  // find a straight corridor running down at least 3 tiles, with a side opening on the left part way, and a wall at the end
+  // find a straight corridor running down, with no opening on the left at first and an opening on the left a few tiles on
   let found = false;
   for (let y = 1; y < H - 4 && !found; y++) for (let x = 2; x < W - 1 && !found; x++) {
     if (![0, 1, 2, 3].every(k => L.playerCan(s, x, y + k))) continue;
-    if (!L.playerCan(s, x - 1, y + 1)) continue; // an opening to the left on the way
-    let end = y + 3; while (L.playerCan(s, x, end + 1)) end++;
-    const leftAtEnd = L.playerCan(s, x - 1, end);
+    if (L.playerCan(s, x - 1, y) || L.playerCan(s, x - 1, y + 1) || !L.playerCan(s, x - 1, y + 2)) continue;
     P.tx = x; P.ty = y; P.p = 0; P.dir = -1; P.moving = false; P.queue = -1; found = true;
     sw(2, 0.05); ok(P.dir === 2 && P.moving, 'standing still, a swipe sets him off at once');
     sw(3, 0.02); ok(P.queue === 3, 'a swipe while running is stored');
-    run2(((end - y) - 1) / T.playerSpeed);
-    const at = L.pos(P);
-    ok(Math.abs(at.x - x) < 1e-6 && at.y > y + 1.5, 'he runs straight past the side opening, not turning early');
-    run2(1.2);
-    if (leftAtEnd) ok(P.tx < x || (P.dir === 3), 'at the wall he takes the stored way');
-    else ok(!P.moving, 'stored way blocked at the wall: he stops');
-    ok(P.queue === -1, 'the stored swipe is cleared at the wall');
+    run2(1.3 / T.playerSpeed); ok(P.queue === 3 && L.pos(P).x === x, 'no opening yet: he carries straight on, still holding it');
+    run2(1.2 / T.playerSpeed);
+    ok(P.dir === 3 && P.ty === y + 2 && P.queue === -1, 'he turns at the first opening the stored way, and the store clears');
   }
   ok(found, 'found a corridor to test swipes');
   // nothing stored: stops at the wall and waits

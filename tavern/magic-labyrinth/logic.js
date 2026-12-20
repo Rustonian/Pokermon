@@ -340,8 +340,9 @@
     // Swipes (Dec 20): input.swipe is a new swipe this tick (0 up 1 right 2 down 3 left, -1 none).
     //  - the opposite way to where he is going: he turns round at once
     //  - standing still: he sets off that way at once, if it is open
-    //  - otherwise it is stored. He keeps going straight, past any side openings, until he hits a wall; then he takes
-    //    the stored way if it is open, and the store is cleared. Nothing stored when he hits a wall: he stops and waits.
+    //  - otherwise it is stored, and he takes it at the first opening that way, then the store is cleared (Dec 20).
+    //    Until then he keeps going straight. Hitting a wall with no opening the stored way: he stops, the store clears.
+    //    Nothing stored when he hits a wall: he stops and waits.
     if (swiping && input.swipe >= 0) {
       const d = input.swipe;
       if (P.dir >= 0 && P.moving && d === OPP[P.dir]) {
@@ -368,9 +369,10 @@
     if (swiping) P.want = -1;
     advance(P, playerSpeed(s) * dt, e => {
       if (swiping) {
+        const q = e.queue;
+        if (q >= 0 && playerCan(s, e.tx + DX[q], e.ty + DY[q])) { e.queue = -1; return q; } // the first opening the stored way
         if (e.dir >= 0 && e.moving !== false && playerCan(s, e.tx + DX[e.dir], e.ty + DY[e.dir])) return e.dir;
-        const q = e.queue; e.queue = -1; // hit a wall: use up the stored swipe
-        if (q >= 0 && playerCan(s, e.tx + DX[q], e.ty + DY[q])) return q;
+        e.queue = -1; // a wall ahead and no way the stored swipe can go: stop and forget it
         return -1;
       }
       if (arrows) {
