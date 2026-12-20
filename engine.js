@@ -205,6 +205,7 @@
     if (d.vsHurt && target && target.dmg > 0) add(d.vsHurt, 'a damaged target'); // Kill Bot's Seek and Destroy: every attack on a Player that is already hurt
     if (atk.perBenchCls) { const k = onBench(P, atk.perBenchCls.cls); add(atk.perBenchCls.n * k, `${k} ${CLASSES[atk.perBenchCls.cls].space}${k === 1 ? '' : 's'} on the Bench`); }
     if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, BY_ID[atk.vs.id].name);
+    if (atk.markBonus && target && target.marked === me.iid) add(atk.markBonus, 'a marked target'); // Collect
     return out;
   }
   // what doubles it, once each: [why]
@@ -1364,6 +1365,7 @@
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
     if (dmg > 0) { log(st, `${shortName(target)} takes ${dmg}.`); ko = damage(st, 1 - p, target.iid, dmg, rng); }
     else if (base > 0 || raged) log(st, `${shortName(target)} takes no damage.`);
+    if (ko && atk.koHeal && !P.ko.includes(me.iid)) { const h = heal(st, me, atk.koHeal); if (h) log(st, `${atk.name}: ${shortName(me)} heals ${h}.`); } // Swallow Whole
     if (dmg > 0 && atk.drain && !P.ko.includes(me.iid)) { const h = heal(st, me, atk.drain); if (h) log(st, `${atk.name} drains ${h} back to ${shortName(me)}.`); }
     if (dmg > 0) thorns(st, p, me, target, rng);
     if (dmg > 0 && !ko && def(target).recon && !O.ko.includes(target.iid)) target.status.recon = def(target).recon; // Reconstitute: heals at the start of its owner's next turn
@@ -1386,6 +1388,7 @@
       const shrug = k => { if (!immune(target, k)) return false; log(st, `${AN(st, target, 'Immunity')}: ${shortName(target)} can't be ${IMMUNE_SAY[k]}.`); return true; };
       if (atk.effect === 'sleep' && !shrug('sleep')) { s.sleep = atk.frozen ? 'frozen' : true; log(st, atk.frozen ? `${shortName(target)} is frozen solid.` : `${shortName(target)} falls asleep.`); }
       if ((atk.effect === 'plague' || atk.effect === 'infect' || atk.effect === 'pestilence') && shrug('infect')) { }
+      else if (atk.effect === 'plague' && atk.single) { if (s.infect !== 2) s.infect = true; s.pest = true; s.infectBy = me.iid; log(st, `${shortName(target)} is infected.`); } // Outbreak: a single infection
       else if (atk.effect === 'plague') { s.infect = 2; s.pest = true; s.infectBy = me.iid; log(st, `${shortName(target)} catches the plague.`); }
       else if (atk.effect === 'infect' || atk.effect === 'pestilence') { if (s.infect !== 2) { s.infect = true; s.infectBy = me.iid; } s.pest = true; log(st, `${shortName(target)} is infected.`); }
       if (atk.effect === 'poison' && !shrug('poison')) { s.poison = true; s.poisonBy = me.iid; log(st, `${shortName(target)} is poisoned.`); }
@@ -1395,6 +1398,10 @@
       if (target.energy.length && (atk.foeDiscard || (atk.pairDiscard && handOf(me).pair))) {
         const c = target.energy.reduce((b, x) => cardValue(x) > cardValue(b) ? x : b);
         target.energy = target.energy.filter(x => x !== c); st.discard.push(c); log(st, `${atk.name}: ${atk.foeDiscard ? '' : 'a pair, so '}${shortName(target)} loses ${cardLabel(c)}.`);
+      }
+      if (atk.foeDiscardLow && target.energy.length) { // Gnaw
+        const c = target.energy.reduce((b, x) => cardValue(x) < cardValue(b) ? x : b);
+        target.energy = target.energy.filter(x => x !== c); st.discard.push(c); log(st, `${atk.name}: ${shortName(target)} loses ${cardLabel(c)}.`);
       }
       if (atk.effect === 'undo' && target.energy.length) {
         if (times(st, p, 'undo') === 2) spark(st, p, 'ctrl_freak');
@@ -1432,13 +1439,13 @@
       if (d2 > 0) { log(st, `${shortName(second)} takes ${d2}.`); damage(st, 1 - p, second.iid, d2, rng); thorns(st, p, me, second, rng); }
       else log(st, `${shortName(second)} takes no damage.`);
     }
-    if (st.phase === 'play' && (atk.effect === 'benchsplash' || wipe)) {
+    if (st.phase === 'play' && (atk.effect === 'benchsplash' || atk.alsoSplash || wipe)) {
       const splash = atk.splash || 10;
       for (const iid of [...O.bench]) { if (st.phase !== 'play') break; if (hidden(O, O.chars[iid])) continue; const v = O.chars[iid], d = armored(st, v, splash); log(st, d > 0 ? `${shortName(v)} takes ${d}.` : `${shortName(v)} takes no damage.`); damage(st, 1 - p, iid, d, rng); if (d > 0) thorns(st, p, me, v, rng); }
     }
 
     if (st.phase === 'play' && atk.effect === 'plague') { // The Plague: the Arena Player is infected above (if it survived); every opposing Bench Player is infected too
-      for (const iid of O.bench) { if (hidden(O, O.chars[iid]) || (iid === target.iid && dodged) || O.chars[iid].status.infect === 2 || immune(O.chars[iid], 'infect')) continue; O.chars[iid].status.infect = 2; O.chars[iid].status.pest = true; O.chars[iid].status.infectBy = me.iid; log(st, `${shortName(O.chars[iid])} catches the plague.`); }
+      for (const iid of O.bench) { const v = O.chars[iid]; if (hidden(O, v) || (iid === target.iid && dodged) || v.status.infect === 2 || (atk.single && v.status.infect) || immune(v, 'infect')) continue; v.status.infect = atk.single ? true : 2; v.status.pest = true; v.status.infectBy = me.iid; log(st, atk.single ? `${shortName(v)} is infected.` : `${shortName(v)} catches the plague.`); }
       // Patient Zero: nobody on the other team has been knocked out, and every one of them is now infected
       const up = [O.arena, ...O.bench].filter(Boolean);
       if (st.tally && !st.tally[1 - p].ko && up.length === Object.keys(O.chars).length && up.every(iid => O.chars[iid].status.infect)) { st.tally[p].pz = true; spark(st, p, 'lab_leak'); }
