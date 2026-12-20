@@ -952,9 +952,9 @@ rules();
       ok(!e && g.F.dmg === 40 + 20 * k && g.A.energy.length === 5 - k && said === 40, P, `Hammer Punch discarding ${k}: did ${g.F.dmg}, ${g.A.energy.length} cards left, card said ${said}: ${e}`); }
     { const g = set('emperor', 'emperor', { on: '9C 8C 6C' }); g.A.cid = 'demi_god'; ok(!!g.act({ type: 'attack', idx: 1, extra: 4 }), P, 'Hammer Punch let him discard more cards than he has'); }
     { const g = set('emperor', 'emperor', { on: 'KD QS 9H 2C' }); g.A.cid = 'lightning_goddess'; const e = g.hit(1); ok(!e && g.A.energy.length === 3, P, `Thunderbolt did not discard 1 card: ${g.A.energy.length} left: ${e}`); }
-    // Acid Vomit melts the target's best attached card; House Stew heals the whole team and rests
-    { const g = set('emperor', 'emperor', { on: 'KC QD 9S 2D' }); g.A.cid = 'zombie_barbarian'; g.F.energy = K('5D 9S'); const e = g.hit(1);
-      ok(!e && g.F.energy.length === 1 && g.F.energy[0].r === '5' && g.A.dmg === 0, P, `Acid Vomit: target kept ${g.F.energy.map(c => c.r)}, Zombie took ${g.A.dmg}: ${e}`); }
+    // Acid Vomit no longer hurts the Zombie; House Stew heals the whole team and rests
+    { const g = set('emperor', 'emperor', { on: 'KC QD 9S 2H' }); g.A.cid = 'zombie_barbarian'; g.F.energy = K('5D 9S'); const e = g.hit(1);
+      ok(!e && g.F.energy.length === 2 && g.A.dmg === 0, P, `Acid Vomit: target kept ${g.F.energy.map(c => c.r)}, Zombie took ${g.A.dmg}: ${e}`); }
     { const g = set('emperor', 'emperor', { on: '5D 9S 2H' }); g.A.cid = 'stressed_mom'; g.A.dmg = 50; g.b[0].dmg = 50; const e = g.hit(0);
       ok(!e && g.A.dmg === 20 && g.b[0].dmg === 20 && g.A.status.rest && g.A.status.rest.a === 'House Stew', P, `House Stew: she is at ${g.A.dmg} damage, the Bench at ${g.b[0].dmg}, rest ${JSON.stringify(g.A.status.rest)}: ${e}`); }
   }
