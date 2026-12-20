@@ -217,22 +217,39 @@
     else if (e.type === 'over') { SFX.over(); gameOver(); }
   }
 
-  // ---------- controls: arrows (or arrow keys / WASD), Sprint to hold (or Shift), Item (or E) ----------
-  // Tap an arrow and he goes that way and keeps going; a turn you ask for early waits for the next opening.
-  let want = -1, sprintHeld = false, sprintTouch = false, itemPress = false;
+  // ---------- controls: swipe anywhere (or tap an arrow, or arrow keys / WASD), Sprint to hold (or Shift), Item (or E) ----------
+  // A swipe the opposite way turns him round at once. Standing still, a swipe sets him off. Any other swipe is stored:
+  // he runs straight on until he hits a wall, then takes it. Nothing stored at a wall: he stops and waits.
+  let swipeQ = -1, sprintHeld = false, sprintTouch = false, itemPress = false;
   const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
   const sprintEl = $('sprint'), itemEl = $('item');
   addEventListener('keydown', e => {
-    if (e.code in KEYS) { want = KEYS[e.code]; e.preventDefault(); return; }
+    if (e.code in KEYS) { if (!e.repeat) swipeQ = KEYS[e.code]; e.preventDefault(); return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { sprintHeld = true; return; }
     if ((e.code === 'Enter' || e.code === 'Space') && !playing) { e.preventDefault(); start(); return; }
     if (e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); itemPress = true; }
   });
   addEventListener('keyup', e => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintHeld = false; });
   addEventListener('blur', () => { sprintHeld = sprintTouch = false; });
-  function input() { const i = { want, sprint: sprintHeld || sprintTouch, item: itemPress }; itemPress = false; return i; }
+  function input() { const i = { swipe: swipeQ, sprint: sprintHeld || sprintTouch, item: itemPress }; itemPress = false; swipeQ = -1; return i; }
+  // a swipe anywhere on the cabinet: the screen, the arrows, the empty spaces (not Sprint, Item or the buttons along the top)
+  let sw = null;
+  $('lab').addEventListener('pointerdown', e => {
+    if (sw || e.target.closest('#sprint, #item, .topbar, .overlay')) return;
+    sw = { id: e.pointerId, x: e.clientX, y: e.clientY, last: -1 };
+  });
+  addEventListener('pointermove', e => {
+    if (!sw || e.pointerId !== sw.id) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+    const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    if (d !== sw.last) { swipeQ = d; sw.last = d; }
+    sw.x = e.clientX; sw.y = e.clientY;
+  });
+  const endSw = e => { if (sw && e.pointerId === sw.id) sw = null; };
+  addEventListener('pointerup', endSw); addEventListener('pointercancel', endSw);
   document.querySelectorAll('#pad .key').forEach(b => {
-    b.addEventListener('pointerdown', e => { e.preventDefault(); want = +b.dataset.dir; b.classList.add('on'); });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); swipeQ = +b.dataset.dir; b.classList.add('on'); });
     const up = () => b.classList.remove('on');
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
   });
@@ -427,6 +444,12 @@
     if (won) { const k = 1 - Math.max(0, s.pause) / T.escapePause; size = 27 * (1 - k * 0.9); py -= k * 6; }
     if (!caught && !won) halo(px, py, '255,220,110', 1.15);
     if (s.held === 'trap' && !caught && !won) drawIcon(TRAP, px - 13, py + 9, 11); // carrying a Booby Trap
+    if (P.queue >= 0 && !caught && !won) { // the stored swipe: a small arrow on that side of him, waiting for the wall
+      const d = P.queue, ax = px + G.DX[d] * 19, ay = py + G.DY[d] * 19, a = Math.atan2(G.DY[d], G.DX[d]);
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(a); ctx.globalAlpha = 0.6 + 0.3 * Math.sin(clock * 8);
+      ctx.fillStyle = '#ffd65a'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-3, -5); ctx.lineTo(-3, 5); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+    }
     if (s.sprinting && P.moving && !caught && !won) for (let k = 1; k <= 3; k++) { // dust behind him
       const u = (clock * 3 + k / 3) % 1;
       ctx.fillStyle = `rgba(200,180,150,${0.4 * (1 - u)})`; ctx.beginPath();

@@ -231,7 +231,7 @@
     s.dark = isDark(s.level);
     s.lightsAt = s.dark ? TUNE.preview : Infinity; // when the lights go out and the torch is lit
     const first = TUNE.preview;
-    s.player = { tx: L.spawn.x, ty: L.spawn.y, p: 0, dir: -1, want: -1, moving: false };
+    s.player = { tx: L.spawn.x, ty: L.spawn.y, p: 0, dir: -1, want: -1, moving: false, queue: -1 };
     s.beers = L.beers.map(b => ({ x: b.x, y: b.y, kind: b.kind, gone: false }));
     s.food = L.food.map(b => ({ x: b.x, y: b.y, kind: b.kind, gone: false }));
     s.staminaMax = L.stamina; s.stamina = L.stamina; // a full bar at the start of every level and every restart
@@ -336,7 +336,22 @@
     s.bolt = Math.max(0, s.bolt - dt);
     // the Idiot. Arrows (input.want, 0 up 1 right 2 down 3 left): he keeps going and turns at the next opening, like the
     // classic maze games. A stick (input.x, input.y) is also understood: he goes the open way nearest where it points.
-    const P = s.player, arrows = !!input && input.want >= 0;
+    const P = s.player, swiping = !!input && 'swipe' in input, arrows = !swiping && !!input && input.want >= 0;
+    // Swipes (Dec 20): input.swipe is a new swipe this tick (0 up 1 right 2 down 3 left, -1 none).
+    //  - the opposite way to where he is going: he turns round at once
+    //  - standing still: he sets off that way at once, if it is open
+    //  - otherwise it is stored. He keeps going straight, past any side openings, until he hits a wall; then he takes
+    //    the stored way if it is open, and the store is cleared. Nothing stored when he hits a wall: he stops and waits.
+    if (swiping && input.swipe >= 0) {
+      const d = input.swipe;
+      if (P.dir >= 0 && P.moving && d === OPP[P.dir]) {
+        if (P.p > 0) { P.tx += DX[P.dir]; P.ty += DY[P.dir]; P.p = 1 - P.p; }
+        P.dir = d; P.queue = -1;
+      } else if (!P.moving || P.dir < 0) {
+        if (playerCan(s, P.tx + DX[d], P.ty + DY[d])) { P.dir = d; P.moving = true; }
+        P.queue = -1;
+      } else P.queue = d === P.dir ? -1 : d;
+    }
     let jx = 0, jy = 0;
     if (arrows) { jx = DX[input.want]; jy = DY[input.want]; }
     else if (input && (input.x || input.y)) { const m = Math.hypot(input.x, input.y); jx = input.x / m; jy = input.y / m; }
@@ -350,7 +365,14 @@
     const lean = d => jx * DX[d] + jy * DY[d];
     P.want = P.dir >= 0 && P.p > 0 && lean(OPP[P.dir]) > 0.5 ? OPP[P.dir] : -1; // turn round halfway between tiles
     const fromX = P.tx + (P.dir >= 0 ? DX[P.dir] * P.p : 0), fromY = P.ty + (P.dir >= 0 ? DY[P.dir] * P.p : 0);
+    if (swiping) P.want = -1;
     advance(P, playerSpeed(s) * dt, e => {
+      if (swiping) {
+        if (e.dir >= 0 && e.moving !== false && playerCan(s, e.tx + DX[e.dir], e.ty + DY[e.dir])) return e.dir;
+        const q = e.queue; e.queue = -1; // hit a wall: use up the stored swipe
+        if (q >= 0 && playerCan(s, e.tx + DX[q], e.ty + DY[q])) return q;
+        return -1;
+      }
       if (arrows) {
         if (playerCan(s, e.tx + DX[input.want], e.ty + DY[input.want])) return input.want;
         if (e.dir >= 0 && playerCan(s, e.tx + DX[e.dir], e.ty + DY[e.dir])) return e.dir;

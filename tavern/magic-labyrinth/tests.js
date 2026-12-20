@@ -268,5 +268,42 @@ function drinkTest(kind) {
   console.log(`  test runner: average level reached ${(levels / games).toFixed(1)}, caught ${caught} times in ${games} runs`);
 }
 
+// 9. swipes: stored until a wall, reverse at once, stop at a wall with nothing stored
+{
+  const s = L.newRun(seeded(31)); s.bulls.forEach(b => b.openAt = 1e9); s.beers.forEach(b => b.gone = true);
+  const sw = (d, secs) => { L.step(s, 1 / 60, { swipe: d }, seeded(1)); return run2(secs); };
+  const run2 = secs => { for (let t = 0; t < secs; t += 1 / 60) L.step(s, 1 / 60, { swipe: -1 }, seeded(1)); };
+  const P = s.player;
+  // find a straight corridor running down at least 3 tiles, with a side opening on the left part way, and a wall at the end
+  let found = false;
+  for (let y = 1; y < H - 4 && !found; y++) for (let x = 2; x < W - 1 && !found; x++) {
+    if (![0, 1, 2, 3].every(k => L.playerCan(s, x, y + k))) continue;
+    if (!L.playerCan(s, x - 1, y + 1)) continue; // an opening to the left on the way
+    let end = y + 3; while (L.playerCan(s, x, end + 1)) end++;
+    const leftAtEnd = L.playerCan(s, x - 1, end);
+    P.tx = x; P.ty = y; P.p = 0; P.dir = -1; P.moving = false; P.queue = -1; found = true;
+    sw(2, 0.05); ok(P.dir === 2 && P.moving, 'standing still, a swipe sets him off at once');
+    sw(3, 0.02); ok(P.queue === 3, 'a swipe while running is stored');
+    run2(((end - y) - 1) / T.playerSpeed);
+    const at = L.pos(P);
+    ok(Math.abs(at.x - x) < 1e-6 && at.y > y + 1.5, 'he runs straight past the side opening, not turning early');
+    run2(1.2);
+    if (leftAtEnd) ok(P.tx < x || (P.dir === 3), 'at the wall he takes the stored way');
+    else ok(!P.moving, 'stored way blocked at the wall: he stops');
+    ok(P.queue === -1, 'the stored swipe is cleared at the wall');
+  }
+  ok(found, 'found a corridor to test swipes');
+  // nothing stored: stops at the wall and waits
+  for (let y = 1; y < H - 3; y++) { let x = 1; for (; x < W - 1; x++) if (L.playerCan(s, x, y) && L.playerCan(s, x, y + 1)) break; if (x >= W - 1) continue;
+    P.tx = x; P.ty = y; P.p = 0; P.dir = -1; P.moving = false; P.queue = -1;
+    sw(2, 3); ok(!P.moving && P.p === 0 && !L.playerCan(s, P.tx, P.ty + 1), 'with nothing stored he stops at the wall'); 
+    const was = { x: P.tx, y: P.ty }; run2(1); ok(P.tx === was.x && P.ty === was.y, 'and waits'); break; }
+  // reverse at once, halfway between tiles
+  for (let y = 1; y < H - 3; y++) { let x = 1; for (; x < W - 1; x++) if (L.playerCan(s, x, y) && L.playerCan(s, x, y + 1) && L.playerCan(s, x, y + 2)) break; if (x >= W - 1) continue;
+    P.tx = x; P.ty = y; P.p = 0; P.dir = -1; P.moving = false; P.queue = -1;
+    sw(2, 0.12); const before = L.pos(P).y; sw(0, 0.0); const after = L.pos(P).y;
+    ok(P.dir === 0 && Math.abs(after - before) < 0.1, 'a reverse swipe turns him round on the spot'); break; }
+}
+
 console.log(problems.length ? `FAILED ${problems.length} of ${checks} checks:\n- ` + problems.join('\n- ') : `${checks} checks passed`);
 process.exit(problems.length ? 1 : 0);
