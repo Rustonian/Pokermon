@@ -17,7 +17,7 @@
   const IDIOT = img(ART ? ART.idiot : ROOT + 'emoji/1f92a.png'), BULL = img(ART ? ART.bull : ROOT + 'emoji/1f402.png');
   const FOOD = { tomato: img(ART ? ART.tomato : ROOT + 'emoji/1f345.png'), potion: img(ART ? ART.potion : ROOT + 'emoji/1f9ea.png') };
   const FOOD_GLOW = { tomato: '#ff6a4a', potion: '#6ab8ff' };
-  const MIRROR = img(ART ? ART.mirror : ROOT + 'emoji/1fa9e.png'); // the Mirror Shield card's own icon
+  const TRAP = img(ART ? ART.trap : ROOT + 'emoji/1faa4.png'), BOLT = img(ART ? ART.bolt : ROOT + 'emoji/26a1.png'); // the Booby Trap card's icon and the ⚡
   // the potion is a blue potion: the 🧪 painted blue once it has loaded
   function bluePotion() {
     const c = document.createElement('canvas'); c.width = c.height = 144; const x = c.getContext('2d');
@@ -128,6 +128,8 @@
     tired: () => { tone(300, 0.4, 'triangle', 0.06, 120); },
     block: () => { tone(1800, 0.08, 'square', 0.05, 900); tone(1200, 0.2, 'triangle', 0.06, 600, 0.05); },
     out: () => { tone(220, 0.5, 'sine', 0.05, 60); },
+    lay: () => { tone(300, 0.06, 'square', 0.05); tone(200, 0.08, 'square', 0.04, 0, 0.06); },
+    bolt: () => { tone(1600, 0.05, 'sawtooth', 0.06, 200); tone(80, 0.5, 'sawtooth', 0.08, 40, 0.05); },
   };
   const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/>';
   function soundUi() {
@@ -138,7 +140,7 @@
   soundUi();
 
   // ---------- the run ----------
-  let s = null, playing = false, torchOutSaid = false, best = 0, fx = [], banner = null, clock = 0, lastTick = -1, introAt = -99;
+  let s = null, playing = false, torchOutSaid = false, flashAt = -99, best = 0, fx = [], banner = null, clock = 0, lastTick = -1, introAt = -99;
   const INTRO = 2.6; // seconds of the big "here you are" show at the start of a level and after each restart
   try { best = +localStorage.getItem('tavern-labyrinth-best') || 0; } catch (e) { }
   const rnd = Math.random;
@@ -191,12 +193,16 @@
     } else if (e.type === 'tired') {
       SFX.tired(); const me = G.pos(s.player);
       fx.push({ kind: 'text', x: (me.x + 0.5) * TS, y: (me.y + 0.5) * TS - 16, text: 'Tired!', color: '#ff7a5a', born: clock, life: 1.4 });
-    } else if (e.type === 'shield') {
-      SFX.potion(); fx.push({ kind: 'text', x: px, y: py - 10, text: 'Mirror Shield', color: '#cfe6ff', born: clock, life: 1.3 });
-      fx.push({ kind: 'ring', x: px, y: py, color: '#cfe6ff', born: clock, life: 0.5 });
-    } else if (e.type === 'block') {
-      SFX.block(); fx.push({ kind: 'text', x: px, y: py - 12, text: 'Stunned!', color: '#cfe6ff', born: clock, life: 1.3 });
+    } else if (e.type === 'trap') {
+      SFX.chomp(); fx.push({ kind: 'text', x: px, y: py - 10, text: 'Booby Trap', color: '#d8ffc8', born: clock, life: 1.3 });
+      fx.push({ kind: 'ring', x: px, y: py, color: '#9be36a', born: clock, life: 0.5 });
+    } else if (e.type === 'lay') {
+      SFX.lay(); fx.push({ kind: 'ring', x: px, y: py, color: '#9be36a', born: clock, life: 0.4 });
+    } else if (e.type === 'snap') {
+      SFX.block(); fx.push({ kind: 'text', x: px, y: py - 12, text: 'Snap! Stunned', color: '#d8ffc8', born: clock, life: 1.3 });
       fx.push({ kind: 'ring', x: px, y: py, color: '#ffffff', born: clock, life: 0.5 });
+    } else if (e.type === 'bolt') {
+      SFX.bolt(); flashAt = clock; say('Lightning!', 'The whole labyrinth is lit', 1.4, '#fff27a');
     } else if (e.type === 'slay') {
       SFX.slay(); fx.push({ kind: 'text', x: px, y: py - 6, text: '+' + e.points, color: '#8fc0ff', born: clock, life: 1.1 });
       fx.push({ kind: 'ring', x: px, y: py, color: '#8fc0ff', born: clock, life: 0.45 });
@@ -211,47 +217,40 @@
     else if (e.type === 'over') { SFX.over(); gameOver(); }
   }
 
-  // ---------- controls: hold the joystick (or arrow keys / WASD) the way you want to go; hold Sprint (or Shift) ----------
-  // He goes the way the stick points. Pushed toward a wall at a turning, he takes the open way nearest the stick.
-  // Let go and he stops at the next tile.
-  const stick = { x: 0, y: 0 }, held = new Set();
-  let sprintHeld = false, sprintTouch = false, stickId = null;
-  const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowRight: [1, 0], KeyD: [1, 0], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0] };
-  const stickEl = $('stick'), knob = $('knob'), sprintEl = $('sprint');
-  function knobUi() {
-    const r = stickEl.getBoundingClientRect().width / 2 * 0.42;
-    knob.style.setProperty('--kx', (stick.x * r).toFixed(1) + 'px'); knob.style.setProperty('--ky', (stick.y * r).toFixed(1) + 'px');
-    stickEl.classList.toggle('on', stickId !== null);
-  }
+  // ---------- controls: arrows (or arrow keys / WASD), Sprint to hold (or Shift), Item (or E) ----------
+  // Tap an arrow and he goes that way and keeps going; a turn you ask for early waits for the next opening.
+  let want = -1, sprintHeld = false, sprintTouch = false, itemPress = false;
+  const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
+  const sprintEl = $('sprint'), itemEl = $('item');
   addEventListener('keydown', e => {
-    if (e.code in KEYS) { held.add(e.code); e.preventDefault(); return; }
+    if (e.code in KEYS) { want = KEYS[e.code]; e.preventDefault(); return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { sprintHeld = true; return; }
-    if ((e.code === 'Enter' || e.code === 'Space') && !playing) { e.preventDefault(); start(); }
+    if ((e.code === 'Enter' || e.code === 'Space') && !playing) { e.preventDefault(); start(); return; }
+    if (e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); itemPress = true; }
   });
-  addEventListener('keyup', e => { held.delete(e.code); if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintHeld = false; });
-  addEventListener('blur', () => { held.clear(); sprintHeld = sprintTouch = false; stickId = null; stick.x = stick.y = 0; knobUi(); });
-  function input() {
-    let x = stick.x, y = stick.y;
-    if (!x && !y) for (const k of held) { x += KEYS[k][0]; y += KEYS[k][1]; }
-    return { x, y, sprint: sprintHeld || sprintTouch };
-  }
-  function aim(e) {
-    const b = stickEl.getBoundingClientRect(), r = b.width / 2;
-    let x = (e.clientX - b.left - r) / (r * 0.55), y = (e.clientY - b.top - r) / (r * 0.55);
-    const m = Math.hypot(x, y);
-    if (m > 1) { x /= m; y /= m; }
-    if (m < 0.22) { x = 0; y = 0; } // a small dead zone in the middle
-    stick.x = x; stick.y = y; knobUi();
-  }
-  stickEl.addEventListener('pointerdown', e => { e.preventDefault(); stickId = e.pointerId; try { stickEl.setPointerCapture(e.pointerId); } catch (x) { } aim(e); });
-  stickEl.addEventListener('pointermove', e => { if (e.pointerId === stickId) aim(e); });
-  const letGo = e => { if (e.pointerId !== stickId) return; stickId = null; stick.x = stick.y = 0; knobUi(); };
-  stickEl.addEventListener('pointerup', letGo); stickEl.addEventListener('pointercancel', letGo); stickEl.addEventListener('lostpointercapture', letGo);
+  addEventListener('keyup', e => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintHeld = false; });
+  addEventListener('blur', () => { sprintHeld = sprintTouch = false; });
+  function input() { const i = { want, sprint: sprintHeld || sprintTouch, item: itemPress }; itemPress = false; return i; }
+  document.querySelectorAll('#pad .key').forEach(b => {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); want = +b.dataset.dir; b.classList.add('on'); });
+    const up = () => b.classList.remove('on');
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+  });
   sprintEl.addEventListener('pointerdown', e => { e.preventDefault(); sprintTouch = true; sprintEl.classList.add('on'); try { sprintEl.setPointerCapture(e.pointerId); } catch (x) { } });
   const sprintUp = () => { sprintTouch = false; sprintEl.classList.remove('on'); };
   sprintEl.addEventListener('pointerup', sprintUp); sprintEl.addEventListener('pointercancel', sprintUp); sprintEl.addEventListener('lostpointercapture', sprintUp);
   sprintEl.addEventListener('contextmenu', e => e.preventDefault());
-
+  itemEl.addEventListener('pointerdown', e => { e.preventDefault(); itemPress = true; itemEl.classList.add('on'); });
+  const itemUp = () => itemEl.classList.remove('on');
+  itemEl.addEventListener('pointerup', itemUp); itemEl.addEventListener('pointercancel', itemUp); itemEl.addEventListener('pointerleave', itemUp);
+  let itemShown = null;
+  function itemUi() {
+    const h = s ? s.held : '';
+    if (h === itemShown) return; itemShown = h;
+    itemEl.classList.toggle('has', !!h);
+    $('itemSlot').style.backgroundImage = h ? `url("${TRAP.src}")` : 'none';
+    $('itemWord').textContent = h ? 'Lay trap' : 'No item';
+  }
   // ---------- drawing ----------
   function drawIcon(im, x, y, size, flip, rot) {
     if (!im || (im.complete === false) || (im.naturalWidth === 0 && !(im instanceof HTMLCanvasElement))) return;
@@ -365,8 +364,8 @@
     if (mazeFor !== L || !mazeLayer || mazeLayer.width !== cv.width) { mazeLayer = drawMaze(L); mazeFor = L; }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(mazeLayer, 0, 0); ctx.restore();
 
-    const P = s.player, me = G.pos(P), lightsOut = s.dark && s.t >= s.lightsAt && !s.over;
-    const reach = lightsOut ? G.torchReach(s) : Infinity;
+    const P = s.player, me = G.pos(P);
+    const reach = s.over ? Infinity : G.torchReach(s), lightsOut = Number.isFinite(reach); // the lightning bolt lights everything too
     const shown = (x, y) => !lightsOut || Math.hypot(x - me.x, y - me.y) <= reach - 0.3;
     const lit = (x, y) => lightsOut ? Math.max(0, Math.min(1, (reach - Math.hypot(x - me.x, y - me.y)) / 0.8)) : 1;
     for (const t of L.torches) drawTorch(t, true);
@@ -390,13 +389,16 @@
       drawIcon(f.kind === 'potion' ? (FOOD.potionBlue || FOOD.potion) : FOOD[f.kind], (f.x + 0.5) * TS, (f.y + 0.5) * TS + Math.sin(clock * 3 + f.y) * 1.2, 17);
       ctx.restore();
     }
-    // the Mirror Shield, waiting on the floor
-    for (const m of s.shields) {
+    // pick-ups waiting on the floor: the Booby Trap and the lightning bolt
+    for (const m of s.items) {
       const a = m.gone ? 0 : lit(m.x, m.y);
       if (a <= 0) continue;
-      ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = '#cfe6ff'; ctx.shadowBlur = 8 + 4 * Math.sin(clock * 4);
-      drawIcon(MIRROR, (m.x + 0.5) * TS, (m.y + 0.5) * TS + Math.sin(clock * 3 + m.x) * 1.2, 18); ctx.restore();
+      const bolt = m.kind === 'bolt';
+      ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = bolt ? '#fff27a' : '#9be36a'; ctx.shadowBlur = 8 + 4 * Math.sin(clock * 4);
+      drawIcon(bolt ? BOLT : TRAP, (m.x + 0.5) * TS, (m.y + 0.5) * TS + Math.sin(clock * 3 + m.x) * 1.2, 18); ctx.restore();
     }
+    // traps you have laid: always shown to you, flat on the floor
+    for (const t of s.laid) { ctx.save(); ctx.globalAlpha = 0.85; drawIcon(TRAP, (t.x + 0.5) * TS, (t.y + 0.5) * TS + 2, 15); ctx.restore(); }
     // the Minotaurs
     for (const b of s.bulls) {
       const q = b.state === 'out' ? G.pos(b) : { x: b.cage.x, y: b.cage.y };
@@ -424,10 +426,7 @@
     if (caught) { const k = 1 - Math.max(0, s.pause) / T.caughtPause; rot = k * 9; size = 27 * (1 - k * 0.5); }
     if (won) { const k = 1 - Math.max(0, s.pause) / T.escapePause; size = 27 * (1 - k * 0.9); py -= k * 6; }
     if (!caught && !won) halo(px, py, '255,220,110', 1.15);
-    if (s.shield && !caught && !won) { // holding the Mirror Shield: a silver ring round him
-      ctx.strokeStyle = `rgba(220,236,255,${0.55 + 0.3 * Math.sin(clock * 6)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.stroke();
-      drawIcon(MIRROR, px - 13, py + 9, 11);
-    }
+    if (s.held === 'trap' && !caught && !won) drawIcon(TRAP, px - 13, py + 9, 11); // carrying a Booby Trap
     if (s.sprinting && P.moving && !caught && !won) for (let k = 1; k <= 3; k++) { // dust behind him
       const u = (clock * 3 + k / 3) % 1;
       ctx.fillStyle = `rgba(200,180,150,${0.4 * (1 - u)})`; ctx.beginPath();
@@ -460,9 +459,9 @@
     intro((me.x + 0.5) * TS, (me.y + 0.5) * TS);
     // the beers you are under, in the corner
     let cx = 6;
-    if (s.shield) {
-      ctx.fillStyle = '#000000a8'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, 5, 22, 18, 6) : ctx.rect(cx, 5, 22, 18); ctx.fill();
-      drawIcon(MIRROR, cx + 11, 14, 15); cx += 26;
+    if (s.bolt > 0) {
+      ctx.fillStyle = '#000000a8'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx, 5, 64, 18, 6) : ctx.rect(cx, 5, 64, 18); ctx.fill();
+      drawIcon(BOLT, cx + 10, 14, 14); ctx.fillStyle = '#fff27a'; ctx.fillRect(cx + 20, 12, 40 * s.bolt / T.boltTime, 4); cx += 68;
     }
     for (const [k, left, max] of [['rage', s.rage, T.rageTime], ['swamp', s.swamp, T.swampTime], ['bane', s.bane, T.baneTime]]) {
       if (left <= 0) continue;
@@ -487,6 +486,7 @@
       ctx.font = '800 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd77a';
       ctx.fillText('Lights out in ' + left, VW / 2, VH - 19);
     }
+    if (clock - flashAt < 0.35) { ctx.fillStyle = `rgba(255,252,220,${0.7 * (1 - (clock - flashAt) / 0.35)})`; ctx.fillRect(0, 0, VW, VH); }
     if (banner && clock < banner.until) drawBanner();
   }
   function drawBanner() {
@@ -523,7 +523,7 @@
       const ev = s.events.splice(0); for (const e of ev) handle(e);
       // the cage ticks in its last three seconds
       for (const b of s.bulls) if (b.state === 'caged') { const left = Math.ceil(b.openAt - s.t); if (left <= 3 && left >= 1 && left !== lastTick && !(s.dark && s.t < s.lightsAt && b.openAt - s.t > 3)) { lastTick = left; SFX.tick(); } }
-      hud();
+      hud(); itemUi();
     }
     if (cv.width > 1) draw();
     requestAnimationFrame(frame);

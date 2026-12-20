@@ -175,7 +175,7 @@ function drinkTest(kind) {
   s.sprinting = true; ok(Math.abs(L.playerSpeed(s) - T.playerSpeed * 1.2) < 1e-9, 'Sprint is 20% faster');
   const a = L.newRun(seeded(6)), b = L.newRun(seeded(6)); a.bulls.forEach(x => x.openAt = 1e9); b.bulls.forEach(x => x.openAt = 1e9);
   a.food.forEach(f => f.gone = true); b.food.forEach(f => f.gone = true); a.beers.forEach(f => f.gone = true); b.beers.forEach(f => f.gone = true);
-  a.shields.forEach(f => f.gone = true); b.shields.forEach(f => f.gone = true);
+  a.items.forEach(f => f.gone = true); b.items.forEach(f => f.gone = true);
   for (let k = 0; k < 60; k++) { L.step(a, 1 / 60, { want: Math.floor(k / 20) % 4 }, seeded(k)); L.step(b, 1 / 60, { want: Math.floor(k / 20) % 4, sprint: true }, seeded(k)); }
   const usedA = a.staminaMax - a.stamina, usedB = b.staminaMax - b.stamina;
   ok(usedB > usedA * 1.9, `sprinting uses stamina about twice as fast (${usedA.toFixed(2)} vs ${usedB.toFixed(2)})`);
@@ -205,17 +205,38 @@ function drinkTest(kind) {
   ok(s.stamina > before + s.staminaMax * T.tomatoGive - 1, 'and gives a tomato of stamina');
   s.sprinting = true; ok(Math.abs(L.playerSpeed(s) - T.playerSpeed * 0.8 * 1.2) < 1e-9, 'Sprint nearly evens it out');
 }
-{ // Mirror Shield: the next Minotaur to touch you is stunned for 5 seconds instead, once
-  const s = L.newRun(seeded(14)); const m = s.shields[0];
-  ok(s.shields.length === 1 && !s.shield, 'one Mirror Shield on the floor each level');
+{ // Booby Trap: picked up, laid on the tile you are on with the Item button, stuns one Minotaur for 3 seconds, then gone
+  const s = L.newRun(seeded(14)); const m = s.items.find(i => i.kind === 'trap');
+  ok(s.items.filter(i => i.kind === 'trap').length === 1 && s.items.filter(i => i.kind === 'bolt').length === 1, 'one Booby Trap and one lightning bolt each level');
   s.player.tx = m.x; s.player.ty = m.y; s.player.p = 0; L.step(s, 1 / 60, {}, seeded(1));
-  ok(m.gone && s.shield, 'walking onto it picks it up');
-  const B = s.bulls[0]; B.state = 'out'; B.openAt = 0; B.tx = s.player.tx; B.ty = s.player.ty; B.p = 0; B.dir = -1;
+  ok(m.gone && s.held === 'trap', 'walking onto it picks it up');
+  L.step(s, 1 / 60, { item: true }, seeded(1));
+  ok(s.held === '' && s.laid.length === 1 && s.laid[0].x === m.x && s.laid[0].y === m.y, 'Item lays it where you stand');
+  const B = s.bulls[0]; B.state = 'out'; B.openAt = 0; B.tx = m.x; B.ty = m.y; B.p = 0; B.dir = -1;
+  s.player.tx = s.layout.spawn.x; s.player.ty = s.layout.spawn.y;
   L.step(s, 1 / 60, {}, seeded(1));
-  ok(s.lives === 3 && !s.shield && B.stun > 4.9, 'the shield stuns the Minotaur and is used up');
-  L.step(s, 1, {}, seeded(1)); ok(s.lives === 3 && B.tx === s.player.tx && B.ty === s.player.ty, 'a stunned Minotaur stands still and does no harm');
-  run(s, 4.2, -1, seeded(1)); ok(s.lives === 2, 'when the stun wears off, it catches you');
+  ok(B.stun > 2.9 && B.stun <= 3 && s.laid.length === 0, 'a Minotaur on it is stunned 3 seconds and the trap is used up');
+  const at = { x: B.tx, y: B.ty }; L.step(s, 2, {}, seeded(1)); ok(B.tx === at.x && B.ty === at.y, 'a stunned Minotaur stands still');
 }
+{ // lightning bolt: walk onto it and everything is lit for 6 seconds
+  const s = L.newRun(seeded(15)); const z = s.items.find(i => i.kind === 'bolt');
+  s.t = s.lightsAt + 10; ok(L.torchReach(s) < T.torch, 'torch burning down before the bolt');
+  s.player.tx = z.x; s.player.ty = z.y; s.player.p = 0; s.bulls.forEach(b => b.openAt = 1e9); L.step(s, 1 / 60, {}, seeded(1));
+  ok(z.gone && L.torchReach(s) === Infinity, 'the bolt lights the whole labyrinth');
+  run(s, 6.1, -1, seeded(1)); ok(L.torchReach(s) < T.torch, 'for 6 seconds');
+}
+{ // arrows: he keeps going and takes the turn at the next opening
+  const s = L.newRun(seeded(16)); s.bulls.forEach(b => b.openAt = 1e9);
+  let found = 0;
+  for (let y = 1; y < H - 1 && !found; y++) for (let x = 1; x < W - 3 && !found; x++) {
+    if (!L.playerCan(s, x, y) || L.playerCan(s, x, y - 1) || !L.playerCan(s, x + 1, y) || !L.playerCan(s, x + 2, y) || L.playerCan(s, x + 1, y - 1) || !L.playerCan(s, x + 2, y - 1)) continue;
+    s.player.tx = x; s.player.ty = y; s.player.p = 0; s.player.dir = 1; found = 1;
+    run(s, 0.6, 0, seeded(1));
+    ok(L.pos(s.player).y < y && s.player.tx === x + 2, 'holding up while walking right: he carries on and turns up at the opening');
+  }
+  ok(found, 'found a turning to test arrows');
+}
+
 
 // 7. escaping: 1000 points and a new labyrinth
 {

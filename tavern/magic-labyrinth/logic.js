@@ -22,8 +22,10 @@
     preview: 3,            // every level and every restart: the whole labyrinth lit for this long, then the first cage opens
     darkFrom: 1,           // every level goes dark after the preview (Dec 20)
     stagger: 5,            // seconds between one cage opening and the next
-    torch: 5,              // the torch's reach (tiles) when it is lit, right after the preview
-    torchBurn: 45,         // seconds for it to burn down from that to nothing
+    torch: 15,             // the torch's reach (tiles) when it is lit, right after the preview (3x bigger, Dec 20)
+    torchBurn: 67.5,       // seconds for it to burn down from that to nothing (50% longer, Dec 20)
+    bolts: 1,              // lightning bolts each level: walk onto one and the whole labyrinth is lit for boltTime
+    boltTime: 6,
     beersFirst: 3,         // beers on level 1
     beersPerLevel: 0.5,    // one more every two levels
     beersMax: 7,
@@ -33,8 +35,8 @@
     tiredMult: 0.5,
     sprintMult: 1.2,       // holding Sprint: 20% faster, and stamina goes twice as fast
     sprintDrain: 2,
-    shields: 1,            // Mirror Shield: one per level. Hold it and the next Minotaur to touch you is stunned instead
-    stun: 5,
+    traps: 1,              // Booby Traps each level: pick one up, lay it behind you with the Item button
+    stun: 3,               // a Minotaur that walks onto a laid trap stands stunned this long, then the trap is gone
     tomatoes: 3,           // each level: tomatoes (+tomatoGive of a full bar) and potions (fill it up)
     tomatoGive: 0.3,
     potions: 1,
@@ -186,17 +188,18 @@
         if (!list.length) break;
         const f = pick(list); food.push({ x: f[0], y: f[1], kind });
       }
-      // the Mirror Shield: on the floor somewhere away from the spawn, clear of everything else
-      const shields = [];
-      for (let k = 0; k < TUNE.shields; k++) {
+      // pick-ups: the Booby Trap and the lightning bolt, on the floor away from the spawn, clear of everything else
+      const items = [];
+      const itemKinds = [].concat(Array(TUNE.traps).fill('trap'), Array(TUNE.bolts).fill('bolt'));
+      for (const kind of itemKinds) {
         const list = floor.filter(f => {
           const i = idx(f[0], f[1]);
           if (fromSpawn[i] < 6 || (f[0] === exit[0] && f[1] === exit[1])) return false;
           if (cages.some(g => g[0] === f[0] && g[1] === f[1])) return false;
-          return ![].concat(beers, food, shields).some(b => Math.abs(b.x - f[0]) + Math.abs(b.y - f[1]) < 3);
+          return ![].concat(beers, food, items).some(b => Math.abs(b.x - f[0]) + Math.abs(b.y - f[1]) < 3);
         });
         if (!list.length) break;
-        const f = pick(list); shields.push({ x: f[0], y: f[1] });
+        const f = pick(list); items.push({ x: f[0], y: f[1], kind });
       }
       // torches: a few wall faces next to a hallway, just for looks and landmarks
       const torches = [];
@@ -206,7 +209,7 @@
         if (torches.some(o => Math.abs(o.x - f[0]) + Math.abs(o.y - f[1]) < 7)) continue;
         torches.push({ x: f[0], y: f[1] - 1 });
       }
-      return { level, tiles: t, spawn: { x: spawn[0], y: spawn[1] }, exit: { x: exit[0], y: exit[1] }, cages: cages.map(c => ({ x: c[0], y: c[1] })), beers, food, shields, torches, toExit,
+      return { level, tiles: t, spawn: { x: spawn[0], y: spawn[1] }, exit: { x: exit[0], y: exit[1] }, cages: cages.map(c => ({ x: c[0], y: c[1] })), beers, food, items, torches, toExit,
         stamina: Math.max(TUNE.staminaMin, Math.round(toExit * TUNE.staminaPerPath)) };
     }
   }
@@ -233,7 +236,11 @@
     s.food = L.food.map(b => ({ x: b.x, y: b.y, kind: b.kind, gone: false }));
     s.staminaMax = L.stamina; s.stamina = L.stamina; // a full bar at the start of every level and every restart
     s.bulls = L.cages.map((c, i) => ({ id: i, cage: c, tx: c.x, ty: c.y, p: 0, dir: -1, state: 'caged', openAt: first + i * TUNE.stagger, scared: false, stun: 0 }));
-    s.shields = L.shields.map(b => ({ x: b.x, y: b.y, gone: false })); s.shield = false; s.sprinting = false;
+    s.items = L.items.map(b => ({ x: b.x, y: b.y, kind: b.kind, gone: false }));
+    s.held = '';        // the item waiting on the Item button ('trap' or '')
+    s.laid = [];        // Booby Traps laid on the floor: { x, y }
+    s.bolt = 0;         // seconds of lightning light left
+    s.sprinting = false;
     s.rage = 0; s.swamp = 0; s.bane = 0; s.chain = 0;
     s.field = null; s.fieldAt = -1;
   }
@@ -326,17 +333,29 @@
     s.rage = Math.max(0, s.rage - dt); s.swamp = Math.max(0, s.swamp - dt);
     if (s.bane > 0) { s.bane = Math.max(0, s.bane - dt); if (s.bane === 0) { for (const b of s.bulls) b.scared = false; s.chain = 0; } }
 
-    // the Idiot. The stick (input.x, input.y, each -1 to 1) or a direction (input.want) says where to go.
-    const P = s.player;
+    s.bolt = Math.max(0, s.bolt - dt);
+    // the Idiot. Arrows (input.want, 0 up 1 right 2 down 3 left): he keeps going and turns at the next opening, like the
+    // classic maze games. A stick (input.x, input.y) is also understood: he goes the open way nearest where it points.
+    const P = s.player, arrows = !!input && input.want >= 0;
     let jx = 0, jy = 0;
-    if (input && input.want >= 0) { jx = DX[input.want]; jy = DY[input.want]; }
+    if (arrows) { jx = DX[input.want]; jy = DY[input.want]; }
     else if (input && (input.x || input.y)) { const m = Math.hypot(input.x, input.y); jx = input.x / m; jy = input.y / m; }
+    // the Item button: lay the Booby Trap on the tile he is on, so it is behind him as he walks on
+    if (input && input.item && s.held === 'trap') {
+      const t = tileOf(P); s.held = ''; s.laid.push({ x: t.x, y: t.y });
+      s.events.push({ type: 'lay', x: t.x, y: t.y });
+    }
     s.sprinting = !!(input && input.sprint) && s.stamina > 0;
     // the way the stick points most, of the ways open from here (a wall in front: the nearest open way to the stick)
     const lean = d => jx * DX[d] + jy * DY[d];
     P.want = P.dir >= 0 && P.p > 0 && lean(OPP[P.dir]) > 0.5 ? OPP[P.dir] : -1; // turn round halfway between tiles
     const fromX = P.tx + (P.dir >= 0 ? DX[P.dir] * P.p : 0), fromY = P.ty + (P.dir >= 0 ? DY[P.dir] * P.p : 0);
     advance(P, playerSpeed(s) * dt, e => {
+      if (arrows) {
+        if (playerCan(s, e.tx + DX[input.want], e.ty + DY[input.want])) return input.want;
+        if (e.dir >= 0 && playerCan(s, e.tx + DX[e.dir], e.ty + DY[e.dir])) return e.dir;
+        return -1;
+      }
       let best = -1, score = 0.15; // let go of the stick, or push straight into a wall: he stands still
       for (let d = 0; d < 4; d++) if (playerCan(s, e.tx + DX[d], e.ty + DY[d]) && lean(d) > score) { score = lean(d); best = d; }
       return best;
@@ -350,7 +369,10 @@
       s.events.push({ type: 'eat', kind: f.kind, x: f.x, y: f.y });
     }
     for (const b of s.beers) if (!b.gone && b.x === at.x && b.y === at.y) drink(s, b);
-    for (const m of s.shields) if (!m.gone && m.x === at.x && m.y === at.y) { m.gone = true; s.shield = true; s.events.push({ type: 'shield', x: m.x, y: m.y }); }
+    for (const m of s.items) if (!m.gone && m.x === at.x && m.y === at.y) {
+      if (m.kind === 'bolt') { m.gone = true; s.bolt = TUNE.boltTime; s.events.push({ type: 'bolt', x: m.x, y: m.y }); }
+      else if (!s.held) { m.gone = true; s.held = 'trap'; s.events.push({ type: 'trap', x: m.x, y: m.y }); } // hands full: it stays on the floor
+    }
     if (at.x === s.layout.exit.x && at.y === s.layout.exit.y) {
       s.score += TUNE.levelPoints; s.escaped++;
       s.events.push({ type: 'escape', points: TUNE.levelPoints, level: s.level });
@@ -370,9 +392,15 @@
         if (t.x !== b.cage.x || t.y !== b.cage.y) { b.state = 'caged'; b.openAt = s.t + TUNE.reform; }
         continue;
       }
-      if (b.stun > 0) { b.stun = Math.max(0, b.stun - dt); continue; } // stunned by the Mirror Shield: stands there, harmless
+      if (b.stun > 0) { b.stun = Math.max(0, b.stun - dt); continue; } // caught in a Booby Trap: stands there, harmless
       const speed = bullSpeed(s.level) * (b.scared ? TUNE.scaredMult : 1);
       advance(b, speed * dt, e => bullChoose(s, e, rnd), false);
+      const bt = tileOf(b), trap = s.laid.findIndex(t => t.x === bt.x && t.y === bt.y);
+      if (trap >= 0) { // it walked onto a Booby Trap: snapped, stunned, and the trap is used up
+        s.laid.splice(trap, 1); b.stun = TUNE.stun;
+        s.events.push({ type: 'snap', x: bt.x, y: bt.y, id: b.id });
+        continue;
+      }
       const q = pos(b);
       if (Math.abs(q.x - me.x) + Math.abs(q.y - me.y) < TUNE.touch) {
         if (b.scared) {
@@ -380,9 +408,6 @@
           s.score += pts; s.slain++;
           s.events.push({ type: 'slay', points: pts, x: q.x, y: q.y, id: b.id });
           b.state = 'reform'; b.scared = false; b.tx = b.cage.x; b.ty = b.cage.y; b.p = 0; b.dir = -1;
-        } else if (s.shield) {
-          s.shield = false; b.stun = TUNE.stun;
-          s.events.push({ type: 'block', x: q.x, y: q.y, id: b.id });
         } else {
           s.lives--;
           s.events.push({ type: 'caught', x: me.x, y: me.y, lives: s.lives });
@@ -396,7 +421,7 @@
 
   // how far the torch reaches right now (tiles): everything lit during the preview, then it burns down to nothing
   function torchReach(s) {
-    if (!s.dark || s.t < s.lightsAt) return Infinity;
+    if (!s.dark || s.t < s.lightsAt || s.bolt > 0) return Infinity;
     return Math.max(0, TUNE.torch * (1 - (s.t - s.lightsAt) / TUNE.torchBurn));
   }
 
