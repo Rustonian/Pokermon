@@ -801,7 +801,7 @@ rules();
 {
   const S = E.SPACE, T = 'Space Bar';
   ok(S.length === 36 && ['magic', 'brute', 'cunning', 'royal'].every(c => S.filter(p => p.cls === c).length === 9), T, 'the deck is not 36 Players, 9 a class');
-  ok(S.reduce((n, p) => n + p.hp, 0) === 3510, T, 'the deck does not total 3,510 HP');
+  ok(S.reduce((n, p) => n + p.hp, 0) === 3460, T, 'the deck does not total 3,460 HP');
   ok(S.every(p => p.id.startsWith('sb_') && !E.REGULAR.includes(p)) && !E.poolFor({}).some(p => S.includes(p)) && !E.poolFor({ xmas: true }).some(p => S.includes(p)), T, 'a Space Bar Player is in another deck');
   ok(S.every(p => /^sb_[a-z_]+$/.test(p.id)), T, 'the database tells a Space Bar game by ids that start with sb_');
   for (let s = 1; s <= 200; s++) {
@@ -820,7 +820,7 @@ rules();
     while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), real);
     const p = st.turn, P = st.players[p], O = st.players[1 - p];
     E.apply(st, p, { type: 'draw' }, real); st.turnNo = 5;
-    for (const X of [P, O]) { X.acts = []; for (const c of Object.values(X.chars)) { c.cid = 'sb_liquid_metal'; c.status = {}; c.dmg = 0; c.energy = []; } }
+    for (const X of [P, O]) { X.acts = []; for (const c of Object.values(X.chars)) { c.cid = 'sb_ai_overlord'; c.status = {}; c.dmg = 0; c.energy = []; } }
     const A = P.chars[P.arena], F = O.chars[O.arena]; A.cid = 'sb_' + me; F.cid = 'sb_' + foe; A.energy = K(o.on || '');
     return { st, p, P, O, A, F, b: P.bench.map(i => P.chars[i]), fb: O.bench.map(i => O.chars[i]), hit: (idx, x) => E.apply(st, p, Object.assign({ type: 'attack', idx }, x), rng), act: a => E.apply(st, p, a, rng), foe: a => E.apply(st, 1 - p, a, rng),
       see: (idx, t) => E.preview(E.viewFor(st, p), p, A.iid, E.def(A).attacks[idx], t).dmg };
@@ -837,7 +837,6 @@ rules();
   { const g = set('battle_mech', 'kaiju', { on: 'KD' }); does('Stomp on the Kaiju', g, 0, 60); }
   { const g = set('battle_mech', 'dark_lord', { on: 'KD KD' }); does('Missile Barrage', g, 1, 80); ok(g.A.status.tired && g.fb.every(c => c.dmg === 10), T, 'Missile Barrage missed the Bench or did not wind him'); }
   { const g = set('nuclear_reactor', 'emperor', { on: 'QD KD AD' }); does('Meltdown with a run (no Chain Reaction now)', g, 1, 100); ok(g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.A.dmg === 30 && g.A.energy.length === 2, T, 'Meltdown: splash, recoil or discard'); }
-  { const g = set('singularity', 'emperor', { on: '9D 10D' }); g.P.ko = []; does('Network, four other Tech', g, 1, 80); }
   { const g = set('singularity', 'emperor', { on: '9D 10D JD' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Runaway Code with a run (plain 50 now)', g, 1, 50); }
   { const g = set('mutant_clones', 'emperor', { on: '5D 5C 9D 9C' }); does('Pile On, two pairs (plain 40 now)', g, 1, 40); }
   { const g = set('mutant_clones', 'emperor', { on: '9D' }); does('Copy Paste', g, 0, 20, { target2: g.fb[0].iid }, true); ok(g.fb[0].dmg === 20, T, 'Copy Paste: the second hit is not 20'); }
@@ -848,14 +847,14 @@ rules();
   { const g = set('kaiju', 'emperor', { on: 'KC KC' }); g.hit(1); ok(g.F.dmg === 0 && g.A.status.charge === 'Atomic Roar', T, 'Atomic Roar did not charge'); }
   { const g = set('comet', 'emperor', { on: 'KC KC' }); const err = g.hit(1); ok(!err && g.O.ko.includes(g.F.iid) && g.P.ko.includes(g.A.iid) && g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.st.pending.length === 2, T, 'Extinction Event did not take both Arena Players and splash both Benches: ' + err); }
   { const g = set('comet', 'emperor', { on: 'KC KC' }); g.F.status.mirror = true; g.hit(1); ok(!g.O.ko.length && g.P.ko.includes(g.A.iid), T, 'a Mirror Shield did not save the target from Extinction Event'); }
-  { const g = set('comet', 'kill_bot', { on: 'KC KC' }); g.hit(1); ok(g.F.dmg === 100 && g.F.revived, T, 'Relentless did not work against Extinction Event'); }
+  { const g = set('lab_rat', 'kill_bot'); g.hit(0); ok(g.F.dmg === 10 && !g.F.status.infect, T, 'Machine Body: Kill Bot was infected'); }
   { const g = set('comet', 'emperor', { on: 'KC KC' }); g.O.ko.push(...g.O.bench); g.fb.forEach(c => { c.dmg = 80; }); g.O.bench = []; g.hit(1); ok(g.st.phase === 'over' && g.st.winner === g.p, T, 'Extinction Event on the last Player did not win the game'); }
   { const g = set('mothership', 'emperor', { on: '9C 9D' }); does('Abduction Beam with a pair', g, 0, 40); }
   { const g = set('mothership', 'emperor', { on: '9C' }); g.hit(0, { pull: g.fb[2].iid }); ok(g.O.arena === g.fb[2].iid && g.fb[2].dmg === 40, T, 'Abduction Beam did not pull a Bench Player in and hit it'); }
   { const g = set('the_brain', 'emperor', { on: 'KC QS JD' }); does('Psychic Crush, three face cards', g, 1, 100); }
   { const g = set('the_brain', 'emperor', { on: 'KC QS JD' }); g.F.dmg = 100; g.hit(1); ok(g.st.pending[0] && g.st.pending[0].player === g.p && g.st.pending[0].of === 1 - g.p && g.st.pending[0].name === 'All Seeing', T, 'All Seeing does not let you choose the next Player'); const e = g.act({ type: 'promote', iid: g.fb[1].iid }); ok(!e && g.O.arena === g.fb[1].iid, T, 'All Seeing: the choice was refused: ' + e); }
   { const g = set('cyborg', 'emperor', { on: 'KD' }); g.fb[0].cid = 'sb_space_parasite'; const e = g.hit(0, { target: g.fb[0].iid }); ok(!!e && !E.targets(g.O, g.A, E.def(g.A).attacks[0]).includes(g.fb[0].iid), T, 'Hidden Host: the Parasite was hit on the Bench'); }
-  { const g = set('emperor', 'kaiju'); g.fb[0].cid = 'sb_space_parasite'; g.b[0].dmg = 30; g.hit(0); ok(g.fb[0].dmg === 0 && g.fb[1].dmg === 10 && g.F.dmg === 10 && g.b[0].dmg === 20, T, 'Tribute: 10 to all but the hidden Parasite, and 10 healed'); }
+  { const g = set('emperor', 'kaiju', { on: 'KD' }); g.fb[0].cid = 'sb_space_parasite'; g.b[0].dmg = 30; g.hit(0); ok(g.fb[0].dmg === 0 && g.fb[1].dmg === 10 && g.F.dmg === 10 && g.b[0].dmg === 20, T, 'Tribute: 10 to all but the hidden Parasite, and 10 healed'); }
   { const g = set('lab_rat', 'kaiju', { on: 'KS 2S' }); g.fb[0].cid = 'sb_space_parasite'; g.hit(1); ok(!g.fb[0].status.infect && g.fb[1].status.infect === 2 && g.F.status.infect === 2 && g.P.ko.includes(g.A.iid), T, 'Outbreak: the whole team but the hidden Parasite, then the Rat'); }
   { const g = set('space_parasite', 'emperor', { on: 'KC 2C' }); g.F.status.infect = true; ok(g.see(1) === 80, T, 'Burst Out: the card does not say 80'); g.hit(1); ok(g.F.dmg === 90, T, 'Burst Out: 80, then 10 from the infection'); }
   { const g = set('black_hole', 'emperor', { on: 'KC KD' }); g.F.energy = K('4S KD 7C'); does('Event Horizon with a pair', g, 1, 60); ok(g.F.energy.length === 2 && !g.F.energy.some(c => c.r === 'K'), T, 'Event Horizon did not discard the highest card'); }
@@ -877,22 +876,23 @@ rules();
   { const g = set('hacker_kid', 'emperor'); const n = g.P.hand.length, held = g.O.hand.length; g.hit(0); const v = E.viewFor(g.st, g.p), w = E.viewFor(g.st, 1 - g.p); ok(v.peek && v.peek.cards.length === held && !w.peek && g.P.hand.length === n + 1 && g.F.dmg === 10, T, 'Peek: the hand, the draw or the secret is wrong'); }
   { const g = set('hacker_kid', 'emperor', { on: 'KS 4S' }); g.F.energy = K('4S KD'); g.O.hand = K('2S'); does('Ctrl+Z', g, 1, 50); ok(g.F.energy.length === 1 && g.O.hand.some(c => c.r === 'K'), T, 'Ctrl+Z did not send the last card back'); }
   { const g = set('time_traveller', 'emperor', { on: 'KS 4S' }); g.b[0].dmg = 50; g.b[0].took = { t: 4, n: 40 }; g.b[1].dmg = 30; g.b[1].took = { t: 2, n: 30 }; const no = g.hit(1, { healIid: g.b[1].iid }); ok(!!no, T, 'Rewind healed a Player that was not hurt last turn'); does('Rewind', g, 1, 40); ok(g.b[0].dmg === 10 && g.b[1].dmg === 30, T, 'Rewind healed the wrong amount'); }
-  { const g = set('emperor', 'kaiju', {}); g.hit(0); ok(g.F.took && g.F.took.n === 10 && g.F.took.t === 5 && E.rewinds(g.st, 1 - g.p).length === 5, T, 'damage on the other turn is not remembered for Rewind'); }
-  { const g = set('telepath', 'emperor', { on: 'KS 4S' }); g.O.hand = K('KD QD 5S JH'); ok(g.see(1) === 50, T, 'Read the Table gives the hand away before it is used'); g.hit(1); ok(g.F.dmg === 80 && E.viewFor(g.st, g.p).peek.cards.length === 4, T, 'Read the Table: 10 for each of 3 face cards'); }
-  { const g = set('emperor', 'kaiju'); g.b[0].cid = 'sb_telepath'; const e = g.act({ type: 'teleportIn', iid: g.b[0].iid }); ok(!e && g.P.arena === g.b[0].iid && g.st.log.some(l => /blinks into the Arena/.test(l)), T, 'Blink: ' + e); }
+  { const g = set('emperor', 'kaiju', { on: 'KD' }); g.hit(0); ok(g.F.took && g.F.took.n === 10 && g.F.took.t === 5 && E.rewinds(g.st, 1 - g.p).length === 5, T, 'damage on the other turn is not remembered for Rewind'); }
+  { const g = set('lone_survivor', 'emperor', { on: 'KS' }); does('Scavenged Blaster, team still standing', g, 0, 20); }
+  { const g = set('lone_survivor', 'emperor', { on: 'KS' }); g.P.ko = g.P.bench.slice(); g.P.bench = []; does('Last of Their Kind: double damage', g, 0, 40);
+    g.foe({ type: 'draw' }); const was = g.A.dmg; g.foe({ type: 'attack', idx: 0 }); ok(g.A.dmg - was === 0, T, `Last of Their Kind: took ${g.A.dmg - was} from a 10 damage hit, want 0`); }
   { const g = set('little_green_men', 'emperor', { on: 'KS 4S' }); g.b[0].cid = 'sb_mothership'; does('Group Hug beside the Mothership', g, 1, 70); }
-  { const g = set('starship_captain', 'little_green_men', { on: 'KS' }); g.fb[0].cid = 'sb_mothership'; does('Command Ship blocks 10', g, 0, 10); }
-  { const g = set('starship_captain', 'little_green_men', { on: 'KS', rng: () => 0.1 }); g.hit(0); ok(g.F.dmg === 0, T, 'Beam Out on heads'); }
+  { const g = set('chosen_one', 'little_green_men', { on: 'KS' }); g.fb[0].cid = 'sb_mothership'; does('Command Ship blocks 10', g, 0, 30); }
+  { const g = set('chosen_one', 'little_green_men', { on: 'KS', rng: () => 0.1 }); g.hit(0); ok(g.F.dmg === 0 && g.O.bench.includes(g.F.iid) && g.O.arena !== g.F.iid && g.st.pending.some(x => x.type === 'promote'), T, 'Beam Out on heads: no damage and back to the Bench, owner picks who steps in'); }
+  { const g = set('chosen_one', 'little_green_men', { on: 'KS', rng: () => 0.1 }); g.O.ko = g.O.bench.slice(); g.O.bench = []; g.hit(0); ok(g.F.dmg === 0 && g.O.arena === g.F.iid, T, 'Beam Out with an empty Bench: they stay'); }
   { const g = set('crime_boss', 'emperor', { on: 'KS' }); g.hit(0); const pd = g.st.pending[0]; ok(g.F.dmg === 20 && pd && pd.type === 'racket' && pd.player === 1 - g.p, T, 'Protection Racket does not ask the opponent');
     const n = g.O.hand.length, e = g.foe({ type: 'racket', cardId: g.O.hand[0].id }); ok(!e && g.F.dmg === 20 && g.O.hand.length === n - 1 && g.st.turn === 1 - g.p, T, 'paying the Racket: ' + e);
     const h = set('crime_boss', 'emperor', { on: 'KS' }); h.hit(0); const e2 = h.foe({ type: 'racket', cardId: null }); ok(!e2 && h.F.dmg === 40 && h.st.turn === 1 - h.p, T, 'refusing the Racket: ' + e2);
     const k = set('crime_boss', 'emperor', { on: 'KS' }); k.O.hand = []; k.hit(0); ok(k.F.dmg === 40 && !k.st.pending.length, T, 'the Racket on an empty hand should just do 40');
     const m = set('crime_boss', 'emperor', { on: 'KS' }); m.F.dmg = 100; m.hit(0); m.foe({ type: 'racket', cardId: null }); ok(m.O.ko.includes(m.F.iid) && m.st.pending[0] && m.st.pending[0].type === 'promote', T, 'the Racket knockout did not ask for a replacement'); }
-  { const g = set('crime_boss', 'emperor', { on: 'KS 10S' }); g.b[0].cid = 'sb_lab_rat'; g.b[1].cid = 'sb_telepath'; does('Henchmen, two Outlaws', g, 1, 80); }
+  { const g = set('crime_boss', 'emperor', { on: 'KS AS' }); g.b[0].cid = 'sb_lab_rat'; g.b[1].cid = 'sb_lone_survivor'; does('Henchmen, two Outlaws', g, 1, 80); }
   { const g = set('crime_boss', 'emperor', { on: '2S 3S 4S' }); const e = g.act({ type: 'retreat', to: g.b[0].iid, cardIds: g.A.energy.map(c => c.id) }); ok(!e && g.A.dmg === 40, T, 'No Way Out did not hurt him: ' + e);
     const h = set('crime_boss', 'emperor', { on: '2S 3S 4S' }); h.A.dmg = 110; h.act({ type: 'retreat', to: h.b[0].iid, cardIds: h.A.energy.map(c => c.id) }); ok(h.P.ko.includes(h.A.iid) && h.P.arena === h.b[0].iid, T, 'No Way Out should be able to knock him out'); }
   // every other way out of the Arena costs him 40 as well
-  { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_telepath'; g.act({ type: 'teleportIn', iid: g.b[0].iid }); ok(g.A.dmg === 40, T, 'No Way Out: Blink let him out free'); }
   { const g = set('crime_boss', 'emperor'); g.P.acts = [{ id: 'a99', k: 'teleport' }]; const e = g.act({ type: 'activity', actId: 'a99', to: g.b[0].iid }); ok(!e && g.A.dmg === 40, T, 'No Way Out: a Teleport Scroll let him out free: ' + e); }
   { const g = set('emperor', 'crime_boss'); g.P.acts = [{ id: 'a99', k: 'banish' }]; const e = g.act({ type: 'activity', actId: 'a99', iid: g.fb[0].iid }); ok(!e && g.F.dmg === 40, T, 'No Way Out: Banish Hex moved him free: ' + e); }
   { const g = set('black_hole', 'crime_boss', { on: 'KC' }); g.hit(0, { pull: g.fb[0].iid }); ok(g.F.dmg === 40 && g.fb[0].dmg === 40, T, 'No Way Out: Gravity Well moved him free'); }
@@ -922,12 +922,29 @@ rules();
   { const g = set('starship_captain', 'chosen_one', { on: 'KD' }); g.fb[0].cid = 'sb_prophecy'; does('Destiny blocks 20', g, 0, 0); }
   { const g = set('emperor', 'wise_mentor', { on: 'KD KD' }); g.F.dmg = 80; g.hit(1); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.turn === 1 - g.p && g.st.t.lesson === 30, T, 'Final Lesson did not carry to the next turn');
     g.foe({ type: 'draw' }); g.fb[0].cid = 'sb_chosen_one'; g.fb[0].energy = K('KD'); const was = g.A.dmg; E.apply(g.st, 1 - g.p, { type: 'attack', idx: 0 }, () => 0.9); ok(g.A.dmg - was === 70, T, 'Final Lesson: 40 + 30'); }
-  { const g = set('emperor', 'kaiju'); g.F.status.infect = true; g.F.dmg = 110; g.F.cid = 'sb_wise_mentor'; g.F.dmg = 70; g.hit(0); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.t.lesson === 30, T, 'Final Lesson should count on the same turn when the infection takes him at its start'); }
+  { const g = set('emperor', 'kaiju', { on: 'KD' }); g.F.status.infect = true; g.F.dmg = 110; g.F.cid = 'sb_wise_mentor'; g.F.dmg = 70; g.hit(0); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.t.lesson === 30, T, 'Final Lesson should count on the same turn when the infection takes him at its start'); }
   { const g = set('emperor', 'kaiju', { on: 'KD KD' }); g.fb[0].cid = 'sb_rebel_princess'; g.F.dmg = 120; g.hit(0); ok(g.fb[0].status.rally, T, 'Rallying Cry did not start');
     const h = set('rebel_princess', 'emperor', { on: '5D 6D 7D' }); h.A.status.rally = true; does('Hold the Line with a flush and Rallying Cry', h, 1, 110); ok(!h.A.status.rally, T, 'Rallying Cry is not used up'); }
   { const g = set('emperor', 'kaiju'); g.b[0].cid = 'sb_fuzzy_sidekick'; g.b[0].energy = K('KD QD'); const c = g.b[0].energy[0].id; const no = g.act({ type: 'partners', from: g.b[0].iid, to: g.O.arena, cardId: c }), e = g.act({ type: 'partners', from: g.b[0].iid, to: g.A.iid, cardId: c }), two = g.act({ type: 'partners', from: g.A.iid, to: g.b[0].iid, cardId: c });
     ok(!!no && !e && !!two && g.A.energy.length === 1 && !g.st.t.playUsed, T, `Partners: ${no} / ${e} / ${two}`); }
-  { const g = set('starship_captain', 'emperor', { on: 'KD QD AD' }); g.b[0].cid = 'sb_emperor'; g.b[1].cid = 'sb_dark_lord'; does('Ramming Speed, a flush and two Crew', g, 1, 130); ok(g.A.dmg === 30, T, 'Ramming Speed recoil'); }
+  // Dec 17 changes: immunities, edges, Reconstitute, heals that double, Overclock, Monkey Wrench, Crimson Blade's heart flush
+  { const g = set('ancient_fungus', 'sand_worm', { on: 'KC' }); g.hit(0); ok(!g.F.status.poison && g.F.dmg === 10, T, 'Evolved Immunity: the Sand Worm was poisoned'); }
+  { const g = set('nuclear_reactor', 'nuclear_reactor', { on: 'KD' }); g.hit(0); ok(!g.F.status.poison, T, 'Lead Shielding: the Reactor was poisoned'); }
+  { const g = set('comet', 'comet', { on: 'KC' }); g.hit(0); ok(!g.F.status.burn, T, 'Heat Shield: the Comet was burned'); }
+  { const g = set('hacker_kid', 'ai_overlord', { on: 'KS 2S' }); does('Quantum Encryption: 20 more to the AI Overlord', g, 1, 70);
+    g.foe({ type: 'draw' }); g.F.energy = K('KD'); const was = g.A.dmg; g.foe({ type: 'attack', idx: 0 }); ok(g.A.dmg - was === 20 + E.CLASS_BONUS - 20, T, `Quantum Encryption: took ${g.A.dmg - was} from Firewall, want ${E.CLASS_BONUS}`); }
+  { const g = set('genius_mechanic', 'kill_bot', { on: 'KD QD' }); does('Under the Hood: 20 more to Tech', g, 1, 70); }
+  { const g = set('genius_mechanic', 'emperor', { on: 'KD' }); const e = g.hit(0, { ally: g.b[0].iid }); ok(!e && g.b[0].status.overclock === 30, T, 'Overclock did not boost the chosen Player: ' + e);
+    ok(E.powerBonus(g.P, g.b[0], null).some(x => x.why === 'Overclock' && x.n === 30), T, 'Overclock is not added to its next attack'); }
+  { const g = set('genius_mechanic', 'emperor', { on: 'KD QD 5S 5H' }); g.b[1].dmg = 60; g.hit(1, { ally: g.b[1].iid }); ok(g.b[1].dmg === 20, T, `Monkey Wrench with a pair healed ${60 - g.b[1].dmg}, want 40`); }
+  { const g = set('loyal_droid', 'emperor', { on: '4D 5D 6C' }); g.A.dmg = 70; g.hit(0); ok(g.A.dmg === 10, T, `Patch Up with a run healed ${70 - g.A.dmg}, want 60`); }
+  { const g = set('cantina_owner', 'emperor', { on: '3D 3C' }); g.A.dmg = 70; g.hit(0); ok(g.A.dmg === 10, T, `House Special with a pair healed ${70 - g.A.dmg}, want 60`); }
+  { const g = set('cantina_owner', 'emperor', { on: '3D 4C' }); g.A.dmg = 70; g.hit(0); ok(g.A.dmg === 40, T, `House Special with no pair healed ${70 - g.A.dmg}, want 30`); }
+  { const g = set('dark_lord', 'emperor', { on: 'KH QH 2H' }); g.hit(1); ok(g.A.dmg === 0 && g.A.energy.length === 2, T, `Crimson Blade with a flush of hearts: took ${g.A.dmg}`); }
+  { const g = set('dark_lord', 'emperor', { on: 'KH QD 2H' }); g.hit(1); ok(g.A.dmg === 40, T, `Crimson Blade without the flush: took ${g.A.dmg}`); }
+  { const g = set('emperor', 'liquid_metal', { on: 'KD QD' }); g.hit(1); ok(g.F.dmg === 60 - 20 && !g.F.status.recon && g.F.reconned, T, `Reconstitute: Liquid Metal took 60 and is at ${g.F.dmg} damage at the start of its owner's turn, want 40`); }
+  { const g = set('kill_bot', 'emperor', { on: 'KD QD' }); g.hit(1); ok(g.A.energy.length === 1, T, 'Terminate did not discard 1 card'); }
+  { const g = set('cyborg', 'emperor', { on: 'KD QD' }); does('Hydraulic Grip 60', g, 1, 60); ok(g.A.energy.length === 1, T, 'Hydraulic Grip did not discard 1 card'); }
   { const g = set('rookie_cadet', 'emperor', { on: 'KD', rng: () => 0.1 }); g.hit(0); ok(g.A.status.train === 2, T, 'Training did not start'); g.foe({ type: 'draw' }); g.foe({ type: 'endTurn' }); g.act({ type: 'draw' }); const was = g.F.dmg; g.hit(1); ok(g.F.dmg - was === 70 && !g.A.status.train, T, `Training and Lucky Shot did ${g.F.dmg - was}, not 70`); }
   { const g = set('cantina_owner', 'emperor', { on: 'KH KD' }); does('Bar Fight, one heart', g, 1, 40); ok(g.A.dmg === 20 && g.fb.every(c => c.dmg === 20) && g.b.every(c => !c.dmg), T, 'Bar Fight splash'); }
   { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_cantina_owner'; ok(E.retreatCost(g.P, g.A) === 2, T, 'On the House'); }

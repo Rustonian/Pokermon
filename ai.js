@@ -34,6 +34,9 @@
     for (const x of E.powerBonus(own, me, st.t)) d += x.n;
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (def(me).feud && target.cid === def(me).feud.vs) d += def(me).feud.n; // Undead Barbarian's Blood Feud
+    { const e = E.edgeOver(me, target); if (e) d += e.more; const t = E.edgeOver(target, me); if (t) d -= t.less; } // Quantum Encryption, Under the Hood
+    if (E.lastOne(own, me)) d *= def(me).lastStand.mult; // Last of Their Kind
+    if (E.lastOne(st.players[target.owner], target)) d -= def(target).lastStand.armor;
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
     if (me.status.curse) d -= 20;
     if (target.status.mirror && inArena) return 0;
@@ -56,7 +59,10 @@
         let score = d + (d >= hpLeft(t) ? 100 : 0);
         if (boost) score -= atk.perDiscard ? 22 * boost : 8 * atk.boostDiscard; // the extra damage costs cards (Hammer Punch: only worth it for a knockout)
         if (atk.discard) score -= 4 * atk.discard;
-        if (['infect', 'pestilence', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
+        const IMM = { infect: 'infect', pestilence: 'infect', plague: 'infect', poison: 'poison', burn: 'burn', sleep: 'sleep' };
+        if (['infect', 'pestilence', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect) && !(IMM[atk.effect] && E.immune(t, IMM[atk.effect]))) score += 12;
+        if (atk.effect === 'overclock') score += 22;
+        if (atk.healPick && alive(P).some(c => c.dmg >= 20)) score += 10;
         if (['mark', 'undo', 'racket'].includes(atk.effect)) score += 10;
         if (atk.effect === 'train') score += 14;
         if (atk.effect === 'rewind') score += (E.rewinds(st, p)[0] || { n: 0 }).n / 2;
@@ -94,6 +100,10 @@
         const a = Object.assign({}, action);
         if (boost) { if (atk.perDiscard) a.extra = boost; else a.boost = true; }
         if (hurt) a.hurt = hurt;
+        if (atk.effect === 'overclock') { // the Player whose best ready attack hits hardest gets the boost
+          const best = c => Math.max(0, ...def(c).attacks.filter(x => canPay(c, x)).map(x => x.dmg || 0));
+          a.ally = maxBy(alive(P), c => best(c) + (c === me ? -5 : 0)).iid;
+        }
         if (possessIdx !== null) a.possessIdx = possessIdx;
         if (atk.target === 'any' || t !== foe) a.target = t.iid;
         if (atk.effect === 'twinbite' && open.length) a.target2 = maxBy(open, i => -hpLeft(O.chars[i]));

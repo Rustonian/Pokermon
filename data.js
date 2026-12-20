@@ -259,18 +259,18 @@
     { id: 'sb_ai_overlord', icon: '👾', name: 'AI Overlord', cls: 'magic', hp: 110, retreat: 2, paper: 49.3, event: 'space', attacks: [
       { name: 'Firewall', dmg: 20, total: 8, min: 4, effect: 'shellup', shell: 20, text: 'Takes 20 less damage next turn' },
       { name: 'Purge Protocol', dmg: 60, total: 22, min: 12 } ] },
-    { id: 'sb_kill_bot', icon: '💀🤖', name: 'Kill Bot', cls: 'magic', hp: 110, retreat: 2, paper: 51, event: 'space', revives: true, reviveName: 'Relentless',
-      ability: 'Relentless: once per game, when it is knocked out, it comes right back with 10 HP', attacks: [
+    { id: 'sb_kill_bot', icon: '💀🤖', name: 'Kill Bot', cls: 'magic', hp: 110, retreat: 2, paper: 51, event: 'space', immune: ['infect'],
+      ability: "Machine Body: can't be infected", attacks: [
       { name: 'Lock On', dmg: 20, total: 8, min: 4 },
-      { name: 'Terminate', dmg: 50, total: 20, min: 11 } ] },
+      { name: 'Terminate', dmg: 50, total: 20, min: 11, discard: 1, text: 'Then discard 1 attached card' } ] },
     { id: 'sb_battle_mech', icon: '🦿', name: 'Battle Mech', cls: 'magic', hp: 130, retreat: 3, paper: 46.3, event: 'space', attacks: [
       { name: 'Stomp', dmg: 30, total: 10, min: 5, vs: { id: 'sb_kaiju', n: 30 }, text: 'Does 30 more to the Kaiju' },
       { name: 'Missile Barrage', dmg: 80, total: 26, min: 14, effect: 'benchsplash', recharge: true, text: 'Also 10 to each opposing Bench Player. Battle Mech can\'t attack on its next turn' } ] },
-    { id: 'sb_nuclear_reactor', icon: '⚛️', name: 'Nuclear Reactor', cls: 'magic', hp: 120, retreat: 3, paper: 48.2, event: 'space', attacks: [
+    { id: 'sb_nuclear_reactor', icon: '⚛️', name: 'Nuclear Reactor', cls: 'magic', hp: 120, retreat: 3, paper: 48.2, event: 'space', immune: ['poison'],
+      ability: "Lead Shielding: can't be poisoned", attacks: [
       { name: 'Radiation Leak', dmg: 20, total: 8, min: 4, effect: 'poison', text: 'Poison: 20 damage each turn until it retreats' },
       { name: 'Meltdown', dmg: 100, total: 30, min: 20, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 30, discard: 1, text: 'Also 20 to every Bench Player on both sides. Deals 30 to itself. Then discard 1 attached card' } ] },
-    { id: 'sb_singularity', icon: '🌀', name: 'The Singularity', cls: 'magic', hp: 90, retreat: 1, paper: 46.9, event: 'space', network: { n: 10, max: 30 },
-      ability: 'Network: its attacks do 10 more for each other Tech Player still standing on your team, up to 30 more', attacks: [
+    { id: 'sb_singularity', icon: '🌀', name: 'The Singularity', cls: 'magic', hp: 90, retreat: 1, paper: 46.9, event: 'space', attacks: [
       { name: 'Recursive Loop', dmg: 20, total: 8, min: 4, effect: 'tarot', text: 'Draw a card' },
       { name: 'Runaway Code', dmg: 50, total: 18, min: 10 } ] },
     { id: 'sb_mutant_clones', icon: '👥', name: 'Mutant Clones', cls: 'magic', hp: 60, retreat: 1, paper: 46.9, event: 'space', revives: true, reviveFull: true, reviveName: 'Spare Copy',
@@ -280,20 +280,21 @@
     { id: 'sb_cyborg', icon: '🦾', name: 'Cyborg', cls: 'magic', hp: 100, retreat: 2, paper: 56.3, event: 'space', armor: 10,
       ability: 'Armor Plating: takes 10 less damage from every attack', attacks: [
       { name: 'Arm Cannon', dmg: 40, total: 12, min: 0, target: 'any', text: 'Can hit any opposing Player, Bench included' },
-      { name: 'Hydraulic Grip', dmg: 70, total: 22, min: 12, effect: 'noretreat', text: 'Target can\'t retreat next turn' } ] },
-    { id: 'sb_liquid_metal', icon: '🫧', name: 'Liquid Metal', cls: 'magic', hp: 80, retreat: 1, paper: 46.4, event: 'space', attacks: [
+      { name: 'Hydraulic Grip', dmg: 60, total: 22, min: 12, effect: 'noretreat', discard: 1, text: 'Target can\'t retreat next turn. Then discard 1 attached card' } ] },
+    { id: 'sb_liquid_metal', icon: '🫧', name: 'Liquid Metal', cls: 'magic', hp: 80, retreat: 1, paper: 46.4, event: 'space', recon: 20,
+      ability: 'Reconstitute: after he survives an attack, he heals 20 at the start of your next turn', attacks: [
       { name: 'Blade Arm', dmg: 30, total: 8, min: 4 },
       { name: 'Copy Protocol', dmg: 0, total: 12, min: 6, effect: 'mimic', text: 'Use any one of the opposing Arena Player\'s attacks' } ] },
     { id: 'sb_loyal_droid', icon: '🤖🟨', name: 'Loyal Droid', cls: 'magic', hp: 80, retreat: 1, paper: 56.7, event: 'space', benchMend: 10,
       ability: 'Repair Bay: while it is on your Bench, your Arena Player heals 10 at the start of your turn', attacks: [
-      { name: 'Patch Up', dmg: 0, total: 8, min: 4, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
+      { name: 'Patch Up', dmg: 0, total: 8, min: 4, effect: 'mend', healDouble: 'run', text: 'Heal 30 on your most damaged Player. Heals double with a run of 3 attached' },
       { name: 'Targeting Laser', dmg: 40, total: 14, min: 8, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
     // ---- Cosmic (♣) ----
     { id: 'sb_kaiju', icon: '🦖', name: 'Kaiju', cls: 'brute', hp: 130, retreat: 3, paper: 49.4, event: 'space', attacks: [
       { name: 'Tail Swipe', dmg: 30, total: 10, min: 5, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
       { name: 'Atomic Roar', dmg: 120, total: 24, min: 14, charge: true, text: 'Charge-up: the first use only inhales (no damage). Once charged, it does 120. The charge is lost if it leaves the Arena' } ] },
-    { id: 'sb_comet', icon: '☄️', name: 'Comet', cls: 'brute', hp: 100, retreat: 2, paper: 46.2, event: 'space', armor: 10,
-      ability: 'Heat Shield: takes 10 less damage from every attack', attacks: [
+    { id: 'sb_comet', icon: '☄️', name: 'Comet', cls: 'brute', hp: 100, retreat: 2, paper: 46.2, event: 'space', armor: 10, immune: ['burn'],
+      ability: "Heat Shield: takes 10 less damage from every attack, and can't be burned", attacks: [
       { name: 'Fiery Tail', dmg: 30, total: 10, min: 5, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
       { name: 'Extinction Event', dmg: 0, total: 24, min: 14, effect: 'extinction', splash: 20, ownBench: 20, selfKO: true, text: 'Knocks out both Arena Players, this one included. Also 20 to every Bench Player on both sides. Only a shield that blocks all damage, or a dodge, saves the target' } ] },
     { id: 'sb_mothership', icon: '🛸', name: 'Mothership', cls: 'brute', hp: 130, retreat: 3, paper: 56.7, event: 'space',
@@ -311,10 +312,12 @@
     { id: 'sb_black_hole', icon: '🕳️', name: 'Black Hole', cls: 'brute', hp: 120, retreat: 2, paper: 51.4, event: 'space', attacks: [
       { name: 'Gravity Well', dmg: 20, total: 9, min: 5, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Event Horizon', dmg: 60, total: 20, min: 11, pairDiscard: true, text: 'With a pair attached, also discards the highest card attached to the target' } ] },
-    { id: 'sb_sand_worm', icon: '🐛', name: 'Giant Sand Worm', cls: 'brute', hp: 130, retreat: 3, paper: 41.7, event: 'space', attacks: [
+    { id: 'sb_sand_worm', icon: '🐛', name: 'Giant Sand Worm', cls: 'brute', hp: 130, retreat: 3, paper: 41.7, event: 'space', immune: ['poison', 'infect', 'burn', 'sleep'],
+      ability: "Evolved Immunity: can't be poisoned, infected, burned or put to sleep", attacks: [
       { name: 'Sand Trap', dmg: 20, total: 10, min: 5, effect: 'noretreat', text: 'Target can\'t retreat next turn' },
       { name: 'Swallow Whole', dmg: 50, total: 28, min: 16, effect: 'undertow', text: 'If the target survives, it goes to its Bench and can\'t come back to the Arena next turn' } ] },
-    { id: 'sb_ancient_fungus', icon: '🍄', name: 'Ancient Fungus', cls: 'brute', hp: 110, retreat: 2, paper: 54.5, event: 'space', attacks: [
+    { id: 'sb_ancient_fungus', icon: '🍄', name: 'Ancient Fungus', cls: 'brute', hp: 110, retreat: 2, paper: 54.5, event: 'space', immune: ['poison', 'infect', 'burn', 'sleep'],
+      ability: "Evolved Immunity: can't be poisoned, infected, burned or put to sleep", attacks: [
       { name: 'Spore Cloud', dmg: 10, total: 6, min: 3, effect: 'poison', text: 'Poison: 20 damage each turn until it retreats' },
       { name: 'Psilocybin Slam', dmg: 60, total: 18, min: 10 } ] },
     { id: 'sb_prophecy', icon: '📜', name: 'The Prophecy', cls: 'brute', hp: 100, retreat: 2, paper: 49, event: 'space', attacks: [
@@ -329,40 +332,41 @@
       ability: 'Dead or Alive: when he knocks out the Space Cowboy, you draw an Activity card', attacks: [
       { name: 'Tracking Dart', dmg: 20, total: 8, min: 4, effect: 'mark', text: 'Marks the target: for the rest of the game the Bounty Hunter can attack it, on the Bench or in the Arena' },
       { name: 'Collect', dmg: 40, total: 16, min: 9, effect: 'backstab', boost: 30, boostDiscard: 1, text: 'If the target is already damaged, you may discard 1 attached card to do 30 more' } ] },
-    { id: 'sb_hacker_kid', icon: '💻', name: 'Hacker Kid', cls: 'cunning', hp: 60, retreat: 0, paper: 44.6, event: 'space', attacks: [
+    { id: 'sb_hacker_kid', icon: '💻', name: 'Hacker Kid', cls: 'cunning', hp: 60, retreat: 0, paper: 44.6, event: 'space', edge: { vs: 'sb_ai_overlord', more: 20, less: 20 },
+      ability: 'Quantum Encryption: does 20 more to the AI Overlord and takes 20 less from it', attacks: [
       { name: 'Peek', dmg: 10, total: 0, min: 0, effect: 'tarot', peek: true, text: 'Look at your opponent\'s hand, then draw a card' },
       { name: 'Ctrl+Z', dmg: 50, total: 14, min: 8, effect: 'undo', text: 'The last card attached to the target goes back to its owner\'s hand' } ] },
     { id: 'sb_time_traveller', icon: '⏱️', name: 'Time Traveller', cls: 'cunning', hp: 80, retreat: 1, paper: 54, event: 'space', benchArmor: 10,
       ability: 'Hindsight: while he is on your Bench, your Bench Players take 10 less from attacks', attacks: [
       { name: 'Time Loop', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: 'Target can\'t retreat next turn' },
-      { name: 'Rewind', dmg: 40, total: 15, min: 8, effect: 'rewind', text: 'Then heal one of your Players by the damage it took on your opponent\'s last turn' } ] },
+      { name: 'Rewind', dmg: 40, total: 15, min: 8, effect: 'rewind', healDouble: 'run', text: 'Then heal one of your Players by the damage it took on your opponent\'s last turn. Heals double with a run of 3 attached' } ] },
     { id: 'sb_lab_rat', icon: '🐀⬜', name: 'Lab Rat', cls: 'cunning', hp: 40, retreat: 1, paper: 46.8, event: 'space', as: 'street_rat',
       ability: 'Scurry: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 10, total: 0, min: 0, effect: 'pestilence', text: 'Infects the target' },
       { name: 'Outbreak', dmg: 40, total: 14, min: 8, effect: 'plague', selfKO: true, text: 'Double infection on the whole opposing team: 20 damage every turn until each is knocked out. Any heal cures it. Then Lab Rat is knocked out' } ] },
-    { id: 'sb_telepath', icon: '🔮', name: 'Telepath', cls: 'cunning', hp: 70, retreat: 0, paper: 44.3, event: 'space', benchTeleport: true,
-      ability: 'Blink: once per turn, while on your Bench, the Telepath can swap into the Arena for free. It takes the place of your retreat', attacks: [
-      { name: 'Mind Fog', dmg: 20, total: 6, min: 3, effect: 'curse', text: 'Target\'s next attack does 20 less' },
-      { name: 'Read the Table', dmg: 50, total: 14, min: 8, perFoeFace: 10, peek: true, text: 'Look at your opponent\'s hand: does 10 more for each face card in it (J, Q, K)' } ] },
-    { id: 'sb_little_green_men', icon: '👽', name: 'Little Green Men', cls: 'cunning', hp: 70, retreat: 1, paper: 55.8, event: 'space', as: 'ghost', bond: { with: 'sb_mothership', dmg: 10, armor: 10, name: 'Command Ship' },
-      ability: 'Beam Out: when attacked, flip a coin; heads, the attack does no damage', attacks: [
+    { id: 'sb_lone_survivor', icon: '👤🟦', name: 'Lone Survivor', cls: 'cunning', hp: 80, retreat: 1, paper: 47, event: 'space', lastStand: { mult: 2, armor: 20 },
+      ability: 'Last of Their Kind: when she is your last Player standing, her attacks do double damage and she takes 20 less', attacks: [
+      { name: 'Scavenged Blaster', dmg: 20, total: 6, min: 3, target: 'any', text: 'Can hit any opposing Player, Bench included' },
+      { name: 'Nothing Left to Lose', dmg: 50, total: 15, min: 8 } ] },
+    { id: 'sb_little_green_men', icon: '👽', name: 'Little Green Men', cls: 'cunning', hp: 70, retreat: 1, paper: 55.8, event: 'space', as: 'ghost', beamOut: true, bond: { with: 'sb_mothership', dmg: 10, armor: 10, name: 'Command Ship' },
+      ability: 'Beam Out: when attacked, flip a coin; heads, the attack does no damage and they beam back to your Bench for free', attacks: [
       { name: 'Probe', dmg: 20, total: 6, min: 0 },
       { name: 'Group Hug', dmg: 60, total: 15, min: 8 } ] },
     { id: 'sb_crime_boss', icon: '💰', name: 'Crime Boss', cls: 'cunning', hp: 140, retreat: 3, paper: 55.5, event: 'space', leaveHurt: 40,
       ability: 'No Way Out: whenever he leaves the Arena, in any way, he takes 40 damage', attacks: [
       { name: 'Protection Racket', dmg: 20, total: 10, min: 5, effect: 'racket', text: 'Your opponent discards a card from their hand, or this does 20 more (their choice)' },
-      { name: 'Henchmen', dmg: 60, total: 20, min: 11, perBenchCls: { cls: 'cunning', n: 10 }, text: 'Does 10 more for each Outlaw on your Bench' } ] },
+      { name: 'Henchmen', dmg: 60, total: 24, min: 14, perBenchCls: { cls: 'cunning', n: 10 }, text: 'Does 10 more for each Outlaw on your Bench' } ] },
     { id: 'sb_space_pirates', icon: '🏴‍☠️', name: 'Space Pirates', cls: 'cunning', hp: 110, retreat: 1, paper: 62.1, event: 'space', attacks: [
       { name: 'Boarding Party', dmg: 20, total: 8, min: 0, effect: 'plunder', selfDmg: 20, rest: true, text: 'Move 1 attached card from the opposing Arena Player to this one. Deals 20 to themselves. Can\'t be used again on your next turn' },
-      { name: 'Broadside', dmg: 50, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
+      { name: 'Broadside', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
     // ---- Crew (no class suit, no weakness; costs are a total only) ----
     { id: 'sb_emperor', icon: '🤴⬛', name: 'Emperor', cls: 'royal', hp: 130, retreat: 2, paper: 53.2, event: 'space', attacks: [
-      { name: 'Tribute', dmg: 10, total: 0, min: 0, effect: 'benchsplash', healAll: 10, text: '10 to every opposing Player, and heals 10 on each of your Players' },
+      { name: 'Tribute', dmg: 10, total: 8, min: 0, effect: 'benchsplash', healAll: 10, text: '10 to every opposing Player, and heals 10 on each of your Players' },
       { name: 'Death Sentence', dmg: 20, total: 22, min: 0, perFace: 20, text: 'Does 20 more for each face card attached (J, Q, K)' } ] },
     { id: 'sb_dark_lord', icon: '😈', name: 'Dark Lord', cls: 'royal', hp: 110, retreat: 2, paper: 40.2, event: 'space', feud: { vs: 'sb_chosen_one', n: 30 },
       ability: 'Sworn Enemy: his attacks do 30 more to the Chosen One, his son', attacks: [
       { name: 'Choke Hold', dmg: 20, total: 12, min: 0, effect: 'noretreat', perHeart: 20, text: 'Does 20 more for every heart card attached to him. Target can\'t retreat next turn' },
-      { name: 'Crimson Blade', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
+      { name: 'Crimson Blade', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, heartFlushSafe: true, text: 'Deals 40 to himself, but nothing with a flush of 3 hearts attached. Then discard 1 attached card' } ] },
     { id: 'sb_chosen_one', icon: '⚔️', name: 'Chosen One', cls: 'royal', hp: 100, retreat: 1, paper: 51.5, event: 'space', bond: { with: 'sb_prophecy', dmg: 20, armor: 20, name: 'Destiny' },
       ability: 'Destiny: while The Prophecy is on your Bench, he does 20 more and takes 20 less from attacks', attacks: [
       { name: 'Energy Blade', dmg: 40, total: 12, min: 0 },
@@ -375,20 +379,20 @@
       ability: 'Rallying Cry: when one of your Players is knocked out, her next attack does 30 more', attacks: [
       { name: 'Blaster Shot', dmg: 30, total: 8, min: 0, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Hold the Line', dmg: 50, total: 18, min: 0, flushBonus: 30, text: 'Does 30 more with a flush of 3 attached (3 of one suit)' } ] },
-    { id: 'sb_fuzzy_sidekick', icon: '🦧', name: 'Fuzzy Sidekick', cls: 'royal', hp: 120, retreat: 2, paper: 62.9, event: 'space', partners: true,
+    { id: 'sb_fuzzy_sidekick', icon: '🦧', name: 'Fuzzy Sidekick', cls: 'royal', hp: 90, retreat: 2, paper: 62.9, event: 'space', partners: true,
       ability: 'Partners: once per turn, move 1 attached card between him and any of your Players. It does not use your card play', attacks: [
       { name: 'Bear Hug', dmg: 40, total: 12, min: 0 },
       { name: 'Loyal Fury', dmg: 60, total: 20, min: 0 } ] },
-    { id: 'sb_starship_captain', icon: '🚀', name: 'Starship Captain', cls: 'royal', hp: 110, retreat: 1, paper: 50.5, event: 'space', benchCls: { cls: 'royal', n: 10 },
-      ability: 'All Hands: his attacks do 10 more for each Crew Player on your Bench', attacks: [
-      { name: 'Broadside Volley', dmg: 20, total: 10, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Ramming Speed', dmg: 80, total: 26, min: 0, flushBonus: 30, selfDmg: 30, text: 'Does 30 more with a flush of 3 attached (3 of one suit). Deals 30 to himself' } ] },
+    { id: 'sb_genius_mechanic', icon: '🧑‍🔧', name: 'Genius Mechanic', cls: 'royal', hp: 80, retreat: 1, paper: 50, event: 'space', edge: { cls: 'magic', more: 20, less: 20 },
+      ability: 'Under the Hood: does 20 more to Tech Players and takes 20 less from them', attacks: [
+      { name: 'Overclock', dmg: 0, total: 8, min: 0, effect: 'overclock', boostAlly: 30, text: 'Choose one of your Players: its next attack does 30 more' },
+      { name: 'Monkey Wrench', dmg: 50, total: 18, min: 0, healPick: 20, healDouble: 'pair', text: 'Then heal 20 on one of your Players. Heals double with a pair attached' } ] },
     { id: 'sb_rookie_cadet', icon: '🧑‍🚀', name: 'Rookie Cadet', cls: 'royal', hp: 70, retreat: 0, paper: 43.3, event: 'space', attacks: [
       { name: 'Training', dmg: 0, total: 0, min: 0, effect: 'train', text: 'His attack on your next turn does 10 more' },
       { name: 'Lucky Shot', dmg: 0, total: 12, min: 0, effect: 'triplesnap', coins: 1, per: 60, text: 'Flip a coin: heads, 60 damage' } ] },
     { id: 'sb_cantina_owner', icon: '🍸', name: 'Cantina Owner', cls: 'royal', hp: 80, retreat: 1, paper: 41.5, event: 'space', retreatAura: 1,
       ability: 'On the House: while she is on your Bench, your retreats cost 1 card less', attacks: [
-      { name: 'House Special', dmg: 0, total: 3, min: 0, effect: 'mend', mendPerHeart: 10, text: 'Heal 30 on your most damaged Player, plus 10 for every heart card attached to her' },
+      { name: 'House Special', dmg: 0, total: 3, min: 0, effect: 'mend', healDouble: 'pair', text: 'Heal 30 on your most damaged Player. Heals double with a pair attached' },
       { name: 'Bar Fight', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player and 20 to herself' } ] },
   ];
   PLAYERS.push(...SPACE);

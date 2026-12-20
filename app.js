@@ -1731,6 +1731,8 @@
     ['sunk', '🌊', "Dragged under: can't come back to the Arena this turn"],
     ['rally', '👊', 'Rallying Cry: her next attack does 30 more'],
     ['train', '💪', 'Training: his attack on his next turn does 10 more'],
+    ['overclock', '🚀', 'Overclocked: its next attack does 30 more'],
+    ['recon', '🫧', 'Reconstitute: heals 20 at the start of its next turn'],
     ['trap', '🪤', 'Booby Trap (hidden from your opponent): a Player that attacks it in the Arena this turn takes 30'],
   ];
   function statusList(c) {
@@ -2645,6 +2647,14 @@
     if (atk.effect === 'rewind') {
       const list = E.rewinds(v, me);
       if (list.length > 1) { const t = await choose(`${atk.name}: heal which Player?`, list.map(x => ({ label: `${nameOf(P, x.c.iid)}<b class="admg r">+${x.n}</b>`, sub: hpText(x.c), value: x.c.iid })), 'It heals by the damage that Player took last turn.'); if (!t) return; action.healIid = t; }
+    }
+    if (atk.effect === 'overclock' || atk.healPick) { // Overclock and Monkey Wrench: one of your own Players
+      const mine = [P.arena, ...P.bench].filter(Boolean);
+      if (mine.length > 1) {
+        const t = await choose(atk.effect === 'overclock' ? `${atk.name}: whose next attack does ${atk.boostAlly || 30} more?` : `${atk.name}: heal which Player?`,
+          mine.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i })));
+        if (!t) return; action.ally = t;
+      }
     }
     const seconds = O.bench.filter(i => !E.hidden(O, O.chars[i]));
     if (atk.effect === 'twinbite' && seconds.length) {
