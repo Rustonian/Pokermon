@@ -297,6 +297,8 @@ alter table public.games add column if not exists tmatch text;
 alter table public.games add column if not exists chal boolean not null default false;
 -- which deck it is dealt from (section 34). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
 alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
+-- a tournament match dealt from the Christmas deck (the Christmas Tournament, section 10). Set by tourney_ready; players cannot write it.
+alter table public.games add column if not exists txmas boolean not null default false;
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
@@ -346,10 +348,10 @@ begin
     end if;
   end if;
   -- tournament matches (section 10): a finished match stays finished (no rematch), and it can only be dealt by a
-  -- copy of the game that knows it is a tournament match (Christmas Players in the pool, not ranked)
+  -- copy of the game that knows it is a tournament match (not ranked; the Christmas Tournament's with Christmas Players in the pool)
   if old.tourney is not null then
     if old.status = 'over' then raise exception 'This tournament match is finished.'; end if;
-    if new.state is not null and ((new.state->>'xmas') is distinct from 'true' or (new.state->'meta'->>'unranked') is distinct from 'true') then
+    if new.state is not null and ((old.txmas and (new.state->>'xmas') is distinct from 'true') or (new.state->'meta'->>'unranked') is distinct from 'true') then
       raise exception 'Reload the page to play this tournament match.';
     end if;
     -- a daily tournament match (section 10) plays from 8 AM to its deadline on its own day; the sweep closes it after
@@ -872,6 +874,41 @@ revoke all on function public.award_badges(uuid) from public, anon, authenticate
 
 -- player_profile() is defined in section 10, after the trophies table it reads.
 
+-- Hidden features (Dec 20, 2026; the rest is section 36). A feature that is built but not rolled out is closed: only the
+-- players in testers can see and use it. Opening it for everyone is one line in the SQL editor:
+--   update public.features set open = true where name = 'hosted_tournaments';
+-- Add a tester (Table Editor, or): insert into public.testers (user_id) select id from public.profiles where username = 'NAME';
+create table if not exists public.features (
+  name text primary key,
+  open boolean not null default false,
+  note text
+);
+insert into public.features (name, note) values
+  ('hosted_tournaments', 'Players host their own tournaments (section 36): the Tournaments tab under Ranks, the host sheet, invites'),
+  ('deck_builder', 'Players build their own decks (not built yet)'),
+  ('deck_shop', 'Decks sold for coins (not built yet; the Space Bar deck is earned with 10 ranked games)')
+on conflict (name) do nothing;
+create table if not exists public.testers (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+alter table public.features enable row level security;
+alter table public.testers enable row level security;   -- no policies: read through the functions below, changed in the SQL editor
+revoke all on public.features, public.testers from anon, authenticated;
+create or replace function public.is_tester(p_user uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$ select p_user is not null and exists (select 1 from public.testers t where t.user_id = p_user) $$;
+revoke all on function public.is_tester(uuid) from public, anon, authenticated;
+-- may this player use the feature? Open to everyone, or they are a tester
+create or replace function public.feature_ok(p_user uuid, p_name text) returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select f.open from public.features f where f.name = p_name), false) or public.is_tester(p_user) $$;
+revoke all on function public.feature_ok(uuid, text) from public, anon, authenticated;
+create or replace function public.feature_open(p_name text) returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select f.open from public.features f where f.name = p_name), false) $$;
+revoke all on function public.feature_open(text) from public, anon, authenticated;
+
 -- 10. Tournaments ------------------------------------------------------------------
 -- A double elimination bracket that signed-in players join from the home screen. It starts by itself when the
 -- last place is taken (or its start date comes): seeds follow the leaderboard and every match becomes a saved game (section 7) that is already
@@ -962,6 +999,32 @@ alter table public.tourneys add constraint tourneys_prizes_check check (
   jsonb_typeof(prizes) = 'object' and prizes - array['1', '2', '3'] = '{}'::jsonb
   and coalesce((prizes->>'1')::int, 0) between 0 and 1000 and coalesce((prizes->>'2')::int, 0) between 0 and 1000
   and coalesce((prizes->>'3')::int, 0) between 0 and 1000);
+-- Player-hosted tournaments (section 36): any ranked player hosts one, with their own entry fee, format, game mode and start date.
+--   hosted      true for a player's tournament (false for the house ones, like the Christmas Tournament)
+--   format      'double' elimination (the usual) or 'single': one loss and you are out, with a match for third place
+--   teams       the game mode of every match: 'random' (Classic), 'pick' (Pick 5) or 'pick3'
+--   fee         coins to enter (0, or 1, 3, 5 or 10 on a hosted one); held from the moment you join (section 16)
+--   visibility  'public' (any ranked player), or private: 'friends', 'foes' or 'both', from the host's friends and foes (section 20)
+--   pot         the coins in the pot, fixed when the bracket is drawn (fee x players); paid out by place when it ends
+--   cancelled   status 'cancelled': the host called it off, or fewer than 4 had joined when joining closed. Everyone is refunded.
+alter table public.tourneys add column if not exists hosted boolean not null default false;
+alter table public.tourneys add column if not exists format text not null default 'double';
+alter table public.tourneys add column if not exists teams text not null default 'random';
+alter table public.tourneys add column if not exists fee int not null default 0;
+alter table public.tourneys add column if not exists visibility text not null default 'public';
+alter table public.tourneys add column if not exists pot int not null default 0;
+alter table public.tourneys add column if not exists cancelled_at timestamptz;
+alter table public.tourneys drop constraint if exists tourneys_format_check;
+alter table public.tourneys add constraint tourneys_format_check check (format in ('double', 'single'));
+alter table public.tourneys drop constraint if exists tourneys_teams_check;
+alter table public.tourneys add constraint tourneys_teams_check check (teams in ('random', 'pick', 'pick3'));
+alter table public.tourneys drop constraint if exists tourneys_fee_check;
+alter table public.tourneys add constraint tourneys_fee_check check (fee in (0, 1, 3, 5, 10));
+alter table public.tourneys drop constraint if exists tourneys_visibility_check;
+alter table public.tourneys add constraint tourneys_visibility_check check (visibility in ('public', 'friends', 'foes', 'both'));
+alter table public.tourneys drop constraint if exists tourneys_status_check;
+alter table public.tourneys add constraint tourneys_status_check check (status in ('open', 'live', 'done', 'cancelled'));
+create index if not exists tourneys_host on public.tourneys (host) where hosted;
 
 -- The Trophy Cabinet: a finished tournament gives gold (1), silver (2) and bronze (3). Trophies are kept apart
 -- from badges and show in their own section of the profile. kind is the tournament's trophy set; the game
@@ -1089,6 +1152,8 @@ grant select on public.tourneys, public.tourney_entries, public.tourney_matches 
 -- no insert/update/delete policies: only the functions below change a tournament
 
 -- lay out every match of the bracket for a tournament of n players (n a power of two, 4 or more)
+-- Double elimination: W rounds 1..k, L rounds 1..2(k-1), F1 and F2. Single elimination (format 'single'): W rounds 1..k-1,
+-- then the final F1 and, on the same day, F3: the two semifinal losers play for third place. Nobody plays twice in one day.
 create or replace function public.tourney_build(p_t uuid, n int)
 returns void
 language plpgsql security definer set search_path = public
@@ -1096,8 +1161,24 @@ as $$
 declare
   k int := round(log(2::numeric, n::numeric))::int;
   r int; q int; i int; m int;
+  single boolean := coalesce((select format = 'single' from public.tourneys where id = p_t), false);
 begin
   delete from public.tourney_matches where tourney = p_t;
+  if single then
+    for r in 1..(k - 1) loop
+      m := n / (2 ^ r)::int;
+      for i in 1..m loop
+        insert into public.tourney_matches (tourney, id, bracket, round, slot, day, win_to, win_slot, lose_to, lose_slot)
+        values (p_t, 'W' || r || '-' || i, 'W', r, i, r,
+          case when r < k - 1 then 'W' || (r + 1) || '-' || ((i + 1) / 2) else 'F1' end,
+          case when i % 2 = 1 then 1 else 2 end,
+          case when r = k - 1 then 'F3' end,                -- the semifinal losers meet for third place
+          case when r = k - 1 then (case when i % 2 = 1 then 1 else 2 end) end);
+      end loop;
+    end loop;
+    insert into public.tourney_matches (tourney, id, bracket, round, slot, day) values (p_t, 'F1', 'F', 1, 1, k), (p_t, 'F3', 'F', 3, 1, k);
+    return;
+  end if;
   for r in 1..k loop                                -- winners bracket
     m := n / (2 ^ r)::int;
     for i in 1..m loop
@@ -1135,11 +1216,12 @@ declare
 begin
   select * into m from public.tourney_matches where tourney = p_t and id = p_match for update;
   if not found or m.p1 is null or m.p2 is null or m.game is not null or m.winner is not null then return; end if;
-  insert into public.games (code, host, guest, host_name, guest_name, teams, status, waiting_on, tourney, tmatch)
-  values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, waiting_on, tourney, tmatch, txmas)
+  select (select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
           m.p1, m.p2,
           (select username from public.profiles where id = m.p1), (select username from public.profiles where id = m.p2),
-          'random', 'active', 2, p_t, p_match)
+          t.teams, 'active', 2, p_t, p_match, coalesce(t.trophy = 'xmas', false)   -- the tournament's game mode; Christmas Players only in the Christmas one
+  from public.tourneys t where t.id = p_t
   returning id into gid;
   update public.tourney_matches set game = gid, ready_at = now() where tourney = p_t and id = p_match;
 end $$;
@@ -1167,6 +1249,21 @@ begin
 end $$;
 revoke all on function public.tourney_trophies(uuid) from public, anon, authenticated;
 
+-- a tournament is over: crown the champion, hand out trophies and prizes, and pay a hosted tournament's pot (section 36)
+create or replace function public.tourney_finish(p_t uuid, p_champion uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare t public.tourneys;
+begin
+  update public.tourneys set status = 'done', champion = p_champion, ended_at = now() where id = p_t and status = 'live' returning * into t;
+  if not found then return; end if;
+  perform public.tourney_trophies(p_t);
+  begin perform public.tourney_prizes(p_t); exception when others then null; end; -- coins by place (section 16)
+  if t.hosted then perform public.tourney_payout(p_t); end if;
+end $$;
+revoke all on function public.tourney_finish(uuid, uuid) from public, anon, authenticated;
+
 -- a match has a winner: move both players on through the bracket
 create or replace function public.tourney_result(p_t uuid, p_match text, p_winner uuid, p_forfeit boolean default false)
 returns void
@@ -1174,7 +1271,7 @@ language plpgsql security definer set search_path = public
 as $$
 declare
   m public.tourney_matches;
-  t public.tourneys;
+  single boolean := coalesce((select format = 'single' from public.tourneys where id = p_t), false);
   l uuid;
 begin
   select * into m from public.tourney_matches where tourney = p_t and id = p_match for update;
@@ -1183,13 +1280,13 @@ begin
   update public.tourney_matches set winner = p_winner, loser = l, forfeit = coalesce(p_forfeit, false), done_at = now()
     where tourney = p_t and id = p_match;
 
-  if p_match = 'F1' and p_winner = m.p2 then          -- the losers bracket winner took the final: one more decides it
+  if single and p_match in ('F1', 'F3') then            -- single elimination: over once the final and the match for third are both done
+    perform public.tourney_single_done(p_t);
+  elsif p_match = 'F1' and p_winner = m.p2 then          -- the losers bracket winner took the final: one more decides it
     update public.tourney_matches set p1 = m.p1, p2 = m.p2 where tourney = p_t and id = 'F2';
     perform public.tourney_ready(p_t, 'F2');
   elsif p_match in ('F1', 'F2') then
-    update public.tourneys set status = 'done', champion = p_winner, ended_at = now() where id = p_t returning * into t;
-    perform public.tourney_trophies(p_t);
-    begin perform public.tourney_prizes(p_t); exception when others then null; end; -- coins by place (section 16)
+    perform public.tourney_finish(p_t, p_winner);
   else
     if m.win_to is not null then
       update public.tourney_matches set p1 = case when m.win_slot = 1 then p_winner else p1 end, p2 = case when m.win_slot = 2 then p_winner else p2 end
@@ -1205,6 +1302,19 @@ begin
   perform public.tourney_settle(p_t);                   -- a bye further along the bracket may be decided now
 end $$;
 revoke all on function public.tourney_result(uuid, text, uuid, boolean) from public, anon, authenticated;
+
+-- single elimination: once the final and the match for third are both settled, the final's winner is champion
+create or replace function public.tourney_single_done(p_t uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare champ uuid;
+begin
+  if exists (select 1 from public.tourney_matches where tourney = p_t and id in ('F1', 'F3') and done_at is null) then return; end if;
+  select winner into champ from public.tourney_matches where tourney = p_t and id = 'F1';
+  if champ is not null then perform public.tourney_finish(p_t, champ); end if;
+end $$;
+revoke all on function public.tourney_single_done(uuid) from public, anon, authenticated;
 
 -- Byes. A slot of a match is settled once every match that feeds it is finished (round 1 slots always are). A match
 -- with both slots settled and only one player is a bye: that player goes through (no game, not a forfeit). With
@@ -1241,6 +1351,7 @@ begin
     exit when not moved or n > 64;
   end loop;
   perform set_config('motley.settling', '0', true);
+  if exists (select 1 from public.tourneys where id = p_t and status = 'live' and format = 'single') then perform public.tourney_single_done(p_t); end if;
 end $$;
 revoke all on function public.tourney_settle(uuid) from public, anon, authenticated;
 
@@ -1274,7 +1385,13 @@ begin
   select * into t from public.tourneys where id = p_t for update;
   if not found or t.status <> 'open' then return; end if;
   n := (select count(*) from public.tourney_entries where tourney = p_t);
+  if t.hosted and n < 4 and p_force then perform public.tourney_cancel(p_t); return; end if;  -- a hosted one needs 4 (section 36)
   if n < 2 or (n < t.size and not p_force) then return; end if;
+  -- a hosted tournament takes up to 32 and draws the smallest bracket that fits everyone who joined (4, 8, 16 or 32)
+  if t.hosted then
+    t.size := greatest(4, (2 ^ ceil(log(2::numeric, n::numeric)))::int);
+    update public.tourneys set size = t.size, pot = fee * n where id = p_t;
+  end if;
   -- seeds follow the leaderboard (most wins, then fewest losses); players with no ranked games come after, in random order
   update public.tourney_entries e set seed = s.rn
     from (select x.user_id, row_number() over (
@@ -1300,7 +1417,7 @@ begin
         due_at = ((d1 + x.day - 1)::timestamp + make_interval(hours => t.close_hour)) at time zone t.tz
       where x.tourney = p_t;
   end if;
-  if t.host is not null then                            -- the host filled it: 5 coins (section 16)
+  if t.host is not null and (not t.hosted or n >= 8) then   -- 5 coins to the host (section 16); a player's own tournament needs 8 players for it
     begin perform public.coin_give(t.host, 5, 'host', p_t::text); exception when others then null; end;
   end if;
   for s in select slot from public.tourney_matches where tourney = p_t and bracket = 'W' and round = 1 order by slot loop
@@ -1344,10 +1461,15 @@ begin
   if t.status = 'open' and t.start_day is not null and now() >= (t.start_day::timestamp at time zone t.tz) then
     raise exception 'Joining has closed. The tournament starts today.';
   end if;
+  if t.status = 'cancelled' then raise exception 'That tournament was called off.'; end if;
   if t.status <> 'open' then raise exception 'The tournament has already started.'; end if;
   select count(*) into n from public.tourney_entries where tourney = t.id;
   if n >= t.size then raise exception 'The tournament is full.'; end if;
+  if t.hosted then perform public.tourney_entry_check(t, me); end if;   -- who may enter, and the entry fee (section 36)
   insert into public.tourney_entries (tourney, user_id, username) values (t.id, me, nm);
+  if t.hosted and t.fee > 0 then
+    insert into public.coins (user_id, amount, reason, ref) values (me, -t.fee, 'entry', t.id::text || ':' || (extract(epoch from clock_timestamp()) * 1000)::bigint);
+  end if;
   if n + 1 >= t.size then perform public.tourney_start(t.id); return 'live'; end if;
   return 'open';
 end $$;
@@ -1366,6 +1488,7 @@ begin
   if not found or auth.uid() is null then return; end if;
   if t.status <> 'open' then raise exception 'The tournament has started, so you can no longer leave. You can forfeit your match instead.'; end if;
   delete from public.tourney_entries where tourney = t.id and user_id = auth.uid();
+  if found and t.hosted then perform public.tourney_refund(t.id, auth.uid()); end if;   -- the entry fee comes back (section 36)
 end $$;
 revoke all on function public.tourney_leave(text) from public, anon;
 grant execute on function public.tourney_leave(text) to authenticated;
@@ -1455,6 +1578,17 @@ end $$;
 revoke all on function public.tourney_sweep() from public;
 grant execute on function public.tourney_sweep() to anon, authenticated;
 
+-- the coins a finished hosted tournament paid, by place: [{ place, id, name, coins }] (the coins table is section 16)
+create or replace function public.tourney_payouts(p_t uuid) returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  return coalesce((select jsonb_agg(jsonb_build_object('place', split_part(c.ref, ':', 2)::int, 'id', c.user_id, 'name', p.username, 'coins', c.amount)
+      order by split_part(c.ref, ':', 2)::int)
+    from public.coins c join public.profiles p on p.id = c.user_id where c.reason = 'place' and c.ref like p_t::text || ':%'), '[]'::jsonb);
+end $$;
+revoke all on function public.tourney_payouts(uuid) from public, anon, authenticated;
+
 -- everything the tournament page shows, in one call
 create or replace function public.tourney_state(p_slug text)
 returns jsonb
@@ -1466,6 +1600,12 @@ as $$
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
     'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes,
     'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
+    'host_crest', (select crest from public.profiles where id = t.host),
+    -- a player's hosted tournament (section 36)
+    'hosted', t.hosted, 'format', t.format, 'teams', t.teams, 'fee', t.fee, 'visibility', t.visibility, 'cap', case when t.hosted then 32 else t.size end,
+    'pot', case when t.status = 'open' then t.fee * (select count(*) from public.tourney_entries e where e.tourney = t.id) else t.pot end,
+    'cancelled_at', t.cancelled_at,
+    'payouts', case when t.hosted and t.status = 'done' then public.tourney_payouts(t.id) end,
     'podium', coalesce((select jsonb_agg(jsonb_build_object('place', y.place, 'id', y.user_id, 'name', p.username) order by y.place)
                         from public.trophies y join public.profiles p on p.id = y.user_id where y.tourney = t.id), '[]'::jsonb),
     'entries', coalesce((select jsonb_agg(jsonb_build_object('id', e.user_id, 'name', p.username, 'seed', e.seed) order by e.seed nulls last, e.joined_at)
@@ -1475,7 +1615,8 @@ as $$
                            'day', m.day, 'opens', m.opens_at, 'due', m.due_at,
                            'turn', g.turn_no, 'on', g.waiting_on) order by m.bracket, m.round, m.slot)
                          from public.tourney_matches m left join public.games g on g.id = m.game where m.tourney = t.id), '[]'::jsonb))
-  from public.tourneys t where t.slug = p_slug;
+  from public.tourneys t where (t.slug = p_slug or t.id::text = p_slug)   -- by its link name, or by its id (a tournament game knows only that)
+    and (not t.hosted or public.feature_ok(auth.uid(), 'hosted_tournaments'));   -- a hidden feature (section 36)
 $$;
 revoke all on function public.tourney_state(text) from public;
 grant execute on function public.tourney_state(text) to anon, authenticated;
@@ -2176,6 +2317,8 @@ as $$
     union select item from public.crest_items where user_id = p_user
     union select s.id from public.shop_items s where s.badge is not null and exists (
       select 1 from public.badges b where b.user_id = p_user and (b.badge = s.badge or b.badge ~ ('^' || s.badge || '_[0-9]$')))
+    -- the Space Bar deck (section 34) is earned, not sold (Dec 20, 2026): it is yours for good after 10 ranked games
+    union select 'deck:space' where (select count(*) from public.matches m where m.ranked and p_user in (m.winner, m.loser)) >= 10
   ) x
 $$;
 revoke all on function public.crest_owned(uuid) from public, anon, authenticated;
@@ -2187,6 +2330,8 @@ as $$
   select case when auth.uid() is null then null else jsonb_build_object(
     'coins', public.coin_balance(auth.uid()),
     'owned', to_jsonb(public.crest_owned(auth.uid())),
+    'ranked', (select count(*) from public.matches m where m.ranked and auth.uid() in (m.winner, m.loser)),  -- 10 earn the Space Bar deck
+    'features', (select jsonb_object_agg(f.name, public.feature_ok(auth.uid(), f.name)) from public.features f),  -- hidden features this player may use
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'price', price, 'badge', badge) order by sort, id) from public.shop_items), '[]'::jsonb),
     'log', coalesce((select jsonb_agg(jsonb_build_object('amount', amount, 'reason', reason, 'ref', ref, 'at', created_at) order by created_at desc)
                      from (select * from public.coins where user_id = auth.uid() order by created_at desc, id desc limit 20) c), '[]'::jsonb)) end
@@ -2208,6 +2353,7 @@ begin
   select * into it from public.shop_items where id = p_item;
   if not found then raise exception 'The merchant has no such thing.'; end if;
   if p_item = any (public.crest_owned(me)) then raise exception 'You already own that.'; end if;
+  if it.price is null and p_item like 'deck:%' then raise exception 'That deck is not for sale. Play 10 ranked games to earn it.'; end if;
   if it.price is null then raise exception 'That one cannot be bought. It comes with a badge.'; end if;
   if public.coin_balance(me) < it.price then raise exception 'Not enough coins for that.'; end if;
   insert into public.crest_items (user_id, item, how) values (me, p_item, 'buy');
@@ -3244,84 +3390,6 @@ end $$;
 revoke all on function public.arcade_score(bigint, int) from public, anon;
 grant execute on function public.arcade_score(bigint, int) to authenticated;
 
--- 27. Decks (Dec 14): a second deck of Players, the Space Bar, bought once with coins and kept for good.
---   Buying: the shop item 'deck:space' (20 coins), through shop_buy like a crest piece; owning it is a row in crest_items,
---     so my_wallet lists it under "owned". Change the price in the Table Editor (shop_items).
---   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
---     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
---     game is dealt the Christmas deck instead (SEASON in data.js).
---   Guarding: players can't write games.deck, and games_touch (section 7) refuses a saved game whose cards and deck disagree.
---   Results: a Space Bar game counts on the leaderboard and pays coins like any other (matches.deck = 'space'), but earns
---     none of the 52 Classic badges and doesn't count toward them. It has 52 of its own: section 35.
--- The columns and the function changes are in the sections above; this section is the rest.
--- =====================================================================================================
-alter table public.shop_items drop constraint if exists shop_items_id_check;
-alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$');
-insert into public.shop_items (id, price, badge, sort) values ('deck:space', 20, null, 100) on conflict (id) do nothing;
-
--- may this player deal that deck? Says why not.
-create or replace function public.deck_check(p_user uuid, p_deck text) returns void
-language plpgsql stable security definer set search_path = public
-as $$
-begin
-  if p_deck is null or p_deck not in ('classic', 'space') then raise exception 'Pick a deck.'; end if;
-  if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
-    raise exception 'You don''t own the Space Bar deck yet.';
-  end if;
-end $$;
-revoke all on function public.deck_check(uuid, text) from public, anon, authenticated;
-
--- =====================================================================================================
--- 28. The Space Bar's badges and drinks (Dec 15): what comes with owning the deck, besides dealing it.
---   Badges: 52 of their own (SPACE_BADGES in space.js), each stored with sb_ in front. Earned in ranked Space Bar games, and only by a
---     player who owns the deck: their opponent plays the same game but gets none. 49 are worked out by the game itself and come with
---     the result both devices report (seat.b, cleaned by match_stats_clean against the list here); the rest are career counts.
---     Career counts take in every ranked Space Bar game the player has played, also those from before they bought the deck.
---   Drinks: space_drinks() and buy_beer in section 17.
--- =====================================================================================================
-create or replace function public.space_badges() returns text[]
-language sql immutable set search_path = public
-as $$ select array[
-    'small_step', 'perfect_landing', 'escape_pod', 'warp_speed', 'light_years', 'houston', 'machines',
-    'invaders', 'outlaw_country', 'skeleton_crew', 'royal', 'full_house', 'to_the_moon', 'flush_gordon',
-    'clowns', 'dead_mans_hand', 'high_roller', 'fours', 'dead_or_alive', 'work_day', 'rebellion',
-    'foretold', 'monster_mash', 'city_limits', 'leader', 'turned_off', 'rebel_yell', 'dino_killer',
-    'not_the_droid', 'red_shirt', 'beginners_luck', 'montage', 'core_breach', 'clones', 'be_back',
-    'dinner_guest', 'lab_leak', 'can_run', 'read_em', 'ctrl_freak', 'deja_vu', 'protection',
-    'last_call', 'helmets', 'bad_trip', 'spaghettified', 'own_medicine', 'hug_it_out', 'partners'
-  ] $$;
-revoke all on function public.space_badges() from public, anon, authenticated;
-
-create or replace function public.award_space_badges(m public.matches) returns void
-language plpgsql security definer set search_path = public
-as $$
-declare
-  u uuid;
-  b text;
-  n int;
-begin
-  foreach u in array array[m.winner, m.loser] loop
-    continue when not 'deck:space' = any (public.crest_owned(u));
-    if m.stats is not null and jsonb_typeof(m.stats->'p'->(u::text)->'b') = 'array' then
-      for b in select jsonb_array_elements_text(m.stats->'p'->(u::text)->'b') loop
-        if b = any (public.space_badges()) then perform public.badge_give(u, 'sb_' || b, m.game_id); end if;
-      end loop;
-    end if;
-    select count(*) into n from public.matches where u in (winner, loser) and deck = 'space';
-    if n >= 10 then perform public.badge_give(u, 'sb_frequent_flyer_1', m.game_id); end if;
-    if n >= 50 then perform public.badge_give(u, 'sb_frequent_flyer_2', m.game_id); end if;
-    if n >= 250 then perform public.badge_give(u, 'sb_frequent_flyer_3', m.game_id); end if;
-    n := public.deck_knockouts(u, 'space');
-    if n >= 10 then perform public.badge_give(u, 'sb_exterminator_1', m.game_id); end if;
-    if n >= 100 then perform public.badge_give(u, 'sb_exterminator_2', m.game_id); end if;
-    if n >= 1000 then perform public.badge_give(u, 'sb_exterminator_3', m.game_id); end if;
-    if u = m.winner and (select count(*) from unnest(public.deck_won_with(u, 'space')) t where t like 'sb\_%') >= 36 then
-      perform public.badge_give(u, 'sb_full_manifest', m.game_id);
-    end if;
-  end loop;
-end $$;
-revoke all on function public.award_space_badges(public.matches) from public, anon, authenticated;
-=======
 -- 27. Tournament emails ----------------------------------------------------------
 -- Emails to the players in a daily tournament, sent by the Edge Function tourney-email (Resend), which pg_cron calls
 -- every 10 minutes. The database decides who is due what; the function only writes the email and sends it. Kinds:
@@ -3349,7 +3417,7 @@ language sql stable security definer set search_path = public
 as $$
   with t as (
     select x.*, (p_now at time zone x.tz)::date as today, extract(hour from p_now at time zone x.tz)::int as hr
-    from public.tourneys x where x.daily and x.day1 is not null and x.status in ('live', 'done')
+    from public.tourneys x where x.daily and x.day1 is not null and x.status in ('live', 'done') and not x.hosted   -- hosted ones: section 36
   ), open as (select * from t where hr >= open_hour and hr < 21),
   mine as (   -- each player's match today, if it can be played now
     select m.tourney, u.id as user_id, m.id, m.bracket, m.round, m.game, u.id = m.p1 as first,
@@ -3452,7 +3520,7 @@ language sql stable security definer set search_path = public as $$
         'log', (select coalesce(jsonb_agg(l.v order by l.n), '[]'::jsonb) from jsonb_array_elements_text(coalesce(g.state->'log', '[]'::jsonb)) with ordinality l(v, n)
           where left(l.v, 1) not in (chr(1), chr(128172)))) end)
   from public.tourneys t join public.tourney_matches m on m.tourney = t.id join public.games g on g.id = m.game
-  where t.slug = p_slug and m.id = p_match;
+  where t.slug = p_slug and m.id = p_match and (not t.hosted or public.feature_ok(auth.uid(), 'hosted_tournaments'));
 $$;
 revoke all on function public.tourney_watch(text, text) from public;
 grant execute on function public.tourney_watch(text, text) to anon, authenticated;
@@ -3553,7 +3621,7 @@ declare x record; n int := 0;
 begin
   for x in
     select m.tourney, m.day from public.tourney_matches m join public.tourneys t on t.id = m.tourney
-    where t.daily and t.day1 is not null and m.day is not null
+    where t.daily and t.day1 is not null and m.day is not null and not t.hosted   -- a hosted tournament gets one line when posted and one when won (section 36)
       and not exists (select 1 from public.tourney_recaps r where r.tourney = m.tourney and r.day = m.day)
     group by m.tourney, m.day
     having max(m.due_at) <= now() and max(m.due_at) > now() - interval '12 hours'
@@ -3635,7 +3703,7 @@ create or replace function public.round_drink(p_beer text) returns text
 language sql stable security definer set search_path = public
 as $$
   select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k order by md5(k || p_beer) limit 1) end
-  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end as names) x;
+  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() || public.space_drinks() end as names) x;
 $$;
 revoke all on function public.round_drink(text) from public, anon, authenticated;
 
@@ -3667,7 +3735,10 @@ begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
-  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer or public.space_drinks() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if public.space_drinks() ? p_beer and not 'deck:space' = any (public.crest_owned(me)) then
+    raise exception 'That one is only poured at the Space Bar. You need the Space Bar deck to order it.';
+  end if;
   if coalesce(p_tab, 0) <> 0 and p_tab not between 2 and 50 then raise exception 'A tab runs from 2 to 50 drinks.'; end if;
   drink := public.round_drink(p_beer);
   most := case when coalesce(p_tab, 0) > 0 then p_tab else least(greatest(coalesce(p_max, 0), 0), 50) end;
@@ -3736,4 +3807,423 @@ begin
 end $$;
 revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
 
--- ==============================================================================================
+-- =====================================================================================================
+-- 34. Decks (Dec 14): a second deck of Players, the Space Bar, kept for good once you have it (earned with 10 ranked games since Dec 20).
+--   Earning (Dec 20, 2026; the deck shop is hidden): 10 ranked games and it is yours for good (crest_owned, section 16). Players who
+--     bought it before that (the shop item 'deck:space', 20 coins, through shop_buy) keep it: owning it is a row in crest_items,
+--     so my_wallet lists it under "owned". Change the price in the Table Editor (shop_items).
+--   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
+--     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
+--     game is dealt the Christmas deck instead (SEASON in data.js).
+--   Guarding: players can't write games.deck, and games_touch (section 7) refuses a saved game whose cards and deck disagree.
+--   Results: a Space Bar game counts on the leaderboard and pays coins like any other (matches.deck = 'space'), but earns
+--     none of the 52 Classic badges and doesn't count toward them. It has 52 of its own: section 35.
+-- The columns and the function changes are in the sections above; this section is the rest.
+-- =====================================================================================================
+alter table public.shop_items drop constraint if exists shop_items_id_check;
+alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$');
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', null, null, 100) on conflict (id) do nothing;
+-- Dec 20, 2026: the deck shop is hidden. The Space Bar deck is earned with 10 ranked games (crest_owned, section 16); anyone who
+-- already bought it keeps it (their crest_items row).
+update public.shop_items set price = null where id = 'deck:space';
+
+-- may this player deal that deck? Says why not.
+create or replace function public.deck_check(p_user uuid, p_deck text) returns void
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if p_deck is null or p_deck not in ('classic', 'space') then raise exception 'Pick a deck.'; end if;
+  if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
+    raise exception 'You don''t own the Space Bar deck yet.';
+  end if;
+end $$;
+revoke all on function public.deck_check(uuid, text) from public, anon, authenticated;
+
+-- =====================================================================================================
+-- 35. The Space Bar's badges and drinks (Dec 15): what comes with owning the deck, besides dealing it.
+--   Badges: 52 of their own (SPACE_BADGES in space.js), each stored with sb_ in front. Earned in ranked Space Bar games, and only by a
+--     player who owns the deck: their opponent plays the same game but gets none. 49 are worked out by the game itself and come with
+--     the result both devices report (seat.b, cleaned by match_stats_clean against the list here); the rest are career counts.
+--     Career counts take in every ranked Space Bar game the player has played, also those from before they bought the deck.
+--   Drinks: space_drinks() and buy_beer in section 17.
+-- =====================================================================================================
+create or replace function public.space_badges() returns text[]
+language sql immutable set search_path = public
+as $$ select array[
+    'small_step', 'perfect_landing', 'escape_pod', 'warp_speed', 'light_years', 'houston', 'machines',
+    'invaders', 'outlaw_country', 'skeleton_crew', 'royal', 'full_house', 'to_the_moon', 'flush_gordon',
+    'clowns', 'dead_mans_hand', 'high_roller', 'fours', 'dead_or_alive', 'work_day', 'rebellion',
+    'foretold', 'monster_mash', 'city_limits', 'leader', 'turned_off', 'rebel_yell', 'dino_killer',
+    'not_the_droid', 'red_shirt', 'beginners_luck', 'montage', 'core_breach', 'clones', 'be_back',
+    'dinner_guest', 'lab_leak', 'can_run', 'read_em', 'ctrl_freak', 'deja_vu', 'protection',
+    'last_call', 'helmets', 'bad_trip', 'spaghettified', 'own_medicine', 'hug_it_out', 'partners'
+  ] $$;
+revoke all on function public.space_badges() from public, anon, authenticated;
+
+create or replace function public.award_space_badges(m public.matches) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  u uuid;
+  b text;
+  n int;
+begin
+  foreach u in array array[m.winner, m.loser] loop
+    continue when not 'deck:space' = any (public.crest_owned(u));
+    if m.stats is not null and jsonb_typeof(m.stats->'p'->(u::text)->'b') = 'array' then
+      for b in select jsonb_array_elements_text(m.stats->'p'->(u::text)->'b') loop
+        if b = any (public.space_badges()) then perform public.badge_give(u, 'sb_' || b, m.game_id); end if;
+      end loop;
+    end if;
+    select count(*) into n from public.matches where u in (winner, loser) and deck = 'space';
+    if n >= 10 then perform public.badge_give(u, 'sb_frequent_flyer_1', m.game_id); end if;
+    if n >= 50 then perform public.badge_give(u, 'sb_frequent_flyer_2', m.game_id); end if;
+    if n >= 250 then perform public.badge_give(u, 'sb_frequent_flyer_3', m.game_id); end if;
+    n := public.deck_knockouts(u, 'space');
+    if n >= 10 then perform public.badge_give(u, 'sb_exterminator_1', m.game_id); end if;
+    if n >= 100 then perform public.badge_give(u, 'sb_exterminator_2', m.game_id); end if;
+    if n >= 1000 then perform public.badge_give(u, 'sb_exterminator_3', m.game_id); end if;
+    if u = m.winner and (select count(*) from unnest(public.deck_won_with(u, 'space')) t where t like 'sb\_%') >= 36 then
+      perform public.badge_give(u, 'sb_full_manifest', m.game_id);
+    end if;
+  end loop;
+end $$;
+revoke all on function public.award_space_badges(public.matches) from public, anon, authenticated;
+-- =====================================================================================================
+-- 36. Player-hosted tournaments (Dec 20, 2026). A HIDDEN feature: only testers see it (features and testers, just before section 10)
+--   until the feature 'hosted_tournaments' is opened. Everything below checks feature_ok, so a closed feature can't be
+--   reached by calling the functions directly either.
+--   Hosting: tourney_host(). One tournament at a time per host (open or live). The host picks a name, the game mode, single
+--     or double elimination, an entry fee of 1, 3, 5 or 10 coins, a start date 2 to 30 days out, and who may enter: any ranked
+--     player (public), or their own friends, foes, or both (private). The host may enter it too (and pays the fee like anyone).
+--   The format is the Christmas Tournament's (section 10): one match a day, 8 AM to 10 PM Central, decided at 10 PM if unfinished.
+--   Up to 32 players. Joining closes at midnight before the start date, and the bracket is drawn then at the smallest size that
+--     fits (4, 8, 16 or 32), byes to the top seeds. Fewer than 4: called off, everyone refunded (tourney_start, tourney_cancel).
+--   A ranked player: at least one ranked game. A player can be in at most 2 hosted tournaments that are open or live.
+--   Coins: the fee is taken on joining ('entry') and given back on leaving or a call-off ('refund'). The pot is fee x players,
+--     fixed at the draw, and paid by place when it ends ('place'): 1 to 5 players pays 1st only; 6 to 10 the top 2 (70/30);
+--     11 to 15 the top 3 (50/30/20); 16 or more the top 4 (40/30/20/10). Rounded down, the odd coins go to 1st.
+--     The host's 5 coin bonus (section 16) needs 8 players. No trophies.
+--   Seen and dismissed: tourney_seen, per player, drives the red dot on the Tournaments tab and the tiles on the Games tab.
+--   Notices: tourney_notice_due() lists what is due; the Edge Function tourney-notice sends it by email and push (pg_cron, 10 min).
+--     invite (private, to everyone the host's list lets in), eve (the night before it starts), match (8 AM on a match day),
+--     remind (2 hours before the deadline, match not started), host (the host: it has started), paid (coins won),
+--     refund (called off). New public tournaments get no push: the red dot and a Tavern Keeper line, once the feature is open.
+-- =====================================================================================================
+alter table public.coins drop constraint if exists coins_reason_check;
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade', 'entry', 'refund'));
+
+create or replace function public.ranked_games(p_user uuid) returns int
+language sql stable security definer set search_path = public
+as $$ select count(*)::int from public.matches m where m.ranked and p_user in (m.winner, m.loser) $$;
+revoke all on function public.ranked_games(uuid) from public, anon, authenticated;
+
+-- may p_user enter t? Hosted only. 'public': any ranked player. 'friends' / 'foes' / 'both': connected to the host (section 20)
+-- with the host's own label for them (no label counts as a friend). The host may always enter their own.
+create or replace function public.tourney_allowed(t public.tourneys, p_user uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select t.hosted and public.feature_ok(p_user, 'hosted_tournaments') and not exists (select 1 from public.regulars r where r.id = p_user)
+    and (p_user = t.host or t.visibility = 'public' or exists (
+      select 1 from public.friends f
+      where f.accepted and (f.a, f.b) = (least(t.host, p_user), greatest(t.host, p_user))
+        and case t.visibility when 'both' then true
+              when 'foes' then (case when f.a = t.host then f.a_kind else f.b_kind end) = 'foe'
+              else coalesce(case when f.a = t.host then f.a_kind else f.b_kind end, 'friend') = 'friend' end))
+$$;
+revoke all on function public.tourney_allowed(public.tourneys, uuid) from public, anon, authenticated;
+
+-- every check for joining a hosted tournament, with the reason when not. The fee itself is taken by tourney_join.
+create or replace function public.tourney_entry_check(t public.tourneys, p_user uuid) returns void
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if not public.feature_ok(p_user, 'hosted_tournaments') then raise exception 'That tournament is not here.'; end if;
+  if not public.tourney_allowed(t, p_user) then
+    raise exception '%', case t.visibility when 'foes' then 'This tournament is only for the host''s foes.' when 'both' then 'This tournament is only for the host''s friends and foes.' else 'This tournament is only for the host''s friends.' end;
+  end if;
+  if public.ranked_games(p_user) < 1 then raise exception 'Play a ranked game first. Then thou art ready for a tournament.'; end if;
+  if (select count(*) from public.tourney_entries e join public.tourneys x on x.id = e.tourney
+      where e.user_id = p_user and x.hosted and x.status in ('open', 'live') and x.id <> t.id) >= 2 then
+    raise exception 'You are already in 2 tournaments. Finish one first.';
+  end if;
+  if public.coin_balance(p_user) < t.fee then raise exception 'Entry is % coins, and you have %.', t.fee, public.coin_balance(p_user); end if;
+end $$;
+revoke all on function public.tourney_entry_check(public.tourneys, uuid) from public, anon, authenticated;
+
+-- give back every entry fee p_user paid for p_t that has not been given back yet (one refund row per entry row)
+create or replace function public.tourney_refund(p_t uuid, p_user uuid) returns void
+language sql security definer set search_path = public
+as $$
+  insert into public.coins (user_id, amount, reason, ref)
+  select c.user_id, -c.amount, 'refund', c.ref from public.coins c
+  where c.reason = 'entry' and c.user_id = p_user and c.ref like p_t::text || ':%'
+  on conflict do nothing;
+$$;
+revoke all on function public.tourney_refund(uuid, uuid) from public, anon, authenticated;
+
+-- call a hosted tournament off before it starts: everyone who joined gets their fee back
+create or replace function public.tourney_cancel(p_t uuid) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare x record;
+begin
+  update public.tourneys set status = 'cancelled', cancelled_at = now() where id = p_t and status = 'open' and hosted;
+  if not found then return; end if;
+  for x in select user_id from public.tourney_entries where tourney = p_t loop perform public.tourney_refund(p_t, x.user_id); end loop;
+end $$;
+revoke all on function public.tourney_cancel(uuid) from public, anon, authenticated;
+
+-- 1st to 4th of a finished tournament (null where nobody holds that place, like a bye)
+create or replace function public.tourney_places(p_t uuid) returns uuid[]
+language plpgsql stable security definer set search_path = public
+as $$
+declare t public.tourneys; lf text; a uuid; b uuid; c uuid; d uuid;
+begin
+  select * into t from public.tourneys where id = p_t;
+  if not found or t.champion is null then return array[]::uuid[]; end if;
+  if t.format = 'single' then
+    select winner, loser into a, b from public.tourney_matches where tourney = p_t and id = 'F1';
+    select winner, loser into c, d from public.tourney_matches where tourney = p_t and id = 'F3';
+  else
+    a := t.champion;
+    select loser into b from public.tourney_matches where tourney = p_t and bracket = 'F' and winner = t.champion order by round desc limit 1;
+    select id, loser into lf, c from public.tourney_matches where tourney = p_t and bracket = 'L' and win_to = 'F1';
+    select loser into d from public.tourney_matches where tourney = p_t and bracket = 'L' and win_to = lf;
+  end if;
+  return array[a, b, c, d];
+end $$;
+revoke all on function public.tourney_places(uuid) from public, anon, authenticated;
+
+-- how many places a pot pays, and each one's share in percent
+create or replace function public.tourney_split(p_players int) returns int[]
+language sql immutable set search_path = public
+as $$ select case when p_players <= 5 then array[100] when p_players <= 10 then array[70, 30] when p_players <= 15 then array[50, 30, 20] else array[40, 30, 20, 10] end $$;
+grant execute on function public.tourney_split(int) to anon, authenticated;
+
+-- pay a finished hosted tournament's pot by place. Safe to run again (one 'place' row per place).
+create or replace function public.tourney_payout(p_t uuid) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tourneys; who uuid[]; sh int[]; n int; amt int[]; i int; given int := 0; first int;
+begin
+  select * into t from public.tourneys where id = p_t;
+  if not found or not t.hosted or t.status <> 'done' then return; end if;
+  n := (select count(*) from public.tourney_entries where tourney = p_t);
+  who := public.tourney_places(p_t); sh := public.tourney_split(n); amt := array[]::int[];
+  for i in 1..array_length(sh, 1) loop
+    amt := amt || case when who[i] is null then 0 else (t.pot * sh[i] / 100) end;
+    given := given + amt[i];
+  end loop;
+  first := amt[1] + (t.pot - given);                     -- the odd coins, and any place nobody holds, go to 1st
+  for i in 1..array_length(sh, 1) loop
+    perform public.coin_give(who[i], case when i = 1 then first else amt[i] end, 'place', p_t::text || ':' || i);
+  end loop;
+  if public.feature_open('hosted_tournaments') and t.visibility = 'public' then   -- the Tavern hears who won (not while the feature is hidden)
+    begin
+      insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', jsonb_build_object('hosted', 'done', 'name', t.name, 'slug', t.slug,
+        'champion', (select jsonb_build_object('id', id, 'name', username) from public.profiles where id = t.champion),
+        'payouts', coalesce((select jsonb_agg(jsonb_build_object('place', split_part(c.ref, ':', 2)::int, 'id', c.user_id, 'name', p.username, 'coins', c.amount) order by split_part(c.ref, ':', 2)::int)
+          from public.coins c join public.profiles p on p.id = c.user_id where c.reason = 'place' and c.ref like p_t::text || ':%'), '[]'::jsonb)));
+    exception when others then null; end;
+  end if;
+end $$;
+revoke all on function public.tourney_payout(uuid) from public, anon, authenticated;
+
+-- host one. Returns its slug. p_enter: the host joins it right away (and pays the fee).
+drop function if exists public.tourney_host(text, text, text, int, date, text, boolean);
+create or replace function public.tourney_host(p_name text, p_teams text, p_format text, p_fee int, p_start date, p_visibility text, p_enter boolean default true)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  today date := (now() at time zone 'America/Chicago')::date;
+  sl text; tid uuid;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'Sign in to host a tournament.'; end if;
+  if not public.feature_ok(me, 'hosted_tournaments') then raise exception 'Hosting tournaments is not open yet.'; end if;
+  if public.ranked_games(me) < 1 then raise exception 'Play a ranked game first. Then thou mayest host.'; end if;
+  if exists (select 1 from public.regulars r where r.id = me) then raise exception 'The Regulars do not host.'; end if;
+  if char_length(nm) < 3 or char_length(nm) > 40 then raise exception 'Give it a name of 3 to 40 letters.'; end if;
+  if p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  if p_format not in ('double', 'single') then raise exception 'Pick single or double elimination.'; end if;
+  if p_fee not in (1, 3, 5, 10) then raise exception 'The entry is 1, 3, 5 or 10 coins.'; end if;
+  if p_visibility not in ('public', 'friends', 'foes', 'both') then raise exception 'Pick who may enter.'; end if;
+  if p_start is null or p_start < today + 2 or p_start > today + 30 then raise exception 'The start date must be 2 to 30 days from today.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('host:' || me::text, 0));
+  if exists (select 1 from public.tourneys where host = me and hosted and status in ('open', 'live')) then
+    raise exception 'You are already hosting a tournament. One at a time.';
+  end if;
+  sl := 'h-' || substr(md5(gen_random_uuid()::text), 1, 8);
+  insert into public.tourneys (slug, name, size, match_hours, daily, tz, open_hour, close_hour, start_day, host, hosted, format, teams, fee, visibility)
+  values (sl, nm, 32, 24, true, 'America/Chicago', 8, 22, p_start, me, true, p_format, p_teams, p_fee, p_visibility)
+  returning id into tid;
+  insert into public.tourney_seen (user_id, tourney, seen_at) values (me, tid, now()) on conflict do nothing;
+  if p_enter then perform public.tourney_join(sl); end if;
+  if public.feature_open('hosted_tournaments') and p_visibility = 'public' then   -- the Tavern hears of it (not while the feature is hidden)
+    begin
+      insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', jsonb_build_object('hosted', 'new', 'name', nm, 'slug', sl,
+        'host', (select jsonb_build_object('id', id, 'name', username) from public.profiles where id = me),
+        'teams', p_teams, 'format', p_format, 'fee', p_fee, 'start', p_start));
+    exception when others then null; end;
+  end if;
+  return sl;
+end $$;
+revoke all on function public.tourney_host(text, text, text, int, date, text, boolean) from public, anon;
+grant execute on function public.tourney_host(text, text, text, int, date, text, boolean) to authenticated;
+
+-- the host calls it off before it starts
+create or replace function public.tourney_host_cancel(p_slug text) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare t public.tourneys;
+begin
+  select * into t from public.tourneys where slug = p_slug for update;
+  if not found or t.host is distinct from auth.uid() or not t.hosted then raise exception 'Only the host can call it off.'; end if;
+  if t.status <> 'open' then raise exception 'It has already started, so it can no longer be called off.'; end if;
+  perform public.tourney_cancel(t.id);
+end $$;
+revoke all on function public.tourney_host_cancel(text) from public, anon;
+grant execute on function public.tourney_host_cancel(text) to authenticated;
+
+-- what each player has seen and put away
+create table if not exists public.tourney_seen (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  seen_at timestamptz,
+  dismissed_at timestamptz,
+  primary key (user_id, tourney)
+);
+alter table public.tourney_seen enable row level security;
+revoke all on public.tourney_seen from anon, authenticated;
+
+-- every hosted tournament the signed-in player can see: public ones, private ones they may enter, and any they host or are in.
+-- Finished or called off ones for 30 days. Empty for a player the feature is closed to.
+create or replace function public.tourney_list() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(x.j order by x.ord, x.start_day, x.created_at desc), '[]'::jsonb) from (
+    select t.start_day, t.created_at,
+      case t.status when 'live' then 0 when 'open' then 1 else 2 end as ord,
+      jsonb_build_object('id', t.id, 'slug', t.slug, 'name', t.name, 'status', t.status, 'format', t.format, 'teams', t.teams,
+        'fee', t.fee, 'visibility', t.visibility, 'start_day', t.start_day, 'day1', t.day1, 'size', t.size, 'cap', 32,
+        'host', t.host, 'host_name', h.username, 'host_crest', h.crest, 'created_at', t.created_at, 'ended_at', t.ended_at,
+        'players', (select count(*) from public.tourney_entries e where e.tourney = t.id),
+        'pot', case when t.status = 'open' then t.fee * (select count(*) from public.tourney_entries e where e.tourney = t.id) else t.pot end,
+        'champion_name', (select username from public.profiles where id = t.champion),
+        'joined', exists (select 1 from public.tourney_entries e where e.tourney = t.id and e.user_id = auth.uid()),
+        'mine', t.host = auth.uid(),
+        'invited', t.visibility <> 'public' and t.host <> auth.uid(),
+        'can', t.status = 'open' and public.tourney_allowed(t, auth.uid()),
+        'seen', s.seen_at is not null, 'dismissed', s.dismissed_at is not null,
+        'won', (select c.amount from public.coins c where c.reason = 'place' and c.user_id = auth.uid() and c.ref like t.id::text || ':%' limit 1),
+        'next', (select jsonb_build_object('id', m.id, 'game', m.game, 'opens', m.opens_at, 'due', m.due_at, 'day', m.day) from public.tourney_matches m
+                 where m.tourney = t.id and m.winner is null and m.done_at is null and auth.uid() in (m.p1, m.p2) order by m.day limit 1)) as j
+    from public.tourneys t
+    left join public.profiles h on h.id = t.host
+    left join public.tourney_seen s on s.tourney = t.id and s.user_id = auth.uid()
+    where t.hosted and auth.uid() is not null and public.feature_ok(auth.uid(), 'hosted_tournaments')
+      and (t.status in ('open', 'live') or coalesce(t.ended_at, t.cancelled_at) > now() - interval '30 days')
+      and (t.visibility = 'public' or t.host = auth.uid() or public.tourney_allowed(t, auth.uid())
+           or exists (select 1 from public.tourney_entries e where e.tourney = t.id and e.user_id = auth.uid()))
+  ) x
+$$;
+revoke all on function public.tourney_list() from public, anon;
+grant execute on function public.tourney_list() to authenticated;
+
+-- mark tournaments seen (the Tournaments tab was opened) or dismissed (the X on a Games tab tile)
+create or replace function public.tourney_mark(p_ids uuid[], p_dismiss boolean default false) returns void
+language sql security definer set search_path = public
+as $$
+  insert into public.tourney_seen (user_id, tourney, seen_at, dismissed_at)
+  select auth.uid(), t.id, now(), case when p_dismiss then now() end from public.tourneys t where t.id = any (p_ids[1:200]) and auth.uid() is not null
+  on conflict (user_id, tourney) do update set seen_at = coalesce(tourney_seen.seen_at, now()),
+    dismissed_at = case when p_dismiss then coalesce(tourney_seen.dismissed_at, now()) else tourney_seen.dismissed_at end;
+$$;
+revoke all on function public.tourney_mark(uuid[], boolean) from public, anon;
+grant execute on function public.tourney_mark(uuid[], boolean) to authenticated;
+
+-- ---- notices (email and push), sent by the Edge Function tourney-notice. One row per notice, claimed before it is sent.
+create table if not exists public.tourney_notices (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('invite', 'eve', 'match', 'remind', 'host', 'paid', 'refund')),
+  ref text not null default '',
+  sent_at timestamptz not null default now(),
+  primary key (tourney, user_id, kind, ref)
+);
+alter table public.tourney_notices enable row level security;
+revoke all on public.tourney_notices from anon, authenticated;
+
+-- every notice due now. email / push: whether that player takes emails, and whether this kind goes by push too.
+-- Quiet from 9 PM to 8 AM Central, except the reminder, which comes when it is due.
+create or replace function public.tourney_notice_due(p_now timestamptz default now())
+returns table (tourney uuid, user_id uuid, kind text, ref text, email boolean, push boolean, data jsonb)
+language sql stable security definer set search_path = public
+as $$
+  with t as (
+    select x.*, (p_now at time zone x.tz)::date as today, extract(hour from p_now at time zone x.tz)::int as hr
+    from public.tourneys x where x.hosted and (x.status in ('open', 'live') or p_now - coalesce(x.ended_at, x.cancelled_at) < interval '2 days')
+  ), due as (
+    -- invite: a private one, to everyone the host's list lets in who hasn't joined or put it away
+    select t.id as tourney, p.id as user_id, 'invite'::text as kind, ''::text as ref, true as push, jsonb_build_object('host', (select username from public.profiles where id = t.host)) as data
+    from t join public.profiles p on p.id <> t.host
+    where t.status = 'open' and t.visibility <> 'public' and t.hr between 8 and 20 and p_now - t.created_at < interval '3 days'
+      and public.tourney_allowed((select y from public.tourneys y where y.id = t.id), p.id)
+      and not exists (select 1 from public.tourney_entries e where e.tourney = t.id and e.user_id = p.id)
+      and not exists (select 1 from public.tourney_seen s where s.tourney = t.id and s.user_id = p.id and s.dismissed_at is not null)
+    union all
+    -- eve: the evening before the start date, to everyone in it
+    select t.id, e.user_id, 'eve', '', false, jsonb_build_object('players', (select count(*) from public.tourney_entries c where c.tourney = t.id))
+    from t join public.tourney_entries e on e.tourney = t.id
+    where t.status = 'open' and t.today = t.start_day - 1 and t.hr between 17 and 20
+    union all
+    -- match: the morning of each match day, once the match is ready
+    select t.id, u.id, 'match', m.id, true, jsonb_build_object('foe', (select username from public.profiles where id = case when u.id = m.p1 then m.p2 else m.p1 end), 'game', m.game, 'match', m.id, 'close', t.close_hour)
+    from t join public.tourney_matches m on m.tourney = t.id cross join lateral (values (m.p1), (m.p2)) u(id)
+    where t.status = 'live' and t.hr between 8 and 20 and m.p1 is not null and m.p2 is not null and m.winner is null and m.game is not null
+      and m.opens_at <= p_now and m.due_at > p_now
+    union all
+    -- remind: 2 hours to go and the match has not started (nobody has made a move)
+    select t.id, u.id, 'remind', m.id, true, jsonb_build_object('foe', (select username from public.profiles where id = case when u.id = m.p1 then m.p2 else m.p1 end), 'game', m.game, 'match', m.id, 'close', t.close_hour)
+    from t join public.tourney_matches m on m.tourney = t.id join public.games g on g.id = m.game cross join lateral (values (m.p1), (m.p2)) u(id)
+    where t.status = 'live' and m.winner is null and g.status = 'active' and g.state is null
+      and m.due_at > p_now and m.due_at - p_now <= interval '2 hours' and m.opens_at <= p_now
+    union all
+    -- host: it has started
+    select t.id, t.host, 'host', '', true, jsonb_build_object('players', (select count(*) from public.tourney_entries c where c.tourney = t.id), 'size', t.size, 'pot', t.pot)
+    from t where t.status in ('live', 'done') and t.host is not null and t.hr between 8 and 20 and p_now - t.started_at < interval '1 day'
+    union all
+    -- paid: coins won
+    select t.id, c.user_id, 'paid', '', true, jsonb_build_object('coins', c.amount, 'place', split_part(c.ref, ':', 2)::int)
+    from t join public.coins c on c.reason = 'place' and c.ref like t.id::text || ':%'
+    where t.status = 'done' and t.hr between 8 and 20
+    union all
+    -- refund: called off
+    select t.id, e.user_id, 'refund', '', false, jsonb_build_object('fee', t.fee, 'players', (select count(*) from public.tourney_entries c where c.tourney = t.id))
+    from t join public.tourney_entries e on e.tourney = t.id
+    where t.status = 'cancelled' and t.hr between 8 and 20
+  )
+  select d.tourney, d.user_id, d.kind, d.ref, p.emails, d.push,
+    d.data || jsonb_build_object('name', p.username, 'title', x.name, 'slug', x.slug, 'start', x.start_day, 'fee', x.fee, 'teams', x.teams, 'format', x.format)
+  from due d join public.profiles p on p.id = d.user_id join public.tourneys x on x.id = d.tourney
+  where public.feature_ok(d.user_id, 'hosted_tournaments') and not exists (select 1 from public.regulars r where r.id = d.user_id)
+    and not exists (select 1 from public.tourney_notices s where s.tourney = d.tourney and s.user_id = d.user_id and s.kind = d.kind and s.ref = d.ref)
+  order by d.kind, p.username
+$$;
+revoke all on function public.tourney_notice_due(timestamptz) from public, anon, authenticated;
+grant execute on function public.tourney_notice_due(timestamptz) to service_role;
+grant select, insert, delete on public.tourney_notices to service_role;
+
+-- every 10 minutes (offset from tourney-email), only when something is due
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-notice';
+    perform cron.schedule('tourney-notice', '5-59/10 * * * *', $job$
+      select net.http_post(url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/tourney-notice', body := '{}'::jsonb)
+      where exists (select 1 from public.tourney_notice_due()) $job$);
+  end if;
+end $$;
