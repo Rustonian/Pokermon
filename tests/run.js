@@ -801,7 +801,7 @@ rules();
 {
   const S = E.SPACE, T = 'Space Bar';
   ok(S.length === 36 && ['magic', 'brute', 'cunning', 'royal'].every(c => S.filter(p => p.cls === c).length === 9), T, 'the deck is not 36 Players, 9 a class');
-  ok(S.reduce((n, p) => n + p.hp, 0) === 3460, T, 'the deck does not total 3,460 HP');
+  ok(S.reduce((n, p) => n + p.hp, 0) === 3480, T, 'the deck does not total 3,480 HP');
   ok(S.every(p => p.id.startsWith('sb_') && !E.REGULAR.includes(p)) && !E.poolFor({}).some(p => S.includes(p)) && !E.poolFor({ xmas: true }).some(p => S.includes(p)), T, 'a Space Bar Player is in another deck');
   ok(S.every(p => /^sb_[a-z_]+$/.test(p.id)), T, 'the database tells a Space Bar game by ids that start with sb_');
   for (let s = 1; s <= 200; s++) {
@@ -917,7 +917,7 @@ rules();
   { const g = set('space_pirates', 'emperor', { on: 'KD' }); g.F.energy = K('AS 2C'); g.hit(0); ok(g.A.energy.length === 2 && g.A.dmg === 20 && g.F.dmg === 20 && g.A.status.rest, T, 'Boarding Party'); }
   // Crew
   { const g = set('emperor', 'kaiju', { on: 'KD QD JS' }); does('Death Sentence, three face cards', g, 1, 80); }
-  { const g = set('dark_lord', 'chosen_one', { on: '6H 6D' }); does('Choke Hold on the Chosen One', g, 0, 70); }
+  { const g = set('dark_lord', 'chosen_one', { on: '6H 6D' }); does('Choke Hold on the Chosen One', g, 0, 80); }
   { const g = set('chosen_one', 'kaiju', { on: 'KD' }); g.b[0].cid = 'sb_prophecy'; does('Destiny', g, 0, 60); }
   { const g = set('starship_captain', 'chosen_one', { on: 'KD' }); g.fb[0].cid = 'sb_prophecy'; does('Destiny blocks 20', g, 0, 0); }
   { const g = set('emperor', 'wise_mentor', { on: 'KD KD' }); g.F.dmg = 80; g.hit(1); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.turn === 1 - g.p && g.st.t.lesson === 30, T, 'Final Lesson did not carry to the next turn');
@@ -938,15 +938,15 @@ rules();
     ok(E.powerBonus(g.P, g.b[0], null).some(x => x.why === 'Overclock' && x.n === 30), T, 'Overclock is not added to its next attack'); }
   { const g = set('genius_mechanic', 'emperor', { on: 'KD QD 5S 5H' }); g.b[1].dmg = 60; g.hit(1, { ally: g.b[1].iid }); ok(g.b[1].dmg === 20, T, `Monkey Wrench with a pair healed ${60 - g.b[1].dmg}, want 40`); }
   { const g = set('loyal_droid', 'emperor', { on: '4D 5D 6C' }); g.A.dmg = 70; g.hit(0); ok(g.A.dmg === 10, T, `Patch Up with a run healed ${70 - g.A.dmg}, want 60`); }
-  { const g = set('cantina_owner', 'emperor', { on: '3D 3C' }); g.A.dmg = 70; g.hit(0); ok(g.A.dmg === 10, T, `House Special with a pair healed ${70 - g.A.dmg}, want 60`); }
-  { const g = set('cantina_owner', 'emperor', { on: '3D 4C' }); g.A.dmg = 70; g.hit(0); ok(g.A.dmg === 40, T, `House Special with no pair healed ${70 - g.A.dmg}, want 30`); }
+  { const g = set('cantina_owner', 'emperor', { on: '3D 2H' }); g.A.dmg = 70; g.b[0].dmg = 70; g.hit(0); ok(g.A.dmg === 40 && g.b[0].dmg === 40 && g.A.status.rest, T, `House Special: healed ${70 - g.A.dmg} and ${70 - g.b[0].dmg}, want 30 each (20 plus 10 for a heart), and a rest`); }
   { const g = set('dark_lord', 'emperor', { on: 'KH QH 2H' }); g.hit(1); ok(g.A.dmg === 0 && g.A.energy.length === 2, T, `Crimson Blade with a flush of hearts: took ${g.A.dmg}`); }
-  { const g = set('dark_lord', 'emperor', { on: 'KH QD 2H' }); g.hit(1); ok(g.A.dmg === 40, T, `Crimson Blade without the flush: took ${g.A.dmg}`); }
+  { const g = set('dark_lord', 'emperor', { on: 'KH QD 2H' }); g.hit(1); ok(g.A.dmg === 20, T, `Crimson Blade without the flush: took ${g.A.dmg}`); }
   { const g = set('emperor', 'liquid_metal', { on: 'KD QD' }); g.hit(1); ok(g.F.dmg === 60 - 20 && !g.F.status.recon && g.F.reconned, T, `Reconstitute: Liquid Metal took 60 and is at ${g.F.dmg} damage at the start of its owner's turn, want 40`); }
-  { const g = set('kill_bot', 'emperor', { on: 'KD QD' }); g.hit(1); ok(g.A.energy.length === 1, T, 'Terminate did not discard 1 card'); }
+  { const g = set('kill_bot', 'emperor', { on: 'KD QD' }); does('Terminate on an unhurt target', g, 1, 60); }
+  { const g = set('kill_bot', 'emperor', { on: 'KD QD' }); g.F.dmg = 10; does('Terminate on a damaged target', g, 1, 80); ok(g.A.energy.length === 2, T, 'Terminate discarded a card'); }
   { const g = set('cyborg', 'emperor', { on: 'KD QD' }); does('Hydraulic Grip 60', g, 1, 60); ok(g.A.energy.length === 1, T, 'Hydraulic Grip did not discard 1 card'); }
   { const g = set('rookie_cadet', 'emperor', { on: 'KD', rng: () => 0.1 }); g.hit(0); ok(g.A.status.train === 2, T, 'Training did not start'); g.foe({ type: 'draw' }); g.foe({ type: 'endTurn' }); g.act({ type: 'draw' }); const was = g.F.dmg; g.hit(1); ok(g.F.dmg - was === 70 && !g.A.status.train, T, `Training and Lucky Shot did ${g.F.dmg - was}, not 70`); }
-  { const g = set('cantina_owner', 'emperor', { on: 'KH KD' }); does('Bar Fight, one heart', g, 1, 40); ok(g.A.dmg === 20 && g.fb.every(c => c.dmg === 20) && g.b.every(c => !c.dmg), T, 'Bar Fight splash'); }
+  { const g = set('cantina_owner', 'emperor', { on: 'KH KD' }); does('Bar Fight, one heart', g, 1, 40); ok(g.A.dmg === 0 && g.fb.every(c => c.dmg === 20) && g.b.every(c => !c.dmg), T, 'Bar Fight splash'); }
   { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_cantina_owner'; ok(E.retreatCost(g.P, g.A) === 2, T, 'On the House'); }
   // ----- the poker hand rule, every deck: the best hand attached adds to an attack that does damage. Pair 20, run of 3 20, three of a kind 30 -----
   E.setPoker(true);

@@ -259,10 +259,10 @@
     { id: 'sb_ai_overlord', icon: '👾', name: 'AI Overlord', cls: 'magic', hp: 110, retreat: 2, paper: 49.3, event: 'space', attacks: [
       { name: 'Firewall', dmg: 20, total: 8, min: 4, effect: 'shellup', shell: 20, text: 'Takes 20 less damage next turn' },
       { name: 'Purge Protocol', dmg: 60, total: 22, min: 12 } ] },
-    { id: 'sb_kill_bot', icon: '💀🤖', name: 'Kill Bot', cls: 'magic', hp: 110, retreat: 2, paper: 51, event: 'space', immune: ['infect'],
-      ability: "Machine Body: can't be infected", attacks: [
-      { name: 'Lock On', dmg: 20, total: 8, min: 4 },
-      { name: 'Terminate', dmg: 50, total: 20, min: 11, discard: 1, text: 'Then discard 1 attached card' } ] },
+    { id: 'sb_kill_bot', icon: '💀🤖', name: 'Kill Bot', cls: 'magic', hp: 120, retreat: 2, paper: 51, event: 'space', immune: ['infect'], vsHurt: 20,
+      ability: "Machine Body: can't be infected. Its attacks do 20 more to a Player that is already damaged", attacks: [
+      { name: 'Lock On', dmg: 30, total: 8, min: 4 },
+      { name: 'Terminate', dmg: 60, total: 20, min: 11 } ] },
     { id: 'sb_battle_mech', icon: '🦿', name: 'Battle Mech', cls: 'magic', hp: 130, retreat: 3, paper: 46.3, event: 'space', attacks: [
       { name: 'Stomp', dmg: 30, total: 10, min: 5, vs: { id: 'sb_kaiju', n: 30 }, text: 'Does 30 more to the Kaiju' },
       { name: 'Missile Barrage', dmg: 80, total: 26, min: 14, effect: 'benchsplash', recharge: true, text: 'Also 10 to each opposing Bench Player. Battle Mech can\'t attack on its next turn' } ] },
@@ -363,10 +363,10 @@
     { id: 'sb_emperor', icon: '🤴⬛', name: 'Emperor', cls: 'royal', hp: 130, retreat: 2, paper: 53.2, event: 'space', attacks: [
       { name: 'Tribute', dmg: 10, total: 8, min: 0, effect: 'benchsplash', healAll: 10, text: '10 to every opposing Player, and heals 10 on each of your Players' },
       { name: 'Death Sentence', dmg: 20, total: 22, min: 0, perFace: 20, text: 'Does 20 more for each face card attached (J, Q, K)' } ] },
-    { id: 'sb_dark_lord', icon: '😈', name: 'Dark Lord', cls: 'royal', hp: 110, retreat: 2, paper: 40.2, event: 'space', feud: { vs: 'sb_chosen_one', n: 30 },
+    { id: 'sb_dark_lord', icon: '😈', name: 'Dark Lord', cls: 'royal', hp: 120, retreat: 2, paper: 40.2, event: 'space', feud: { vs: 'sb_chosen_one', n: 30 },
       ability: 'Sworn Enemy: his attacks do 30 more to the Chosen One, his son', attacks: [
-      { name: 'Choke Hold', dmg: 20, total: 12, min: 0, effect: 'noretreat', perHeart: 20, text: 'Does 20 more for every heart card attached to him. Target can\'t retreat next turn' },
-      { name: 'Crimson Blade', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, heartFlushSafe: true, text: 'Deals 40 to himself, but nothing with a flush of 3 hearts attached. Then discard 1 attached card' } ] },
+      { name: 'Choke Hold', dmg: 30, total: 12, min: 0, effect: 'noretreat', perHeart: 20, text: 'Does 20 more for every heart card attached to him. Target can\'t retreat next turn' },
+      { name: 'Crimson Blade', dmg: 100, total: 22, min: 0, selfDmg: 20, discard: 1, heartFlushSafe: true, text: 'Deals 20 to himself, but nothing with a flush of 3 hearts attached. Then discard 1 attached card' } ] },
     { id: 'sb_chosen_one', icon: '⚔️', name: 'Chosen One', cls: 'royal', hp: 100, retreat: 1, paper: 51.5, event: 'space', bond: { with: 'sb_prophecy', dmg: 20, armor: 20, name: 'Destiny' },
       ability: 'Destiny: while The Prophecy is on your Bench, he does 20 more and takes 20 less from attacks', attacks: [
       { name: 'Energy Blade', dmg: 40, total: 12, min: 0 },
@@ -392,8 +392,8 @@
       { name: 'Lucky Shot', dmg: 0, total: 12, min: 0, effect: 'triplesnap', coins: 1, per: 60, text: 'Flip a coin: heads, 60 damage' } ] },
     { id: 'sb_cantina_owner', icon: '🍸', name: 'Cantina Owner', cls: 'royal', hp: 80, retreat: 1, paper: 41.5, event: 'space', retreatAura: 1,
       ability: 'On the House: while she is on your Bench, your retreats cost 1 card less', attacks: [
-      { name: 'House Special', dmg: 0, total: 3, min: 0, effect: 'mend', healDouble: 'pair', text: 'Heal 30 on your most damaged Player. Heals double with a pair attached' },
-      { name: 'Bar Fight', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player and 20 to herself' } ] },
+      { name: 'House Special', dmg: 0, total: 3, min: 0, healAll: 20, healAllPerHeart: 10, rest: true, text: "Heal 20 on every one of your Players, plus 10 for every heart card attached to her. Can't be used again on your next turn" },
+      { name: 'Bar Fight', dmg: 30, total: 24, min: 0, effect: 'benchsplash', splash: 20, perHeart: 10, text: 'Does 10 more for every heart card attached to her. Also 20 to each opposing Bench Player' } ] },
   ];
   PLAYERS.push(...SPACE);
 

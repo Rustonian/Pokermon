@@ -202,6 +202,7 @@
     if (atk.perFace) add(atk.perFace * h.faces, h.faces === 1 ? '1 face card' : h.faces + ' face cards');
     if (atk.perFoeFace && foeHand) { const k = foeHand.filter(c => FACES.includes(c.r)).length; add(atk.perFoeFace * k, `${k} face card${k === 1 ? '' : 's'} in their hand`); }
     if (atk.infectedBonus && target && target.status.infect) add(atk.infectedBonus, 'an infected target');
+    if (d.vsHurt && target && target.dmg > 0) add(d.vsHurt, 'a damaged target'); // Kill Bot's Seek and Destroy: every attack on a Player that is already hurt
     if (atk.perBenchCls) { const k = onBench(P, atk.perBenchCls.cls); add(atk.perBenchCls.n * k, `${k} ${CLASSES[atk.perBenchCls.cls].space}${k === 1 ? '' : 's'} on the Bench`); }
     if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, BY_ID[atk.vs.id].name);
     return out;
