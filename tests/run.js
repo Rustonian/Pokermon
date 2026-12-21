@@ -1025,10 +1025,11 @@ rules();
     axe('4C 4H 7C 7D', 60, 'two pairs count once');
     { const g = set('emperor', 'emperor', { on: '4C 4H 9D' }); g.A.cid = 'pixie'; g.A.dmg = 30; g.hit(0); ok(g.F.dmg === 0, P, 'a heal with no damage got the bonus'); }
     { const g = set('emperor', 'emperor', { on: '4C 4H 9C' }); g.A.cid = 'barbarian'; ok(E.pokerHand(g.A).name === 'Pair' && E.pokerHand(g.F) === null, P, 'pokerHand() names the wrong hand'); }
-    // Hammer Punch: 40, plus 20 for each attached card he chooses to discard. Zeus's Thunderbolt discards 1
-    for (const k of [0, 2, 3]) { const g = set('emperor', 'emperor', { on: '9C 8C 6C 2D 4H' }); g.A.cid = 'demi_god'; g.F.dmg = 0; const said = g.see(1); const e = g.act({ type: 'attack', idx: 1, extra: k });
-      ok(!e && g.F.dmg === 40 + 20 * k && g.A.energy.length === 5 - k && said === 40, P, `Hammer Punch discarding ${k}: did ${g.F.dmg}, ${g.A.energy.length} cards left, card said ${said}: ${e}`); }
-    { const g = set('emperor', 'emperor', { on: '9C 8C 6C' }); g.A.cid = 'demi_god'; ok(!!g.act({ type: 'attack', idx: 1, extra: 4 }), P, 'Hammer Punch let him discard more cards than he has'); }
+    // Hammer Punch: 40, plus 20 for each attached card he discards, at least 1. Zeus's Thunderbolt discards 1
+    for (const k of [1, 2, 3]) { const g = set('emperor', 'emperor', { on: '9C 8C 6C 2D 4H' }); g.A.cid = 'demi_god'; g.F.dmg = 0; const said = g.see(1); const e = g.act({ type: 'attack', idx: 1, extra: k });
+      ok(!e && g.F.dmg === 40 + 20 * k && g.A.energy.length === 5 - k && said === 60, P, `Hammer Punch discarding ${k}: did ${g.F.dmg}, ${g.A.energy.length} cards left, card said ${said}: ${e}`); }
+    { const g = set('emperor', 'emperor', { on: '9C 8C 6C' }); g.A.cid = 'demi_god'; ok(!!g.act({ type: 'attack', idx: 1, extra: 4 }), P, 'Hammer Punch let him discard more cards than he has');
+      ok(!!g.act({ type: 'attack', idx: 1, extra: 0 }) && g.A.energy.length === 3 && g.F.dmg === 0, P, 'Hammer Punch let him keep all his cards'); }
     { const g = set('emperor', 'emperor', { on: 'KD QS 9H 2C' }); g.A.cid = 'lightning_goddess'; const e = g.hit(1); ok(!e && g.A.energy.length === 3, P, `Thunderbolt did not discard 1 card: ${g.A.energy.length} left: ${e}`); }
     // Acid Vomit no longer hurts the Zombie; House Stew heals the whole team and rests
     { const g = set('emperor', 'emperor', { on: 'KC QD 9S 2H' }); g.A.cid = 'zombie_barbarian'; g.F.energy = K('5D 9S'); const e = g.hit(1);

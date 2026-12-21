@@ -123,6 +123,8 @@
     const cls = inst.energy.filter(c => c.s === suit || c.s === 'J');
     return atk.discardClass && cls.length ? cls : inst.energy;
   }
+  // Hammer Punch: the fewest attached cards it can discard (`minDiscard`)
+  function leastDiscard(inst, atk) { return atk.perDiscard ? Math.min(atk.minDiscard || 0, inst.energy.length) : 0; }
   // How many cards the attack's discard cost takes right now (never more than are attached).
   function payCount(inst, atk) { return Math.min(atk.discard || 0, inst.energy.length); }
   // Is this a legal way to pay? Class cards come first; other cards only cover a shortfall (Mimic can cause one).
@@ -1222,8 +1224,8 @@
       if (!payOk(me, boostAtk, payIds)) return `Choose ${atk.boostDiscard} attached card${atk.boostDiscard === 1 ? '' : 's'} to discard.`;
     }
     // Hammer Punch: discard as many attached cards as you choose, `perDiscard` more damage for each (`extra` is how many)
-    const extra = atk.perDiscard ? (a.extra | 0) : 0;
-    if (atk.perDiscard && (extra < 0 || extra > me.energy.length)) return `${atk.name}: you can discard 0 to ${me.energy.length} attached cards.`;
+    const least = leastDiscard(me, atk), extra = atk.perDiscard ? (a.extra == null ? least : a.extra | 0) : 0;
+    if (atk.perDiscard && (extra < least || extra > me.energy.length)) return `${atk.name}: you can discard ${least} to ${me.energy.length} attached cards.`;
     if (extra) {
       const x = { discard: extra };
       payIds = a.payIds ? a.payIds : autoPay(me, x);
@@ -1583,7 +1585,7 @@
     if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his attached cards');
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their attached cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
-    if (atk.perDiscard && boost) add(atk.perDiscard * Math.min(+boost, me.energy.length), `${+boost} card${+boost === 1 ? '' : 's'} discarded`);
+    if (atk.perDiscard) { const k = Math.max(leastDiscard(me, atk), Math.min(+boost || 0, me.energy.length)); add(atk.perDiscard * k, `${k} card${k === 1 ? '' : 's'} discarded`); }
     for (const x of handBonus(P, me, atk, target, null)) add(x.n, x.why);
     for (const why of doubles(me, atk)) { d *= 2; out.notes.push('×2 ' + why); }
     }
@@ -1691,7 +1693,7 @@
     return { byId, decks };
   }
 
-  const api = { SPACE_KO, POKER, pokerOf, pokerHand, setPoker, immune, edgeOver, lastOne, healMult, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { SPACE_KO, POKER, pokerOf, pokerHand, setPoker, immune, edgeOver, lastOne, healMult, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount, leastDiscard,
     TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

@@ -139,7 +139,7 @@
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, paper: 61, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
       { name: 'Vanity Flex', dmg: 10, total: 0, min: 0 },
-      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perDiscard: 20, text: 'Discard as many attached cards as you like: 20 more for each one' } ] },
+      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perDiscard: 20, minDiscard: 1, text: 'Discard at least 1 attached card, or as many as you like: 20 more for each one' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, paper: 54, attacks: [

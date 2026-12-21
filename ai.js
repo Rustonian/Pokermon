@@ -54,7 +54,7 @@
     let best = null;
     const consider = (action, atk) => {
       const targets = E.targets(O, me, atk).map(i => O.chars[i]), open = O.bench.filter(i => !E.hidden(O, O.chars[i]));
-      for (const t of targets) for (const boost of (atk.perDiscard ? [...Array(me.energy.length + 1).keys()] : atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
+      for (const t of targets) for (const boost of (atk.perDiscard ? [...Array(me.energy.length + 1).keys()].slice(E.leastDiscard(me, atk)) : atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
         const d = estimate(st, atk, me, t, t === foe, boost);
         let score = d + (d >= hpLeft(t) ? 100 : 0);
         if (boost) score -= atk.perDiscard ? 22 * boost : 8 * atk.boostDiscard; // the extra damage costs cards (Hammer Punch: only worth it for a knockout)

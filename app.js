@@ -3071,7 +3071,7 @@
       }
     }
     if (atk.perDiscard && c.energy.length) { // Hammer Punch: you choose how many attached cards to throw in, perDiscard more damage each
-      const opts = [...Array(c.energy.length + 1).keys()].map(k => ({ label: `${k ? 'Discard ' + k + ' card' + (k === 1 ? '' : 's') : 'Keep your cards'}<b class="admg r">${liveDmg(v, me, P.arena, atk, aim.iid, k).text}</b>`, value: String(k) }));
+      const opts = [...Array(c.energy.length + 1).keys()].slice(E.leastDiscard(c, atk)).map(k => ({ label: `${k ? 'Discard ' + k + ' card' + (k === 1 ? '' : 's') : 'Keep your cards'}<b class="admg r">${liveDmg(v, me, P.arena, atk, aim.iid, k).text}</b>`, value: String(k) }));
       const pick = await choose(`${atk.name}: how many attached cards to discard?`, opts, `Each card you discard adds ${atk.perDiscard} damage.`);
       if (!pick) return;
       const k = +pick; action.extra = k;
@@ -6125,7 +6125,7 @@
     ],
     rules: [
       [null, "<b>Poker hands power up your attacks.</b> If the cards attached to a Player make a hand, its attacks that do damage hit harder: four of a kind +40, suited run +30, three of a kind +30, run of 3 +20, pair +20. Only the best hand counts. Look for 🃏 on the card.", '🃏'],
-      [null, "<b>Card changes.</b> Village Idiot: Stupid Question does 10, Faceplant 30. Demi God: Vanity Flex does 10, and Hammer Punch does 40 plus 20 for every attached card you choose to discard. Zeus's Thunderbolt discards 1 attached card. Zombie is the only Player that infects, and Acid Vomit no longer hurts him. Undead Barbarian's Grave Axe is a plain 40. Tavern Keeper: House Stew heals your whole team (not two turns in a row), Bar Brawl no longer hurts her or your Bench. The Cantina Owner gets the same: House Special heals your whole team, Bar Fight does 30 plus 10 per heart and no longer hurts her. Goblin's Shiv 50. Dragon's Backdraft 110, Pirate Gang's Cannonball 30, Reptilian's Zeitgeist Hypnosis 40. Jolly King's pair bonus is gone: the poker rule covers it.", '⚖️'],
+      [null, "<b>Card changes.</b> Village Idiot: Stupid Question does 10, Faceplant 30. Demi God: Vanity Flex does 10, and Hammer Punch does 40 plus 20 for every attached card you discard (at least 1). Zeus's Thunderbolt discards 1 attached card. Zombie is the only Player that infects, and Acid Vomit no longer hurts him. Undead Barbarian's Grave Axe is a plain 40. Tavern Keeper: House Stew heals your whole team (not two turns in a row), Bar Brawl no longer hurts her or your Bench. The Cantina Owner gets the same: House Special heals your whole team, Bar Fight does 30 plus 10 per heart and no longer hurts her. Goblin's Shiv 50. Dragon's Backdraft 110, Pirate Gang's Cannonball 30, Reptilian's Zeitgeist Hypnosis 40. Jolly King's pair bonus is gone: the poker rule covers it.", '⚖️'],
       [null, "<b>Duels in the Tavern.</b> Throw down the gauntlet and anyone in the Tavern can take it up. You say yes or no, then the ranked game starts for you both. The Tavern button glows when a gauntlet is down.", '🧤'],
       [null, "<b>Tomatoes.</b> Tap the tomato under the chat balloon to pelt your opponent's Arena Player. They see it splat on their screen too, and in a saved game they get a notification, at most once an hour.", '🍅'],
       [null, "<b>Live chat in your games.</b> Tap the speech balloon beside the game log to talk with the other player any time, on either turn. A gold number shows when you have new messages.", '💬'],
