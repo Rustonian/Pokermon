@@ -24,7 +24,7 @@
   ];
   // a player-hosted tournament (section 36 of schema.sql) gets two lines, only once that feature is open to everyone:
   // when it is posted (hosted: 'new') and when it is won (hosted: 'done')
-  const MODES = { random: 'Classic', pick: 'Pick 5', pick3: 'Pick 3' };
+  const MODES = { random: 'Classic', pick: 'Pick 5', pick3: 'Pick 3', wild: 'Hearts are wild' };
   function hostedTell(d) {
     const who = p => (p && p.id ? `[[${p.name}|${p.id}]]` : p ? p.name : 'nobody'), name = `"${d.name || 'a tournament'}"`;
     const base = { head: d.name || 'Tournament', matches: [], stats: [], gone: '', notice: '', next: [], crown: '' };
