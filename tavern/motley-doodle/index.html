@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1c0f09">
+<meta name="robots" content="noindex">
+<title>Motley Doodle</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="doodle.css?v=1">
+</head>
+<body>
+<canvas id="gl" aria-label="The board on a tavern table"></canvas>
+<main id="app">
+  <nav class="topbar">
+    <a class="tb" id="backLink" href="../../">Back</a>
+    <b class="logo">Motley Doodle</b>
+    <span class="tbr">
+      <button class="tb" id="speed" type="button" aria-label="Pace">Normal</button>
+      <button class="tb" id="sound" type="button" aria-label="Sound" aria-pressed="true">Sound</button>
+    </span>
+  </nav>
+  <section class="players" id="players" aria-label="Players, in turn order"></section>
+  <div class="gap"></div>
+  <div class="tray" id="tray"><small id="note"></small><button class="tb" id="whole" type="button">Whole board</button></div>
+  <section class="panel" id="panel" aria-live="polite"></section>
+</main>
+<section class="cover hidden" id="cover"></section>
+<script src="logic.js?v=1"></script>
+<script src="words.js?v=1"></script>
+<script src="doodles.js?v=1"></script>
+<script src="kit.js?v=1"></script>
+<script src="doodle.js?v=1"></script>
+<script type="module" src="table.js?v=1"></script>
+</body>
+</html>
