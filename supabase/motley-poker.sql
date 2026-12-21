@@ -1,5 +1,6 @@
 -- 38. Motley Poker tables (Dec 21, 2026) --------------------------------------------------------------------------
---   A HIDDEN feature: only testers can use it until the feature 'motley_poker' is opened (features and testers, before section 10).
+--   Open to everyone from the day it ships (Ruston, Dec 21). To close it to all but testers, in the SQL editor:
+--     update public.features set open = false where name = 'motley_poker';
 --   A table has 2 to 4 seats. The rules are poker/poker.js, and ONLY the server runs them: the Edge Function poker-table deals,
 --   keeps the clock, plays the Regulars and moves the coins. The whole table, hidden cards and all, is in poker_tables.state,
 --   which no player can read; the function sends each seat what that seat may see.
@@ -10,7 +11,7 @@
 --   spend the coins somewhere else half way through a hand. ref is 'poker:' and the hand's id, once each. A hand nobody wins gives
 --   everything back. With fewer than 2 such players it is a practice hand and no coins move.
 --   The table and its coins are saved together or not at all (poker_commit), and only on top of the version that was read.
-insert into public.features (name, note) values ('motley_poker', 'Motley Poker tables (section 38): open a table, sit down, play for the pot') on conflict (name) do nothing;
+insert into public.features (name, open, note) values ('motley_poker', true, 'Motley Poker tables (section 38): open a table, sit down, play for the pot') on conflict (name) do nothing;
 
 alter table public.coins drop constraint if exists coins_reason_check;
 

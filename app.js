@@ -5001,7 +5001,7 @@
     return h + own + pokerRow(reg);
   }
   // ---------- the poker room (Dec 21, 2026): Motley Poker tables ----------
-  // A HIDDEN feature (featOk): only testers see any of it until the feature 'motley_poker' is opened. A row in the Tavern opens the
+  // Shown to players the feature 'motley_poker' is open to (featOk): everyone, unless it is closed in the database. A row in the Tavern opens the
   // room: the open tables, who is at them, an empty chair to take or a table to watch, and opening one of your own, where you
   // choose how many chairs it has and whether Tavern Regulars may sit there. The table is its own page, /poker/.
   const POKER = 'motley_poker', prm = { list: null, at: 0, busy: false, size: 4, regs: true, err: '' };
