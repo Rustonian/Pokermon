@@ -1,0 +1,54 @@
+// Motley Stumble: small shared pieces for the screens (making elements, waiting, sounds, cards and dice).
+// Address extras for testing: ?auto=1 plays your side too, ?fast=20 runs 20 times faster, ?seed=5 repeats a match,
+// ?game=dice opens one mini game straight away.
+(function () {
+  const L = window.MOTLEY_STUMBLE, q = new URLSearchParams(location.search);
+  const AUTO = q.has('auto'), FAST = Number(q.get('fast')) || 1;
+  const ART = window.STUMBLE_ART || '../../emoji/';
+  const K = { q, AUTO, FAST, speed: 1, soundOn: true };
+  K.art = code => ART + code + '.webp';
+  K.img = (code, cls) => { const i = new Image(); i.src = K.art(code); i.alt = ''; if (cls) i.className = cls; return i; };
+  // el('div.card.r', { onclick }, child, 'text', ...)
+  K.el = (sel, props, ...kids) => {
+    const [tag, ...cls] = sel.split('.'), e = document.createElement(tag || 'div');
+    if (cls.length) e.className = cls.join(' ');
+    if (tag === 'button') e.type = 'button';
+    for (const k in props || {}) { if (k === 'c') e.style.setProperty('--c', props.c); else if (k === 'aria') e.setAttribute('aria-label', props.aria); else e[k] = props[k]; }
+    e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+    return e;
+  };
+  K.wait = ms => new Promise(r => setTimeout(r, ms / K.speed / FAST));
+  // shows something to choose from and resolves with the choice. make(done) builds it; auto() is what ?auto=1 picks
+  K.ask = (make, auto) => new Promise(r => { let over = false; const done = v => { if (!over) { over = true; K.beep(520, .05); r(v); } }; make(done); if (AUTO) setTimeout(() => done(auto()), 30 / FAST); });
+
+  let ac = null;
+  K.beep = (f, d = .1, type = 'triangle', v = .12, to) => {
+    if (!K.soundOn || AUTO) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+    } catch (e) { /* no sound here */ }
+  };
+  K.tune = good => (good ? [523, 659, 784, 1047] : [392, 330, 262]).forEach((f, i) => setTimeout(() => K.beep(f, .18), i * 110));
+
+  K.card = (c, cls) => {
+    if (!c) return K.el('div.card.back' + (cls || ''));
+    if (c.s === 'J') return K.el('div.card' + (cls || ''), { aria: 'Jester' }, K.img('1f0cf'));
+    return K.el('div.card' + ('DH'.includes(c.s) ? '.r' : '') + (cls || ''), { aria: L.face(c.r) + ' of ' + L.SUIT[c.s].name }, L.face(c.r), K.el('span', null, L.SUIT[c.s].mark));
+  };
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  K.die = (n, cls) => K.el('div.die' + (cls || ''), { aria: 'Dice showing ' + n }, [...Array(9)].map((_, i) => K.el('i' + (PIPS[n].includes(i) ? '.on' : ''))));
+  K.set = (e, ...kids) => { e.replaceChildren(...kids.flat().filter(Boolean)); return e; };
+  // runs fn(dt) every frame until it returns false
+  K.loop = fn => new Promise(r => { let last = performance.now(); const f = now => { const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; if (fn(dt * FAST) === false) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  // a canvas as big as its box. Returns { cv, g, w, h } in CSS pixels, kept in step with the box
+  K.canvas = box => {
+    const cv = K.el('canvas'), o = { cv, g: cv.getContext('2d'), w: 1, h: 1 }; box.append(cv);
+    o.fit = () => { const r = box.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); if (r.width !== o.w || r.height !== o.h) { o.w = r.width; o.h = r.height; cv.width = r.width * d; cv.height = r.height * d; } o.g.setTransform(d, 0, 0, d, 0, 0); };
+    o.fit(); return o;
+  };
+  window.STUMBLE_KIT = K;
+})();
