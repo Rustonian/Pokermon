@@ -3225,7 +3225,7 @@
     if (gchat.key && gchat.key[0] === 'r') store.set(chatRoomKey(gchat.key), gchat.list.slice(-100));
     chatDraw();
     const m = fresh[fresh.length - 1];
-    if (m && !gchat.open) { toast(`💬 ${m.name}: ${m.body}`); SFX.play('say'); }
+    if (m && !gchat.open) { toast(gifUrl(m.body) ? `💬 ${m.name} sent a GIF` : `💬 ${m.name}: ${m.body}`); SFX.play('say'); }
     else if (m) SFX.play('say');
   }
   // live rooms: a message from the other device, or the host's whole chat when a guest (re)joins
@@ -3269,13 +3269,105 @@
     return `<button class="saybtn${n ? ' unread' : ''}" title="Chat" aria-label="Chat${n ? `, ${n} new` : ''}" ${on(showChat)}>${E.SAY}${n ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : ''}</button>`;
   }
   function chatTime(ms) { return logTime(ms); }
+  // ---------- GIFs in a game's chat (Dec 18), from KLIPY ----------
+  // A GIF button beside Send opens a picker (trending, or search) that floats above the chat. Tapping one sends it
+  // as an ordinary message, "[gif] <url>", so the database, reactions, rematches and live rooms need nothing new.
+  // Only https addresses on klipy.com are ever shown as pictures; anything else stays plain text.
+  // Rating capped at PG-13 (game chat has no word filter). Off until a key is set in config.js (klipyKey).
+  const GIF_TAG = '[gif] ';
+  const GIF_RE = /^\[gif\] (https:\/\/(?:[a-z0-9-]+\.)*klipy\.com\/[A-Za-z0-9\-._~\/%?=&]+)$/; // klipy.com and its subdomains only
+  const gifKey = () => ((window.POKERMON_CONFIG || {}).klipyKey || '').trim();
+  const gifOn = () => !!gifKey();
+  function gifUrl(body) { const m = GIF_RE.exec(String(body || '')); return m ? m[1] : null; }
+  function chatBody(m) { const u = gifUrl(m.body); return u ? `<img class="cgif" src="${esc(u)}" alt="GIF" loading="lazy" decoding="async">` : esc(m.body); }
+  const gif = { open: false, q: '', items: [], busy: false, err: '', seq: 0, timer: null, btn: null };
+  function gifCid() { let c = store.get('pkm-gifcid'); if (!c) { c = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('pkm-gifcid', c); } return c; }
+  // the best small picture of one KLIPY item for a size (sm or md), webp first
+  function gifPick(it, size) {
+    const f = it && (it.file || it.files); if (!f) return null;
+    for (const s of size === 'md' ? ['md', 'sm', 'hd', 'xs'] : ['sm', 'xs', 'md']) {
+      const v = f[s]; if (!v) continue;
+      for (const k of ['webp', 'gif']) { const x = v[k]; if (x && x.url && GIF_RE.test(GIF_TAG + x.url) && (GIF_TAG + x.url).length <= CHAT_MAX) return { url: x.url, w: +x.width || 0, h: +x.height || 0 }; }
+    }
+    return null;
+  }
+  function gifFetch() {
+    const q = gif.q.trim(), n = ++gif.seq;
+    const base = 'https://api.klipy.com/api/v1/' + encodeURIComponent(gifKey()) + '/gifs/' + (q ? 'search' : 'trending');
+    const qs = new URLSearchParams({ per_page: '24', rating: 'pg-13', customer_id: gifCid(), locale: 'en_US' }); if (q) qs.set('q', q);
+    gif.busy = true; gif.err = ''; gifDraw();
+    fetch(base + '?' + qs).then(r => r.ok ? r.json() : Promise.reject(new Error('GIFs are not answering right now.'))).then(j => {
+      if (n !== gif.seq) return;
+      const list = (j && j.data && (j.data.data || j.data)) || [];
+      gif.items = (Array.isArray(list) ? list : []).filter(it => !it.type || it.type === 'gif').map(it => ({ th: gifPick(it, 'sm'), send: gifPick(it, 'sm') || gifPick(it, 'md'), t: String(it.title || 'GIF').slice(0, 60) })).filter(x => x.th && x.send);
+      gif.busy = false; gifDraw();
+    }, () => { if (n !== gif.seq) return; gif.busy = false; gif.items = []; gif.err = 'GIFs are not answering right now. Try again in a moment.'; gifDraw(); });
+  }
+  function gifBtn(sheet) { return gifOn() ? `<button class="btn ghost gifbtn" type="button" title="Send a GIF" aria-label="Send a GIF" aria-expanded="${gif.open}" ${(sheet ? son : on)(gifToggle)}>GIF</button>` : ''; }
+  function gifToggle(e) { if (gif.open) gifShut(); else gifOpen(e && e.target && e.target.closest ? e.target.closest('.gifbtn') : null); }
+  function gifPanel() { let p = document.getElementById('gifpick'); if (!p) { p = document.createElement('div'); p.id = 'gifpick'; p.className = 'gifpick hidden'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Pick a GIF'); document.body.appendChild(p); } return p; }
+  function gifOpen(btn) {
+    if (!gifOn() || !chatOn(app.view)) return;
+    gif.open = true; gif.btn = btn || null;
+    const p = gifPanel();
+    p.innerHTML = `<div class="gifhead"><input id="gifq" placeholder="Search GIFs" autocomplete="off" enterkeyhint="search" maxlength="50"><button class="link gifx" aria-label="Close" type="button">✕</button></div>
+      <div id="gifgrid" class="gifgrid"></div><div class="gifby">Powered by KLIPY</div>`;
+    p.classList.remove('hidden');
+    const i = p.querySelector('#gifq'); i.value = gif.q;
+    i.oninput = () => { gif.q = i.value; clearTimeout(gif.timer); gif.timer = setTimeout(gifFetch, 350); };
+    i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(gif.timer); gifFetch(); } else if (e.key === 'Escape') gifShut(); };
+    p.querySelector('.gifx').onclick = gifShut;
+    p.querySelector('#gifgrid').onclick = e => { const b = e.target.closest('[data-gi]'); if (b) gifSend(+b.dataset.gi); };
+    gifPlace(); gifFetch();
+    document.querySelectorAll('.gifbtn').forEach(b => b.setAttribute('aria-expanded', 'true'));
+    if (desk()) { try { i.focus({ preventScroll: true }); } catch (e) { } }
+  }
+  function gifShut() {
+    gif.open = false; gif.seq++; clearTimeout(gif.timer);
+    const p = document.getElementById('gifpick'); if (p) { p.classList.add('hidden'); p.innerHTML = ''; }
+    document.querySelectorAll('.gifbtn').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  }
+  // float just above the chat's message box (the button may have been redrawn: find the one on screen)
+  function gifPlace() {
+    const p = document.getElementById('gifpick'); if (!p || !gif.open) return;
+    const b = (gif.btn && gif.btn.isConnected ? gif.btn : null) || document.querySelector('#sheet .gifbtn') || document.querySelector('#app .gifbtn');
+    const row = b && b.closest('.chatin');
+    if (!row) { gifShut(); return; }
+    const r = row.getBoundingClientRect(), w = Math.min(340, window.innerWidth - 16);
+    p.style.width = w + 'px';
+    p.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+    p.style.bottom = Math.max(8, window.innerHeight - r.top + 6) + 'px';
+  }
+  window.addEventListener('resize', gifPlace);
+  // a GIF in the chat finished loading: keep the chat pinned to the bottom if it was there
+  document.addEventListener('load', e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('cgif')) return; const box = t.closest('#chatlist'); if (box && box.scrollHeight - box.scrollTop - box.clientHeight < t.offsetHeight + 80) box.scrollTop = box.scrollHeight; }, true);
+  document.addEventListener('click', e => {
+    if (!gif.open || !e.target.closest) return;
+    if (e.target.closest('#gifpick') || e.target.closest('.gifbtn')) return;
+    gifShut();
+  });
+  document.addEventListener('keydown', e => { if (gif.open && e.key === 'Escape') gifShut(); });
+  function gifDraw() {
+    const g = document.getElementById('gifgrid'); if (!g) return;
+    if (gif.err) { g.innerHTML = `<p class="muted gifmsg">${esc(gif.err)}</p>`; return; }
+    if (gif.busy && !gif.items.length) { g.innerHTML = '<p class="muted gifmsg">Finding GIFs…</p>'; return; }
+    if (!gif.items.length) { g.innerHTML = `<p class="muted gifmsg">No GIFs for “${esc(gif.q.trim())}”.</p>`; return; }
+    g.innerHTML = gif.items.map((x, i) => `<button class="gift" type="button" data-gi="${i}" title="${esc(x.t)}" aria-label="${esc(x.t)}"${x.th.w && x.th.h ? ` style="aspect-ratio:${x.th.w}/${x.th.h}"` : ''}><img src="${esc(x.th.url)}" alt="" loading="lazy" decoding="async"></button>`).join('');
+  }
+  function gifSend(i) {
+    const x = gif.items[i]; if (!x || gchat.sending) return;
+    const err = m => { const f = $('#ferr') || $('#dferr'); if (f) f.textContent = m; };
+    gchat.sending = true; gifShut();
+    chatSend(GIF_TAG + x.send.url).then(() => { gchat.sending = false; err(''); const b = document.querySelector('#chatlist'); if (b) b.scrollTop = b.scrollHeight; },
+      e => { gchat.sending = false; err(e.message); });
+  }
   function chatHtml() {
     if (!gchat.list.length) return `<p class="muted cempty">No messages yet. Say hello to ${esc(app.view ? app.view.players[1 - app.view.me].name : 'your opponent')}.</p>`;
-    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${esc(m.body)}${chatRxHtml(m)}</div>`; }).join(''); // computers: one line each, between the two sides
+    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${chatBody(m)}${chatRxHtml(m)}</div>`; }).join(''); // computers: one line each, between the two sides
     let last = '';
     return gchat.list.map(m => {
       const mine = chatMine(m), t = chatTime(m.at), head = (mine ? 'You' : m.name) + ' · ' + t, show = head !== last; last = head; // a new sender or a new minute
-      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}${m.c && gchat.pick === m.n ? ' rxpick' : ''}"${m.c ? ` data-cm="${m.n}"` : ''}>${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb">${esc(m.body)}</div>${chatRxHtml(m)}</div>`;
+      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}${m.c && gchat.pick === m.n ? ' rxpick' : ''}"${m.c ? ` data-cm="${m.n}"` : ''}>${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb${gifUrl(m.body) ? ' cbgif' : ''}">${chatBody(m)}</div>${chatRxHtml(m)}</div>`;
     }).join('');
   }
   // Reactions in a game's chat (Dec 11): the Tavern's six (RX) on any message of a saved game, yours or theirs.
@@ -3309,8 +3401,8 @@
       if (!tell || !had || gchat.open) return;
       const fresh = rows.filter(x => x.user_id !== me && !old.some(o => rxSame(o, x))).map(x => ({ x, m: gchat.list.find(m => m.n === x.line_id) })).filter(f => f.m && chatMine(f.m)).pop();
       if (!fresh) return;
-      const r = RX.find(a => a[0] === fresh.x.kind), body = fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body;
-      toast(`${r ? r[1] : '💬'} ${fresh.m && app.view ? app.view.players[1 - app.view.me].name : 'Your opponent'} reacted to “${body}”`);
+      const r = RX.find(a => a[0] === fresh.x.kind), wb = gifUrl(fresh.m.body) ? 'your GIF' : null, body = wb || (fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body);
+      toast(`${r ? r[1] : '💬'} ${fresh.m && app.view ? app.view.players[1 - app.view.me].name : 'Your opponent'} reacted to ${wb ? body : `“${body}”`}`);
     }, () => { }); // the table isn't there yet, or the network blinked: the chat still works
   }
   function chatRxSet(row, on) { gchat.rx = gchat.rx.filter(x => !rxSame(x, row)); if (on) gchat.rx.push(row); }
@@ -3351,7 +3443,7 @@
     if (desk() && $('#dsay')) { $('#dsay').focus(); return; }
     chatSync(); gchat.open = true; chatMarkSeen();
     const tok = () => sheetTok;
-    const shut = () => { gchat.open = false; chatMarkSeen(); chatDraw(); };
+    const shut = () => { gchat.open = false; gifShut(); chatMarkSeen(); chatDraw(); };
     const send = () => {
       const i = $('#say'), e = $('#ferr'); if (!i || gchat.sending) return;
       const text = i.value;
@@ -3362,7 +3454,7 @@
     };
     openSheet(`<h3>Chat with ${esc(v.players[1 - v.me].name)}</h3>
       <div id="chatlist" class="chatlist">${chatHtml()}</div>
-      <div class="chatin"><input id="say" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button class="btn" ${son(send)}>Send</button></div>
+      <div class="chatin"><input id="say" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" enterkeyhint="send">${gifBtn(true)}<button class="btn" ${son(send)}>Send</button></div>
       <div id="ferr" class="ferr"></div>
       <button class="btn ghost" ${son(() => { shut(); closeSheet(); })}>Close</button>`, shut);
     const t0 = tok();
@@ -3386,7 +3478,7 @@
         <div id="dlog" class="dlog" title="Click for the whole game log" ${on(showLog)}>${logItems(v).slice(-6).map(logRow).join('')}</div></div>
       ${chat ? `<div class="dbox dchat">
         <div class="dchrow"><div id="chatlist" class="chatlist" aria-label="Chat with ${esc(opp)}">${chatHtml()}</div>${(t => t ? `<div class="dtom">${t}</div>` : '')(tomBtn(v))}</div>
-        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something to ${esc(opp)}" autocomplete="off" aria-label="Message ${esc(opp)}"><button class="btn" ${on(deskSend)}>Send</button></div>
+        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something to ${esc(opp)}" autocomplete="off" aria-label="Message ${esc(opp)}">${gifBtn()}<button class="btn" ${on(deskSend)}>Send</button></div>
         <div id="dferr" class="ferr"></div></div>`
       : `<div class="dbox dchat dnochat"><p class="muted">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : 'No chat in this game.'}</p></div>`}
     </div>`;
@@ -3931,7 +4023,7 @@
     const t = keeperTell(r); if (!t) return '';
     const x = s => esc(s).replace(/\[\[([^|\]]*)\|([0-9a-f-]{36})\]\]/g, '<b class="tname" data-u="$2" data-n="$1">$1</b>');
     return `<div class="tkeep${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><div class="tkhead"><span class="tkface">🍻</span><span><b>The Tavern Keeper</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
-      <div class="ttext"><p>${x(t.intro)}</p><ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>
+      <div class="ttext"><p>${x(t.intro)}</p>${t.matches.length ? `<ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>` : ''}
       ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
       ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
       ${t.notice ? `<p class="tkcrown">🔔 ${x(t.notice)}</p>` : ''}
@@ -5047,16 +5139,19 @@
   function openLibrary(tab) { setLibrary(libTab(tab), true); }
   // The Ranks tab: the player leaderboard, every character (with the card rankings), every Activity card, and the rules.
   // Signed out, the card pages keep their old look (a back link and a Play button) for people arriving from a shared link.
-  const lb = { rows: null, at: 0, err: '', busy: false };
-  // the leaderboard rows, each with that player's trophies (`trophies`) for the icons beside their name
+  // rows: this year's board (also what Find a player reads); month: this month's, null until the database has it (Dec 18)
+  const lb = { rows: null, month: null, at: 0, err: '', busy: false };
+  // which board shows, remembered on this device: 'month' or 'year'
+  const lbScope = () => store.get('pkm-lbscope') === 'year' ? 'year' : 'month';
+  // both boards, each row with that player's trophies (`trophies`) for the icons beside their name: { year, month }
   function lbFetch() {
-    return Promise.all([ACCT.leaderboard(), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
-      .then(([rows, t]) => (rows || []).map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })));
+    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
+      .then(([y, m, t]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })); return { year: add(y || []), month: add(m) }; });
   }
   function lbLoad(force) {
     if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
     lb.busy = true;
-    lbFetch().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r || []; if (!app.mode && app.page === 'ranks') render(); findPaint(); },
+    lbFetch().then(r => { lb.busy = false; lb.at = Date.now(); lb.err = ''; lb.rows = r.year; lb.month = r.month; if (!app.mode && app.page === 'ranks') render(); findPaint(); },
       e => { lb.busy = false; lb.at = Date.now(); lb.err = e.message; if (!app.mode && app.page === 'ranks') render(); findPaint(); });
   }
   // looks like a search box; tapping it opens Find a player
@@ -5083,7 +5178,7 @@
     const sub = hosting ? [['ranks', 'Players'], ['characters', 'Characters'], ['tourneys', 'Tournaments'], ['rules', 'Rules']]
       : [['ranks', 'Players'], ['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']];
     let body;
-    if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody(lb.rows, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
+    if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
     else if (page === 'tourneys') body = hostedListHtml();
     else if (hosting && page === 'characters') body = deckTabs(on, render) + libraryBody('characters', true) + `<h3 class="ptitle" id="acts">Activity cards</h3>` + activitiesHtml();
@@ -5611,8 +5706,22 @@
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
   const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' } };
+  // The leaderboard's trophies (Dec 18): the year's top three win its Chinese zodiac animal in gold, silver and bronze;
+  // the month's top player wins its star sign (one trophy, one color). Same orders as year_animal() and month_sign()
+  // in schema.sql and tools/make-trophies.py.
+  const YEAR_ANIMALS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
+  const MONTH_SIGNS = ['capricorn', 'aquarius', 'pisces', 'aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius'];
+  const cap = w => w[0].toUpperCase() + w.slice(1);
+  for (const a of YEAR_ANIMALS) TROPHIES[a] = { name: cap(a), file: 'trophy-' + a };
+  for (const g of MONTH_SIGNS) TROPHIES[g] = { name: cap(g), file: 'trophy-' + g, one: true };
+  const yearAnimal = y => YEAR_ANIMALS[(((y - 2020) % 12) + 12) % 12];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  // this year and month, Central time (the boards clear at midnight Central)
+  function boardNow() { const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number); return { y, m }; }
+  const MONTH_TROPHIES_FROM = 2027 * 12 + 1; // January 2027: the first month with a trophy
   function trophyIcon(kind, place) {
     const k = TROPHIES[kind], m = PLACE[place - 1];
+    if (k && k.one) return art(k.file, `${k.name} trophy`);
     return k && m ? art(k.file + '-' + m.toLowerCase(), `${m} ${k.name}`) : '🏆';
   }
   // how a trophy was won, read by tapping or hovering it: "2026 Christmas Tournament champion"
@@ -5620,6 +5729,11 @@
   const HELD = ['high score', 'second best score', 'third best score'];
   function trophyTip(y) {
     if (y.held) return `${y.name || 'Arcade'} ${HELD[y.place - 1] || 'high score'}: ${num(y.score || 0)}`; // "Pizza Tavern high score: 212"
+    if (y.board) { // the leaderboard's: "2026 Year of the Horse: leaderboard champion", "Top player of January 2027 (Capricorn)"
+      const [by, bm] = String(y.board).split('-').map(Number), k = TROPHIES[y.kind];
+      if (bm) return `Top player of ${MONTHS[bm - 1]} ${by}${k ? ` (${k.name})` : ''}`;
+      return `${by} Year of the ${k ? k.name : cap(yearAnimal(by))}: leaderboard ${PLACED[y.place - 1] || ''}`.trim();
+    }
     const yr = y.at ? new Date(y.at).getFullYear() + ' ' : ''; return `${yr}${y.name || 'Tournament'} ${PLACED[y.place - 1] || ''}`.trim();
   }
   // the cabinet shows only the trophies a player has won, as icons with no words
@@ -5632,7 +5746,7 @@
   function cabinetHtml(p) {
     const ts = p.trophies || [];
     return `<p class="step">Trophy Cabinet</p>
-      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament or hold an Arcade high score to earn a trophy.</p>'}`;
+      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
@@ -5896,7 +6010,10 @@
   }
   // how the leaderboard works: one list for the Ranks tab's sheet and the Rules page
   function rankRulesHtml() {
-    return `<ul class="earn"><li><b>Your rank</b> is your number of ranked wins. Ties go to the player with fewer losses.</li>
+    const a = cap(yearAnimal(boardNow().y));
+    return `<ul class="earn"><li><b>Your rank</b> is your number of ranked wins. Ties go to the player with fewer losses, then to whoever got to that many wins first.</li>
+        <li><b>Two boards:</b> this month and this year. The month clears on the 1st and the year on January 1, at midnight Central. A game counts in the month it ends.</li>
+        <li><b>Trophies:</b> the top player of each month wins that month's star sign trophy (January is Capricorn). The top three of the year win gold, silver and bronze trophies of the year's Chinese zodiac animal (${boardNow().y} is the ${a}). They're handed out at noon on the 1st, so a late result still counts, and they're yours to keep.</li>
         <li><b>Ranked games:</b> the first game you start against each player each day. A new day starts at midnight Central. If a ranked game runs past midnight, it's your ranked game for the new day too.</li>
         <li><b>Friendlies:</b> any more games you start against that player the same day (they stay friendlies even if they finish the next day), games against Tavern Regulars, and tournament games. They're saved to your match history but don't change the rankings.</li>
         <li><b>A forfeit</b> counts as a loss.</li>
@@ -5908,22 +6025,43 @@
     openSheet(`<h3><span class="lbl">${trophyIco()}How rankings work</span></h3>${rankRulesHtml()}
       <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back to leaderboard' : 'Got it'}</button>`, back);
   }
-  function showLeaderboard() {
-    const me = ACCT.uid();
-    loadSheet(`<span class="lbl">${trophyIco()}Leaderboard</span>`, lbFetch, rows => lbBody(rows, son, true));
+  // have: boards already loaded (switching between month and year doesn't load them again)
+  function showLeaderboard(have) {
+    const t = `<span class="lbl">${trophyIco()}Leaderboard</span>`;
+    if (have && have.year) { sheetH = []; openSheet(`<h3>${t}</h3>${lbBody(have, son, true)}<button class="btn ghost" ${son(closeSheet)}>Close</button>`); return; }
+    loadSheet(t, lbFetch, d => lbBody(d, son, true));
   }
   // the leaderboard table: in a sheet (sheet = true, reg = son) or on the Ranks tab (reg = on)
-  function lbBody(rows, reg, sheet) {
-    const me = ACCT.uid();
-    if (!rows.length) return '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>';
+  // The month and year boards (Dec 18): a toggle between them, and what the top of the board is playing for
+  function lbToggle(d, reg, sheet) {
+    if (!d.month) return '';
+    const sc = lbScope(), set = v => { store.set('pkm-lbscope', v); sheet ? showLeaderboard(d) : render(); };
+    return `<div class="subtabs two lbscope" role="tablist" aria-label="Which leaderboard">${[['month', 'This month'], ['year', 'This year']].map(([k, l]) =>
+      `<button class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => set(k))}>${l}</button>`).join('')}</div>`;
+  }
+  function lbPrize(scope) {
+    const { y, m } = boardNow(), ico = (k, p) => `<span class="lbprz">${trophyIcon(k, p)}</span>`;
+    if (scope === 'month') {
+      const name = `${MONTHS[m - 1]} ${y}`, next = MONTHS[m % 12] + ' 1';
+      if (y * 12 + m < MONTH_TROPHIES_FROM) return `<p class="lbprize"><b>${name}.</b> Clears on ${next}. Monthly trophies start in January: the top player of each month wins its star sign trophy.</p>`;
+      const k = MONTH_SIGNS[m - 1];
+      return `<p class="lbprize">${ico(k, 1)}<span><b>${name}.</b> The top player wins the ${TROPHIES[k].name} trophy. Clears on ${next}.</span></p>`;
+    }
+    const a = yearAnimal(y);
+    return `<p class="lbprize">${[1, 2, 3].map(p => ico(a, p)).join('')}<span><b>${y}, Year of the ${cap(a)}.</b> The top three win gold, silver and bronze ${cap(a)} trophies. Clears on January 1.</span></p>`;
+  }
+  function lbBody(d, reg, sheet) {
+    const me = ACCT.uid(), scope = d.month ? lbScope() : 'year', rows = (scope === 'month' ? d.month : d.year) || [];
+    const top = d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '';
+    if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, small, after their name: tap or hover one to read how it was won
     const lbTro = r => (r.trophies || []).length ? ` <span class="lbtros">${r.trophies.map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
-    return `<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
+    return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
-      ${me && !rows.some(r => r.id === me) ? '<p>Play a ranked game to get on the board.</p>' : ''}
+      ${me && !rows.some(r => r.id === me) ? `<p>Play a ranked game to get on the board${scope === 'month' ? ' this month' : ''}.</p>` : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
   }
   // ----- challenges: start a game with a player straight from the leaderboard -----
@@ -6115,14 +6253,17 @@
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
   const NEWS_ID = '2026-12-26-space-bar';
   // Ruston's rule: a basic summary, not every detail.
-  const NEWS = {
+  const NEWS = { // Ruston's order (Dec 20): poker hands, leaderboards, the Space Bar deck; card changes last
+    top: [
+      [null, `<b>Poker hands power up your attacks.</b> When the cards attached to a Player make a poker hand, its damaging attacks hit harder:<ul class="earn"><li>Pair: +20</li><li>Run of 3: +20</li><li>Three of a kind: +30</li><li>Suited run of 3: +30</li><li>Four of a kind: +40</li></ul>Only your best hand counts. Look for 🃏 on the card. It works in both decks.`, '🃏'],
+      [null, "<b>Two leaderboards now.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1, so everyone gets a fresh start. The year's top three win gold, silver and bronze trophies, and from January each month's top player wins one too.", '🏆'],
+    ],
     deck: [
       [null, `<b>The Space Bar deck is here.</b> ${E.SPACE.length} new sci-fi Players, with their own badges, drinks and table tops. Buy it once in the new deck shop and it's yours for good. Deal it when you challenge someone or throw down a gauntlet, and you both play it.`, '🛸'],
     ],
     added: [],   // new Players go here as ['player_id', "one-line pitch"]
     roster: [],  // renames, class moves, departures
-    rules: [
-      [null, `<b>Poker hands power up your attacks.</b> When the cards attached to a Player make a poker hand, its damaging attacks hit harder:<ul class="earn"><li>Pair: +20</li><li>Run of 3: +20</li><li>Three of a kind: +30</li><li>Suited run of 3: +30</li><li>Four of a kind: +40</li></ul>Only your best hand counts. Look for 🃏 on the card. It works in both decks.`, '🃏'],
+    rest: [
       [null, "<b>Some Players were adjusted.</b> Matchups should be closer now. Check your favorites before your next duel.", '⚖️'],
     ],
   };
@@ -6135,9 +6276,9 @@
     const sec = (title, list, fn) => list.length ? `<h4 class="rhead">${title}</h4>${list.map(fn).join('')}` : '';
     const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>
-      ${NEWS.deck.map(line).join('')}
-      <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the deck</button>
-      ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${NEWS.rules.map(line).join('')}
+      ${NEWS.top.map(line).join('')}${NEWS.deck.map(line).join('')}
+      <button class="btn alt" ${son(() => { done(); showDeckShop(); })}>🛸 Visit the deck shop</button>
+      ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${NEWS.rest.map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, () => { app.newsShut = true; }); // tapped away, not acknowledged: it is back the next time the game opens
   }

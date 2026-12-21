@@ -209,12 +209,18 @@ revoke all on function public.report_match(uuid, uuid, boolean, int, jsonb) from
 grant execute on function public.report_match(uuid, uuid, boolean, int, jsonb) to authenticated;
 
 -- 4. Read-only views the game uses --------------------------------------------
+-- The leaderboard runs by the calendar (Dec 18, 2026): `leaderboard` is this year's board and clears on Jan 1,
+-- `leaderboard_month` (section 34) is this month's and clears on the 1st. A ranked game belongs to the month and year it
+-- ENDED, Central time (the same moment that decides its ranked day). Ties: fewer losses, then whoever reached their win
+-- total first (the earlier last win), then the name. board_awards() (section 37) hands out the trophies.
+create or replace function public.board_from(p_unit text) returns timestamptz   -- the start of this year or month
+language sql stable as $$ select date_trunc(p_unit, now() at time zone 'America/Chicago') at time zone 'America/Chicago' $$;
 -- streak: how many games in a row the player has won (positive) or lost (negative), counting back from their latest
 -- pace: the player's usual time per turn in seconds. For each ranked game it is the time on their clock divided
 -- by their share of the turns; the pace is the middle one of those, so one game left overnight does not swing it.
 create or replace view public.leaderboard with (security_invoker = true) as
 select p.id, p.username,
-       count(*) filter (where m.winner = p.id and m.ranked)::int as wins,   -- first game per pair per day only
+       count(*) filter (where m.winner = p.id and m.ranked)::int as wins,   -- first game per pair per day only, this year
        count(*) filter (where m.loser = p.id and m.ranked)::int as losses,
        max(m.played_at) as last_played,
        (select (case when bool_or(q.won) filter (where q.rn = 1) then 1 else -1 end
@@ -226,9 +232,11 @@ select p.id, p.username,
        (select round((percentile_cont(0.5) within group (order by (m3.stats->'p'->(p.id::text)->>'ms')::numeric / 1000 / (m3.turns / 2.0)))::numeric, 1)
         from public.matches m3
         where p.id in (m3.winner, m3.loser) and m3.turns >= 4 and (m3.stats->'p'->(p.id::text)->>'ms') is not null) as pace,
-       p.crest
+       p.crest,
+       max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = p.id and m.ranked) as reached  -- for ties
 from public.profiles p
 join public.matches m on p.id in (m.winner, m.loser)
+where coalesce(m.ended_at, m.played_at) >= public.board_from('year')
 group by p.id, p.username, p.crest;
 
 create or replace view public.match_list with (security_invoker = true) as
@@ -730,20 +738,22 @@ as $$
 $$;
 revoke all on function public.ranked_streak(uuid) from public, anon, authenticated;
 
--- board_rank: a player's leaderboard place (same order as the leaderboard: wins, then fewest losses, then name),
+-- board_rank: a player's place on this year's leaderboard (same order: wins, fewest losses, first to get there, name),
 -- leaving out one game (p_skip) to see the board as it stood before it. Null when the player is not on the board.
 create or replace function public.board_rank(p_user uuid, p_skip uuid default null)
 returns int
 language sql stable security definer set search_path = public
 as $$
   with m0 as (
-    select m.* from public.matches m where p_skip is null or m.game_id <> p_skip),
+    select m.* from public.matches m where (p_skip is null or m.game_id <> p_skip)
+      and coalesce(m.ended_at, m.played_at) >= public.board_from('year')),   -- this year's board (Dec 18)
   lb as (
     select p.id, p.username,
            count(*) filter (where m0.winner = p.id and m0.ranked) as wins,
-           count(*) filter (where m0.loser = p.id and m0.ranked) as losses
+           count(*) filter (where m0.loser = p.id and m0.ranked) as losses,
+           max(coalesce(m0.ended_at, m0.played_at)) filter (where m0.winner = p.id and m0.ranked) as reached
     from public.profiles p join m0 on p.id in (m0.winner, m0.loser) group by p.id, p.username),
-  r as (select id, row_number() over (order by wins desc, losses asc, username asc)::int as rk from lb)
+  r as (select id, row_number() over (order by wins desc, losses asc, reached asc nulls last, username asc)::int as rk from lb)
   select rk from r where id = p_user;
 $$;
 revoke all on function public.board_rank(uuid, uuid) from public, anon, authenticated;
@@ -1045,6 +1055,25 @@ revoke all on public.trophies from anon, authenticated;
 grant select on public.trophies to anon, authenticated;
 -- no insert/update/delete policies: only tourney_trophies() can hand out a trophy
 
+-- The leaderboard's trophies (Dec 18, 2026), handed out by board_awards() (section 37) once a year or month is over.
+-- A year: gold, silver and bronze of that year's Chinese zodiac animal (2026 the horse). A month: one trophy, the
+-- top player of the month, with that month's star sign (January Capricorn). Kept forever.
+create table if not exists public.board_trophies (
+  period text not null check (period ~ '^[0-9]{4}(-[0-9]{2})?$'),  -- '2026' (a year) or '2027-01' (a month)
+  place smallint not null check (place between 1 and 3),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null,                                              -- 'horse', 'capricorn' ...
+  wins int not null, losses int not null,                          -- their record on that board
+  earned_at timestamptz not null default now(),
+  primary key (period, place)
+);
+create index if not exists board_trophies_user on public.board_trophies (user_id);
+alter table public.board_trophies enable row level security;
+drop policy if exists "board trophies are public" on public.board_trophies;
+create policy "board trophies are public" on public.board_trophies for select using (true);
+revoke all on public.board_trophies from anon, authenticated;
+grant select on public.board_trophies to anon, authenticated;
+
 -- The Arcade's high score trophies (the rest of the Arcade is section 26; this part sits here because
 -- player_profile() below reads it). Every game started on a machine is a row in arcade_plays, and its score is
 -- written once when the game ends (arcade_score, section 26). The three players with the best scores on a
@@ -1110,7 +1139,7 @@ returns jsonb
 language sql stable security definer set search_path = public
 as $$
   with lb as (
-    select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, username asc) as rank from public.leaderboard
+    select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, reached asc nulls last, username asc) as rank from public.leaderboard
   )
   select jsonb_build_object(
     'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest, 'fav_beer', p.fav_beer,
@@ -1132,7 +1161,9 @@ as $$
     'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
     'trophies', coalesce((select jsonb_agg(jsonb_build_object('kind', y.kind, 'place', y.place, 'name', t.name, 'at', y.earned_at) order by y.earned_at desc, y.place)
                           from public.trophies y join public.tourneys t on t.id = y.tourney where y.user_id = p.id), '[]'::jsonb)
-                || public.arcade_trophies(p.id),  -- the Trophy Cabinet: tournament trophies are kept, arcade trophies only while held
+                || coalesce((select jsonb_agg(jsonb_build_object('kind', b.kind, 'place', b.place, 'board', b.period, 'at', b.earned_at) order by b.period desc, b.place)
+                             from public.board_trophies b where b.user_id = p.id), '[]'::jsonb)   -- the leaderboard's (Dec 18)
+                || public.arcade_trophies(p.id),  -- the Trophy Cabinet: tournament and leaderboard trophies are kept, arcade trophies only while held
     'vs', case when auth.uid() is not null and auth.uid() <> p.id then jsonb_build_object(
       'wins', (select count(*) from public.matches x where x.winner = auth.uid() and x.loser = p.id),
       'losses', (select count(*) from public.matches x where x.loser = auth.uid() and x.winner = p.id)) end)
@@ -4229,3 +4260,112 @@ end $$;
 
 -- tournament games made before games.txmas existed were all the Christmas Tournament's
 update public.games set txmas = true where not txmas and tourney in (select id from public.tourneys where trophy = 'xmas');
+
+-- 37. Monthly and yearly leaderboards, and their trophies (Dec 18, 2026) --------------------------------------------
+-- This month's board, the same shape as this year's (section 4). Clears on the 1st, Central time.
+create or replace view public.leaderboard_month with (security_invoker = true) as
+select l.id, l.username,
+       count(*) filter (where m.winner = l.id and m.ranked)::int as wins,
+       count(*) filter (where m.loser = l.id and m.ranked)::int as losses,
+       max(m.played_at) as last_played, l.streak, l.pace, l.crest,
+       max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = l.id and m.ranked) as reached
+from public.leaderboard l
+join public.matches m on l.id in (m.winner, m.loser)
+where coalesce(m.ended_at, m.played_at) >= public.board_from('month')
+group by l.id, l.username, l.streak, l.pace, l.crest;
+grant select on public.leaderboard_month to anon, authenticated;
+
+-- the top of the board for [p_from, p_to): players with at least one ranked win, in the leaderboard's order
+create or replace function public.board_top(p_from timestamptz, p_to timestamptz, p_n int)
+returns table (place int, user_id uuid, wins int, losses int)
+language sql stable security definer set search_path = public
+as $$
+  select q.place, q.id, q.w, q.l from (
+    select row_number() over (order by w desc, l asc, reached asc, username asc)::int as place, id, w, l from (
+      select p.id, p.username,
+             count(*) filter (where m.winner = p.id)::int as w, count(*) filter (where m.loser = p.id)::int as l,
+             max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = p.id) as reached
+      from public.profiles p join public.matches m on p.id in (m.winner, m.loser)
+      where m.ranked and coalesce(m.ended_at, m.played_at) >= p_from and coalesce(m.ended_at, m.played_at) < p_to
+      group by p.id, p.username) s
+    where w > 0) q
+  where q.place <= p_n order by q.place;
+$$;
+revoke all on function public.board_top(timestamptz, timestamptz, int) from public, anon, authenticated;
+
+-- the year's animal (2020 the rat ... 2026 the horse, 2027 the goat) and the month's star sign (the one covering most of it)
+create or replace function public.year_animal(y int) returns text language sql immutable as $$
+  select (array['rat','ox','tiger','rabbit','dragon','snake','horse','goat','monkey','rooster','dog','pig'])[((y - 2020) % 12 + 12) % 12 + 1] $$;
+create or replace function public.month_sign(mo int) returns text language sql immutable as $$
+  select (array['capricorn','aquarius','pisces','aries','taurus','gemini','cancer','leo','virgo','libra','scorpio','sagittarius'])[mo] $$;
+
+-- The Tavern Keeper's word when a month or a year is over (Dec 18): the facts for one Tavern line of kind 'keeper'
+-- (type 'board'); recap.js says it. The top three, who played the most, the best record over 5+ games, how many games,
+-- and for a year, each month's winner.
+create or replace function public.board_recap_data(p_period text, p_from timestamptz, p_to timestamptz)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+  with g as (select m.* from public.matches m
+             where m.ranked and coalesce(m.ended_at, m.played_at) >= p_from and coalesce(m.ended_at, m.played_at) < p_to),
+  pl as (select p.id, p.username as name, count(*) filter (where g.winner = p.id)::int as wins, count(*) filter (where g.loser = p.id)::int as losses
+         from public.profiles p join g on p.id in (g.winner, g.loser) group by p.id, p.username)
+  select jsonb_build_object('type', 'board', 'period', p_period,
+    'kind', (select b.kind from public.board_trophies b where b.period = p_period limit 1),
+    'top', coalesce((select jsonb_agg(jsonb_build_object('id', t.user_id, 'name', p.username, 'place', t.place, 'wins', t.wins, 'losses', t.losses) order by t.place)
+                     from public.board_top(p_from, p_to, 3) t join public.profiles p on p.id = t.user_id), '[]'::jsonb),
+    'busy', (select jsonb_build_object('id', id, 'name', name, 'n', wins + losses) from pl order by wins + losses desc, wins desc, name limit 1),
+    'sharp', (select jsonb_build_object('id', id, 'name', name, 'wins', wins, 'losses', losses) from pl where wins + losses >= 5
+              order by wins::numeric / (wins + losses) desc, wins desc, name limit 1),
+    'games', (select count(*) from g), 'players', (select count(*) from pl),
+    'months', case when p_period !~ '-' then (select jsonb_agg(jsonb_build_object('period', b.period, 'id', b.user_id, 'name', p.username) order by b.period)
+                   from public.board_trophies b join public.profiles p on p.id = b.user_id where b.period like p_period || '-%' and b.place = 1) end);
+$$;
+revoke all on function public.board_recap_data(text, timestamptz, timestamptz) from public, anon, authenticated;
+
+-- Hands out the trophies of every year and month that is over: the year's top three from 2026, the month's top player
+-- from January 2027. It waits until noon Central on the 1st, so a game that ended just before midnight and was saved
+-- late still counts. Once handed out, a trophy is kept, and the Tavern Keeper announces it (months first, then the year).
+-- Safe to run any time: run by pg_cron every 15 minutes.
+drop function if exists public.board_awards();  -- the first draft took no argument
+create or replace function public.board_awards(p_now timestamptz default now()) returns int  -- p_now: for testing
+language plpgsql security definer set search_path = public
+as $$
+declare
+  now_c timestamp := p_now at time zone 'America/Chicago';
+  done int := 0;
+  y int; mo date; t0 timestamptz; t1 timestamptz;
+begin
+  for mo in select generate_series(date '2027-01-01', (date_trunc('month', now_c) - interval '1 month')::date, interval '1 month')::date loop
+    t0 := mo::timestamp at time zone 'America/Chicago';
+    t1 := (mo + interval '1 month')::timestamp at time zone 'America/Chicago';
+    if p_now < t1 + interval '12 hours' or exists (select 1 from public.board_trophies where period = to_char(mo, 'YYYY-MM')) then continue; end if;
+    insert into public.board_trophies (period, place, user_id, kind, wins, losses)
+      select to_char(mo, 'YYYY-MM'), b.place, b.user_id, public.month_sign(extract(month from mo)::int), b.wins, b.losses
+      from public.board_top(t0, t1, 1) b
+      on conflict do nothing;
+    if found then
+      insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', public.board_recap_data(to_char(mo, 'YYYY-MM'), t0, t1));
+    end if;
+    done := done + 1;
+  end loop;
+  for y in 2026 .. extract(year from now_c)::int - 1 loop
+    t0 := make_timestamp(y, 1, 1, 0, 0, 0) at time zone 'America/Chicago';
+    t1 := make_timestamp(y + 1, 1, 1, 0, 0, 0) at time zone 'America/Chicago';
+    if p_now < t1 + interval '12 hours' or exists (select 1 from public.board_trophies where period = y::text) then continue; end if;
+    insert into public.board_trophies (period, place, user_id, kind, wins, losses)
+      select y::text, b.place, b.user_id, public.year_animal(y), b.wins, b.losses from public.board_top(t0, t1, 3) b
+      on conflict do nothing;
+    if found then
+      insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', public.board_recap_data(y::text, t0, t1));
+    end if;
+    done := done + 1;
+  end loop;
+  return done;
+end $$;
+revoke all on function public.board_awards(timestamptz) from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'board-awards';
+    perform cron.schedule('board-awards', '*/15 * * * *', 'select public.board_awards()');
+  end if;
+end $$;

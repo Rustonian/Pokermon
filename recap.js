@@ -5,6 +5,8 @@
 //
 // Each match is one plain line, no jokes (Ruston, Dec 16; a Matchup of the day with jokes was tried and dropped that day).
 // tell(facts, E) -> { head, intro, matches: [text], stats: [[label, text]], gone, notice, next: [text], crown }
+// A line with facts.type 'board' is her word on a finished month or year of the leaderboard (Dec 18): who topped it,
+// who came close, who played the most, and the trophy. Short and sweet, recognition only (Ruston, Dec 18).
 // In the texts, [[name|id]] is a player (the app makes it a tappable name). Everything else is plain text.
 (function (root) {
   'use strict';
@@ -34,7 +36,43 @@
     const first = (d.payouts || []).find(p => p.place === 1);
     return Object.assign(base, { head: 'A champion', intro: `${name} is over.`, crown: `${who(d.champion)} wins ${name}${first ? ` and takes ${first.coins} coins` : ''}.${pay ? ` Also paid: ${pay}.` : ''}` });
   }
+  // ---- the leaderboard: a month or a year is over (board_awards() in section 37 of schema.sql)
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const ANIMALS = ['Rat', 'Ox', 'Tiger', 'Rabbit', 'Dragon', 'Snake', 'Horse', 'Goat', 'Monkey', 'Rooster', 'Dog', 'Pig'];
+  const BOARD_INTRO = [
+    'Mugs down a moment. The board has been read and the chalk wiped.',
+    'Gather in. Before the slate is cleaned, credit where it is due.',
+    'I keep a tally behind the bar, you know. Here is how it ended.',
+    'Quiet now. The Keeper has names to read.',
+  ];
+  const cap1 = w => w ? w[0].toUpperCase() + w.slice(1) : '';
+  function tellBoard(d) {
+    const who = p => (p && p.id ? `[[${p.name}|${p.id}]]` : p ? p.name : 'nobody');
+    const rec = p => `${p.wins} win${p.wins === 1 ? '' : 's'}, ${p.losses} loss${p.losses === 1 ? '' : 'es'}`;
+    const [y, mo] = String(d.period || '').split('-').map(Number), top = d.top || [], a = top[0], K = cap1(d.kind);
+    const stats = [], add = (k, v) => { if (v) stats.push([k, v]); };
+    if (mo) {
+      add('Top player', a && `${who(a)}, ${rec(a)}`);
+      add('Close behind', top.slice(1).map(p => `${who(p)} (${p.wins}-${p.losses})`).join(' and '));
+    } else {
+      ['Gold', 'Silver', 'Bronze'].forEach((k, i) => add(k, top[i] && `${who(top[i])}, ${rec(top[i])}`));
+      add('Monthly winners', (d.months || []).map(m => `${MONTHS[+m.period.slice(5) - 1].slice(0, 3)} ${who(m)}`).join(', '));
+    }
+    add('Busiest at the tables', d.busy && `${who(d.busy)}, ${d.busy.n} ranked games`);
+    add('Sharpest', d.sharp && d.sharp.id !== (a && a.id) && `${who(d.sharp)}, won ${Math.round(100 * d.sharp.wins / (d.sharp.wins + d.sharp.losses))}% of ${d.sharp.wins + d.sharp.losses}`);
+    add('Ranked games', d.games && `${d.games} between ${d.players} players`);
+    const nextMonth = MONTHS[(mo || 12) % 12];
+    return {
+      head: mo ? `${MONTHS[mo - 1]} ${y} · The month's end` : `${y} · The year's end`,
+      intro: BOARD_INTRO[hash(String(d.period)) % BOARD_INTRO.length], matches: [], stats, gone: '', next: [],
+      crown: !a ? '' : mo ? `The ${K} trophy goes to ${who(a)}, top player of ${MONTHS[mo - 1]}. Mugs up!`
+        : `${who(a)} is the champion of ${y} and takes the gold ${K}.${top[1] ? ` Silver to ${who(top[1])}` : ''}${top[2] ? `, bronze to ${who(top[2])}` : ''}${top[1] ? '.' : ''} Mugs up for ${top.length > 1 ? 'all of you' : 'the champion'}!`,
+      notice: mo ? `The board is clean for ${nextMonth}. The first ranked win takes the top spot.`
+        : `A new year and a clean board. ${y + 1} is the Year of the ${ANIMALS[(((y + 1 - 2020) % 12) + 12) % 12]}.`,
+    };
+  }
   function tell(d, E) {
+    if (d && d.type === 'board') return tellBoard(d);
     if (d && d.hosted) return hostedTell(d);
     const who = p => (p && p.id ? `[[${p.name}|${p.id}]]` : p ? p.name : 'nobody');
     const mins = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'under a minute' : m === 1 ? 'a minute' : m < 90 ? m + ' minutes' : (Math.round(m / 6) / 10) + ' hours'; };
