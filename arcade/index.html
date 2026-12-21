@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="arcade.css?v=3">
+<link rel="stylesheet" href="arcade.css?v=4">
 </head>
 <body>
 <main id="arcade">
@@ -55,11 +55,34 @@
       </div>
       <p class="hint" aria-live="polite"></p>
     </article>
+
+    <article class="cab lab" data-machine="labyrinth">
+      <div class="marquee"><b>Magic</b><small>Labyrinth</small></div>
+      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><div class="hs" aria-live="off"><small>High scores</small><div class="board"></div></div></div>
+      <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
+      <div class="door">
+        <div class="slot" aria-hidden="true"><i></i><span class="drop"></span></div>
+        <div class="led"><small>Credits</small><b class="n">--</b></div>
+      </div>
+      <div class="acts">
+        <button class="act coin" type="button" disabled></button>
+        <a class="act play off" href="../tavern/magic-labyrinth/" aria-disabled="true">Play</a>
+      </div>
+      <p class="hint" aria-live="polite"></p>
+    </article>
+    <a class="doorway" href="../?tavern=1" aria-label="Back to the Tavern">
+      <div class="plaque"><b>The Tavern</b><small>This way</small></div>
+      <div class="portal" aria-hidden="true">
+        <span class="frame"><span class="leaf"><span class="win"></span><span class="band t"></span><span class="band b"></span><span class="ring"></span></span></span>
+        <span class="spill"></span>
+      </div>
+      <span class="go">◀ Back to the Tavern</span>
+    </a>
   </section>
 
 </main>
 <script src="../config.js?v=1"></script>
-<script src="cabinet.js?v=7"></script>
-<script src="arcade.js?v=3"></script>
+<script src="cabinet.js?v=8"></script>
+<script src="arcade.js?v=5"></script>
 </body>
 </html>

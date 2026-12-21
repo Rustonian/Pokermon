@@ -3479,7 +3479,7 @@
     return out;
   }
   // a high score on an Arcade machine (arcade_score() in schema.sql posts it). The machine's name leads there
-  const ARCS = { trebuchet: { name: 'Trebuchet of the Dead', trophy: 'zombie' }, pizza: { name: 'Pizza Tavern', trophy: 'beer' } };
+  const ARCS = { trebuchet: { name: 'Trebuchet of the Dead', trophy: 'zombie' }, pizza: { name: 'Pizza Tavern', trophy: 'beer' }, labyrinth: { name: 'Magic Labyrinth', trophy: 'minotaur' } };
   function tavScore(d, nm) {
     const m = ARCS[d.machine] || { name: 'an Arcade machine' }, pts = `<span class="tbadge">${num(d.score || 0)}</span>`;
     const at = m.trophy && arcadeOk() ? `<button class="link tarc" data-arc="${MACHINE[m.trophy]}" title="Play ${esc(m.name)}">${esc(m.name)}</button>` : esc(m.name);
@@ -5111,10 +5111,10 @@
   // ---------- the Trophy Cabinet ----------
   // Trophies are won in tournaments (section 10 of supabase/schema.sql) and are kept apart from badges.
   // A tournament's `trophy` names its set here; places are 1 gold, 2 silver, 3 bronze.
-  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern) go to the three best scores on a
+  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth) go to the three best scores on a
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' } };
+  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' } };
   function trophyIcon(kind, place) {
     const k = TROPHIES[kind], m = PLACE[place - 1];
     return k && m ? art(k.file + '-' + m.toLowerCase(), `${m} ${k.name}`) : '🏆';
@@ -5128,7 +5128,7 @@
   }
   // the cabinet shows only the trophies a player has won, as icons with no words
   // an Arcade trophy also knows its machine, so its tip can lead there ("Think you can beat it?")
-  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/' };
+  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/', minotaur: 'tavern/magic-labyrinth/' };
   function trophyTile(y, mine) {
     const tip = esc(trophyTip(y)), go = y.held && MACHINE[y.kind];
     return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}"${go ? ` data-go="${go}" data-gotext="${mine ? 'Go defend it' : 'Think you can beat it?'}"` : ''}>${trophyIcon(y.kind, y.place)}</span>`;

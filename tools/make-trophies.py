@@ -4,15 +4,15 @@ and stood on a small plinth, so a trophy mug never looks like a draught in someo
 
     python3 tools/make-trophies.py
 
-Reads emoji/1f9df.svg (zombie) and emoji/1f37a.svg (beer) and writes
-emoji/trophy-zombie-{gold,silver,bronze}.svg and emoji/trophy-beer-{gold,silver,bronze}.svg.
+Reads emoji/1f9df.svg (zombie), emoji/1f37a.svg (beer) and emoji/1f402.svg (the Minotaur's head with its nose
+ring, Magic Labyrinth, Dec 20) and writes emoji/trophy-{zombie,beer,minotaur}-{gold,silver,bronze}.svg.
 Every color in the icon is swapped for the metal's shade of the same brightness. Run it again after
 changing either icon. The Christmas tree trophies (trophy-xmas-*) are not made here.
 """
 import os, re
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'emoji')
-SOURCES = {'zombie': '1f9df', 'beer': '1f37a'}
+SOURCES = {'zombie': '1f9df', 'beer': '1f37a', 'minotaur': '1f402'}
 # dark, middle, light: the same metals as the Christmas tree trophies
 METALS = {
     'gold': ('#5a3606', '#dda320', '#fff6a8'),
@@ -49,6 +49,12 @@ def cast(svg, metal):
 def build(kind, metal):
     svg = open(os.path.join(ROOT, SOURCES[kind] + '.svg'), encoding='utf8').read()
     inner = re.search(r'<svg[^>]*>(.*)</svg>\s*$', svg, re.S).group(1)
+    # most icons are drawn on a 32 x 32 grid; the Minotaur's head is cut down to its own viewBox, so it is fitted
+    # into the same box the others fill (23 units square, from 4.6, -0.4)
+    vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
+    k = 23 / max(vb[2], vb[3])
+    place = 'translate(%.3f %.3f) scale(%.4f)' % (4.6 - vb[0] * k, -0.4 - vb[1] * k, k)
+    if vb == [0, 0, 32, 32]: place = 'translate(4.6 -.4) scale(.72)'  # the zombie and beer, exactly as before
     pre = 't' + kind[0] + metal[0]                     # ids of their own, in case two trophies ever share a page inline
     inner = re.sub(r'id="', 'id="' + pre, inner)
     inner = re.sub(r'url\(#', 'url(#' + pre, inner)
@@ -61,7 +67,7 @@ def build(kind, metal):
         f'<rect x="11.5" y="27.2" width="9" height=".8" rx=".4" fill="{l}"/>'
         f'<path fill="{d}" d="M9.6 23.6h12.8v-1.1H9.6z"/>')
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-            f'<g transform="translate(4.6 -.4) scale(.72)">{inner}</g>{plinth}</svg>')
+            f'<g transform="{place}">{inner}</g>{plinth}</svg>')
 
 
 for kind in SOURCES:
