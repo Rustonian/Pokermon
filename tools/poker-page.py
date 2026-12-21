@@ -26,6 +26,7 @@ DUEL = {
     'prompts': fn('renderPrompt') + const('const isSay = ') + const('const ACT_LINES = ') + const('const isActPlay = ') + fn('logLine'),
     'moves': part('  function pcEl(owner, iid)', h + 'pick your team ----------') + fn('flyIn') + fn('pickArena'),
     'hand': sub(part(h + 'playing cards ----------', h + 'attack / retreat / end ----------'), ('function actTargets(', 'function duelTargets('), ('function playActOn(', 'function duelPlayOn('), ('E.act(v, card.k)', 'actDef(v, card.k)'), ('E.act(v, a.k)', 'actDef(v, a.k)')),
+    'tomatoes': fn('tomLayer') + const('const calm = ') + sub(fn('tomFly'), ("side === 'opp'", "side !== 'mine'"), ("'emoji/1f345.svg'", "iconSrc('1f345')")) + part('  const SPLAT_SVG = ', '  function tomSplat(') + fn('tomSplat') + fn('tomTick'),
     'turn': fn('doRetreat') + fn('doHeartDraw') + fn('confirmEnd'),
 }
 src = read('poker/table.src.js')
@@ -36,7 +37,7 @@ m = json.loads(re.search(r'var MAP = (\{.*?\});', read('emoji.js')).group(1))
 open('poker/icons.js', 'w', encoding='utf8').write("// The game's own icons for the poker table: emoji -> picture (made from MAP in emoji.js by tools/poker-page.py)\nvar ICON_MAP = " + json.dumps(m, ensure_ascii=False) + ';\nvar ICON_DATA = {};\n')
 if len(sys.argv) > 1:
     js = "const D=require('./data.js');console.log(JSON.stringify(D.PLAYERS.filter(p=>!p.event).concat(D.ACTIVITIES).map(x=>x.icon)))"
-    text = ''.join(json.loads(subprocess.check_output(['node', '-e', js]))) + src
+    text = ''.join(json.loads(subprocess.check_output(['node', '-e', js]))) + src + '\U0001f4ac' # E.SAY, the chat balloon
     text = text.replace('\ufe0f', ''); codes = set()
     for k in sorted(m, key=len, reverse=True):
         if k in text: codes.add(m[k]); text = text.replace(k, ' ')

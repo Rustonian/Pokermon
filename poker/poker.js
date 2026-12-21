@@ -19,7 +19,7 @@
     return { v: 1, seats: [null, null, null, null], phase: 'wait', hand: 0, dealer: -1, pot: 0, carry: 0, bet: null, turn: null, t: {}, turnNo: 0,
       deck: [], discard: [], actDeck: [], actDiscard: [], pending: [], log: [], logN: 0, seq: 0, fx: null, ko1: false, out1: false, resume: null, result: null };
   }
-  function say(T, msg, only) { T.log.push(only == null ? { n: ++T.logN, m: msg } : { n: ++T.logN, m: msg, only }); if (T.log.length > 120) T.log.shift(); }
+  function say(T, msg, only) { msg = msg.replace(/^everyone wins! All of (.*)'s Players are knocked out\.$/, '$1 is out of the hand.'); T.log.push(only == null ? { n: ++T.logN, m: msg } : { n: ++T.logN, m: msg, only }); if (T.log.length > 120) T.log.shift(); }
   const each = (T, f) => T.seats.map((s, i) => [s, i]).filter(([s, i]) => s && f(s, i)).map(x => x[1]);
   const active = T => each(T, s => s.in && !s.folded && !s.out);           // still playing this hand
   const standing = P => [P.arena, ...P.bench].filter(Boolean);
@@ -30,7 +30,7 @@
   function sit(T, i, who) {
     const s0 = T.seats[i]; if (s0 && s0.leaving && s0.name === who.name) { s0.leaving = false; s0.missed = 0; say(T, `${who.name} sits back down.`); return null; } // back before the hand was over
     if (s0) return 'That seat is taken.';
-    T.seats[i] = { name: who.name, bot: !!who.bot, coins: who.coins, in: false, folded: false, out: false, paid: 0, missed: 0, P: null };
+    T.seats[i] = { name: who.name, bot: !!who.bot, coins: who.coins, in: false, folded: false, out: false, paid: 0, missed: 0, P: null, start: who.start == null ? who.coins : who.start, wins: who.wins || 0 }; // start and wins: how the sitting is going
     say(T, `${who.name} sits down.`); return null;
   }
   function stand(T, i, rng) {
@@ -104,7 +104,7 @@
     return true;
   }
   function win(T, i, how) {
-    const s = T.seats[i]; s.coins += T.pot; T.result = { win: i, pot: T.pot, how }; T.phase = 'done'; T.bet = null; T.pending = [];
+    const s = T.seats[i]; s.coins += T.pot; s.wins = (s.wins || 0) + 1; T.result = { win: i, pot: T.pot, how }; T.phase = 'done'; T.bet = null; T.pending = [];
     say(T, `${s.name} wins the pot: ${T.pot} coins.`); T.pot = 0;
   }
   function nextTurn(T, rng) {
@@ -283,6 +283,12 @@
     const s = T.seats[p]; if (!s && a.type !== 'deal') return 'Take a seat first.';
     if (a.type === 'stand') return stand(T, p, rng);
     if (a.type === 'deal') { if (T.phase !== 'wait' && T.phase !== 'done') return 'A hand is being played.'; deal(T, rng); return null; }
+    if (a.type === 'say') { // table talk: anyone sitting down, at any time
+      const m = Array.from(String(a.text == null ? '' : a.text).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, E.SAY_MAX).join('');
+      if (!m) return 'Type a message first.';
+      T.chatN = (T.chatN || 0) + 1; (T.chat = T.chat || []).push({ n: T.chatN, seat: p, name: s.name, m }); if (T.chat.length > 60) T.chat.shift();
+      say(T, `${E.SAY} ${s.name}: ${m}`); return null;
+    }
     if (a.type === 'timeout') return timeout(T, p, rng);
     if (T.phase === 'bet') {
       if (a.type !== 'bet') return 'Stay or fold first.';

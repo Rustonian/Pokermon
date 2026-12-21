@@ -7,7 +7,7 @@
   const ME = 0, TURN = 60, COIN = '🪙';
   const REGULARS = ['SirFlagon', 'OldMags', 'Turnip_Knight', 'ThimbleWitch', 'BrotherHops', 'goblinbreath', 'LadyPumpernickel', 'Mudfoot', 'BardOfBadLuck', 'Wobbly_Wat'];
   let S = { T: null, foes: 2, purse: 20, clock: true, fast: false, name: 'Ruston' }; // everything worth keeping
-  const app = { mode: 'poker', fly: [], betN: 0, paidHand: 0, view: null, seat: 0, sel: new Set(), fresh: new Set(), order: {}, prev: null, coin: null, pick: null, box: null, hits: null, ovKey: '', autoTm: null, logN: null, map: null };
+  const app = { mode: 'poker', fly: [], betN: 0, paidHand: 0, outs: {}, snap: null, strip: null, aim: false, says: {}, chatSeen: 0, view: null, seat: 0, sel: new Set(), fresh: new Set(), order: {}, prev: null, coin: null, pick: null, box: null, hits: null, ovKey: '', autoTm: null, logN: null, map: null };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const desk = () => false, arcadeOk = () => false, xs = t => t, DEAL_GAP = 230;
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -772,6 +772,88 @@
     }
     act({ type: 'endTurn' });
   }
+  const tom = { last: 0, live: [], raf: 0 }, armed = () => false;
+  // ---- from app.js: tomatoes ----
+  function tomLayer() {
+    let l = document.getElementById('tomlayer');
+    if (!l) { l = document.createElement('div'); l.id = 'tomlayer'; l.setAttribute('aria-hidden', 'true'); document.body.appendChild(l); }
+    return l;
+  }
+  const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  function tomFly(side, from) {
+    const card = tomCard(side); if (!card) return;
+    if (tom.live.length > 8) { const old = tom.live.shift(); old.el.remove(); } // keep it light
+    const spot = { fx: 0.28 + Math.random() * 0.44, fy: 0.16 + Math.random() * 0.3, rot: Math.random() * 360, size: 0.5 + Math.random() * 0.14 };
+    if (armed(app.view)) return mslFly(side, from, spot);
+    SFX.play('toss');
+    if (calm() || !from) { tomSplat(side, spot); return; }
+    const t = document.createElement('img');
+    t.src = iconSrc('1f345'); t.alt = ''; t.className = 'tomfly';
+    tomLayer().appendChild(t);
+    const dur = side !== 'mine' ? 520 : 600, t0 = performance.now(), spin = (Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 300);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      const c = tomCard(side);
+      if (!c) { t.remove(); return; }
+      const r = c.getBoundingClientRect(), tx = r.left + r.width * spot.fx, ty = r.top + r.height * spot.fy;
+      const arc = Math.min(160, Math.hypot(tx - from.x, ty - from.y) * 0.45);
+      const x = from.x + (tx - from.x) * k, y = from.y + (ty - from.y) * k - arc * 4 * k * (1 - k);
+      const s = side !== 'mine' ? 1.15 - 0.35 * k : 0.85 + 0.5 * k; // shrinks flying away from you, grows flying at you
+      t.style.transform = `translate(${x - 18}px, ${y - 18}px) rotate(${spin * k}deg) scale(${s})`;
+      if (k < 1) requestAnimationFrame(step); else { t.remove(); tomSplat(side, spot); }
+    };
+    requestAnimationFrame(step);
+  }
+  const SPLAT_SVG = (id, rot) => `<svg viewBox="-60 -60 120 150" class="splatsvg"><defs><radialGradient id="tg${id}" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ff6b4a"/><stop offset=".55" stop-color="#e5322b"/><stop offset="1" stop-color="#a8151b"/></radialGradient></defs>
+    <g class="drips" fill="url(#tg${id})"><path d="M-22 8 q4 0 5 10 l1 22 q0 8 -6 8 q-6 0 -5 -8 l1 -22 q1 -10 4 -10z"/><path d="M6 12 q4 0 4 9 l1 34 q0 8 -6 8 q-6 0 -5 -8 l1 -34 q1 -9 5 -9z"/><path d="M27 2 q3 0 4 7 l1 14 q0 6 -5 6 q-5 0 -4 -6 l1 -14 q1 -7 3 -7z"/></g>
+    <g transform="rotate(${rot.toFixed(0)})"><path fill="url(#tg${id})" d="M0 -38 C12 -40 14 -28 24 -30 C38 -33 44 -20 36 -10 C30 -3 46 2 40 14 C34 26 20 18 12 26 C4 34 -8 32 -12 22 C-16 12 -32 22 -38 10 C-44 -2 -30 -6 -34 -16 C-38 -28 -24 -34 -16 -28 C-10 -24 -10 -37 0 -38Z"/>
+    <circle cx="44" cy="-26" r="6" fill="#e5322b"/><circle cx="-46" cy="-22" r="4.5" fill="#e5322b"/><circle cx="-40" cy="30" r="5" fill="#d42a25"/><circle cx="50" cy="20" r="3.5" fill="#d42a25"/><circle cx="18" cy="-48" r="3.5" fill="#e5322b"/>
+    <g fill="#ffe9a8" opacity=".9"><ellipse cx="-12" cy="-8" rx="3" ry="1.8" transform="rotate(30 -12 -8)"/><ellipse cx="6" cy="2" rx="3" ry="1.8" transform="rotate(-20 6 2)"/><ellipse cx="14" cy="-14" rx="3" ry="1.8" transform="rotate(60 14 -14)"/><ellipse cx="-4" cy="12" rx="3" ry="1.8"/><ellipse cx="-22" cy="-2" rx="2.6" ry="1.6" transform="rotate(-40 -22 -2)"/></g>
+    <ellipse cx="-10" cy="-20" rx="9" ry="5" fill="#fff" opacity=".35" transform="rotate(-25 -10 -20)"/>
+    <path d="M-4 -12 l4 -7 l3 7 l7 -2 l-5 6 l6 4 l-8 0 l-2 7 l-3 -7 l-7 2 l5 -6 l-6 -4z" fill="#5fae2e" opacity=".95"/></g></svg>`;
+  let splatN = 0;
+  function tomSplat(side, spot) {
+    const card = tomCard(side); if (!card) return;
+    SFX.play('splat');
+    card.classList.remove('tomhit'); void card.offsetWidth; card.classList.add('tomhit');
+    const box = document.createElement('div'); box.className = 'tombox';
+    const sp = document.createElement('div'); sp.className = 'splat'; sp.innerHTML = SPLAT_SVG(++splatN, spot.rot);
+    box.appendChild(sp);
+    for (let i = 0; i < 7; i++) { // droplets flying off
+      const d = document.createElement('i'); d.className = 'tomdrop';
+      const a = Math.random() * Math.PI * 2, dist = 26 + Math.random() * 34;
+      d.style.setProperty('--dx', Math.cos(a) * dist + 'px'); d.style.setProperty('--dy', Math.sin(a) * dist - 8 + 'px');
+      d.style.setProperty('--ds', (0.5 + Math.random() * 0.8).toFixed(2));
+      sp.appendChild(d);
+    }
+    tomLayer().appendChild(box);
+    tom.live.push({ el: box, sp, side, spot, t0: performance.now() });
+    if (!tom.raf) tom.raf = requestAnimationFrame(tomTick);
+  }
+  function tomTick(now) {
+    tom.live = tom.live.filter(s => {
+      const age = now - s.t0, card = tomCard(s.side);
+      if (age > 3600 || !card) { s.el.remove(); return false; }
+      const r = card.getBoundingClientRect(), cs = getComputedStyle(card);
+      Object.assign(s.el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: cs.borderRadius });
+      const w = r.width * s.spot.size;
+      if (s.burn) { // a scorch mark stays where it is: the embers cool, then it fades
+        Object.assign(s.sp.style, { width: w + 'px', left: (r.width * s.spot.fx - w / 2) + 'px', top: (r.height * s.spot.fy - w / 2) + 'px', transform: `scale(${Math.min(1, 0.4 + age / 200)})`, opacity: age > 1900 ? Math.max(0, 1 - (age - 1900) / 1700) : 1 });
+        const em = s.sp.querySelector('.embers'); if (em) em.style.opacity = Math.max(0, 1 - age / 1800) * (0.75 + 0.25 * Math.sin(age / 70));
+        return true;
+      }
+      const pop = age < 180 ? 0.3 + 0.95 * (age / 180) : age < 280 ? 1.25 - 0.25 * ((age - 180) / 100) : 1;
+      const sk = Math.max(0, Math.min(1, (age - 900) / 2700)), ease = sk * sk; // slow at first, then it lets go
+      const slide = ease * (r.height * 0.75 + w * 0.3);
+      const drip = 0.35 + Math.min(1, Math.max(0, (age - 250) / 1400)) * 0.9 + ease * 0.6; // the drips run longer as it hangs there
+      const fade = age > 2700 ? Math.max(0, 1 - (age - 2700) / 900) : 1;
+      Object.assign(s.sp.style, { width: w + 'px', left: (r.width * s.spot.fx - w / 2) + 'px', top: (r.height * s.spot.fy - w / 2 + slide) + 'px',
+        transform: `scale(${pop * (1 + ease * 0.08)}, ${pop * (1 - ease * 0.06)})`, opacity: fade });
+      const dr = s.sp.querySelector('.drips'); if (dr) dr.style.transform = `scaleY(${drip})`;
+      return true;
+    });
+    tom.raf = tom.live.length ? requestAnimationFrame(tomTick) : 0;
+  }
 
   // ---------- where a table differs from a duel ----------
   // The duel code looks at two sides. app.view is you against one opponent (`focus`, the one last tapped); app.all has the rest.
@@ -779,7 +861,10 @@
   const seat = i => S.T.seats[i], here = () => !!seat(ME) && !seat(ME).leaving, inHand = () => here() && K.active(S.T).includes(ME);
   const NOBODY = () => ({ name: S.name, hand: [], acts: [], chars: {}, arena: null, bench: [], ko: [], handCount: 0, actsCount: 0 });
   function makeView() {
-    const T = K.viewFor(S.T, ME), side = i => { const s = T.seats[i]; return s && s.P ? Object.assign(s.P, { name: s.name, handCount: s.P.handN, actsCount: s.P.actsN }) : Object.assign(NOBODY(), { name: s ? s.name : '' }); };
+    const T = K.viewFor(S.T, ME), rv = app.fly.find(f => f.kind === 'reveal');
+    if (rv) { for (const i of rv.out) if (i !== ME && !rv.shown.includes(i) && rv.snap) T.seats[i] = rv.snap.seats[i]; if (rv.snap) T.log = T.log.filter(l => l.n <= rv.snap.logN); } // no peeking at who folded
+    for (const f of app.fly) if (f.kind === 'out' && !f.on && T.seats[f.seat]) T.seats[f.seat].out = false;
+    const side = i => { const s = T.seats[i]; return s && s.P ? Object.assign(s.P, { name: s.name, handCount: s.P.handN, actsCount: s.P.actsN }) : Object.assign(NOBODY(), { name: s ? s.name : '' }); };
     const foes = [1, 2, 3].filter(i => T.seats[i]), live = foes.filter(i => K.active(S.T).includes(i));
     if (!live.includes(focus)) focus = live[0] != null ? live[0] : foes[0];
     const mine = inHand() || (seat(ME) && seat(ME).P && seat(ME).out), P = mine ? side(ME) : NOBODY(), O = focus != null ? side(focus) : NOBODY();
@@ -879,22 +964,23 @@
   }
 
   // ---------- moves ----------
-  function go(p, a) { const r = K.apply(S.T, p, a); if (r.err) return r.err; S.T = r.T; news(); render(); return null; }
+  function go(p, a) { if (S.T.phase === 'bet') app.snap = K.viewFor(S.T, ME); const r = K.apply(S.T, p, a); if (r.err) return r.err; S.T = r.T; news(); render(); return null; }
   function act(a) { held = false; app.sel.clear(); app.fresh.clear(); clearTimeout(app.autoTm); const e = go(ME, a.type === 'setupPick' ? { type: 'arena', iid: a.iid } : a); if (e) toast(e); }
   function fill() {
     const order = S.foes === 1 ? [2] : S.foes === 2 ? [1, 3] : [1, 2, 3];
     for (const i of order) if (!seat(i)) { const used = S.T.seats.filter(Boolean).map(s => s.name), free = REGULARS.filter(n => !used.includes(n)); S.T = K.apply(S.T, i, { type: 'sit', bot: true, coins: 20, name: free[Math.floor(Math.random() * free.length)] }).T; }
   }
-  function openTable() { if (S.purse < K.BUYIN) S.purse = 20; S.T = K.newTable(); app.fx = 0; app.logN = null; app.fly = []; app.betN = app.paidHand = app.sang = 0; S.T = K.apply(S.T, ME, { type: 'sit', name: S.name, coins: S.purse }).T; fill(); go(ME, { type: 'deal' }); }
+  const sitting = () => ({ type: 'sit', name: S.name, coins: S.purse, start: S.start == null ? S.purse : S.start, wins: S.wins || 0 });
+  function openTable() { if (S.purse < K.BUYIN) S.purse = 20; S.T = K.newTable(); app.fx = 0; app.logN = null; app.fly = []; app.betN = app.paidHand = app.sang = 0; S.start = S.purse; S.wins = 0; app.outs = {}; app.strip = null; app.aim = false; app.says = {}; app.chatSeen = 0; S.T = K.apply(S.T, ME, sitting()).T; fill(); go(ME, { type: 'deal' }); }
   function nextHand() {
     for (let i = 1; i < 4; i++) { const s = seat(i); if (s && (s.coins < K.BUYIN || Math.random() < 0.12)) S.T = K.apply(S.T, i, { type: 'stand' }).T; }
     fill(); app.seenLog = S.T.logN; go(S.T.seats.findIndex(Boolean), { type: 'deal' });
   }
-  function getUp() { closeSheet(); S.purse = seat(ME).coins; go(ME, { type: 'stand' }); }
-  function sitDown() { closeSheet(); if (S.purse < K.BUYIN) S.purse = 20; const e = go(ME, { type: 'sit', name: S.name, coins: S.purse }); if (e) toast(e); }
+  function getUp() { closeSheet(); S.purse = seat(ME).coins; S.start = seat(ME).start; S.wins = seat(ME).wins; go(ME, { type: 'stand' }); }
+  function sitDown() { closeSheet(); if (S.purse < K.BUYIN) { S.start = (S.start || 0) + 20 - S.purse; S.purse = 20; } const e = go(ME, sitting()); if (e) toast(e); }
   function skip() {
     let T = S.T, n = 0; while (T.phase !== 'done' && n++ < 4000) { const p = T.phase === 'bet' ? T.bet.need.find(i => T.bet.pick[i] == null) : T.turn; let r = K.apply(T, p, K.bot(T, p)); if (r.err) r = K.apply(T, p, { type: 'endTurn' }); if (r.err) r = K.apply(T, p, { type: 'timeout' }); if (r.err) break; T = r.T; }
-    S.T = T; app.fx = T.fx ? T.fx.id : 0; app.coin = app.pick = app.box = null; app.betN = T.lastBet ? T.lastBet.n : 0; app.logN = T.logN; app.fly = []; bank(); render();
+    S.T = T; app.fx = T.fx ? T.fx.id : 0; app.coin = app.pick = app.box = null; app.strip = null; app.betN = T.lastBet ? T.lastBet.n : 0; app.logN = T.logN; T.seats.forEach((s, i) => { app.outs[T.hand + ':' + i] = 1; }); app.fly = []; bank(); render();
   }
 
   // ---------- the clock and the computer players ----------
@@ -904,7 +990,7 @@
     const T = S.T; if (!T || document.hidden) return; const now = Date.now();
     const key = `${T.hand}:${T.phase}:${T.bet ? T.bet.stage : ''}:${T.turnNo}`;
     if (key !== owner) { owner = key; left = T.phase === 'done' ? 15 : TURN; thinkAt = now + pace(700); }
-    if (app.coin || app.pick || app.box || flying()) return; // everyone waits while a result is on screen
+    if (app.coin || app.pick || app.box || app.strip || flying()) return; // everyone waits while a result is on screen
     const wait = inHand() && (T.phase === 'bet' ? T.bet.need.includes(ME) && T.bet.pick[ME] == null : T.phase === 'arena' ? !seat(ME).P.ready : T.phase === 'play' && T.turn === ME);
     if (wait && S.clock) { const was = Math.ceil(left); left -= 0.2; tick(); if (left < 10 && left > 0 && Math.ceil(left) !== was) SFX.play('tock', { n: was }); if (left <= 0) { if (sheetOpen()) closeSheet(); endDrag(); go(ME, { type: 'timeout' }); toast('Out of time.'); return; } }
     if (T.phase === 'done') { left -= 0.2; tick(); if (left <= 0 && !sheetOpen()) nextHand(); return; }
@@ -922,7 +1008,20 @@
   // ---------- what just happened: the duel's coin flips, face-down pick and attack box ----------
   function news() {
     const T = S.T, f = T.fx;
-    if (f && f.id !== app.fx) { app.fx = f.id;
+    const brief = f && f.id !== app.fx && f.seat !== ME && (f.kind === 'coins' || f.loot || f.kind === 'attack') && !(f.lines || []).some(l => /is knocked out!/.test(l));
+    if (brief) { app.fx = f.id; // an opponent's turn goes by in a short strip over the log; a knockout still gets the full box
+      const hit = {}; for (const h of f.hits || []) if (h.seat !== f.seat) hit[h.seat] = (hit[h.seat] || 0) + h.amt;
+      const o = Object.keys(hit).filter(i => +i !== ME).map(i => hit[i]), span = a => Math.min(...a) === Math.max(...a) ? a[0] : Math.min(...a) + '-' + Math.max(...a), out = [];
+      if (hit[ME]) out.push(`<b>You take ${hit[ME]}</b>`); if (o.length) out.push(`${hit[ME] ? (o.length > 1 ? 'the others' : 'the other') : inHand() ? 'the others' : 'everyone'} ${o.length > 1 || !hit[ME] ? 'take' : 'takes'} ${span(o)}`);
+      const names = seat(ME) && seat(ME).P ? Object.values(seat(ME).P.chars).map(c => E.shortName(Object.assign({}, c, { hid: null }))) : [];
+      const mark = (f.lines || []).find(l => names.some(n => l.startsWith(n + ' ')) && !/ takes \d| takes no| is dragged| steps/.test(l)); if (mark) out.push(esc(mark));
+      if (f.loot) out.push(`keeps ${esc(E.cardLabel(f.loot.card))}`); if (f.coins && f.coins.length && !(f.kind === 'attack' && out.length > 2)) out.push(esc(f.coins[f.coins.length - 1].note || f.coins.map(c => c.h ? 'heads' : 'tails').join(', ')));
+      if (!out.length && f.lines && f.lines[1]) out.push(esc(f.lines[1]));
+      const st = app.strip = { icon: f.icon || COIN, who: seat(f.seat) ? seat(f.seat).name : '', title: f.kind === 'coins' ? f.coins[0].label : f.who ? `${f.who}: ${f.title}` : f.title, sub: out.join(' · '), full: f.kind === 'attack' ? { id: f.id, by: f.seat, icon: f.icon, lines: f.lines, src: f.src, up: 0 } : null };
+      if (f.coins && f.coins.length && SFX) SFX.play('coin', { n: f.coins.length }); else if (f.loot && SFX) SFX.play('steal');
+      if (f.hits) app.hits = f.hits.map(h => ({ owner: h.seat === ME ? 0 : 1, iid: h.iid, amt: h.amt }));
+      setTimeout(() => { if (app.strip === st) { app.strip = null; render(); } }, pace(f.kind === 'attack' ? 2600 : 1900));
+    } else if (f && f.id !== app.fx) { app.fx = f.id;
       if (f.coins && f.coins.length) { const sets = []; for (const c of f.coins) { const l = sets[sets.length - 1]; if (l && l.label === c.label && !l.note) { l.flips.push(c.h); l.note = c.note; } else sets.push({ label: c.label, flips: [c.h], note: c.note }); }
         const cn = app.coin = { id: f.id, sets }; if (SFX) SFX.play('coin', { n: f.coins.length }); setTimeout(() => { if (app.coin === cn) { app.coin = null; render(); } }, pace(3600)); }
       if (f.loot) { const pk = app.pick = { id: f.id, by: f.seat, n: f.loot.n, slot: f.loot.slot, card: f.loot.card }; if (SFX) SFX.play('deal'); setTimeout(() => { if (app.pick === pk) { app.pick = null; render(); } }, pace(4200) + (f.coins && f.coins.length ? pace(3600) : 0)); }
@@ -939,10 +1038,13 @@
   const flying = () => app.fly.length > 0;
   function bank() { // new bets and payouts since the last look
     const T = S.T, b = T.lastBet, res = T.phase === 'done' && T.result;
-    if (b && b.n !== app.betN) { app.betN = b.n; if (b.inn.length) app.fly.push({ kind: 'bet', from: b.inn.slice(), each: K.COST[b.stage], total: K.COST[b.stage] * b.inn.length, got: 0 }); if (b.out.length) SFX.play('fold', { delay: 0.1 }); }
+    T.seats.forEach((s, i) => { const k = T.hand + ':' + i; if (s && s.out && !app.outs[k]) { app.outs[k] = 1; app.fly.push({ kind: 'out', seat: i }); } });
+    if (b && b.n !== app.betN) { app.betN = b.n;
+      if (b.stage > 1 || b.out.length) app.fly.push({ kind: 'reveal', stage: b.stage, out: b.out, order: b.inn.concat(b.out).sort((x, y) => (x - T.dealer + 3) % 4 - (y - T.dealer + 3) % 4), shown: [], snap: app.snap });
+      if (b.inn.length) app.fly.push({ kind: 'bet', from: b.inn.slice(), each: K.COST[b.stage], total: K.COST[b.stage] * b.inn.length, got: 0 }); }
     if (res && app.paidHand !== T.hand) { app.paidHand = T.hand; if (res.win != null) app.fly.push({ kind: 'win', to: res.win, total: res.pot, got: 0 }); else app.over = false; }
   }
-  const potNow = T => (T.pot || (T.phase === 'done' && T.carry) || 0) + app.fly.reduce((n, f) => n + (f.kind === 'win' ? f.total - f.got : f.got - f.total), 0);
+  const potNow = T => (T.pot || (T.phase === 'done' && T.carry) || 0) + app.fly.reduce((n, f) => n + (f.kind === 'win' ? f.total - f.got : f.kind === 'bet' ? f.got - f.total : 0), 0);
   const purseNow = (i, coins) => coins - app.fly.reduce((n, f) => n + (f.kind === 'win' && f.to === i ? f.total - f.got : 0), 0);
   function counts() { // the numbers, without redrawing the table
     const T = S.T; if (!T) return; const e = $('[data-pot]'); if (e) e.textContent = potNow(T);
@@ -952,11 +1054,24 @@
   const walletOf = i => document.querySelector(`[data-wallet="${i}"]`) || $('.topbar .who');
   const bump = el => el && el.animate && el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 220 });
   function startFly() {
-    const f = app.fly[0]; if (!f || f.on || app.coin || app.pick || app.box || !$('[data-pot]')) return;
+    const f = app.fly[0]; if (!f || f.on || app.coin || app.pick || app.box || app.strip || !$('[data-pot]')) return;
     f.on = true; const done = () => { f.got = f.total; app.fly.shift(); app.flyEnd = Date.now(); render(); };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !document.body.animate) return done();
+    const q = S.fast ? 0.55 : 1;
+    if (f.kind === 'reveal') { // everyone's choice turns over, one seat at a time round the table
+      const beat = (f.stage < 3 ? 260 : 620) * q; window.scrollTo({ top: 0 });
+      f.order.forEach((i, k) => setTimeout(() => { f.shown.push(i); SFX.play(f.out.includes(i) ? 'fold' : 'chip'); render(); }, beat * (k + 1)));
+      return void setTimeout(done, beat * f.order.length + (f.stage < 3 ? 550 : 950) * q);
+    }
+    if (f.kind === 'out') { // someone has lost both Players
+      window.scrollTo({ top: 0 }); render(); SFX.play('boom');
+      const st = document.querySelector(`[data-seat="${f.seat}"] .stamp`), bd = $('.board');
+      if (st) st.animate([{ transform: 'scale(5) rotate(-24deg)', opacity: 0 }, { transform: 'scale(1.7) rotate(-9deg)', opacity: 1, offset: .22 }, { transform: 'scale(1.9) rotate(-9deg)', opacity: 1, offset: .3 }, { transform: 'scale(1.7) rotate(-9deg)', opacity: 1, offset: .85 }, { transform: 'none', opacity: 1 }], { duration: 1500 * q, easing: 'ease-in' });
+      if (bd) bd.animate([0, -9, 8, -6, 5, -2, 0].map((x, n) => ({ transform: `translate(${x}px, ${n % 2 ? 4 : -3}px)` })).concat([{ transform: 'none' }]), { duration: 480, delay: 300 * q });
+      return void setTimeout(done, 1550 * q);
+    }
     window.scrollTo({ top: 0 });
-    const q = S.fast ? 0.55 : 1, pot = mid($('[data-pot]')), win = f.kind === 'win', me = innerWidth, hub = { x: me / 2, y: Math.min(innerHeight * 0.42, 330) };
+    const pot = mid($('[data-pot]')), win = f.kind === 'win', me = innerWidth, hub = { x: me / 2, y: Math.min(innerHeight * 0.42, 330) };
     const n = win ? Math.min(f.total, 30) : f.total, box = document.createElement('div'); box.className = 'coinfly'; document.body.appendChild(box);
     const gather = 520 * q, hold = win ? 320 * q : 240 * q, run = win ? 520 * q : 420 * q, gap = (win ? Math.min(60, 900 / n) : Math.min(45, 500 / n)) * q, dest = win ? walletOf(f.to) : $('[data-pot]');
     const end = mid(dest); let landed = 0;
@@ -977,7 +1092,7 @@
   }
   function overlayClick(k) {
     held = false;
-    if (k === 'coin') app.coin = null; else if (k === 'pick') app.pick = null; else if (k === 'dismiss') app.box = null;
+    if (k === 'full') { app.box = app.strip && app.strip.full; app.strip = null; } else if (k === 'coin') app.coin = null; else if (k === 'pick') app.pick = null; else if (k === 'dismiss') app.box = null;
     else if (k === 'draw') { app.seenLog = S.T.logN; return act({ type: 'draw' }); } else if (k === 'pay') return act({ type: 'bet', stay: true }); else if (k === 'fold') return act({ type: 'bet', stay: false });
     render();
   }
@@ -1012,6 +1127,7 @@
         <button class="btn bigbtn" data-ov="draw">${full || empty ? 'Start turn' : 'Draw'}</button>${CLOCK}</div>`;
     }
     const o = $('#overlay'); if (key === app.ovKey) return;
+    if (key && app.aim) { app.aim = false; document.querySelectorAll('.aim, .aiming').forEach(x => x.classList.remove('aim', 'aiming')); } // a pop-up ends the aiming
     app.ovKey = key; o.className = key ? cls : 'overlay hidden'; o.innerHTML = html; tick();
     if (SFX) { if (key.startsWith('bet')) SFX.play('shuffle'); else if (key.startsWith('turn')) SFX.play('turn'); }
   }
@@ -1020,15 +1136,66 @@
   function foeCard(i, iid, size) { const P = app.all[i], c = P.chars[iid]; return c.cid ? pcard(against(i), 1, iid, size) : `<div class="pc small fdown" data-drop="pc:1:${iid}" aria-label="Face-down Player">${benchChips(c)}</div>`; }
   function foesHtml() {
     const T = app.T, ids = [1, 2, 3].filter(i => T.seats[i]);
-    const say = i => { const s = T.seats[i], P = app.all[i]; return !s.in ? 'waiting' : T.phase === 'bet' && T.bet.need.includes(i) ? (T.bet.done.includes(i) ? 'chosen ✓' : 'choosing…') : T.phase === 'arena' ? (P.ready ? 'ready ✓' : 'choosing…') : s.folded || s.out ? '' : null; };
+    const say = i => { const s = T.seats[i], P = app.all[i]; const rv = app.fly.find(f => f.kind === 'reveal'); if (rv && rv.order.includes(i)) return rv.shown.includes(i) ? '' : 'chosen ✓'; return !s.in ? 'waiting' : T.phase === 'bet' && T.bet.need.includes(i) ? (T.bet.done.includes(i) ? 'chosen ✓' : 'choosing…') : T.phase === 'arena' ? (P.ready ? 'ready ✓' : 'choosing…') : s.folded || s.out ? '' : null; };
+    const extra = i => call(i) + bubble(i);
     const stamp = s => s.out ? '<div class="stamp">Out</div>' : s.folded ? '<div class="stamp">Folded</div>' : '';
     if (ids.length === 1) { // one opponent: exactly the duel
       const i = ids[0], s = T.seats[i], P = app.all[i], x = say(i);
-      return `<div class="side opp ${s.folded || s.out ? 'gone' : ''}"><div class="sidehead slim"><span>${esc(s.name)}: ${x || `hand ${P.handCount} · activities ${P.actsCount}`}</span></div>${P.arena || P.ko.length ? `<div class="arena-row">${P.arena ? foeCard(i, P.arena, 'big') : ''}<div class="bench"><span class="bench-label">${esc(s.name)}'s bench</span>${P.bench.concat(P.ko).map(j => foeCard(i, j, 'small')).join('')}</div></div>` : `<div class="foes" style="--n:1"><div class="foe"><div class="fc two">${s.paid ? Object.keys(P.chars).map(j => foeCard(i, j, 'small')).join('') : ''}</div></div></div>`}${stamp(s)}</div>`;
+      return `<div class="side opp ${s.folded || s.out ? 'gone' : ''} ${app.aim ? 'aim' : ''}" data-seat="${i}"><div class="sidehead slim"><span>${esc(s.name)}: ${x || `hand ${P.handCount} · activities ${P.actsCount}`}</span></div>${P.arena || P.ko.length ? `<div class="arena-row">${P.arena ? foeCard(i, P.arena, 'big') : ''}<div class="bench"><span class="bench-label">${esc(s.name)}'s bench</span>${P.bench.concat(P.ko).map(j => foeCard(i, j, 'small')).join('')}</div></div>` : `<div class="foes" style="--n:1"><div class="foe"><div class="fc two">${s.paid ? Object.keys(P.chars).map(j => foeCard(i, j, 'small')).join('') : ''}</div></div></div>`}${stamp(s)}${extra(i)}</div>`;
     }
     return `<div class="side opp"><div class="foes" style="--n:${ids.length || 1}">${ids.map(i => { const s = T.seats[i], P = app.all[i], x = say(i);
-      return `<div class="foe ${T.phase === 'play' && T.turn === i || (T.phase === 'done' && T.result.win === i) ? 'on' : ''} ${s.folded || s.out ? 'gone' : ''}"><b class="fn">${esc(s.name)}</b><div class="fs"><span>${x == null ? `hand ${P.handCount} · act ${P.actsCount}` : x}</span><span data-wallet="${i}">${COIN}<span data-purse="${i}">${purseNow(i, s.coins)}</span></span></div><div class="fc ${P.arena ? '' : 'two'}">${!s.paid ? '' : (P.arena ? [P.arena, ...P.bench, ...P.ko] : Object.keys(P.chars)).map(j => foeCard(i, j, 'small')).join('')}</div>${stamp(s)}</div>`; }).join('')}</div></div>`;
+      return `<div class="foe ${T.phase === 'play' && T.turn === i || (T.phase === 'done' && !flying() && T.result.win === i) ? 'on' : ''} ${s.folded || s.out ? 'gone' : ''} ${app.aim && P.arena ? 'aim' : ''}" data-seat="${i}"><b class="fn">${esc(s.name)}</b><div class="fs"><span>${x == null ? `hand ${P.handCount} · act ${P.actsCount}` : x}</span><span data-wallet="${i}">${COIN}<span data-purse="${i}">${purseNow(i, s.coins)}</span></span></div><div class="fc ${P.arena ? '' : 'two'}">${!s.paid ? '' : (P.arena ? [P.arena, ...P.bench, ...P.ko] : Object.keys(P.chars)).map(j => foeCard(i, j, 'small')).join('')}</div>${stamp(s)}${extra(i)}</div>`; }).join('')}</div></div>`;
   }
+  // the reveal's "In" and "Fold", and what somebody just said, over their seat
+  function call(i) { const rv = app.fly.find(f => f.kind === 'reveal'); if (!rv || !rv.shown.includes(i)) return ''; const out = rv.out.includes(i); return `<div class="call ${out ? 'no' : ''} ${rv.shown[rv.shown.length - 1] === i ? 'new' : ''}">${out ? 'Fold' : 'In'}</div>`; }
+  function bubble(i) { const b = app.says[i]; return b && b.until > Date.now() ? `<div class="bub ${i === ME ? 'me' : ''}">${esc(b.m)}</div>` : ''; }
+
+  // ---------- table talk ----------
+  function heard(quiet) { // new messages since the last look
+    const l = (S.T.chat || []).filter(m => m.n > (app.chatN || 0)); app.chatN = S.T.chatN || 0; if (quiet) { app.chatSeen = app.chatN; return; }
+    for (const m of l) { const b = app.says[m.seat] = { m: m.m, until: Date.now() + 4500 }; setTimeout(() => { if (app.says[m.seat] === b) { delete app.says[m.seat]; render(); } }, 4600); }
+    if (l.length && $('#chatlist')) { $('#chatlist').innerHTML = chatHtml(); $('#chatlist').scrollTop = 1e6; app.chatSeen = app.chatN; }
+  }
+  const chatHtml = () => (S.T.chat || []).map((m, k, a) => `<div class="cmsg ${m.seat === ME ? 'mine' : 'theirs'}">${!k || a[k - 1].name !== m.name ? `<span class="cwho">${esc(m.seat === ME ? 'You' : m.name)}</span>` : ''}<div class="cb">${esc(m.m)}</div></div>`).join('') || '<p class="muted cempty">No messages yet. Say something to the table.</p>';
+  const QUICK = ['Well played!', 'Thou art bluffing', 'Have at thee!', 'The pot is mine', 'Make haste, friend', 'Alas!'];
+  const REPLY = ['Bold words for one so short of coin.', 'Hush, I am thinking.', 'Say that again when thy Players are standing.', 'Ha! We shall see.', 'More ale, less talk.', 'I fold for no one. Mostly.', 'My hand is excellent. Or terrible.', 'A fair point, well made.'];
+  function talk(text) {
+    const e = go(ME, { type: 'say', text }); if (e) return toast(e); const i = $('#say'); if (i) { i.value = ''; i.focus(); }
+    const T = S.T, b = [1, 2, 3].filter(j => T.seats[j] && !T.seats[j].leaving); // the computer players answer now and then, so the talk can be tried out
+    if (b.length && Math.random() < 0.6) { const j = b[Math.floor(Math.random() * b.length)], nm = T.seats[j].name; setTimeout(() => { if (S.T && S.T.seats[j] && S.T.seats[j].name === nm) go(j, { type: 'say', text: REPLY[Math.floor(Math.random() * REPLY.length)] }); }, 1300 + Math.random() * 1800); }
+  }
+  function showChat() {
+    app.chatSeen = S.T.chatN || 0; const send = () => talk($('#say').value);
+    openSheet(`<h3>Table talk</h3><div id="chatlist" class="chatlist">${chatHtml()}</div><div class="quick">${QUICK.map(q => `<button class="btn alt" ${son(() => talk(q))}>${esc(q)}</button>`).join('')}</div>
+      <div class="chatin"><input id="say" maxlength="100" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button class="btn" ${son(send)}>Send</button></div><button class="btn ghost" ${son(() => { closeSheet(); render(); })}>Close</button>`, render);
+    $('#chatlist').scrollTop = 1e6; $('#say').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+  }
+
+  // ---------- tomatoes: tap the tomato, then whoever deserves it ----------
+  function tomCard(side) { if (side === 'mine') return $('.side.mine .pc.big'); const s = document.querySelector(`[data-seat="${side}"]`); return s && (s.querySelector('.pc:not(.fdown):not(.ko)') || s.querySelector('.pc')); }
+  const targetsUp = () => app.live.filter(i => app.all[i].arena && app.T.phase !== 'arena');
+  function pelt(i) {
+    const now = Date.now(); if (now - tom.last < 350) return; tom.last = now;
+    const b = $('.tombtn'), r = b && b.getBoundingClientRect(); tomFly(String(i), r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null);
+    const nm = S.T.seats[i] && S.T.seats[i].name;
+    if (nm && !tom.back && Math.random() < 0.45) { tom.back = true; setTimeout(() => { tom.back = false; const el = document.querySelector(`[data-seat="${i}"]`); if (!el || !tomCard('mine') || !S.T || !S.T.seats[i]) return; const q = mid(el); toast(`🍅 ${nm} hurled a tomato at thee!`); tomFly('mine', q); }, 900 + Math.random() * 1500); }
+  }
+  function tomTap() { const up = targetsUp(); if (!up.length) return; if (up.length === 1) return pelt(up[0]); app.aim = !app.aim; render(); }
+  document.addEventListener('click', e => { // while aiming, a tap on a seat throws instead of opening the card
+    if (!app.aim || !e.target.closest) return; const s = e.target.closest('[data-seat]'), i = s && +s.dataset.seat;
+    if (s && i !== ME && targetsUp().includes(i)) { e.stopImmediatePropagation(); e.preventDefault(); pelt(i); } else if (!e.target.closest('.tombtn')) { app.aim = false; render(); }
+  }, true);
+  function midBtns() {
+    const T = S.T; if (!here()) return ''; const n = (T.chatN || 0) - app.chatSeen, up = targetsUp().length;
+    return `<div class="midbtns"><button class="saybtn ${n > 0 ? 'unread' : ''}" aria-label="Table talk" ${on(showChat)}>${E.SAY}${n > 0 ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : ''}</button>${up && T.phase === 'play' ? `<button class="tombtn ${app.aim ? 'aiming' : ''}" aria-label="Throw a tomato" ${on(tomTap)}>🍅</button>` : ''}</div>`;
+  }
+
+  // ---------- how the sitting is going ----------
+  function tally() {
+    const l = S.T.seats.map((s, i) => s && !s.leaving && { i, name: s.name, net: purseNow(i, s.coins) - (s.start == null ? s.coins : s.start), wins: s.wins || 0 }).filter(Boolean).sort((a, b) => b.net - a.net || b.wins - a.wins);
+    return `<table class="lb tally"><tr><th>Since sitting down</th><th>Pots won</th><th>Coins</th></tr>${l.map(x => `<tr class="${x.i === ME ? 'me' : ''}"><td>${esc(x.name)}</td><td>${x.wins}</td><td class="${x.net > 0 ? 'up' : x.net < 0 ? 'dn' : ''}">${x.net > 0 ? '+' : ''}${x.net}</td></tr>`).join('')}</table>`;
+  }
+  function showTally() { openSheet(`<h3>Tonight's tally</h3>${tally()}<p>Coins won or lost since each player sat down.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); }
   function betPrompt() {
     const b = app.T.bet; if (!b || b.stage < 3 || !inHand() || flying()) return '';
     if (!b.need.includes(ME) || b.done.includes(ME)) return '<div class="prompt"><h4>Waiting for the others to choose…</h4></div>';
@@ -1037,8 +1204,8 @@
   }
   function endBox() {
     const T = app.T; if (T.phase !== 'done' || app.box || app.coin || app.pick || flying()) return ''; const r = T.result, won = r.win === ME, broke = here() && seat(ME).coins < K.BUYIN;
-    return `<div class="box winner"><div class="logo">${r.win == null ? 'All folded' : won ? 'Victory!' : seat(ME) && seat(ME).in ? 'Defeat' : 'Hand over'}</div><p>${r.win == null ? `${r.pot} coins stay in the pot for the next hand.` : `${esc(T.seats[r.win] ? T.seats[r.win].name : '')} takes the pot: ${plural(r.pot, 'coin')}.`}</p>
-      ${broke ? `<p class="muted">You need ${K.BUYIN} coins to be dealt in.</p><button class="btn" ${on(() => { S.T.seats[ME].coins += 20; nextHand(); })}>Take 20 more practice coins</button>` : `<button class="btn" ${on(nextHand)}>Next hand</button>`}
+    return `<div class="box winner"><div class="logo">${r.win == null ? 'All folded' : won ? 'Victory!' : seat(ME) && seat(ME).in ? 'Defeat' : 'Hand over'}</div><p>${r.win == null ? `${r.pot} coins stay in the pot for the next hand.` : `${esc(T.seats[r.win] ? T.seats[r.win].name : '')} takes the pot: ${plural(r.pot, 'coin')}.`}</p>${tally()}
+      ${broke ? `<p class="muted">You need ${K.BUYIN} coins to be dealt in.</p><button class="btn" ${on(() => { S.T.seats[ME].coins += 20; S.T.seats[ME].start += 20; nextHand(); })}>Take 20 more practice coins</button>` : `<button class="btn" ${on(nextHand)}>Next hand</button>`}
       <button class="btn ghost" ${on(here() ? getUp : sitDown)}>${here() ? 'Get up' : 'Sit down'}</button>${CLOCK}</div>`;
   }
   function save() { try { localStorage.setItem('motley-poker2', JSON.stringify(S)); } catch (e) { } }
@@ -1051,19 +1218,20 @@
     stale = false;
     if (tipFor && !document.contains(tipFor)) hideTip();
     save(); handlers = []; clearTimeout(app.autoTm);
+    if (S.T) heard();
     if (!S.T) { app.view = null; app.T = null; renderOverlay(null); return room(); }
     const v = makeView(), T = app.T, P = v.players[0], me = seat(ME), mine = inHand(), may = mine && mayActNow(v), t = v.t, first = v.turnNo === 1, playing = v.phase === 'play' && mine;
     const ids = [...P.hand, ...P.acts].map(c => c.id); let newIds = app.prev && app.prev.hand === T.hand ? ids.filter(i => !app.prev.ids.has(i)) : [], dealt = ids.length && (!app.prev || app.prev.hand !== T.hand || !app.prev.ids.size);
     app.prev = { hand: T.hand, ids: new Set(ids) }; if (!dealt) newIds.forEach(i => app.fresh.add(i));
     const hand = handOrder('0:h', P.hand), acts = handOrder('0:a', P.acts), act2 = T.phase === 'play' ? T.seats[T.turn] : null, one = [1, 2, 3].filter(i => T.seats[i]);
     const right = one.length === 1 ? T.seats[one[0]] : act2 && T.turn !== ME ? act2 : null;
-    let html = `<div class="topbar"><div class="who ${playing && T.turn === ME ? 'on' : ''}"><b>${esc(S.name)}</b><small data-wallet="0">${COIN} <span data-purse="0">${me ? purseNow(ME, me.coins) : S.purse}</span></small></div><div class="vs">pot<span class="potn" data-pot>${potNow(S.T)}</span></div>
-      <div class="who ${act2 && T.turn !== ME ? 'on' : ''}"><b>${right ? esc(right.name) : one.length + ' foes'}</b><small ${right && one.length === 1 ? `data-wallet="${one[0]}"` : ''}>${right ? `${COIN} <span ${one.length === 1 ? `data-purse="${one[0]}"` : ''}>${purseNow(T.seats.indexOf(right), right.coins)}</span>` : `hand ${T.hand}`}</small></div><button class="link menu" aria-label="Menu" ${on(menu)}>☰</button></div>`;
-    html += `${endBox()}<div class="board" data-drop="board">${foesHtml()}<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount}</b><span>deck</span></div><div class="logstrip" ${on(showLog)}>${T.log.slice(-4).map(l => logLine(l.m)).join('')}</div></div>`;
+    let html = `<div class="topbar"><div data-seat="0" ${on(showTally)} class="who ${playing && T.turn === ME ? 'on' : ''}"><b>${esc(S.name)}</b><small data-wallet="0">${COIN} <span data-purse="0">${me ? purseNow(ME, me.coins) : S.purse}</span></small>${call(ME)}${bubble(ME)}</div><div class="vs">pot<span class="potn" data-pot>${potNow(S.T)}</span></div>
+      <div ${on(showTally)} class="who ${act2 && T.turn !== ME ? 'on' : ''}"><b>${right ? esc(right.name) : one.length + ' foes'}</b><small ${right && one.length === 1 ? `data-wallet="${one[0]}"` : ''}>${right ? `${COIN} <span ${one.length === 1 ? `data-purse="${one[0]}"` : ''}>${purseNow(T.seats.indexOf(right), right.coins)}</span>` : `hand ${T.hand}`}</small></div><button class="link menu" aria-label="Menu" ${on(menu)}>☰</button></div>`;
+    html += `${endBox()}<div class="board" data-drop="board">${foesHtml()}<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount}</b><span>deck</span></div>${app.strip ? `<div class="logstrip strip" data-ov="${app.strip.full ? 'full' : 'x'}"><span class="si">${app.strip.icon}</span><div><small>${esc(app.strip.who)}</small><b>${esc(app.strip.title)}</b><em>${app.strip.sub}</em></div></div>` : app.aim ? '<div class="logstrip strip"><span class="si">🍅</span><div><b>Who gets the tomato?</b><em>Tap a player. Tap the tomato again to stop.</em></div></div>' : `<div class="logstrip" ${on(showLog)}>${T.log.slice(-4).map(l => logLine(l.m)).join('')}</div>`}${midBtns()}</div>`;
     html += betPrompt() + (mine && (v.phase === 'setup' || (v.pending[0] && v.pending[0].player === 0)) ? renderPrompt(v) : '');
     if (!here()) html += `<div class="prompt"><h4>You're watching.</h4><div>Sit down and you're dealt into the next hand.</div><button class="btn" style="margin-top:8px" ${on(sitDown)}>Sit down</button></div>`;
-    else if (T.phase !== 'done' && !mine) html += `<div class="prompt"><h4>${me.out ? 'Both your Players are out.' : me.folded ? 'You folded.' : "You're in from the next hand."}</h4><div class="row"><button class="btn" ${on(skip)}>Skip to the end</button><button class="btn alt" ${on(getUp)}>Get up</button></div></div>`;
-    if (P.arena || P.ko.length) html += `<div class="side mine"><div class="arena-row">${P.arena ? pcard(v, 0, P.arena, 'big') : ''}<div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, 0, i, 'small')).join('')}${P.ko.map(i => pcard(v, 0, i, 'small')).join('')}${P.bench.some(i => P.chars[i].hid) ? '<span class="benchnote">Face down to everyone else</span>' : ''}</div></div></div>`;
+    else if (T.phase !== 'done' && !mine && !flying()) html += `<div class="prompt"><h4>${me.out ? 'Both your Players are out.' : me.folded ? 'You folded.' : "You're in from the next hand."}</h4><div class="row"><button class="btn" ${on(skip)}>Skip to the end</button><button class="btn alt" ${on(getUp)}>Get up</button></div></div>`;
+    if (P.arena || P.ko.length) html += `<div class="side mine ${T.seats[ME] && T.seats[ME].out ? 'gone' : ''}" ${T.seats[ME] && T.seats[ME].out ? 'data-seat="0"' : ''}>${T.seats[ME] && T.seats[ME].out ? '<div class="stamp">Out</div>' : ''}<div class="arena-row">${P.arena ? pcard(v, 0, P.arena, 'big') : ''}<div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, 0, i, 'small')).join('')}${P.ko.map(i => pcard(v, 0, i, 'small')).join('')}${P.bench.some(i => P.chars[i].hid) ? '<span class="benchnote">Face down to everyone else</span>' : ''}</div></div></div>`;
     html += '</div><div class="tray">';
     if (playing && T.turn === ME && t.drawn !== false) html += CLOCK;
     const ready = may && attackReady(v), playLeft = (!t.playUsed || t.extraAttach > 0) && P.hand.length > 0, nudge = may && !ready && !playLeft, yours = playing && T.turn === ME;
@@ -1076,7 +1244,7 @@
       <div class="hgrp" style="flex:${hgrpFlex(acts)}"><h5>Activity ${acts.length}</h5><div class="cards">${acts.map(a => actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `data-drag="act:${a.id}" ${on(() => tapAct(a, acts))}`)).join('') || '<span class="muted">None</span>'}</div></div></div></div>`;
     const y = window.scrollY; $('#app').innerHTML = html; window.scrollTo(0, y); tick();
     renderOverlay(v); if (dealt) flyIn(v, ids, true); else flyIn(v, newIds);
-    if (app.hits && app.box && !app.coin && !app.pick) { playHits(app.hits); app.hits = null; }
+    if (app.hits && (app.box || app.strip) && !app.coin && !app.pick) { playHits(app.hits); app.hits = null; }
     if (drag && drag.active) markTargets();
     if (mine && !flying()) scheduleAutoEnd();
     startFly();
@@ -1091,7 +1259,9 @@
   }
   function rules() { openSheet(`<h3>How it works</h3><ul><li><b>1 coin</b> to see your two Players.</li><li><b>1 more</b> to see your hand: 4 playing cards and 2 Activity cards.</li><li><b>2 more</b> to stay in after the first knockout.</li><li><b>3 more</b> to stay in once somebody has lost both Players.</li><li>Everyone bets at the same time. The last one in takes the pot.</li></ul>
     <ul><li>Attacks hit everyone. The damage is split evenly, rounded up to the next 5.</li><li>Anything else an attack does hits everyone in full.</li><li>Steals pull a card from every opponent, face down. The thief takes one and the rest are discarded.</li><li>You have ${TURN} seconds. Miss a turn and it just ends. Miss a bet and you fold.</li><li>Benched Players stay face down until they enter the Arena.</li></ul><p>Everything else is a normal duel.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); }
-  function menu() { openSheet(`<h3>Table</h3><button class="opt" ${son(here() ? getUp : sitDown)}>${here() ? 'Get up from the table' : 'Sit down'}</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { S.clock = !S.clock; left = TURN; save(); tick(); menu(); })}>${TURN} second timer: ${S.clock ? 'on' : 'off'}</button><button class="opt" ${son(() => { S.fast = !S.fast; save(); menu(); })}>Computer players: ${S.fast ? 'fast' : 'normal speed'}</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="opt" ${son(() => { if (seat(ME)) S.purse = seat(ME).coins; closeSheet(); S.T = null; app.fly = []; app.coin = app.pick = app.box = null; render(); })}>Close this table</button><button class="btn ghost" ${son(closeSheet)}>Back to the table</button>`); }
+  function menu() { openSheet(`<h3>Table</h3><button class="opt" ${son(here() ? getUp : sitDown)}>${here() ? 'Get up from the table' : 'Sit down'}</button><button class="opt" ${son(showTally)}>Tonight's tally</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { S.clock = !S.clock; left = TURN; save(); tick(); menu(); })}>${TURN} second timer: ${S.clock ? 'on' : 'off'}</button><button class="opt" ${son(() => { S.fast = !S.fast; save(); menu(); })}>Computer players: ${S.fast ? 'fast' : 'normal speed'}</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="opt" ${son(() => { if (seat(ME)) S.purse = seat(ME).coins; closeSheet(); S.T = null; app.strip = null; app.aim = false; app.fly = []; app.coin = app.pick = app.box = null; render(); })}>Close this table</button><button class="btn ghost" ${son(closeSheet)}>Back to the table</button>`); }
+
+  const iconSrc = c => ICON_DATA[c] || '../emoji/' + c + '.webp';
 
   // ---------- icons: the same swap emoji.js does ----------
   const keys = Object.keys(ICON_MAP).sort((a, b) => b.length - a.length), RE = new RegExp(keys.map(k => Array.from(k).map(c => c + '\ufe0f?').join('')).join('|'), 'gu');
@@ -1101,7 +1271,7 @@
   function walk(r) { if (r.nodeType === 3) return swap(r); if (r.nodeType !== 1) return; const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT), l = []; let n; while ((n = w.nextNode())) l.push(n); l.forEach(swap); }
   new MutationObserver(ms => ms.forEach(m => m.type === 'characterData' ? swap(m.target) : m.addedNodes.forEach(walk))).observe(document.body, { childList: true, subtree: true, characterData: true });
 
-  function boot(d) { let was = d && d.foes ? d : null; if (!was) try { was = JSON.parse(localStorage.getItem('motley-poker2')); } catch (e) { } if (was && was.foes) S = Object.assign(S, was); if (S.T && S.T.v !== 1) S.T = null; if (S.T) { app.fx = S.T.fx ? S.T.fx.id : 0; app.logN = S.T.logN; app.seenLog = S.T.logN; app.betN = S.T.lastBet ? S.T.lastBet.n : 0; app.paidHand = app.sang = S.T.phase === 'done' ? S.T.hand : 0; } render(); }
+  function boot(d) { let was = d && d.foes ? d : null; if (!was) try { was = JSON.parse(localStorage.getItem('motley-poker2')); } catch (e) { } if (was && was.foes) S = Object.assign(S, was); if (S.T && S.T.v !== 1) S.T = null; if (S.T) { app.fx = S.T.fx ? S.T.fx.id : 0; app.logN = S.T.logN; app.seenLog = S.T.logN; app.betN = S.T.lastBet ? S.T.lastBet.n : 0; app.paidHand = app.sang = S.T.phase === 'done' ? S.T.hand : 0; S.T.seats.forEach((s, i) => { if (s && s.out) app.outs[S.T.hand + ':' + i] = 1; if (s && s.start == null) s.start = s.coins; }); heard(true); } render(); }
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => S);
   if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
   window.__poker = { get S() { return S; }, app, render };
