@@ -2317,8 +2317,6 @@ as $$
     union select item from public.crest_items where user_id = p_user
     union select s.id from public.shop_items s where s.badge is not null and exists (
       select 1 from public.badges b where b.user_id = p_user and (b.badge = s.badge or b.badge ~ ('^' || s.badge || '_[0-9]$')))
-    -- the Space Bar deck (section 34) is earned, not sold (Dec 20, 2026): it is yours for good after 10 ranked games
-    union select 'deck:space' where (select count(*) from public.matches m where m.ranked and p_user in (m.winner, m.loser)) >= 10
   ) x
 $$;
 revoke all on function public.crest_owned(uuid) from public, anon, authenticated;
@@ -2330,7 +2328,6 @@ as $$
   select case when auth.uid() is null then null else jsonb_build_object(
     'coins', public.coin_balance(auth.uid()),
     'owned', to_jsonb(public.crest_owned(auth.uid())),
-    'ranked', (select count(*) from public.matches m where m.ranked and auth.uid() in (m.winner, m.loser)),  -- 10 earn the Space Bar deck
     'features', (select jsonb_object_agg(f.name, public.feature_ok(auth.uid(), f.name)) from public.features f),  -- hidden features this player may use
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'price', price, 'badge', badge) order by sort, id) from public.shop_items), '[]'::jsonb),
     'log', coalesce((select jsonb_agg(jsonb_build_object('amount', amount, 'reason', reason, 'ref', ref, 'at', created_at) order by created_at desc)
@@ -2353,7 +2350,7 @@ begin
   select * into it from public.shop_items where id = p_item;
   if not found then raise exception 'The merchant has no such thing.'; end if;
   if p_item = any (public.crest_owned(me)) then raise exception 'You already own that.'; end if;
-  if it.price is null and p_item like 'deck:%' then raise exception 'That deck is not for sale. Play 10 ranked games to earn it.'; end if;
+  if it.price is null and p_item like 'deck:%' then raise exception 'That deck is not for sale.'; end if;
   if it.price is null then raise exception 'That one cannot be bought. It comes with a badge.'; end if;
   if public.coin_balance(me) < it.price then raise exception 'Not enough coins for that.'; end if;
   insert into public.crest_items (user_id, item, how) values (me, p_item, 'buy');
@@ -3808,10 +3805,9 @@ end $$;
 revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
 
 -- =====================================================================================================
--- 34. Decks (Dec 14): a second deck of Players, the Space Bar, kept for good once you have it (earned with 10 ranked games since Dec 20).
---   Earning (Dec 20, 2026; the deck shop is hidden): 10 ranked games and it is yours for good (crest_owned, section 16). Players who
---     bought it before that (the shop item 'deck:space', 20 coins, through shop_buy) keep it: owning it is a row in crest_items,
---     so my_wallet lists it under "owned". Change the price in the Table Editor (shop_items).
+-- 34. Decks (Dec 14): a second deck of Players, the Space Bar, bought once with coins in the deck shop and kept for good.
+--   Buying: the shop item 'deck:space', 20 coins, through shop_buy. Owning it is a row in crest_items, so my_wallet lists it
+--     under "owned". Change the price in the Table Editor (shop_items).
 --   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
 --     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
 --     game is dealt the Christmas deck instead (SEASON in data.js).
@@ -3822,11 +3818,7 @@ revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
 -- =====================================================================================================
 alter table public.shop_items drop constraint if exists shop_items_id_check;
 alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$');
-insert into public.shop_items (id, price, badge, sort) values ('deck:space', null, null, 100) on conflict (id) do nothing;
--- Dec 20, 2026: the deck shop is hidden. The Space Bar deck is earned with 10 ranked games (crest_owned, section 16); anyone who
--- already bought it keeps it (their crest_items row).
-update public.shop_items set price = null where id = 'deck:space';
-
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', 20, null, 100) on conflict (id) do nothing;
 -- may this player deal that deck? Says why not.
 create or replace function public.deck_check(p_user uuid, p_deck text) returns void
 language plpgsql stable security definer set search_path = public

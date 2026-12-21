@@ -2032,8 +2032,6 @@ html:not(.desk) .tavroom:has(#tavin:focus) > .tavwrap { margin-top: calc(8px + e
 .tavern .tkeep.rxpick .rxbar { display: flex; }
 .dtav .tkstats div { display: block; }
 .hrow .hat { display: block; font-size: 11.5px; font-weight: 500; color: var(--dim); }
-.deckprog { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 6px 0; }
-.deckprog i { display: block; height: 100%; background: var(--gold); }
 /* ---------- player-hosted tournaments (Dec 20, a hidden feature): list rows, Games tab tiles, the host sheet ---------- */
 .hostrow { display: flex; align-items: stretch; gap: 6px; margin: 6px 0; }
 .hostrow .hmain { flex: 1; display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }

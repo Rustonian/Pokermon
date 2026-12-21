@@ -81,11 +81,8 @@
   const SPACE_ITEM = 'deck:space', SPACE_BACK = 'December 26';
   const hasDeck = () => signedIn() && shop.uid === ACCT.uid() && !!shop.w && (shop.w.owned || []).includes(SPACE_ITEM);
   const deckSold = () => !!shopItem(SPACE_ITEM); // false until the database has the deck, and then nothing about it shows
-  // Dec 20, 2026: the deck shop is hidden. The Space Bar deck is earned: 10 ranked games and it is yours for good (crest_owned
-  // in schema.sql). Anyone who bought it before keeps it.
-  const SPACE_GAMES = 10;
-  const rankedDone = () => (shop.w && shop.uid === ACCT.uid() && +shop.w.ranked) || 0;
-  const deckEarn = () => `${Math.min(rankedDone(), SPACE_GAMES)} of ${SPACE_GAMES} ranked games`;
+  // The deck shop (Ruston, Dec 20, 2026): decks are bought once with coins and kept for good. Only the Space Bar is on the shelf for now.
+  const deckPrice = () => coinTxt(shopItem(SPACE_ITEM).price);
   // hidden features (features and testers in schema.sql): built, but only testers see them until Ruston opens them
   const featOk = name => !!(signedIn() && shop.w && shop.uid === ACCT.uid() && shop.w.features && shop.w.features[name]);
   function curDeck() { return hasDeck() && !holiday() && store.get('pkm-deck') === 'space' ? 'space' : 'classic'; }
@@ -98,18 +95,38 @@
     if (!shop.w || shop.uid !== ACCT.uid()) { const tok = sheetTok; loadWallet().then(() => { if (sheetOpen() && sheetTok <= tok + 1) again(); }, () => { }); return ''; }
     if (!deckSold()) return '';
     const own = hasDeck(), xm = holiday(), cur = curDeck();
-    const note = !own ? `Unlocks at ${SPACE_GAMES} ranked games · ${Math.min(rankedDone(), SPACE_GAMES)} so far` : xm ? `Back ${SPACE_BACK}` : 'You both play it';
+    const note = !own ? `${deckPrice()} · tap to see it` : xm ? `Back ${SPACE_BACK}` : 'You both play it';
     return `<p class="step">Deck</p><div class="themes decks">
       <button class="opt ${cur === 'classic' ? 'on' : ''}" ${son(() => { store.set('pkm-deck', 'classic'); again(); })}>${xm ? '🎄 Christmas' : 'Classic Tavern'}<small>Everyone's deck</small></button>
       <button class="opt ${cur === 'space' ? 'on' : ''}" ${own && xm ? 'disabled' : ''} ${son(() => { if (!own) return showDeck(again); store.set('pkm-deck', 'space'); again(); })}>${own ? '🛸' : '🔒'} Space Bar<small>${note}</small></button></div>`;
   }
-  // the Space Bar deck: what it is, and how close you are to earning it (10 ranked games)
+  // the deck shop: your coins and the decks for sale. A new deck gets its own button here.
+  function showDeckShop() {
+    function draw() {
+      const w = shop.uid === ACCT.uid() ? shop.w : null, own = hasDeck();
+      openSheet(`<div class="deckstore"><h3>Deck shop</h3>
+        <p>Buy a deck once and it's yours for good. Deal it when you challenge someone or throw down a gauntlet, and you both play it.</p>
+        ${w ? `<p style="text-align:center">You have ${coinTxt(w.coins)}</p>` : '<p class="muted" style="text-align:center">Loading your coins…</p>'}
+        ${w && deckSold() ? `<button class="favrow deckrow" ${son(() => showDeck(showDeckShop))}><span class="deckico">🛸</span><span><small>${E.SPACE.length} sci-fi Players</small><b>Space Bar</b></span><em>${own ? '✔ Yours' : deckPrice()}</em></button>` : ''}
+        <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+    }
+    draw();
+    if (!shop.w || shop.uid !== ACCT.uid()) loadWallet().then(() => { if ($('#sheet .deckstore')) draw(); }, () => { });
+  }
+  // the Space Bar deck: what it is, its price, and the button that buys it
   function showDeck(back) {
     back = typeof back === 'function' ? back : null;
-    let err = '';
+    let busy = false, err = '';
     const leave = back || closeSheet;
+    const buy = async () => {
+      if (busy) return; busy = true; err = ''; draw();
+      try {
+        shop.w = await ACCT.buy(SPACE_ITEM); if (!holiday()) store.set('pkm-deck', 'space');
+        noSpace = !hasDeck(); busy = false; SFX.play('good'); toast('The Space Bar deck is yours.'); if (!app.mode) render(); draw();
+      } catch (e) { busy = false; err = e.message; draw(); }
+    };
     function draw() {
-      const w = shop.uid === ACCT.uid() ? shop.w : null, own = hasDeck(), n = Math.min(rankedDone(), SPACE_GAMES);
+      const w = shop.uid === ACCT.uid() ? shop.w : null, it = w && shopItem(SPACE_ITEM), own = hasDeck(), short = it && it.price > w.coins;
       const faces = ['sb_kaiju', 'sb_kill_bot', 'sb_emperor', 'sb_little_green_men', 'sb_space_cowboy', 'sb_mothership'].map(id => E.BY_ID[id].icon);
       openSheet(`<div class="deckshow"><h3>🛸 The Space Bar deck</h3>
         <div class="deckfaces">${faces.map(f => `<span>${f}</span>`).join('')}</div>
@@ -117,10 +134,9 @@
         <p><b>How you play it:</b> choose it when you challenge someone or throw down a gauntlet. You both play it in that game. It counts on the leaderboard and pays coins. It has its own badges, not the Classic ones.</p>
         <p><b>What else comes with it:</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (for anyone), and two table tops: Nebula felt and Space sky.</p>
         <p class="decknote">🎄 ${holiday() ? `Christmas is on, so every game is dealt the Christmas deck. You can deal the Space Bar from ${SPACE_BACK}.` : E.season(Date.now() + 14 * 864e5) === 'xmas' || Date.now() < Date.parse('2026-12-16T06:00:00Z') ? `Every game is dealt the Christmas deck ${XMAS.dates}. The Space Bar is back ${SPACE_BACK}.` : ''}</p>
-        ${own ? '<p class="deckown">✔ You own this deck</p>' : w ? `<p style="text-align:center"><b>Play ${SPACE_GAMES} ranked games and it is yours for good.</b></p>
-          <div class="deckprog" role="progressbar" aria-valuemin="0" aria-valuemax="${SPACE_GAMES}" aria-valuenow="${n}"><i style="width:${n / SPACE_GAMES * 100}%"></i></div>
-          <p class="muted" style="text-align:center">${n} of ${SPACE_GAMES} so far. ${SPACE_GAMES - n === 1 ? 'One more to go!' : `${SPACE_GAMES - n} to go.`}</p>` : '<p class="muted" style="text-align:center">Loading…</p>'}
+        ${own ? '<p class="deckown">✔ You own this deck</p>' : w ? `<p style="text-align:center">${it ? coinTxt(it.price) : ''} · you have ${coinTxt(w.coins)}</p>${short ? `<p class="muted" style="text-align:center">You need ${num(it.price - w.coins)} more. Play games to earn coins.</p>` : ''}` : '<p class="muted" style="text-align:center">Loading your coins…</p>'}
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
+        ${own || !it ? '' : `<button class="btn" ${busy || short ? 'disabled' : ''} ${son(buy)}>${busy ? 'Buying…' : `Buy for ${coinTxt(it.price)}`}</button>`}
         <button class="btn alt" ${son(() => showSpaceCards(() => showDeck(back)))}>See all ${E.SPACE.length} cards</button>
         <button class="btn ghost" ${son(leave)}>${back ? 'Back' : 'Close'}</button></div>`.replace('<p class="decknote">🎄 </p>', ''));
     }
@@ -134,7 +150,7 @@
   function deckRow() {
     if (!signedIn() || !deckSold() || shop.uid !== ACCT.uid()) return '';
     const own = hasDeck();
-    return `<button class="favrow deckrow" ${on(() => showDeck())}><span class="deckico">🛸</span><span><small>Decks</small><b>Space Bar</b></span><em>${own ? '✔ Yours' : esc(deckEarn())}</em></button>`;
+    return `<button class="favrow deckrow" ${on(showDeckShop)}><span class="deckico">🛸</span><span><small>Deck shop</small><b>Space Bar</b></span><em>${own ? '✔ Yours' : deckPrice()}</em></button>`;
   }
 
   // ---------- Christmas ----------
@@ -5501,8 +5517,8 @@
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on Customize Crest)</li>
         <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
         <li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>
-        <li>Coins can't be bought with real money.</li></ul>
-      ${deckSold() ? `<p class="muted">🛸 The Space Bar deck isn't sold: play ${SPACE_GAMES} ranked games and it is yours.</p>` : ''}`;
+        ${deckSold() ? `<li>🛸 The Space Bar deck, ${deckPrice()}, in the deck shop on your profile. Both players play it, so it gives nobody an edge</li>` : ''}
+        <li>Coins can't be bought with real money.</li></ul>`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
   function showWallet(back) {
@@ -6095,47 +6111,19 @@
     admLoad(false);
   }
   // ---------- what's new ----------
-  // Shown once to each signed-in account, the first time it lands on the home screen after an update.
+  // Shown to each signed-in account on the home screen after an update, until they press a button in it.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-14-space-bar';
+  const NEWS_ID = '2026-12-26-space-bar';
+  // Ruston's rule: a basic summary, not every detail.
   const NEWS = {
     deck: [
-      [null, `<b>A second deck.</b> The Space Bar is ${E.SPACE.length} sci-fi Players, yours to keep once you have played ${SPACE_GAMES} ranked games. Deal it when you challenge someone or throw down a gauntlet, and you both play it. Find it on your profile.`, '🛸'],
-      [null, `<b>It comes with extras.</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (mocktails, beer, whiskey and martinis, for themselves or anyone), and two table tops: Nebula felt and Space sky. And in a Space Bar game, the tomatoes are homing missiles.`, '🍹'],
+      [null, `<b>The Space Bar deck is here.</b> ${E.SPACE.length} new sci-fi Players, with their own badges, drinks and table tops. Buy it once in the new deck shop and it's yours for good. Deal it when you challenge someone or throw down a gauntlet, and you both play it.`, '🛸'],
     ],
-    xmas: [
-      [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen by midnight Tuesday, December 15; play starts Wednesday the 16th.", '🎄'],
-      [null, `<b>Christmas comes to the deck</b> for every game started ${XMAS.dates}, tournament or not: a few Christmas Players join, and a few of the regulars dress for the season.`, '🎁'],
-    ],
-    added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
-      ['dragon', "<b>Backdraft</b> takes two turns: he inhales first, then breathes 120. You can see it coming, so get out of the way or knock him out."],
-      ['jester', "<b>Last Laugh</b>: knock him out with an attack and your attacker takes 30. <b>Juggle</b> does 10 plus 10 for every heads on 3 coins."],
-      ['kraken', "<b>Undertow</b> drags your Arena Player to the Bench, and it can't come back next turn."],
-      ['stressed_mom', "Stressed Mom has a year-round job. <b>On the House</b>: while she is on your Bench, your retreats cost 1 card less."],
-    ],
-    roster: [    // renames, class moves, departures; hides itself while empty
-      [null, "<b>The deck is 36 Players now</b>, 9 in each class.", '🃏'],
-      ['good_king', "<b>Jolly King</b> is Classless now."],
-      ['wizard', "<b>Dark Wizard's Black Magic Beam</b> heals him 20 when it lands."],
-      ['poison_oak', "<b>Poison Oak</b> has <b>Thorns</b>: whoever hits it with an attack takes 10, every time."],
-      ['orc', "<b>War Orc</b> has <b>War Drums</b>: while he is on your Bench, your Arena Player's attacks do 10 more."],
-      ['elf', "<b>Elf</b> has <b>Elven Blessing</b>: while she is on your Bench, your Arena Player heals 10 at the start of your turn."],
-      ['hunchback', "<b>Hunchback</b> has <b>Sanctuary</b>: while he is on your Bench, your Bench Players take 10 less from attacks."],
-      ['village_idiot', "<b>Village Idiot</b> has <b>Comic Relief</b>: while he is on your Bench, you draw a card whenever one of your Players is knocked out."],
-    ],
+    added: [],   // new Players go here as ['player_id', "one-line pitch"]
+    roster: [],  // renames, class moves, departures
     rules: [
-      [null, "<b>Poker hands power up your attacks.</b> If the cards attached to a Player make a hand, its attacks that do damage hit harder: four of a kind +40, suited run +30, three of a kind +30, run of 3 +20, pair +20. Only the best hand counts. Look for 🃏 on the card.", '🃏'],
-      [null, "<b>Card changes.</b> Village Idiot: Stupid Question does 10, Faceplant 30. Demi God: Vanity Flex does 10, and Hammer Punch does 40 plus 20 for every attached card you discard (at least 1). Zeus's Thunderbolt discards 1 attached card. Zombie is the only Player that infects, and Acid Vomit no longer hurts him. Undead Barbarian's Grave Axe is a plain 40. Tavern Keeper: House Stew heals your whole team (not two turns in a row), Bar Brawl no longer hurts her or your Bench. The Cantina Owner gets the same: House Special heals your whole team, Bar Fight does 30 plus 10 per heart and no longer hurts her. Goblin's Shiv 50. Dragon's Backdraft 110, Pirate Gang's Cannonball 30, Reptilian's Zeitgeist Hypnosis 40. Jolly King's pair bonus is gone: the poker rule covers it.", '⚖️'],
-      [null, "<b>Duels in the Tavern.</b> Throw down the gauntlet and anyone in the Tavern can take it up. You say yes or no, then the ranked game starts for you both. The Tavern button glows when a gauntlet is down.", '🧤'],
-      [null, "<b>Tomatoes.</b> Tap the tomato under the chat balloon to pelt your opponent's Arena Player. They see it splat on their screen too, and in a saved game they get a notification, at most once an hour.", '🍅'],
-      [null, "<b>Live chat in your games.</b> Tap the speech balloon beside the game log to talk with the other player any time, on either turn. A gold number shows when you have new messages.", '💬'],
-      [null, "<b>The Tavern is open.</b> One chat room for everyone, on the home screen. See who is in right now, watch ranked wins and new badges roll in, and tap a name to see a profile or challenge them.", '🍺'],
-      [null, "<b>Every infection is contagious now.</b> If a Player infected by any attack goes from the Arena to the Bench, however it gets there, the rest of its team is infected too. It spreads once: teammates who catch it that way cannot pass it on, and the carrier cannot spread it again. Heal it first and it is safe to move. Street Rat's Plague is still the only attack that infects a whole team at once.", '🩸'],
-      [null, "<b>Turn notifications.</b> Get a notification on your phone when it is your turn. Open your profile and switch Notifications on. On iPhone and iPad, add Motley52 to your home screen first and switch them on from there.", '🔔'],
-      [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
-      [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
-      ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],
-      [null, "<b>Any heal cures an infection.</b> Hearts, Jokers, Potion and healing attacks all work. Before, only a Potion did.", '❤️‍🩹'],
+      [null, `<b>Poker hands power up your attacks.</b> When the cards attached to a Player make a poker hand, its damaging attacks hit harder:<ul class="earn"><li>Pair: +20</li><li>Run of 3: +20</li><li>Three of a kind: +30</li><li>Suited run of 3: +30</li><li>Four of a kind: +40</li></ul>Only your best hand counts. Look for 🃏 on the card. It works in both decks.`, '🃏'],
+      [null, "<b>Some Players were adjusted.</b> Matchups should be closer now. Check your favorites before your next duel.", '⚖️'],
     ],
   };
   const newsKey = () => 'pkm-news-' + ACCT.user.id;
@@ -6147,13 +6135,11 @@
     const sec = (title, list, fn) => list.length ? `<h4 class="rhead">${title}</h4>${list.map(fn).join('')}` : '';
     const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>
-      <h4 class="rhead">The Space Bar deck</h4>${NEWS.deck.map(line).join('')}
+      ${NEWS.deck.map(line).join('')}
       <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the deck</button>
-      <h4 class="rhead">Christmas</h4>${NEWS.xmas.map(line).join('')}
-      <button class="btn alt" ${son(() => { done(); closeSheet(); openTourney(XMAS.slug); })}>🎄 Christmas Tournament</button>
-      ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${sec('Rule changes', NEWS.rules, line)}
+      ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${NEWS.rules.map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
-      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, done);
+      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, () => { app.newsShut = true; }); // tapped away, not acknowledged: it is back the next time the game opens
   }
   // ---------- welcome (brand new accounts) ----------
   // A brand new account gets the walkthrough instead of the news, with a welcome card in front: none of the news is news
@@ -6213,7 +6199,7 @@
       if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
       if (giftDue()) return claimGift(); // then the news, if there is any
       if (app.page) return;
-      if (store.get(newsKey()) === NEWS_ID) return;
+      if (store.get(newsKey()) === NEWS_ID || app.newsShut) return;
       if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
       showNews();
     }, tries ? 1500 : 700);
