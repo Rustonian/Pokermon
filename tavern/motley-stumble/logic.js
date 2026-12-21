@@ -256,7 +256,14 @@
     const cat = k === '5' ? 9 : flush && top ? 8 : k === '41' ? 7 : k === '32' ? 6 : flush ? 5 : top ? 4 : k === '311' ? 3 : k === '221' ? 2 : k === '2111' ? 1 : 0;
     const t = top ? [top] : g;
     let v = cat; for (let i = 0; i < 5; i++) v = v * 15 + (t[i] || 0);
-    return { cat, v };
+    return { cat, v, name: handName(cat, t) };
+  }
+  // what a hand is called, with the cards that decide a tie: "Straight, 9 high", "Pair of Kings"
+  const WORD = r => ({ 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' })[r] || String(r), MANY = r => r === 6 ? 'Sixes' : WORD(r) + 's';
+  function handName(cat, t) {
+    const [a, b] = t; // for a pair, b is the best card beside it
+    return [`${WORD(a)} high`, `Pair of ${MANY(a)}, ${WORD(b)} kicker`, `Two pair, ${MANY(a)} and ${MANY(b)}`, `Three ${MANY(a)}`, `Straight, ${WORD(a)} high`, `Flush, ${WORD(a)} high`,
+      `Full house, ${MANY(a)} over ${MANY(b)}`, `Four ${MANY(a)}`, `Straight flush, ${WORD(a)} high`, `Five ${MANY(a)}`][cat];
   }
   // the best five of five or six cards, the Jester standing in for whatever helps most
   function bestHand(cards) {
@@ -265,7 +272,7 @@
     for (const five of sets) {
       const wild = five.filter(c => c.s !== 'J');
       const tries = wild.length === 5 ? [five] : deck().map(c => wild.concat(c));
-      for (const t of tries) { const r = rank5(t); if (r.v > best.v) best = { v: r.v, cat: r.cat, cards: five, name: HANDS[r.cat] }; }
+      for (const t of tries) { const r = rank5(t); if (r.v > best.v) best = { v: r.v, cat: r.cat, cards: five, name: r.name }; }
     }
     return best;
   }
@@ -291,7 +298,7 @@
   const botSteal = (rnd, i, h) => { const c = bestHand(h).cat; return rnd() < (c >= 3 ? 0.85 : c === 2 ? 0.45 : c === 1 ? 0.12 : 0) ? null : pick(rnd, seats.filter(j => j !== i)); };
 
   // Potluck Hold'em: the best five of your two cards and the five in the middle
-  function best7(cards) { let b = { v: -1 }; const n = cards.length; const go = (from, take) => { if (take.length === 5) { const r = rank5(take); if (r.v > b.v) b = { v: r.v, cat: r.cat, name: HANDS[r.cat], cards: take }; return; } for (let i = from; i <= n - (5 - take.length); i++) go(i + 1, take.concat(cards[i])); }; go(0, []); return b; }
+  function best7(cards) { let b = { v: -1 }; const n = cards.length; const go = (from, take) => { if (take.length === 5) { const r = rank5(take); if (r.v > b.v) b = { v: r.v, cat: r.cat, name: r.name, cards: take }; return; } for (let i = from; i <= n - (5 - take.length); i++) go(i + 1, take.concat(cards[i])); }; go(0, []); return b; }
   const keepWorth = (a, b) => (a.r === b.r ? 40 + a.r * 2 : 0) + Math.max(a.r, b.r) * 1.2 + Math.min(a.r, b.r) * 0.6 + (a.s === b.s ? 5 : 0) + (Math.abs(a.r - b.r) === 1 ? 4 : Math.abs(a.r - b.r) === 2 ? 2 : 0);
   // which of three cards a sensible player throws in the middle
   const botThrow = h => [0, 1, 2].map(k => { const [a, b] = h.filter((_, i) => i !== k); return [keepWorth(a, b), k]; }).sort((x, y) => y[0] - x[0])[0][1];

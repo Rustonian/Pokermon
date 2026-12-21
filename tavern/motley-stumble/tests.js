@@ -58,7 +58,7 @@ const avg = f => { let t = 0; for (let i = 0; i < 40000; i++) t += L.roll(f, rnd
 near(avg({}), 3.5, 0.05, 'a plain roll'); near(avg({ power: 'double' }), 7, 0.06, 'Double Dice'); near(avg({ power: 'mulligan' }), 4.47, 0.05, 'Mulligan'); near(avg({ power: 'rage' }), 6.5, 0.05, 'Rage'); near(avg({ jdice: true }), 13 / 6, 0.05, "Jester's Dice"); near(avg({ swamp: true }), 2, 0.05, 'Swamp Ale');
 
 // cards
-for (const [t, name] of [['AC KC QC JC TC', 'Straight flush'], ['AC AS AD AH 2C', 'Four of a kind'], ['AC AS AD AH *', 'Five of a kind'], ['2C 2S 3D 3H *', 'Full house'], ['2C 5C 9C KC *', 'Flush'], ['AC 2S 3D 4H 5C', 'Straight'], ['9C TS JD * KC', 'Straight'], ['9C 9S JD 2H KC', 'A pair'], ['9C 9S JD JH KC', 'Two pair'], ['2C 5S 9D KH *', 'A pair'], ['2C 5S 9D KH JC', 'High card'], ['2C 3C 4C 5C 6C KH', 'Straight flush']]) ok(L.bestHand(C(t)).name === name, `${t} should be ${name}, got ${L.bestHand(C(t)).name}`);
+for (const [t, name] of [['AC KC QC JC TC', 'Straight flush'], ['AC AS AD AH 2C', 'Four of a kind'], ['AC AS AD AH *', 'Five of a kind'], ['2C 2S 3D 3H *', 'Full house'], ['2C 5C 9C KC *', 'Flush'], ['AC 2S 3D 4H 5C', 'Straight'], ['9C TS JD * KC', 'Straight'], ['9C 9S JD 2H KC', 'A pair'], ['9C 9S JD JH KC', 'Two pair'], ['2C 5S 9D KH *', 'A pair'], ['2C 5S 9D KH JC', 'High card'], ['2C 3C 4C 5C 6C KH', 'Straight flush']]) ok(L.HANDS[L.bestHand(C(t)).cat] === name, `${t} should be ${name}, got ${L.bestHand(C(t)).name}`);
 ok(L.bestHand(C('AC AS 2D 3H 4C')).v > L.bestHand(C('KC KS QD JH TC')).v, 'Aces beat Kings');
 for (let i = 0; i < 3000; i++) {
   const d = L.shuffle(rnd, L.deck(true)), h = L.seats.map(() => d.splice(0, 5)), who = L.seats.map(k => rnd() < .3 ? null : (k + 1 + L.int(rnd, 3)) % 4);
@@ -66,7 +66,13 @@ for (let i = 0; i < 3000; i++) {
   ok(all.length === 53 && new Set(all).size === 53, 'no card lost or doubled in the steal'); ok(s.hands.every(x => x.length === 5 || x.length === 6), 'five or six cards after the steal');
   who.forEach((w, k) => { if (w === null) ok(h[k].every(c => s.hands[k].includes(c)), 'a guarded hand is safe'); });
 }
-ok(L.best7(C('AC AS 2D 3H 4C AD AH')).name === 'Four of a kind' && L.best7(C('2C 5C 9C KC 3D 4H TC')).name === 'Flush' && L.botThrow(C('AC 2D AS')) === 1, "Potluck Hold'em hands");
+ok(L.best7(C('AC AS 2D 3H 4C AD AH')).name === 'Four Aces' && L.best7(C('2C 5C 9C KC 3D 4H TC')).name === 'Flush, King high' && L.botThrow(C('AC 2D AS')) === 1, "Potluck Hold'em hands");
+{ const C2 = x => x.split(' ').map(y => ({ r: '23456789TJQKA'.indexOf(y[0]) + 2, s: y[1] })), b = (h, p) => L.best7(C2(h).concat(C2(p)));
+  ok(b('9D 3H', '5C 6D 7H 8S 2C').v > b('4D 3H', '5C 6D 7H 8S 2C').v && b('9D 3H', '5C 6D 7H 8S 2C').name === 'Straight, 9 high', 'a higher straight beats a lower one');
+  ok(b('TC 9C', '5C 6D 7H 8S 2C').v > b('9D 3H', '5C 6D 7H 8S 2C').v, 'a ten high straight beats a nine high');
+  ok(b('AH 4H', '2H 7H 9H JD 3C').v > b('KH 5H', '2H 7H 9H JD 3C').v && b('AH 4H', '2H 7H 9H JD 3C').name === 'Flush, Ace high', 'a higher flush beats a lower one');
+  ok(b('5H 4C', '2H 7H 9H JH 3H').v > b('QC QS', '2H 7H 9H JH 3H').v, 'a flush in your hand beats the flush on the table');
+  ok(b('AC AD', '6S 6H 2C 9D JS').name === 'Two pair, Aces and Sixes' && b('AS 2D', '3C 4D 5H KS QS').name === 'Straight, 5 high', 'hand names'); }
 ok(L.golfScore([9, 9, 0, 0]) === -4 && L.golfScore([9, 9, 9, 2]) === 8 && L.golfScore([5, 5, 7, 7]) === 0, 'Tavern Golf scores');
 { const sc = []; for (let g = 0; g < 4000; g++) { const d = L.golfDeck(rnd), h = d.splice(0, 4), k = [true, true, false, false]; for (let t = 0; t < T.golfTurns; t++) { const c = d.pop(), i = L.botGolf(h, k, c, rnd); if (i >= 0) { h[i] = c; k[i] = true; } } sc.push(L.golfScore(h)); } sc.sort((a, b) => a - b); note.push(`  golf: computers score ${sc[400]} / ${sc[2000]} / ${sc[3600]}`); }
 { const sc = []; for (let g = 0; g < 4000; g++) { const nerve = 8 + rnd() * 11; let p = 0; for (let r = 0; r < T.goblinMax && L.botGreed(rnd, p, nerve, 0); r++) { const d = 1 + L.int(rnd, 6); if (d === 1) { p = 0; break; } p += d; } sc.push(p); } note.push(`  goblin: computers bust ${(sc.filter(x => !x).length / 40).toFixed(0)}%, average ${(L.sum(sc) / 4000).toFixed(1)}`); }

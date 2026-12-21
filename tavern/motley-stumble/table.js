@@ -86,7 +86,7 @@ const scenery = {
   tree: canvas(240, 320, g => { g.fillStyle = '#6b4020'; g.fillRect(104, 250, 32, 70); [[230, 285, 112], [170, 215, 92], [105, 150, 70]].forEach(([, b, r], i) => { g.fillStyle = ['#24564a', '#2d6b58', '#3a8068'][i]; g.beginPath(); g.moveTo(120, b - 118); g.lineTo(120 + r, b); g.lineTo(120 - r, b); g.fill(); }); }),
 };
 const put = (o, x, z) => { o.position.set(x, 0, z); S.add(o); return o; };
-put(cutout(scenery.tavern, 3.5, '#d9a441', { rim: 13, line: 8, base: false, thick: .16 }), -4.75, 11.25); put(cutout(scenery.home, 3.2, '#d9a441', { rim: 13, line: 8, base: false, thick: .16 }), -4.2, -10.75);
+put(cutout(scenery.home, 3.2, '#d9a441', { rim: 13, line: 8, base: false, thick: .16 }), -4.2, -10.75);
 const wolves = [0, 1, 2].map(() => { const w = put(cutout(scenery.wolf, 1.35, '#c23a2c', { rim: 14, line: 12, base: false }), 0, 0); w.visible = false; return w; }), bird = put(cutout(scenery.goose, 1.3, '#ee8a2c', { rim: 14, line: 10, base: false }), 0, 0); bird.visible = false;
 for (const [x, z, s] of [[1.6, -10.5, 1.5], [3.2, -10.9, 2], [5, -10.4, 1.7], [-.6, -11, 1.3], [5.8, 10.4, 1.3]]) put(cutout(scenery.tree, s, '#e8d3a4', { rim: 12, line: 0, base: false, sheets: 5 }), x, z);
 // a candle, for the light
@@ -127,7 +127,7 @@ const TX = -30, tray = new T.Group(); {
 }
 
 // ---------- the players ----------
-const near = (p, dx, dz) => new T.Vector3(p.o.position.x + dx, 0, p.o.position.z + dz), CROWD = [[1.35, .85], [2.6, .6], [3.85, .85], [5.1, .6]], PILE = [[0, .3], [.95, .7], [-.9, .75], [.05, 1.2]], cache = {};
+const near = (p, dx, dz) => new T.Vector3(p.o.position.x + dx, 0, p.o.position.z + dz), CROWD = [[0, .75], [1.25, .75], [2.5, .75], [3.75, .75]], PILE = [[0, .3], [.95, .7], [-.9, .75], [.05, 1.2]], cache = {};
 let P = [], look = { x: 0, z: 0 }, view = 'board', on = 0;
 // one player to a space, but the tavern and bed hold everyone
 const home = i => { const at = Math.min(P[i].at, N + 1), [x, z] = spot(at), k = at === 0 || at > N ? P.filter((p, j) => j < i && Math.min(p.at, N + 1) === at).length : 0; if (at && at <= N) return [x, z + .2]; const o = (at ? PILE : CROWD)[at ? k : i]; return [x + o[0], z + o[1]]; };
