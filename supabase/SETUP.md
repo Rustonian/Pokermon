@@ -215,3 +215,13 @@ who gets what, once. The Christmas Tournament keeps its own emails above (`tourn
   deployed ones, the Regulars stop moving in games (everything else carries on) until the redeploy.
 - **Pause them:** `select cron.unschedule('tavern-keeper');` (run section 19 again to restart).
 - **Retire one:** delete its row from `regulars` and its line from `regulars.ts`; its account can stay.
+
+## Motley Poker tables (section 38, function poker-table), NOT live yet
+
+Hidden behind the feature `motley_poker`: only players in `testers` can use it. To switch it on, in this order:
+1. Run `motley-poker.sql` (what section 38 adds on top of the after-Christmas release; made by `tools/schema-diff.py`).
+2. `node tools/sync-poker.js` after the rules are pushed, then deploy `poker-table` with JWT verification off. No secrets to set: the
+   minute knock uses the same Vault secret `keeper_key` as tavern-keeper.
+3. Open it for everyone, when the time comes: `update public.features set open = true where name = 'motley_poker';`
+- Redeploy it whenever data.js, engine.js, ai.js or poker/poker.js changes.
+- Tests: `sh tools/poker-server-test.sh` (needs deno) and `supabase/functions/poker-table/dbtest.ts` (needs a scratch Postgres).
