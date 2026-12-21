@@ -113,7 +113,7 @@
     const cs = !P || !s.paid ? '' : P.arena ? small(i, P.chars[P.arena], P) + Object.values(P.chars).filter(c => c.iid !== P.arena).map(c => small(i, c, P, true)).join('') : Object.values(P.chars).map(c => small(i, c, P, true)).join('');
     return `<div class="foe ${T.phase === 'play' && T.turn === i ? 'on' : ''} ${gone ? 'gone' : ''} ${win ? 'on' : ''}"><div class="nm"><b>${esc(s.name)}</b></div><div class="sub"><span>${win ? 'Wins the pot' : sub}</span><span>${ico(coin)}${s.coins}</span></div><div class="cards">${cs}</div>${win ? '' : s.out ? '<div class="badge">Out</div>' : s.folded ? '<div class="badge">Folded</div>' : ''}</div>`;
   }
-  function line(l) { return ico(esc(l.m.replace(/^=== | ===$/g, '').replace(/^--- (.*) ---$/, '$1').replace(/\bYou's\b/g, 'Your').replace(/\bYou (draws|attaches|uses|plays|ends|discards|takes|wins|pays|folds|goes|turns|keeps|sits|gets|runs)\b/g, (m, w) => 'You ' + (w === 'goes' ? 'go' : w.replace(/(ch|s)es$/, '$1').replace(/s$/, ''))).replace(/^(You .*) and shuffles/, '$1 and shuffle').replace(/and keeps it/, l.m.startsWith('You ') ? 'and keep it' : 'and keeps it'))); }
+  function line(l) { return ico(esc(l.m.replace(/^=== | ===$/g, '').replace(/^--- (.*) ---$/, '$1').replace(/\bYou's\b/g, 'Your').replace(/\bYou (draws|attaches|uses|plays|ends|discards|takes|wins|pays|folds|goes|turns|keeps|sits|gets|runs)\b/g, (m, w) => 'You ' + ({ goes: 'go', attaches: 'attach' }[w] || w.slice(0, -1))).replace(/^(You .*) and shuffles/, '$1 and shuffle').replace(/and keeps it/, l.m.startsWith('You ') ? 'and keep it' : 'and keeps it'))); }
   const CLOCK = '<div class="clock"><i></i></div>';
   function bar(v) {
     const T = v, P = my();

@@ -70,7 +70,7 @@ h1, h2 { font-family: Cinzel, Georgia, serif; font-weight: 900; margin: 0; line-
 .cd { flex: 1 0 36px; max-width: 54px; height: 66px; border-radius: 7px; background: var(--card); color: #1e1e1e; border: 1px solid #d8d2c4; font-weight: 800; font-size: 17px; line-height: 1.05; padding: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: -1px 2px 4px #0007; } .cd i { font-style: normal; font-size: 21px; }
 .cd.j { background: linear-gradient(160deg, #ffe08a, #e29a2d); } .cd.sel { transform: translateY(-7px); border: 2px solid var(--gold); box-shadow: 0 0 10px var(--gold); }
 .cd.act { background: #d5e6ff; border-color: #9dbdf0; flex: 1 0 62px; max-width: 84px; font-size: 10px; font-weight: 700; text-align: center; } .cd.act i { font-size: 24px; }
-.bar { position: sticky; bottom: 6px; z-index: 10; margin-top: 6px; background: #1a0e07f5; border: 1px solid #ffffff24; border-radius: 14px; padding: 9px; } .bar .t { font-weight: 800; margin-bottom: 7px; } .bar .t small { display: block; font-weight: 400; color: var(--dim); font-size: 13px; }
+.bar { position: sticky; bottom: 6px; z-index: 10; margin-top: 6px; background: #1a0e07; border: 1px solid #ffffff24; border-radius: 14px; padding: 9px; } .bar .t { font-weight: 800; margin-bottom: 7px; } .bar .t small { display: block; font-weight: 400; color: var(--dim); font-size: 13px; }
 .bar .row + .row { margin-top: 7px; } .bar .btn { font-size: 14px; padding: 8px 6px; }
 .clock { height: 7px; border-radius: 4px; background: #0000005c; overflow: hidden; margin-bottom: 8px; } .clock i { display: block; height: 100%; background: var(--gold); transform-origin: left; } .clock.hot i { background: var(--red); }
 
