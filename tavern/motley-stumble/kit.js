@@ -1,7 +1,7 @@
 // Motley Stumble: small shared pieces for the screens (making elements, waiting, sounds, cards and dice).
 // Address extras for testing: ?auto=1 plays your side too, ?fast=20 runs 20 times faster, ?seed=5 repeats a match,
 // ?game=dice opens one mini game straight away, ?at=20 starts
-// you on space 20 with ?coins=9 coins.
+// you on space 20.
 (function () {
   const L = window.MOTLEY_STUMBLE, q = new URLSearchParams(location.search);
   const AUTO = q.has('auto'), FAST = Number(q.get('fast')) || 1;

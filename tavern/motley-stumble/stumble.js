@@ -6,14 +6,13 @@
   const seed = Number(K.q.get('seed')) || (Date.now() ^ Math.floor(Math.random() * 1e9)), rnd = L.seeded(seed);
   let st, P, TB, me = null, busy = null;
   const others = [1, 2, 3], does = (i, you, they) => i ? `${P[i].name} ${they}` : `You ${you}`, whom = i => i ? P[i].name : 'you', whose = i => i ? P[i].name + "'s" : 'Your';
-  const coin = (n, cls) => el('span.coin' + (cls || ''), { aria: n + ' coins' }, img('1fa99'), String(n)), coins = n => n === 1 ? '1 coin' : n + ' coins';
   const cardName = c => `${{ 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' }[c.r] || c.r} of ${L.SUIT[c.s].name}`, look = c => { const e = img(c.art); e.src = 'art/' + c.art + '.webp'; return e; };
 
   // ---------- the players along the top, your cards, and the panel below ----------
   function drawPlayers(on = busy) {
     busy = on;
     set($('players'), P.map((p, i) => el('div.pl' + (on === i ? '.on' : ''), { c: p.color }, st.bonus[i] ? el('em', { aria: `plus ${st.bonus[i]} on the next roll` }, '+' + st.bonus[i]) : null, img(p.art), el('b', null, p.name), el('i', null, st.pos[i] >= st.home ? 'In bed' : st.skip[i] ? 'Out cold' : `${st.home - st.pos[i]} to go`),
-      el('div.bag', null, coin(st.coins[i]), st.hands[i].map(id => i ? el('span', { aria: 'an item' }) : img(L.ITEMS[id].art)), st.shield[i] ? img('1fa9e') : null))));
+      el('div.bag', null, st.hands[i].map(id => i ? el('span', { aria: 'an item' }) : img(L.ITEMS[id].art)), st.shield[i] ? img('1fa9e') : null))));
   }
   // the cards you hold. lit: the ones to light up
   function drawHand(list = st.cards[0], lit = [], fresh = []) { set($('hand'), list.length ? el('small', null, 'Your cards') : el('small', null, 'No cards yet'), el('div', null, list.slice().sort((a, b) => a.r - b.r).map(c => K.card(c, (lit.includes(c) ? '.lit' : '') + (fresh.includes(c) ? '.new' : ''))))); }
@@ -21,7 +20,7 @@
   const cover = (...kids) => { const c = $('cover'); document.body.dataset.cover = '1'; c.className = 'cover'; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; return set(c, ...kids); };
   const uncover = () => { $('cover').className = 'cover hidden'; set($('cover')); document.body.dataset.cover = ''; TB.wide = 2; free(); TB.view('board'); };
   const free = () => { if ($('cover').classList.contains('hidden')) K.free($('players').getBoundingClientRect().bottom, $('hand').getBoundingClientRect().top); };
-  const itemCard = (id, props, cost) => el('button.item' + (L.ITEMS[id].attack ? '.atk' : ''), props, img(L.ITEMS[id].art), el('div', null, el('b', null, L.ITEMS[id].name), el('span', null, L.ITEMS[id].text)), cost ? coin(cost) : null);
+  const itemCard = (id, props) => el('button.item' + (L.ITEMS[id].attack ? '.atk' : ''), props, img(L.ITEMS[id].art), el('div', null, el('b', null, L.ITEMS[id].name), el('span', null, L.ITEMS[id].text)));
   const whoBtn = (i, done) => el('button.who', { c: P[i].color, onclick: () => done(i) }, img(P[i].art), P[i].name);
   const go = (text = 'Continue') => ask(done => $('panel').append(el('button.btn', { onclick: () => done(1) }, text)), () => 1);
   // hold to shake the cup, let go to throw
@@ -83,21 +82,25 @@
     if (!r.moved) { say(TB.badge('woods'), 'Wolves!', `${does(i, 'get', 'gets')} nowhere and ${i ? 'misses' : 'miss'} a turn`); TB.hideDice(); beep(200, .7, 'sawtooth', .07, 420); await TB.wolves(i); drawPlayers(); return wait(700); }
     say(TB.badge('woods'), v > 4 ? 'Straight through!' : 'Made it, just', v > 4 ? 'Not a scratch' : `${does(i, 'are', 'is')} worn out and ${i ? 'misses' : 'miss'} a turn`); if (v > 4) K.tune(true); TB.hideDice(); await TB.follow(i, l); await knock(i, r.bumped); if (v < 5) await TB.lie(i); drawPlayers(); await wait(700);
   }
-  // cards go into a player's hand, and every set turns into coins on the spot
+  // puts a won item in a player's pockets. Full: you choose what to let go, computers drop the weakest
+  async function take(i, id) {
+    if (L.give(st, i, id)) return true;
+    const drop = i ? L.botDrop(st, i, id) : await ask(done => set($('panel'), el('div.hint', null, `Pockets full. ${L.ITEMS[id].name} is the new one. Tap the one to let go`), el('div.items.two', null, st.hands[0].concat(id).map(x => itemCard(x, { onclick: () => done(x) })))), () => L.botDrop(st, 0, id));
+    const kept = L.keep(st, i, id, drop); drawPlayers(); if (i) { say(P[i].art, `${P[i].name}'s pockets are full`, kept ? 'Something gets dropped to make room' : 'It gets left behind'); await wait(1100); } return kept;
+  }
+  // cards go into a player's hand, and every set is traded for a free item on the spot
   async function pickUp(i, cards, title) {
-    let now = st.cards[i].concat(cards); const sets = L.collect(st, i, cards), show = cs => el('div.got', null, cs.map(c => K.card(c, '.new')));
-    if (!i) drawHand(now, [], cards); beep(500, .08); say(show(cards), title || `${does(i, 'pick', 'picks')} up the ${cardName(cards[0])}`, sets.length ? '' : i ? '' : 'Pairs, runs of three and three of a suit pay coins'); await wait(i ? 800 : 1100);
-    for (const s of sets) { if (!i) drawHand(now, s.cards); say(show(s.cards), { Pair: 'A pair!', Flush: 'Three of a suit!', Straight: 'Three in a row!', 'Straight flush': 'Three in a row, one suit!' }[s.name], `${does(i, 'trade', 'trades')} them for ${coins(s.coins)}`); K.tune(true); drawPlayers(); await wait(i ? 1300 : 1700); now = now.filter(c => !s.cards.includes(c)); }
+    let now = st.cards[i].concat(cards); const sets = L.collect(st, i, cards, rnd), show = cs => el('div.got', null, cs.map(c => K.card(c, '.new')));
+    if (!i) drawHand(now, [], cards); beep(500, .08); say(show(cards), title || `${does(i, 'pick', 'picks')} up the ${cardName(cards[0])}`, sets.length ? '' : i ? '' : 'Pairs, runs of three and three of a suit win an item'); await wait(i ? 800 : 1100);
+    for (const s of sets) { if (!i) drawHand(now, s.cards); say(show(s.cards), { Pair: 'A pair!', Flush: 'Three of a suit!', Straight: 'Three in a row!', 'Straight flush': 'Three in a row, one suit!' }[s.name], i ? `${P[i].name} trades them for an item` : `You trade them for ${L.ITEMS[s.item].name}. ${L.ITEMS[s.item].text}`); K.tune(true); await wait(i ? 1300 : 2200); now = now.filter(c => !s.cards.includes(c)); if (!i) drawHand(now); await take(i, s.item); drawPlayers(); }
     if (!i) drawHand(); drawPlayers();
   }
   async function shop(i, suit) {
     const S = L.SUIT[suit];
-    if (i) { const got = L.botShop(st, i, suit, rnd); say(P[i].art, S.shop, got.length ? `${P[i].name} buys ${got.map(id => L.ITEMS[id].name).join(' and ')}` : `${P[i].name} looks around and leaves`); beep(560, .1); drawPlayers(); return wait(1300); }
-    for (;;) {
-      const full = st.hands[0].length >= T.hold, broke = !S.sells.some(id => st.coins[0] >= L.ITEMS[id].cost);
-      const v = await ask(done => set($('panel'), el('div.shopt', { c: S.color }, el('b', null, S.shop), coin(st.coins[0])), el('div.items.two', null, S.sells.map(id => itemCard(id, { onclick: () => done(id), disabled: !L.canBuy(st, 0, id) }, L.ITEMS[id].cost))), el('button.btn' + (full || broke ? '' : '.alt'), { onclick: () => done(null) }, full ? 'Pockets full. Move on' : broke ? 'Out of coins. Move on' : 'Done')), () => null);
-      if (!v) { if (K.AUTO) L.botShop(st, 0, suit, rnd); drawPlayers(); return; } L.buy(st, 0, v); beep(760, .2); drawPlayers();
-    }
+    // a shop gives one free item of your choice from what it stocks
+    if (i) { const id = L.botShop(st, i, suit, rnd); say(P[i].art, S.shop, `${P[i].name} takes ${L.ITEMS[id].name}`); beep(560, .1); await wait(1300); return take(i, id); }
+    const v = await ask(done => set($('panel'), el('div.shopt', { c: S.color }, el('b', null, S.shop), el('span', null, 'Take one, free')), el('div.items.two', null, S.sells.map(id => itemCard(id, { onclick: () => done(id) })))), () => L.botShop(st, 0, suit, rnd));
+    beep(760, .2); await take(0, v); drawPlayers();
   }
   async function rollPhase(fx) {
     for (const i of L.seats) {
@@ -135,7 +138,7 @@
 
   // ---------- a match ----------
   function seatPlayers(mine) { const rest = L.shuffle(rnd, L.CHARS.filter(c => c.id !== mine.id)).slice(0, 3); P = [mine, ...rest].map((c, i) => ({ id: c.id, art: c.art, name: i ? c.name.replace(/^(Giant|Dark|Feral|Street|Red) /, '') : 'You', color: COLORS[i] })); }
-  async function setUp(mine) { seatPlayers(mine); st = L.newMatch(rnd); if (K.q.has('at')) st.pos[0] = Number(K.q.get('at')); if (K.q.has('coins')) st.coins[0] = Number(K.q.get('coins')); TB.board(st); await TB.seat(P); if (st.pos[0]) await TB.fling(0, st.pos[0]); drawHand(); drawPlayers(null); say('1f37a', 'Last call', 'First one to bed wins'); uncover(); }
+  async function setUp(mine) { seatPlayers(mine); st = L.newMatch(rnd); if (K.q.has('at')) st.pos[0] = Number(K.q.get('at')); TB.board(st); await TB.seat(P); if (st.pos[0]) await TB.fling(0, st.pos[0]); drawHand(); drawPlayers(null); say('1f37a', 'Last call', 'First one to bed wins'); uncover(); }
   async function match(mine) {
     await setUp(mine); TB.view('whole'); await wait(1500); TB.view('board');
     for (;;) {

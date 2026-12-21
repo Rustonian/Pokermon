@@ -11,7 +11,7 @@ const R = new T.WebGLRenderer({ canvas: gl, antialias: true }); R.setPixelRatio(
 const S = new T.Scene(); S.background = new T.Color('#1c0f09'); S.fog = new T.Fog('#1c0f09', 34, 70);
 const cam = new T.PerspectiveCamera(40, 1, .1, 120);
 S.add(new T.HemisphereLight('#ffe6bf', '#4a2a18', 1.35));
-const key = new T.DirectionalLight('#ffe2b0', 2.5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = key.shadow.camera.bottom = -11; key.shadow.camera.right = key.shadow.camera.top = 11; key.shadow.camera.far = 50; key.shadow.bias = -.0006; key.shadow.normalBias = .03; S.add(key, key.target);
+const key = new T.DirectionalLight('#ffe2b0', 2.5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = key.shadow.camera.bottom = -16; key.shadow.camera.right = key.shadow.camera.top = 16; key.shadow.camera.far = 50; key.shadow.bias = -.0006; key.shadow.normalBias = .03; S.add(key, key.target);
 
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; };
 const tex = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy(); return t; };
@@ -208,7 +208,7 @@ function frame(now) {
   if (document.body.dataset.cover !== '1' && K.FAST < 5) {
     const free = Math.max(.14, 1 - (TB.margin.top + TB.margin.bottom) / h), tall = Math.max(1, .62 / cam.aspect) * Math.max(1, .6 / Math.max(.4, free)), p = P[on] && P[on].o.position;
     if (view === 'wheel') { const d = Math.max(1, .7 / cam.aspect, .82 / free); wantA.set(WX, 3.9, 0); wantE.set(WX - 1.2, 5, 12.4 * d); } else if (view === 'tray') { const u = 2 * Math.tan(cam.fov * Math.PI / 360) * 10.3, d = Math.max((TB.wide > 2 ? 7.2 : 4.4) / (u * cam.aspect), 2.7 / (u * free), .5); wantA.set(TX, 0, 0); wantE.set(TX, 8.8 * d, 4.4 * d); }
-    else if (view === 'whole' || !p) { const d = Math.max(1, .56 / cam.aspect, .74 / free); wantA.set(0, 0, .2); wantE.set(look.x * 4, 28 * d, 17 * d); } else { wantA.set(p.x * .92, .6, p.z + .4); wantE.set(p.x * .92 + look.x * 6, (6.6 + look.z * 2.5) * tall, p.z + .4 + 9 * tall); }
+    else if (view === 'whole' || !p) { const d = Math.max(1, .56 / cam.aspect, .74 / free); wantA.set(0, 0, .2); wantE.set(look.x * 4, 28 * d, 17 * d); } else { wantA.set(p.x * .8, .4, p.z + .2); wantE.set(p.x * .8 + look.x * 8, (13.2 + look.z * 4) * tall, p.z + .2 + 18 * tall); }
     const k = calm || eye.distanceTo(wantE) > 45 ? 1 : 1 - Math.exp(-dt * 3.4); eye.lerp(wantE, k); aim.lerp(wantA, k); cam.position.copy(eye); cam.lookAt(aim); key.target.position.set(aim.x, 0, aim.z); key.position.set(aim.x - 7, 16, aim.z + 7);
     off = mix(off, (TB.margin.bottom - TB.margin.top) / 2, 1 - Math.exp(-dt * 6)); cam.setViewOffset(w, h, 0, off, w, h);
     if (shaking) { cupAt(); const t = now / 1000; cup.position.x += Math.sin(t * 34) * .16; cup.position.y += Math.abs(Math.sin(t * 27)) * .28; cup.rotation.z = Math.sin(t * 31) * .3; if (Math.random() < dt * 16) thud(rand(260, 420), .16, .04); }

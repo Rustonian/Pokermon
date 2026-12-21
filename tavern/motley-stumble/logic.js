@@ -2,7 +2,8 @@
 //
 // Four players race home from the tavern along 60 spaces: the 52 cards of a deck and eight shops. Each round: everyone
 // may play one item (picked in secret, revealed together), then each player rolls and moves in turn. You collect the
-// card you land on. Pairs, three card straights and three card flushes turn into coins, and coins buy items in shops.
+// card you land on. Pairs, three card straights and three card flushes are traded for a free item, and a shop gives
+// you one item of your choice from what it stocks.
 // Then a wheel picks a mini game, and how you do there is a bonus on your next roll. First one into bed wins.
 //
 // Nothing in this file is loaded by the card game.
@@ -18,8 +19,7 @@
     ladder: [0, 1, 2, 3, 5, 8, 13, 21, 34],   // Higher or Lower: what a streak is worth
     solo: [4, 2, 1, 0],  // everyone for themselves: the bonus on your next roll for 1st, 2nd, 3rd, 4th
     team: 3,             // two against two: both winners
-    coins: { 'Straight flush': 8, Straight: 4, Flush: 3, Pair: 2 },
-    cupDice: 3,          // Liar's Cup: dice under each cup
+    sets: ['Pair', 'Flush', 'Straight', 'Straight flush'],   // what can be traded for an item, worst to best
     golfTurns: 4,
     goblinMax: 14,       // Greedy Goblin: rolls before everyone still in has to bank
   };
@@ -43,20 +43,20 @@
 
   // aim: 'any' (any other player), 'ahead' (someone ahead of you), 'near' (ahead, within shapeReach)
   const ITEMS = {
-    double:  { name: 'Double Dice', art: '1f3b2', cost: 2, text: 'Roll two dice and add them' },
-    custom:  { name: 'Custom Dice', art: '1f3af', cost: 2, text: 'Pick any number from 1 to 6' },
-    auto8:   { name: 'Auto 8', art: '1f340', cost: 3, text: 'Move 8. No dice needed' },
-    rage:    { name: 'Rage Draught', art: '1f37a', cost: 2, text: '+3 to your roll' },
-    mulligan:{ name: 'Mulligan', art: '1f504', cost: 1, text: 'Roll twice, keep the better one' },
-    shield:  { name: 'Mirror Shield', art: '1fa9e', cost: 2, text: 'Bounces the next attack back. Stays up until you are hit' },
-    sleeve:  { name: 'Card up your Sleeve', art: '1f3a9', cost: 1, text: 'After you move, slip two extra cards into your hand' },
-    pick:    { name: 'Goblin Pickpocket', art: '1f47a', cost: 2, attack: true, aim: 'any', text: 'Steal a random item' },
-    swamp:   { name: 'Swamp Ale', art: '1f974', cost: 2, attack: true, aim: 'any', text: 'Halve their next roll' },
-    trap:    { name: 'Booby Trap', art: '1faa4', cost: 1, attack: true, text: 'Leave it on your space. The next to land there goes back 3' },
-    treb:    { name: 'Trebuchet', art: '1faa8', cost: 2, attack: true, aim: 'any', text: 'Everyone on or beside their space goes back 3' },
-    jdice:   { name: "Jester's Dice", art: '1f0cf', cost: 1, attack: true, aim: 'any', text: 'They roll a dice of 1, 1, 1, 2, 2, 6' },
-    siren:   { name: "Siren's Song", art: '1f9dc-200d-2640', cost: 2, attack: true, aim: 'ahead', text: 'Pull someone ahead of you back 4' },
-    shape:   { name: 'Shapeshifter', art: '1f3ad', cost: 3, attack: true, aim: 'near', text: 'Swap places with someone up to 10 ahead' },
+    double:  { name: 'Double Dice', art: '1f3b2', text: 'Roll two dice and add them' },
+    custom:  { name: 'Custom Dice', art: '1f3af', text: 'Pick any number from 1 to 6' },
+    auto8:   { name: 'Auto 8', art: '1f340', text: 'Move 8. No dice needed' },
+    rage:    { name: 'Rage Draught', art: '1f37a', text: '+3 to your roll' },
+    mulligan:{ name: 'Mulligan', art: '1f504', text: 'Roll twice, keep the better one' },
+    shield:  { name: 'Mirror Shield', art: '1fa9e', text: 'Bounces the next attack back. Stays up until you are hit' },
+    sleeve:  { name: 'Card up your Sleeve', art: '1f3a9', text: 'After you move, slip two extra cards into your hand' },
+    pick:    { name: 'Goblin Pickpocket', art: '1f47a', attack: true, aim: 'any', text: 'Steal a random item' },
+    swamp:   { name: 'Swamp Ale', art: '1f974', attack: true, aim: 'any', text: 'Halve their next roll' },
+    trap:    { name: 'Booby Trap', art: '1faa4', attack: true, text: 'Leave it on your space. The next to land there goes back 3' },
+    treb:    { name: 'Trebuchet', art: '1faa8', attack: true, aim: 'any', text: 'Everyone on or beside their space goes back 3' },
+    jdice:   { name: "Jester's Dice", art: '1f0cf', attack: true, aim: 'any', text: 'They roll a dice of 1, 1, 1, 2, 2, 6' },
+    siren:   { name: "Siren's Song", art: '1f9dc-200d-2640', attack: true, aim: 'ahead', text: 'Pull someone ahead of you back 4' },
+    shape:   { name: 'Shapeshifter', art: '1f3ad', attack: true, aim: 'near', text: 'Swap places with someone up to 10 ahead' },
   };
   const ITEM_IDS = Object.keys(ITEMS), ATTACKS = ITEM_IDS.filter(k => ITEMS[k].attack);
   const JESTER_DIE = [1, 1, 1, 2, 2, 6];
@@ -68,7 +68,6 @@
     hilo:   { name: 'Higher or Lower', art: '1f409', how: 'sum', rule: 'Everyone guesses on the same card. Bank your streak before you bust.' },
     poker:  { name: 'Five Card Showdown', art: '1f0cf', how: 'best', rule: 'Swap what you want, then rob someone or guard your hand. The Jester is wild.' },
     pot:    { name: "Potluck Hold'em", art: '1f372', how: 'best', rule: 'You get three cards. Throw one in the middle for everyone to share. Best hand wins.' },
-    liar:   { name: "Liar's Cup", art: '1f978', how: 'sum', rule: 'Three dice each under a cup. Claim more than the last player, or call them a liar.' },
     golf:   { name: 'Tavern Golf', art: '1f3af', how: 'sum', rule: 'Four cards, two of them a mystery. Swap to improve. Two of a kind cancel out. Lowest score wins.' },
     goblin: { name: 'Greedy Goblin', art: '1f47a', how: 'sum', rule: 'Keep rolling to add points, or bank them. Roll a 1 and the Goblin takes the lot.' },
   };
@@ -89,7 +88,7 @@
     const d = shuffle(rnd, deck()), board = [null];
     for (let i = 1; i <= TUNE.spaces; i++) board.push(SHOPS[i] ? { shop: SHOPS[i] } : { card: d.pop() });
     const four = f => seats.map(f);
-    return { board, pos: four(() => 0), hands: four(() => []), cards: four(() => []), coins: four(() => 0), bonus: four(() => 0), skip: four(() => false), shield: four(() => false), traps: [], round: 0, last: null, home: TUNE.spaces + 1 };
+    return { board, pos: four(() => 0), hands: four(() => []), cards: four(() => []), bonus: four(() => 0), skip: four(() => false), shield: four(() => false), traps: [], round: 0, last: null, home: TUNE.spaces + 1 };
   }
   const standing = st => seats.slice().sort((a, b) => st.pos[b] - st.pos[a]);
   const place = (st, i) => 1 + seats.filter(j => st.pos[j] > st.pos[i]).length;
@@ -185,9 +184,9 @@
     st.pos[i] = link.to; return { moved: true, bumped: bump(st, i) };
   }
   const botWoods = (st, i, rnd) => { const next = Math.max(...seats.filter(j => j !== i).map(j => st.pos[j])); return rnd() < (st.pos[i] - next > 8 ? 0.3 : 0.8); };
-  // sets for coins: the best one in the hand, or null. Aces count high or low
+  // sets for items: the best one in the hand, or null. Aces count high or low
   function findSet(h) {
-    let best = null; const see = (name, cards) => { if (!best || TUNE.coins[name] > best.coins) best = { name, coins: TUNE.coins[name], cards }; };
+    let best = null; const see = (name, cards) => { if (!best || TUNE.sets.indexOf(name) > TUNE.sets.indexOf(best.name)) best = { name, cards }; };
     for (let a = 0; a < h.length; a++) for (let b = a + 1; b < h.length; b++) {
       if (h[a].r === h[b].r) see('Pair', [h[a], h[b]]);
       for (let c = b + 1; c < h.length; c++) {
@@ -197,16 +196,21 @@
     }
     return best;
   }
-  // put cards in a player's hand and turn every set into coins. Returns the sets
-  function collect(st, i, cards) {
+  // put cards in a player's hand and trade every set for a random item. Returns the sets, each with the item it earns
+  // (s.item). The item is not in the pockets yet: give() or keep() puts it there, since full pockets need a choice
+  function collect(st, i, cards, rnd) {
     const sets = []; st.cards[i].push(...cards);
-    for (let s; (s = findSet(st.cards[i]));) { st.cards[i] = st.cards[i].filter(c => !s.cards.includes(c)); st.coins[i] += s.coins; sets.push(s); }
+    for (let s; (s = findSet(st.cards[i]));) { st.cards[i] = st.cards[i].filter(c => !s.cards.includes(c)); s.item = pick(rnd, ITEM_IDS); sets.push(s); }
     return sets;
   }
+  // an item into the pockets if there is room
+  const give = (st, i, id) => st.hands[i].length < TUNE.hold && !!st.hands[i].push(id);
+  // pockets full: keep the new item and drop one (drop may be the new one itself)
+  const keep = (st, i, id, drop) => { const all = st.hands[i].concat(id); all.splice(all.lastIndexOf(drop), 1); st.hands[i] = all; return drop !== id; };
+  const botDrop = (st, i, id) => st.hands[i].concat(id).sort((a, b) => WORTH[a] - WORTH[b])[0];
+  // what a computer player takes from a shop for free
+  const botShop = (st, i, suit, rnd) => { const can = SUIT[suit].sells.slice().sort((a, b) => WORTH[b] - WORTH[a]); return rnd() < 0.7 ? can[0] : pick(rnd, can); };
   const here = (st, i) => st.board[st.pos[i]] || null;
-  const canBuy = (st, i, id) => st.coins[i] >= ITEMS[id].cost && st.hands[i].length < TUNE.hold;
-  const buy = (st, i, id) => { if (!canBuy(st, i, id)) return false; st.coins[i] -= ITEMS[id].cost; st.hands[i].push(id); return true; };
-  function botShop(st, i, suit, rnd) { const got = []; for (;;) { const can = SUIT[suit].sells.filter(id => canBuy(st, i, id)); if (!can.length || rnd() < 0.12) return got; const id = can.sort((a, b) => WORTH[b] - WORTH[a])[rnd() < 0.75 ? 0 : can.length - 1]; buy(st, i, id); got.push(id); } }
   // the furthest one home wins; a dead heat goes to a roll-off
   const winners = st => { const top = Math.max(...st.pos); return top < st.home ? [] : seats.filter(i => st.pos[i] === top); };
 
@@ -292,19 +296,6 @@
   // which of three cards a sensible player throws in the middle
   const botThrow = h => [0, 1, 2].map(k => { const [a, b] = h.filter((_, i) => i !== k); return [keepWorth(a, b), k]; }).sort((x, y) => y[0] - x[0])[0][1];
 
-  // Liar's Cup. A claim is { n, f }: at least n dice showing f under all the cups. The next must be more dice, or as many of a higher face
-  const higher = (a, b) => !b || a.n > b.n || (a.n === b.n && a.f > b.f);
-  const countDice = (cups, f) => sum(cups.map(c => c.filter(x => x === f).length));
-  function odds(k, n) { if (k <= 0) return 1; let p = 0; for (let i = k; i <= n; i++) { let c = 1; for (let j = 0; j < i; j++) c = c * (n - j) / (j + 1); p += c * Math.pow(1 / 6, i) * Math.pow(5 / 6, n - i); } return p; }
-  // what a computer player says: a claim, or null to call the last one a lie
-  function botClaim(mine, last, rnd) {
-    const others = TUNE.cupDice * 3, sure = c => odds(c.n - mine.filter(x => x === c.f).length, others);
-    if (last && (last.n >= TUNE.cupDice * 4 || sure(last) < 0.2 + rnd() * 0.2)) return null;
-    const can = []; for (let n = last ? last.n : 1; n <= (last ? last.n + 1 : 3); n++) for (let f = 1; f <= 6; f++) if (higher({ n, f }, last) && n <= TUNE.cupDice * 4) can.push({ n, f });
-    const c = can.map(x => [sure(x) + x.n * 0.13 + rnd() * 0.3, x]).sort((a, b) => b[0] - a[0])[0][1];
-    return last && sure(c) < 0.12 && rnd() < 0.7 ? null : c;
-  }
-
   // Tavern Golf: ten kinds of card, four of each. Two of a kind cancel out, unless they are good for you
   const GOLF = [['ace', 'The Ace', -2], ['eagle', 'The Eagle', -1], ['birdie', 'The Birdie', 0], ['fairway', 'The Fairway', 1], ['putter', 'The Putter', 2], ['rough', 'The Rough', 3], ['windmill', 'The Windmill', 4], ['bunker', 'The Bunker', 5], ['water', 'Water Hazard', 6], ['goose', 'The Goose', 8]].map(g => ({ id: g[0], name: g[1], v: g[2] }));
   const golfDeck = rnd => shuffle(rnd, GOLF.flatMap((_, k) => [k, k, k, k]));
@@ -342,8 +333,8 @@
   const botDice = rnd => spread(rnd, TUNE.chips, BETS.map(b => b.hard ? 2 : b.pays > 5 ? 1.6 : 4));
 
   const api = { TUNE, SUITS, SUIT, RED, SHOPS, LINKS, CHARS, ITEMS, ITEM_IDS, ATTACKS, GAMES, GAME_IDS, BETS, HANDS, GOLF, seats, seeded, int, pick, shuffle, sum,
-    newMatch, cell, standing, place, aims, playable, playItems, empty, roll, bump, arrive, follow, botWoods, findSet, collect, here, canBuy, buy, botShop, winners, colors, teams, spin, judge, wouldEnd, botPlay, WORTH,
-    deck, face, rank5, bestHand, botSwap, stealAll, botSteal, best7, botThrow, higher, countDice, odds, botClaim, golfDeck, golfScore, botGolf, botGreed,
+    newMatch, cell, standing, place, aims, playable, playItems, empty, roll, bump, arrive, follow, botWoods, findSet, collect, give, keep, botDrop, here, botShop, winners, colors, teams, spin, judge, wouldEnd, botPlay, WORTH,
+    deck, face, rank5, bestHand, botSwap, stealAll, botSteal, best7, botThrow, golfDeck, golfScore, botGolf, botGreed,
     count21, natural, pay21, bot21, botBet21, hiloOdds, botHilo, hits, paid, settle, botDice };
   if (typeof window !== 'undefined') window.MOTLEY_STUMBLE = api;
   if (typeof module !== 'undefined') module.exports = api;

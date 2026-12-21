@@ -135,36 +135,6 @@
     return { scores: best.map(b => b.v), show: best.map(b => b.name) };
   };
 
-  // ---------- Liar's Cup ---------- three dice each under a cup. Go up, or call it
-  G.liar = async (box, P, rnd, teams) => {
-    const f = frame(box, P, "Liar's Cup"), cups = L.seats.map(() => Array.from({ length: T.cupDice }, () => 1 + L.int(rnd, 6)).sort()), says = [null, null, null, null], many = T.cupDice * 4;
-    let last = null, open = false, turn = null;
-    // two against two: the turns go red, black, red, black
-    let line = teams ? [teams[0][0], teams[1][0], teams[0][1], teams[1][1]] : L.seats.slice(); { const k = L.int(rnd, 4); line = line.slice(k).concat(line.slice(0, k)); }
-    const words = c => `${c.n} ${c.n === 1 ? 'die' : 'dice'} showing ${c.f}`, small = c => el('span.cl', null, `${c.n} \u00d7`, K.die(c.f, '.sm'));
-    const draw = () => { set(f.body, el('div.claim', null, last ? [el('div', null, img(P[last.by].art), el('span', null, last.by ? `${P[last.by].name} says` : 'You say')), el('b', null, last.n + ' \u00d7', K.die(last.f, '.big'))] : [el('div', null, el('span', null, `${many} dice on the table. How many are the same?`))]),
-      el('div.cups', null, P.map((p, i) => el('div.cupb' + (i ? '' : '.me') + (turn === i ? '.on' : ''), { c: p.color }, i && !open ? el('div.cupa') : el('div.cds', null, cups[i].map(x => K.die(x, '.md' + (open && last && x === last.f ? '.hot' : '')))), el('span', null, img(p.art), i ? p.name : 'You'))))); L.seats.forEach(i => { f.seat(i, says[i] ? says[i] === 'liar' ? 'Liar!' : '' : turn === i ? 'Thinking' : '', turn === i ? 'good' : ''); if (says[i] && says[i] !== 'liar') f.put(i, small(says[i])); }); };
-    draw(); set(f.foot, el('div.word', null, 'Shake, slam, peek'), el('div.hint', null, 'Nobody else can see your three')); beep(140, .2, 'square', .08); await wait(2200);
-    let caller = null;
-    for (let t = 0; caller === null; t++) {
-      const i = line[t % 4]; turn = i; draw(); let c = null;
-      if (i) { set(f.foot, el('div.word', null, `${P[i].name} thinks`), el('div.hint', null, last ? `Is it true? There are ${many} dice in all` : 'First to claim')); await wait(1100 + rnd() * 700); c = L.botClaim(cups[i], last, rnd); }
-      else c = await ask(done => {
-        let n = last ? last.n : 1, g = last ? last.f + 1 : cups[0].slice().sort((a, b) => L.countDice([cups[0]], b) - L.countDice([cups[0]], a) || b - a)[0]; if (g > 6) { g = 1; n++; } n = Math.min(n, many);
-        const cnt = el('b.num', null, ''), claim = el('button.btn', { onclick: () => done({ n, f: g }) }, ''), minus = el('button.btn.alt.sq', { aria: 'Fewer', onclick: () => { n--; show(); } }, '\u2212'), plus = el('button.btn.alt.sq', { aria: 'More', onclick: () => { n++; show(); } }, '+'), dice = [1, 2, 3, 4, 5, 6].map(x => el('button.db', { aria: 'Showing ' + x, onclick: () => { g = x; if (!L.higher({ n, f: g }, last)) n = Math.min(many, last.n + 1); show(); } }, K.die(x, '.md')));
-        const show = () => { cnt.textContent = n; const ok = L.higher({ n, f: g }, last) && n <= many; claim.disabled = !ok; claim.textContent = `Claim ${n} \u00d7 ${g}`; minus.disabled = n <= 1 || !L.higher({ n: n - 1, f: g }, last); plus.disabled = n >= many; dice.forEach((b, k) => b.classList.toggle('on', k + 1 === g)); beep(340, .03); };
-        set(f.foot, el('div.hint', null, last ? `Go higher than ${last.n} \u00d7 ${last.f}, or call it` : 'How many dice in all four cups?'), el('div.row.pickn', null, minus, cnt, plus, el('div.dbs', null, dice)), el('div.row', null, last ? el('button.btn.red', { onclick: () => done(null) }, 'Liar!') : null, claim)); show();
-      }, () => L.botClaim(cups[0], last, rnd));
-      if (!c) { caller = i; says[i] = 'liar'; } else { last = { n: c.n, f: c.f, by: i }; says.fill(null); says[i] = c; draw(); beep(360 + c.n * 40, .1); set(f.foot, el('div.word', null, i ? `${P[i].name} says ${c.n} \u00d7 ${c.f}` : `You say ${c.n} \u00d7 ${c.f}`)); await wait(i ? 1300 : 700); }
-    }
-    draw(); set(f.foot, el('div.word', null, caller ? `${P[caller].name}: "Liar!"` : 'You call it. Liar!'), el('div.hint', null, `Was it ${words(last)}?`)); beep(180, .35, 'sawtooth', .08); await wait(2000);
-    open = true; turn = null; const n = L.countDice(cups, last.f), lie = n < last.n, lose = lie ? last.by : caller, win = lie ? caller : last.by; draw(); L.seats.forEach(i => f.seat(i, L.countDice([cups[i]], last.f) + ' of them', ''));
-    set(f.foot, el('div.word', null, `${n} of them`), el('div.hint', null, `The claim was ${last.n}`)); beep(600, .2); await wait(2200);
-    f.seat(win, win === caller ? 'Good call' : 'Honest', 'good'); f.seat(lose, lose === caller ? 'Bad call' : 'Caught!', 'bad');
-    set(f.foot, el('div.word', null, lie ? (last.by ? `${P[last.by].name} was lying!` : 'You were caught!') : (last.by ? `${P[last.by].name} told the truth` : 'You told the truth!')), el('div.hint', null, `${win ? P[win].name : 'You'} ${win ? 'wins' : 'win'} it. ${lose ? P[lose].name : 'You'} ${lose ? 'comes' : 'come'} last`)); beep(lose ? 780 : 200, .3); await wait(2600);
-    return { scores: L.seats.map(i => i === win ? 3 : i === lose ? 0 : 2), show: L.seats.map(i => i === win ? (i === caller ? 'Called the lie' : 'Told the truth') : i === lose ? (i === caller ? 'Wrong call' : 'Caught lying') : 'Stayed out of it') };
-  };
-
   // ---------- Tavern Golf ---------- four cards, two of them a mystery. Lowest score wins
   const D = window.STUMBLE_GOLF, gscore = k => L.GOLF[k].v < 0 ? '\u2212' + -L.GOLF[k].v : String(L.GOLF[k].v);
   // a golf card: k, or null for its back. tag: button when it can be tapped

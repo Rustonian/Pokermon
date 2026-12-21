@@ -31,11 +31,13 @@ const mk = (pos, hands) => { const st = L.newMatch(rnd); st.pos = pos.slice(); s
   st = mk([58, 1, 2, 3]); ok(L.arrive(st, 0, 5).home && L.winners(st).join() === '0', 'home without an exact roll');
   st = mk([2, 7, 5, 30]); st.traps = [{ at: 8, by: 3 }]; m = L.arrive(st, 0, 6); ok(m.trap && st.pos[0] === 4 && !st.traps.length && !m.link, 'Booby Trap: back 3, past anyone standing there: ' + st.pos); }
 
-// sets for coins
+// sets for items
 const C = t => t.split(' ').map(x => x === '*' ? { r: 0, s: 'J' } : ({ r: '23456789TJQKA'.indexOf(x[0]) + 2, s: x[1] }));
 for (const [t, name] of [['5C 5H', 'Pair'], ['5C 6H 7D', 'Straight'], ['AC 2H 3D', 'Straight'], ['QC KH AD', 'Straight'], ['KC AH 2D', null], ['5C 9C JC', 'Flush'], ['5C 6C 7C', 'Straight flush'], ['5C 6H 5D 7S', 'Straight'], ['5C 9H', null]]) { const f = L.findSet(C(t)); ok((f && f.name) === name || (!f && !name), `${t} should be ${name}, got ${f && f.name}`); }
-{ const st = mk([1, 2, 3, 4]); st.cards[0] = C('5C 9H'); const s = L.collect(st, 0, C('5D')); ok(s.length === 1 && st.coins[0] === 2 && st.cards[0].length === 1, 'a pair is traded at once');
-  st.coins[0] = 4; ok(L.buy(st, 0, 'double') && st.coins[0] === 2 && !L.buy(st, 0, 'auto8') && st.hands[0].join() === 'double', 'buying'); st.hands[0] = ['trap', 'trap', 'trap']; ok(!L.canBuy(st, 0, 'trap'), 'three items at most'); }
+{ const st = mk([1, 2, 3, 4]); st.cards[0] = C('5C 9H'); const s = L.collect(st, 0, C('5D'), rnd); ok(s.length === 1 && L.ITEMS[s[0].item] && st.cards[0].length === 1, 'a pair is traded at once for an item');
+  ok(L.give(st, 0, 'double') && st.hands[0].join() === 'double', 'an item goes in'); st.hands[0] = ['trap', 'trap', 'swamp']; ok(!L.give(st, 0, 'auto8') && st.hands[0].length === 3, 'three items at most');
+  ok(L.keep(st, 0, 'auto8', 'trap') && st.hands[0].join() === 'trap,swamp,auto8', 'drop one to keep the new one'); ok(!L.keep(st, 0, 'jdice', 'jdice') && st.hands[0].length === 3, 'or let the new one go'); ok(L.botDrop(st, 0, 'treb') === 'trap', 'computers drop the weakest');
+  ok(L.SUIT.C.sells.includes(L.botShop(st, 0, 'C', rnd)), 'a shop gives its own items'); }
 
 // teams and prizes
 { const st = mk([1, 2, 3, 4]), set = s => { [...s].forEach((x, i) => { st.board[i + 1] = { card: { r: 5, s: x } }; }); return L.teams(st); };
@@ -65,8 +67,6 @@ for (let i = 0; i < 3000; i++) {
   who.forEach((w, k) => { if (w === null) ok(h[k].every(c => s.hands[k].includes(c)), 'a guarded hand is safe'); });
 }
 ok(L.best7(C('AC AS 2D 3H 4C AD AH')).name === 'Four of a kind' && L.best7(C('2C 5C 9C KC 3D 4H TC')).name === 'Flush' && L.botThrow(C('AC 2D AS')) === 1, "Potluck Hold'em hands");
-{ let p = 0, n = 40000; for (let i = 0; i < n; i++) { let c = 0; for (let k = 0; k < 9; k++) if (rnd() < 1 / 6) c++; if (c >= 2) p++; } near(L.odds(2, 9), p / n, 0.01, "Liar's Cup odds"); ok(L.higher({ n: 2, f: 5 }, { n: 2, f: 4 }) && L.higher({ n: 3, f: 1 }, { n: 2, f: 6 }) && !L.higher({ n: 2, f: 4 }, { n: 2, f: 4 }), 'claims go up');
-  const len = []; let caller = 0; for (let g = 0; g < 4000; g++) { const cups = L.seats.map(() => [0, 1, 2].map(() => 1 + L.int(rnd, 6))); let last = null, i = 0; for (; ; i++) { const c = L.botClaim(cups[i % 4], last, rnd); if (!c) break; ok(L.higher(c, last), 'computers only go up'); last = c; } len.push(i); if (L.countDice(cups, last.f) < last.n) caller++; } len.sort((a, b) => a - b); note.push(`  liar's cup: ${len[400]} / ${len[2000]} / ${len[3600]} claims before a call; the caller is right ${(caller / 40).toFixed(0)}%`); }
 ok(L.golfScore([9, 9, 0, 0]) === -4 && L.golfScore([9, 9, 9, 2]) === 8 && L.golfScore([5, 5, 7, 7]) === 0, 'Tavern Golf scores');
 { const sc = []; for (let g = 0; g < 4000; g++) { const d = L.golfDeck(rnd), h = d.splice(0, 4), k = [true, true, false, false]; for (let t = 0; t < T.golfTurns; t++) { const c = d.pop(), i = L.botGolf(h, k, c, rnd); if (i >= 0) { h[i] = c; k[i] = true; } } sc.push(L.golfScore(h)); } sc.sort((a, b) => a - b); note.push(`  golf: computers score ${sc[400]} / ${sc[2000]} / ${sc[3600]}`); }
 { const sc = []; for (let g = 0; g < 4000; g++) { const nerve = 8 + rnd() * 11; let p = 0; for (let r = 0; r < T.goblinMax && L.botGreed(rnd, p, nerve, 0); r++) { const d = 1 + L.int(rnd, 6); if (d === 1) { p = 0; break; } p += d; } sc.push(p); } note.push(`  goblin: computers bust ${(sc.filter(x => !x).length / 40).toFixed(0)}%, average ${(L.sum(sc) / 4000).toFixed(1)}`); }
@@ -77,19 +77,19 @@ ok(L.count21(C('AC AS 9D')) === 21 && L.count21(C('KC QS 5D')) === 25 && L.pay21
   const b = L.BETS.map(x => x.id === 'n6' ? 4 : x.id === 'h6' ? 6 : 0); ok(L.settle(b, [[3, 3], [2, 4], [3, 4]]) === 12 + 90 + 12, 'a hard 6 pays the 6 and the hard way, an easy 6 only the 6, a 7 nothing');
   const s = []; for (let i = 0; i < 20000; i++) { const x = L.botDice(rnd); ok(L.sum(x) === T.chips, 'computers bet all ten'); s.push(L.settle(x, [0, 1, 2].map(() => [1 + L.int(rnd, 6), 1 + L.int(rnd, 6)]))); } s.sort((a, b) => a - b); note.push(`  dice: a computer ends with ${s[2000]} / ${s[10000]} / ${s[18000]} chips`); }
 // whole matches
-{ const N = 5000, rounds = [], k = { knocks: 0, shops: 0, bought: 0, sets: 0, coins: 0, links: 0, wolves: 0, teams: 0, games: 0, late: 0, left: 0 };
+{ const N = 5000, rounds = [], k = { knocks: 0, shops: 0, got: 0, lost: 0, sets: 0, links: 0, wolves: 0, teams: 0, games: 0, late: 0 }, take = (st, i, id) => { k.got++; if (!L.give(st, i, id)) { k.lost++; L.keep(st, i, id, L.botDrop(st, i, id)); } };
   for (let g = 0; g < N; g++) { const st = L.newMatch(rnd); let half = null;
     while (!L.winners(st).length && st.round < 80) { st.round++;
       const it = L.playItems(st, L.seats.map(i => L.botPlay(st, i, rnd)), rnd);
       for (const i of L.seats) { if (st.skip[i]) { st.skip[i] = false; continue; }
         const a = L.arrive(st, i, L.roll(it.fx[i], rnd, st.bonus[i]).total); st.bonus[i] = 0; if (a.home) continue; if (a.bumped) k.knocks++;
         if (a.link && (a.link.kind !== 'woods' || L.botWoods(st, i, rnd))) { const f = L.follow(st, i, a.link, 1 + L.int(rnd, 6)); k.links++; if (!f.moved) k.wolves++; if (f.bumped) k.knocks++; }
-        const h = L.here(st, i); if (!a.trap && h && h.card) { const s = L.collect(st, i, [h.card]); k.sets += s.length; k.coins += L.sum(s.map(x => x.coins)); } if (it.fx[i].power === 'sleeve') L.collect(st, i, [0, 1].map(() => L.pick(rnd, L.deck())));
-        if (!a.trap && h && h.shop) { k.shops++; k.bought += L.botShop(st, i, h.shop, rnd).length; }
-        const on = st.pos.filter(p => p > 0 && p < st.home); ok(new Set(on).size === on.length, 'one player to a space: ' + st.pos); ok(st.pos.every(p => p >= 0) && st.coins.every(c => c >= 0) && st.hands.every(h => h.length <= T.hold), 'legal state'); }
+        const h = L.here(st, i); if (!a.trap && h && h.card) { const s = L.collect(st, i, [h.card], rnd); k.sets += s.length; s.forEach(x => take(st, i, x.item)); } if (it.fx[i].power === 'sleeve') L.collect(st, i, [0, 1].map(() => L.pick(rnd, L.deck())), rnd).forEach(x => take(st, i, x.item));
+        if (!a.trap && h && h.shop) { k.shops++; take(st, i, L.botShop(st, i, h.shop, rnd)); }
+        const on = st.pos.filter(p => p > 0 && p < st.home); ok(new Set(on).size === on.length, 'one player to a space: ' + st.pos); ok(st.pos.every(p => p >= 0) && st.hands.every(h => h.length <= T.hold), 'legal state'); }
       if (L.winners(st).length) break; const t = L.teams(st); k.games++; if (t) k.teams++; const p = L.spin(st, rnd); L.judge(t, L.seats.map(() => rnd()), L.GAMES[p].how).bonus.forEach((b, i) => { st.bonus[i] += b; }); if (st.round === 6) half = L.standing(st)[3]; }
-    ok(L.winners(st).length > 0, 'a match must end'); rounds.push(st.round); if (L.winners(st).includes(half)) k.late++; k.left += L.sum(st.coins); }
-  rounds.sort((a, b) => a - b); const per = x => (x / N / 4).toFixed(1); note.push(`  match: ${rounds[N * .1]} / ${rounds[N / 2]} / ${rounds[N * .9]} rounds. A player: ${per(k.sets)} sets, ${per(k.coins)} coins, ${per(k.shops)} shop visits, ${per(k.bought)} items, ${per(k.left)} coins left over`);
+    ok(L.winners(st).length > 0, 'a match must end'); rounds.push(st.round); if (L.winners(st).includes(half)) k.late++; }
+  rounds.sort((a, b) => a - b); const per = x => (x / N / 4).toFixed(1); note.push(`  match: ${rounds[N * .1]} / ${rounds[N / 2]} / ${rounds[N * .9]} rounds. A player: ${per(k.sets)} sets, ${per(k.shops)} shop visits, ${per(k.got)} items won, ${per(k.lost)} dropped for full pockets`);
   note.push(`  a match: ${(k.knocks / N).toFixed(1)} knock-backs, ${(k.links / N).toFixed(1)} special spaces, ${(k.wolves / N).toFixed(2)} wolf attacks; teams in ${(k.teams / k.games * 100).toFixed(0)}% of games; last after round 6 still wins ${(k.late / N * 100).toFixed(0)}%`); }
 
 console.log(note.join('\n'));
