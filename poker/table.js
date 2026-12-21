@@ -283,7 +283,7 @@
   function cardFace(c, cls, attrs) {
     const jk = c.r === 'JK', su = jk ? '' : E.SUIT_SYM[c.s];
     return `<div class="slot"><div class="card s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''} ${cls || ''}" data-cid="${c.id}" ${attrs || ''}>
-      <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${jk ? '<small>Wild 10</small>' : ''}</div></div>`;
+      <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${jk ? '<small>Wild 10</small>' : c.s === 'H' && app.view && app.view.teams === 'wild' ? '<small>Wild</small>' : ''}</div></div>`;
   }
   function actFace(a, cls, attrs) {
     const d = E.act(app.view, a.k);
@@ -353,6 +353,18 @@
   // ---- from app.js: prompts ----
   function renderPrompt(v) {
     const me = v.me, P = v.players[me], O = v.players[1 - me];
+    if (v.phase === 'draft' && v.draft.picks) { // Pick 3: choose your three, then lock them in. Both players do it at the same time
+      const dr = v.draft, team = myDraft(v), done = !!dr.picks[me], full = team.length === dr.size;
+      const btn = d => `<button class="opt dpick ${d.cls} ${team.includes(d.id) ? 'on' : ''}" ${on(() => showDraft(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${team.includes(d.id) ? 'On your team' : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
+      const chips = (done ? dr.picks[me] : team).map(id => { const d = E.defOf(v, id); return `<button class="dchip ${d.cls}" ${on(() => showDraft(id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
+      if (done) return `<div class="prompt draft"><h4>Your team is in. Waiting for ${esc(O.name)}…</h4><div class="dteam">${chips}</div><div class="muted">You'll see each other's teams when you're both done.</div></div>`;
+      const all = E.poolFor(v), groups = ['magic', 'brute', 'cunning', 'royal'].map(c => [`${suitSym(c)} ${clsIn(c, v.space)}`, all.filter(d => d.cls === c)]);
+      return `<div class="prompt draft"><h4>Choose your ${dr.size} Players</h4>
+        <div class="muted">You and ${esc(O.name)} pick at the same time, and you can both have the same Player. Tap one to see its stats.</div>
+        <div class="dlabel">Your team (${team.length}/${dr.size})</div><div class="dteam">${chips || '<span class="muted">No picks yet</span>'}</div>
+        <button class="btn" ${full ? on(() => act({ type: 'draftTeam', cids: team.slice() })) : 'disabled'}>${full ? 'Lock in my team' : `Choose ${dr.size - team.length} more`}</button>
+        ${groups.filter(g => g[1].length).map(g => `<div class="dlabel">${g[0]}</div><div class="choices">${g[1].map(btn).join('')}</div>`).join('')}</div>`;
+    }
     if (v.phase === 'draft') {
       const dr = v.draft, mine = dr.turn === me, n = Object.keys(P.chars).length;
       const owner = cid => P.chars['p' + me + '_' + cid] ? 'Yours' : O.chars['p' + (1 - me) + '_' + cid] ? esc(O.name) + "'s" : '';
@@ -373,7 +385,7 @@
     }
     if (v.phase === 'setup') {
       if (P.ready) return `<div class="prompt"><h4>${esc(E.def(P.chars[P.arena]).name)} is your Arena Player.</h4><div class="muted">Waiting for ${esc(O.name)}…</div></div>`;
-      return `<div class="prompt"><h4>Choose your Arena Player</h4><div class="muted">Tap one to see its stats. The rest go on your Bench.</div>
+      return `<div class="prompt"><h4>Choose your Arena Player</h4><div class="muted">Tap one to see its stats. The rest go on your Bench.</div>${twinNote(v)}
         <div class="choices" style="margin-top:8px">${Object.keys(P.chars).map(iid => {
           const d = E.def(P.chars[iid]);
           return `<button class="opt" style="width:auto;flex:1 1 45%" ${on(() => pickArena(iid))}>${d.icon} ${esc(d.short || d.name)}<small>${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP</small></button>`;
@@ -502,7 +514,7 @@
   }
   function energyNote(ch, c) {
     const d = E.def(ch), et = E.energyTotals(ch);
-    const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
+    const add = E.cardValue(c), cls = E.inSuit(ch, c) ? add : 0;
     if (d.cls === 'royal') return `♥ ${clsName(d)}: pips ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${clsName(d)}: pips ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }

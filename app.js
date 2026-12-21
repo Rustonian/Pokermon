@@ -63,11 +63,11 @@
   }
 
   // ---------- teams setting ----------
-  // Classic deals each player 5 Players at random. Pick 5 and Pick 3 are drafts: players take turns
-  // choosing their team in the open. Whoever starts the game decides.
+  // Classic deals each player 5 Players at random. In Pick 3 both players choose their own 3 at the same time. Hearts are wild
+  // is Classic with every attached heart counting as that Player's suit. Whoever starts the game decides. (Pick 5 was retired Dec 20.)
   const TEAMS = [['random', 'Classic', 'Each player is dealt 5 Players at random.'],
-    ['pick', 'Pick 5', 'Take turns choosing your 5. You see every pick your opponent makes.'],
-    ['pick3', 'Pick 3', 'A shorter game. Take turns choosing just 3 Players each, and start with 2 Activity cards instead of 3.']];
+    ['pick3', 'Pick 3', 'A shorter game. You both choose your 3 Players at the same time, and start with 2 Activity cards instead of 3.'],
+    ['wild', 'Hearts are wild', 'Classic, but a heart attached to a Player counts as that Player\u2019s suit.']];
   function curTeams() { const t = store.get('pkm-teams'); return TEAMS.some(x => x[0] === t) ? t : 'random'; }
   function teamSize(v) { return v && v.size || 5; }
   function teamsPicker(reg, after) {
@@ -1207,7 +1207,7 @@
   // what the home screen list needs to know about a game, kept beside the saved game itself
   function cloudPatch(st) {
     const over = st.phase === 'over', pl = st.players;
-    const w = over ? null : st.pending.length ? st.pending[0].player : st.phase === 'draft' ? st.draft.turn
+    const w = over ? null : st.pending.length ? st.pending[0].player : st.phase === 'draft' ? E.drafting(st)
       : st.phase === 'setup' ? (pl[0].ready ? (pl[1].ready ? null : 1) : pl[1].ready ? 0 : 2) : st.turn;
     return { state: st, status: over ? 'over' : 'active', waiting_on: w == null ? null : w, turn_no: st.turnNo || 0, winner: over ? st.winner : null };
   }
@@ -1362,7 +1362,7 @@
   }
   function cloudOpp() { const r = cloud.row; return r ? (r.host === ACCT.uid() ? r.guest : r.host) : null; }
   function chalExpires(g) { const d = Math.ceil(chalLeft(g) / 864e5); return d <= 1 ? 'expires today' : `expires in ${d} days`; }
-  function modeName(t) { return (TEAMS.find(x => x[0] === t) || TEAMS[0])[1]; }
+  function modeName(t) { return t === 'pick' ? 'Pick 5' : (TEAMS.find(x => x[0] === t) || TEAMS[0])[1]; } // games from before Pick 5 was retired keep its name
   function ago(iso) {
     const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
     return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' d ago';
@@ -2009,7 +2009,7 @@
   function localView() {
     const st = app.state;
     if (st.pending.length) app.seat = st.pending[0].player;
-    else if (st.phase === 'draft') app.seat = st.draft.turn;
+    else if (st.phase === 'draft') app.seat = E.toDraft(st, 0) ? 0 : 1;
     else if (st.phase === 'setup') app.seat = st.players[0].ready ? 1 : 0;
     else if (st.phase === 'play') app.seat = st.turn;
     saveSolo(); app.view = E.viewFor(st, app.seat); render();
@@ -2026,7 +2026,7 @@
   function cpuDue() {
     const st = app.state;
     if (app.mode !== 'cpu' || !st || st.phase === 'over') return false;
-    if (st.phase === 'draft') return st.draft.turn === 1;
+    if (st.phase === 'draft') return E.toDraft(st, 1);
     if (st.phase === 'setup') return !st.players[1].ready;
     return st.pending.length ? st.pending[0].player === 1 : st.turn === 1;
   }
@@ -2041,7 +2041,7 @@
       if (err) err = E.apply(st, 1, { type: 'endTurn' });
       if (err) E.apply(st, 1, { type: 'draw' });
       cpuView();
-    }, app.state.phase === 'setup' ? 300 : app.state.phase === 'draft' ? 900 : 1100);
+    }, app.state.phase === 'setup' ? 300 : app.state.phase === 'draft' && !app.state.draft.picks ? 900 : 1100);
   }
   function refreshSolo() { if (app.mode === 'cpu') cpuView(); else localView(); }
 
@@ -2250,7 +2250,7 @@
   function cardFace(c, cls, attrs) {
     const jk = c.r === 'JK', su = jk ? '' : E.SUIT_SYM[c.s];
     return `<div class="slot"><div class="card s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''} ${cls || ''}" data-cid="${c.id}" ${attrs || ''}>
-      <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${jk ? '<small>Wild 10</small>' : ''}</div></div>`;
+      <b class="rk">${jk ? '★' : esc(c.r)}<i>${su}</i></b><span class="pip">${jk ? '🃏' : su}</span>${jk ? '<small>Wild 10</small>' : c.s === 'H' && app.view && app.view.teams === 'wild' ? '<small>Wild</small>' : ''}</div></div>`;
   }
   function actFace(a, cls, attrs) {
     const d = E.act(app.view, a.k);
@@ -2334,7 +2334,7 @@
           ${r.guest ? `<div class="box"><h3>Starting</h3><p class="muted">Setting up your game with ${esc(mine ? r.guest_name : r.host_name)}…</p></div>`
           : `<div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. They sign in (or create a free account) and the game starts.</p>
-          <p class="muted">Game mode: <b>${(TEAMS.find(t => t[0] === r.teams) || TEAMS[0])[1]}</b></p>
+          <p class="muted">Game mode: <b>${modeName(r.teams)}</b></p>
           <input readonly value="${esc(shareUrl())}" onclick="this.select()">
           <button class="btn" ${on(shareLink)}>Share link</button></div>
           <p class="muted">This game is saved to your account. You can close this page: it will be on your Games tab when your friend joins.</p>`}
@@ -2345,7 +2345,7 @@
         $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley52</h1>${statusHtml}
           <div class="box"><h3>Your room code</h3><div class="bigcode">${esc(app.code)}</div>
           <p class="muted">Send your friend this link. The game starts as soon as they join.</p>
-          <p class="muted">Game mode: <b>${TEAMS.find(t => t[0] === curTeams())[1]}</b></p>
+          <p class="muted">Game mode: <b>${modeName(curTeams())}</b></p>
           <input readonly value="${esc(shareUrl())}" onclick="this.select()">
           <button class="btn" ${on(shareLink)}>Share link</button></div>
           <p class="muted">Keep this page open while you play.</p>
@@ -2418,7 +2418,7 @@
     if (undealt || app.dealNow) newIds = [];
     newIds.forEach(id => app.fresh.add(id));
 
-    const whose = v.phase === 'draft' ? v.draft.turn : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
+    const whose = v.phase === 'draft' ? E.drafting(v) : v.phase !== 'play' ? null : pend ? pend.player : v.turn; // who has to act right now
     let html = `<div class="topbar">
       <div class="who ${whose === me ? 'on' : ''} ${tourGame(v) ? 'tg' : ''}" ${whoTap(v, me)}><b>${whoCrest(v, me)}<span class="wn">${esc(P.name)}</span></b>${whoStat(v, me)}${candleHtml(v, me)}</div>
       <div class="vs">${rankBadge(v)}${moonHtml(v) || (v.phase === 'draft' ? 'draft' : v.phase === 'setup' ? 'setup' : v.phase === 'over' ? 'over' : 'vs')}</div>
@@ -2428,7 +2428,7 @@
     html += `<div class="board" data-drop="board">`;
     // opponent side
     html += `<div class="side opp">${undealt ? '' : `<div class="sidehead slim"><span>${esc(O.name)}: hand ${O.handCount} · activities ${O.actsCount}</span></div>`}`;
-    if (v.phase === 'draft') html += `<p class="muted">${v.draft.turn === me ? `${esc(O.name)} is waiting for your pick.` : `${esc(O.name)} is picking…`}</p>`;
+    if (v.phase === 'draft') html += `<p class="muted">${v.draft.picks ? (v.draft.picks[1 - me] ? `${esc(O.name)}'s team is in.` : `${esc(O.name)} is choosing a team…`) : v.draft.turn === me ? `${esc(O.name)} is waiting for your pick.` : `${esc(O.name)} is picking…`}</p>`;
     else if (v.phase === 'setup') html += `${v.draft ? `<div class="dteam">${teamChips(O)}</div>` : ''}<p class="muted">${O.ready ? `${esc(O.name)} has chosen an Arena Player.` : `${esc(O.name)} is choosing an Arena Player…`}</p>`;
     else html += `<div class="arena-row">${O.arena ? pcard(v, 1 - me, O.arena, 'big') : '<div class="pc big" style="--cc:#555"><p class="muted">Choosing…</p></div>'}
       <div class="bench"><span class="bench-label">${esc(O.name)}'s bench</span>${O.bench.map(i => pcard(v, 1 - me, i, benchSize())).join('')}
@@ -2474,7 +2474,7 @@
         <div class="playinfo">${info}</div>${desk() && !chatOn(v) ? `<div class="ttom">${tomBtn(v)}</div>` : ''}`;
     } else {
       // picking teams, choosing Arena Players, game over: the same bar stays in place, greyed out, so the bottom of the screen never jumps
-      const info = v.phase === 'draft' ? (v.draft.turn === me ? 'Pick a Player for your team above.' : `Waiting for ${esc(O.name)} to pick…`)
+      const info = v.phase === 'draft' && v.draft.picks ? (v.draft.picks[me] ? `Waiting for ${esc(O.name)}…` : (t => t.length < v.draft.size ? `Choose your team above: ${t.length} of ${v.draft.size}` : `<button class="btn" ${on(() => act({ type: 'draftTeam', cids: t.slice() }))}>Lock in my team</button>`)(myDraft(v))) : v.phase === 'draft' ? (v.draft.turn === me ? 'Pick a Player for your team above.' : `Waiting for ${esc(O.name)} to pick…`)
         : v.phase === 'setup' ? (P.ready ? `Waiting for ${esc(O.name)}…` : 'Choose your Arena Player above.') : '';
       html += `<div class="actions">${[['a', 'Attack', 'A'], ['r', 'Retreat', 'R'], ['d', 'Draw', 'D'], ['e', 'End turn', 'E']].map(([k, l, K]) =>
         `<button data-key="${k}" disabled>${l}${kbd(K)}</button>`).join('')}</div>
@@ -2518,6 +2518,18 @@
 
   function renderPrompt(v) {
     const me = v.me, P = v.players[me], O = v.players[1 - me];
+    if (v.phase === 'draft' && v.draft.picks) { // Pick 3: choose your three, then lock them in. Both players do it at the same time
+      const dr = v.draft, team = myDraft(v), done = !!dr.picks[me], full = team.length === dr.size;
+      const btn = d => `<button class="opt dpick ${d.cls} ${team.includes(d.id) ? 'on' : ''}" ${on(() => showDraft(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${team.includes(d.id) ? 'On your team' : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
+      const chips = (done ? dr.picks[me] : team).map(id => { const d = E.defOf(v, id); return `<button class="dchip ${d.cls}" ${on(() => showDraft(id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
+      if (done) return `<div class="prompt draft"><h4>Your team is in. Waiting for ${esc(O.name)}…</h4><div class="dteam">${chips}</div><div class="muted">You'll see each other's teams when you're both done.</div></div>`;
+      const all = E.poolFor(v), groups = ['magic', 'brute', 'cunning', 'royal'].map(c => [`${suitSym(c)} ${clsIn(c, v.space)}`, all.filter(d => d.cls === c)]);
+      return `<div class="prompt draft"><h4>Choose your ${dr.size} Players</h4>
+        <div class="muted">You and ${esc(O.name)} pick at the same time, and you can both have the same Player. Tap one to see its stats.</div>
+        <div class="dlabel">Your team (${team.length}/${dr.size})</div><div class="dteam">${chips || '<span class="muted">No picks yet</span>'}</div>
+        <button class="btn" ${full ? on(() => act({ type: 'draftTeam', cids: team.slice() })) : 'disabled'}>${full ? 'Lock in my team' : `Choose ${dr.size - team.length} more`}</button>
+        ${groups.filter(g => g[1].length).map(g => `<div class="dlabel">${g[0]}</div><div class="choices">${g[1].map(btn).join('')}</div>`).join('')}</div>`;
+    }
     if (v.phase === 'draft') {
       const dr = v.draft, mine = dr.turn === me, n = Object.keys(P.chars).length;
       const owner = cid => P.chars['p' + me + '_' + cid] ? 'Yours' : O.chars['p' + (1 - me) + '_' + cid] ? esc(O.name) + "'s" : '';
@@ -2538,7 +2550,7 @@
     }
     if (v.phase === 'setup') {
       if (P.ready) return `<div class="prompt"><h4>${esc(E.def(P.chars[P.arena]).name)} is your Arena Player.</h4><div class="muted">Waiting for ${esc(O.name)}…</div></div>`;
-      return `<div class="prompt"><h4>Choose your Arena Player</h4><div class="muted">Tap one to see its stats. The rest go on your Bench.</div>
+      return `<div class="prompt"><h4>Choose your Arena Player</h4><div class="muted">Tap one to see its stats. The rest go on your Bench.</div>${twinNote(v)}
         <div class="choices" style="margin-top:8px">${Object.keys(P.chars).map(iid => {
           const d = E.def(P.chars[iid]);
           return `<button class="opt" style="width:auto;flex:1 1 45%" ${on(() => pickArena(iid))}>${d.icon} ${esc(d.short || d.name)}<small>${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP</small></button>`;
@@ -2705,14 +2717,34 @@
 
   // ---------- pick your team ----------
   function teamChips(P) {
-    return Object.values(P.chars).map(c => { const d = E.def(c); return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
+    return Object.values(P.chars).map(c => { const d = E.def(c); return `<button class="dchip ${d.cls}" ${on(() => showPick(d.id, d))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
   }
   function defStats(d) {
     return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b>${affIcon(a, true)} ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
   }
+  // Pick 3: the Players you have tapped so far, kept here until you lock them in (one list per game and seat)
+  function myDraft(v) {
+    const P = v.players[v.me], k = v.me + ':' + [...P.hand, ...P.acts].map(c => c.id).join();
+    if (!app.team || app.team.k !== k) app.team = { k, ids: [] };
+    return app.team.ids;
+  }
+  async function showDraft(cid) {
+    const v = app.view, d = E.defOf(v, cid), dr = v.draft, open = v.phase === 'draft' && dr.picks && !dr.picks[v.me], team = open ? myDraft(v) : [], has = team.includes(cid), full = open && team.length >= dr.size;
+    const ok = await choose(`${d.icon} ${d.name}`, !open ? [] : has ? [{ label: 'Take off my team', value: true }] : full ? [] : [{ label: 'Add to my team', value: true }],
+      defStats(d) + (full && !has ? `<br><br>You already have ${dr.size}. Take one off first.` : ''));
+    if (!ok || app.view.phase !== 'draft' || !app.view.draft.picks || myDraft(app.view) !== team) return;
+    if (has) team.splice(team.indexOf(cid), 1); else if (team.length < dr.size && !team.includes(cid)) team.push(cid);
+    render();
+  }
+  // both of you took the same Player: say who has which color
+  function twinNote(v) {
+    const mine = Object.values(v.players[v.me].chars).filter(c => c.twin); if (!mine.length) return '';
+    const theirs = Object.values(v.players[1 - v.me].chars);
+    return `<div class="muted" style="margin-top:6px">${mine.map(c => { const o = theirs.find(x => x.cid === c.cid), d = E.def(c); return `You both picked ${esc(d.short || d.name)}. <span class="twin">Yours ${d.icon} Theirs ${E.def(o).icon}</span>`; }).join('<br>')}</div>`;
+  }
   // tap a Player during the draft: read its card, and take it if it's your pick and it's still free
-  async function showPick(cid) {
-    const v = app.view, d = E.defOf(v, cid);
+  async function showPick(cid, own) {
+    const v = app.view, d = own || E.defOf(v, cid);
     const free = v.phase === 'draft' && v.draft.pool.includes(cid), mine = free && v.draft.turn === v.me;
     const ok = await choose(`${d.icon} ${d.name}`, mine ? [{ label: 'Pick for my team', value: true }] : [],
       defStats(d) + (v.phase !== 'draft' ? '' : free ? (mine ? '' : `<br><br>It's ${esc(v.players[1 - v.me].name)}'s pick right now.`) : '<br><br>Already taken.'));
@@ -2761,7 +2793,7 @@
   }
   function energyNote(ch, c) {
     const d = E.def(ch), et = E.energyTotals(ch);
-    const add = E.cardValue(c), cls = (c.s === CL(d.cls).suit || c.s === 'J') ? add : 0;
+    const add = E.cardValue(c), cls = E.inSuit(ch, c) ? add : 0;
     if (d.cls === 'royal') return `♥ ${clsName(d)}: pips ${et.total} → ${et.total + add}`;
     return `${suitSym(d.cls)} ${clsName(d)}: pips ${et.total} → ${et.total + add} (${et.cls} → ${et.cls + cls}${suitSym(d.cls)})`;
   }
@@ -5021,9 +5053,9 @@
   }
   function rulesHtml() {
     return `<p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
-      <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
+      <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 3</b> is a shorter game: you both choose your own 3 Players at the same time, then see each other's teams. You start with 2 Activity cards instead of 3. If you both choose the same Player, the challenger's wears a second color. <b>Hearts are wild</b> is Classic with one change: a heart attached to a Player counts as that Player's own suit, for its attacks and for a suited run. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
-      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
+      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only (in a Hearts are wild game they count as the class suit too). Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Four of a kind +${E.pokerOf('quads')}, suited run (3 in a row, one suit) +${E.pokerOf('sflush')}, three of a kind +${E.pokerOf('trips')}, run of 3 (3 in a row, any suits) +${E.pokerOf('run')}, pair +${E.pokerOf('pair')}. Only the best hand counts. Ace is high or low, a Joker is a 10 of any suit, and a plain flush earns nothing extra. A Player with a hand shows 🃏 on its card.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
@@ -5232,7 +5264,7 @@
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, null, app.mode === 'cloud' && cloud.row ? cloud.row.deck : null); // the same deck again
     // a rematch is a challenge from whoever clicked Rematch first (the first save wins), so the deck wears their crest
-    if (app.mode === 'cloud') { app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid(), at: Date.now() }; if (last) app.state.meta.last = last; if (isReg(cloudOpp())) Object.assign(app.state.meta, { unranked: true, regular: true }); cloud.queue = []; app.ready = false; return cloudChanged(); }
+    if (app.mode === 'cloud') { app.state.chal = app.seat; app.state.meta = { gid: uuid(), uids: old ? old.uids.slice() : [cloud.row.host, cloud.row.guest], chal: true, by: ACCT.uid(), at: Date.now() }; if (last) app.state.meta.last = last; if (isReg(cloudOpp())) Object.assign(app.state.meta, { unranked: true, regular: true }); cloud.queue = []; app.ready = false; return cloudChanged(); }
     app.state.meta = newMeta(old && old.uids[1]); hostChanged();
   }
   function leave() {
@@ -5322,10 +5354,10 @@
       : `Friendly: only the first game you and ${O} start each day counts on the leaderboard. This one stays a friendly even if it runs past midnight. The next one you start tomorrow (from midnight Central) is ranked.`;
     return `<span class="rkd ${c ? '' : 'off'}" role="img" aria-label="${tip}" data-tip="${tip}">🏆</span>`;
   }
-  // coins for a game (section 16): ranked win 2, ranked loss 1, unranked win 1; a forfeit pays only a ranked winner (1)
+  // coins for a game (section 16): ranked win 5, ranked loss 2, unranked 1 each; a forfeit pays only a ranked winner (1)
   function gameCoins(v, ranked) {
     const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || ''), won = v.winner === v.me;
-    const n = gaveUp ? (won && ranked ? 1 : 0) : ranked ? (won ? 2 : 1) : (won ? 1 : 0);
+    const n = gaveUp ? (won && ranked ? 1 : 0) : ranked ? (won ? 5 : 2) : 1;
     return n ? ` 🪙 +${n} coin${n === 1 ? '' : 's'}.` : '';
   }
   function rankNote(v) {
@@ -5382,7 +5414,7 @@
     { id: 'patient_zero', icon: '🐀', name: 'Patient Zero', how: "Street Rat's Plague infects a full Arena and Bench" },
     { id: 'not_today', icon: '💪', name: 'Not Today', how: 'Win with one Player left, at 30 HP or less' },
     { id: 'flawless', icon: '✨', name: 'Flawless', how: 'Win without losing a single Player' },
-    { id: 'blitz', icon: '⚡', name: 'Blitz', how: `Win in under ${BLITZ.random} turns (${BLITZ.pick} in Pick 5, ${BLITZ.pick3} in Pick 3)` },
+    { id: 'blitz', icon: '⚡', name: 'Blitz', how: `Win in under ${BLITZ.random} turns (${BLITZ.pick3} in Pick 3)` },
     { id: 'darwin_award', icon: '🪦', name: 'Darwin Award', how: "Lose the game when Village Idiot's Faceplant knocks out your last Player" },
     { id: 'rage_quit', icon: '🏳️', name: 'Rage Quit', how: 'Forfeit 5 games', of: 5, count: p => Math.min(5, p.forfeits || 0) },
     { id: 'peacock', icon: '💅', name: 'Peacock', how: 'Use Vanity Flex 3 times in one game and win' },
@@ -5535,8 +5567,8 @@
     return n.some(x => x) || host ? `<p class="muted">${n.some(x => x) ? `Coins for the top three: ${coinTxt(n[0])} · ${num(n[1])} · ${num(n[2])}.` : ''}${host}</p>` : '';
   }
   // ---------- coins and crest pieces ----------
-  // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 2 for a ranked win and 1 for a ranked
-  // loss (their first game against that player today), 1 for an unranked win (a later game that day); a forfeit pays only
+  // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 5 for a ranked win and 2 for a ranked
+  // loss (their first game against that player today), 1 for an unranked game, win or lose (a later game that day); a forfeit pays only
   // a ranked winner, 1. Also 5 for hosting a tournament that fills, and a tournament's prizes by place.
   // Everyone starts with the starter crest pieces; badge symbols come with their badge (CR.SYMBOL_BADGE).
   // There is no separate shop: locked pieces are bought by tapping them on the crest page (showCrest).
@@ -5602,8 +5634,8 @@
   function coinRulesHtml() {
     return `<p class="step">Earning coins</p>
       <ul class="earn"><li>🪙 10 to start with, for every new player</li>
-        <li>🪙 2 for a ranked win, 1 for a ranked loss</li>
-        <li>🪙 1 for a friendly win (a later game against the same player that day)</li>
+        <li>🪙 5 for a ranked win, 2 for a ranked loss</li>
+        <li>🪙 1 each for a friendly, win or lose (a later game against the same player that day)</li>
         <li>🪙 1 for a ranked win by forfeit. Forfeiting, or a friendly won by forfeit, earns nothing.</li>
         <li>🪙 5 for hosting a tournament that fills up</li>
         <li>🪙 Prizes for the top three in a tournament, set by each tournament</li>
@@ -6264,6 +6296,7 @@
     added: [],   // new Players go here as ['player_id', "one-line pitch"]
     roster: [],  // renames, class moves, departures
     rest: [
+      [null, "<b>New ways to play.</b> Pick 3: you both choose your 3 Players at the same time, and you can both have the same one. Hearts are wild: a heart attached to a Player counts as its suit. Pick 5 is gone.", '🎲'],
       [null, "<b>Some Players were adjusted.</b> Matchups should be closer now. Check your favorites before your next duel.", '⚖️'],
     ],
   };

@@ -193,11 +193,12 @@ begin
         if public.match_ranked(p_game) then            -- a forfeit: 1 to the winner of a ranked game, nothing otherwise
           perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
         end if;
-      elsif public.match_ranked(p_game) then           -- ranked (the pair's first game today): 2 to the winner, 1 to the loser
-        perform public.coin_give((select winner from public.matches where game_id = p_game), 2, 'win', p_game::text);
-        perform public.coin_give((select loser from public.matches where game_id = p_game), 1, 'loss', p_game::text);
-      else                                             -- unranked (a later game that day): 1 to the winner
+      elsif public.match_ranked(p_game) then           -- ranked (the pair's first game today): 5 to the winner, 2 to the loser
+        perform public.coin_give((select winner from public.matches where game_id = p_game), 5, 'win', p_game::text);
+        perform public.coin_give((select loser from public.matches where game_id = p_game), 2, 'loss', p_game::text);
+      else                                             -- unranked (a later game that day): 1 to each player
         perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
+        perform public.coin_give((select loser from public.matches where game_id = p_game), 1, 'loss', p_game::text);
       end if;
     exception when others then null;                   -- nor a coin problem
     end;
@@ -304,6 +305,9 @@ alter table public.games add column if not exists tmatch text;
 -- true on a game that began as a challenge (section 8): the deck wears the challenger's crest. Players cannot write it.
 alter table public.games add column if not exists chal boolean not null default false;
 -- which deck it is dealt from (section 34). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
+-- game modes (Dec 20, 2026): Hearts are wild came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+alter table public.games drop constraint if exists games_teams_check;
+alter table public.games add constraint games_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
 alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
 -- a tournament match dealt from the Christmas deck (the Christmas Tournament, section 10). Set by tourney_ready; players cannot write it.
 alter table public.games add column if not exists txmas boolean not null default false;
@@ -484,7 +488,7 @@ begin
   if p_opponent is null or p_opponent = me then raise exception 'Pick another player to challenge.'; end if;
   select username into them from public.profiles where id = p_opponent;
   if them is null then raise exception 'That player is no longer here.'; end if;
-  if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
   perform public.deck_check(me, p_deck);
 
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- one challenge at a time per challenger
@@ -553,7 +557,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   patient_zero       The Plague infects a whole team that has not lost a Player yet (win or lose)
 --   not_today          win with one Player left, at 30 HP or less
 --   flawless           win without losing a Player
---   blitz              win in under 25 turns (Classic), 28 (Pick 5) or 17 (Pick 3)
+--   blitz              win in under 25 turns (Classic and Hearts are wild), 28 (Pick 5, retired) or 17 (Pick 3)
 --   darwin_award       lose when Village Idiot's Faceplant knocks out your own last Player
 --   rage_quit          forfeit 5 ranked games
 --   peacock            use Vanity Flex 3 times in one game and win
@@ -670,7 +674,7 @@ begin
     end if;
   end loop;
   return jsonb_build_object('v', 1,
-    'mode', case when s->>'mode' in ('random', 'pick', 'pick3') then s->>'mode' else 'random' end,
+    'mode', case when s->>'mode' in ('random', 'pick', 'pick3', 'wild') then s->>'mode' else 'random' end,
     'forfeit', coalesce((s->>'forfeit')::boolean, false),
     'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
     'p', seats) || case when s->>'deck' = 'space' then '{"deck": "space"}'::jsonb else '{}'::jsonb end;  -- section 34
@@ -1012,7 +1016,7 @@ alter table public.tourneys add constraint tourneys_prizes_check check (
 -- Player-hosted tournaments (section 36): any ranked player hosts one, with their own entry fee, format, game mode and start date.
 --   hosted      true for a player's tournament (false for the house ones, like the Christmas Tournament)
 --   format      'double' elimination (the usual) or 'single': one loss and you are out, with a match for third place
---   teams       the game mode of every match: 'random' (Classic), 'pick' (Pick 5) or 'pick3'
+--   teams       the game mode of every match: 'random' (Classic), 'pick3' (Pick 3) or 'wild' (Hearts are wild); 'pick' (Pick 5) is retired
 --   fee         coins to enter (0, or 1, 3, 5 or 10 on a hosted one); held from the moment you join (section 16)
 --   visibility  'public' (any ranked player), or private: 'friends', 'foes' or 'both', from the host's friends and foes (section 20)
 --   pot         the coins in the pot, fixed when the bracket is drawn (fee x players); paid out by place when it ends
@@ -1027,7 +1031,7 @@ alter table public.tourneys add column if not exists cancelled_at timestamptz;
 alter table public.tourneys drop constraint if exists tourneys_format_check;
 alter table public.tourneys add constraint tourneys_format_check check (format in ('double', 'single'));
 alter table public.tourneys drop constraint if exists tourneys_teams_check;
-alter table public.tourneys add constraint tourneys_teams_check check (teams in ('random', 'pick', 'pick3'));
+alter table public.tourneys add constraint tourneys_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
 alter table public.tourneys drop constraint if exists tourneys_fee_check;
 alter table public.tourneys add constraint tourneys_fee_check check (fee in (0, 1, 3, 5, 10));
 alter table public.tourneys drop constraint if exists tourneys_visibility_check;
@@ -2076,6 +2080,9 @@ create table if not exists public.duels (
   created_at timestamptz not null default now(),
   check (taker is null or taker <> host)
 );
+-- game modes (Dec 20, 2026): Hearts are wild came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+alter table public.duels drop constraint if exists duels_teams_check;
+alter table public.duels add constraint duels_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
 alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
@@ -2154,7 +2161,7 @@ begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t throw down a gauntlet in the Tavern.'; end if;
-  if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
   perform public.deck_check(me, p_deck);
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
   perform public.duel_sweep();
@@ -2258,9 +2265,10 @@ grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 -- 16. Coins and the merchant ------------------------------------------------------------
 -- Coins buy crest pieces from the merchant (looks only) and decks to deal (section 34).
 -- Earning (each one paid once, so running anything twice never pays twice):
---   win    2 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
+--   win    5 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
 --          1 coin for an unranked win (a later game that day); nothing if the other player forfeited (report_match)
---   loss   1 coin for a ranked loss; nothing for forfeiting or for an unranked loss (report_match)
+--   loss   2 coins for a ranked loss, 1 for an unranked loss; nothing for forfeiting (report_match)
+--          Before the Dec 26 2026 release: ranked win 2, ranked loss 1, unranked win 1, unranked loss nothing. No back pay.
 --          Games before Dec 9 2026 paid 1 per ranked win only. Games against Tavern Regulars and tournament games pay nothing.
 --   host   5 coins to a tournament's host when it fills (tourney_start)
 --   place  a tournament's prizes by place, set per tournament in tourneys.prizes (tourney_prizes)
@@ -4078,7 +4086,7 @@ begin
   if public.ranked_games(me) < 1 then raise exception 'Play a ranked game first. Then thou mayest host.'; end if;
   if exists (select 1 from public.regulars r where r.id = me) then raise exception 'The Regulars do not host.'; end if;
   if char_length(nm) < 3 or char_length(nm) > 40 then raise exception 'Give it a name of 3 to 40 letters.'; end if;
-  if p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  if p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
   if p_format not in ('double', 'single') then raise exception 'Pick single or double elimination.'; end if;
   if p_fee not in (1, 3, 5, 10) then raise exception 'The entry is 1, 3, 5 or 10 coins.'; end if;
   if p_visibility not in ('public', 'friends', 'foes', 'both') then raise exception 'Pick who may enter.'; end if;
