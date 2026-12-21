@@ -25,3 +25,5 @@
 .benchnote { font-size: 10px; color: var(--dim); width: 100%; }
 .seg { display: flex; gap: 6px; margin: 8px 0 14px; } .seg .btn { margin: 0; }
 .lobby ul { padding-left: 20px; margin: 6px 0; } .lobby li, .sheet-panel li { margin: 5px 0; } .sheet-panel ul { padding-left: 20px; font-size: 14px; }
+.coinfly { position: fixed; inset: 0; z-index: 18; pointer-events: none; overflow: hidden; } .flycoin { position: absolute; left: 0; top: 0; width: 30px; height: 30px; font-size: 30px; line-height: 30px; filter: drop-shadow(0 3px 3px #0008); will-change: transform; } .flycoin img { display: block; width: 30px !important; height: 30px !important; vertical-align: 0 !important; }
+.potn, [data-wallet] { display: inline-block; } .vs .potn { display: block; }

@@ -6,7 +6,7 @@
   const ME = 0, TURN = 60, COIN = '🪙';
   const REGULARS = ['SirFlagon', 'OldMags', 'Turnip_Knight', 'ThimbleWitch', 'BrotherHops', 'goblinbreath', 'LadyPumpernickel', 'Mudfoot', 'BardOfBadLuck', 'Wobbly_Wat'];
   let S = { T: null, foes: 2, purse: 20, clock: true, fast: false, name: 'Ruston' }; // everything worth keeping
-  const app = { mode: 'poker', view: null, seat: 0, sel: new Set(), fresh: new Set(), order: {}, prev: null, coin: null, pick: null, box: null, hits: null, ovKey: '', autoTm: null, logN: null, map: null };
+  const app = { mode: 'poker', fly: [], betN: 0, paidHand: 0, view: null, seat: 0, sel: new Set(), fresh: new Set(), order: {}, prev: null, coin: null, pick: null, box: null, hits: null, ovKey: '', autoTm: null, logN: null, map: null };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const desk = () => false, arcadeOk = () => false, xs = t => t, DEAL_GAP = 230;
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -144,7 +144,7 @@
     const order = S.foes === 1 ? [2] : S.foes === 2 ? [1, 3] : [1, 2, 3];
     for (const i of order) if (!seat(i)) { const used = S.T.seats.filter(Boolean).map(s => s.name), free = REGULARS.filter(n => !used.includes(n)); S.T = K.apply(S.T, i, { type: 'sit', bot: true, coins: 20, name: free[Math.floor(Math.random() * free.length)] }).T; }
   }
-  function openTable() { if (S.purse < K.BUYIN) S.purse = 20; S.T = K.newTable(); app.fx = 0; app.logN = null; S.T = K.apply(S.T, ME, { type: 'sit', name: S.name, coins: S.purse }).T; fill(); go(ME, { type: 'deal' }); }
+  function openTable() { if (S.purse < K.BUYIN) S.purse = 20; S.T = K.newTable(); app.fx = 0; app.logN = null; app.fly = []; app.betN = app.paidHand = app.sang = 0; S.T = K.apply(S.T, ME, { type: 'sit', name: S.name, coins: S.purse }).T; fill(); go(ME, { type: 'deal' }); }
   function nextHand() {
     for (let i = 1; i < 4; i++) { const s = seat(i); if (s && (s.coins < K.BUYIN || Math.random() < 0.12)) S.T = K.apply(S.T, i, { type: 'stand' }).T; }
     fill(); app.seenLog = S.T.logN; go(S.T.seats.findIndex(Boolean), { type: 'deal' });
@@ -153,7 +153,7 @@
   function sitDown() { closeSheet(); if (S.purse < K.BUYIN) S.purse = 20; const e = go(ME, { type: 'sit', name: S.name, coins: S.purse }); if (e) toast(e); }
   function skip() {
     let T = S.T, n = 0; while (T.phase !== 'done' && n++ < 4000) { const p = T.phase === 'bet' ? T.bet.need.find(i => T.bet.pick[i] == null) : T.turn; let r = K.apply(T, p, K.bot(T, p)); if (r.err) r = K.apply(T, p, { type: 'endTurn' }); if (r.err) r = K.apply(T, p, { type: 'timeout' }); if (r.err) break; T = r.T; }
-    S.T = T; app.fx = T.fx ? T.fx.id : 0; app.coin = app.pick = app.box = null; render();
+    S.T = T; app.fx = T.fx ? T.fx.id : 0; app.coin = app.pick = app.box = null; app.betN = T.lastBet ? T.lastBet.n : 0; app.logN = T.logN; app.fly = []; bank(); render();
   }
 
   // ---------- the clock and the computer players ----------
@@ -163,9 +163,9 @@
     const T = S.T; if (!T || document.hidden) return; const now = Date.now();
     const key = `${T.hand}:${T.phase}:${T.bet ? T.bet.stage : ''}:${T.turnNo}`;
     if (key !== owner) { owner = key; left = T.phase === 'done' ? 15 : TURN; thinkAt = now + pace(700); }
-    if (app.coin || app.pick || app.box) return; // everyone waits while a result is on screen
+    if (app.coin || app.pick || app.box || flying()) return; // everyone waits while a result is on screen
     const wait = inHand() && (T.phase === 'bet' ? T.bet.need.includes(ME) && T.bet.pick[ME] == null : T.phase === 'arena' ? !seat(ME).P.ready : T.phase === 'play' && T.turn === ME);
-    if (wait && S.clock) { left -= 0.2; tick(); if (left <= 0) { if (sheetOpen()) closeSheet(); endDrag(); go(ME, { type: 'timeout' }); toast('Out of time.'); return; } }
+    if (wait && S.clock) { const was = Math.ceil(left); left -= 0.2; tick(); if (left < 10 && left > 0 && Math.ceil(left) !== was) SFX.play('tock', { n: was }); if (left <= 0) { if (sheetOpen()) closeSheet(); endDrag(); go(ME, { type: 'timeout' }); toast('Out of time.'); return; } }
     if (T.phase === 'done') { left -= 0.2; tick(); if (left <= 0 && !sheetOpen()) nextHand(); return; }
     if (T.phase === 'wait') { if (T.seats.filter(Boolean).length > 1) nextHand(); return; }
     if (now < thinkAt) return;
@@ -188,7 +188,51 @@
       if (f.kind === 'attack') { const b = app.box = { id: f.id, by: f.seat, icon: f.icon, lines: f.lines, src: f.src }; app.hits = f.hits.map(h => ({ owner: h.seat === ME ? 0 : 1, iid: h.iid, amt: h.amt })); b.up = 0; }
       if (f.kind === 'act' && f.seat !== ME) { const l = T.log.slice().reverse().find(x => / plays /.test(x.m)); if (l) toast(`${f.icon} ${l.m}`); }
     }
+    bank();
     if (SFX) { const c = T.log.filter(l => app.logN != null && l.n > app.logN && (l.only == null || l.only === ME)).map(l => SFX.cueFor(l.m)).filter(Boolean); app.logN = T.logN; if (c.length) SFX.cues(c); }
+  }
+  // ---------- coins on the move ----------
+  // Bets: everyone's coins meet in the middle of the table, then drop into the pot together. The payout: the pot spills back
+  // out and runs to the winner's wallet, counting up as it lands. app.fly is the line of moves still to show; until one has
+  // landed, the pot and the wallets show what they held before it.
+  const flying = () => app.fly.length > 0;
+  function bank() { // new bets and payouts since the last look
+    const T = S.T, b = T.lastBet, res = T.phase === 'done' && T.result;
+    if (b && b.n !== app.betN) { app.betN = b.n; if (b.inn.length) app.fly.push({ kind: 'bet', from: b.inn.slice(), each: K.COST[b.stage], total: K.COST[b.stage] * b.inn.length, got: 0 }); if (b.out.length) SFX.play('fold', { delay: 0.1 }); }
+    if (res && app.paidHand !== T.hand) { app.paidHand = T.hand; if (res.win != null) app.fly.push({ kind: 'win', to: res.win, total: res.pot, got: 0 }); else app.over = false; }
+  }
+  const potNow = T => (T.pot || (T.phase === 'done' && T.carry) || 0) + app.fly.reduce((n, f) => n + (f.kind === 'win' ? f.total - f.got : f.got - f.total), 0);
+  const purseNow = (i, coins) => coins - app.fly.reduce((n, f) => n + (f.kind === 'win' && f.to === i ? f.total - f.got : 0), 0);
+  function counts() { // the numbers, without redrawing the table
+    const T = S.T; if (!T) return; const e = $('[data-pot]'); if (e) e.textContent = potNow(T);
+    document.querySelectorAll('[data-purse]').forEach(x => { const i = +x.dataset.purse; if (T.seats[i]) x.textContent = purseNow(i, T.seats[i].coins); });
+  }
+  const mid = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const walletOf = i => document.querySelector(`[data-wallet="${i}"]`) || $('.topbar .who');
+  const bump = el => el && el.animate && el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 220 });
+  function startFly() {
+    const f = app.fly[0]; if (!f || f.on || app.coin || app.pick || app.box || !$('[data-pot]')) return;
+    f.on = true; const done = () => { f.got = f.total; app.fly.shift(); app.flyEnd = Date.now(); render(); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !document.body.animate) return done();
+    window.scrollTo({ top: 0 });
+    const q = S.fast ? 0.55 : 1, pot = mid($('[data-pot]')), win = f.kind === 'win', me = innerWidth, hub = { x: me / 2, y: Math.min(innerHeight * 0.42, 330) };
+    const n = win ? Math.min(f.total, 30) : f.total, box = document.createElement('div'); box.className = 'coinfly'; document.body.appendChild(box);
+    const gather = 520 * q, hold = win ? 320 * q : 240 * q, run = win ? 520 * q : 420 * q, gap = (win ? Math.min(60, 900 / n) : Math.min(45, 500 / n)) * q, dest = win ? walletOf(f.to) : $('[data-pot]');
+    const end = mid(dest); let landed = 0;
+    if (win) SFX.play('heap'); // the pot tips over
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('div'); c.className = 'flycoin'; c.textContent = COIN; box.appendChild(c);
+      const from = win ? pot : mid(walletOf(f.from[Math.floor(i / f.each)]));
+      const a = i * 2.4, rad = 7 + 6.5 * Math.sqrt(i), x = hub.x + Math.cos(a) * rad * 1.25, y = hub.y + Math.sin(a) * rad * 0.8; // a loose heap
+      const t0 = win ? i * 14 * q : (i % f.each) * 90 * q, go = gather + n * (win ? 14 : 0) * q + hold + i * gap + (win ? 0 : (f.each - 1) * 90 * q), all = go + run;
+      const at = p => `translate(${p.x - 15}px, ${p.y - 15}px)`;
+      c.animate([
+        { transform: at(from) + ' scale(.5)', opacity: 0, offset: 0 }, { transform: at(from) + ' scale(.8)', opacity: 1, offset: Math.min(.98, (t0 + 1) / all), easing: 'cubic-bezier(.2,.7,.3,1)' },
+        { transform: `${at({ x, y })} scale(1.15) rotate(${(i % 2 ? -1 : 1) * 200}deg)`, opacity: 1, offset: Math.min(.985, (t0 + gather) / all) }, { transform: `${at({ x, y })} scale(1.15) rotate(${(i % 2 ? -1 : 1) * 200}deg)`, opacity: 1, offset: go / all, easing: 'cubic-bezier(.6,0,.8,.4)' },
+        { transform: at(end) + ' scale(.7) rotate(0deg)', opacity: 1, offset: 1 }], { duration: all, fill: 'both' });
+      if (!win || i % 2 === 0) SFX.play('chip', { delay: (t0 + gather) / 1000 });
+      setTimeout(() => { c.remove(); landed++; f.got = Math.round(f.total * landed / n); SFX.play('chip', { pitch: 0.85 + 0.45 * landed / n }); counts(); bump(dest); if (landed === n) { SFX.play('heap'); setTimeout(() => { box.remove(); done(); }, 260 * q); } }, all);
+    }
   }
   function overlayClick(k) {
     held = false;
@@ -210,6 +254,7 @@
       if (!ev.up) { ev.up = 1; setTimeout(() => { if (app.box === ev) { app.box = null; render(); } }, pace(ev.by === ME ? 4500 : 7000)); }
       html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(seat(ev.by) ? seat(ev.by).name : '')} attacks</div><div class="evicon">${ev.icon || '⚔️'}</div><div class="evtitle">${esc(ev.lines[0] || '')}</div>
         ${ev.lines.slice(1).map(l => `<div class="evline">${esc(l)}</div>`).join('')}<button class="btn" data-ov="dismiss">OK</button></div>`;
+    } else if (v && flying()) { key = '';
     } else if (asked && b.stage < 3) { const one = b.stage === 1, P = v.players[0]; key = `bet${T.hand}:${b.stage}`; cls += ' light';
       html = `<div class="turnbox"><div class="evwho">Hand ${T.hand}${T.pot ? ` · ${T.pot} in the pot` : ''}</div><div class="big">${one ? 'See your Players?' : 'See your hand?'}</div>
         ${one ? '<div class="evline">You are dealt 2 Players. Pay 1 coin to look at them.</div>' : `<div class="two">${Object.keys(P.chars).map(i => pcard(v, 0, i, 'big')).join('')}</div><div class="evline">Pay 1 more coin for 4 playing cards and 2 Activity cards.</div>`}
@@ -241,16 +286,16 @@
       return `<div class="side opp ${s.folded || s.out ? 'gone' : ''}"><div class="sidehead slim"><span>${esc(s.name)}: ${x || `hand ${P.handCount} · activities ${P.actsCount}`}</span></div>${P.arena || P.ko.length ? `<div class="arena-row">${P.arena ? foeCard(i, P.arena, 'big') : ''}<div class="bench"><span class="bench-label">${esc(s.name)}'s bench</span>${P.bench.concat(P.ko).map(j => foeCard(i, j, 'small')).join('')}</div></div>` : `<div class="foes" style="--n:1"><div class="foe"><div class="fc two">${s.paid ? Object.keys(P.chars).map(j => foeCard(i, j, 'small')).join('') : ''}</div></div></div>`}${stamp(s)}</div>`;
     }
     return `<div class="side opp"><div class="foes" style="--n:${ids.length || 1}">${ids.map(i => { const s = T.seats[i], P = app.all[i], x = say(i);
-      return `<div class="foe ${T.phase === 'play' && T.turn === i || (T.phase === 'done' && T.result.win === i) ? 'on' : ''} ${s.folded || s.out ? 'gone' : ''}"><b class="fn">${esc(s.name)}</b><div class="fs"><span>${x == null ? `hand ${P.handCount} · act ${P.actsCount}` : x}</span><span>${COIN}${s.coins}</span></div><div class="fc ${P.arena ? '' : 'two'}">${!s.paid ? '' : (P.arena ? [P.arena, ...P.bench, ...P.ko] : Object.keys(P.chars)).map(j => foeCard(i, j, 'small')).join('')}</div>${stamp(s)}</div>`; }).join('')}</div></div>`;
+      return `<div class="foe ${T.phase === 'play' && T.turn === i || (T.phase === 'done' && T.result.win === i) ? 'on' : ''} ${s.folded || s.out ? 'gone' : ''}"><b class="fn">${esc(s.name)}</b><div class="fs"><span>${x == null ? `hand ${P.handCount} · act ${P.actsCount}` : x}</span><span data-wallet="${i}">${COIN}<span data-purse="${i}">${purseNow(i, s.coins)}</span></span></div><div class="fc ${P.arena ? '' : 'two'}">${!s.paid ? '' : (P.arena ? [P.arena, ...P.bench, ...P.ko] : Object.keys(P.chars)).map(j => foeCard(i, j, 'small')).join('')}</div>${stamp(s)}</div>`; }).join('')}</div></div>`;
   }
   function betPrompt() {
-    const b = app.T.bet; if (!b || b.stage < 3 || !inHand()) return '';
+    const b = app.T.bet; if (!b || b.stage < 3 || !inHand() || flying()) return '';
     if (!b.need.includes(ME) || b.done.includes(ME)) return '<div class="prompt"><h4>Waiting for the others to choose…</h4></div>';
     return `<div class="prompt"><h4>${b.stage === 3 ? 'First knockout. Stay in?' : 'Someone is out. Stay in?'}</h4><div>${b.cost} coins to stay, with ${app.T.pot} in the pot. Everyone chooses at once. If you fold, you lose what you have put in.</div>
       <div class="row"><button class="btn" ${on(() => act({ type: 'bet', stay: true }))}>Pay ${b.cost} ${COIN}</button><button class="btn alt" ${on(() => act({ type: 'bet', stay: false }))}>Fold</button></div></div>`;
   }
   function endBox() {
-    const T = app.T; if (T.phase !== 'done') return ''; const r = T.result, won = r.win === ME, broke = here() && seat(ME).coins < K.BUYIN;
+    const T = app.T; if (T.phase !== 'done' || app.box || app.coin || app.pick || flying()) return ''; const r = T.result, won = r.win === ME, broke = here() && seat(ME).coins < K.BUYIN;
     return `<div class="box winner"><div class="logo">${r.win == null ? 'All folded' : won ? 'Victory!' : seat(ME) && seat(ME).in ? 'Defeat' : 'Hand over'}</div><p>${r.win == null ? `${r.pot} coins stay in the pot for the next hand.` : `${esc(T.seats[r.win] ? T.seats[r.win].name : '')} takes the pot: ${plural(r.pot, 'coin')}.`}</p>
       ${broke ? `<p class="muted">You need ${K.BUYIN} coins to be dealt in.</p><button class="btn" ${on(() => { S.T.seats[ME].coins += 20; nextHand(); })}>Take 20 more practice coins</button>` : `<button class="btn" ${on(nextHand)}>Next hand</button>`}
       <button class="btn ghost" ${on(here() ? getUp : sitDown)}>${here() ? 'Get up' : 'Sit down'}</button>${CLOCK}</div>`;
@@ -271,8 +316,8 @@
     app.prev = { hand: T.hand, ids: new Set(ids) }; if (!dealt) newIds.forEach(i => app.fresh.add(i));
     const hand = handOrder('0:h', P.hand), acts = handOrder('0:a', P.acts), act2 = T.phase === 'play' ? T.seats[T.turn] : null, one = [1, 2, 3].filter(i => T.seats[i]);
     const right = one.length === 1 ? T.seats[one[0]] : act2 && T.turn !== ME ? act2 : null;
-    let html = `<div class="topbar"><div class="who ${playing && T.turn === ME ? 'on' : ''}"><b>${esc(S.name)}</b><small>${COIN} ${me ? me.coins : S.purse}</small></div><div class="vs">pot<span class="potn">${T.pot || T.carry}</span></div>
-      <div class="who ${act2 && T.turn !== ME ? 'on' : ''}"><b>${right ? esc(right.name) : one.length + ' foes'}</b><small>${right ? `${COIN} ${right.coins}` : `hand ${T.hand}`}</small></div><button class="link menu" aria-label="Menu" ${on(menu)}>☰</button></div>`;
+    let html = `<div class="topbar"><div class="who ${playing && T.turn === ME ? 'on' : ''}"><b>${esc(S.name)}</b><small data-wallet="0">${COIN} <span data-purse="0">${me ? purseNow(ME, me.coins) : S.purse}</span></small></div><div class="vs">pot<span class="potn" data-pot>${potNow(S.T)}</span></div>
+      <div class="who ${act2 && T.turn !== ME ? 'on' : ''}"><b>${right ? esc(right.name) : one.length + ' foes'}</b><small ${right && one.length === 1 ? `data-wallet="${one[0]}"` : ''}>${right ? `${COIN} <span ${one.length === 1 ? `data-purse="${one[0]}"` : ''}>${purseNow(T.seats.indexOf(right), right.coins)}</span>` : `hand ${T.hand}`}</small></div><button class="link menu" aria-label="Menu" ${on(menu)}>☰</button></div>`;
     html += `${endBox()}<div class="board" data-drop="board">${foesHtml()}<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount}</b><span>deck</span></div><div class="logstrip" ${on(showLog)}>${T.log.slice(-4).map(l => logLine(l.m)).join('')}</div></div>`;
     html += betPrompt() + (mine && (v.phase === 'setup' || (v.pending[0] && v.pending[0].player === 0)) ? renderPrompt(v) : '');
     if (!here()) html += `<div class="prompt"><h4>You're watching.</h4><div>Sit down and you're dealt into the next hand.</div><button class="btn" style="margin-top:8px" ${on(sitDown)}>Sit down</button></div>`;
@@ -292,7 +337,9 @@
     renderOverlay(v); if (dealt) flyIn(v, ids, true); else flyIn(v, newIds);
     if (app.hits && app.box && !app.coin && !app.pick) { playHits(app.hits); app.hits = null; }
     if (drag && drag.active) markTargets();
-    if (mine) scheduleAutoEnd();
+    if (mine && !flying()) scheduleAutoEnd();
+    startFly();
+    if (T.phase === 'done' && !flying() && !app.box && app.sang !== T.hand) { app.sang = T.hand; if (me && me.in) SFX.play(T.result.win === ME ? 'win' : 'lose'); }
   }
   function showLog() { openSheet(`<h3>Table log</h3><div class="logfull">${app.T.log.map(l => logLine(l.m)).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`); const p = $('#sheet .sheet-panel'); p.scrollTop = p.scrollHeight; }
   function room() {
@@ -303,7 +350,7 @@
   }
   function rules() { openSheet(`<h3>How it works</h3><ul><li><b>1 coin</b> to see your two Players.</li><li><b>1 more</b> to see your hand: 4 playing cards and 2 Activity cards.</li><li><b>2 more</b> to stay in after the first knockout.</li><li><b>3 more</b> to stay in once somebody has lost both Players.</li><li>Everyone bets at the same time. The last one in takes the pot.</li></ul>
     <ul><li>Attacks hit everyone. The damage is split evenly, rounded up to the next 5.</li><li>Anything else an attack does hits everyone in full.</li><li>Steals pull a card from every opponent, face down. The thief takes one and the rest are discarded.</li><li>You have ${TURN} seconds. Miss a turn and it just ends. Miss a bet and you fold.</li><li>Benched Players stay face down until they enter the Arena.</li></ul><p>Everything else is a normal duel.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); }
-  function menu() { openSheet(`<h3>Table</h3><button class="opt" ${son(here() ? getUp : sitDown)}>${here() ? 'Get up from the table' : 'Sit down'}</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { S.clock = !S.clock; left = TURN; save(); tick(); menu(); })}>${TURN} second timer: ${S.clock ? 'on' : 'off'}</button><button class="opt" ${son(() => { S.fast = !S.fast; save(); menu(); })}>Computer players: ${S.fast ? 'fast' : 'normal speed'}</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="opt" ${son(() => { if (seat(ME)) S.purse = seat(ME).coins; closeSheet(); S.T = null; app.coin = app.pick = app.box = null; render(); })}>Close this table</button><button class="btn ghost" ${son(closeSheet)}>Back to the table</button>`); }
+  function menu() { openSheet(`<h3>Table</h3><button class="opt" ${son(here() ? getUp : sitDown)}>${here() ? 'Get up from the table' : 'Sit down'}</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { S.clock = !S.clock; left = TURN; save(); tick(); menu(); })}>${TURN} second timer: ${S.clock ? 'on' : 'off'}</button><button class="opt" ${son(() => { S.fast = !S.fast; save(); menu(); })}>Computer players: ${S.fast ? 'fast' : 'normal speed'}</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="opt" ${son(() => { if (seat(ME)) S.purse = seat(ME).coins; closeSheet(); S.T = null; app.fly = []; app.coin = app.pick = app.box = null; render(); })}>Close this table</button><button class="btn ghost" ${son(closeSheet)}>Back to the table</button>`); }
 
   // ---------- icons: the same swap emoji.js does ----------
   const keys = Object.keys(ICON_MAP).sort((a, b) => b.length - a.length), RE = new RegExp(keys.map(k => Array.from(k).map(c => c + '\ufe0f?').join('')).join('|'), 'gu');
@@ -313,7 +360,7 @@
   function walk(r) { if (r.nodeType === 3) return swap(r); if (r.nodeType !== 1) return; const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT), l = []; let n; while ((n = w.nextNode())) l.push(n); l.forEach(swap); }
   new MutationObserver(ms => ms.forEach(m => m.type === 'characterData' ? swap(m.target) : m.addedNodes.forEach(walk))).observe(document.body, { childList: true, subtree: true, characterData: true });
 
-  function boot(d) { let was = d && d.foes ? d : null; if (!was) try { was = JSON.parse(localStorage.getItem('motley-poker2')); } catch (e) { } if (was && was.foes) S = Object.assign(S, was); if (S.T && S.T.v !== 1) S.T = null; if (S.T) { app.fx = S.T.fx ? S.T.fx.id : 0; app.logN = S.T.logN; app.seenLog = S.T.logN; } render(); }
+  function boot(d) { let was = d && d.foes ? d : null; if (!was) try { was = JSON.parse(localStorage.getItem('motley-poker2')); } catch (e) { } if (was && was.foes) S = Object.assign(S, was); if (S.T && S.T.v !== 1) S.T = null; if (S.T) { app.fx = S.T.fx ? S.T.fx.id : 0; app.logN = S.T.logN; app.seenLog = S.T.logN; app.betN = S.T.lastBet ? S.T.lastBet.n : 0; app.paidHand = app.sang = S.T.phase === 'done' ? S.T.hand : 0; } render(); }
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => S);
   if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
   window.__poker = { get S() { return S; }, app, render };
