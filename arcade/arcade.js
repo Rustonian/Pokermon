@@ -114,7 +114,40 @@
     if (f > 0.25) { var py = 92 - (f - 0.25) / 0.75 * 60; px(c, cx, py, 6, 6, '#e8b04a'); px(c, cx + 1, py + 1, 1, 1, '#b81e23'); px(c, cx + 3, py + 3, 1, 1, '#b81e23'); px(c, cx + 4, py + 1, 1, 1, '#b81e23'); }
   }
 
-  var scenes = { trebuchet: trebuchet, pizza: pizza };
+  function labyrinth(c, t) {
+    // a little stone labyrinth: the Idiot runs his loop, a Minotaur follows a few steps behind, the exit glows
+    px(c, 0, 0, W, H, '#221a2c');
+    var M = ['111111111111', '100000100001', '101110101101', '101000001001', '101011111011', '100010000001',
+             '111010111101', '100000100001', '101111101101', '100000001001', '111111111111'];
+    var S = 8, ox = 0, oy = 12;
+    for (var r = 0; r < M.length; r++) for (var q = 0; q < 12; q++) {
+      if (M[r][q] === '1') { px(c, ox + q * S, oy + r * S, S, S, '#5a4c6a'); px(c, ox + q * S, oy + r * S, S, 1, '#7a6a8c'); }
+      else px(c, ox + q * S, oy + r * S, S, S, (q + r) % 2 ? '#2c2236' : '#30263a');
+    }
+    px(c, 0, 0, W, 12, '#140e1a'); px(c, 4, 4, 5, 4, '#ffb23c'); px(c, 12, 4, 5, 4, '#ffb23c'); // score lamps
+    var ex = ox + 10 * S, ey = oy + 9 * S, glow = 0.5 + 0.5 * Math.sin(t * 3);
+    px(c, ex + 1, ey + 1, 6, 6, 'rgba(255,214,90,' + (0.5 + glow * 0.5) + ')');                      // the exit
+    if (!labyrinth.loop) { // a walk through every open square and back, made once: depth first from the top left corner
+      var seen = {}, walk = [];
+      (function go(x, y) {
+        seen[x + ',' + y] = 1; walk.push([x, y]);
+        [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(function (d) {
+          var nx = x + d[0], ny = y + d[1];
+          if (M[ny] && M[ny][nx] === '0' && !seen[nx + ',' + ny]) { go(nx, ny); walk.push([x, y]); }
+        });
+      })(1, 1);
+      labyrinth.loop = walk;
+    }
+    var loop = labyrinth.loop;
+    function at(k) { var n = loop.length, f = ((k % n) + n) % n, i = Math.floor(f), a = loop[i], b = loop[(i + 1) % n], u = f - i; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }
+    var me = at(t * 2.2), bull = at(t * 2.2 - 3.5);
+    var mx = ox + me[0] * S + 1, my = oy + me[1] * S + 1;
+    px(c, mx, my, 6, 6, '#ffd23f'); px(c, mx + 1, my + 2, 1, 1, '#2a1d00'); px(c, mx + 4, my + 1, 1, 1, '#2a1d00'); px(c, mx + 2, my + 4, 3, 1, '#e0457a'); // the Idiot
+    var bx = ox + bull[0] * S + 1, by = oy + bull[1] * S + 1;
+    px(c, bx, by + 1, 6, 5, '#8a4a2a'); px(c, bx - 1, by, 2, 2, '#f0e0b0'); px(c, bx + 5, by, 2, 2, '#f0e0b0'); px(c, bx + 2, by + 5, 2, 1, '#e2b04a'); // the Minotaur and its ring
+  }
+
+  var scenes = { trebuchet: trebuchet, pizza: pizza, labyrinth: labyrinth };
   var screens = cabs.map(function (cab) { return { c: cab.querySelector('.screen').getContext('2d'), draw: scenes[cab.getAttribute('data-machine')] }; });
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var lastDraw = 0;

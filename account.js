@@ -166,6 +166,8 @@
   // every player's trophies at once, for the leaderboard: { "<user id>": [trophies] }, the same shape and order as
   // player_profile's Trophy Cabinet. Tournament trophies are read from the public trophies table; the Arcade's are
   // the top three on each machine from arcade_state (signed-in players only). Either part failing just leaves it out.
+  // each machine's trophy and name, as in arcade_trophies() (a machine not listed here shows no trophy, never another's)
+  const ARC_TROPHY = { trebuchet: ['zombie', 'Trebuchet of the Dead'], pizza: ['beer', 'Pizza Tavern'], labyrinth: ['minotaur', 'Magic Labyrinth'] };
   A.boardTrophies = async () => {
     const out = {}, add = (id, y) => (out[id] = out[id] || []).push(y);
     const [t, a] = await Promise.all([
@@ -175,8 +177,8 @@
     const top = !a.error && a.data && a.data.top;
     if (top) {
       const held = [];
-      for (const m of Object.keys(top)) for (const x of top[m] || [])
-        held.push({ id: x.id, m, y: { kind: m === 'trebuchet' ? 'zombie' : 'beer', place: x.place, name: m === 'trebuchet' ? 'Trebuchet of the Dead' : 'Pizza Tavern', score: x.score, held: true } });
+      for (const m of Object.keys(top)) if (ARC_TROPHY[m]) for (const x of top[m] || [])
+        held.push({ id: x.id, m, y: { kind: ARC_TROPHY[m][0], place: x.place, name: ARC_TROPHY[m][1], score: x.score, held: true } });
       held.sort((p, q) => p.y.place - q.y.place || (p.m < q.m ? -1 : p.m > q.m ? 1 : 0)).forEach(h => add(h.id, h.y));
     }
     return out;
