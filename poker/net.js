@@ -50,7 +50,8 @@
     topic = t; N.live = false; const c = mine = sb.channel(t).on('broadcast', { event: 't' }, m => { if (c === mine && m.payload && m.payload.ver > N.ver) got(m.payload); });
     c.subscribe(s => { if (c !== mine) return; const was = N.live; N.live = s === 'SUBSCRIBED'; if (N.live && !was) N.look(); });
   }
-  function got(v) { lost = 0; N.heard = Date.now(); if (!v.closed) listen(v.key); if (v.closed) return N.onGone('This table has closed.'); if (v.ver < N.ver) return; const fresh = v.ver > N.ver; N.ver = v.ver; N.onView(seat(v), fresh); }
+  function got(v) { lost = 0; if (v.wallet == null) v.wallet = N.wallet; else N.wallet = v.wallet; // the watchers' channel doesn't know whose device this is
+    N.heard = Date.now(); if (!v.closed) listen(v.key); if (v.closed) return N.onGone('This table has closed.'); if (v.ver < N.ver) return; const fresh = v.ver > N.ver; N.ver = v.ver; N.onView(seat(v), fresh); }
   // ask what the table looks like now. One question at a time; if something happened meanwhile, ask once more
   N.look = async function () {
     if (asking) { again = true; return; } asking = true;
