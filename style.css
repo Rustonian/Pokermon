@@ -1976,3 +1976,24 @@ html:not(.desk) .tavroom:has(#tavin:focus) > .tavwrap { margin-top: calc(8px + e
 .tavern .tkeep.rxpick .rxbar { display: flex; }
 .dtav .tkstats div { display: block; }
 .hrow .hat { display: block; font-size: 11.5px; font-weight: 500; color: var(--dim); }
+
+/* GIFs in a game's chat (Dec 18): the GIF button beside Send, the picker floating above the message box, GIFs in the chat */
+.chatin .btn.gifbtn { padding: 12px 10px; font-weight: 900; letter-spacing: .5px; font-size: 13px; }
+.dchat .chatin .btn.gifbtn { padding: 10px 8px; }
+.desk .dmid .dchat .chatin .btn.gifbtn { min-width: 0; padding: 0 8px; height: 28px; font-size: 12px; }
+.gifpick { position: fixed; z-index: 25; height: min(330px, 56dvh); display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  background: var(--bg2); border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 10px 28px #000a; }
+.gifpick.hidden { display: none; }
+.gifhead { display: flex; gap: 6px; align-items: center; }
+.gifhead input { flex: 1; min-width: 0; margin: 0; padding: 8px 10px; font-size: 15px; }
+.gifhead .gifx { flex: none; font-size: 16px; padding: 4px 8px; }
+.gifgrid { flex: 1; min-height: 0; overflow-y: auto; columns: 2; column-gap: 6px; }
+.gifgrid .gift { display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #0004; cursor: pointer; break-inside: avoid; min-height: 40px; }
+.gifgrid .gift img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gifgrid .gift:hover, .gifgrid .gift:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.gifmsg { column-span: all; text-align: center; padding: 18px 6px; margin: 0; }
+.gifby { font-size: 10px; color: var(--dim); text-align: right; letter-spacing: .4px; }
+.cgif { display: block; max-width: min(220px, 100%); max-height: 200px; border-radius: 10px; }
+.cmsg .cb.cbgif { padding: 3px; background: transparent; border-color: var(--line); }
+.cmsg.mine .cb.cbgif { background: transparent; border-color: var(--gold); }
+.desk .dmid .chatlist .cl .cgif { display: inline-block; vertical-align: top; max-width: 150px; max-height: 110px; margin: 2px 0; }

@@ -13,4 +13,7 @@ window.POKERMON_CONFIG = {
   // With it, Google's screen says "continue to motley52.com" instead of the Supabase address.
   // Blank: Google sign-in still works, through Supabase's redirect. See "Sign in with Google" in supabase/SETUP.md.
   googleClientId: '1037666948995-1ditjj0t01l318ucrpq3k9bjltk1od27.apps.googleusercontent.com',
+  // GIFs in a game's chat: a KLIPY API key (free, from klipy.com/developers). Safe to publish; it only searches GIFs.
+  // Blank: the GIF button stays hidden and the chat works exactly as before.
+  klipyKey: '',
 };
