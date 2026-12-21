@@ -1,7 +1,7 @@
 // Motley Stumble: the rules and the numbers. No drawing here, so tests.js can check it without a browser.
 //
 // Four players race home from the tavern. Every space is a card suit. Each round: everyone may play one item (picked in
-// secret, revealed together), everyone rolls and moves, the four spaces make a hand, the hand sets the teams and the
+// secret, revealed together), then each player rolls and moves in turn (up ladders, down slides), the four spaces make a hand, the hand sets the teams and the
 // kind of mini game, and the winners take a new item back to the board. First one into bed wins.
 //
 // Nothing in this file is loaded by the card game.
@@ -15,8 +15,8 @@
     chips: 10,
     twentyOneHands: 3,
     ladder: [0, 1, 2, 3, 5, 8, 13, 21, 34],   // Higher or Lower: what a streak is worth
-    raceDeal: 6, raceSteps: 5,
-    racePays: [2.5, 3, 4, 6, 12],             // Suit Race: by how many of the suit are showing (4 or more: the last)
+    ladders: [[2, 9], [10, 18], [17, 26]],   // one ladder starts somewhere in each of these stretches of road
+    slides: [[16, 25], [27, 34], [35, 39]],   // and one slide
     jesters: 5, slapOpen: 1.25, slapMiss: 1.5, slapWrong: 1,
     mugs: 3, spill: 50, foam: 0.3,            // Chug: a spill counts as this much left; foam hides the last 30%
     barrelMax: 45, barrelFall: 1.05,          // Last One Standing: seconds, and the lean (radians) you fall at
@@ -57,10 +57,9 @@
   const GAMES = {
     run:     { suit: 'C', name: 'Labyrinth Run', art: '1f402', how: 'sum', rule: 'Same maze for everyone. Swipe to run, hold to sprint. Caught? Start the maze over. Shortest time wins.' },
     bj:      { suit: 'S', name: 'Twenty-One', art: '1f417', how: 'sum', rule: 'Ten chips, three hands against the War Orc. Most chips wins.' },
-    hilo:    { suit: 'S', name: 'Higher or Lower', art: '1f409', how: 'sum', rule: 'Everyone guesses on the same card. Bank your streak before you bust.' },
+    hilo:    { suit: 'D', name: 'Higher or Lower', art: '1f409', how: 'sum', rule: 'Everyone guesses on the same card. Bank your streak before you bust.' },
     poker:   { suit: 'S', name: 'Five Card Showdown', art: '1f47a', how: 'best', rule: 'Swap what you want, then everyone steals a card. The Jester is wild. Best hand wins.' },
-    dice:    { suit: 'D', name: 'Three Rolls', art: '1f3b2', how: 'sum', rule: 'Bet ten chips in secret. The same three rolls settle every bet. Most chips wins.' },
-    race:    { suit: 'D', name: 'The Suit Race', art: '1f3c6', how: 'sum', rule: 'Bet ten chips on the Aces. A suit moves when its card flips. Suits already showing are long shots.' },
+    dice:    { suit: 'D', name: 'Three Rolls', art: '1f3b2', how: 'sum', rule: 'Stack ten chips on the numbers in secret. Three rolls. Every time your number hits, it pays. Most chips wins.' },
     slap:    { suit: 'H', name: 'Slap the Jester', art: '1f0cf', how: 'sum', rule: 'Slap when the Jester shows. Five Jesters, lowest time wins. Beware the Village Idiot.' },
     chug:    { suit: 'H', name: 'Chug', art: '1f37b', how: 'sum', rule: 'Hold to drink, let go to stop. Three mugs, least ale left wins. Drink past the bottom and you spill.' },
     barrel:  { suit: 'H', name: 'Last One Standing', art: '1fab5', how: 'sum', rule: 'Hold left or right to stay on the barrel. It only gets faster. Last one up wins.' },
@@ -75,11 +74,29 @@
   const sum = a => a.reduce((x, y) => x + y, 0);
 
   // ---------- the board ----------
+  // the road winds up the screen five spaces to a row: where space i sits, as [column, row]
+  const PER_ROW = 5;
+  const cell = i => { const r = Math.floor((i - 1) / PER_ROW), c = (i - 1) % PER_ROW; return [r % 2 ? PER_ROW - 1 - c : c, r]; };
+  // ladders and slides: { from, to, up }. Each joins two spaces one or two rows apart and one or two columns across, and none cross
+  function makeLinks(rnd) {
+    const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    const cross = (a, b) => { const [p, q, r, s] = [cell(a.from), cell(a.to), cell(b.from), cell(b.to)]; return side(p, q, r) * side(p, q, s) <= 0 && side(r, s, p) * side(r, s, q) <= 0; };
+    for (;;) {
+      const out = [];
+      for (const [list, up] of [[TUNE.ladders, true], [TUNE.slides, false]]) for (const [a, b] of list) {
+        const from = a + int(rnd, b - a + 1), p = cell(from), to = [];
+        for (let i = 1; i <= TUNE.spaces; i++) { const q = cell(i), dr = up ? q[1] - p[1] : p[1] - q[1], dc = Math.abs(q[0] - p[0]); if (dr >= 1 && dr <= 2 && dc >= 1 && dc <= 2 && Math.abs(i - from) >= 4) to.push(i); }
+        const l = { from, to: to.length ? pick(rnd, to) : 0, up };
+        if (l.to && !out.some(o => [o.from, o.to].some(x => x === l.from || x === l.to) || cross(o, l))) out.push(l);
+      }
+      if (out.length === TUNE.ladders.length + TUNE.slides.length) return out;
+    }
+  }
   function newMatch(rnd) {
     let suits;
     do { suits = shuffle(rnd, Array.from({ length: TUNE.spaces }, (_, i) => SUITS[i % 4])); }
     while (suits.some((s, i) => i > 1 && s === suits[i - 1] && s === suits[i - 2]));
-    return { suits: [null].concat(suits, null), pos: [0, 0, 0, 0], hands: [[], [], [], []], shield: [false, false, false, false], traps: [], round: 0, bags: {}, home: TUNE.spaces + 1 };
+    return { links: makeLinks(rnd), suits: [null].concat(suits, null), pos: [0, 0, 0, 0], hands: [[], [], [], []], shield: [false, false, false, false], traps: [], round: 0, bags: {}, home: TUNE.spaces + 1 };
   }
   const standing = st => seats.slice().sort((a, b) => st.pos[b] - st.pos[a]);
   const place = (st, i) => 1 + seats.filter(j => st.pos[j] > st.pos[i]).length;
@@ -153,18 +170,16 @@
     if (f.power === 'rage') total += TUNE.rage;
     return { dice, total, tries };
   }
-  // everyone moves at once. Returns { went, sprung }: where each one got to before any trap, and the traps set off
-  function move(st, rolls) {
-    const went = [], sprung = [], from = st.pos.slice();
-    seats.forEach(i => { st.pos[i] = from[i] + rolls[i].total; went.push(st.pos[i]); });
-    for (const t of st.traps.slice()) {
-      const who = seats.filter(i => went[i] === t.at && went[i] < st.home);
-      if (!who.length) continue;
-      who.forEach(i => { st.pos[i] = Math.max(0, st.pos[i] - TUNE.trapBack); });
-      st.traps.splice(st.traps.indexOf(t), 1); sprung.push({ at: t.at, who });
-    }
-    return { went, sprung };
+  // one player's move. A trap on the space you land on sends you back; otherwise a ladder or a slide takes you along.
+  // Being knocked back or pulled never sets off a trap, a ladder or a slide. Returns { from, went, trap, link, end }
+  function turn(st, i, total) {
+    const from = st.pos[i], went = from + total, trap = went < st.home && st.traps.find(t => t.at === went), link = !trap && st.links.find(l => l.from === went);
+    if (trap) st.traps.splice(st.traps.indexOf(trap), 1);
+    st.pos[i] = trap ? Math.max(0, went - TUNE.trapBack) : link ? link.to : went;
+    return { from, went, trap: trap || null, link: link || null, end: st.pos[i] };
   }
+  // where a roll of n would leave you, for picking a number with the Custom Dice
+  const wouldEnd = (st, i, n) => { const at = st.pos[i] + n, l = st.links.find(x => x.from === at); return l ? l.to : at; };
   // the furthest one home wins; a dead heat goes to a roll-off
   const winners = st => { const top = Math.max(...st.pos); return top < st.home ? [] : seats.filter(i => st.pos[i] === top); };
 
@@ -212,7 +227,7 @@
     if (!can.length || rnd() < 0.2) return null;
     const id = can.sort((a, b) => WORTH[b] - WORTH[a])[rnd() < 0.7 ? 0 : can.length - 1], a = aims(st, i, id);
     const lead = a.slice().sort((x, y) => st.pos[y] - st.pos[x])[0];
-    return { id, target: a.length ? (rnd() < 0.7 ? lead : pick(rnd, a)) : undefined, n: 6 };
+    return { id, target: a.length ? (rnd() < 0.7 ? lead : pick(rnd, a)) : undefined, n: [6, 5, 4, 3, 2, 1].sort((x, y) => wouldEnd(st, i, y) - wouldEnd(st, i, x))[0] };
   }
   const botChoose = (rnd, list) => rnd() < 0.8 ? list.slice().sort((a, b) => WORTH[b] - WORTH[a])[0] : pick(rnd, list);
 
@@ -275,30 +290,17 @@
   const hiloOdds = (r, seen) => { const left = deck().filter(c => !seen.some(x => x.r === c.r && x.s === c.s)); const h = left.filter(c => c.r > r).length, l = left.filter(c => c.r < r).length; return { h: h / left.length, l: l / left.length }; };
   function botHilo(r, seen, streak, rnd) { const o = hiloOdds(r, seen), side = o.h >= o.l ? 'h' : 'l', nerve = 0.56 + rnd() * 0.16; if (streak && Math.max(o.h, o.l) < nerve) return 'bank'; return side; }
 
-  // Three Rolls: pays is the total you get back. check(rolls so far) says 'won', 'lost' or 'open'
-  const tot = r => r[0] + r[1];
-  const BETS = [
-    { id: 'no7', name: 'No 7', pays: 1.5, check: r => r.some(x => tot(x) === 7) ? 'lost' : r.length === 3 ? 'won' : 'open' },
-    { id: 'seven', name: 'A 7 shows up', pays: 2, check: r => r.some(x => tot(x) === 7) ? 'won' : r.length === 3 ? 'lost' : 'open' },
-    { id: 'doubles', name: 'Doubles show up', pays: 2, check: r => r.some(x => x[0] === x[1]) ? 'won' : r.length === 3 ? 'lost' : 'open' },
-    { id: 'same', name: 'Same total twice', pays: 3, check: r => new Set(r.map(tot)).size < r.length ? 'won' : r.length === 3 ? 'lost' : 'open' },
-    { id: 'ends', name: 'A 2 or a 12', pays: 6, check: r => r.some(x => tot(x) === 2 || tot(x) === 12) ? 'won' : r.length === 3 ? 'lost' : 'open' },
-    { id: 'climb', name: 'Every roll climbs', pays: 8, check: r => r.some((x, i) => i && tot(x) <= tot(r[i - 1])) ? 'lost' : r.length === 3 ? 'won' : 'open' },
-  ];
-  const betPay = (chips, pays) => Math.floor(chips * pays);
-  const settle = (bets, rolls) => sum(BETS.map((b, k) => b.check(rolls) === 'won' ? betPay(bets[k], b.pays) : 0));
-  function spread(rnd, n, weights) { const b = weights.map(() => 0), focus = 1 + int(rnd, 3), on = shuffle(rnd, weights.map((_, i) => i)).sort((x, y) => weights[y] * (0.4 + rnd()) - weights[x] * (0.4 + rnd())).slice(0, focus); for (let i = 0; i < n; i++) b[pick(rnd, on)]++; return b; }
-  const botDice = rnd => spread(rnd, TUNE.chips, [3, 4, 4, 3, 2, 2]);
-
-  // The Suit Race: the four Aces run, so they are not in the deck
-  function dealRace(rnd) {
-    const d = shuffle(rnd, deck().filter(c => c.r !== 14)), shown = d.splice(0, TUNE.raceDeal);
-    const pays = SUITS.map(s => TUNE.racePays[Math.min(TUNE.racePays.length - 1, shown.filter(c => c.s === s).length)]);
-    const flips = [], at = { C: 0, S: 0, D: 0, H: 0 }; let win = null;
-    while (!win) { const c = d.pop(); flips.push(c); if (++at[c.s] >= TUNE.raceSteps) win = c.s; }
-    return { shown, pays, flips, win };
-  }
-  const botRace = (rnd, pays) => spread(rnd, TUNE.chips, pays.map(p => 1 / Math.sqrt(p)));
+  // Three Rolls: a small craps table. Your chips stay where you put them, and every time a roll hits your spot it pays
+  // chips x pays. A hard way needs the double. Nobody can bet on 7: it is the one roll that pays nothing.
+  // Every spot is worth the same on average (1.25 to 1.33 back a chip), so it is all nerve.
+  const spotOf = (n, pays, hard) => ({ id: (hard ? 'h' : 'n') + n, n, pays, hard: !!hard });
+  const BETS = [4, 5, 6, 8, 9, 10].map(n => spotOf(n, { 4: 5, 5: 4, 6: 3, 8: 3, 9: 4, 10: 5 }[n]))
+    .concat([4, 6, 8, 10].map(n => spotOf(n, 15, true)), [2, 3, 11, 12].map(n => spotOf(n, n === 2 || n === 12 ? 15 : 8)));
+  const hits = (b, r) => r[0] + r[1] === b.n && (!b.hard || r[0] === r[1]);
+  const paid = (bets, r) => sum(BETS.map((b, k) => hits(b, r) ? bets[k] * b.pays : 0));
+  const settle = (bets, rolls) => sum(rolls.map(r => paid(bets, r)));
+  function spread(rnd, n, weights) { const b = weights.map(() => 0), focus = 2 + int(rnd, 4), on = weights.map((w, i) => [w * (0.3 + rnd()), i]).sort((x, y) => y[0] - x[0]).slice(0, focus).map(x => x[1]); for (let i = 0; i < n; i++) b[pick(rnd, on)]++; return b; }
+  const botDice = rnd => spread(rnd, TUNE.chips, BETS.map(b => b.hard ? 2 : b.pays > 5 ? 1.6 : 4));
 
   // Slap the Jester: the cards that come up, with how long each stays. Jesters are never next to each other
   function slapDeck(rnd) {
@@ -351,8 +353,8 @@
   }
 
   const api = { TUNE, SUITS, SUIT, CHARS, ITEMS, ITEM_IDS, ATTACKS, GAMES, GAME_IDS, BETS, HANDS, JESTER_DIE, seats, seeded, int, pick, shuffle, sum,
-    newMatch, standing, place, aims, playable, playItems, roll, move, winners, readHand, nextGame, judge, give, lastPlace, botPlay, botChoose, WORTH,
-    deck, face, rank5, bestHand, botSwap, stealAll, count21, natural, pay21, bot21, botBet21, hiloOdds, botHilo, settle, betPay, botDice, dealRace, botRace,
+    newMatch, standing, place, aims, playable, playItems, roll, winners, cell, makeLinks, turn, wouldEnd, readHand, nextGame, judge, give, lastPlace, botPlay, botChoose, WORTH,
+    deck, face, rank5, bestHand, botSwap, stealAll, count21, natural, pay21, bot21, botBet21, hiloOdds, botHilo, hits, paid, settle, botDice,
     slapDeck, botSlap, chugLeft, mugSpeed, mugScore, botChug, barrelStep, botBarrel, botRun };
   if (typeof window !== 'undefined') window.MOTLEY_STUMBLE = api;
   if (typeof module !== 'undefined') module.exports = api;

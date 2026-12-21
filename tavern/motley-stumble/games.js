@@ -1,4 +1,4 @@
-// Motley Stumble: the nine mini games' screens. Each one is play(box, P, rnd) and resolves with
+// Motley Stumble: the eight mini games' screens. Each one is play(box, P, rnd) and resolves with
 // { scores, show }: scores (more is better) for the prizes, show is what each player's line says at the end.
 // P: the four players { name, art, color }; seat 0 is you. The rule for all of them: lock in, reveal, watch.
 (function () {
@@ -13,62 +13,33 @@
     return { body, foot, seat: (i, text, cls) => { seat[i].lastChild.textContent = text; seat[i].className = 'seat' + (cls ? ' ' + cls : ''); } };
   }
   const lockAll = f => L.seats.forEach(i => f.seat(i, i ? 'Locked in' : 'Your pick'));
-  const chip = (P, i, n) => el('span.chip', { c: P[i].color, aria: P[i].name + ' ' + n }, String(n));
-
-  // betting ten chips over several spots: tap a spot to add one. draw(bets) refreshes the spots
-  function placeBets(f, spots, bots, draw) {
-    const b = spots.map(() => 0);
-    return ask(done => {
-      const left = () => T.chips - L.sum(b), hint = el('div.hint'), go = el('button.btn', { onclick: () => done(b) }, 'Lock in'), clr = el('button.btn.alt', { onclick: () => { b.fill(0); show(); } }, 'Clear');
-      const show = () => { draw(b); hint.textContent = left() ? `Tap a bet to add a chip. ${left()} to place` : 'All ten are down'; go.disabled = left() > 0; };
-      spots.forEach((s, k) => { s.onclick = () => { if (left()) { b[k]++; beep(300 + b[k] * 40, .05); show(); } }; });
-      set(f.foot, hint, el('div.row', null, clr, go)); show();
-    }, bots).then(v => { spots.forEach(s => { s.onclick = null; }); return v; });
-  }
-
-  // ---------- Three Rolls ----------
+  // ---------- Three Rolls ---------- a small craps table
   G.dice = async (box, P, rnd) => {
-    const f = frame(box, P, 'Three Rolls'), bets = L.seats.map(() => L.botDice(rnd));
-    const spots = L.BETS.map(b => el('button.bet', null, el('span', null, b.name), el('em', null, b.pays + 'x'), el('div.cs')));
-    const dice = el('div.dicebox', null, K.die(3, '.big'), K.die(4, '.big')), tots = [0, 1, 2].map(() => el('b', null, '')); 
-    set(f.body, el('div.dicebox', null, dice, el('div.totals', null, tots)), el('div.bets', null, spots)); lockAll(f);
-    const chips = all => spots.forEach((s, k) => set(s.lastChild, (all || [bets[0]]).map((b, i) => b[k] ? chip(P, i, b[k]) : null)));
-    bets[0] = (await placeBets(f, spots, () => L.botDice(rnd), b => { bets[0] = b; chips(); })).slice();
-    set(f.foot, el('div.word', null, 'Bets are in!')); chips(bets); beep(660, .15); L.seats.forEach(i => f.seat(i, '0 chips')); await wait(2300);
-    const rolls = [];
+    const f = frame(box, P, 'Three Rolls'), bets = L.seats.map(() => L.botDice(rnd)), won = [0, 0, 0, 0];
+    const face = b => b.hard ? el('span.hw', null, K.die(b.n / 2, '.sm'), K.die(b.n / 2, '.sm')) : el('strong', null, String(b.n));
+    const spots = L.BETS.map(b => el('button.spotb' + (b.hard ? '.hard' : ''), { aria: (b.hard ? 'Hard ' : '') + b.n + ', pays ' + b.pays }, el('div.lb', null, face(b), el('em', null, b.pays + 'x')), el('div.stks')));
+    const dice = el('div.dicebox', null, K.die(3, '.big'), K.die(4, '.big')), tots = [0, 1, 2].map(() => el('b', null, ''));
+    set(f.body, el('div.dicebox', null, dice, el('div.totals', null, tots)), el('div.felt', null, el('div.g3', null, spots.slice(0, 6)), el('small', null, 'Hard ways: only the double pays'), el('div.g4', null, spots.slice(6, 10)), el('small', null, 'Long shots'), el('div.g4', null, spots.slice(10)))); lockAll(f);
+    const chips = all => spots.forEach((s, k) => set(s.lastChild, (all || [bets[0]]).map((b, i) => b[k] ? K.stack(P[i].color, b[k], `${P[i].name}: ${b[k]}`) : null)));
+    const mine = L.BETS.map(() => 0);
+    bets[0] = await ask(done => {
+      const go = el('button.btn', { onclick: () => done(mine) }, 'Lock in'), clr = el('button.btn.alt', { onclick: () => { mine.fill(0); show(); } }, 'Clear'), pile = el('div.pile');
+      const show = () => { const n = T.chips - L.sum(mine); bets[0] = mine; chips(); set(pile, n ? K.stack(P[0].color, n) : null, el('div.hint', null, n ? 'Tap a number to stack a chip on it' : 'All ten are down')); go.disabled = n > 0; };
+      spots.forEach((s, k) => { s.onclick = () => { if (L.sum(mine) < T.chips) { mine[k]++; beep(300 + mine[k] * 40, .05); show(); } }; }); set(f.foot, pile, el('div.row', null, clr, go)); show();
+    }, () => L.botDice(rnd)); spots.forEach(s => { s.onclick = null; });
+    set(f.foot, el('div.word', null, 'Bets are in!'), el('div.hint', null, 'Here is where everyone stacked')); chips(bets); beep(660, .15); L.seats.forEach(i => f.seat(i, '0 won')); await wait(3000);
     for (let n = 0; n < 3; n++) {
-      set(f.foot, el('div.word', null, ['First roll', 'Second roll', 'Last roll'][n]));
-      for (let k = 0; k < 9; k++) { set(dice, K.die(1 + L.int(rnd, 6), '.big'), K.die(1 + L.int(rnd, 6), '.big')); beep(180 + k * 10, .03); await wait(80 + k * 8); }
-      const r = [1 + L.int(rnd, 6), 1 + L.int(rnd, 6)]; rolls.push(r); set(dice, r.map(x => K.die(x, '.big'))); tots[n].textContent = r[0] + r[1]; beep(440, .15);
-      await wait(450);
-      L.BETS.forEach((b, k) => { spots[k].className = 'bet ' + b.check(rolls).replace('open', ''); });
-      L.seats.forEach(i => f.seat(i, L.settle(bets[i], rolls) + ' chips'));
-      const w = L.BETS.filter(b => b.check(rolls) === 'won' && b.check(rolls.slice(0, -1)) !== 'won' && bets.some(x => x[L.BETS.indexOf(b)]));
-      if (w.length) beep(780, .25);
-      set(f.foot, el('div.word', null, `${r[0] + r[1]}${r[0] === r[1] ? ', doubles' : ''}!`), el('div.hint', null, w.length ? w.map(b => b.name).join(' and ') + (w.length > 1 ? ' pay' : ' pays') : 'Nothing pays yet'));
-      await wait(1900);
+      spots.forEach(s => s.classList.remove('hit')); L.seats.forEach(i => f.seat(i, won[i] + ' won'));
+      set(f.foot, el('div.word', null, ['First roll', 'Second roll', 'Last roll'][n]), el('div.hint', null, '')); await wait(700);
+      for (let k = 0; k < 9; k++) { set(dice, K.die(1 + L.int(rnd, 6), '.big'), K.die(1 + L.int(rnd, 6), '.big')); beep(180 + k * 10, .03); await wait(60 + k * 9); }
+      const r = [1 + L.int(rnd, 6), 1 + L.int(rnd, 6)], t = r[0] + r[1], hard = r[0] === r[1] && t > 2 && t < 12; set(dice, r.map(x => K.die(x, '.big'))); tots[n].textContent = t; beep(440, .15);
+      set(f.foot, el('div.word', null, t === 7 ? 'Seven!' : hard ? `${t}, the hard way!` : t + '!'), el('div.hint', null, '')); await wait(1000);
+      const got = bets.map(b => L.paid(b, r)); L.BETS.forEach((b, k) => { if (L.hits(b, r)) spots[k].classList.add('hit'); });
+      got.forEach((x, i) => { won[i] += x; f.seat(i, x ? `+${x} = ${won[i]}` : won[i] + ' won', x ? 'good' : ''); }); const who = L.seats.filter(i => got[i]); if (who.length) beep(780, .3);
+      f.foot.lastChild.textContent = who.length ? who.map(i => `${P[i].name} +${got[i]}`).join(', ') : t === 7 ? 'Nobody gets paid on a seven' : 'Nobody was on it'; await wait(2600);
     }
-    const scores = bets.map(b => L.settle(b, rolls)); return { scores, show: scores.map(s => s + ' chips') };
-  };
-
-  // ---------- The Suit Race ----------
-  G.race = async (box, P, rnd) => {
-    const f = frame(box, P, 'The Suit Race'), R = L.dealRace(rnd), bets = L.seats.map(() => L.botRace(rnd, R.pays)), at = { C: 0, S: 0, D: 0, H: 0 };
-    const ace = L.SUITS.map(s => card({ r: 14, s })), trk = L.SUITS.map((s, k) => el('button.trk', { aria: 'Bet on ' + L.SUIT[s].name }, ace[k])), cs = L.SUITS.map(() => el('div.cs')), side = L.SUITS.map((s, k) => el('div', null, el('em', null, R.pays[k] + 'x'), cs[k])), lane = L.SUITS.map((s, k) => el('div.lane', null, trk[k], side[k]));
-    const put = k => { ace[k].style.left = `calc(${at[L.SUITS[k]] / (T.raceSteps + 1) * 100}% + 4px)`; }; L.SUITS.forEach((s, k) => put(k));
-    const top = el('div.trail', null, R.shown.map(c => card(c))), head = el('div.hint', null, 'Out of the deck');
-    set(f.body, head, top, lane); lockAll(f);
-    const chips = all => cs.forEach((c, k) => set(c, (all || [bets[0]]).map((b, i) => b[k] ? chip(P, i, b[k]) : null)));
-    bets[0] = (await placeBets(f, trk, () => L.botRace(rnd, R.pays), b => { bets[0] = b; chips(); })).slice();
-    set(f.foot, el('div.word', null, 'Bets are in!')); chips(bets); L.seats.forEach(i => f.seat(i, '')); await wait(2300);
-    head.textContent = 'And they are off'; set(top);
-    for (const c of R.flips) {
-      set(top, [...top.children].slice(-6), card(c, '.new')); const k = L.SUITS.indexOf(c.s); at[c.s]++; put(k); beep(260 + at[c.s] * 70, .08);
-      const near = Math.max(...Object.values(at)) === T.raceSteps - 1; set(f.foot, el('div.word', null, L.SUIT[c.s].name + (at[c.s] === T.raceSteps ? ' win!' : near && at[c.s] === 4 ? ', one to go!' : ' move'))); await wait(near ? 1050 : 720);
-    }
-    const w = L.SUITS.indexOf(R.win); lane[w].classList.add('win'); beep(880, .3);
-    const scores = bets.map(b => L.betPay(b[w], R.pays[w])); scores.forEach((s, i) => f.seat(i, s + ' chips', s ? 'good' : '')); await wait(1900);
-    return { scores, show: scores.map(s => s + ' chips') };
+    const top = Math.max(...won), who = L.seats.filter(i => won[i] === top); set(f.foot, el('div.word', null, !top ? 'Nobody won a chip' : who.length > 1 ? 'A tie at the top' : who[0] ? `${P[who[0]].name} takes the table` : 'You take the table!')); L.seats.forEach(i => f.seat(i, won[i] + ' won', won[i] === top ? 'good' : '')); await wait(2000);
+    return { scores: won, show: won.map(s => s + ' chips') };
   };
 
   // ---------- Twenty-One ----------
@@ -79,11 +50,11 @@
       set(f.body, img('1f417', 'hero'), el('div.word', null, `Hand ${h + 1} of ${T.twentyOneHands}`), el('p', null, borrowed[0] ? 'You are broke. The War Orc lends you a chip.' : h === 2 ? 'Last hand. Go big?' : 'How much are you in for?'));
       let n = Math.min(chips[0], 3);
       const bets = chips.map((c, i) => L.botBet21(c, h, best, rnd));
-      bets[0] = await ask(done => { const b = el('div.word'), upd = d => { n = Math.max(1, Math.min(chips[0], n + d)); b.textContent = n + (n === 1 ? ' chip' : ' chips'); }; upd(0); set(f.foot, b, el('div.row', null, el('button.btn.alt', { onclick: () => upd(-1), aria: 'One less' }, '\u2212'), el('button.btn.alt', { onclick: () => upd(1), aria: 'One more' }, '+'), el('button.btn.alt', { onclick: () => upd(99) }, 'All in')), el('button.btn', { onclick: () => done(n) }, 'Lock in')); }, () => L.botBet21(chips[0], h, best, rnd));
+      bets[0] = await ask(done => { const b = el('div.pile'), upd = d => { n = Math.max(1, Math.min(chips[0], n + d)); set(b, K.stack(P[0].color, n)); }; upd(0); set(f.foot, b, el('div.row', null, el('button.btn.alt', { onclick: () => upd(-1), aria: 'One less' }, '\u2212'), el('button.btn.alt', { onclick: () => upd(1), aria: 'One more' }, '+'), el('button.btn.alt', { onclick: () => upd(99) }, 'All in')), el('button.btn', { onclick: () => done(n) }, 'Lock in')); }, () => L.botBet21(chips[0], h, best, rnd));
       const d = L.shuffle(rnd, L.deck()), hand = P.map(() => [d.pop(), d.pop()]), orc = [d.pop(), d.pop()], stood = P.map((_, i) => L.count21(hand[i]) === 21);
       let open = false;
       const draw = () => set(f.body, el('div.cards', null, img('1f417', 'orcimg'), orc.map((c, k) => card(k && !open ? null : c))), el('div.hint', null, open ? 'The War Orc has ' + L.count21(orc) : 'The War Orc deals'),
-        el('div.tbl', null, P.map((p, i) => el('div.spot' + (L.count21(hand[i]) > 21 ? '.bust' : ''), { c: p.color }, el('div.cards', null, hand[i].map(c => card(c))), el('div', null, img(p.art, 'f'), el('span', null, L.count21(hand[i]) > 21 ? 'Bust' : L.natural(hand[i]) ? 'Twenty-One!' : L.count21(hand[i]) + (stood[i] ? ', stands' : '')), chip(P, i, bets[i]))))));
+        el('div.tbl', null, P.map((p, i) => el('div.spot' + (L.count21(hand[i]) > 21 ? '.bust' : ''), { c: p.color }, el('div.cards', null, hand[i].map(c => card(c))), el('div', null, img(p.art, 'f'), el('span', null, L.count21(hand[i]) > 21 ? 'Bust' : L.natural(hand[i]) ? 'Twenty-One!' : L.count21(hand[i]) + (stood[i] ? ', stands' : '')), K.stack(p.color, bets[i]))))));
       draw(); set(f.foot, el('div.word', null, 'Bets are in!')); beep(500, .1); await wait(1700);
       while (stood.some(s => !s)) {
         const mv = P.map((_, i) => stood[i] ? null : L.bot21(hand[i], orc[0], rnd));

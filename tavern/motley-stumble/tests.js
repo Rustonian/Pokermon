@@ -1,5 +1,5 @@
 // Motley Stumble checks. Run before a merge:  node tavern/motley-stumble/tests.js
-// Checks the board, the items, the hands, the prizes and the rules of the nine mini games. It does not open a browser.
+// Checks the board, the items, the hands, the prizes and the rules of the eight mini games. It does not open a browser.
 'use strict';
 const L = require('./logic.js'), T = L.TUNE, M = require('../magic-labyrinth/logic.js');
 const fs = require('fs'), path = require('path');
@@ -16,6 +16,7 @@ ok(L.CHARS.length === 12 && !L.CHARS.some(c => /Idiot/.test(c.name)), 'twelve ch
 for (let i = 0; i < 300; i++) {
   const st = L.newMatch(rnd);
   ok(st.suits.length === T.spaces + 2, 'board length');
+  ok(st.links.length === 6 && new Set(st.links.flatMap(l => [l.from, l.to])).size === 12 && st.links.every(l => l.from > 0 && l.to > 0 && l.from <= T.spaces && l.to <= T.spaces && (l.to > l.from) === l.up && Math.abs(l.to - l.from) >= 4), 'three ladders up and three slides down, no shared spaces');
   L.SUITS.forEach(s => ok(st.suits.filter(x => x === s).length === T.spaces / 4, 'every suit should be on the board equally often'));
 }
 // the hands, all 256 of them
@@ -45,7 +46,8 @@ const mk = (pos, hands) => { const st = L.newMatch(rnd); st.pos = pos.slice(); s
   st = mk([5, 6, 11, 20], [['treb']]); L.playItems(st, [{ id: 'treb', target: 1 }, null, null, null], rnd); ok(st.pos.join() === '2,3,11,20', 'Trebuchet aimed too close hits you too');
   st = mk([5, 6, 11, 20], [['pick'], ['auto8']]); L.playItems(st, [{ id: 'pick', target: 1 }, null, null, null], rnd); ok(st.hands[0].join() === 'auto8' && !st.hands[1].length, 'Pickpocket steals');
   st = mk([5, 6, 11, 20], [['siren'], ['siren']]); L.playItems(st, [{ id: 'siren', target: 3 }, { id: 'siren', target: 3 }, null, null], rnd); ok(st.pos[3] === 16, 'nobody is hit twice in a round');
-  st = mk([5, 6, 11, 20], [['trap']]); L.playItems(st, [{ id: 'trap' }, null, null, null], rnd); st.pos = [9, 3, 11, 20]; const m = L.move(st, [2, 2, 1, 1].map(total => ({ total }))); ok(st.pos[1] === 2 && m.sprung.length === 1 && !st.traps.length, 'Booby Trap springs once and sends you back 3');
+  st = mk([5, 6, 11, 20], [['trap']]); L.playItems(st, [{ id: 'trap' }, null, null, null], rnd); st.links = [{ from: 8, to: 17, up: true }, { from: 20, to: 11 }]; st.pos = [9, 3, 11, 19]; const m = L.turn(st, 1, 2); ok(st.pos[1] === 2 && m.trap && !st.traps.length, 'Booby Trap springs once and sends you back 3');
+  st.pos[1] = 3; ok(L.turn(st, 1, 2).end === 5, 'a sprung trap is gone'); ok(L.turn(st, 1, 3).end === 17 && L.turn(st, 3, 1).end === 11, 'up a ladder, down a slide'); st.pos[0] = 39; ok(L.turn(st, 0, 6).end === 45 && L.winners(st).join() === '0', 'home');
   ok(L.roll({ power: 'auto8' }, rnd).total === 8 && L.roll({ power: 'auto8', swamp: true, jdice: true }, rnd).total === 4 && L.roll({ power: 'custom', n: 4 }, rnd).total === 4, 'fixed rolls'); }
 const avg = f => { let t = 0; for (let i = 0; i < 40000; i++) t += L.roll(f, rnd).total; return t / 40000; };
 near(avg({}), 3.5, 0.05, 'a plain roll'); near(avg({ power: 'double' }), 7, 0.06, 'Double Dice'); near(avg({ power: 'mulligan' }), 4.47, 0.05, 'Mulligan'); near(avg({ power: 'rage' }), 6.5, 0.05, 'Rage'); near(avg({ jdice: true }), 13 / 6, 0.05, "Jester's Dice"); near(avg({ swamp: true }), 2, 0.05, 'Swamp Ale');
@@ -62,12 +64,10 @@ for (let i = 0; i < 3000; i++) {
 }
 ok(L.count21(C('AC AS 9D')) === 21 && L.count21(C('KC QS 5D')) === 25 && L.pay21(4, C('AC KS'), C('9C 9S')) === 10 && L.pay21(4, C('KC QS'), C('TC QD')) === 4, 'Twenty-One counts and pays');
 
-// Three Rolls: every bet's chance and what it gives back
-{ const N = 200000, w = L.BETS.map(() => 0); for (let i = 0; i < N; i++) { const r = [0, 1, 2].map(() => [1 + L.int(rnd, 6), 1 + L.int(rnd, 6)]); L.BETS.forEach((b, k) => { const c = b.check(r); ok(c !== 'open', b.name + ' must be settled after three rolls'); if (c === 'won') w[k]++; }); }
-  [0.579, 0.421, 0.421, 0.309, 0.158, 0.115].forEach((p, k) => near(w[k] / N, p, 0.006, L.BETS[k].name)); }
-// The Suit Race: what each payout is worth
-{ const N = 200000, by = T.racePays.map(() => [0, 0]); let flips = 0; for (let i = 0; i < N; i++) { const r = L.dealRace(rnd); flips += r.flips.length; L.SUITS.forEach((s, k) => { const q = by[T.racePays.indexOf(r.pays[k])]; q[1]++; if (r.win === s) q[0]++; }); }
-  by.forEach((q, k) => { const back = q[0] / q[1] * T.racePays[k]; note.push(`  race: ${k} showing wins ${(q[0] / q[1] * 100).toFixed(1)}%, gives back ${back.toFixed(2)} a chip`); ok(back > 0.75 && back < 1.05, 'race payout ' + k + ' gives back ' + back.toFixed(2)); }); note.push('  race: ' + (flips / N).toFixed(1) + ' flips'); }
+// Three Rolls: what each spot gives back
+{ L.BETS.forEach(b => { let n = 0; for (let x = 1; x < 7; x++) for (let y = 1; y < 7; y++) if (L.hits(b, [x, y])) n++; const back = 3 * n / 36 * b.pays; ok(back >= 1.24 && back <= 1.34, `${b.id} gives back ${back}`); });
+  const b = L.BETS.map(x => x.id === 'n6' ? 4 : x.id === 'h6' ? 6 : 0); ok(L.settle(b, [[3, 3], [2, 4], [3, 4]]) === 12 + 90 + 12, 'a hard 6 pays the 6 and the hard way, an easy 6 only the 6, a 7 nothing');
+  const s = []; for (let i = 0; i < 20000; i++) { const x = L.botDice(rnd); ok(L.sum(x) === T.chips, 'computers bet all ten'); s.push(L.settle(x, [0, 1, 2].map(() => [1 + L.int(rnd, 6), 1 + L.int(rnd, 6)]))); } s.sort((a, b) => a - b); note.push(`  dice: a computer ends with ${s[2000]} / ${s[10000]} / ${s[18000]} chips`); }
 // the others
 for (let i = 0; i < 2000; i++) { const d = L.slapDeck(rnd); ok(d.filter(c => c.kind === 'jester').length === T.jesters && !d.some((c, k) => k && c.kind === 'jester' && d[k - 1].kind === 'jester'), 'five Jesters, never two in a row'); }
 ok(L.chugLeft(0, 0.5) === 1 && L.mugScore(-0.1) === T.spill && L.mugScore(0.05) === 5, 'Chug scores');
@@ -77,12 +77,12 @@ ok(L.chugLeft(0, 0.5) === 1 && L.mugScore(-0.1) === T.spill && L.mugScore(0.05) 
 { const t = [], best = []; for (let i = 0; i < 300; i++) { const y = M.makeLayout(1, rnd), d = M.distances(y.tiles, y.exit.x, y.exit.y), b = L.botRun(rnd, y.tiles, M.TILES.w, y.spawn, y.exit, d, M.TUNE.playerSpeed), e = b.steps[b.steps.length - 1]; ok((e[0] === y.exit.x && e[1] === y.exit.y) || b.secs === T.runMax, 'a computer runner reaches the exit'); t.push(b.secs); best.push(y.toExit / M.TUNE.playerSpeed); } t.sort((a, b) => a - b); best.sort((a, b) => a - b); note.push(`  labyrinth: perfect walk ${best[150].toFixed(0)} s, computers ${t[30].toFixed(0)} / ${t[150].toFixed(0)} / ${t[270].toFixed(0)} s`); }
 
 // whole matches: they end, and last place still has a chance
-{ const rounds = [], N = 6000; let back = 0; for (let g = 0; g < N; g++) {
+{ const rounds = [], N = 6000; let back = 0, ups = 0, downs = 0; for (let g = 0; g < N; g++) {
     const st = L.newMatch(rnd); let half = null;
     while (!L.winners(st).length && st.round < 60) {
       st.round++;
       const it = L.playItems(st, L.seats.map(i => L.botPlay(st, i, rnd)), rnd);
-      L.move(st, L.seats.map(i => L.roll(it.fx[i], rnd)));
+      L.seats.forEach(i => { const m = L.turn(st, i, L.roll(it.fx[i], rnd).total); if (m.link) m.link.up ? ups++ : downs++; });
       ok(st.pos.every(p => p >= 0) && st.hands.every(h => h.length <= T.hold), 'positions and hands stay legal');
       if (L.winners(st).length) break;
       const h = L.readHand(st.pos.map(p => st.suits[p] || 'H'), rnd), game = L.nextGame(st, h.suit || L.pick(rnd, L.SUITS), rnd);
@@ -92,7 +92,7 @@ ok(L.chugLeft(0, 0.5) === 1 && L.mugScore(-0.1) === T.spill && L.mugScore(0.05) 
       if (st.round === 5) half = L.standing(st)[3];
     }
     ok(L.winners(st).length > 0, 'a match must end'); rounds.push(st.round); if (L.winners(st).includes(half)) back++; }
-  rounds.sort((a, b) => a - b); note.push(`  match: ${rounds[N * .1]} / ${rounds[N / 2]} / ${rounds[N * .9]} rounds; last after round 5 still wins ${(back / N * 100).toFixed(0)}%`); }
+  rounds.sort((a, b) => a - b); note.push(`  match: ${rounds[N * .1]} / ${rounds[N / 2]} / ${rounds[N * .9]} rounds; last after round 5 still wins ${(back / N * 100).toFixed(0)}%; ${(ups / N).toFixed(1)} ladders and ${(downs / N).toFixed(1)} slides a match`); }
 
 console.log(note.join('\n'));
 if (problems.length) { console.log(problems.map(p => '  PROBLEM ' + p).join('\n')); console.log(`Motley Stumble: ${problems.length} problems in ${checks} checks`); process.exit(1); }
