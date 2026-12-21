@@ -1,8 +1,10 @@
 // Motley Stumble: the eight mini games' screens. Each one is play(box, P, rnd) and resolves with
 // { scores, show }: scores (more is better) for the prizes, show is what each player's line says at the end.
-// P: the four players { name, art, color }; seat 0 is you. The rule for all of them: lock in, reveal, watch.
+// P: the four players { name, art, color }; seat 0 is you. teams: null, or the reds and the blacks.
+//  The rule for all of them: lock in, reveal, watch.
 (function () {
-  const L = window.MOTLEY_STUMBLE, K = window.STUMBLE_KIT, M = window.MAGIC_LABYRINTH, { el, img, wait, ask, set, card, beep } = K, T = L.TUNE;
+  const TB = () => window.STUMBLE_TABLE;
+  const L = window.MOTLEY_STUMBLE, K = window.STUMBLE_KIT, { el, img, wait, ask, set, card, beep } = K, T = L.TUNE;
   const others = [1, 2, 3], G = {};
 
   // the frame every game shares: title, the four seats, a body and a foot
@@ -10,7 +12,7 @@
     const seat = P.map(p => { const s = el('div.seat', { c: p.color }, img(p.art), el('span', null, '')); return s; });
     const body = el('div.body'), foot = el('div.foot');
     set(box, el('div.mg', null, el('h3', null, title), el('div.seats', null, seat), body, foot));
-    return { body, foot, seat: (i, text, cls) => { seat[i].lastChild.textContent = text; seat[i].className = 'seat' + (cls ? ' ' + cls : ''); } };
+    return { body, foot, put: (i, e) => set(seat[i].lastChild, e), seat: (i, text, cls) => { seat[i].lastChild.textContent = text; seat[i].className = 'seat' + (cls ? ' ' + cls : ''); } };
   }
   const lockAll = f => L.seats.forEach(i => f.seat(i, i ? 'Locked in' : 'Your pick'));
   // ---------- Three Rolls ---------- a small craps table
@@ -18,8 +20,8 @@
     const f = frame(box, P, 'Three Rolls'), bets = L.seats.map(() => L.botDice(rnd)), won = [0, 0, 0, 0];
     const face = b => b.hard ? el('span.hw', null, K.die(b.n / 2, '.sm'), K.die(b.n / 2, '.sm')) : el('strong', null, String(b.n));
     const spots = L.BETS.map(b => el('button.spotb' + (b.hard ? '.hard' : ''), { aria: (b.hard ? 'Hard ' : '') + b.n + ', pays ' + b.pays }, el('div.lb', null, face(b), el('em', null, b.pays + 'x')), el('div.stks')));
-    const dice = el('div.dicebox', null, K.die(3, '.big'), K.die(4, '.big')), tots = [0, 1, 2].map(() => el('b', null, ''));
-    set(f.body, el('div.dicebox', null, dice, el('div.totals', null, tots)), el('div.felt', null, el('div.g3', null, spots.slice(0, 6)), el('small', null, 'Hard ways: only the double pays'), el('div.g4', null, spots.slice(6, 10)), el('small', null, 'Long shots'), el('div.g4', null, spots.slice(10)))); lockAll(f);
+    const hole = el('div.hole'), tots = [0, 1, 2].map(() => el('b', null, ''));
+    set(f.body, hole, el('div.totals', null, tots), el('div.felt', null, el('div.g3', null, spots.slice(0, 6)), el('small', null, 'Hard ways: only the double pays'), el('div.g4', null, spots.slice(6, 10)), el('small', null, 'Long shots'), el('div.g4', null, spots.slice(10)))); lockAll(f); K.tray(box, hole, 2);
     const chips = all => spots.forEach((s, k) => set(s.lastChild, (all || [bets[0]]).map((b, i) => b[k] ? K.stack(P[i].color, b[k], `${P[i].name}: ${b[k]}`) : null)));
     const mine = L.BETS.map(() => 0);
     bets[0] = await ask(done => {
@@ -30,9 +32,8 @@
     set(f.foot, el('div.word', null, 'Bets are in!'), el('div.hint', null, 'Here is where everyone stacked')); chips(bets); beep(660, .15); L.seats.forEach(i => f.seat(i, '0 won')); await wait(3000);
     for (let n = 0; n < 3; n++) {
       spots.forEach(s => s.classList.remove('hit')); L.seats.forEach(i => f.seat(i, won[i] + ' won'));
-      set(f.foot, el('div.word', null, ['First roll', 'Second roll', 'Last roll'][n]), el('div.hint', null, '')); await wait(700);
-      for (let k = 0; k < 9; k++) { set(dice, K.die(1 + L.int(rnd, 6), '.big'), K.die(1 + L.int(rnd, 6), '.big')); beep(180 + k * 10, .03); await wait(60 + k * 9); }
-      const r = [1 + L.int(rnd, 6), 1 + L.int(rnd, 6)], t = r[0] + r[1], hard = r[0] === r[1] && t > 2 && t < 12; set(dice, r.map(x => K.die(x, '.big'))); tots[n].textContent = t; beep(440, .15);
+      await ask(done => set(f.foot, el('button.btn', { onpointerdown: () => { if (!K.AUTO) TB().shakeCup(); }, onclick: () => done(1) }, ['First roll', 'Second roll', 'Last roll'][n])), () => 1);
+      const r = [1 + L.int(rnd, 6), 1 + L.int(rnd, 6)], t = r[0] + r[1], hard = r[0] === r[1] && t > 2 && t < 12; set(f.foot, el('div.word', null, 'Come on!'), el('div.hint', null, '')); await TB().throwDice(r); tots[n].textContent = t; beep(440, .15);
       set(f.foot, el('div.word', null, t === 7 ? 'Seven!' : hard ? `${t}, the hard way!` : t + '!'), el('div.hint', null, '')); await wait(1000);
       const got = bets.map(b => L.paid(b, r)); L.BETS.forEach((b, k) => { if (L.hits(b, r)) spots[k].classList.add('hit'); });
       got.forEach((x, i) => { won[i] += x; f.seat(i, x ? `+${x} = ${won[i]}` : won[i] + ' won', x ? 'good' : ''); }); const who = L.seats.filter(i => got[i]); if (who.length) beep(780, .3);
@@ -100,130 +101,113 @@
     swaps[0] = await ask(done => { const on = new Set(), show = () => { set(f.body, called(), mine(hands[0], (c, k) => on.has(k) ? '.up' : '', k => { on.has(k) ? on.delete(k) : on.add(k); beep(400, .04); show(); })); set(f.foot, el('div.hint', null, 'Tap the cards you want to swap'), el('button.btn', { onclick: () => done([...on]) }, on.size ? `Swap ${on.size}` : 'Keep all five')); }; show(); }, () => swaps[0]);
     hands.forEach((h, i) => { swaps[i].forEach(k => { h[k] = d.pop(); }); sort(h); f.seat(i, swaps[i].length ? 'Swaps ' + swaps[i].length : 'Kept all'); });
     set(f.body, called(), mine(hands[0], () => '.new')); set(f.foot, el('div.hint', null, 'Swaps are in')); await wait(1700);
-    const steal = L.seats.map(i => L.pick(rnd, L.seats.filter(j => j !== i)));
-    steal[0] = await ask(done => set(f.foot, el('div.word', null, 'Rob someone'), el('div.row', null, others.map(j => el('button.who', { c: P[j].color, onclick: () => done(j) }, img(P[j].art), P[j].name)))), () => steal[0]);
-    P.forEach((_, i) => f.seat(i, 'Robs ' + (steal[i] ? P[steal[i]].name : 'you'))); const robbed = steal.filter(x => x === 0).length;
-    set(f.foot, el('div.word', null, 'Hands in pockets!'), el('div.hint', null, robbed ? `You are being robbed ${['', 'once', 'twice', 'three times'][robbed]}` : 'Nobody is robbing you')); beep(300, .2, 'sawtooth', .06, 700); await wait(2400);
+    const steal = L.seats.map(i => L.botSteal(rnd, i, hands[i]));
+    steal[0] = await ask(done => set(f.foot, el('div.hint', null, 'Take a random card from someone, or guard: nobody can rob you'), el('div.row', null, others.map(j => el('button.who', { c: P[j].color, onclick: () => done(j) }, img(P[j].art), 'Rob ' + P[j].name)), el('button.who', { c: P[0].color, onclick: () => done(null) }, img('1f6e1'), 'Guard'))), () => steal[0]);
+    P.forEach((_, i) => f.seat(i, steal[i] === null ? 'Guards' : 'Robs ' + (steal[i] ? P[steal[i]].name : 'you'), steal[i] === null ? 'good' : '')); const tries = steal.filter(x => x === 0).length, robbed = steal[0] === null ? 0 : tries;
+    set(f.foot, el('div.word', null, 'Hands in pockets!'), el('div.hint', null, steal[0] === null ? tries ? 'Your guard stops them' : 'Nobody tried you' : robbed ? `You are being robbed ${['', 'once', 'twice', 'three times'][robbed]}` : 'Nobody is robbing you')); beep(300, .2, 'sawtooth', .06, 700); await wait(2400);
     const S = L.stealAll(hands, steal, d, rnd); S.hands.forEach(sort);
-    set(f.body, called(), mine(S.hands[0], c => c === S.took[0] ? '.stolen' : '')); f.body.firstChild.textContent = L.bestHand(S.hands[0]).name;
-    const t = S.took[0]; set(f.foot, el('div.word', null, `You stole ${t.s === 'J' ? 'the Jester!' : 'the ' + L.face(t.r) + ' of ' + L.SUIT[t.s].name}`), el('div.hint', null, robbed ? S.drew[0] ? `You lost ${robbed} and drew ${S.drew[0]} back` : 'You lost one card' : 'Six cards: your best five count')); await wait(3000);
+    set(f.body, called(), mine(S.hands[0], c => S.took[0] && c === S.took[0] ? '.stolen' : '')); f.body.firstChild.textContent = L.bestHand(S.hands[0]).name;
+    const t = S.took[0]; set(f.foot, el('div.word', null, !t ? steal[0] === null ? 'You kept your five' : `${P[steal[0]].name} was guarding!` : `You stole ${t.s === 'J' ? 'the Jester!' : 'the ' + L.face(t.r) + ' of ' + L.SUIT[t.s].name}`), el('div.hint', null, robbed ? S.drew[0] ? `You lost ${robbed} and drew ${S.drew[0]} back` : 'You lost one card' : t ? 'Six cards: your best five count' : 'Now let us see them')); await wait(3000);
     const best = S.hands.map(h => L.bestHand(h)), order = L.seats.slice().sort((a, b) => best[a].v - best[b].v);
     const rows = P.map((p, i) => el('div.hrow', { c: p.color }, img(p.art, 'f'), el('div.cards', null, S.hands[i].map(() => card(null))), el('b', null, '')));
     set(f.body, el('div.hands', null, rows)); set(f.foot, el('div.word', null, 'Show them')); L.seats.forEach(i => f.seat(i, '')); await wait(900);
-    for (const i of order) { set(rows[i].children[1], S.hands[i].map(c => card(c, '.new' + (c === S.took[i] ? '.stolen' : '')))); rows[i].lastChild.textContent = best[i].name; beep(400 + 90 * order.indexOf(i), .12); await wait(1250); }
+    for (const i of order) { set(rows[i].children[1], S.hands[i].map(c => card(c, '.new' + (S.took[i] && c === S.took[i] ? '.stolen' : '')))); rows[i].lastChild.textContent = best[i].name; beep(400 + 90 * order.indexOf(i), .12); await wait(1250); }
     rows.forEach((r, i) => { if (best[i].v === best[order[3]].v) r.classList.add('win'); }); set(f.foot, el('div.word', null, order[3] ? `${P[order[3]].name} takes it` : 'You take it!')); await wait(2200);
     return { scores: best.map(b => b.v), show: best.map(b => b.name) };
   };
 
-  // ---------- Slap the Jester ----------
-  G.slap = async (box, P, rnd) => {
-    const f = frame(box, P, 'Slap the Jester'), total = [0, 0, 0, 0], skill = P.map(() => rnd()), deck = L.slapDeck(rnd), c = el('div.slapc'), pad = el('div.fill', null, c); set(f.body, pad);
-    const word = el('div.word', null, 'Get ready'), hint = el('div.hint', null, 'Tap anywhere, but only for the Jester'); set(f.foot, word, hint);
-    const tell = () => L.seats.forEach(i => f.seat(i, total[i].toFixed(2) + ' s')); tell(); await wait(1600); word.textContent = '';
-    let tap = null; pad.onpointerdown = () => { if (tap) tap(performance.now()); };
-    const key = e => { if ((e.key === ' ' || e.key === 'Enter') && tap) { e.preventDefault(); tap(performance.now()); } }; addEventListener('keydown', key);
-    const real = s => new Promise(r => setTimeout(r, s * 1000 / K.FAST));
-    for (const k of deck) {
-      c.className = 'slapc' + (k.kind === 'jester' ? ' jest' : ''); set(c, img(k.kind === 'jester' ? '1f0cf' : k.kind === 'idiot' ? '1f92a' : L.CHARS[k.art].art)); beep(k.kind === 'jester' ? 700 : 240, .05); word.textContent = '';
-      await new Promise(r => requestAnimationFrame(r)); const t0 = performance.now(); let mine = null;
-      if (k.kind === 'jester') {
-        const b = P.map((_, i) => L.botSlap(rnd, skill[i])); if (K.AUTO) mine = b[0].t;
-        await Promise.race([real(k.stay), new Promise(r => { tap = t => { if (mine === null) mine = (t - t0) / 1000; tap = null; c.classList.add('hit'); beep(150, .12, 'square', .1); r(); }; })]); tap = null;
-        const t = b.map((x, i) => i ? x.t : mine === null ? T.slapMiss : mine); t.forEach((x, i) => { total[i] += x; });
-        const top = Math.min(...t); L.seats.forEach(i => f.seat(i, t[i] >= T.slapMiss ? 'Missed' : t[i].toFixed(2) + ' s', t[i] === top ? 'good' : '')); word.textContent = t[0] === top ? 'Fastest!' : mine === null ? 'Too slow!' : 'Slapped!'; await wait(1500); tell();
-      } else {
-        const oops = others.filter(() => k.kind === 'idiot' && rnd() < .16); tap = () => { mine = 1; tap = null; }; await real(k.stay); tap = null;
-        if (mine) { total[0] += T.slapWrong; c.classList.add('wrong'); word.textContent = k.kind === 'idiot' ? 'That was the Idiot! +1 second' : 'Not the Jester! +1 second'; beep(120, .3, 'sawtooth'); }
-        oops.forEach(i => { total[i] += T.slapWrong; }); if (oops.length && !mine) word.textContent = P[oops[0]].name + ' slapped the Idiot!';
-        if (mine || oops.length) { tell(); await wait(800); }
-      }
+  // ---------- Potluck Hold'em ---------- three cards each, throw one in the middle for everyone to share
+  G.pot = async (box, P, rnd) => {
+    const f = frame(box, P, "Potluck Hold'em"), d = L.shuffle(rnd, L.deck()), hands = P.map(() => d.splice(-3).sort((a, b) => b.r - a.r)), mid = [null, null, null, null, null];
+    const draw = (mark, tap, fresh) => set(f.body, el('div.potmid', null, el('small', null, 'The pot'), el('div.cards', null, mid.map((c, k) => c ? el('div.by', { c: k < 4 ? P[k].color : '#f3e4c3' }, card(c, fresh === k || fresh === 'all' ? '.new' : '')) : el('div.slot', null, k < 4 ? img(P[k].art) : '?')))),
+      el('div.word', null, L.best7(hands[0].concat(mid.filter(Boolean))).name || ''), el('div.cards.big3', null, hands[0].map((c, k) => { const x = tap ? el('button.cb', { onclick: () => tap(k) }, card(c, mark === k ? '.up' : '')) : card(c); return x; })));
+    const five = h => h.length + mid.filter(Boolean).length >= 5; const name = () => { const w = f.body.querySelector('.word'); if (!five(hands[0])) w.textContent = hands[0][0].r === hands[0][1].r || (hands[0][2] && hands[0][1].r === hands[0][2].r) ? 'You hold a pair' : 'Your three cards'; };
+    lockAll(f); const thr = hands.map(L.botThrow);
+    thr[0] = await ask(done => { let k = -1; const show = () => { draw(k, j => { k = j; beep(400, .04); show(); }); name(); set(f.foot, el('div.hint', null, 'Throw one in the pot. Everyone gets to use it'), el('button.btn', { onclick: () => done(k), disabled: k < 0 }, k < 0 ? 'Pick a card' : `Throw in the ${L.face(hands[0][k].r)}`)); }; show(); }, () => thr[0]);
+    hands.forEach((h, i) => { mid[i] = h.splice(thr[i], 1)[0]; }); draw(-1, null, 'all'); name(); L.seats.forEach(i => f.seat(i, `Threw ${/^[8A]/.test(L.face(mid[i].r)) ? 'an' : 'a'} ${L.face(mid[i].r)}`)); beep(500, .1); set(f.foot, el('div.word', null, 'Into the pot!'), el('div.hint', null, 'One more card to come from the deck')); await wait(2300);
+    mid[4] = d.pop(); draw(-1, null, 4); beep(660, .2); set(f.foot, el('div.word', null, `The last card is ${/^[8A]/.test(L.face(mid[4].r)) ? 'an' : 'a'} ${L.face(mid[4].r)}`), el('div.hint', null, 'Your best five of seven')); await wait(2300);
+    const best = hands.map(h => L.best7(h.concat(mid))), order = L.seats.slice().sort((a, b) => best[a].v - best[b].v), rows = P.map(p => el('div.hrow', { c: p.color }, img(p.art, 'f'), el('div.cards', null, card(null), card(null)), el('b', null, '')));
+    set(f.body, el('div.potmid', null, el('small', null, 'The pot'), el('div.cards', null, mid.map(c => card(c)))), el('div.hands.two', null, rows)); set(f.foot, el('div.word', null, 'Show them')); L.seats.forEach(i => f.seat(i, '')); await wait(900);
+    for (const i of order) { set(rows[i].children[1], hands[i].map(c => card(c, '.new'))); rows[i].lastChild.textContent = best[i].name; beep(400 + 90 * order.indexOf(i), .12); await wait(1250); }
+    const top = best[order[3]], many = best.filter(b => b.v === top.v).length; rows.forEach((r, i) => { if (best[i].v === top.v) r.classList.add('win'); });
+    f.body.querySelectorAll('.potmid .card').forEach((c, k) => { if (!top.cards.includes(mid[k])) c.classList.add('dim'); });
+    set(f.foot, el('div.word', null, many === 4 ? 'The pot plays for everyone' : many > 1 ? 'They split it' : order[3] ? `${P[order[3]].name} takes it` : 'You take it!')); await wait(2400);
+    return { scores: best.map(b => b.v), show: best.map(b => b.name) };
+  };
+
+  // ---------- Liar's Cup ---------- three dice each under a cup. Go up, or call it
+  G.liar = async (box, P, rnd, teams) => {
+    const f = frame(box, P, "Liar's Cup"), cups = L.seats.map(() => Array.from({ length: T.cupDice }, () => 1 + L.int(rnd, 6)).sort()), says = [null, null, null, null], many = T.cupDice * 4;
+    let last = null, open = false, turn = null;
+    // two against two: the turns go red, black, red, black
+    let line = teams ? [teams[0][0], teams[1][0], teams[0][1], teams[1][1]] : L.seats.slice(); { const k = L.int(rnd, 4); line = line.slice(k).concat(line.slice(0, k)); }
+    const words = c => `${c.n} ${c.n === 1 ? 'die' : 'dice'} showing ${c.f}`, small = c => el('span.cl', null, `${c.n} \u00d7`, K.die(c.f, '.sm'));
+    const draw = () => { set(f.body, el('div.claim', null, last ? [el('div', null, img(P[last.by].art), el('span', null, last.by ? `${P[last.by].name} says` : 'You say')), el('b', null, last.n + ' \u00d7', K.die(last.f, '.big'))] : [el('div', null, el('span', null, `${many} dice on the table. How many are the same?`))]),
+      el('div.cups', null, P.map((p, i) => el('div.cupb' + (i ? '' : '.me') + (turn === i ? '.on' : ''), { c: p.color }, i && !open ? el('div.cupa') : el('div.cds', null, cups[i].map(x => K.die(x, '.md' + (open && last && x === last.f ? '.hot' : '')))), el('span', null, img(p.art), i ? p.name : 'You'))))); L.seats.forEach(i => { f.seat(i, says[i] ? says[i] === 'liar' ? 'Liar!' : '' : turn === i ? 'Thinking' : '', turn === i ? 'good' : ''); if (says[i] && says[i] !== 'liar') f.put(i, small(says[i])); }); };
+    draw(); set(f.foot, el('div.word', null, 'Shake, slam, peek'), el('div.hint', null, 'Nobody else can see your three')); beep(140, .2, 'square', .08); await wait(2200);
+    let caller = null;
+    for (let t = 0; caller === null; t++) {
+      const i = line[t % 4]; turn = i; draw(); let c = null;
+      if (i) { set(f.foot, el('div.word', null, `${P[i].name} thinks`), el('div.hint', null, last ? `Is it true? There are ${many} dice in all` : 'First to claim')); await wait(1100 + rnd() * 700); c = L.botClaim(cups[i], last, rnd); }
+      else c = await ask(done => {
+        let n = last ? last.n : 1, g = last ? last.f + 1 : cups[0].slice().sort((a, b) => L.countDice([cups[0]], b) - L.countDice([cups[0]], a) || b - a)[0]; if (g > 6) { g = 1; n++; } n = Math.min(n, many);
+        const cnt = el('b.num', null, ''), claim = el('button.btn', { onclick: () => done({ n, f: g }) }, ''), minus = el('button.btn.alt.sq', { aria: 'Fewer', onclick: () => { n--; show(); } }, '\u2212'), plus = el('button.btn.alt.sq', { aria: 'More', onclick: () => { n++; show(); } }, '+'), dice = [1, 2, 3, 4, 5, 6].map(x => el('button.db', { aria: 'Showing ' + x, onclick: () => { g = x; if (!L.higher({ n, f: g }, last)) n = Math.min(many, last.n + 1); show(); } }, K.die(x, '.md')));
+        const show = () => { cnt.textContent = n; const ok = L.higher({ n, f: g }, last) && n <= many; claim.disabled = !ok; claim.textContent = `Claim ${n} \u00d7 ${g}`; minus.disabled = n <= 1 || !L.higher({ n: n - 1, f: g }, last); plus.disabled = n >= many; dice.forEach((b, k) => b.classList.toggle('on', k + 1 === g)); beep(340, .03); };
+        set(f.foot, el('div.hint', null, last ? `Go higher than ${last.n} \u00d7 ${last.f}, or call it` : 'How many dice in all four cups?'), el('div.row.pickn', null, minus, cnt, plus, el('div.dbs', null, dice)), el('div.row', null, last ? el('button.btn.red', { onclick: () => done(null) }, 'Liar!') : null, claim)); show();
+      }, () => L.botClaim(cups[0], last, rnd));
+      if (!c) { caller = i; says[i] = 'liar'; } else { last = { n: c.n, f: c.f, by: i }; says.fill(null); says[i] = c; draw(); beep(360 + c.n * 40, .1); set(f.foot, el('div.word', null, i ? `${P[i].name} says ${c.n} \u00d7 ${c.f}` : `You say ${c.n} \u00d7 ${c.f}`)); await wait(i ? 1300 : 700); }
     }
-    removeEventListener('keydown', key); tell(); word.textContent = 'Hands off!'; await wait(1300);
-    return { scores: total.map(t => -Math.round(t * 100) / 100), show: total.map(t => t.toFixed(2) + ' s') };
+    draw(); set(f.foot, el('div.word', null, caller ? `${P[caller].name}: "Liar!"` : 'You call it. Liar!'), el('div.hint', null, `Was it ${words(last)}?`)); beep(180, .35, 'sawtooth', .08); await wait(2000);
+    open = true; turn = null; const n = L.countDice(cups, last.f), lie = n < last.n, lose = lie ? last.by : caller, win = lie ? caller : last.by; draw(); L.seats.forEach(i => f.seat(i, L.countDice([cups[i]], last.f) + ' of them', ''));
+    set(f.foot, el('div.word', null, `${n} of them`), el('div.hint', null, `The claim was ${last.n}`)); beep(600, .2); await wait(2200);
+    f.seat(win, win === caller ? 'Good call' : 'Honest', 'good'); f.seat(lose, lose === caller ? 'Bad call' : 'Caught!', 'bad');
+    set(f.foot, el('div.word', null, lie ? (last.by ? `${P[last.by].name} was lying!` : 'You were caught!') : (last.by ? `${P[last.by].name} told the truth` : 'You told the truth!')), el('div.hint', null, `${win ? P[win].name : 'You'} ${win ? 'wins' : 'win'} it. ${lose ? P[lose].name : 'You'} ${lose ? 'comes' : 'come'} last`)); beep(lose ? 780 : 200, .3); await wait(2600);
+    return { scores: L.seats.map(i => i === win ? 3 : i === lose ? 0 : 2), show: L.seats.map(i => i === win ? (i === caller ? 'Called the lie' : 'Told the truth') : i === lose ? (i === caller ? 'Wrong call' : 'Caught lying') : 'Stayed out of it') };
   };
 
-  // ---------- Chug ----------
-  G.chug = async (box, P, rnd) => {
-    const f = frame(box, P, 'Chug'), total = [0, 0, 0, 0];
-    const mug = P.map((p, i) => { const ale = el('div.ale'), band = el('div.band', null, i ? '' : '?'); const e = el('div.mug' + (i ? '' : '.me'), null, el('div.m', null, ale, band), img(p.art), el('span', null, '')); e.ale = ale; e.band = band; return e; });
-    const pad = el('div.fill', null, el('div.mugs', null, mug)); set(f.body, pad); const lvl = (i, x) => { mug[i].ale.style.height = Math.max(0, x) * 100 + '%'; };
-    for (let k = 0; k < T.mugs; k++) {
-      const v = L.mugSpeed(rnd, k), left = P.map(() => L.botChug(rnd)); L.seats.forEach(i => { lvl(i, 1); mug[i].band.classList.remove('off'); mug[i].classList.remove('spilt'); mug[i].lastChild.textContent = i ? '...' : ''; f.seat(i, k ? total[i].toFixed(0) + '% left' : 'Thirsty'); });
-      set(f.foot, el('div.word', null, `Mug ${k + 1} of ${T.mugs}`), el('div.hint', null, k ? 'This one goes down faster' : 'Hold to drink. Let go before it runs dry'));
-      if (!K.AUTO) {
-        let held = false, begun = false, t = 0; const dn = () => { held = begun = true; }, up = () => { held = false; }, kd = e => { if (e.key === ' ') { e.preventDefault(); dn(); } }, ku = e => { if (e.key === ' ') up(); };
-        pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); dn(); }; pad.onpointerup = pad.onpointercancel = up; addEventListener('keydown', kd); addEventListener('keyup', ku);
-        let glug = 0; await K.loop(dt => { if (held) { t += dt; glug -= dt; if (glug < 0) { beep(170 + 160 * t, .07, 'sine', .2, 110); glug = .17; } } left[0] = L.chugLeft(t, v); lvl(0, left[0]); return !(begun && !held) && left[0] > -.06; });
-        pad.onpointerdown = pad.onpointerup = pad.onpointercancel = null; removeEventListener('keydown', kd); removeEventListener('keyup', ku);
-      }
-      set(f.foot, el('div.word', null, 'Mugs down!')); others.forEach(i => lvl(i, Math.min(1, Math.max(0, left[i])))); await wait(1000);
-      const sc = left.map(L.mugScore), top = Math.min(...sc); L.seats.forEach(i => { mug[i].band.classList.add('off'); total[i] += sc[i]; mug[i].lastChild.textContent = left[i] < 0 ? 'Spilled!' : sc[i].toFixed(1) + '%'; if (left[i] < 0) mug[i].classList.add('spilt'); f.seat(i, total[i].toFixed(0) + '% left', sc[i] === top ? 'good' : left[i] < 0 ? 'bad' : ''); });
-      set(f.foot, el('div.word', null, left[0] < 0 ? 'You spilled!' : sc[0] === top ? 'Best of the four!' : `${sc[0].toFixed(1)}% left`)); beep(left[0] < 0 ? 140 : 620, .25); await wait(2300);
+  // ---------- Tavern Golf ---------- four cards, two of them a mystery. Lowest score wins
+  const D = window.STUMBLE_GOLF, gscore = k => L.GOLF[k].v < 0 ? '\u2212' + -L.GOLF[k].v : String(L.GOLF[k].v);
+  // a golf card: k, or null for its back. tag: button when it can be tapped
+  const gcard = (k, cls, tap) => { const e = el((tap ? 'button' : 'div') + '.gc' + (cls || ''), tap ? { onclick: tap, aria: k === null ? 'Mystery card' : L.GOLF[k].name } : null); e.innerHTML = k === null ? D.back() : D.card(k); if (k !== null) e.append(el('b' + (L.GOLF[k].v > 1 ? '.bad' : ''), null, gscore(k))); return e; };
+  const signed = n => n < 0 ? '\u2212' + -n : String(n);
+  G.golf = async (box, P, rnd) => {
+    const f = frame(box, P, 'Tavern Golf'), d = L.golfDeck(rnd), h = P.map(() => d.splice(0, 4)), known = P.map(() => [true, true, false, false]), swaps = [0, 0, 0, 0];
+    const mine = (tap, fresh) => el('div.gmine', null, h[0].map((k, i) => gcard(known[0][i] ? k : null, fresh === i ? '.new' : '', tap && (() => tap(i)))));
+    const now = () => { const s = h[0].filter((_, i) => known[0][i]), q = 4 - s.length; return `Yours: ${signed(L.golfScore(s))}` + (q ? ` and ${q} ${q > 1 ? 'mysteries' : 'mystery'}` : ''); };
+    L.seats.forEach(i => f.seat(i, '4 cards')); set(f.body, el('div.word', null, 'Your four cards'), mine(), el('div.hint', null, now())); set(f.foot, el('div.hint', null, 'You may peek at two. Lowest score wins, and two of a kind cancel out')); await wait(1200); await ask(done => f.foot.append(el('button.btn', { onclick: () => done(1) }, 'Tee off')), () => 1);
+    for (let t = 0; t < T.golfTurns; t++) {
+      const c = L.seats.map(() => d.pop()), put = L.seats.map(i => L.botGolf(h[i], known[i], c[i], rnd)); L.seats.forEach(i => f.seat(i, i ? 'Locked in' : 'Your turn'));
+      put[0] = await ask(done => { set(f.body, el('div.gtop', null, el('div', null, el('div.word', null, `Hole ${t + 1} of ${T.golfTurns}`), el('div', null, L.GOLF[c[0]].name + ' scores ' + gscore(c[0])), el('div.hint', null, now())), gcard(c[0], '.offer.new')), mine(done)); set(f.foot, el('div.hint', null, 'Tap the card you want to swap it for'), el('button.btn.alt', { onclick: () => done(-1) }, 'Pass')); beep(480, .08); }, () => put[0]);
+      const out = put[0] >= 0 ? h[0][put[0]] : null, blind = out !== null && !known[0][put[0]]; L.seats.forEach(i => { if (put[i] >= 0) { h[i][put[i]] = c[i]; known[i][put[i]] = true; swaps[i]++; } });
+      set(f.body, el('div.gtop', null, el('div', null, el('div.word', null, out === null ? 'You pass' : 'Swapped'), el('div', null, out === null ? L.GOLF[c[0]].name + ' goes back' : (blind ? 'The mystery was ' : 'Goodbye, ') + L.GOLF[out].name), el('div.hint', null, now())), gcard(out === null ? c[0] : out, '.offer.gone')), mine(null, put[0]));
+      L.seats.forEach(i => f.seat(i, put[i] >= 0 ? 'Swapped' : 'Passed', put[i] >= 0 ? 'good' : '')); beep(out !== null && L.GOLF[out].v > L.GOLF[c[0]].v ? 700 : 360, .15); set(f.foot, el('div.word', null, `${put.filter(x => x >= 0).length} of 4 swapped`)); await wait(2100);
     }
-    return { scores: total.map(t => -Math.round(t * 10) / 10), show: total.map(t => t.toFixed(1) + '% left') };
+    const rows = P.map(p => el('div.grow', { c: p.color }, img(p.art, 'f'), el('div.gs', null, [0, 1, 2, 3].map(() => gcard(null))), el('b.pts', null, ''))), sc = h.map(L.golfScore), order = L.seats.slice().sort((a, b) => sc[b] - sc[a]);
+    set(f.body, el('div.hands', null, rows)); set(f.foot, el('div.word', null, 'Cards up')); L.seats.forEach(i => f.seat(i, '')); await wait(900);
+    for (const i of order) {
+      set(rows[i].children[1], h[i].map(k => gcard(k, '.new'))); beep(420, .1); await wait(700); const used = []; h[i].forEach((k, a) => { if (L.GOLF[k].v > 0 && !used.includes(a)) { const b = h[i].findIndex((x, z) => z > a && x === k && !used.includes(z)); if (b >= 0) used.push(a, b); } }); used.forEach(a => rows[i].children[1].children[a].classList.add('off'));
+      rows[i].lastChild.textContent = signed(sc[i]); f.seat(i, 'Scores ' + signed(sc[i])); if (used.length) beep(760, .15); await wait(1100);
+    }
+    const low = Math.min(...sc), who = L.seats.filter(i => sc[i] === low); who.forEach(i => { rows[i].classList.add('win'); f.seat(i, 'Scores ' + signed(sc[i]), 'good'); }); set(f.foot, el('div.word', null, who.length > 1 ? `A tie on ${signed(low)}` : who[0] ? `${P[who[0]].name} wins the round` : 'You win the round!')); await wait(2300);
+    return { scores: sc.map(s => -s || 0), show: sc.map(signed) };
   };
 
-  // ---------- Last One Standing ----------
-  G.barrel = async (box, P, rnd) => {
-    const f = frame(box, P, 'Last One Standing'), pad = el('div.fill'); set(f.body, pad); const C = K.canvas(pad), pics = P.map(p => img(p.art));
-    const word = el('div.word', null, 'Hop on'); set(f.foot, word, el('div.hint', null, 'Hold left or right to lean that way'));
-    const fall = P.map((_, i) => i || K.AUTO ? L.botBarrel(rnd) : Infinity), b = { a: 0, w: 0, t: 0 }, down = P.map(() => 0), ph = P.map(() => rnd() * 6); let push = 0, spin = 0, ready = 1.6;
-    pad.onpointerdown = pad.onpointermove = e => { if (e.type === 'pointermove' && !e.buttons) return; const r = pad.getBoundingClientRect(); push = e.clientX < r.left + r.width / 2 ? -1 : 1; }; pad.onpointerup = pad.onpointercancel = pad.onpointerleave = () => { push = 0; };
-    const kd = e => { if (e.key === 'ArrowLeft') push = -1; if (e.key === 'ArrowRight') push = 1; }, ku = e => { if (/Arrow(Left|Right)/.test(e.key)) push = 0; }; addEventListener('keydown', kd); addEventListener('keyup', ku);
-    const one = (i, x, y, r, a, gone) => {
-      const g = C.g; g.save(); g.translate(x, y); g.fillStyle = '#0006'; g.beginPath(); g.ellipse(0, r * 1.02, r * 1.3, r * .16, 0, 0, 7); g.fill();
-      g.save(); g.rotate(spin * (i % 2 ? 1 : -1)); g.fillStyle = '#8a5426'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.strokeStyle = '#5c3413'; g.lineWidth = r * .06; for (let k = -2; k < 3; k++) { const q = k * r * .36, h = Math.sqrt(r * r - q * q); g.beginPath(); g.moveTo(q, -h); g.lineTo(q, h); g.stroke(); } g.strokeStyle = '#b9b3c9'; g.lineWidth = r * .13; g.beginPath(); g.arc(0, 0, r * .94, 0, 7); g.stroke(); g.fillStyle = '#3b210b'; g.beginPath(); g.arc(r * .4, 0, r * .12, 0, 7); g.fill(); g.restore();
-      if (!gone || gone < 1.2) { g.translate(0, -r); g.rotate(a); if (gone) { g.translate(Math.sign(a) * gone * r * 2, gone * gone * r * 2.4); g.rotate(Math.sign(a) * gone * 4); g.globalAlpha = Math.max(0, 1.2 - gone); } g.fillStyle = P[i].color; g.beginPath(); g.arc(0, -r * .68, r * .76, 0, 7); g.fill(); if (pics[i].complete) g.drawImage(pics[i], -r * .68, -r * 1.36, r * 1.36, r * 1.36); }
-      g.restore();
-    };
-    await K.loop(dt => {
-      C.fit(); if (ready > 0) { ready -= dt; if (ready <= 0) word.textContent = 'Hold on!'; } else {
-        if (!down[0]) { if (K.AUTO) { b.t += dt; if (b.t > fall[0]) b.down = true; } else L.barrelStep(b, push, dt, rnd); if (b.down) { fall[0] = b.t; down[0] = .001; word.textContent = 'Down you go!'; beep(300, .5, 'sawtooth', .1, 70); } } else b.t += dt;
-        others.forEach(i => { if (!down[i] && b.t >= fall[i]) { down[i] = .001; beep(260, .35, 'sawtooth', .07, 80); if (!down[0]) word.textContent = P[i].name + ' is down!'; } });
-      }
-      spin += dt * (1 + b.t * .16); P.forEach((_, i) => { if (down[i]) down[i] += dt; f.seat(i, down[i] ? fall[i].toFixed(1) + ' s' : b.t.toFixed(1) + ' s', down[i] ? 'out' : ''); });
-      const g = C.g, W = C.w, H = C.h; g.fillStyle = '#4b2f1c'; g.fillRect(0, 0, W, H); g.fillStyle = '#3a2415'; for (let x = 0; x < W; x += 46) g.fillRect(x, 0, 3, H); g.fillStyle = '#6d4526'; g.fillRect(0, H * .9, W, H); for (const q of [.34, .22, .1]) { g.fillStyle = '#ffd76a26'; g.beginPath(); g.arc(W / 2, 0, W * q, 0, 7); g.fill(); }
-      const r = Math.min(W * .16, H * .13), s = r * .52; others.forEach((i, k) => { const left = fall[i] - b.t, a = down[i] ? Math.sin(ph[i]) || 1 : Math.sin(b.t * 2.2 + ph[i]) * (.12 + b.t * .012) + (left < 1 ? (1 - left) * .9 * Math.sign(Math.sin(ph[i]) || 1) : 0); one(i, W * (.2 + .3 * k), H * .36, s, a, down[i]); });
-      one(0, W / 2, H * .9 - r, r, K.AUTO ? Math.sin(b.t * 2) * .2 : b.a, down[0]);
-      const up = L.seats.filter(i => !down[i]).length; return up > 1 || (up === 1 && down.some(x => x && x < 1));
-    });
-    removeEventListener('keydown', kd); removeEventListener('keyup', ku); const last = L.seats.find(i => !down[i]); if (last !== undefined) fall[last] = Math.max(b.t, ...fall.filter(Number.isFinite)) + (last ? 0 : .01);
-    word.textContent = last === 0 ? 'Last one standing!' : last === undefined ? 'Everyone is down' : P[last].name + ' is the last one standing'; await wait(1900);
-    return { scores: fall.map(x => Math.round(x * 100) / 100), show: fall.map((x, i) => i === last ? 'Still standing' : x.toFixed(1) + ' s') };
-  };
-
-  // ---------- Labyrinth Run ---------- uses Magic Labyrinth's own rules (level 1, lights on, no lives lost)
-  G.run = async (box, P, rnd) => {
-    M.TUNE.darkFrom = 99; M.TUNE.bolts = 0;
-    const f = frame(box, P, 'Labyrinth Run'), s = M.newRun(rnd); s.lives = 999; const Y = s.layout, W = M.TILES.w, H = M.TILES.h, dist = M.distances(Y.tiles, Y.exit.x, Y.exit.y);
-    const bot = P.map(() => L.botRun(rnd, Y.tiles, W, Y.spawn, Y.exit, dist, M.TUNE.playerSpeed)), end = P.map((_, i) => i || K.AUTO ? bot[i].secs : Infinity), bar = P.map(p => el('i', { c: p.color })), pad = el('div.fill'), hint = el('div.hint', null, 'Swipe to run. Hold to sprint. Double tap lays a trap'), pics = {};
-    set(f.body, pad); set(f.foot, el('div.bars', null, bar.map(b => el('div', null, b))), hint); const C = K.canvas(pad), pic = a => pics[a] || (pics[a] = img(a));
-    let t = 0, from = null, swipe = -1, hold = false, holdAt = 0, item = false, lastTap = 0;
-    pad.onpointerdown = e => { from = [e.clientX, e.clientY]; holdAt = performance.now(); const n = performance.now(); if (n - lastTap < 300) item = true; lastTap = n; };
-    pad.onpointermove = e => { if (!from) return; const x = e.clientX - from[0], y = e.clientY - from[1]; if (Math.max(Math.abs(x), Math.abs(y)) > 22) { swipe = Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 3) : (y > 0 ? 2 : 0); from = [e.clientX, e.clientY]; } }; pad.onpointerup = pad.onpointercancel = () => { from = null; hold = false; };
-    const kd = e => { const k = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].indexOf(e.key); if (k >= 0) { e.preventDefault(); swipe = k; } if (e.key === 'Shift') hold = true; if (e.key === ' ') item = true; }, ku = e => { if (e.key === 'Shift') hold = false; }; addEventListener('keydown', kd); addEventListener('keyup', ku);
-    const ghost = (i, time) => { const b = bot[i], q = Math.min(.999, time / b.secs) * (b.steps.length - 1), k = Math.floor(q), a = b.steps[k], z = b.steps[k + 1] || a, u = q - k; return [a[0] + (z[0] - a[0]) * u, a[1] + (z[1] - a[1]) * u, q / b.steps.length]; };
-    const total = Y.toExit; if (K.q.has('peek')) window.STUMBLE_PEEK = { s, dist, W, M };
-    const beer = { rage: '#ff5a3c', bane: '#4aa8ff', swamp: '#6fbf4a' };
-    await K.loop(dt => {
-      const done = end[0] <= t; t += dt; if (from && performance.now() - holdAt > 260) hold = true;
-      if (!done && !K.AUTO) { M.step(s, dt, { swipe, sprint: hold, item }, rnd); swipe = -1; item = false;
-        for (const e of s.events.splice(0)) { if (e.type === 'escape') { end[0] = t; beep(880, .3); } else if (e.type === 'caught') { hint.textContent = 'Gored! Start the maze over'; beep(110, .5, 'sawtooth'); } else if (e.type === 'restart') hint.textContent = 'Go!'; else if (e.type === 'trap') hint.textContent = 'You have a trap. Double tap to lay it'; else if (['drink', 'eat', 'lay', 'snap', 'slay'].includes(e.type)) beep(520, .08); }
-        if (t >= T.runMax && end[0] === Infinity) end[0] = T.runMax; }
-      const fin = end[0] <= t; if (fin && hint.textContent[0] !== 'O') hint.textContent = 'Out! Watch the others';
-      C.fit(); const g = C.g, u = Math.min(C.w / W, C.h / H), ox = (C.w - u * W) / 2, oy = (C.h - u * H) / 2; g.clearRect(0, 0, C.w, C.h); g.translate(ox, oy); g.fillStyle = '#6b5a96'; g.fillRect(0, 0, u * W, u * H);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!Y.tiles[y * W + x]) { g.fillStyle = (x + y) % 2 ? '#241c3d' : '#2a2148'; g.fillRect(x * u - .4, y * u - .4, u + .8, u + .8); }
-      const at = (a, x, y, k = 1.5) => { const p = pic(a); if (p.complete && p.naturalWidth) g.drawImage(p, (x + .5 - k / 2) * u, (y + .5 - k / 2) * u, k * u, k * u); }, glow = (x, y, c, r = .95) => { g.fillStyle = c; g.beginPath(); g.arc((x + .5) * u, (y + .5) * u, u * r, 0, 7); g.fill(); };
-      glow(Y.exit.x, Y.exit.y, '#ffc93c66', 1.3 + Math.sin(t * 4) * .2); g.fillStyle = '#ffc93c'; g.beginPath(); g.arc((Y.exit.x + .5) * u, (Y.exit.y + .45) * u, u * .5, Math.PI, 0); g.lineTo((Y.exit.x + 1) * u, (Y.exit.y + 1) * u); g.lineTo(Y.exit.x * u, (Y.exit.y + 1) * u); g.fill();
-      if (!fin) { s.beers.forEach(b => { if (!b.gone) { glow(b.x, b.y, beer[b.kind], .6); at('1f37a', b.x, b.y, 1); } }); s.food.forEach(b => { if (!b.gone) at(b.kind === 'potion' ? '1f9ea' : '1f345', b.x, b.y, 1.05); }); s.items.forEach(b => { if (!b.gone) at('1faa4', b.x, b.y, 1.05); }); s.laid.forEach(b => at('1faa4', b.x, b.y, 1)); }
-      s.bulls.forEach(b => { const p = b.state === 'out' ? M.pos(b) : b.cage; glow(p.x, p.y, b.scared ? '#4aa8ff88' : '#ff3b3b77'); at('1f402', p.x, p.y, 1.6); if (b.state !== 'out') { g.strokeStyle = '#cfc9dd'; g.lineWidth = 2; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo((p.x + k / 3) * u, (p.y - .1) * u); g.lineTo((p.x + k / 3) * u, (p.y + 1.1) * u); g.stroke(); } } });
-      if (fin) others.forEach(i => { if (end[i] > t) { const p = ghost(i, t); glow(p[0], p[1], P[i].color); at(P[i].art, p[0], p[1], 1.5); } });
-      if (!fin) { const p = K.AUTO ? { x: ghost(0, t)[0], y: ghost(0, t)[1] } : M.pos(s.player); if (t < 2.5) { g.strokeStyle = P[0].color; g.lineWidth = 3; g.beginPath(); g.arc((p.x + .5) * u, (p.y + .5) * u, u * (1.4 + (2.5 - t) * 2.4 % 3), 0, 7); g.stroke(); } glow(p.x, p.y, P[0].color); at(P[0].art, p.x, p.y, 1.5); if (!K.AUTO) { g.fillStyle = '#0008'; g.fillRect((p.x - .4) * u, (p.y - .9) * u, u * 1.8, 4); g.fillStyle = s.stamina > 0 ? '#35c98b' : '#ff6b5e'; g.fillRect((p.x - .4) * u, (p.y - .9) * u, u * 1.8 * Math.max(.04, s.stamina / s.staminaMax), 4); } }
-      const m = M.tileOf(s.player), my = K.AUTO ? ghost(0, t)[2] : 1 - dist[m.y * W + m.x] / total; P.forEach((_, i) => { const d = end[i] <= t; bar[i].style.width = (d ? 100 : Math.max(2, Math.min(97, 100 * (i ? ghost(i, t)[2] : my)))) + '%'; f.seat(i, d ? (end[i] >= T.runMax ? 'Lost' : end[i].toFixed(1) + ' s') : i ? 'Running' : t.toFixed(1) + ' s', d ? 'good' : ''); });
-      if (fin) t += dt * 1.5; return end.some(e => e > t);
-    });
-    removeEventListener('keydown', kd); removeEventListener('keyup', ku); await wait(1200);
-    return { scores: end.map(e => -Math.round(e * 100) / 100), show: end.map(e => e >= T.runMax ? 'Lost in the maze' : e.toFixed(1) + ' s') };
+  // ---------- Greedy Goblin ---------- roll or bank, all together. A 1 and the Goblin takes the lot
+  G.goblin = async (box, P, rnd) => {
+    const f = frame(box, P, 'Greedy Goblin'), pts = [0, 0, 0, 0], st = P.map(() => 'in'), nerve = P.map(() => 8 + rnd() * 11);
+    const hole = el('div.hole.wide'), rows = P.map(p => el('div.gob', { c: p.color }, img(p.art), el('b', null, '0'), el('span', null, 'Rolling'))); set(f.body, hole, el('div.gobs', null, rows)); K.tray(box, hole, 4);
+    const tell = () => P.forEach((_, i) => { rows[i].className = 'gob ' + st[i]; rows[i].children[1].textContent = pts[i]; rows[i].lastChild.textContent = st[i] === 'bank' ? 'Banked' : st[i] === 'bust' ? 'Robbed!' : 'Still in'; f.seat(i, st[i] === 'bank' ? pts[i] + ' safe' : st[i] === 'bust' ? 'Robbed' : pts[i] + ' at risk', st[i] === 'bank' ? 'good' : st[i] === 'bust' ? 'out' : ''); }); tell();
+    for (let r = 0; r < T.goblinMax && st.includes('in'); r++) {
+      const best = Math.max(0, ...pts.filter((_, i) => st[i] === 'bank')), go = P.map((_, i) => st[i] === 'in' && (r === 0 || L.botGreed(rnd, pts[i], nerve[i], best)));
+      if (st[0] === 'in') { const pick = await ask(done => { set(f.foot, el('div.hint', null, r ? `${pts[0]} points. Roll a 1 and they are gone` : 'Everyone rolls together. A 1 loses it all'), el('div.row', null, el('button.btn.alt', { onclick: () => done(false), disabled: !r }, r ? `Bank ${pts[0]}` : 'Bank'), el('button.btn', { onpointerdown: () => { if (!K.AUTO) TB().shakeCup(); }, onclick: () => done(true) }, 'Roll'))); }, () => go[0]); go[0] = pick; if (!pick) TB().hideCup(); }
+      const banks = L.seats.filter(i => st[i] === 'in' && !go[i]), roll = L.seats.filter(i => go[i]); banks.forEach(i => { st[i] = 'bank'; }); tell();
+      if (banks.length) { set(f.foot, el('div.word', null, banks.length === 1 ? (banks[0] ? `${P[banks[0]].name} banks ${pts[banks[0]]}` : `You bank ${pts[0]}`) : `${banks.length} players bank`)); beep(660, .15); await wait(1100); } if (!roll.length) break;
+      set(f.foot, el('div.word', null, roll.length > 1 ? `${roll.length} dice in the cup` : roll[0] ? `${P[roll[0]].name} rolls alone` : 'You roll alone')); const v = roll.map(() => 1 + L.int(rnd, 6)); await TB().throwDice(v, roll.map(i => P[i].color));
+      const ones = []; roll.forEach((i, k) => { if (v[k] === 1) { st[i] = 'bust'; pts[i] = 0; ones.push(i); } else pts[i] += v[k]; }); tell(); roll.forEach((i, k) => { if (v[k] > 1) rows[i].lastChild.textContent = '+' + v[k]; });
+      set(f.foot, el('div.word', null, ones.length ? (ones.includes(0) ? 'The Goblin robs you!' : ones.length > 1 ? 'The Goblin robs two of them!' : `The Goblin robs ${P[ones[0]].name}!`) : go[0] ? `+${v[roll.indexOf(0)]}` : 'All safe'), el('div.hint', null, ones.length ? 'A 1 takes the lot' : '')); if (ones.length > 2 && !ones.includes(0)) f.foot.firstChild.textContent = 'The Goblin robs them all!'; ones.length ? beep(130, .45, 'sawtooth', .09, 70) : beep(560, .1); await wait(ones.length ? 1800 : 1100);
+    }
+    st.forEach((s, i) => { if (s === 'in') st[i] = 'bank'; }); tell(); const top = Math.max(...pts), who = L.seats.filter(i => pts[i] === top); set(f.foot, el('div.word', null, !top ? 'The Goblin got everyone' : who.length > 1 ? `A tie on ${top}` : who[0] ? `${P[who[0]].name} keeps the most` : 'You keep the most!')); await wait(2000);
+    return { scores: pts, show: pts.map(p => p ? p + ' points' : 'Robbed') };
   };
 
   window.STUMBLE_GAMES = G;

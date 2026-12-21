@@ -3,18 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#17143a">
+<meta name="theme-color" content="#1c0f09">
 <meta name="robots" content="noindex">
 <title>Motley Stumble</title>
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="stumble.css?v=2">
+<link rel="stylesheet" href="stumble.css?v=3">
 </head>
 <body>
+<canvas id="gl" aria-label="The board on a tavern table"></canvas>
 <main id="app">
   <nav class="topbar">
-    <a class="tb" id="backLink" href="../../">Back to cards</a>
+    <a class="tb" id="backLink" href="../../">Back</a>
     <b class="logo">Motley Stumble</b>
     <span class="tbr">
       <button class="tb" id="speed" type="button" aria-label="Pace">Normal</button>
@@ -22,14 +23,16 @@
     </span>
   </nav>
   <section class="players" id="players" aria-label="Players"></section>
-  <section class="glass"><div class="board" id="board"></div></section>
+  <div class="gap"></div>
+  <div class="tray"><div class="hand" id="hand"></div><button class="tb" id="whole" type="button">Whole board</button></div>
   <section class="panel" id="panel" aria-live="polite"></section>
-  <section class="cover hidden" id="cover"></section>
 </main>
-<script src="../magic-labyrinth/logic.js?v=8"></script>
-<script src="logic.js?v=2"></script>
-<script src="kit.js?v=2"></script>
-<script src="games.js?v=2"></script>
-<script src="stumble.js?v=2"></script>
+<section class="cover hidden" id="cover"></section>
+<script src="logic.js?v=3"></script>
+<script src="golf.js?v=3"></script>
+<script src="kit.js?v=3"></script>
+<script src="games.js?v=3"></script>
+<script src="stumble.js?v=3"></script>
+<script type="module" src="table.js?v=3"></script>
 </body>
 </html>
