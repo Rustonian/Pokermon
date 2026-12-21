@@ -6,7 +6,7 @@ type Any = any; const ROOT = new URL('../..', import.meta.url).pathname.replace(
 const pool = new pg.Pool({ connectionString: Deno.env.get('PGURL'), max: 10 }), q = async (s: string, a: Any[] = []) => (await pool.query(s, a)).rows;
 const subs = new Set<{ t: string; s: (x: string) => void }>(), push = (t: string, event: string, payload: Any, from = '') => { for (const x of subs) if (x.t === t) x.s(JSON.stringify({ event, payload, from })); };
 const io: Io = { rpc: async (fn, args) => { const ks = Object.keys(args); return (await q(`select public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`, ks.map(k => args[k] && typeof args[k] === 'object' ? JSON.stringify(args[k]) : args[k])))[0].r; },
-  ping: (id, ver) => push('pkm-poker-' + id, 'v', { ver }), sleep: ms => new Promise(r => setTimeout(r, ms)), later: p => { p.catch(e => console.error('later', e.message)); } };
+  tell: ms => { for (const m of ms) push(m.topic, 't', m.payload); }, sleep: ms => new Promise(r => setTimeout(r, ms)), later: p => { p.catch(e => console.error('later', e.message)); } };
 setInterval(async () => { for (const id of await io.rpc('poker_due', {})) drive(io, id, 20000); }, 15000);
 const js = (x: Any, s = 200) => new Response(JSON.stringify(x), { status: s, headers: { 'content-type': 'application/json' } });
 Deno.serve({ port: 8899 }, async req => { const u = new URL(req.url);

@@ -12,7 +12,7 @@ const io: Io = {
   rpc: async (fn, args) => { const ks = Object.keys(args); if (!/^[a-z_]+$/.test(fn)) throw new Error('fn');
     const r = (await q(`select public.${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`, ks.map(k => args[k] && typeof args[k] === 'object' ? JSON.stringify(args[k]) : args[k])))[0].r;
     if (fn === 'poker_load' && r) r.now += skip; if (fn === 'poker_commit' && r == null) conflicts++; return r; },
-  ping: () => { pings++; }, sleep: async ms => { skip += ms; await wait(1); }, later: p => { const x = p.catch(e => console.error('later', e.message)).finally(() => jobs.delete(x)); jobs.add(x); },
+  tell: () => { pings++; }, sleep: async ms => { skip += ms; await wait(1); }, later: p => { const x = p.catch(e => console.error('later', e.message)).finally(() => jobs.delete(x)); jobs.add(x); },
 };
 await q('truncate public.poker_tables cascade'); await q("delete from public.coins where ref like 'poker:%'"); await q('delete from public.regulars');
 const ids: Record<string, string> = {}; const add = async (n: string, coins: number) => { const id = (await q("insert into auth.users (email) values ($1) returning id", [n + Math.random() + '@x.y']))[0].id; await q('insert into public.profiles (id, username) values ($1, $2)', [id, n]);

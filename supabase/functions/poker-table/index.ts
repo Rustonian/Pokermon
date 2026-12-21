@@ -5,7 +5,8 @@
 //   { act: 'move', table, move: { type, ... } }        sit, stand, say, bet, arena, draw, attach, attack, endTurn ... (poker/poker.js)
 // Each answers with the table as that player may see it: { id, ver, T, me, left (ms on the clock), ... } or { error }.
 //   { tick: true }  every minute from pg_cron, with the header x-keeper-key, when a table was left with something to do.
-// After every save the channel pkm-poker-<id> hears { ver }, no cards: devices then ask to look again.
+// After every save each player's own channel, pkm-poker-<id>-<key>, gets the same thing, and pkm-poker-<id>-w what a watcher may see. The
+// key is random and only that player is told it. So devices rarely ask: when a message seems lost, or a clock ran out.
 // The open tables come from poker_list(). Deploy with JWT verification off (this file checks who is asking), after
 // node tools/sync-poker.js. No secrets to set.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -18,8 +19,8 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const io: Io = {
   rpc: async (fn, args) => { const { data, error } = await admin.rpc(fn, args); if (error) throw new Error(error.message); return data; },
-  ping: (id, ver) => { fetch(URL_ + '/realtime/v1/api/broadcast', { method: 'POST', headers: { apikey: SKEY, Authorization: 'Bearer ' + SKEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages: [{ topic: 'pkm-poker-' + id, event: 'v', payload: { ver } }] }) }).catch(() => { }); },
+  tell: msgs => { const p = fetch(URL_ + '/realtime/v1/api/broadcast', { method: 'POST', headers: { apikey: SKEY, Authorization: 'Bearer ' + SKEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: msgs.map(m => ({ topic: m.topic, event: 't', payload: m.payload })) }) }).then(r => r.body?.cancel()).catch(() => { }), rt = (globalThis as Any).EdgeRuntime; if (rt && rt.waitUntil) rt.waitUntil(p); },
   sleep: ms => new Promise(r => setTimeout(r, ms)),
   // keeps the function running after the answer has gone out
   later: p => { const q = p.catch(e => console.error('drive', e.message)), rt = (globalThis as Any).EdgeRuntime; if (rt && rt.waitUntil) rt.waitUntil(q); },

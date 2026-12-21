@@ -981,7 +981,8 @@
 
   // ---------- moves ----------
   function go(p, a) {
-    if (NET) { if (a.type === 'bet') a = Object.assign({ stage: S.T.bet && S.T.bet.stage }, a); NET.move(a).then(e => { if (e) toast(e); }); return null; }
+    if (NET) { if (a.type === 'bet') a = Object.assign({ stage: S.T.bet && S.T.bet.stage }, a); const talk = a.type === 'say'; if (!talk && app.sent === N.ver) return null; if (!talk) app.sent = N.ver; // one move for each look at the table: a double tap is not a second move
+      NET.move(a).then(e => { if (e) { if (!talk) app.sent = null; toast(e); } }); return null; }
     if (S.T.phase === 'bet') app.snap = see(); const r = K.apply(S.T, p, a); if (r.err) return r.err; S.T = r.T; news(); render(); return null; }
   function act(a) { held = false; app.sel.clear(); app.fresh.clear(); clearTimeout(app.autoTm); const e = go(ME, a.type === 'setupPick' ? { type: 'arena', iid: a.iid } : a); if (e) toast(e); }
   function fill() {
@@ -1041,7 +1042,10 @@
     pump(); const T = S.T, was = Math.ceil(left); left -= 0.2; tick();
     if (myWait(T) && !showing()) { if (left < 10 && left > 0 && Math.ceil(left) !== was) SFX.play('tock', { n: was }); if (left <= 0 && left > -0.3) { if (sheetOpen()) closeSheet(); endDrag(); toast('Out of time.'); } }
     const e = $('[data-count]'); if (e) e.textContent = countdown();
-    if (now - askAt > (left < 0 || N.regIn != null && N.regIn - (now - N.at) < 0 ? 2000 : 7000)) { askAt = now; NET.look(); } // in case a message was missed
+    // The server sends every change by itself. Ask only when the line is down, when it has been quiet for a while (a message may be lost), or when
+    // a clock has run out: the player on the clock first, the others only if that didn't do it.
+    const over = Math.max(-left, N.regIn != null ? (now - N.at - N.regIn) / 1000 : -1), late = myWait(T) || !here() && !chairs().length ? 1.6 : NET.me >= 0 ? 5 + 3 * NET.me : 20;
+    const quiet = now - Math.max(NET.heard || 0, askAt); if (over > late && now - askAt > 4000 || !NET.live && now - askAt > 6000 || quiet > (T.phase === 'wait' || myWait(T) ? 50000 : 25000)) { askAt = now; NET.look(); }
   }
   const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   function countdown() {

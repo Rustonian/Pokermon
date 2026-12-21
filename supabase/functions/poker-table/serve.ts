@@ -1,9 +1,9 @@
 // What the poker-table function does with a request, apart from how it reaches the database (rpc) and tells the players (ping),
 // so test.ts can run it against a scratch database. See index.ts for the requests.
-import { act, open, people, step, view, type Ctx, type Line } from './table.ts';
+import { act, open, people, rekey, step, view, type Ctx, type Line } from './table.ts';
 // deno-lint-ignore no-explicit-any
 type Any = any;
-export type Io = { rpc: (fn: string, args: Any) => Promise<Any>; ping: (id: string, ver: number) => void; sleep: (ms: number) => Promise<void>; later: (p: Promise<unknown>) => void };
+export type Io = { rpc: (fn: string, args: Any) => Promise<Any>; tell: (msgs: { topic: string; payload: Any }[]) => void; sleep: (ms: number) => Promise<void>; later: (p: Promise<unknown>) => void };
 const buf = new Uint32Array(64); let at = 64;
 export const rng = () => { if (at >= 64) { crypto.getRandomValues(buf); at = 0; } return buf[at++] / 4294967296; }; // real dice: Math.random can be guessed
 const iso = (ms: number | null) => ms == null || !isFinite(ms) ? null : new Date(ms).toISOString();
@@ -13,10 +13,17 @@ async function load(io: Io, id: string, uid: string | null) {
   return { ...row, skew: row.now - Date.now() }; // the database's clock is the table's clock
 }
 async function ctx(io: Io, row: Any, need: boolean): Promise<Ctx> { return { now: row.now, rng, people: row.people, regulars: need ? await io.rpc('poker_regulars', {}) : [], id: () => crypto.randomUUID() }; }
-async function save(io: Io, row: Any, S: Any, lines: Line[]): Promise<number | null> {
+// Everyone at the table gets what they may see sent to their own channel, so their devices don't have to come and ask. `but`: the player
+// who made the move, who gets it as the answer. Watchers share one channel, with what anybody may see.
+function tell(io: Io, row: Any, S: Any, ver: number, lines: Line[], but?: string) {
+  const at = 'pkm-poker-' + row.id + '-', one = (uid: string | null, wallet?: number) => ({ id: row.id, ver, ...view(S, uid, row.now, wallet) });
+  io.tell([{ topic: at + 'w', payload: one(null) }, ...Object.keys(S.keys || {}).filter(u => u !== but).map(u => ({ topic: at + S.keys[u], payload: one(u, purse(row, u, 0, lines)) }))]);
+}
+async function save(io: Io, row: Any, S: Any, lines: Line[], but?: string): Promise<number | null> {
+  rekey(S);
   const ver = await io.rpc('poker_commit', { p_table: row.id, p_ver: row.ver, p_state: S, p_due: iso(S.due), p_phase: S.T.phase, p_hand: S.T.hand, p_counts: !!(S.H && S.H.real && !S.H.done),
     p_open: !S.closed, p_seats: people(S), p_coins: lines });
-  if (ver) io.ping(row.id, ver);
+  if (ver) tell(io, row, S, ver, lines, but);
   return ver;
 }
 
@@ -47,7 +54,7 @@ export async function handle(io: Io, uid: string, body: Any): Promise<{ status: 
   const a = body && body.act;
   if (a === 'open') {
     if (who.table) return no('You are already at a table.');
-    const size = [2, 3, 4].includes(body.size) ? body.size : 4, S = open(uid, who.name, size, body.regulars !== false, Date.now());
+    const size = [2, 3, 4].includes(body.size) ? body.size : 4, S = rekey(open(uid, who.name, size, body.regulars !== false, Date.now()));
     let id; try { id = await io.rpc('poker_new', { p_user: uid, p_size: size, p_regulars: body.regulars !== false, p_state: S, p_due: iso(S.due) }); } catch (e) { return no((e as Error).message); }
     return { status: 200, body: await look(io, id, uid, who.coins) };
   }
@@ -63,7 +70,7 @@ export async function handle(io: Io, uid: string, body: Any): Promise<{ status: 
     // their time had already run out when this arrived: the clock comes first
     if (row.state.clock != null && row.now >= row.state.clock && !['say', 'stand', 'sit'].includes(body.move.type)) { await drive(io, body.table, 1); return no('Time ran out.'); }
     const r = act(row.state, uid, who.name, body.move, await ctx(io, row, false)); if (r.err) return no(r.err);
-    let ver; try { ver = await save(io, row, r.S, r.lines); } catch (e) { return no((e as Error).message); }
+    let ver; try { ver = await save(io, row, r.S, r.lines, uid); } catch (e) { return no((e as Error).message); }
     if (!ver) continue; // somebody else's move got in first: try again on the new table
     io.later(drive(io, body.table));
     return { status: 200, body: { id: row.id, ver, ...view(r.S, uid, row.now, purse(row, uid, who.coins, r.lines)) } };

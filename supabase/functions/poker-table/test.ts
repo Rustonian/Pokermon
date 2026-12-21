@@ -2,7 +2,7 @@
 //   deno run --allow-all --import-map <map> supabase/functions/poker-table/test.ts [hands]
 // where the map points the four rules files in rules.ts at this repo's own (tools/poker-server-test.sh makes it).
 import { K } from './rules.ts';
-import { act, open, people, step, view } from './table.ts';
+import { act, open, people, rekey, step, view } from './table.ts';
 // deno-lint-ignore no-explicit-any
 type Any = any;
 let checks = 0; const ok = (c: unknown, m: string) => { checks++; if (!c) throw new Error(m); };
@@ -18,7 +18,7 @@ while (hands < HANDS) {
   const size = 2 + Math.floor(rng() * 3), regs = rng() < 0.6; let S: Any = open('A', 'A', size, regs, now), house = 0, staked = 0;
   const ctx = () => ({ now, rng, id: () => 'h' + (++n) + '-' + seed, regulars: REGS, people: Object.fromEntries(people(S).map(p => [p.user, { coins: purse[p.user] ?? 100, away: 0 }])) });
   const bank = (r: Any) => { for (const l of r.lines) { const k = l.user + l.reason + l.ref; ok(!refs.has(k), 'the same coins twice ' + k); refs.add(k); ok((l.reason === 'stake') === (l.amount < 0) && l.amount !== 0, 'sign'); staked -= l.amount;
-      if (l.user in purse) { purse[l.user] += l.amount; ok(purse[l.user] >= 0, 'a player went below zero'); } else house += l.amount; } S = r.S; };
+      if (l.user in purse) { purse[l.user] += l.amount; ok(purse[l.user] >= 0, 'a player went below zero'); } else house += l.amount; } S = rekey(r.S); };
   let last = 0;
   for (let k = 0; k < 6000 && !S.closed && S.T.hand < 6; k++) {
     // people come and go
@@ -34,7 +34,7 @@ while (hands < HANDS) {
     if (S.T.hand !== last) { last = S.T.hand; hands++; if (S.H.real) real++; else practice++; const c = Object.keys(S.H.in).length; seats[c] = (seats[c] || 0) + 1; ok(Object.values(S.H.in).filter((x: Any) => !x.reg).length >= 2 || !S.H.real, 'coins with one player'); if (!regs) ok(Object.values(S.who).every((x: Any) => !x.reg), 'a Regular where they are not welcome'); ok(Object.keys(S.who).every(i => +i < size), 'more people than chairs'); }
     if (S.T.result && S.T.result.win == null && !S.seenVoid) { voids++; }
     // nobody sees what they shouldn't
-    if (rng() < 0.15) for (const x of [...names, null]) { const v = view(S, x, now), me = v.me; if (v.T.fx) delete v.T.fx.loot; const t = JSON.stringify(v); // a stolen card is announced, as in a duel
+    if (rng() < 0.15) for (const x of [...names, null]) { const v = view(S, x, now), me = v.me; for (const u of Object.keys(S.keys || {})) if (u !== x) ok(!JSON.stringify(v).includes(S.keys[u]), 'sees somebody else\'s channel'); if (v.T.fx) delete v.T.fx.loot; const t = JSON.stringify(v); // a stolen card is announced, as in a duel
       const hid = new Set<string>(); S.T.deck.forEach((c: Any) => hid.add(c.id)); S.T.actDeck.forEach((c: Any) => hid.add(c.id));
       S.T.seats.forEach((s: Any, i: number) => { if (s && s.P && i !== me) { s.P.hand.forEach((c: Any) => hid.add(c.id)); s.P.acts.forEach((c: Any) => hid.add(c.id)); } });
       const own = me >= 0 && S.T.pending[0] && S.T.pending[0].player === me; // Crystal Ball and the map do show their owner cards

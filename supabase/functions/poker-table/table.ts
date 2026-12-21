@@ -6,6 +6,7 @@
 //   opt    { size, regulars, by }: how many seats, may Regulars sit here (the creator's choice), who opened it
 //   who    seat -> { uid, name, reg }: reg is a Tavern Regular
 //   queue  players waiting for a Regular to give up a seat between hands
+//   keys   uid -> the unguessable name of that player's own channel, where the server sends what they may see
 //   net    uid -> coins won or lost since sitting down, counting hands only
 //   H      the hand being played: { id, real, in: seat -> { uid, reg, paid, back } }. real: coins move (2 or more players in it)
 //   reg    when the next Regular may sit down;  due: when the server has to do something by itself;  key/clock/pace: the turn clock
@@ -32,7 +33,7 @@ const idle = (S: Any) => S.T.phase === 'wait' || S.T.phase === 'done';
 const empty = (S: Any) => [0, 1, 2, 3].slice(0, S.opt.size).filter(i => !S.T.seats[i]);
 
 export function open(uid: string, name: string, size: number, regulars: boolean, now: number) {
-  const S: Any = { v: 1, T: K.newTable(), opt: { size, regulars, by: uid }, who: {}, queue: [], net: {}, H: null, reg: now + WAIT_REG, due: null, key: '', clock: null, pace: null };
+  const S: Any = { v: 1, T: K.newTable(), opt: { size, regulars, by: uid }, who: {}, queue: [], keys: {}, net: {}, H: null, reg: now + WAIT_REG, due: null, key: '', clock: null, pace: null };
   take(S, 0, { uid, name, reg: false }); plan(S, now); return S;
 }
 function run(S: Any, seat: number, a: Any, rng: () => number): string | null { const r = K.apply(S.T, seat, a, rng); if (!r.err) S.T = r.T; return r.err; }
@@ -188,8 +189,13 @@ export function view(S: Any, uid: string | null, now: number, wallet?: number) {
   T.actDeckN = S.T.actDeck.length;
   delete T.first; // nobody needs it before the hand starts
   T.seats.forEach((s: Any, i: number) => { if (!s) return; const w = S.who[i]; s.uid = w ? w.uid : null; s.reg = !!(w && w.reg); s.net = w ? S.net[w.uid] || 0 : 0; if (i !== me && !practice) { delete s.coins; delete s.start; } }); // a player's coins are their own business
-  return { T, me, size: S.opt.size, regulars: S.opt.regulars, by: S.opt.by, real, practice, wallet, buyin: K.BUYIN, waiting: waiting(S), queue: S.queue.map((q: Any) => q.name), queued: !!uid && S.queue.some((q: Any) => q.uid === uid),
+  return { T, me, size: S.opt.size, regulars: S.opt.regulars, by: S.opt.by, real, practice, wallet, key: (uid && S.keys && S.keys[uid]) || null, buyin: K.BUYIN, waiting: waiting(S), queue: S.queue.map((q: Any) => q.name), queued: !!uid && S.queue.some((q: Any) => q.uid === uid),
     left: S.clock == null ? null : Math.max(0, Math.min(TURN, S.clock - now)), next: idle(S) && S.next && seated(S).length + S.queue.length >= 2 ? Math.max(0, S.next - now) : null,
     regIn: idle(S) && S.opt.regulars && empty(S).length ? Math.max(0, S.reg - now) : null, closed: !!S.closed };
+}
+// after every change: a channel name for everyone at the table who has none yet, and none for those who left. Regulars need none.
+export function rekey(S: Any) {
+  const old = S.keys || {}, now: Any = {}; for (const u of [...Object.values(S.who).filter((w: Any) => !w.reg), ...S.queue].map((w: Any) => w.uid)) now[u] = old[u] || crypto.randomUUID();
+  S.keys = now; return S;
 }
 export const people = (S: Any) => [...Object.keys(S.who).filter(i => S.T.seats[i]).map(i => ({ user: S.who[i].uid, seat: +i })), ...S.queue.map((q: Any) => ({ user: q.uid, seat: null }))];

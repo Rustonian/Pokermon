@@ -19,7 +19,7 @@
     if (phone && !inst && JSON.parse(localStorage.getItem('pkm-web')) !== 1 && !/^(localhost|127\.)/.test(location.hostname)) { location.replace('/'); return; }
   } catch (e) { }
   const N = window.POKER_NET = { id, uid: null, name: '', ver: 0, me: -1, busy: false, sit: q.get('sit') === '1', onView: () => { }, onGone: () => { }, onTom: () => { } };
-  let sb = null, ch = null, asking = false, again = false, lost = 0;
+  let sb = null, ch = null, mine = null, topic = '', asking = false, again = false, lost = 0;
   const turn = i => N.me >= 0 ? (i - N.me + 4) % 4 : i + 1, back = i => N.me >= 0 ? (i + N.me) % 4 : i - 1;
   function seat(v) {
     N.me = v.me; const k = N.me >= 0 ? 4 : 5, T0 = v.T, keep = T0.seats.map(s => s && [s.name, s.P && s.P.name]), chat = T0.chat, log = T0.log;
@@ -44,7 +44,13 @@
     if (r.error) { let m = ''; try { m = (await r.error.context.json()).error; } catch (e) { } const e = new Error(m || "Can't reach the server. Check your connection."); e.status = r.error.context && r.error.context.status; throw e; }
     return r.data;
   }
-  function got(v) { lost = 0; if (v.closed) return N.onGone('This table has closed.'); if (v.ver < N.ver) return; const fresh = v.ver > N.ver; N.ver = v.ver; N.onView(seat(v), fresh); }
+  // the server sends every change straight to this player's own channel (or the watchers'), so there is nothing to ask
+  function listen(key) {
+    const t = 'pkm-poker-' + id + '-' + (key || 'w'); if (t === topic) return; if (mine) try { sb.removeChannel(mine); } catch (e) { }
+    topic = t; N.live = false; const c = mine = sb.channel(t).on('broadcast', { event: 't' }, m => { if (c === mine && m.payload && m.payload.ver > N.ver) got(m.payload); });
+    c.subscribe(s => { if (c !== mine) return; const was = N.live; N.live = s === 'SUBSCRIBED'; if (N.live && !was) N.look(); });
+  }
+  function got(v) { lost = 0; N.heard = Date.now(); if (!v.closed) listen(v.key); if (v.closed) return N.onGone('This table has closed.'); if (v.ver < N.ver) return; const fresh = v.ver > N.ver; N.ver = v.ver; N.onView(seat(v), fresh); }
   // ask what the table looks like now. One question at a time; if something happened meanwhile, ask once more
   N.look = async function () {
     if (asking) { again = true; return; } asking = true;
@@ -65,9 +71,8 @@
     const p = await sb.from('profiles').select('username').eq('id', u.id).maybeSingle(); if (p.error || !p.data || !p.data.username) return N.onGone('Sign in at the card table first.');
     N.uid = u.id; N.name = p.data.username;
     ch = sb.channel('pkm-poker-' + id, { config: { broadcast: { self: false } } })
-      .on('broadcast', { event: 'v' }, m => { if (!m.payload || !(m.payload.ver <= N.ver)) N.look(); })
       .on('broadcast', { event: 'tom' }, m => { const d = m.payload || {}; if (N.ver && [0, 1, 2, 3].includes(d.f) && [0, 1, 2, 3].includes(d.t) && d.f !== N.me) N.onTom(turn(d.f), turn(d.t)); });
-    ch.subscribe(s => { if (s === 'SUBSCRIBED' && N.ver) N.look(); });
+    ch.subscribe(() => { });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) N.look(); }); window.addEventListener('online', () => N.look());
     if (N.sit) { try { history.replaceState(null, '', location.pathname + '?t=' + id); } catch (e) { } const e = await N.move({ type: 'sit' }); if (e && e !== 'You are already at this table.') N.sitError = e; if (!N.ver) await N.look(); } else await N.look();
   };
