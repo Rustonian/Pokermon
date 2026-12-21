@@ -307,7 +307,8 @@
       if (a.type === 'attack') return attack(T, p, a, rng);
       if (a.type === 'activity') return activity(T, p, a, rng);
       if (a.type === 'endTurn') { say(T, `${s.name} ends the turn.`); endTurn(T, p, rng); return null; }
-      const up = a.type === 'retreat' ? a.to : a.type === 'teleportIn' ? a.iid : null; if (up && s.P.bench.includes(up)) delete s.P.chars[up].hid;
+      const up = a.type === 'retreat' ? a.to : a.type === 'teleportIn' ? a.iid : null; if (up && s.P.bench.includes(up) && s.P.chars[up].hid) { // turned over on the way in, too late for its Bench power to make the retreat cheaper
+        const c = s.P.chars[up]; delete c.hid; c.up = true; const e = solo(T, p, a, rng); if (!e) delete s.P.chars[up].up; return e; }
     }
     if (!['draw', 'attach', 'heal', 'heartDraw', 'retreat', 'teleportIn', 'crystalPick', 'mapPick'].includes(a.type)) return 'Not now.';
     return solo(T, p, a, rng);

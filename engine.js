@@ -154,7 +154,7 @@
   // Players standing on P's Bench that have data.js field `k`, added up (the Bench auras).
   function benchSum(P, k) {
     if (!P || !P.bench) return 0;
-    return P.bench.reduce((n, iid) => n + ((P.chars[iid] && !P.chars[iid].hid && BY_ID[P.chars[iid].cid] && BY_ID[P.chars[iid].cid][k]) || 0), 0);
+    return P.bench.reduce((n, iid) => n + ((P.chars[iid] && !P.chars[iid].hid && !P.chars[iid].up && BY_ID[P.chars[iid].cid] && BY_ID[P.chars[iid].cid][k]) || 0), 0);
   }
   function benchName(P, k) { const iid = P.bench.find(i => P.chars[i] && !P.chars[i].hid && BY_ID[P.chars[i].cid] && BY_ID[P.chars[i].cid][k]); return iid ? P.chars[iid] : null; }
   // What retreating Player c costs its owner P right now, in attached cards. Tavern Keeper's On the House: 1 less while she is on the Bench.
