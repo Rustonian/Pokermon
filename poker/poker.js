@@ -7,8 +7,8 @@
   const E = node ? require('../engine.js') : root.POKERMON;
   const AI = node ? require('../ai.js') : root.POKERMON_AI;
   const SEATS = 4, TEAM = 2, CARDS = 4, ACTS = 2;
-  const COST = { 1: 1, 2: 1, 3: 2, 4: 3 };   // what each bet costs
-  const BUYIN = 7;                           // the most one hand can cost, so nobody runs short half way
+  const COST = { 1: 1, 2: 1, 3: 1, 4: 2 };   // what each bet costs
+  const BUYIN = COST[1] + COST[2] + COST[3] + COST[4];                           // the most one hand can cost, so nobody runs short half way
   const TURN_CAP = 80;                       // a hand can't go on forever: then the best team left takes the pot
   const BET_SAY = { 1: 'to see your Players', 2: 'to see your hand', 3: 'to stay in: first knockout', 4: 'to stay in: first player out' };
   const { cardLabel, cardValue } = E;
@@ -344,7 +344,7 @@
     const s = T.seats[p], P = s.P;
     if (T.phase === 'bet') {
       const b = T.bet; if (b.stage === 1) return { type: 'bet', stay: true };
-      if (b.stage === 2) { const q = Object.values(P.chars).reduce((n, c) => n + def(c).paper, 0); return { type: 'bet', stay: q > 82 || T.pot > 6 || rng() < 0.35 }; }
+      if (b.stage === 2) { const q = Object.values(P.chars).reduce((n, c) => n + def(c).paper, 0); return { type: 'bet', stay: q > 82 || T.pot > 5 || rng() < 0.35 }; }
       return { type: 'bet', stay: chance(T, p) * (T.pot + b.cost * b.need.length) > b.cost * 0.9 };
     }
     if (T.phase === 'arena') { const f = duel(copy(T), p); f.phase = 'setup'; const a = AI.next(f, 0); return { type: 'arena', iid: a.iid }; }
