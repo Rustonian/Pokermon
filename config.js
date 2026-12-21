@@ -15,5 +15,5 @@ window.POKERMON_CONFIG = {
   googleClientId: '1037666948995-1ditjj0t01l318ucrpq3k9bjltk1od27.apps.googleusercontent.com',
   // GIFs in a game's chat: a KLIPY API key (free, from klipy.com/developers). Safe to publish; it only searches GIFs.
   // Blank: the GIF button stays hidden and the chat works exactly as before.
-  klipyKey: '',
+  klipyKey: 'TTWMIEYxL32sE5291ysDC5d7XJod7s3HCCnWJ0C5Ik3Rj8jFwFP8XxnOiwOqLUkE',
 };
