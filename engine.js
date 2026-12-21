@@ -165,12 +165,15 @@
     const cs = (inst && inst.energy) || [], n = {};
     for (const c of cs) { const k = c.r === 'JK' ? '10' : c.r; n[k] = (n[k] || 0) + 1; }
     const suits = ['D', 'C', 'H', 'S'].map(s => cs.filter(c => c.s === s || c.s === 'J')), top = Math.max(0, ...Object.values(n));
-    return { pairs: Object.values(n).reduce((t, k) => t + Math.floor(k / 2), 0), pair: top >= 2, trips: top >= 3, faces: cs.filter(c => FACES.includes(c.r)).length,
+    return { pairs: Object.values(n).reduce((t, k) => t + Math.floor(k / 2), 0), pair: top >= 2, trips: top >= 3, quads: top >= 4, faces: cs.filter(c => FACES.includes(c.r)).length,
       run: inRow(cs), flush: suits.some(x => x.length >= 3), sflush: suits.some(inRow) };
   }
   // The poker hand rule (every deck): the best hand among a Player's attached cards adds to any attack that does damage.
-  // Only the best one counts. Flushes and straight flushes earn nothing extra (a class Player's own suit makes a flush too easily).
-  const POKER = [['trips', 30, 'three of a kind', 'Three of a kind'], ['run', 20, 'a run of 3', 'Run of 3'], ['pair', 20, 'a pair', 'Pair']];
+  // Only the best one counts. A plain flush earns nothing extra (a class Player's own suit makes a flush too easily), but a
+  // suited run does (Ruston, Dec 20: suited run +30, four of a kind +40).
+  const POKER = [['quads', 40, 'four of a kind', 'Four of a kind'], ['sflush', 30, 'a suited run', 'Suited run'], ['trips', 30, 'three of a kind', 'Three of a kind'],
+    ['run', 20, 'a run of 3', 'Run of 3'], ['pair', 20, 'a pair', 'Pair']];
+  const pokerOf = k => POKER.find(x => x[0] === k)[1];
   let pokerOn = true; // tests switch it off to check other rules on their own
   function setPoker(on) { pokerOn = !!on; }
   function pokerHand(inst) {
@@ -1688,7 +1691,7 @@
     return { byId, decks };
   }
 
-  const api = { SPACE_KO, POKER, pokerHand, setPoker, immune, edgeOver, lastOne, healMult, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { SPACE_KO, POKER, pokerOf, pokerHand, setPoker, immune, edgeOver, lastOne, healMult, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

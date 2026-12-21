@@ -1005,7 +1005,7 @@ rules();
   { const g = set('rookie_cadet', 'emperor', { on: 'KD', rng: () => 0.1 }); g.hit(0); ok(g.A.status.train === 2, T, 'Training did not start'); g.foe({ type: 'draw' }); g.foe({ type: 'endTurn' }); g.act({ type: 'draw' }); const was = g.F.dmg; g.hit(1); ok(g.F.dmg - was === 70 && !g.A.status.train, T, `Training and Lucky Shot did ${g.F.dmg - was}, not 70`); }
   { const g = set('cantina_owner', 'emperor', { on: 'KH KD' }); does('Bar Fight, one heart', g, 1, 40); ok(g.A.dmg === 0 && g.fb.every(c => c.dmg === 20) && g.b.every(c => !c.dmg), T, 'Bar Fight splash'); }
   { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_cantina_owner'; ok(E.retreatCost(g.P, g.A) === 2, T, 'On the House'); }
-  // ----- the poker hand rule, every deck: the best hand attached adds to an attack that does damage. Pair 20, run of 3 20, three of a kind 30 -----
+  // ----- the poker hand rule, every deck: the best hand attached adds to an attack that does damage. Pair 20, run of 3 20, three of a kind 30, suited run 30, four of a kind 40 -----
   E.setPoker(true);
   { const P = 'poker hand rule';
     const axe = (on, n, what) => { const g = set('emperor', 'emperor', { on }); g.A.cid = 'barbarian'; does(P + ': ' + what, g, 0, n); };
@@ -1013,7 +1013,11 @@ rules();
     axe('4C 4H 9C', 60, 'a pair');
     axe('4C 4D 4H 9C', 70, 'three of a kind (only the best hand counts)');
     axe('7C 8D 9H', 60, 'a run of 3');
-    axe('7C 8C 9C', 60, 'a straight flush counts only as a run');
+    axe('7C 8C 9C', 70, 'a suited run');
+    axe('8C 9C JK', 70, 'a Joker finishes a suited run (any suit, a 10)');
+    axe('4C 4D 4H 4S 9C', 80, 'four of a kind');
+    axe('4C 4D 4H 4S 5C 6C', 80, 'four of a kind beats a suited run');
+    axe('10C 10D 10H JK', 80, 'a Joker makes four of a kind with three 10s');
     axe('2C 7C 9C', 40, 'a flush earns nothing');
     axe('AC 2D 3H', 60, 'Ace low run');
     axe('QC KD AC', 60, 'Ace high run');
