@@ -108,3 +108,7 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(9px, 2.9vw, 13px)/1 
 h1 b, h1 small { display: inline; } h1 b { font-size: clamp(16px, 5vw, 22px); } h1 small { font-size: clamp(8px, 2.5vw, 11px); letter-spacing: 2px; margin-left: 6px; }
 .hud { margin-bottom: 4px; } .hud b { font-size: 16px; } .hud .lives { font-size: 14px; }
 .stam { height: 13px; margin-bottom: 4px; }
+
+/* Dec 20: holding a finger down to sprint must not select, highlight or pop up anything (iPhone long press) */
+html, body, #lab, #lab * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#maze { outline: none; }

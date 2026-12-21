@@ -258,6 +258,9 @@
   };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
   addEventListener('contextmenu', e => { if (playing) e.preventDefault(); });
+  // iPhone: a long press would otherwise highlight the screen or select text; stop it (links and the cards' buttons still work)
+  $('lab').addEventListener('touchstart', e => { if (!e.target.closest('.topbar, .overlay')) e.preventDefault(); }, { passive: false });
+  addEventListener('selectstart', e => e.preventDefault());
   // ---------- drawing ----------
   function drawIcon(im, x, y, size, flip, rot) {
     if (!im || (im.complete === false) || (im.naturalWidth === 0 && !(im instanceof HTMLCanvasElement))) return;
