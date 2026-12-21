@@ -1,0 +1,320 @@
+// The Motley Poker table: one person against the computer, to test the rules (poker.js) before it goes online.
+// EDIT table.src.js, not table.js: tools/poker-page.py makes table.js by filling in every //@duel line with the duel screen's own
+// code from ../app.js (cards, pop-ups, the hand, drag and drop, retreat, draw, end turn), so the two always look and work the same.
+(function () {
+  const K = window.MOTLEY_POKER, E = window.POKERMON, D = E.DATA, SFX = window.POKERMON_SFX, $ = s => document.querySelector(s);
+  const ME = 0, TURN = 60, COIN = '🪙';
+  const REGULARS = ['SirFlagon', 'OldMags', 'Turnip_Knight', 'ThimbleWitch', 'BrotherHops', 'goblinbreath', 'LadyPumpernickel', 'Mudfoot', 'BardOfBadLuck', 'Wobbly_Wat'];
+  let S = { T: null, foes: 2, purse: 20, clock: true, fast: false, name: 'Ruston' }; // everything worth keeping
+  const app = { mode: 'poker', view: null, seat: 0, sel: new Set(), fresh: new Set(), order: {}, prev: null, coin: null, pick: null, box: null, hits: null, ovKey: '', autoTm: null, logN: null, map: null };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const desk = () => false, arcadeOk = () => false, xs = t => t, DEAL_GAP = 230;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  // ---------- the duel screen's parts ----------
+  let handlers = [], sheetH = [], sheetTok = 0, suppressClick = 0;
+  const on = fn => { handlers.push(fn); return `data-h="${handlers.length - 1}"`; };
+  const son = fn => { sheetH.push(fn); return `data-s="${sheetH.length - 1}"`; };
+  const TIPS = '.abil, .sti, .aff[data-tip]';
+  document.addEventListener('click', e => {
+    if (Date.now() - suppressClick < 80) return;
+    const ab = e.target.closest(TIPS); if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; }
+    hideTip();
+    const s = e.target.closest('[data-s]'); if (s) { if (!s.disabled) { const f = sheetH[+s.dataset.s]; if (f) f(e); } return; }
+    const ov = e.target.closest('[data-ov]'); if (ov) return overlayClick(ov.dataset.ov);
+    const el = e.target.closest('[data-h]'); if (el && !el.disabled) { const f = handlers[+el.dataset.h]; if (f) f(e); }
+  });
+  //@duel tips
+  //@duel sheets
+  //@duel helpers
+  //@duel prompts
+  //@duel moves
+  //@duel hand
+  //@duel turn
+
+  // ---------- where a table differs from a duel ----------
+  // The duel code looks at two sides. app.view is you against one opponent (`focus`, the one last tapped); app.all has the rest.
+  let focus = null;
+  const seat = i => S.T.seats[i], here = () => !!seat(ME) && !seat(ME).leaving, inHand = () => here() && K.active(S.T).includes(ME);
+  const NOBODY = () => ({ name: S.name, hand: [], acts: [], chars: {}, arena: null, bench: [], ko: [], handCount: 0, actsCount: 0 });
+  function makeView() {
+    const T = K.viewFor(S.T, ME), side = i => { const s = T.seats[i]; return s && s.P ? Object.assign(s.P, { name: s.name, handCount: s.P.handN, actsCount: s.P.actsN }) : Object.assign(NOBODY(), { name: s ? s.name : '' }); };
+    const foes = [1, 2, 3].filter(i => T.seats[i]), live = foes.filter(i => K.active(S.T).includes(i));
+    if (!live.includes(focus)) focus = live[0] != null ? live[0] : foes[0];
+    const mine = inHand() || (seat(ME) && seat(ME).P && seat(ME).out), P = mine ? side(ME) : NOBODY(), O = focus != null ? side(focus) : NOBODY();
+    app.all = Object.fromEntries(foes.map(i => [i, side(i)])); app.live = live; app.T = T;
+    app.view = { me: 0, players: [P, live.length > 1 && T.phase === 'arena' ? Object.assign({}, O, { name: 'the others' }) : O], phase: T.phase === 'arena' ? 'setup' : T.phase, turn: T.turn === ME ? 0 : 1, turnNo: T.turnNo, t: T.t || {}, seq: T.seq,
+      pending: (T.pending || []).map(x => x.type === 'wait' ? { type: 'wait', player: 1 } : Object.assign({}, x, { player: 0 })), discard: T.discard, actDiscard: T.actDiscard, deckCount: T.deckN, actDeckCount: S.T.actDeck.length, log: T.log.map(l => l.m), winner: null };
+    return app.view;
+  }
+  const against = i => Object.assign({}, app.view, { players: [app.view.players[0], app.all[i]] });
+  const share = n => E.share({ tbl: { split: Math.max(1, app.live.length) } }, n);
+  // Your attacks: what each opponent would take after the split ("15", or "15-20" when it differs). Theirs: what you would take.
+  function liveDmg(v, owner, iid, a, where, boost) {
+    if (a.effect === 'mimic') return { text: '?', cls: '', why: '' };
+    const split = owner ? Math.max(1, app.live.length - (inHand() ? 0 : 1)) : app.live.length;
+    const cut = n => E.share({ tbl: { split } }, n), ps = (owner ? [v] : app.live.map(against)).map(w => { let O = w.players[1 - owner], t = where === 'bench' ? O.bench[0] : null; const at = O.chars[t || O.arena];
+      if (at && !at.cid) { O = Object.assign({}, O, { arena: null }); t = null; const ps2 = w.players.slice(); ps2[1 - owner] = O; w = Object.assign({}, w, { players: ps2 }); } // aimed at a face-down Player: only what is known counts
+      return E.preview(w, owner, iid, a, t, boost && a.boost ? O.chars[O.arena] && O.chars[O.arena].dmg > 0 : boost); });
+    if (!ps.length) return { text: plainDmg(a), cls: '', why: '' };
+    if (ps[0].charging) return { text: '0', cls: 'down', why: '' };
+    if (ps.every(p => !p.printed && !p.dmg)) return { text: '', cls: '', why: '' };
+    const lo = Math.min(...ps.map(p => cut(p.flips ? Math.min(p.low, p.dmg) : p.dmg))), hi = Math.max(...ps.map(p => cut(p.dmg)));
+    return { text: lo < hi ? lo + '-' + hi : String(hi), cls: '', why: '' };
+  }
+  const seatOf = iid => +iid.slice(1).split('_')[0];
+  function showDetail(owner, iid) { if (owner) { focus = seatOf(iid); makeView(); } duelDetail(owner, iid); }
+  const others = () => app.live.map(i => app.all[i]);
+  function actUsable(v, card) {
+    if (card.k === 'banish') return others().some(O => O.bench.length); if (card.k === 'glove') return v.turnNo > 1 && others().some(O => O.handCount); if (card.k === 'dispel') return others().some(O => alive(O).some(i => O.chars[i].energy.length));
+    return duelUsable(v, card);
+  }
+  const EVERYONE = ['banish', 'dispel', 'glove']; // these land on every opponent, so they are played on the board, not on one Player
+  function actTargets(v, card) { return EVERYONE.includes(card.k) ? { board: true } : duelTargets(v, card); }
+  async function playActOn(card, iid) {
+    const base = { type: 'activity', actId: card.id };
+    if (card.k === 'glove') { const n = others().filter(O => O.handCount).length; if (!n) return toast('Nobody has a playing card in hand.');
+      const slot = n === 1 ? 0 : await chooseFaceDown("Thieves' Glove: take a card", n, FAN); if (slot !== null) act({ ...base, slot }); return; }
+    if (EVERYONE.includes(card.k)) return act(base);
+    return duelPlayOn(card, iid);
+  }
+  const FAN = 'One card from each opponent, shuffled face down. Tap one to take it. The rest are discarded.';
+  const TXT = { glove: 'Draws a random playing card from every opponent, face down. You take one and the rest are discarded', banish: "Every opponent's Arena Player swaps with their benched one", dispel: "Discards the highest attached card from every opponent's Arena Player",
+    loaded: 'Every coin flip goes your way until your next turn comes round', mirror: 'Prevent all damage to your Arena Player until your next turn', trap: 'Secretly trap your Arena Player. Until your next turn, every Player that attacks it takes 30' };
+  const actDef = (v, k) => Object.assign({}, E.ACT_BY_ID[k], TXT[k] ? { text: TXT[k] } : {});
+
+  // The duel's attack steps, one pop-up at a time. The only change: no "hit which Player?", because everyone is hit.
+  async function doAttack() {
+    const v = app.view, P = v.players[0], c = P.chars[P.arena], d = E.def(c), n = app.live.length;
+    const blocked = v.turnNo === 1 || v.t.sleepBlocked;
+    const note = v.turnNo === 1 ? "The first player can't attack on turn 1." : v.t.sleepBlocked ? `${d.name} is ${v.t.blockWhy || 'asleep'} and can't attack this turn.` : `Attacking ends your turn.${n > 1 ? ` It hits all ${n} opponents: the number is what each one takes.` : ''}`;
+    const foe = O => O.chars[O.arena], used = a => a.effect === 'possess' && others().every(O => foe(O).wasPossessed);
+    const idx = await choose(`${d.icon} ${d.name} attacks`, d.attacks.map((a, i) => { const ld = liveDmg(v, 0, P.arena, a), off = E.attackOff(c, i), rest = E.resting(c, a); return {
+      label: `${esc(a.name)}${affIcon(a, true)}<b class="admg r">${ld.text}</b>`,
+      sub: rest ? "⏳ Can't be used two turns in a row. Ready again next turn" : off ? '👻 Switched off by Possession until it leaves the Arena' : used(a) ? '✖ Everyone has already been possessed once' : `${E.canPay(c, a) ? '✔ ' : '✖ '}${needText(c, a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}`,
+      disabled: blocked || off || rest || used(a) || !E.canPay(c, a), value: String(i) }; }), note);
+    if (idx === null) return;
+    const action = { type: 'attack', idx: +idx }; let atk = d.attacks[+idx];
+    if (atk.effect === 'mimic') {
+      const list = app.live.flatMap(i => { const f = foe(app.all[i]), fd = E.def(f); return fd.attacks.map((a, k) => ({ a, i, k, fd })); });
+      const m = await choose('Copy which attack?', list.map((x, j) => ({ label: `${esc(x.a.name)}${affIcon(x.a, true)}<b class="admg r">${liveDmg(v, 0, P.arena, x.a).text}</b>`, sub: `${x.fd.icon} ${esc(x.fd.name)}${x.a.text ? ' · ' + esc(x.a.text) : ''}`, disabled: x.a.effect === 'mimic' || used(x.a) || E.resting(c, x.a), value: String(j) })));
+      if (m === null) return; action.mimicOf = list[+m].i; action.mimicIdx = list[+m].k; atk = list[+m].a;
+    }
+    if (atk.effect === 'possess') {
+      const k = await choose('Switch off which attack, on every opponent?', [0, 1].map(j => ({ label: j ? 'Their second attack' : 'Their first attack', sub: others().map(O => (E.def(foe(O)).attacks[j] || { name: 'none' }).name).map(esc).join(', '), value: String(j) })));
+      if (k === null) return; action.possessIdx = +k;
+    }
+    const benched = others().filter(O => O.bench.length);
+    if (!E.uncharged(c, atk)) {
+      if (atk.target === 'any' && benched.length) {
+        const t = await choose('Hit which Players?', [{ label: `Arena Players<b class="admg r">${liveDmg(v, 0, P.arena, atk).text}</b>`, sub: 'Every opponent', value: 'arena' }, { label: `Benched Players<b class="admg r">${liveDmg(v, 0, P.arena, atk, 'bench').text}</b>`, sub: benched.length < n ? 'The Arena Player of anyone whose Bench is empty' : 'Every opponent', value: 'bench' }]);
+        if (!t) return; action.where = t;
+      }
+      if (atk.effect === 'lure' && benched.length) {
+        const t = await choose('Lure their benched Players into the Arena?', [{ label: 'Leave the Arena as it is', value: '-' }, { label: 'Swap every opponent', sub: 'Then the attack hits whoever comes in', value: 'y' }]);
+        if (!t) return; if (t === 'y') action.pull = true;
+      }
+      const loot = atk.effect === 'plunder' ? others().filter(O => foe(O).energy.length).length : atk.effect === 'nightraid' ? others().filter(O => O.bench.some(i => O.chars[i].energy.length)).length : atk.effect === 'pickpocket' ? others().filter(O => O.handCount).length : 0;
+      if (loot > 1) { const slot = await chooseFaceDown(`${atk.name}: take a card`, loot, FAN); if (slot === null) return; action.slot = slot; }
+      if (atk.effect === 'smokebomb' && P.bench.length) {
+        const t = await choose('Swap out after the attack?', [{ label: 'Stay in the Arena', value: '-' }, ...P.bench.map(i => ({ label: nameOf(P, i), sub: hpText(P.chars[i]), value: i }))]);
+        if (!t) return; if (t !== '-') action.swapTo = t;
+      }
+      const pickCards = (k, text, pool) => chooseMulti(text, pool.map(x => ({ label: E.cardLabel(x), value: x.id })), s => ({ ok: s.length === k, note: `Selected ${s.length} of ${k}` }));
+      if (atk.boostDiscard && others().some(O => foe(O).dmg > 0) && c.energy.length >= atk.boostDiscard) {
+        const k = atk.boostDiscard, cards = plural(k, 'attached card');
+        const p = await choose(`${atk.name}: pay for the extra damage?`, [{ label: `Discard ${cards}<b class="admg r">${liveDmg(v, 0, P.arena, atk, null, true).text}</b>`, sub: 'More against every Player that is already damaged', value: 'y' }, { label: `Keep your cards<b class="admg r">${liveDmg(v, 0, P.arena, atk).text}</b>`, value: 'n' }]);
+        if (!p) return;
+        if (p === 'y') { action.boost = true; if (c.energy.length > k) { const ids = await pickCards(k, `${atk.name}: discard ${cards}`, c.energy); if (!ids) return; action.payIds = ids; } }
+      }
+      if (atk.perDiscard && c.energy.length) {
+        const p = await choose(`${atk.name}: how many attached cards to discard?`, [...Array(c.energy.length + 1).keys()].slice(E.leastDiscard(c, atk)).map(k => ({ label: `${k ? 'Discard ' + plural(k, 'card') : 'Keep your cards'}<b class="admg r">${liveDmg(v, 0, P.arena, atk, null, k).text}</b>`, value: String(k) })), `Each card you discard adds ${atk.perDiscard} damage, split between everyone.`);
+        if (!p) return; const k = +p; action.extra = k;
+        if (k && k < c.energy.length) { const ids = await pickCards(k, `${atk.name}: discard ${plural(k, 'attached card')}`, c.energy); if (!ids) return; action.payIds = ids; }
+      }
+      if (atk.discard) { const k = E.payCount(c, atk), pool = E.payable(c, atk); if (pool.length > k) { const ids = await pickCards(k, `${atk.name}: discard ${plural(k, 'attached card')}`, pool); if (!ids) return; action.payIds = ids; } }
+    }
+    act(action);
+  }
+
+  // ---------- moves ----------
+  function go(p, a) { const r = K.apply(S.T, p, a); if (r.err) return r.err; S.T = r.T; news(); render(); return null; }
+  function act(a) { held = false; app.sel.clear(); app.fresh.clear(); clearTimeout(app.autoTm); const e = go(ME, a.type === 'setupPick' ? { type: 'arena', iid: a.iid } : a); if (e) toast(e); }
+  function fill() {
+    const order = S.foes === 1 ? [2] : S.foes === 2 ? [1, 3] : [1, 2, 3];
+    for (const i of order) if (!seat(i)) { const used = S.T.seats.filter(Boolean).map(s => s.name), free = REGULARS.filter(n => !used.includes(n)); S.T = K.apply(S.T, i, { type: 'sit', bot: true, coins: 20, name: free[Math.floor(Math.random() * free.length)] }).T; }
+  }
+  function openTable() { if (S.purse < K.BUYIN) S.purse = 20; S.T = K.newTable(); app.fx = 0; app.logN = null; S.T = K.apply(S.T, ME, { type: 'sit', name: S.name, coins: S.purse }).T; fill(); go(ME, { type: 'deal' }); }
+  function nextHand() {
+    for (let i = 1; i < 4; i++) { const s = seat(i); if (s && (s.coins < K.BUYIN || Math.random() < 0.12)) S.T = K.apply(S.T, i, { type: 'stand' }).T; }
+    fill(); app.seenLog = S.T.logN; go(S.T.seats.findIndex(Boolean), { type: 'deal' });
+  }
+  function getUp() { closeSheet(); S.purse = seat(ME).coins; go(ME, { type: 'stand' }); }
+  function sitDown() { closeSheet(); if (S.purse < K.BUYIN) S.purse = 20; const e = go(ME, { type: 'sit', name: S.name, coins: S.purse }); if (e) toast(e); }
+  function skip() {
+    let T = S.T, n = 0; while (T.phase !== 'done' && n++ < 4000) { const p = T.phase === 'bet' ? T.bet.need.find(i => T.bet.pick[i] == null) : T.turn; let r = K.apply(T, p, K.bot(T, p)); if (r.err) r = K.apply(T, p, { type: 'endTurn' }); if (r.err) r = K.apply(T, p, { type: 'timeout' }); if (r.err) break; T = r.T; }
+    S.T = T; app.fx = T.fx ? T.fx.id : 0; app.coin = app.pick = app.box = null; render();
+  }
+
+  // ---------- the clock and the computer players ----------
+  let left = TURN, owner = '', thinkAt = 0;
+  const pace = ms => S.fast ? ms * 0.35 : ms;
+  setInterval(() => {
+    const T = S.T; if (!T || document.hidden) return; const now = Date.now();
+    const key = `${T.hand}:${T.phase}:${T.bet ? T.bet.stage : ''}:${T.turnNo}`;
+    if (key !== owner) { owner = key; left = T.phase === 'done' ? 15 : TURN; thinkAt = now + pace(700); }
+    if (app.coin || app.pick || app.box) return; // everyone waits while a result is on screen
+    const wait = inHand() && (T.phase === 'bet' ? T.bet.need.includes(ME) && T.bet.pick[ME] == null : T.phase === 'arena' ? !seat(ME).P.ready : T.phase === 'play' && T.turn === ME);
+    if (wait && S.clock) { left -= 0.2; tick(); if (left <= 0) { if (sheetOpen()) closeSheet(); endDrag(); go(ME, { type: 'timeout' }); toast('Out of time.'); return; } }
+    if (T.phase === 'done') { left -= 0.2; tick(); if (left <= 0 && !sheetOpen()) nextHand(); return; }
+    if (T.phase === 'wait') { if (T.seats.filter(Boolean).length > 1) nextHand(); return; }
+    if (now < thinkAt) return;
+    let p = null;
+    if (T.phase === 'bet') p = T.bet.need.find(i => seat(i).bot && T.bet.pick[i] == null); else if (T.phase === 'arena') p = K.active(T).find(i => seat(i).bot && !seat(i).P.ready); else if (T.turn !== ME) p = T.turn;
+    if (p == null) return;
+    thinkAt = now + pace(T.phase === 'play' ? 1000 : 450);
+    if (go(p, K.bot(T, p)) && go(p, { type: 'endTurn' })) go(p, { type: 'timeout' });
+  }, 200);
+  function tick() { const all = S.T && S.T.phase === 'done' ? 15 : TURN; document.querySelectorAll('.clock').forEach(c => { c.firstChild.style.width = Math.max(0, left / all * 100) + '%'; c.classList.toggle('hot', left < 12 && all === TURN); }); }
+  const CLOCK = '<div class="clock"><i></i></div>';
+
+  // ---------- what just happened: the duel's coin flips, face-down pick and attack box ----------
+  function news() {
+    const T = S.T, f = T.fx;
+    if (f && f.id !== app.fx) { app.fx = f.id;
+      if (f.coins && f.coins.length) { const sets = []; for (const c of f.coins) { const l = sets[sets.length - 1]; if (l && l.label === c.label && !l.note) { l.flips.push(c.h); l.note = c.note; } else sets.push({ label: c.label, flips: [c.h], note: c.note }); }
+        const cn = app.coin = { id: f.id, sets }; if (SFX) SFX.play('coin', { n: f.coins.length }); setTimeout(() => { if (app.coin === cn) { app.coin = null; render(); } }, pace(3600)); }
+      if (f.loot) { const pk = app.pick = { id: f.id, by: f.seat, n: f.loot.n, slot: f.loot.slot, card: f.loot.card }; if (SFX) SFX.play('deal'); setTimeout(() => { if (app.pick === pk) { app.pick = null; render(); } }, pace(4200) + (f.coins && f.coins.length ? pace(3600) : 0)); }
+      if (f.kind === 'attack') { const b = app.box = { id: f.id, by: f.seat, icon: f.icon, lines: f.lines, src: f.src }; app.hits = f.hits.map(h => ({ owner: h.seat === ME ? 0 : 1, iid: h.iid, amt: h.amt })); b.up = 0; }
+      if (f.kind === 'act' && f.seat !== ME) { const l = T.log.slice().reverse().find(x => / plays /.test(x.m)); if (l) toast(`${f.icon} ${l.m}`); }
+    }
+    if (SFX) { const c = T.log.filter(l => app.logN != null && l.n > app.logN && (l.only == null || l.only === ME)).map(l => SFX.cueFor(l.m)).filter(Boolean); app.logN = T.logN; if (c.length) SFX.cues(c); }
+  }
+  function overlayClick(k) {
+    held = false;
+    if (k === 'coin') app.coin = null; else if (k === 'pick') app.pick = null; else if (k === 'dismiss') app.box = null;
+    else if (k === 'draw') { app.seenLog = S.T.logN; return act({ type: 'draw' }); } else if (k === 'pay') return act({ type: 'bet', stay: true }); else if (k === 'fold') return act({ type: 'bet', stay: false });
+    render();
+  }
+  function renderOverlay(v) {
+    let key = '', html = '', cls = 'overlay'; const T = app.T, b = T && T.bet, asked = b && inHand() && b.need.includes(ME) && !b.done.includes(ME);
+    if (v && app.coin) { key = 'coin' + app.coin.id; cls += ' light';
+      html = `<div class="coinbox" data-ov="coin">${app.coin.sets.map(s => { const h = s.flips.filter(Boolean).length; return `<div class="coinset"><div class="evwho">Coin flip · ${esc(s.label)}</div>
+        <div class="coins${s.flips.length > 3 ? ' many' : ''}">${s.flips.map(f => `<div class="coin ${f ? 'h' : 't'}"><div class="cf ch">H</div><div class="cf ct">T</div></div>`).join('')}</div>
+        <div class="coinres">${esc(s.note || (s.flips.length === 1 ? (h ? 'Heads' : 'Tails') : `${h} heads, ${s.flips.length - h} tails`))}</div></div>`; }).join('')}</div>`;
+    } else if (v && app.pick) { const pk = app.pick; key = 'pick' + pk.id; cls += ' light';
+      html = `<div class="coinbox pickbox" data-ov="pick"><div class="evwho">${pk.by === ME ? 'You take a card' : `${esc(seat(pk.by) ? seat(pk.by).name : '')} takes a card`}</div>
+        <div class="fan">${Array.from({ length: pk.n }, (_, i) => `<div class="fcard ${i === pk.slot ? 'picked' : ''}" style="--i:${i};--mid:${(pk.n - 1) / 2}"><div class="ff fback"></div>${i === pk.slot ? `<div class="ff ffront">${cardFace(pk.card)}</div>` : ''}</div>`).join('')}</div>
+        <div class="coinres">${esc(E.cardLabel(pk.card))}</div></div>`;
+    } else if (v && app.box) { const ev = app.box; key = 'box' + ev.id; cls += ' light';
+      if (!ev.up) { ev.up = 1; setTimeout(() => { if (app.box === ev) { app.box = null; render(); } }, pace(ev.by === ME ? 4500 : 7000)); }
+      html = `<div class="evbox" data-ov="dismiss"><div class="evwho">${esc(seat(ev.by) ? seat(ev.by).name : '')} attacks</div><div class="evicon">${ev.icon || '⚔️'}</div><div class="evtitle">${esc(ev.lines[0] || '')}</div>
+        ${ev.lines.slice(1).map(l => `<div class="evline">${esc(l)}</div>`).join('')}<button class="btn" data-ov="dismiss">OK</button></div>`;
+    } else if (asked && b.stage < 3) { const one = b.stage === 1, P = v.players[0]; key = `bet${T.hand}:${b.stage}`; cls += ' light';
+      html = `<div class="turnbox"><div class="evwho">Hand ${T.hand}${T.pot ? ` · ${T.pot} in the pot` : ''}</div><div class="big">${one ? 'See your Players?' : 'See your hand?'}</div>
+        ${one ? '<div class="evline">You are dealt 2 Players. Pay 1 coin to look at them.</div>' : `<div class="two">${Object.keys(P.chars).map(i => pcard(v, 0, i, 'big')).join('')}</div><div class="evline">Pay 1 more coin for 4 playing cards and 2 Activity cards.</div>`}
+        <button class="btn bigbtn" data-ov="pay">Pay 1 ${COIN}</button><button class="btn ghost" data-ov="fold">${one ? 'Sit this hand out' : 'Fold'}</button>${CLOCK}</div>`;
+    } else if (v && inHand() && needsDraw(v)) {
+      const P = v.players[0], full = P.hand.length >= E.HAND_LIMIT, empty = !v.deckCount && !v.discard.length;
+      const recap = T.log.filter(l => l.n > (app.seenLog || 0) && !l.m.startsWith(S.name + ' ') && !l.m.startsWith('===') && / uses .*!$| plays |knocked out|folds?\.$|out of the hand|retreats/.test(l.m)).slice(-8), notes = v.t.notes || [];
+      key = 'turn' + T.hand + ':' + v.turnNo;
+      html = `<div class="turnbox"><div class="big">It's your turn!</div>
+        ${recap.length ? `<div class="recap"><div class="evwho">Since your last turn</div>${recap.map(l => `<div class="evline">${esc(l.m)}</div>`).join('')}</div>` : ''}
+        ${notes.length ? `<div class="evwho" style="margin-top:10px">Start of your turn</div>${notes.map(l => `<div class="evline">${esc(l)}</div>`).join('')}` : ''}
+        ${v.turnNo === 1 ? `<div class="evline">You go first, so you can't attack this turn. Attach a card, then end your turn.</div>` : ''}
+        ${full ? `<div class="evline warn">Your hand is full (${E.HAND_LIMIT}/${E.HAND_LIMIT}), so you don't draw this turn. Play some cards!</div>` : empty ? '<div class="evline">There are no cards left to draw.</div>' : ''}
+        <button class="btn bigbtn" data-ov="draw">${full || empty ? 'Start turn' : 'Draw'}</button>${CLOCK}</div>`;
+    }
+    const o = $('#overlay'); if (key === app.ovKey) return;
+    app.ovKey = key; o.className = key ? cls : 'overlay hidden'; o.innerHTML = html; tick();
+    if (SFX) { if (key.startsWith('bet')) SFX.play('shuffle'); else if (key.startsWith('turn')) SFX.play('turn'); }
+  }
+
+  // ---------- drawing the table ----------
+  function foeCard(i, iid, size) { const P = app.all[i], c = P.chars[iid]; return c.cid ? pcard(against(i), 1, iid, size) : `<div class="pc small fdown" data-drop="pc:1:${iid}" aria-label="Face-down Player">${benchChips(c)}</div>`; }
+  function foesHtml() {
+    const T = app.T, ids = [1, 2, 3].filter(i => T.seats[i]);
+    const say = i => { const s = T.seats[i], P = app.all[i]; return !s.in ? 'waiting' : T.phase === 'bet' && T.bet.need.includes(i) ? (T.bet.done.includes(i) ? 'chosen ✓' : 'choosing…') : T.phase === 'arena' ? (P.ready ? 'ready ✓' : 'choosing…') : s.folded || s.out ? '' : null; };
+    const stamp = s => s.out ? '<div class="stamp">Out</div>' : s.folded ? '<div class="stamp">Folded</div>' : '';
+    if (ids.length === 1) { // one opponent: exactly the duel
+      const i = ids[0], s = T.seats[i], P = app.all[i], x = say(i);
+      return `<div class="side opp ${s.folded || s.out ? 'gone' : ''}"><div class="sidehead slim"><span>${esc(s.name)}: ${x || `hand ${P.handCount} · activities ${P.actsCount}`}</span></div>${P.arena || P.ko.length ? `<div class="arena-row">${P.arena ? foeCard(i, P.arena, 'big') : ''}<div class="bench"><span class="bench-label">${esc(s.name)}'s bench</span>${P.bench.concat(P.ko).map(j => foeCard(i, j, 'small')).join('')}</div></div>` : `<div class="foes" style="--n:1"><div class="foe"><div class="fc two">${s.paid ? Object.keys(P.chars).map(j => foeCard(i, j, 'small')).join('') : ''}</div></div></div>`}${stamp(s)}</div>`;
+    }
+    return `<div class="side opp"><div class="foes" style="--n:${ids.length || 1}">${ids.map(i => { const s = T.seats[i], P = app.all[i], x = say(i);
+      return `<div class="foe ${T.phase === 'play' && T.turn === i || (T.phase === 'done' && T.result.win === i) ? 'on' : ''} ${s.folded || s.out ? 'gone' : ''}"><b class="fn">${esc(s.name)}</b><div class="fs"><span>${x == null ? `hand ${P.handCount} · act ${P.actsCount}` : x}</span><span>${COIN}${s.coins}</span></div><div class="fc ${P.arena ? '' : 'two'}">${!s.paid ? '' : (P.arena ? [P.arena, ...P.bench, ...P.ko] : Object.keys(P.chars)).map(j => foeCard(i, j, 'small')).join('')}</div>${stamp(s)}</div>`; }).join('')}</div></div>`;
+  }
+  function betPrompt() {
+    const b = app.T.bet; if (!b || b.stage < 3 || !inHand()) return '';
+    if (!b.need.includes(ME) || b.done.includes(ME)) return '<div class="prompt"><h4>Waiting for the others to choose…</h4></div>';
+    return `<div class="prompt"><h4>${b.stage === 3 ? 'First knockout. Stay in?' : 'Someone is out. Stay in?'}</h4><div>${b.cost} coins to stay, with ${app.T.pot} in the pot. Everyone chooses at once. If you fold, you lose what you have put in.</div>
+      <div class="row"><button class="btn" ${on(() => act({ type: 'bet', stay: true }))}>Pay ${b.cost} ${COIN}</button><button class="btn alt" ${on(() => act({ type: 'bet', stay: false }))}>Fold</button></div></div>`;
+  }
+  function endBox() {
+    const T = app.T; if (T.phase !== 'done') return ''; const r = T.result, won = r.win === ME, broke = here() && seat(ME).coins < K.BUYIN;
+    return `<div class="box winner"><div class="logo">${r.win == null ? 'All folded' : won ? 'Victory!' : seat(ME) && seat(ME).in ? 'Defeat' : 'Hand over'}</div><p>${r.win == null ? `${r.pot} coins stay in the pot for the next hand.` : `${esc(T.seats[r.win] ? T.seats[r.win].name : '')} takes the pot: ${plural(r.pot, 'coin')}.`}</p>
+      ${broke ? `<p class="muted">You need ${K.BUYIN} coins to be dealt in.</p><button class="btn" ${on(() => { S.T.seats[ME].coins += 20; nextHand(); })}>Take 20 more practice coins</button>` : `<button class="btn" ${on(nextHand)}>Next hand</button>`}
+      <button class="btn ghost" ${on(here() ? getUp : sitDown)}>${here() ? 'Get up' : 'Sit down'}</button>${CLOCK}</div>`;
+  }
+  function save() { try { localStorage.setItem('motley-poker2', JSON.stringify(S)); } catch (e) { } }
+  // Other players act while your finger is down. Redrawing then would swallow the tap or the drag, so the redraw waits until you let go.
+  let held = false, stale = false;
+  document.addEventListener('pointerdown', () => { held = true; }, true);
+  for (const e of ['pointerup', 'pointercancel']) document.addEventListener(e, () => setTimeout(() => { held = false; if (stale) render(); }, 30), true);
+  function render() {
+    if (held && S.T && app.view) { stale = true; return; }
+    stale = false;
+    if (tipFor && !document.contains(tipFor)) hideTip();
+    save(); handlers = []; clearTimeout(app.autoTm);
+    if (!S.T) { app.view = null; app.T = null; renderOverlay(null); return room(); }
+    const v = makeView(), T = app.T, P = v.players[0], me = seat(ME), mine = inHand(), may = mine && mayActNow(v), t = v.t, first = v.turnNo === 1, playing = v.phase === 'play' && mine;
+    const ids = [...P.hand, ...P.acts].map(c => c.id); let newIds = app.prev && app.prev.hand === T.hand ? ids.filter(i => !app.prev.ids.has(i)) : [], dealt = ids.length && (!app.prev || app.prev.hand !== T.hand || !app.prev.ids.size);
+    app.prev = { hand: T.hand, ids: new Set(ids) }; if (!dealt) newIds.forEach(i => app.fresh.add(i));
+    const hand = handOrder('0:h', P.hand), acts = handOrder('0:a', P.acts), act2 = T.phase === 'play' ? T.seats[T.turn] : null, one = [1, 2, 3].filter(i => T.seats[i]);
+    const right = one.length === 1 ? T.seats[one[0]] : act2 && T.turn !== ME ? act2 : null;
+    let html = `<div class="topbar"><div class="who ${playing && T.turn === ME ? 'on' : ''}"><b>${esc(S.name)}</b><small>${COIN} ${me ? me.coins : S.purse}</small></div><div class="vs">pot<span class="potn">${T.pot || T.carry}</span></div>
+      <div class="who ${act2 && T.turn !== ME ? 'on' : ''}"><b>${right ? esc(right.name) : one.length + ' foes'}</b><small>${right ? `${COIN} ${right.coins}` : `hand ${T.hand}`}</small></div><button class="link menu" aria-label="Menu" ${on(menu)}>☰</button></div>`;
+    html += `${endBox()}<div class="board" data-drop="board">${foesHtml()}<div class="mid"><div class="deckpile" id="deckpile" title="Draw pile"><b>${v.deckCount}</b><span>deck</span></div><div class="logstrip" ${on(showLog)}>${T.log.slice(-4).map(l => logLine(l.m)).join('')}</div></div>`;
+    html += betPrompt() + (mine && (v.phase === 'setup' || (v.pending[0] && v.pending[0].player === 0)) ? renderPrompt(v) : '');
+    if (!here()) html += `<div class="prompt"><h4>You're watching.</h4><div>Sit down and you're dealt into the next hand.</div><button class="btn" style="margin-top:8px" ${on(sitDown)}>Sit down</button></div>`;
+    else if (T.phase !== 'done' && !mine) html += `<div class="prompt"><h4>${me.out ? 'Both your Players are out.' : me.folded ? 'You folded.' : "You're in from the next hand."}</h4><div class="row"><button class="btn" ${on(skip)}>Skip to the end</button><button class="btn alt" ${on(getUp)}>Get up</button></div></div>`;
+    if (P.arena || P.ko.length) html += `<div class="side mine"><div class="arena-row">${P.arena ? pcard(v, 0, P.arena, 'big') : ''}<div class="bench"><span class="bench-label">Your bench</span>${P.bench.map(i => pcard(v, 0, i, 'small')).join('')}${P.ko.map(i => pcard(v, 0, i, 'small')).join('')}${P.bench.some(i => P.chars[i].hid) ? '<span class="benchnote">Face down to everyone else</span>' : ''}</div></div></div>`;
+    html += '</div><div class="tray">';
+    if (playing && T.turn === ME && t.drawn !== false) html += CLOCK;
+    const ready = may && attackReady(v), playLeft = (!t.playUsed || t.extraAttach > 0) && P.hand.length > 0, nudge = may && !ready && !playLeft, yours = playing && T.turn === ME;
+    const info = !mine ? '' : v.phase === 'setup' ? (P.ready ? 'Waiting for the others…' : 'Choose your Arena Player above.') : v.phase !== 'play' ? '' : !yours ? `Waiting for ${esc(act2.name)}…` : !may ? '' : nudge ? (first ? "You go first, so there's no attack this turn. " : 'No attack ready. ') + 'End your turn when you are done.'
+      : (t.playUsed ? (t.extraAttach ? `Extra card play available (${t.extraAttach})` : 'Card play used') : 'Drag a card onto one of your Players to attach it') + (t.rage ? ` · Rage +${t.rage}` : '') + (first ? ' · No attack on the first turn' : '');
+    html += `<div class="actions"><button class="${ready ? 'primary' : ''}" ${may && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${first && yours ? '<small>not on turn 1</small>' : t.sleepBlocked && yours ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
+      <button ${may && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat</button>${may ? teleporters(v).map(i => `<button ${on(() => doTeleportIn(i))}>Teleport<small>${esc(E.def(P.chars[i]).name)}</small></button>`).join('') : ''}
+      <button ${may && E.hasDrawSet(P.hand) && !t.heartDraw ? on(doHeartDraw) : 'disabled'}>Draw</button><button class="${nudge ? 'go' : ''}" ${may ? on(() => confirmEnd()) : 'disabled'}>End turn</button></div><div class="playinfo">${info}</div>`;
+    html += `<div class="hand"><div class="hgrp" style="flex:${hgrpFlex(hand)}"><h5>Cards ${hand.length}/${E.HAND_LIMIT}${sortBtn(hand)}</h5><div class="cards">${hand.map(c => cardFace(c, (app.sel.has(c.id) ? 'sel ' : '') + (app.fresh.has(c.id) ? 'fresh' : ''), `data-drag="card:${c.id}" ${on(() => clickCard(c))}`)).join('') || `<span class="muted">${['bet', 'arena'].includes(T.phase) && T.turnNo === 0 ? 'Dealt after the second coin' : 'Empty'}</span>`}</div></div>
+      <div class="hgrp" style="flex:${hgrpFlex(acts)}"><h5>Activity ${acts.length}</h5><div class="cards">${acts.map(a => actFace(a, app.fresh.has(a.id) ? 'fresh' : '', `data-drag="act:${a.id}" ${on(() => tapAct(a, acts))}`)).join('') || '<span class="muted">None</span>'}</div></div></div></div>`;
+    const y = window.scrollY; $('#app').innerHTML = html; window.scrollTo(0, y); tick();
+    renderOverlay(v); if (dealt) flyIn(v, ids, true); else flyIn(v, newIds);
+    if (app.hits && app.box && !app.coin && !app.pick) { playHits(app.hits); app.hits = null; }
+    if (drag && drag.active) markTargets();
+    if (mine) scheduleAutoEnd();
+  }
+  function showLog() { openSheet(`<h3>Table log</h3><div class="logfull">${app.T.log.map(l => logLine(l.m)).join('')}</div><button class="btn ghost" ${son(closeSheet)}>Close</button>`); const p = $('#sheet .sheet-panel'); p.scrollTop = p.scrollHeight; }
+  function room() {
+    $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley Poker</h1><p class="tag" style="text-transform:none;letter-spacing:0;font-size:14px">Two Players each. The last one standing takes the pot.</p><div class="suits"><span>♠</span><span class="r">♥</span><span>♣</span><span class="r">♦</span></div>
+      <div class="box"><h3>Your name</h3><input id="pname" maxlength="16" value="${esc(S.name)}"><h3 style="margin-top:16px">Opponents</h3><div class="seg">${[1, 2, 3].map(n => `<button class="btn ${S.foes === n ? '' : 'alt'}" ${on(() => { S.foes = n; render(); })}>${n}</button>`).join('')}</div>
+      <button class="btn" ${on(openTable)}>Open a table</button><button class="btn ghost" ${on(rules)}>How it works</button></div><p class="muted">A test table against the computer. The coins are practice coins, not your real ones.</p></div>`;
+    $('#pname').oninput = e => { S.name = e.target.value.trim() || 'Player'; save(); };
+  }
+  function rules() { openSheet(`<h3>How it works</h3><ul><li><b>1 coin</b> to see your two Players.</li><li><b>1 more</b> to see your hand: 4 playing cards and 2 Activity cards.</li><li><b>2 more</b> to stay in after the first knockout.</li><li><b>3 more</b> to stay in once somebody has lost both Players.</li><li>Everyone bets at the same time. The last one in takes the pot.</li></ul>
+    <ul><li>Attacks hit everyone. The damage is split evenly, rounded up to the next 5.</li><li>Anything else an attack does hits everyone in full.</li><li>Steals pull a card from every opponent, face down. The thief takes one and the rest are discarded.</li><li>You have ${TURN} seconds. Miss a turn and it just ends. Miss a bet and you fold.</li><li>Benched Players stay face down until they enter the Arena.</li></ul><p>Everything else is a normal duel.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); }
+  function menu() { openSheet(`<h3>Table</h3><button class="opt" ${son(here() ? getUp : sitDown)}>${here() ? 'Get up from the table' : 'Sit down'}</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { S.clock = !S.clock; left = TURN; save(); tick(); menu(); })}>${TURN} second timer: ${S.clock ? 'on' : 'off'}</button><button class="opt" ${son(() => { S.fast = !S.fast; save(); menu(); })}>Computer players: ${S.fast ? 'fast' : 'normal speed'}</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="opt" ${son(() => { if (seat(ME)) S.purse = seat(ME).coins; closeSheet(); S.T = null; app.coin = app.pick = app.box = null; render(); })}>Close this table</button><button class="btn ghost" ${son(closeSheet)}>Back to the table</button>`); }
+
+  // ---------- icons: the same swap emoji.js does ----------
+  const keys = Object.keys(ICON_MAP).sort((a, b) => b.length - a.length), RE = new RegExp(keys.map(k => Array.from(k).map(c => c + '\ufe0f?').join('')).join('|'), 'gu');
+  function swap(n) { const t = n.nodeValue; if (!t || !n.parentNode || /^(SCRIPT|STYLE|INPUT|TITLE)$/.test(n.parentNode.nodeName)) return; RE.lastIndex = 0; if (!RE.test(t)) return; RE.lastIndex = 0;
+    const f = document.createDocumentFragment(); let at = 0, m; while ((m = RE.exec(t))) { if (m.index > at) f.appendChild(document.createTextNode(t.slice(at, m.index))); const c = ICON_MAP[m[0].replace(/\ufe0f/g, '')], i = document.createElement('img'); i.className = 'emo'; i.alt = m[0]; i.draggable = false; i.src = ICON_DATA[c] || '../emoji/' + c + '.webp'; f.appendChild(i); at = m.index + m[0].length; }
+    if (at < t.length) f.appendChild(document.createTextNode(t.slice(at))); n.parentNode.replaceChild(f, n); }
+  function walk(r) { if (r.nodeType === 3) return swap(r); if (r.nodeType !== 1) return; const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT), l = []; let n; while ((n = w.nextNode())) l.push(n); l.forEach(swap); }
+  new MutationObserver(ms => ms.forEach(m => m.type === 'characterData' ? swap(m.target) : m.addedNodes.forEach(walk))).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+  function boot(d) { let was = d && d.foes ? d : null; if (!was) try { was = JSON.parse(localStorage.getItem('motley-poker2')); } catch (e) { } if (was && was.foes) S = Object.assign(S, was); if (S.T && S.T.v !== 1) S.T = null; if (S.T) { app.fx = S.T.fx ? S.T.fx.id : 0; app.logN = S.T.logN; app.seenLog = S.T.logN; } render(); }
+  const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => S);
+  if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
+  window.__poker = { get S() { return S; }, app, render };
+})();

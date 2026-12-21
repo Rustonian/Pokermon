@@ -247,7 +247,7 @@
     for (const c of Object.values(s.P.chars)) c.owner = 0;
     lines.forEach(l => say(T, l));
     T.pending = [];
-    const ev = { kind: 'attack', seat: p, icon: def(me).icon, title: own.effect === 'mimic' ? `${own.name}: ${atk.name}` : atk.name, who: short(M), coins: flips, hits, lines };
+    const ev = { kind: 'attack', seat: p, icon: def(me).icon, title: own.effect === 'mimic' ? `${own.name}: ${atk.name}` : atk.name, who: short(M), src: M.iid, coins: flips, hits, lines };
     const alive = foesOf(T, p).filter(q => standing(T.seats[q].P).length);
     if (alive.length && ctx && !charged) {
       const n0 = T.logN;
