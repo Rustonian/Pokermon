@@ -5322,10 +5322,10 @@
       : `Friendly: only the first game you and ${O} start each day counts on the leaderboard. This one stays a friendly even if it runs past midnight. The next one you start tomorrow (from midnight Central) is ranked.`;
     return `<span class="rkd ${c ? '' : 'off'}" role="img" aria-label="${tip}" data-tip="${tip}">🏆</span>`;
   }
-  // coins for a game (section 16): ranked win 2, ranked loss 1, unranked win 1; a forfeit pays only a ranked winner (1)
+  // coins for a game (section 16): ranked win 5, ranked loss 2, unranked 1 each; a forfeit pays only a ranked winner (1)
   function gameCoins(v, ranked) {
     const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || ''), won = v.winner === v.me;
-    const n = gaveUp ? (won && ranked ? 1 : 0) : ranked ? (won ? 2 : 1) : (won ? 1 : 0);
+    const n = gaveUp ? (won && ranked ? 1 : 0) : ranked ? (won ? 5 : 2) : 1;
     return n ? ` 🪙 +${n} coin${n === 1 ? '' : 's'}.` : '';
   }
   function rankNote(v) {
@@ -5535,8 +5535,8 @@
     return n.some(x => x) || host ? `<p class="muted">${n.some(x => x) ? `Coins for the top three: ${coinTxt(n[0])} · ${num(n[1])} · ${num(n[2])}.` : ''}${host}</p>` : '';
   }
   // ---------- coins and crest pieces ----------
-  // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 2 for a ranked win and 1 for a ranked
-  // loss (their first game against that player today), 1 for an unranked win (a later game that day); a forfeit pays only
+  // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 5 for a ranked win and 2 for a ranked
+  // loss (their first game against that player today), 1 for an unranked game, win or lose (a later game that day); a forfeit pays only
   // a ranked winner, 1. Also 5 for hosting a tournament that fills, and a tournament's prizes by place.
   // Everyone starts with the starter crest pieces; badge symbols come with their badge (CR.SYMBOL_BADGE).
   // There is no separate shop: locked pieces are bought by tapping them on the crest page (showCrest).
@@ -5602,8 +5602,8 @@
   function coinRulesHtml() {
     return `<p class="step">Earning coins</p>
       <ul class="earn"><li>🪙 10 to start with, for every new player</li>
-        <li>🪙 2 for a ranked win, 1 for a ranked loss</li>
-        <li>🪙 1 for a friendly win (a later game against the same player that day)</li>
+        <li>🪙 5 for a ranked win, 2 for a ranked loss</li>
+        <li>🪙 1 each for a friendly, win or lose (a later game against the same player that day)</li>
         <li>🪙 1 for a ranked win by forfeit. Forfeiting, or a friendly won by forfeit, earns nothing.</li>
         <li>🪙 5 for hosting a tournament that fills up</li>
         <li>🪙 Prizes for the top three in a tournament, set by each tournament</li>

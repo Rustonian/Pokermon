@@ -57,11 +57,12 @@ begin
         if public.match_ranked(p_game) then            -- a forfeit: 1 to the winner of a ranked game, nothing otherwise
           perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
         end if;
-      elsif public.match_ranked(p_game) then           -- ranked (the pair's first game today): 2 to the winner, 1 to the loser
-        perform public.coin_give((select winner from public.matches where game_id = p_game), 2, 'win', p_game::text);
-        perform public.coin_give((select loser from public.matches where game_id = p_game), 1, 'loss', p_game::text);
-      else                                             -- unranked (a later game that day): 1 to the winner
+      elsif public.match_ranked(p_game) then           -- ranked (the pair's first game today): 5 to the winner, 2 to the loser
+        perform public.coin_give((select winner from public.matches where game_id = p_game), 5, 'win', p_game::text);
+        perform public.coin_give((select loser from public.matches where game_id = p_game), 2, 'loss', p_game::text);
+      else                                             -- unranked (a later game that day): 1 to each player
         perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
+        perform public.coin_give((select loser from public.matches where game_id = p_game), 1, 'loss', p_game::text);
       end if;
     exception when others then null;                   -- nor a coin problem
     end;

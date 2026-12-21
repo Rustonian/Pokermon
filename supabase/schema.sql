@@ -193,11 +193,12 @@ begin
         if public.match_ranked(p_game) then            -- a forfeit: 1 to the winner of a ranked game, nothing otherwise
           perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
         end if;
-      elsif public.match_ranked(p_game) then           -- ranked (the pair's first game today): 2 to the winner, 1 to the loser
-        perform public.coin_give((select winner from public.matches where game_id = p_game), 2, 'win', p_game::text);
-        perform public.coin_give((select loser from public.matches where game_id = p_game), 1, 'loss', p_game::text);
-      else                                             -- unranked (a later game that day): 1 to the winner
+      elsif public.match_ranked(p_game) then           -- ranked (the pair's first game today): 5 to the winner, 2 to the loser
+        perform public.coin_give((select winner from public.matches where game_id = p_game), 5, 'win', p_game::text);
+        perform public.coin_give((select loser from public.matches where game_id = p_game), 2, 'loss', p_game::text);
+      else                                             -- unranked (a later game that day): 1 to each player
         perform public.coin_give((select winner from public.matches where game_id = p_game), 1, 'win', p_game::text);
+        perform public.coin_give((select loser from public.matches where game_id = p_game), 1, 'loss', p_game::text);
       end if;
     exception when others then null;                   -- nor a coin problem
     end;
@@ -2258,9 +2259,10 @@ grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 -- 16. Coins and the merchant ------------------------------------------------------------
 -- Coins buy crest pieces from the merchant (looks only) and decks to deal (section 34).
 -- Earning (each one paid once, so running anything twice never pays twice):
---   win    2 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
+--   win    5 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
 --          1 coin for an unranked win (a later game that day); nothing if the other player forfeited (report_match)
---   loss   1 coin for a ranked loss; nothing for forfeiting or for an unranked loss (report_match)
+--   loss   2 coins for a ranked loss, 1 for an unranked loss; nothing for forfeiting (report_match)
+--          Before the Dec 26 2026 release: ranked win 2, ranked loss 1, unranked win 1, unranked loss nothing. No back pay.
 --          Games before Dec 9 2026 paid 1 per ranked win only. Games against Tavern Regulars and tournament games pay nothing.
 --   host   5 coins to a tournament's host when it fills (tourney_start)
 --   place  a tournament's prizes by place, set per tournament in tourneys.prizes (tourney_prizes)
