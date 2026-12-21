@@ -6296,6 +6296,7 @@
     added: [],   // new Players go here as ['player_id', "one-line pitch"]
     roster: [],  // renames, class moves, departures
     rest: [
+      [null, "<b>New ways to play.</b> Pick 3: you both choose your 3 Players at the same time, and you can both have the same one. Hearts are wild: a heart attached to a Player counts as its suit. Pick 5 is gone.", '🎲'],
       [null, "<b>Some Players were adjusted.</b> Matchups should be closer now. Check your favorites before your next duel.", '⚖️'],
     ],
   };
