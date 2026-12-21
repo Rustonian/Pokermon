@@ -66,7 +66,7 @@
     dice:   { name: 'Three Rolls', art: '1f3b2', how: 'sum', rule: 'Stack ten chips on the numbers in secret. Three rolls. Every time your number hits, it pays.' },
     bj:     { name: 'Twenty-One', art: '1f417', how: 'sum', rule: 'Ten chips, three hands against the War Orc. Most chips wins.' },
     hilo:   { name: 'Higher or Lower', art: '1f409', how: 'sum', rule: 'Everyone guesses on the same card. Bank your streak before you bust.' },
-    poker:  { name: 'Five Card Showdown', art: '1f0cf', how: 'best', rule: 'Swap what you want, then rob someone or guard your hand. The Jester is wild.' },
+    poker:  { name: 'Five Card Showdown', art: '1f0cf', how: 'best', rule: 'Swap what you want, then rob someone or keep your hand as it is. The Jester is wild.' },
     pot:    { name: "Potluck Hold'em", art: '1f372', how: 'best', rule: 'You get three cards. Throw one in the middle for everyone to share. Best hand wins.' },
     golf:   { name: 'Tavern Golf', art: '1f3af', how: 'sum', rule: 'Four cards, two of them a mystery. Swap to improve. Two of a kind cancel out. Lowest score wins.' },
     goblin: { name: 'Greedy Goblin', art: '1f47a', how: 'sum', rule: 'Keep rolling to add points, or bank them. Roll a 1 and the Goblin takes the lot.' },
@@ -286,16 +286,17 @@
     const high = Math.max(...h.map(c => c.r)), pairs = h.some(c => c.r && n[c.r] > 1);
     return h.map((c, i) => c.s === 'J' || n[c.r] > 1 || (!pairs && c.r === high) ? -1 : i).filter(i => i >= 0);
   }
-  // steal[i]: whom i robs, or null to guard. Everyone grabs at once from the five cards their victim holds after the swap.
-  // A guarded hand cannot be robbed. Robbed more than once: draw back up to five. Six cards: the best five count.
+  // steal[i]: whom i robs, or null to keep your hand. Everyone grabs at once from the five cards their victim holds after
+  // the swap. Keeping does not protect you. Left with fewer than five: draw back up to five. Six cards: the best five count.
   function stealAll(hands, steal, d, rnd) {
     const out = hands.map(h => h.slice()), drew = [0, 0, 0, 0];
-    const took = seats.map(i => steal[i] === null || steal[steal[i]] === null ? null : out[steal[i]].splice(int(rnd, out[steal[i]].length), 1)[0]);
+    const took = seats.map(i => steal[i] === null ? null : out[steal[i]].splice(int(rnd, out[steal[i]].length), 1)[0]);
     seats.forEach(i => { if (took[i]) out[i].push(took[i]); });
     seats.forEach(i => { while (out[i].length < 5) { out[i].push(d.pop()); drew[i]++; } });
     return { hands: out, took, drew };
   }
-  const botSteal = (rnd, i, h) => { const c = bestHand(h).cat; return rnd() < (c >= 3 ? 0.85 : c === 2 ? 0.45 : c === 1 ? 0.12 : 0) ? null : pick(rnd, seats.filter(j => j !== i)); };
+  // a sixth card can only help, so computers always rob
+  const botSteal = (rnd, i) => pick(rnd, seats.filter(j => j !== i));
 
   // Potluck Hold'em: the best five of your two cards and the five in the middle
   function best7(cards) { let b = { v: -1 }; const n = cards.length; const go = (from, take) => { if (take.length === 5) { const r = rank5(take); if (r.v > b.v) b = { v: r.v, cat: r.cat, name: r.name, cards: take }; return; } for (let i = from; i <= n - (5 - take.length); i++) go(i + 1, take.concat(cards[i])); }; go(0, []); return b; }

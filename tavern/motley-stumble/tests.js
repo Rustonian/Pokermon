@@ -64,7 +64,7 @@ for (let i = 0; i < 3000; i++) {
   const d = L.shuffle(rnd, L.deck(true)), h = L.seats.map(() => d.splice(0, 5)), who = L.seats.map(k => rnd() < .3 ? null : (k + 1 + L.int(rnd, 3)) % 4);
   const s = L.stealAll(h, who, d, rnd), all = s.hands.flat().concat(d).map(c => c.r + c.s);
   ok(all.length === 53 && new Set(all).size === 53, 'no card lost or doubled in the steal'); ok(s.hands.every(x => x.length === 5 || x.length === 6), 'five or six cards after the steal');
-  who.forEach((w, k) => { if (w === null) ok(h[k].every(c => s.hands[k].includes(c)), 'a guarded hand is safe'); });
+  who.forEach((w, k) => { if (w === null) ok(!s.took[k], 'keeping takes nothing'); }); ok(s.hands.every(x => x.length >= 5), 'everyone ends with five or more');
 }
 ok(L.best7(C('AC AS 2D 3H 4C AD AH')).name === 'Four Aces' && L.best7(C('2C 5C 9C KC 3D 4H TC')).name === 'Flush, King high' && L.botThrow(C('AC 2D AS')) === 1, "Potluck Hold'em hands");
 { const C2 = x => x.split(' ').map(y => ({ r: '23456789TJQKA'.indexOf(y[0]) + 2, s: y[1] })), b = (h, p) => L.best7(C2(h).concat(C2(p)));
