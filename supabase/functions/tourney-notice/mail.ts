@@ -2,7 +2,7 @@
 // row of tourney_notice_due() and give back an email ({ subject, html, text }) or a push payload for the service worker (sw.js).
 export type Due = { tourney: string; user_id: string; kind: string; ref: string; email: boolean; push: boolean; data: Record<string, unknown> };
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const MODE: Record<string, string> = { random: 'Classic', pick: 'Pick 5', pick3: 'Pick 3' };
+const MODE: Record<string, string> = { random: 'Classic', pick: 'Pick 5', pick3: 'Pick 3', wild: 'Hearts are wild' };
 const hourText = (h: number) => (h % 24 === 0 ? 'midnight' : h === 12 ? 'noon' : (h % 12) + (h < 12 ? ' AM' : ' PM'));
 const dayName = (ymd: string) => new Date(Date.parse(ymd + 'T12:00:00Z')).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 const place = (n: number) => ['', 'first', 'second', 'third', 'fourth'][n] || 'a paid';

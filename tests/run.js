@@ -98,7 +98,7 @@ function invariants(st, where) {
 }
 
 function whoMoves(st) {
-  if (st.phase === 'draft') return st.draft.turn;
+  if (st.phase === 'draft') return E.toDraft(st, 0) ? 0 : 1;
   if (st.phase === 'setup') return st.players[0].ready ? 1 : 0;
   const pd = st.pending.find(x => x.type !== 'promote' || !st.players[x.of != null ? x.of : x.player].arena);
   return pd ? pd.player : st.turn;
@@ -124,6 +124,7 @@ function randomMove(st, p, rng) {
     () => ({ type: 'activity', actId: act(), iid: pick(rng() < 0.5 ? mine : theirs), to: pick(P.bench), cardId: card(), cardIds: [card(), card()] }),
     () => ({ type: 'promote', iid: pick(rng() < 0.5 ? mine : theirs) }),
     () => ({ type: 'setupPick', iid: pick(mine) }), () => ({ type: 'draftPick', cid: st.draft && pick(st.draft.pool) }),
+    () => ({ type: 'draftTeam', cids: st.draft && [0, 1, 2].map(() => pick(st.draft.pool)).slice(0, rng() < 0.9 ? 3 : 2) }),
     () => ({ type: 'discardDown', cardIds: [card()] }), () => ({ type: 'crystalPick', cardId: card() }), () => ({ type: 'mapPick', cardId: card(), actK: 'potion' }),
   ];
   return pick(all)();
@@ -161,8 +162,8 @@ function playGame(tag, seed, opts, chaos, reload) {
   return st && st.phase === 'over' ? st.turnNo : null;
 }
 
-const MODES = [['Classic', {}], ['Pick 5', { teams: 'pick' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }],
-  ['Space Bar', { space: true }], ['Space Bar Pick 5', { space: true, teams: 'pick' }], ['Space Bar Pick 3', { space: true, teams: 'pick3' }]];
+const MODES = [['Classic', {}], ['Hearts are wild', { teams: 'wild' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }],
+  ['Space Bar', { space: true }], ['Space Bar hearts are wild', { space: true, teams: 'wild' }], ['Space Bar Pick 3', { space: true, teams: 'pick3' }]];
 function batch(title, count, chaos, reload) {
   const t0 = Date.now(); let turns = 0, done = 0, seed = 1;
   for (const [name, opts] of MODES) for (let i = 0; i < count; i++) { const t = playGame(`${title} / ${name}`, seed++, opts, chaos, reload); if (t != null) { turns += t; done++; } }
@@ -177,6 +178,42 @@ function rules() {
     while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
     return { st, rng, p: st.turn };
   };
+  // Pick 3: both teams at once and hidden, the same Player on both sides, and the challenger's copy in its second color
+  for (const o of [{}, { space: true }, { xmas: true }]) for (const chal of [0, 1]) {
+    const W = 'rule: Pick 3', rng = seeded(7 + chal), st = E.newGame(['A', 'B'], rng, { teams: 'pick3', ...o }), pool = st.draft.pool.slice(); if (chal) st.chal = 1;
+    const t0 = pool.slice(0, 3), t1 = [pool[0], pool[4], pool[5]], go = (p, cids) => E.apply(st, p, { type: 'draftTeam', cids }, rng);
+    ok(E.drafting(st) === 2, W, 'both players should be choosing at the start');
+    for (const bad of [null, [], pool.slice(0, 2), pool.slice(0, 4), [pool[0], pool[0], pool[1]], [pool[0], pool[1], 'nobody']]) ok(!!go(1, bad), W, 'took a bad team: ' + JSON.stringify(bad));
+    ok(!go(1, t1) && E.drafting(st) === 0 && !!go(1, t0), W, 'seat 1 could not go first, or chose twice');
+    const seen = JSON.stringify(E.viewFor(st, 0)); ok(E.viewFor(st, 0).draft.picks[1] === true && !Object.keys(E.viewFor(st, 0).players[1].chars).length && !seen.includes(JSON.stringify(t1)), W, 'the other team can be seen before yours is in');
+    ok(!go(0, t0) && st.phase === 'setup' && E.drafting(st) === null, W, 'the game did not go on once both teams were in');
+    const c = [0, 1].map(p => st.players[p].chars['p' + p + '_' + pool[0]]);
+    ok(c.every(x => x && x.twin) && !!c[chal].alt && !c[1 - chal].alt, W, "the second color is not on the challenger's copy");
+    ok(E.def(c[chal]).icon !== E.def(c[1 - chal]).icon && E.def(c[chal]).icon.includes('\u{1F501}') && E.def(c[chal]).hp === E.def(c[1 - chal]).hp && E.shortName(c[0]) !== E.shortName(c[1]), W, 'the two copies cannot be told apart, or play differently');
+    ok(st.players.every(P => Object.values(P.chars).filter(x => x.twin || x.alt).length === 1), W, 'a Player only one side has was marked');
+  }
+  // every Player that can be dealt has a second color
+  {
+    const map = JSON.parse(/var MAP = (\{.*?\});/.exec(fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'))[1]), marks = Object.keys(map).filter(k => k.endsWith('\u{1F501}')).sort((a, b) => b.length - a.length);
+    for (const o of [{}, { space: true }, { xmas: true }]) for (const d of E.poolFor(o)) { let t = E.altIcon(d.icon).replace(/\ufe0f/g, ''); for (const k of marks) t = t.split(k).join(''); ok(!t, 'second colors', `${d.name} has no second color: add it to tools/alt-icons.py`); }
+  }
+  // drafts saved before Dec 20 still finish by taking turns, and a new game that asks for Pick 5 is dealt as Classic
+  for (const size of [5, 3]) {
+    const rng = seeded(size), st = E.newGame(['A', 'B'], rng, { teams: 'pick3' }); st.teams = size === 5 ? 'pick' : 'pick3'; st.size = size; st.draft = { pool: st.draft.pool, turn: 1, size };
+    let n = 0; while (st.phase === 'draft' && n++ < 20) { const p = whoMoves(st); ok(p === st.draft.turn && !E.apply(st, p, AI.next(st, p), rng), 'old drafts', 'a turn by turn draft got stuck'); }
+    ok(st.phase === 'setup' && n === size * 2 && st.players.every(P => Object.keys(P.chars).length === size), 'old drafts', 'a turn by turn draft did not finish');
+  }
+  { const st = E.newGame(['A', 'B'], seeded(3), { teams: 'pick' }); ok(st.phase === 'setup' && st.teams === 'random' && st.size === 5, 'Pick 5', 'a new Pick 5 game is not dealt as Classic'); }
+  // Hearts are wild: an attached heart is the Player's own suit, for its pips, its discards and a suited run. In Classic it is not
+  for (const teams of ['wild', 'random']) {
+    const W = 'rule: Hearts are wild', wild = teams === 'wild', st = E.newGame(['A', 'B'], seeded(5), { teams }), all = st.players.flatMap(P => Object.values(P.chars));
+    ok(st.teams === teams && all.every(c => !!c.w === wild), W, 'the mode is not on every Player');
+    const c = all[0]; c.cid = 'wizard'; const card = (r, s) => ({ id: r + s, r, s });
+    c.energy = [card('8', 'H'), card('5', 'D'), card('9', 'S')]; let e = E.energyTotals(c);
+    ok(e.total === 22 && e.cls === (wild ? 13 : 5), W, `an 8 of hearts and a 5 of diamonds count as ${e.cls} diamonds`);
+    ok(E.payable(c, { discardClass: true }).length === (wild ? 2 : 1), W, 'hearts pay a class discard wrongly');
+    c.energy = [card('5', 'D'), card('6', 'H'), card('7', 'D')]; ok(E.handOf(c).run && E.handOf(c).sflush === wild, W, 'a heart in a suited run counts wrongly');
+  }
   // one retreat per turn: Retreat, the Mage's Teleport and a Teleport Scroll all share it
   {
     const { st, rng, p } = start(12); const P = st.players[p];
@@ -626,7 +663,9 @@ console.log(`  Version numbers agree: ${v}`);
       h.update(code + '\0'); h.update(pic);
       ok(fs.existsSync(one) && fs.readFileSync(one).equals(pic), 'icons', `emoji/${code}.webp is not the picture in icons.pack: run python3 tools/icon-pack.py`);
     }
-    const want = [...new Set(Object.values(map))].sort().join(), fp = h.digest('hex').slice(0, 10);
+    const alts = [...new Set(Object.values(map))].filter(c => c.endsWith('-alt')); // second colors load one by one, outside the pack
+    for (const c of alts) ok(fs.existsSync(path.join(ROOT, 'emoji', c + '.webp')), 'icons', `emoji/${c}.webp is missing: run python3 tools/icon-pack.py`);
+    const want = [...new Set(Object.values(map))].filter(c => !alts.includes(c)).sort().join(), fp = h.digest('hex').slice(0, 10);
     const asked = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var PACK = '([0-9a-f]+)'/) || [])[1];
     ok(at === buf.length && head.f.map(f => f[0]).sort().join() === want, 'icons', 'icons.pack does not hold the icons in emoji.js: run python3 tools/icon-pack.py');
     ok(fp === head.h && fp === asked, 'icons', 'the icon fingerprint in emoji.js is not the one of icons.pack: run python3 tools/icon-pack.py');
@@ -779,7 +818,7 @@ rules();
     const reg = E.newGame(['A', 'B'], seeded(s), {});
     ok(!reg.xmas && reg.players.every(P => Object.values(P.chars).every(c => !c.x && !D.PLAYERS.find(p => p.id === c.cid).event && E.def(c) === E.BY_ID[c.cid])), 'Christmas deck', `seed ${s}: a Classic game was touched by the Christmas deck`);
   }
-  for (const teams of ['pick', 'pick3']) { // a drafted Player is marked too
+  for (const teams of ['wild', 'pick3']) { // a drafted Player is marked too
     const rng = seeded(5); Math.random = rng; const st = E.newGame(['A', 'B'], rng, { teams, xmas: true });
     while (st.phase === 'draft') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
     ok(st.players.every(P => Object.values(P.chars).every(c => c.x === 1)), 'Christmas deck', teams + ': a drafted Player is not marked as Christmas');
@@ -840,7 +879,7 @@ rules();
     const m = cre.exec(t.replace(xre, ' ')); ok(!m && !/undefined|\{(me|them|a|b|n)\}/.test(t), 'Christmas deck', `${where}: a Classic name or a blank in "${t}"`); };
   for (let s = 1; s <= 120 && problems.length < 40; s++) {
     const rng = seeded(9000 + s); Math.random = rng;
-    const st = E.newGame(['Avery', 'Blake'], rng, { xmas: true, teams: s % 4 === 0 ? 'pick' : undefined });
+    const st = E.newGame(['Avery', 'Blake'], rng, { xmas: true, teams: s % 4 === 0 ? 'pick3' : undefined });
     for (let i = 0; i < 4000 && st.phase !== 'over'; i++) {
       const p = whoMoves(st), err = E.apply(st, p, AI.next(st, p), rng);
       if (err) { fail('Christmas deck', `game ${s}: the computer's move was refused: ${err}`); break; }
@@ -1059,7 +1098,7 @@ rules();
   const badAct = new RegExp('(?:^|[^A-Za-z])(' + D.ACTIVITIES.map(a => a.name).join('|') + ')(?![A-Za-z])');
   let lines = 0; const seen = new Set();
   for (let s = 1; s <= 150 && problems.length < 40; s++) {
-    const rng = seeded(5000 + s); Math.random = rng; const st = E.newGame(['Avery', 'Blake'], rng, { space: true, teams: s % 4 ? undefined : 'pick' });
+    const rng = seeded(5000 + s); Math.random = rng; const st = E.newGame(['Avery', 'Blake'], rng, { space: true, teams: s % 4 ? undefined : 'pick3' });
     for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); E.apply(st, p, AI.next(st, p), rng); for (const l of st.log) if (!seen.has(l)) { seen.add(l); lines++; const t = l.replace(/\u0001\d/, ''); ok(!bad.test(t) && !badAct.test(t) && !/undefined|NaN|\[object/.test(t), T, `"${t}"`); } }
     ok(st.sum && st.sum.deck === 'space' && st.sum.roster.length === 36, T, 'the summary does not name the deck');
   }
