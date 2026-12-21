@@ -979,7 +979,7 @@
   function getUp() { closeSheet(); S.purse = seat(ME).coins; S.start = seat(ME).start; S.wins = seat(ME).wins; go(ME, { type: 'stand' }); }
   function sitDown() { closeSheet(); if (S.purse < K.BUYIN) { S.start = (S.start || 0) + 20 - S.purse; S.purse = 20; } const e = go(ME, sitting()); if (e) toast(e); }
   function skip() {
-    let T = S.T, n = 0; while (T.phase !== 'done' && n++ < 4000) { const p = T.phase === 'bet' ? T.bet.need.find(i => T.bet.pick[i] == null) : T.turn; let r = K.apply(T, p, K.bot(T, p)); if (r.err) r = K.apply(T, p, { type: 'endTurn' }); if (r.err) r = K.apply(T, p, { type: 'timeout' }); if (r.err) break; T = r.T; }
+    let T = S.T, n = 0; while (T.phase !== 'done' && n++ < 4000) { const p = T.phase === 'bet' ? T.bet.need.find(i => T.bet.pick[i] == null) : T.phase === 'arena' ? K.active(T).find(i => !T.seats[i].P.ready) : T.turn; let r = K.apply(T, p, K.bot(T, p)); if (r.err) r = K.apply(T, p, { type: 'endTurn' }); if (r.err) r = K.apply(T, p, { type: 'timeout' }); if (r.err) break; T = r.T; }
     S.T = T; app.fx = T.fx ? T.fx.id : 0; app.coin = app.pick = app.box = null; app.strip = null; app.betN = T.lastBet ? T.lastBet.n : 0; app.logN = T.logN; T.seats.forEach((s, i) => { app.outs[T.hand + ':' + i] = 1; }); app.fly = []; bank(); render();
   }
 
