@@ -44,7 +44,7 @@
     if (def(target).armor) d -= def(target).armor; // Volcano's Rock Solid
     if (!inArena) d -= E.benchSum(st.players[target.owner], 'benchArmor'); // Hunchback's Sanctuary
     const bd = E.bonded(st.players[target.owner], target); if (bd) d -= bd.armor; // Command Ship, Destiny
-    return Math.max(0, d);
+    return Math.max(0, E.share(st, d)); // split between the opponents at a poker table
   }
 
   function bestAttack(st, p) {
