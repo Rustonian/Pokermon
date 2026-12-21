@@ -183,11 +183,12 @@ function between(S: Any, c: Ctx, lines: Line[]) {
 }
 
 // ---------- what one person may see ----------
-export function view(S: Any, uid: string | null, now: number) {
-  const me = uid ? at(S, uid) : -1, T = K.viewFor(S.T, me);
+export function view(S: Any, uid: string | null, now: number, wallet?: number) {
+  const me = uid ? at(S, uid) : -1, T = K.viewFor(S.T, me), H = S.T.phase === 'wait' ? null : S.H, real = !!(H && H.real), practice = !!(H && !H.real);
+  T.actDeckN = S.T.actDeck.length;
   delete T.first; // nobody needs it before the hand starts
-  T.seats.forEach((s: Any, i: number) => { if (!s) return; const w = S.who[i]; s.uid = w ? w.uid : null; s.reg = !!(w && w.reg); s.net = w ? S.net[w.uid] || 0 : 0; if (i !== me) { delete s.coins; delete s.start; } }); // a player's coins are their own business
-  return { T, me, size: S.opt.size, regulars: S.opt.regulars, by: S.opt.by, counts: !!(S.H && S.H.real && !S.H.done), waiting: waiting(S), queue: S.queue.map((q: Any) => q.name), queued: !!uid && S.queue.some((q: Any) => q.uid === uid),
+  T.seats.forEach((s: Any, i: number) => { if (!s) return; const w = S.who[i]; s.uid = w ? w.uid : null; s.reg = !!(w && w.reg); s.net = w ? S.net[w.uid] || 0 : 0; if (i !== me && !practice) { delete s.coins; delete s.start; } }); // a player's coins are their own business
+  return { T, me, size: S.opt.size, regulars: S.opt.regulars, by: S.opt.by, real, practice, wallet, buyin: K.BUYIN, waiting: waiting(S), queue: S.queue.map((q: Any) => q.name), queued: !!uid && S.queue.some((q: Any) => q.uid === uid),
     left: S.clock == null ? null : Math.max(0, Math.min(TURN, S.clock - now)), next: idle(S) && S.next && seated(S).length + S.queue.length >= 2 ? Math.max(0, S.next - now) : null,
     regIn: idle(S) && S.opt.regulars && empty(S).length ? Math.max(0, S.reg - now) : null, closed: !!S.closed };
 }

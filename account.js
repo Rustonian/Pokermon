@@ -326,6 +326,13 @@
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
   A.tourneyLeave = async slug => { const { error } = await sb.rpc('tourney_leave', { p_slug: slug }); if (error) fail(error); };
   // player-hosted tournaments (section 36 of schema.sql; a hidden feature until it is opened)
+  // Motley Poker (section 38 of schema.sql, a hidden feature): the open tables, and opening one. The table itself is the page /poker/
+  A.pokerList = async () => { const { data, error } = await sb.rpc('poker_list'); if (error) fail(error); return data || []; };
+  A.pokerOpen = async (size, regulars) => {
+    const { data, error } = await sb.functions.invoke('poker-table', { body: { act: 'open', size, regulars } });
+    if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (e) { } throw new Error(m || "Can't reach the server. Check your connection."); }
+    return data;
+  };
   A.tourneyList = async () => { const { data, error } = await sb.rpc('tourney_list'); if (error) fail(error); return data || []; };
   A.tourneyMark = async (ids, dismiss) => { const { error } = await sb.rpc('tourney_mark', { p_ids: ids, p_dismiss: !!dismiss }); if (error) fail(error); };
   A.tourneyHost = async o => { const { data, error } = await sb.rpc('tourney_host', { p_name: o.name, p_teams: o.teams, p_format: o.format, p_fee: o.fee, p_start: o.start, p_visibility: o.visibility, p_enter: !!o.enter }); if (error) fail(error); return data; };

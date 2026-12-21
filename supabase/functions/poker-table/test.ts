@@ -39,7 +39,7 @@ while (hands < HANDS) {
       S.T.seats.forEach((s: Any, i: number) => { if (s && s.P && i !== me) { s.P.hand.forEach((c: Any) => hid.add(c.id)); s.P.acts.forEach((c: Any) => hid.add(c.id)); } });
       const own = me >= 0 && S.T.pending[0] && S.T.pending[0].player === me; // Crystal Ball and the map do show their owner cards
       if (!own) for (const id of hid) ok(!t.includes(`"id":"${id}"`), `${x} can see ${id} at ${where(v, id)}, phase ${S.T.phase}`);
-      v.T.seats.forEach((s: Any, i: number) => { if (!s) return; if (i !== me) ok(s.coins === undefined, 'sees a wallet'); if (s.P && S.T.phase !== 'done') for (const c of Object.values(s.P.chars) as Any[]) if (c.hid && (i !== me || S.T.seats[i].paid < 1)) ok(c.cid == null, 'sees a face-down Player'); }); }
+      v.T.seats.forEach((s: Any, i: number) => { if (!s) return; if (i !== me && !v.practice) ok(s.coins === undefined, 'sees a wallet'); if (s.P && S.T.phase !== 'done') for (const c of Object.values(s.P.chars) as Any[]) if (c.hid && (i !== me || S.T.seats[i].paid < 1)) ok(c.cid == null, 'sees a face-down Player'); }); }
     // the books: what is staked and not yet paid back is exactly the pot and what those still in have left to bet
     if (S.H && S.H.real && !S.H.done) ok(staked === Object.values(S.H.in).reduce((a: number, x: Any) => a + K.BUYIN - x.back, 0), 'the books are off');
     if (S.H && S.H.done) ok(staked === 0, 'a finished hand still holds ' + staked);

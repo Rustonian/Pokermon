@@ -49,11 +49,11 @@ export async function handle(io: Io, uid: string, body: Any): Promise<{ status: 
     if (who.table) return no('You are already at a table.');
     const size = [2, 3, 4].includes(body.size) ? body.size : 4, S = open(uid, who.name, size, body.regulars !== false, Date.now());
     let id; try { id = await io.rpc('poker_new', { p_user: uid, p_size: size, p_regulars: body.regulars !== false, p_state: S, p_due: iso(S.due) }); } catch (e) { return no((e as Error).message); }
-    return { status: 200, body: await look(io, id, uid) };
+    return { status: 200, body: await look(io, id, uid, who.coins) };
   }
   if (typeof body.table !== 'string' || !/^[0-9a-f-]{36}$/.test(body.table)) return no('Which table?');
   if (a === 'look') {
-    const v = await look(io, body.table, uid); if (!v) return no('That table is gone.', 404);
+    const v = await look(io, body.table, uid, who.coins); if (!v) return no('That table is gone.', 404);
     if (v.late) io.later(drive(io, body.table)); delete v.late; return { status: 200, body: v };
   }
   if (a !== 'move' || !body.move || typeof body.move !== 'object') return no('Not now.');
@@ -66,11 +66,12 @@ export async function handle(io: Io, uid: string, body: Any): Promise<{ status: 
     let ver; try { ver = await save(io, row, r.S, r.lines); } catch (e) { return no((e as Error).message); }
     if (!ver) continue; // somebody else's move got in first: try again on the new table
     io.later(drive(io, body.table));
-    return { status: 200, body: { id: row.id, ver, ...view(r.S, uid, row.now) } };
+    return { status: 200, body: { id: row.id, ver, ...view(r.S, uid, row.now, purse(row, uid, who.coins, r.lines)) } };
   }
   return no('The table is busy. Try again.', 409);
 }
-async function look(io: Io, id: string, uid: string): Promise<Any> {
+const purse = (row: Any, uid: string, coins: number, lines: Line[] = []) => lines.reduce((n, l) => n + (l.user === uid ? l.amount : 0), row.people[uid] ? row.people[uid].coins : coins);
+async function look(io: Io, id: string, uid: string, coins: number): Promise<Any> {
   const row = await load(io, id, uid); if (!row) return null;
-  return { id, ver: row.ver, ...view(row.state, uid, row.now), closed: !row.open, late: row.open && row.state.due != null && row.now > row.state.due + 1500 };
+  return { id, ver: row.ver, ...view(row.state, uid, row.now, purse(row, uid, coins)), closed: !row.open, late: row.open && row.state.due != null && row.now > row.state.due + 1500 };
 }

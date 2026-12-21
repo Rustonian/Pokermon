@@ -10,7 +10,7 @@
 // When it asks first: any other moment in a game. A bar at the bottom says an update is ready; tapping it
 //   reloads. It reloads by itself as soon as the game is over or you go back to the home screen.
 //
-// With every release: bump ?v= in index.html, V in emoji.js and the number in version.json together.
+// With every release: bump ?v= in index.html and poker/index.html, V in emoji.js and the number in version.json together.
 // tests/run.js fails if they disagree.
 (function () {
   var cur = document.currentScript && document.currentScript.src || '';

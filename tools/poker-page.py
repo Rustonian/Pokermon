@@ -43,7 +43,7 @@ if len(sys.argv) > 1:
         if k in text: codes.add(m[k]); text = text.replace(k, ' ')
     data = {c: 'data:image/webp;base64,' + base64.b64encode(open(f'emoji/{c}.webp', 'rb').read()).decode() for c in sorted(codes)}
     css = (read('style.css') + '\n' + read('poker/table.css')).replace('data-theme', 'data-skin') # an artifact page sets data-theme itself
-    out = read('poker/index.html').replace('data-theme="felt"', 'data-skin="felt"').replace('<link rel="stylesheet" href="../style.css">\n', '').replace('<link rel="stylesheet" href="table.css">', '<style>\n' + css + '</style>')
+    out = re.sub(r'\?v=\d+', '', re.sub(r'<!--online-->.*?<!--/online-->\n', '', read('poker/index.html'), flags=re.S)).replace('<title>Motley Poker</title>', '<title>Motley Poker test table</title>').replace('data-theme="felt"', 'data-skin="felt"').replace('<link rel="stylesheet" href="../style.css">\n', '').replace('<link rel="stylesheet" href="table.css">', '<style>\n' + css + '</style>')
     for s in re.findall(r'<script src="([^"]+)"></script>', out):
         t = read(os.path.normpath('poker/' + s))
         if s == 'icons.js': t = t.replace('var ICON_DATA = {};', 'var ICON_DATA = ' + json.dumps(data) + ';')

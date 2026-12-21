@@ -39,3 +39,9 @@
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; } .quick .btn { width: auto; margin: 0; padding: 9px 12px; font-size: 13px; }
 .side.mine.gone .bench { opacity: .6; }
 .topbar .call { left: auto; right: -4px; transform: translate(0, -50%) rotate(-5deg); } .topbar .call.new { animation: pop .3s ease-out; }
+
+/* online */
+.chairs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0; } .chair { border: 1.5px solid var(--gold); border-radius: 10px; padding: 10px 6px; font-weight: 700; font-size: 14px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chair.none { border: 1.5px dashed var(--line, #ffffff44); color: var(--dim); font-weight: 400; } .chair.me { background: #ffffff14; }
+[data-count] { font-weight: 800; color: var(--gold); } .board.bare .side.opp, .board.bare .deckpile { display: none; }
+body.sending .actions, body.sending .hand, body.sending .prompt .btn, body.sending #overlay .btn { pointer-events: none; } body.sending .actions button { opacity: .7; }
+.foes.four { grid-template-columns: 1fr 1fr; }

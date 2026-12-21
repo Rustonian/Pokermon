@@ -4368,7 +4368,7 @@
     // tapping Send or a name keeps the keyboard up (and the room from shifting under the finger)
     const sb = $('#tavsend'); if (sb) sb.onmousedown = e => e.preventDefault();
     const ap = $('#tavat'); if (ap) { atClose(); ap.onmousedown = e => e.preventDefault(); ap.onclick = e => { const b = e.target.closest('[data-k]'); if (b) atPick(+b.dataset.k); }; }
-    if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { });
+    if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { }).then(() => { if (pokerOn()) { duelPaint(); loadPoker(true); } });
     beerLoad();
   }
   // On the page the room fills the screen: a bar at the top (Home, the name, who's here), the chat in the middle,
@@ -4998,12 +4998,60 @@
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(gameName(d))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }
     if (!own && !(tav.me && tav.me.banned)) own = `<button class="gauntbtn" ${reg(duelThrowSheet)}><span>Throw down the gauntlet<small>Match with a challenger in the Tavern</small></span><img class="gaunt" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></button>`;
-    return h + own;
+    return h + own + pokerRow(reg);
   }
+  // ---------- the poker room (Dec 21, 2026): Motley Poker tables ----------
+  // A HIDDEN feature (featOk): only testers see any of it until the feature 'motley_poker' is opened. A row in the Tavern opens the
+  // room: the open tables, who is at them, an empty chair to take or a table to watch, and opening one of your own, where you
+  // choose how many chairs it has and whether Tavern Regulars may sit there. The table is its own page, /poker/.
+  const POKER = 'motley_poker', prm = { list: null, at: 0, busy: false, size: 4, regs: true, err: '' };
+  const pokerOn = () => featOk(POKER) && !!ACCT.pokerList, inRoom = () => !!$('#pokroom');
+  function loadPoker(force) {
+    if (!pokerOn() || prm.busy || (!force && Date.now() - prm.at < 4000)) return;
+    prm.busy = true; prm.at = Date.now();
+    ACCT.pokerList().then(l => { prm.list = l; prm.err = ''; }, e => { prm.err = e.message; }).then(() => { prm.busy = false; duelPaint(); const r = $('#pokroom'); if (r) { const h = pokerTables(); if (r.dataset.sig !== prm.sig) { r.innerHTML = h; r.dataset.sig = prm.sig; } } });
+  }
+  setInterval(() => { if (pokerOn() && document.visibilityState !== 'hidden' && (inRoom() || (app.page === 'tavern' && !app.mode && Date.now() - prm.at > 20000))) loadPoker(); }, 5000);
+  const chairsLeft = t => t.size - t.seats.filter(s => s.seat != null).length, regIn = t => t.seats.some(s => s.regular);
+  function pokerRow(reg) {
+    if (!pokerOn()) return '';
+    const l = prm.list || [], mine = l.find(t => t.mine), open = l.filter(t => chairsLeft(t) > 0).length;
+    const say = mine ? 'You have a chair. Tap to go back to it' : !l.length ? 'Open a table and play for the pot' : `${l.length} table${l.length === 1 ? '' : 's'}${open ? ` · ${open} with an empty chair` : ''}`;
+    return `<button class="pokbtn ${mine ? 'mine' : ''}" ${reg(() => mine ? goPoker(mine.id) : showPoker())}><span class="psuit" aria-hidden="true">♠<i>♥</i></span><span>${mine ? 'Back to your poker table' : 'The poker room'}<small>${say}</small></span></button>`;
+  }
+  function goPoker(id, sit) {
+    if (app.mode === 'cloud' && (cloud.saving || cloud.dirty)) toast('Saving your move…');
+    try { sessionStorage.setItem('pkm-poker-look', JSON.stringify([curCards(), curFelt()])); } catch (e) { }
+    location.href = `poker/?t=${id}${sit ? '&sit=1' : ''}`;
+  }
+  const pokerH = []; // the room redraws by itself, so its buttons are looked up here instead of piling up in the sheet's own list
+  function pokerTables() {
+    pokerH.length = 0; const me = ACCT.uid(), b = (cls, label, f) => { pokerH.push(f); return `<button class="dbtn ${cls}" data-p="${pokerH.length - 1}">${label}</button>`; };
+    const l = (prm.list || []).slice().sort((x, y) => y.mine - x.mine || (chairsLeft(y) > 0) - (chairsLeft(x) > 0)), seated = l.some(t => t.mine);
+    prm.sig = JSON.stringify([l, prm.err]);
+    if (prm.err) return `<p class="muted">${esc(prm.err)}</p>`; if (!prm.list) return '<p class="muted">Looking round the room…</p>'; if (!l.length) return '<p class="muted">No tables yet. Open the first one.</p>';
+    return l.map(t => { const n = chairsLeft(t), at = t.seats.filter(s => s.seat != null), sit = !seated && (n > 0 || regIn(t));
+      return `<div class="ptable ${t.mine ? 'mine' : ''}"><div class="pchairs">${at.map(s => `<span class="${s.user === me ? 'me' : ''}">${s.regular ? '🏮 ' : ''}${esc(s.name)}</span>`).join('')}${'<span class="none">Empty</span>'.repeat(Math.max(0, n))}</div>
+        <div class="pfoot"><small>${t.hand ? `Hand ${t.hand}` : 'Waiting to start'} · ${t.regulars ? 'Regulars welcome' : 'No Regulars'}</small><span class="dact">${t.mine ? b('go', 'Go back', () => goPoker(t.id)) : `${b('', 'Watch', () => goPoker(t.id))}${sit ? b('go', 'Sit down', () => goPoker(t.id, true)) : ''}`}</span></div></div>`; }).join('');
+  }
+  function showPoker() {
+    openSheet(`<h3>♠ The poker room</h3><p>Two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most.</p>
+      <div id="pokroom">${pokerTables()}</div><button class="btn" ${son(pokerNew)}>Open a table</button><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    const r = $('#pokroom'); r.dataset.sig = prm.sig; r.onclick = e => { const t = e.target.closest('[data-p]'); if (t && pokerH[+t.dataset.p]) { e.stopPropagation(); pokerH[+t.dataset.p](); } }; loadPoker(true);
+  }
+  function pokerNew() {
+    const mine = (prm.list || []).find(t => t.mine); if (mine) return goPoker(mine.id);
+    const o = (on, label, sub, f) => `<button class="opt ${on ? 'on' : ''}" aria-pressed="${on}" ${son(() => { f(); pokerNew(); })}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+    openSheet(`<h3>Open a table</h3><h4 class="phead">Chairs</h4><div class="psizes">${[2, 3, 4].map(n => o(prm.size === n, n, '', () => { prm.size = n; })).join('')}</div>
+      <h4 class="phead">Tavern Regulars</h4>${o(prm.regs, '🏮 Allowed', 'One sits down after 2 minutes if there is still an empty chair, and gives it up when a player wants it', () => { prm.regs = true; })}${o(!prm.regs, 'Players only', 'You wait until someone joins you', () => { prm.regs = false; })}
+      <p class="muted">Coins are only at stake when two or more players are in the hand.</p>
+      <button class="btn" ${son(e => submitForm(e.target.closest('button'), async () => { const t = await ACCT.pokerOpen(prm.size, prm.regs); goPoker(t.id); }))}>Open the table</button><div id="ferr" class="ferr"></div><button class="btn ghost" ${son(showPoker)}>Back</button>`);
+  }
+
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
   function duelSig() {
     const me = ACCT.uid();
-    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams, d.deck])]);
+    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams, d.deck]), pokerOn() && (prm.list || []).map(t => [t.id, t.mine, chairsLeft(t)])]);
   }
   function duelPaint(force) {
     const box = $('#duelbox'), sig = duelSig();

@@ -220,7 +220,7 @@ who gets what, once. The Christmas Tournament keeps its own emails above (`tourn
 
 Hidden behind the feature `motley_poker`: only players in `testers` can use it. To switch it on, in this order:
 1. Run `motley-poker.sql` (what section 38 adds on top of the after-Christmas release; made by `tools/schema-diff.py`).
-2. `node tools/sync-poker.js` after the rules are pushed, then deploy `poker-table` with JWT verification off. No secrets to set: the
+2. The screens (`/poker/` and the Tavern row) come with the site files. `node tools/sync-poker.js` after the rules are pushed, then deploy `poker-table` with JWT verification off. No secrets to set: the
    minute knock uses the same Vault secret `keeper_key` as tavern-keeper.
 3. Open it for everyone, when the time comes: `update public.features set open = true where name = 'motley_poker';`
 - Redeploy it whenever data.js, engine.js, ai.js or poker/poker.js changes.
