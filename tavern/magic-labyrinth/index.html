@@ -9,7 +9,8 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="labyrinth.css?v=7">
+<link rel="stylesheet" href="labyrinth.css?v=8">
+<link rel="stylesheet" href="../../arcade/cabinet.css?v=4">
 </head>
 <body>
 <main id="lab">
@@ -17,6 +18,7 @@
     <a class="tb" href="../../"><span aria-hidden="true">◀</span> <span class="w">Back to </span><span class="c">cards</span></a>
     <span class="tbr">
       <button class="tb icon" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
+      <button class="tb gold" type="button" data-arc-coin disabled>Add a coin</button>
       <a class="tb" href="../../arcade/"><span class="w">Back to </span><span class="c">arcade</span></a>
     </span>
   </nav>
@@ -28,6 +30,7 @@
     <div><span>Level</span><b id="level">-</b></div>
     <div><span>Lives</span><b id="lives" class="lives">♥♥♥</b></div>
     <div><span>Best</span><b id="best">0</b></div>
+    <div class="cr"><span>Credits</span><b data-arc-credits="n">--</b></div>
   </div>
 
   <div class="stam" id="stam"><i id="stamFill"></i><span id="stamWord">Stamina</span></div>
@@ -40,7 +43,7 @@
         <img class="hero" src="../../emoji/1f92a.png" alt="">
         <div class="title">Find the way out</div>
         <p class="how">Swipe to move · hold to sprint · double tap to lay a trap</p>
-        <button class="big" id="start" type="button">Start</button>
+        <div data-arc="Start"></div>
       </div>
       <div class="overlay hidden" id="overCard">
         <img class="hero bull" src="../../emoji/1f402.png" alt="">
@@ -51,14 +54,16 @@
           <div><small>Slain</small><b id="oSlain">0</b></div>
         </div>
         <i class="epitaph" id="epitaph"></i>
-        <button class="big" id="again" type="button">Play again</button>
+        <div data-arc="Play again"></div>
       </div>
     </div>
   </div>
   </div>
 
 </main>
+<script src="../../config.js?v=1"></script>
+<script src="../../arcade/cabinet.js?v=8"></script>
 <script src="logic.js?v=8"></script>
-<script src="labyrinth.js?v=8"></script>
+<script src="labyrinth.js?v=9"></script>
 </body>
 </html>

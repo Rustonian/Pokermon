@@ -34,7 +34,7 @@ h1 { margin: 0; font: inherit; color: #1a0f22; }
 h1 b { display: block; font: 900 clamp(20px, 6.6vw, 30px)/1 var(--display); letter-spacing: 1px; }
 h1 small { display: block; margin-top: 2px; font: 700 clamp(9px, 2.9vw, 13px)/1 var(--display); letter-spacing: 3px; text-transform: uppercase; color: #7a1418; }
 
-.hud { display: grid; grid-template-columns: 1.3fr .8fr 1fr 1.2fr; gap: 4px; margin: 0 0 6px; }
+.hud { display: grid; grid-template-columns: 1.2fr .75fr 1fr 1.1fr .95fr; gap: 4px; margin: 0 0 6px; }
 .hud div { background: #0a0510; border: 2px solid #07040a; border-radius: 6px; padding: 2px 2px 3px; box-shadow: inset 0 0 8px #000; min-width: 0; }
 .hud span { display: block; font-size: 8.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: #a993c0; }
 .hud b { display: block; font: 800 18px/1.05 var(--mono); color: #ffb23c; text-shadow: 0 0 7px #ff8a1fa0; letter-spacing: .5px; }
@@ -112,3 +112,10 @@ h1 b, h1 small { display: inline; } h1 b { font-size: clamp(16px, 5vw, 22px); } 
 /* Dec 20: holding a finger down to sprint must not select, highlight or pop up anything (iPhone long press) */
 html, body, #lab, #lab * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #maze { outline: none; }
+
+/* the Arcade's credits readout and coin button (arcade/cabinet.js fills them) */
+.hud .cr b { color: #ff5a3c; text-shadow: 0 0 8px #ff3b1fb0; }
+.tb.gold { color: var(--gold); border-color: #8a5a12; font-weight: 800; }
+.tb[disabled] { opacity: .45; }
+.tb .arc-coin { width: 15px; height: 15px; }
+#overCard { bottom: auto; min-height: 100%; z-index: 5; background: #0b0712f2; }

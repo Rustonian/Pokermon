@@ -14,18 +14,19 @@
 //                                .over(score) when the game ends.
 //
 // High scores: the three best players on a machine hold its gold, silver and bronze trophy (a zombie for
-// Trebuchet of the Dead, a beer for Pizza Tavern) in their Trophy Cabinet for as long as they stay in the top three.
+// Trebuchet of the Dead, a beer for Pizza Tavern, a Minotaur for Magic Labyrinth) in their Trophy Cabinet for as long as they stay in the top three.
 (function () {
   'use strict';
   var cfg = window.POKERMON_CONFIG || {};
-  var MACHINES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern' };
-  var TROPHY = { trebuchet: 'zombie', pizza: 'beer' }, METAL = ['gold', 'silver', 'bronze'];
+  var MACHINES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern', labyrinth: 'Magic Labyrinth' };
+  var TROPHY = { trebuchet: 'zombie', pizza: 'beer', labyrinth: 'minotaur' }, METAL = ['gold', 'silver', 'bronze'];
+  var TROPHY_NAME = { zombie: 'Zombie', beer: 'Beer', minotaur: 'Minotaur' };
   var A = {
     machines: MACHINES, perCoin: 3,
     ready: false,        // the first answer from the server is in
-    signedIn: false, name: '', uid: '', coins: 0, credits: { trebuchet: 0, pizza: 0 },
-    best: { trebuchet: 0, pizza: 0 },   // your own best score on each machine
-    top: { trebuchet: [], pizza: [] },  // each machine's top three: [{ place, id, name, score }]
+    signedIn: false, name: '', uid: '', coins: 0, credits: { trebuchet: 0, pizza: 0, labyrinth: 0 },
+    best: { trebuchet: 0, pizza: 0, labyrinth: 0 },   // your own best score on each machine
+    top: { trebuchet: [], pizza: [], labyrinth: [] },  // each machine's top three: [{ place, id, name, score }]
     last: {},            // machine -> how your last game there landed: { score, place, was, new_best } or { error }
     closed: '',          // why nobody can play right now (server unreachable, arcade not set up), or ''
     busy: '',            // 'coin:trebuchet', 'play:pizza' while a request is out
@@ -105,7 +106,7 @@
       function (e) { A.last[machine] = { score: n, error: e.message }; changed(); return A.last[machine]; });
   };
   // ---------- trophies ----------
-  A.trophyName = function (machine, place) { var m = METAL[place - 1]; return m ? m + ' ' + (TROPHY[machine] === 'zombie' ? 'Zombie' : 'Beer') + ' trophy' : ''; };
+  A.trophyName = function (machine, place) { var m = METAL[place - 1]; return m ? m + ' ' + TROPHY_NAME[TROPHY[machine]] + ' trophy' : ''; };
   A.trophyImg = function (machine, place) {
     var m = METAL[place - 1]; if (!m) return '';
     return '<img class="arc-tro" alt="' + m + '" draggable="false" src="/emoji/trophy-' + TROPHY[machine] + '-' + m + '.svg">';

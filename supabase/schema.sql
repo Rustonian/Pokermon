@@ -946,22 +946,26 @@ grant select on public.trophies to anon, authenticated;
 -- written once when the game ends (arcade_score, section 26). The three players with the best scores on a
 -- machine hold its gold, silver and bronze trophy for as long as they stay in the top three: nothing is stored,
 -- the holders are worked out from the scores each time. A player counts once, by their best score, and a tie
--- goes to whoever set the score first. Trebuchet of the Dead gives the zombie trophy, Pizza Tavern the beer.
+-- goes to whoever set the score first. Trebuchet of the Dead gives the zombie trophy, Pizza Tavern the beer,
+-- Magic Labyrinth the Minotaur (added Dec 20).
 create or replace function public.arcade_machines() returns text[]
 language sql immutable set search_path = public
-as $$ select array['trebuchet', 'pizza'] $$;
+as $$ select array['trebuchet', 'pizza', 'labyrinth'] $$;
 revoke all on function public.arcade_machines() from public, anon, authenticated;
 
 create table if not exists public.arcade_plays (
   id bigserial primary key,
   user_id uuid not null references public.profiles (id) on delete cascade,
-  machine text not null check (machine in ('trebuchet', 'pizza')),
+  machine text not null check (machine in ('trebuchet', 'pizza', 'labyrinth')),
   started_at timestamptz not null default now(),
   score int check (score is null or score between 0 and 1000000),  -- null until the game ends
   ended_at timestamptz
 );
 create index if not exists arcade_plays_top on public.arcade_plays (machine, score desc) where score > 0;
 create index if not exists arcade_plays_user on public.arcade_plays (user_id, machine);
+-- Dec 20: Magic Labyrinth joins; a table made before then gets the wider check
+alter table public.arcade_plays drop constraint if exists arcade_plays_machine_check;
+alter table public.arcade_plays add constraint arcade_plays_machine_check check (machine in ('trebuchet', 'pizza', 'labyrinth'));
 alter table public.arcade_plays enable row level security;
 revoke all on public.arcade_plays from anon, authenticated;   -- read and written through the arcade functions only
 
@@ -986,8 +990,8 @@ create or replace function public.arcade_trophies(p_user uuid) returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
-      'kind', case m when 'trebuchet' then 'zombie' else 'beer' end, 'place', t.place,
-      'name', case m when 'trebuchet' then 'Trebuchet of the Dead' else 'Pizza Tavern' end,
+      'kind', case m when 'trebuchet' then 'zombie' when 'labyrinth' then 'minotaur' else 'beer' end, 'place', t.place,
+      'name', case m when 'trebuchet' then 'Trebuchet of the Dead' when 'labyrinth' then 'Magic Labyrinth' else 'Pizza Tavern' end,
       'at', t.at, 'score', t.score, 'held', true) order by t.place, m), '[]'::jsonb)
   from unnest(public.arcade_machines()) m cross join lateral public.arcade_top(m) t
   where t.user_id = p_user
@@ -2996,6 +3000,7 @@ revoke all on function public.game_react(bigint, text) from public, anon;
 grant execute on function public.game_react(bigint, text) to authenticated;
 
 -- 26. The Arcade (Dec 11): two machines to start, Trebuchet of the Dead ('trebuchet') and Pizza Tavern ('pizza').
+--   Magic Labyrinth ('labyrinth') joined Dec 20.
 --   A coin buys 3 credits on one machine, and starting a game there uses 1 credit. Credits are kept per player
 --   per machine and do not run out. Players never write the table directly: arcade_coin() and arcade_play()
 --   are the only ways in. Nothing here touches the card game. The page is /arcade/ (arcade/cabinet.js calls these).
@@ -3011,12 +3016,14 @@ alter table public.coins add constraint coins_reason_check check (reason in ('wi
 
 create table if not exists public.arcade_credits (
   user_id uuid not null references public.profiles (id) on delete cascade,
-  machine text not null check (machine in ('trebuchet', 'pizza')),
+  machine text not null check (machine in ('trebuchet', 'pizza', 'labyrinth')),
   credits int not null default 0 check (credits between 0 and 99),
   plays int not null default 0,                 -- games started on this machine, ever
   updated_at timestamptz not null default now(),
   primary key (user_id, machine)
 );
+alter table public.arcade_credits drop constraint if exists arcade_credits_machine_check;
+alter table public.arcade_credits add constraint arcade_credits_machine_check check (machine in ('trebuchet', 'pizza', 'labyrinth'));
 alter table public.arcade_credits enable row level security;
 revoke all on public.arcade_credits from anon, authenticated;
 grant select on public.arcade_credits to authenticated;
@@ -3024,7 +3031,7 @@ drop policy if exists "own arcade credits" on public.arcade_credits;
 create policy "own arcade credits" on public.arcade_credits for select to authenticated using ((select auth.uid()) = user_id);
 
 -- the signed-in player's coins, their credits and best score on every machine, and each machine's top three:
--- { coins, per_coin, credits: { trebuchet, pizza }, best: { trebuchet, pizza }, top: { trebuchet: [{ place, id, name, score }], pizza: [...] } }
+-- { coins, per_coin, credits: { trebuchet, pizza, labyrinth }, best: { ... }, top: { trebuchet: [{ place, id, name, score }], pizza: [...], labyrinth: [...] } }
 create or replace function public.arcade_state() returns jsonb
 language sql stable security definer set search_path = public
 as $$

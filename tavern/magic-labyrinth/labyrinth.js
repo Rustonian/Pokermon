@@ -148,7 +148,7 @@
     $('score').textContent = s ? s.score : 0;
     $('level').textContent = s ? s.level : '-';
     $('lives').textContent = s ? '♥'.repeat(Math.max(0, s.lives)) + '♡'.repeat(Math.max(0, T.lives - s.lives)) : '♥♥♥';
-    $('best').textContent = Math.max(best, s ? s.score : 0);
+    $('best').textContent = Math.max(window.ARCADE ? window.ARCADE.best.labyrinth || 0 : best, s ? s.score : 0);
     const k = s ? s.stamina / s.staminaMax : 1, bar = $('stam');
     $('stamFill').style.width = (k * 100).toFixed(1) + '%';
     bar.classList.toggle('mid', k < 0.5 && k >= 0.2); bar.classList.toggle('low', k < 0.2); bar.classList.toggle('out', !!s && k <= 0);
@@ -161,19 +161,27 @@
   }
   function start() {
     s = G.newRun(rnd); fx = []; playing = true; mazeFor = null;
-    // playtest: add ?level=5 to the address to start on a later level
-    const lv = +new URLSearchParams(location.search).get('level');
+    // playtest copies only (no Arcade, so no saved scores): add ?level=5 to the address to start on a later level
+    const lv = window.ARCADE ? 0 : +new URLSearchParams(location.search).get('level');
     if (lv > 1) { s.level = Math.min(lv, 30); G.startLevel(s, rnd); }
     $('startCard').classList.add('hidden'); $('overCard').classList.add('hidden');
     hud(); levelBanner(); introAt = clock;
   }
-  $('start').onclick = start; $('again').onclick = start;
+  // The Arcade (arcade/cabinet.js) draws the Start and Play again buttons, uses a credit, then calls start(), and saves
+  // the score at the end. A playtest copy has no Arcade: it plays free and keeps its best score on the device.
+  let tryStart;
+  if (window.ARCADE) tryStart = window.ARCADE.cabinet('labyrinth', start);
+  else {
+    tryStart = start; tryStart.over = () => { }; tryStart.best = () => best;
+    document.querySelectorAll('[data-arc]').forEach(el => { el.innerHTML = '<button class="big" type="button">' + el.getAttribute('data-arc') + '</button>'; el.firstChild.onclick = start; });
+  }
 
   const EPITAPHS = ['He took a left. He should have taken a left.', 'Lost his way, his bucket and his dignity.', 'The bull never forgets. The Idiot never remembers.',
     'Here lies a man who drank the brown one.', 'He found the exit. It was a wall.', 'Gored, but in high spirits.'];
   function gameOver() {
     playing = false;
     if (s.score > best) { best = s.score; try { localStorage.setItem('tavern-labyrinth-best', best); } catch (e) { } }
+    tryStart.over(s.score); // the Arcade saves every score; the top three hold the Minotaur trophies
     $('oPoints').textContent = s.score; $('oEscaped').textContent = s.escaped; $('oSlain').textContent = s.slain;
     $('epitaph').textContent = EPITAPHS[Math.floor(Math.random() * EPITAPHS.length)];
     $('overCard').classList.remove('hidden'); hud();
@@ -227,7 +235,7 @@
   addEventListener('keydown', e => {
     if (e.code in KEYS) { if (!e.repeat) swipeQ = KEYS[e.code]; e.preventDefault(); return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { sprintHeld = true; return; }
-    if ((e.code === 'Enter' || e.code === 'Space') && !playing) { e.preventDefault(); start(); return; }
+    if ((e.code === 'Enter' || e.code === 'Space') && !playing) { e.preventDefault(); tryStart(); return; }
     if (e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); itemPress = true; }
   });
   addEventListener('keyup', e => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sprintHeld = false; });
