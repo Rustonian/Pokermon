@@ -1991,8 +1991,30 @@
   }
 
   // ---------- rendering ----------
+  // Phones, in a game (Dec 22): the page itself never scrolls. The board scrolls in its own space (.gmain) and the hand and
+  // the tab bar sit below it. They used to be stuck to the bottom of a scrolling page, and an iPhone could lose hold of
+  // them (the keyboard closing is one way) until the app was closed: the bar then moved with the board.
+  // A class set here, not a :has() rule, so it can't be left over from another screen.
+  function phoneGame() { return !!(app.mode && app.view) && !desk() && !phoneLocked(); }
+  function phoneGameWrap(top) {
+    const a = $('#app'), tr = a.querySelector(':scope > .tray'); if (!tr) return;
+    const g = document.createElement('div'); g.className = 'gmain';
+    while (a.firstChild !== tr) g.appendChild(a.firstChild);
+    a.insertBefore(g, tr); g.scrollTop = top;
+  }
+  // an iPhone slides the page up for the keyboard and sometimes leaves it there: put it back
+  function pageHome() {
+    const t = document.activeElement;
+    if (!document.documentElement.classList.contains('pgame') || (t && /^(INPUT|TEXTAREA)$/.test(t.tagName))) return;
+    const vv = window.visualViewport; if (window.scrollY || (vv && vv.offsetTop > 0 && vv.scale === 1)) window.scrollTo(0, 0);
+  }
+  document.addEventListener('focusout', () => [60, 350, 800].forEach(ms => setTimeout(pageHome, ms)));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') setTimeout(pageHome, 100); });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(pageHome, 60));
+  document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('gmain')) hideTip(); }, { capture: true, passive: true });
   function render() {
     if (tipFor && !document.contains(tipFor)) hideTip();
+    document.documentElement.classList.toggle('pgame', phoneGame());
     handlers = [];
     if (signedIn() && !phoneLocked()) { tavernRoom(); whereTell(); } // online for everyone's list, on every page and in games
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
@@ -2169,11 +2191,11 @@
         <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
       maybeReport(v);
     }
-    const keep = deskKeep();
+    const keep = deskKeep(), gm = $('#app > .gmain'), gtop = gm ? gm.scrollTop : 0;
     if (desk()) html = `${navHtml(true)}<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
     $('#app').innerHTML = html;
     if (desk()) navCoins();
-    else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
+    else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); phoneGameWrap(gtop); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
     deskRestore(keep);
     if (desk()) { handFan(); miniTavWire(keep); boardFit(); }
 
@@ -2617,7 +2639,8 @@
         // (the hand tray is pinned to the bottom, so only scroll down once the card has left it and come back)
         const tr = $('.tray'), edge = tr ? tr.getBoundingClientRect().top : window.innerHeight;
         if (drag.y < edge - 60) drag.left = true;
-        if (drag.y < 70) window.scrollBy(0, -10); else if (drag.left && drag.y > edge - 16) window.scrollBy(0, 10);
+        const sc = $('#app > .gmain') || window;
+        if (drag.y < 70) sc.scrollBy(0, -10); else if (drag.left && drag.y > edge - 16) sc.scrollBy(0, 10);
         drag.raf = requestAnimationFrame(tick);
       };
       drag.raf = requestAnimationFrame(tick);
