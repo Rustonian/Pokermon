@@ -1936,3 +1936,26 @@ do $$ begin
     perform cron.schedule('board-awards', '*/15 * * * *', 'select public.board_awards()');
   end if;
 end $$;
+
+-- 39. Stale games are cleared (Dec 21, 2026) ------------------------------------------------------------------------
+-- A saved game with no move for 7 days is deleted, whoever it was waiting on: no win, loss, coins, badge or Rage Quit,
+-- and nothing in the match history. Rooms nobody joined and challenges nobody answered go the same way. The game's chat
+-- goes with it. Finished games stay, and tournament games are left to tourney_sweep (section 10). Runs every hour.
+-- Live since Dec 21, 2026, ahead of the after-Christmas release. Stop it: select cron.unschedule('games-clear');
+create or replace function public.games_clear() returns int
+language plpgsql security definer set search_path = public
+as $$
+declare n int;
+begin
+  delete from public.games
+   where status in ('active', 'waiting', 'challenge') and tourney is null and updated_at < now() - interval '7 days';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.games_clear() from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'games-clear';
+    perform cron.schedule('games-clear', '17 * * * *', 'select public.games_clear()');
+  end if;
+end $$;
