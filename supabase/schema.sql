@@ -246,8 +246,7 @@ revoke delete, truncate on public.profiles from anon, authenticated;
 
 -- 6. Playtest feedback ---------------------------------------------------------
 -- The "Send feedback" link writes here. Anyone can add a note (signed in or not);
--- nobody can read, change or delete notes from the game. Read them in the Supabase
--- Table Editor.
+-- nobody can change or delete notes from the game, and only admins can read them there (section 42).
 create table if not exists public.feedback (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
@@ -3623,3 +3622,49 @@ begin
 end $$;
 revoke all on function public.game_seen(uuid, bigint) from public, anon;
 grant execute on function public.game_seen(uuid, bigint) to authenticated;
+
+
+-- 42. Admin: feedback (Dec 22, 2026) ----------------------------------------------------------------------------------
+-- The notes in `feedback` (section 6), for the admins in chat_admins. The table itself stays closed to everyone:
+-- these two functions are the only way in, and both refuse anyone who is not an admin.
+--   admin_feedback(p_limit, p_before)  newest first; p_before is the id to page from
+--   admin_feedback_read(p_upto)        marks everything up to that id as read, on every device
+alter table public.feedback add column if not exists read_at timestamptz;
+
+create or replace function public.admin_feedback(p_limit int default 50, p_before bigint default null)
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare lim int := least(greatest(coalesce(p_limit, 50), 1), 200); res jsonb;
+begin
+  if auth.uid() is null or not exists (select 1 from public.chat_admins where user_id = auth.uid()) then
+    raise exception 'Only an admin can do that.';
+  end if;
+  with page as (
+    select f.id, f.created_at as at, f.name, p.username, f.message, f.context, f.read_at is not null as read
+    from public.feedback f left join public.profiles p on p.id = f.user_id
+    where p_before is null or f.id < p_before
+    order by f.id desc limit lim + 1
+  )
+  select jsonb_build_object(
+    'rows', coalesce((select jsonb_agg(to_jsonb(q) order by q.id desc) from (select * from page order by id desc limit lim) q), '[]'::jsonb),
+    'more', (select count(*) from page) > lim,
+    'total', (select count(*) from public.feedback),
+    'unread', (select count(*) from public.feedback where read_at is null)) into res;
+  return res;
+end $$;
+revoke all on function public.admin_feedback(int, bigint) from public, anon;
+grant execute on function public.admin_feedback(int, bigint) to authenticated;
+
+create or replace function public.admin_feedback_read(p_upto bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is null or not exists (select 1 from public.chat_admins where user_id = auth.uid()) then
+    raise exception 'Only an admin can do that.';
+  end if;
+  update public.feedback set read_at = now() where read_at is null and id <= p_upto;
+end $$;
+revoke all on function public.admin_feedback_read(bigint) from public, anon;
+grant execute on function public.admin_feedback_read(bigint) to authenticated;

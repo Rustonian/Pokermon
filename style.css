@@ -2109,3 +2109,9 @@ html:not(.desk) .cmsg, html:not(.desk) .tmsg { transition: transform .22s cubic-
 html:not(.desk) .chatlist .cgif:not([style]) { width: 150px; height: 140px; object-fit: cover; background: #ffffff14; }
 html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .chatlist, .tavern .tavlist { overflow-anchor: none; } /* chat.js keeps your place itself, on every phone the same way */
+
+/* ---------- admin: feedback (Dec 22) ---------- */
+.fbkdot[hidden] { display: none; }
+.fbkmsg { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+.fbkrow.new { border-left: 3px solid var(--gold); padding-left: 10px; }
+.fbknew { font-style: normal; font-size: 11px; font-weight: 800; color: var(--gold); }

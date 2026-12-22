@@ -5431,7 +5431,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? `<div class="bdgs">${BADGES.map(b => badgeTile(b, p)).join('')}</div><p class="muted">Badges are earned in ranked games only.</p>`
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -5457,7 +5457,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -5829,6 +5829,69 @@
     adm.d = null; adm.q = ''; adm.kind = 'all'; adm.busy = false;
     openSheet(`<h3>🛡️ All games</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     admLoad(false);
+  }
+  // ---------- admin: feedback ----------
+  // The notes from "Send feedback", newest first, for admins only (admin_feedback, schema section 42). While the sheet
+  // is open it looks for new notes every 20 seconds. The red count on the button is the notes no admin has opened yet;
+  // it is kept in the database, so reading them on the phone clears it on the computer too.
+  const fbk = { uid: null, d: null, unread: 0, at: 0, tok: -1, busy: false };
+  function fbkDot() { fbkPeek(); return `<i class="frdot fbkdot" ${fbk.unread ? '' : 'hidden'}>${fbk.unread > 99 ? '99+' : fbk.unread}</i>`; }
+  function fbkShow(n) { fbk.unread = n; document.querySelectorAll('.fbkdot').forEach(el => { el.hidden = !n; el.textContent = n > 99 ? '99+' : n; }); }
+  // the count for the button: at most every 20 seconds, and only while the button is on the screen
+  function fbkPeek() {
+    const me = ACCT.uid(); if (fbk.uid !== me) { fbk.uid = me; fbk.unread = 0; fbk.at = 0; fbk.d = null; }
+    if (!me || Date.now() - fbk.at < 19000) return; fbk.at = Date.now();
+    ACCT.adminFeedback(1).then(d => { if (ACCT.uid() === me && !fbkOpen()) fbkShow(d.unread || 0); }, () => { });
+  }
+  function fbkOpen() { return sheetOpen() && fbk.tok === sheetTok; }
+  setInterval(() => { if (document.visibilityState === 'hidden') return; if (fbkOpen()) fbkLoad(true); else if (document.querySelector('.fbkdot')) fbkPeek(); }, 20000);
+  function fbkDevice(ua) {
+    const has = r => r.test(ua);
+    const os = has(/iPhone/) ? 'iPhone' : has(/iPad/) ? 'iPad' : has(/Android/) ? 'Android' : has(/Windows/) ? 'Windows' : has(/CrOS/) ? 'Chromebook' : has(/Mac OS X/) ? 'Mac' : has(/Linux/) ? 'Linux' : '';
+    const br = has(/Edg/) ? 'Edge' : has(/Firefox|FxiOS/) ? 'Firefox' : has(/SamsungBrowser/) ? 'Samsung' : has(/Chrome|CriOS/) ? 'Chrome' : has(/Safari/) ? 'Safari' : '';
+    return [os, br].filter(Boolean).join(' ');
+  }
+  function fbkRow(r) {
+    const c = r.context && typeof r.context === 'object' ? r.context : {}, t = k => c[k] ? String(c[k]).slice(0, 120) : '';
+    const who = r.username || r.name || 'No name';
+    const bits = [r.username ? '' : 'not signed in', t('where'), fbkDevice(String(c.ua || '')), t('screen'), t('skin')].filter(Boolean);
+    return `<div class="admrow fbkrow${r.read ? '' : ' new'}"><div class="admtop"><span><b>${esc(who)}</b>${r.read ? '' : ' <i class="fbknew">New</i>'}</span><small>${admWhen(r.at)}</small></div>
+      <div class="fbkmsg">${esc(r.message)}</div><div class="admsub">${esc(bits.join(' · '))}</div></div>`;
+  }
+  function fbkDraw(keep) {
+    const d = fbk.d, top = keep ? $('#sheet .sheet-panel').scrollTop : 0;
+    openSheet(`<h3>💬 Feedback</h3><p>Only admins see this. ${num(d.total)} ${d.total === 1 ? 'note' : 'notes'}, newest first. New ones show up here by themselves.</p>
+      ${d.rows.length ? d.rows.map(fbkRow).join('') : '<p>No feedback yet.</p>'}
+      ${d.more ? `<button class="btn alt" ${son(fbkMore)}>Show older notes</button>` : ''}
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    fbk.tok = sheetTok;
+    if (keep) $('#sheet .sheet-panel').scrollTop = top;
+  }
+  // what is on the screen counts as read from now on; the New marks stay until the sheet is opened again
+  function fbkSaw(d) {
+    if (!d.unread || !d.rows.length) return fbkShow(0);
+    ACCT.adminFeedbackRead(d.rows[0].id).then(() => { fbk.at = Date.now(); fbkShow(0); }, () => { });
+  }
+  function fbkLoad(again) {
+    if (fbk.busy) return; fbk.busy = true;
+    const tok = sheetTok;
+    ACCT.adminFeedback(50).then(d => { fbk.busy = false; if (tok !== sheetTok || !sheetOpen()) return;
+      if (!again) { fbk.d = d; fbkDraw(false); return fbkSaw(d); }
+      const have = new Set(fbk.d.rows.map(r => r.id)), add = d.rows.filter(r => !have.has(r.id));
+      if (!add.length) return;
+      fbk.d.rows = add.concat(fbk.d.rows); fbk.d.total = d.total; fbkDraw(true); fbkSaw(d); },
+      e => { fbk.busy = false; if (again || tok !== sheetTok || !sheetOpen()) return; openSheet(`<h3>💬 Feedback</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
+  }
+  function fbkMore() {
+    const d = fbk.d; if (fbk.busy || !d.rows.length) return; fbk.busy = true;
+    const tok = sheetTok;
+    ACCT.adminFeedback(50, d.rows[d.rows.length - 1].id).then(x => { fbk.busy = false; if (tok !== sheetTok || !sheetOpen()) return;
+      d.rows = d.rows.concat(x.rows); d.more = x.more; fbkDraw(true); }, e => { fbk.busy = false; toast(e.message); });
+  }
+  function showAdminFeedback() {
+    fbk.busy = false;
+    openSheet(`<h3>💬 Feedback</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    fbkLoad(false);
   }
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
