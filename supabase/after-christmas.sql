@@ -1,4 +1,4 @@
--- The database update for the after-Christmas release (the space-bar-deck branch, merged Dec 26, 2026): everything in
+-- The database update for the Christmas release (the space-bar-deck branch): everything in
 -- schema.sql that the live database (main at build 290) doesn't have yet. Made by tools/schema-diff.py origin/main.
 -- Run it before the site update goes out (it is safe to run again). It replaces space-bar-deck.sql, which predates main's
 -- holiday drinks and would undo them.
@@ -1389,9 +1389,8 @@ begin
 end $$;
 
 -- =====================================================================================================
--- 34. Decks (Dec 14): a second deck of Players, the Space Bar, bought once with coins in the deck shop and kept for good.
---   Buying: the shop item 'deck:space', 20 coins, through shop_buy. Owning it is a row in crest_items, so my_wallet lists it
---     under "owned". Change the price in the Table Editor (shop_items).
+-- 34. Decks (Dec 14): a second deck of Players, the Space Bar. Free since Dec 21: it comes with the game (everyone's Christmas gift).
+--   Owning: the shop item 'deck:space' has price 0, and crest_owned() gives every player the free items, so everyone owns it.
 --   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
 --     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
 --     game is dealt the Christmas deck instead (SEASON in data.js).
@@ -1406,7 +1405,7 @@ alter table public.shop_items drop constraint if exists shop_items_id_check;
 
 alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$');
 
-insert into public.shop_items (id, price, badge, sort) values ('deck:space', 20, null, 100) on conflict (id) do nothing;
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', 0, null, 100) on conflict (id) do update set price = 0;
 
 -- may this player deal that deck? Says why not.
 create or replace function public.deck_check(p_user uuid, p_deck text) returns void
@@ -1952,7 +1951,9 @@ begin
   get diagnostics n = row_count;
   return n;
 end $$;
+
 revoke all on function public.games_clear() from public, anon, authenticated;
+
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'games-clear';

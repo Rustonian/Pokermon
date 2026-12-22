@@ -172,7 +172,54 @@
   // the numbers alone, the way mint_parts() in schema.sql has them
   function parts() { const p = (o, f) => Object.fromEntries(Object.keys(o).map(k => [k, f(o[k])])); return { powers: p(POWERS, x => x[1]), effects: p(EFFECTS, x => x[1]), drawbacks: p(DRAWBACKS, x => x[1]), nodmg: Object.keys(EFFECTS).filter(k => EFFECTS[k][4]), retreat: RETREAT, free: FREE, step: STEP, coin: COIN, extra: EXTRA }; }
 
-  const api = { ICONS, TINTS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, build, pack, parts, tidy };
+  // ---------- the admin's side: what class and costs to give a card (app.js, showReview) ----------
+  // Pips by an attack's points. Read off the 72 cards in data.js: the middle of what they ask for an attack of that strength.
+  const PIPS = [0, 3, 6, 8, 9, 12, 16, 20, 23, 26, 29, 32, 34, 36, 38, 39, 40], SUIT = 0.55; // SUIT: the part of it in the card's own suit
+  const suitOf = (total, cls) => cls === 'royal' ? 0 : Math.round(total * SUIT);
+  // [[total, suit], [total, suit]]. A card with extra power pays 1 pip more on each attack for every 2 points over the free ones.
+  function suggestCosts(d, cls) {
+    const extra = Math.max(0, Math.ceil((points(d) - FREE) / 2));
+    return d.attacks.map(a => { const n = Math.round(attackPoints(a)), t = n < 2 ? PIPS[n] : Math.min(40, PIPS[Math.min(n, PIPS.length - 1)] + extra); return [t, suitOf(t, cls)]; });
+  }
+  // what each class has in the Motley Deck: { magic: { n, hp, dmg }, ... }. minted: the live minted cards
+  function totals(minted) {
+    const t = Object.fromEntries(Object.keys(E.DATA.CLASSES).map(k => [k, { n: 0, hp: 0, dmg: 0 }]));
+    for (const c of E.REGULAR.concat(E.SPACE, minted || [])) { const x = t[c.cls]; x.n++; x.hp += c.hp; x.dmg += c.attacks.reduce((n, a) => n + a.dmg, 0); }
+    return t;
+  }
+  // the class with the fewest cards. On a tie: the one the player asked for if it is among them, then the one with the least HP and damage.
+  function suggestClass(d, t) {
+    const low = Math.min(...Object.values(t).map(x => x.n)), tied = Object.keys(t).filter(k => t[k].n === low);
+    return tied.includes(d.wish) ? d.wish : tied.sort((a, b) => t[a].hp + t[a].dmg - t[b].hp - t[b].dmg)[0];
+  }
+  // up to `n` attacks from Classic and Space Bar cards that do the same thing, or about as much: [{ card, icon, attack, dmg, total, min, cls }]
+  function similar(a, n) {
+    const f = a.effect && EFFECTS[a.effect][3], key = f && Object.keys(f)[0], list = [];
+    for (const c of E.REGULAR.concat(E.SPACE)) for (const x of c.attacks) {
+      const same = f ? JSON.stringify(x[key]) === JSON.stringify(f[key]) : !x.text;
+      if (same) list.push({ card: c.name, icon: c.icon, attack: x.name, dmg: x.dmg, total: x.total, min: x.min, cls: c.cls, far: Math.abs(x.dmg - a.dmg) });
+    }
+    return list.sort((x, y) => x.far - y.far || x.total - y.total).slice(0, n || 2);
+  }
+  // One computer against computer game of the Motley Deck with this card on seat p's team. Returns 1 when its side won, 0 when it lost.
+  // The computer plays every card the same way, so this says how strong a card is on paper, not in clever hands.
+  function trial(AI, def, minted, p, rng) {
+    rng = rng || Math.random;
+    const [c] = E.addCards([def]); if (!c) return null;
+    const st = E.newGame(['A', 'B'], rng, { motley: true, cards: minted }), P = st.players[p];
+    if (!Object.values(P.chars).some(x => x.cid === c.id)) { // it takes the place of the first Player dealt to that side
+      const old = Object.values(P.chars)[0], iid = 'p' + p + '_' + c.id;
+      delete P.chars[old.iid]; P.bench = P.bench.map(i => i === old.iid ? iid : i); P.chars[iid] = Object.assign(old, { iid, cid: c.id });
+      if (!st.pool.includes(c.id)) st.pool.push(c.id); st.cards[c.id] = c;
+    }
+    for (let i = 0; i < 3000 && st.phase !== 'over'; i++) {
+      const q = st.pending.length ? st.pending[0].player : st.phase === 'setup' ? (st.players[0].ready ? 1 : 0) : st.turn;
+      if (E.apply(st, q, AI.next(st, q), rng) && E.apply(st, q, { type: 'endTurn' }, rng)) E.apply(st, q, { type: 'draw' }, rng);
+    }
+    return st.phase !== 'over' || st.winner == null ? null : st.winner === p ? 1 : 0;
+  }
+
+  const api = { suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, TINTS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, build, pack, parts, tidy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOTLEY_MINT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

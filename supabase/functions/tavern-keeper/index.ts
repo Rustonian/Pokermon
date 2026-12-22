@@ -263,12 +263,12 @@ async function play(regs: Reg[], games: Any[], only?: string) {
     if (!g.state) {
       if (since < 12000) continue;
       let cards: Any[] = [];
-      if (g.deck === 'motley' && !holiday()) { // the Motley Deck: every minted card there is right now (section 40)
+      if (g.deck === 'motley') { // the Motley Deck: every minted card there is right now (section 40)
         const { data, error } = await admin.rpc('motley_cards');
         if (error) { console.error('motley cards', error.message); continue; }
         cards = data || [];
       }
-      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday(), space: g.deck === 'space', motley: g.deck === 'motley', cards, gift: false });
+      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday() && g.deck === 'classic', space: g.deck === 'space', motley: g.deck === 'motley', cards, gift: false });
       st.meta = { gid: crypto.randomUUID(), uids: [g.host, g.guest], unranked: true, regular: true };
       if (g.chal) st.meta.chal = true;
       if (await save(g, st)) moved++;

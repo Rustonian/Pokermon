@@ -1154,6 +1154,15 @@ rules();
   for (const cls of ['magic', 'royal']) for (const [L, put] of [[M.POWERS, (d, k) => { d.power = k; d.powerName = 'My Power'; }], [M.EFFECTS, (d, k) => { d.attacks[0].effect = k; if (M.EFFECTS[k][4]) d.attacks[0].dmg = 0; }], [M.DRAWBACKS, (d, k) => { d.attacks[1].drawback = k; }]])
     for (const k of keys(L)) { const d = M.blank(); d.name = 'Tester'; d.icon = '🦁'; d.attacks[0].name = 'One'; d.attacks[1].name = 'Two'; put(d, k); const c = M.build(d, { cls, costs: [[8, 4], [18, 9]] }); ok(M.sound(d) && !M.missing(d) && E.cleanCard(c) && (L !== M.POWERS || c.ability.startsWith('My Power: ')), T, `${k} does not make a good card: ${M.missing(d)}`); }
   { const d = M.blank(); ok(M.missing(d)[0] === 'look', T, 'a blank card can be minted'); Object.assign(d, { icon: '🦁', name: 'zeus' }); d.attacks[0].name = 'A'; d.attacks[1].name = 'B'; ok(/one of a kind/.test(M.missing(d)[1]), T, 'a card may be called Zeus'); d.name = 'Leo'; ok(!M.missing(d), T, 'a plain card is refused'); d.attacks[1].dmg = 120; d.hp = 150; d.retreat = 0; ok(/more power/.test((M.missing(d) || [])[1]), T, 'too much power is let through'); }
+  // the admin's suggestions: costs close to what the 72 cards ask, a class that evens out the deck, and test games that end
+  { const best = (L, a) => keys(L).filter(k => keys(L[k][3]).every(f => JSON.stringify(a[f]) === JSON.stringify(L[k][3][f]))).sort((x, y) => keys(L[y][3]).length - keys(L[x][3]).length)[0] || null; let off = 0, n = 0;
+    for (const c of E.REGULAR.concat(E.SPACE)) for (const a of c.attacks) { const e = best(M.EFFECTS, a), w = best(M.DRAWBACKS, a); if (a.text && !e && !w) continue; const d = M.blank(); d.hp = 60; d.attacks = [{ name: 'x', dmg: a.dmg, effect: e, drawback: w }, { name: 'y', dmg: 10, effect: null, drawback: null }]; off += Math.abs(M.suggestCosts(d, c.cls)[0][0] - a.total); n++; }
+    ok(n > 90 && off / n < 4, T, `suggested costs are ${(off / n).toFixed(1)} pips away from the real cards on average`);
+    const t = M.totals([]); ok(keys(t).every(k => t[k].n === 18), T, 'the deck does not count 18 of each class'); const d = M.blank(); d.wish = 'cunning'; ok(M.suggestClass(d, t) === 'cunning', T, 'a tie does not go to the class the player asked for');
+    const extra = [1, 2, 3].map(i => M.build(d, { cls: ['cunning', 'brute', 'royal'][i - 1], id: `m${800000 + i}r1` })); ok(M.suggestClass(d, M.totals(extra)) === 'magic', T, 'the suggested class is not the shortest one');
+    d.name = 'Trial'; d.icon = '🦁'; d.attacks[0].name = 'A'; d.attacks[1].name = 'B'; const rng = seeded(4242); Math.random = rng; let wins = 0; const N = 300, def = M.build(d, { cls: 'brute', id: 'm700001r1', costs: M.suggestCosts(d, 'brute') });
+    for (let i = 0; i < N; i++) { const x = M.trial(AI, def, extra, i % 2, rng); ok(x === 0 || x === 1, T, 'a test game did not end'); wins += x; } Math.random = realRandom;
+    ok(wins > N * 0.35 && wins < N * 0.65, T, `a plain card at the suggested costs won ${wins} of ${N}`); }
   // whole games with cards from the builder
   let games = 0; const words = new Set();
   for (let g = 1; g <= (FULL ? 1500 : 200) && problems.length < 40; g++) {

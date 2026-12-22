@@ -238,7 +238,7 @@ end $$;
 -- was dealt (its own copy, in state.cards), and games_touch (section 7) checks that copy against the row here.
 --   Put a card in the deck, or a new version of one:  select public.card_publish(maker, card, definition);   (card: null for a new one)
 --   Take a card out of the deck:  update public.minted_cards set live = false where id = 12;   (games already dealt play on)
--- card_publish is what the approval page will call; nobody can call it from a browser. The definition is the same shape as a Player in
+-- The approval page does both (card_approve and card_live below); nobody can call card_publish from a browser. The definition is the same shape as a Player in
 -- data.js, without the id. cleanCard in engine.js is the full check on what a card may say; the one here keeps markup and nonsense out.
 -- The Motley Deck: every Classic, Space Bar and live minted card. It unlocks with a player's first approved card and stays
 -- unlocked. A game counts on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays
@@ -306,7 +306,7 @@ begin
     if not exists (select 1 from public.profiles where id = p_maker) then raise exception 'No such player.'; end if;
     insert into public.minted_cards (maker) values (p_maker) returning * into c;
   else
-    update public.minted_cards set rev = rev + 1, live = true, updated_at = now() where id = p_card returning * into c;
+    update public.minted_cards set rev = rev + 1, updated_at = now() where id = p_card returning * into c;
     if not found then raise exception 'No such card.'; end if;
   end if;
   select username into nm from public.profiles where id = c.maker;
@@ -556,3 +556,127 @@ end $$;
 revoke all on function public.card_withdraw(bigint) from public, anon;
 
 grant execute on function public.card_withdraw(bigint) to authenticated;
+
+-- Looking a card over (step 3, Dec 22): the admins in chat_admins (section 13) approve a waiting card, send it back with a word, or turn it
+-- down. Approving sets its class and what each attack costs, and puts it in the Motley Deck. Afterwards they can change those again (a new
+-- version, for new games only) or take the card out of the deck and put it back. Every function here refuses anyone else.
+-- seen: whether the player knows what became of their card (the red dot on their You tab).
+alter table public.card_requests add column if not exists seen boolean not null default true;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public
+as $$ select auth.uid() is not null and exists (select 1 from public.chat_admins where user_id = auth.uid()) $$;
+
+revoke all on function public.is_admin() from public, anon;
+
+grant execute on function public.is_admin() to authenticated;
+
+-- the red dots: cards waiting for an admin (null for everyone else), and news about your own
+create or replace function public.mint_dots() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'review', case when public.is_admin() then (select count(*) from public.card_requests where status = 'pending') end,
+    'news', (select count(*) from public.card_requests where maker = auth.uid() and not seen))
+$$;
+
+revoke all on function public.mint_dots() from public, anon;
+
+grant execute on function public.mint_dots() to authenticated;
+
+create or replace function public.mint_seen() returns void
+language sql security definer set search_path = public
+as $$ update public.card_requests set seen = true where maker = auth.uid() and not seen $$;
+
+revoke all on function public.mint_seen() from public, anon;
+
+grant execute on function public.mint_seen() to authenticated;
+
+-- everything the approval page shows: what waits (oldest first), what was decided lately, and every live minted card
+create or replace function public.mint_queue() returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare w jsonb; d jsonb;
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'draft', r.draft, 'points', r.points, 'paid', r.paid, 'sends', r.sends, 'note', r.note, 'at', r.updated_at, 'by', p.username, 'maker', r.maker,
+      'others', (select count(*) from public.card_requests x where x.maker = r.maker and x.status = 'approved')) order by r.updated_at), '[]'::jsonb)
+    into w from public.card_requests r join public.profiles p on p.id = r.maker where r.status = 'pending';
+  select coalesce(jsonb_agg(x.j order by x.at desc), '[]'::jsonb) into d from (
+    select r.updated_at as at, jsonb_build_object('id', r.id, 'draft', r.draft, 'points', r.points, 'paid', r.paid, 'sends', r.sends, 'status', r.status, 'note', r.note, 'at', r.updated_at, 'by', p.username, 'maker', r.maker,
+      'card', r.card, 'live', c.live, 'def', v.def) as j
+    from public.card_requests r join public.profiles p on p.id = r.maker left join public.minted_cards c on c.id = r.card left join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev
+    where r.status in ('approved', 'returned', 'rejected') order by r.updated_at desc limit 200) x;
+  return jsonb_build_object('waiting', w, 'decided', d, 'cards', public.motley_cards());
+end $$;
+
+revoke all on function public.mint_queue() from public, anon;
+
+grant execute on function public.mint_queue() to authenticated;
+
+-- does the finished card say what the player sent? Only its class and costs are the admin's to set.
+create or replace function public.card_matches(d jsonb, f jsonb) returns boolean
+language sql immutable set search_path = public
+as $$
+  select coalesce(f->>'name' = d->>'name' and starts_with(f->>'icon', d->>'icon') and (f->>'hp')::int = (d->>'hp')::int and (f->>'retreat')::int = (d->>'retreat')::int
+    and (f->>'ability' is not null) = (d->>'power' is not null) and (d->>'power' is null or starts_with(f->>'ability', (d->>'powerName') || ': '))
+    and jsonb_array_length(f->'attacks') = 2
+    and (select bool_and(f->'attacks'->i->>'name' = d->'attacks'->i->>'name' and (f->'attacks'->i->>'dmg')::int = (d->'attacks'->i->>'dmg')::int) from generate_series(0, 1) i), false)
+$$;
+
+revoke all on function public.card_matches(jsonb, jsonb) from public, anon, authenticated;
+
+-- Approve a waiting card, or (when it is in the deck already) give it a new class and costs. p_def: the finished card, made by mint.js.
+-- p_sends: which sending of it the admin was looking at, so a card the player changed meanwhile isn't approved unseen.
+create or replace function public.card_approve(p_id bigint, p_sends int, p_def jsonb) returns text
+language plpgsql security definer set search_path = public
+as $$
+declare r public.card_requests; k text;
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  select * into r from public.card_requests where id = p_id for update;
+  if not found or r.status not in ('pending', 'approved') then raise exception 'That card is not waiting any more.'; end if;
+  if r.sends is distinct from p_sends then raise exception 'The player has changed that card. Look at it again.'; end if;
+  if not public.card_matches(r.draft, p_def) then raise exception 'That is not the card the player sent. Reload the page and look again.'; end if;
+  k := public.card_publish(r.maker, r.card, p_def);
+  update public.card_requests set status = 'approved', note = case when r.status = 'approved' then r.note end, card = (substring(k from '^m([0-9]+)r'))::bigint, updated_at = now(),
+    seen = (r.status = 'approved' and r.seen) where id = p_id;
+  return k;
+end $$;
+
+revoke all on function public.card_approve(bigint, int, jsonb) from public, anon;
+
+grant execute on function public.card_approve(bigint, int, jsonb) to authenticated;
+
+-- say no to a waiting card. p_back: true sends it back to be changed (the coins stay in), false turns it down (the coins go back).
+create or replace function public.card_decline(p_id bigint, p_sends int, p_back boolean, p_note text default null) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare r public.card_requests; n text := nullif(left(btrim(regexp_replace(coalesce(p_note, ''), '\s+', ' ', 'g')), 300), '');
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  select * into r from public.card_requests where id = p_id for update;
+  if not found or r.status <> 'pending' then raise exception 'That card is not waiting any more.'; end if;
+  if r.sends is distinct from p_sends then raise exception 'The player has changed that card. Look at it again.'; end if;
+  if p_back and n is null then raise exception 'Say what should change, so they know what to do.'; end if;
+  update public.card_requests set status = case when p_back then 'returned' else 'rejected' end, note = n, updated_at = now(), seen = false where id = p_id;
+  if not p_back then perform public.coin_give(r.maker, r.paid, 'mintback', r.id || ':no'); end if;
+end $$;
+
+revoke all on function public.card_decline(bigint, int, boolean, text) from public, anon;
+
+grant execute on function public.card_decline(bigint, int, boolean, text) to authenticated;
+
+-- take a card out of the Motley Deck, or put it back. Games already dealt play on.
+create or replace function public.card_live(p_id bigint, p_live boolean) returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  update public.minted_cards c set live = p_live, updated_at = now() from public.card_requests r where r.id = p_id and r.status = 'approved' and c.id = r.card;
+  if not found then raise exception 'That card is not in the deck.'; end if;
+end $$;
+
+revoke all on function public.card_live(bigint, boolean) from public, anon;
+
+grant execute on function public.card_live(bigint, boolean) to authenticated;

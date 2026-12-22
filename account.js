@@ -202,6 +202,13 @@
   A.myCards = async () => { const { data, error } = await sb.rpc('my_cards'); if (error) fail(error); return data || []; };
   A.cardSubmit = async (draft, price, id) => { const { data, error } = await sb.rpc('card_submit', { p_draft: draft, p_price: price, p_id: id || null }); if (error) fail(error); return data; };
   A.cardWithdraw = async id => { const { data, error } = await sb.rpc('card_withdraw', { p_id: id }); if (error) fail(error); return data; };
+  // the red dots of the mint, and the admins' side of it: what waits, approve (or change a card in the deck), send back or turn down, in or out of the deck
+  A.mintDots = async () => { const { data, error } = await sb.rpc('mint_dots'); if (error) fail(error); return data || {}; };
+  A.mintSeen = () => Promise.resolve(sb.rpc('mint_seen')).catch(() => { });
+  A.mintQueue = async () => { const { data, error } = await sb.rpc('mint_queue'); if (error) fail(error); return data; };
+  A.cardApprove = async (id, sends, def) => { const { data, error } = await sb.rpc('card_approve', { p_id: id, p_sends: sends, p_def: def }); if (error) fail(error); return data; };
+  A.cardDecline = async (id, sends, back, note) => { const { error } = await sb.rpc('card_decline', { p_id: id, p_sends: sends, p_back: back, p_note: note || null }); if (error) fail(error); };
+  A.cardLive = async (id, live) => { const { error } = await sb.rpc('card_live', { p_id: id, p_live: live }); if (error) fail(error); };
   // one player's profile card: record, rank, streak, knockouts, badges, and the viewer's record against them
   A.playerProfile = async id => {
     const { data, error } = await sb.rpc('player_profile', { p_user: id });
