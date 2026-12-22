@@ -332,7 +332,7 @@
   A.tourneyHostCancel = async slug => { const { error } = await sb.rpc('tourney_host_cancel', { p_slug: slug }); if (error) fail(error); };
   A.tourneySweep = async () => { const { data, error } = await sb.rpc('tourney_sweep'); if (error) fail(error); return data || 0; };
 
-  // Playtest feedback: anyone can send a note, signed in or not. Nobody can read them from the game.
+  // Playtest feedback: anyone can send a note, signed in or not. Only admins can read them (A.adminFeedback).
   A.feedback = async (message, name, context) => {
     if (!sb) fail('Feedback is not set up.');
     const { error } = await sb.from('feedback').insert({ message: String(message).slice(0, 2000), name: String(name || '').slice(0, 40) || null,
@@ -413,6 +413,19 @@
     const { data, error } = await sb.rpc('admin_games', { p_limit: limit || 100, p_before: before || null });
     if (error) fail(error);
     return data || { live: [], done: [], more: false, stats: {} };
+  };
+  // the notes players sent with "Send feedback" (section 42): admins only
+  A.adminFeedback = async (limit, before) => {
+    const { data, error } = await sb.rpc('admin_feedback', { p_limit: limit || 50, p_before: before || null });
+    if (error) fail(error);
+    return data || { rows: [], more: false, total: 0, unread: 0 };
+  };
+  A.adminFeedbackRead = async (upto, first) => { const { error } = await sb.rpc('admin_feedback_read', { p_upto: upto, p_first: first }); if (error) fail(error); };
+  // the three questions after a player's first game (section 42)
+  A.surveyStart = async () => { const { data, error } = await sb.rpc('survey_start'); if (error) fail(error); return data || null; };
+  A.surveySend = async (stars, learn, note, game) => {
+    const { error } = await sb.rpc('survey_send', { p_stars: stars || null, p_learn: learn || null, p_note: note || null, p_game: game || null });
+    if (error) fail(error);
   };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
