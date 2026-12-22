@@ -149,7 +149,7 @@
   // ---------- moves ----------
   function go(p, a) {
     if (NET) { if (a.type === 'bet') a = Object.assign({ stage: S.T.bet && S.T.bet.stage }, a); const talk = a.type === 'say'; if (!talk && app.sent === N.ver) return null; if (!talk) app.sent = N.ver; // one move for each look at the table: a double tap is not a second move
-      NET.move(a).then(e => { if (e) { if (!talk) app.sent = null; toast(e); } }); return null; }
+      NET.move(a).then(e => { if (e) { if (!talk) app.sent = null; else unsaid(a.text); toast(e); } }); return null; }
     if (S.T.phase === 'bet') app.snap = see(); const r = K.apply(S.T, p, a); if (r.err) return r.err; S.T = r.T; news(); render(); return null; }
   function act(a) { held = false; app.sel.clear(); app.fresh.clear(); clearTimeout(app.autoTm); const e = go(ME, a.type === 'setupPick' ? { type: 'arena', iid: a.iid } : a); if (e) toast(e); }
   function fill() {
@@ -397,22 +397,25 @@
   function heard(quiet) { // new messages since the last look
     const l = (S.T.chat || []).filter(m => m.n > (app.chatN || 0)); app.chatN = S.T.chatN || 0; if (quiet) { app.chatSeen = app.chatN; return; }
     for (const m of l) { const b = app.says[m.seat] = { m: m.m, until: Date.now() + 4500 }; setTimeout(() => { if (app.says[m.seat] === b) { delete app.says[m.seat]; render(); } }, 4600); }
-    if (l.length && $('#chatlist')) { $('#chatlist').innerHTML = chatHtml(); $('#chatlist').scrollTop = 1e6; app.chatSeen = app.chatN; }
+    const box = $('#chatlist'); if (l.length && box) { CK.patch(box, chatHtml()); CK.arrivals('poker', box, '[data-k]', 'data-k'); box.scrollTop = 1e6; app.chatSeen = app.chatN; }
   }
-  const chatHtml = () => (S.T.chat || []).map((m, k, a) => `<div class="cmsg ${m.seat === ME ? 'mine' : 'theirs'}">${!k || a[k - 1].name !== m.name ? `<span class="cwho">${esc(m.seat === ME ? 'You' : m.name)}</span>` : ''}<div class="cb">${esc(m.m)}</div></div>`).join('') || '<p class="muted cempty">No messages yet. Say something to the table.</p>';
+  const CK = window.MOTLEY_CHAT; // chat.js: the same message box and bubbles as the Tavern and a duel's chat
+  const chatHtml = () => (S.T.chat || []).map((m, k, a) => `<div class="cmsg ${m.seat === ME ? 'mine' : 'theirs'}${k && a[k - 1].name === m.name ? ' cont' : ''}${a[k + 1] && a[k + 1].name === m.name ? '' : ' tail'}" data-k="${m.n}">${m.seat !== ME && (!k || a[k - 1].name !== m.name) ? `<span class="cwho">${esc(m.name)}</span>` : ''}<div class="cb">${esc(m.m)}</div></div>`).join('') || '<p class="muted cempty">No messages yet. Say something to the table.</p>';
   const QUICK = ['Well played!', 'Thou art bluffing', 'Have at thee!', 'The pot is mine', 'Make haste, friend', 'Alas!'];
   const REPLY = ['Bold words for one so short of coin.', 'Hush, I am thinking.', 'Say that again when thy Players are standing.', 'Ha! We shall see.', 'More ale, less talk.', 'I fold for no one. Mostly.', 'My hand is excellent. Or terrible.', 'A fair point, well made.'];
+  function unsaid(text) { const i = $('#say'); if (i && !i.value) { i.value = text; CK.sync(i); } } // it didn't go out: the words go back in the box
   function talk(text) {
-    const e = go(ME, { type: 'say', text }); if (e) return toast(e); const i = $('#say'); if (i) { i.value = ''; i.focus(); }
+    const e = go(ME, { type: 'say', text }); if (e) { unsaid(text); return toast(e); }
     if (NET) return;
     const T = S.T, b = [1, 2, 3].filter(j => T.seats[j] && !T.seats[j].leaving); // the computer players answer now and then, so the talk can be tried out
     if (b.length && Math.random() < 0.6) { const j = b[Math.floor(Math.random() * b.length)], nm = T.seats[j].name; setTimeout(() => { if (S.T && S.T.seats[j] && S.T.seats[j].name === nm) go(j, { type: 'say', text: REPLY[Math.floor(Math.random() * REPLY.length)] }); }, 1300 + Math.random() * 1800); }
   }
   function showChat() {
-    app.chatSeen = S.T.chatN || 0; const send = () => talk($('#say').value);
-    openSheet(`<h3>Table talk</h3><div id="chatlist" class="chatlist">${chatHtml()}</div><div class="quick">${QUICK.map(q => `<button class="btn alt" ${son(() => talk(q))}>${esc(q)}</button>`).join('')}</div>
-      <div class="chatin"><input id="say" maxlength="100" placeholder="Say something" autocomplete="off" enterkeyhint="send"><button class="btn" ${son(send)}>Send</button></div><button class="btn ghost" ${son(() => { closeSheet(); render(); })}>Close</button>`, render);
-    $('#chatlist').scrollTop = 1e6; $('#say').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+    app.chatSeen = S.T.chatN || 0;
+    openSheet(`<div class="cpanel"><div class="cphead"><h3>Table talk</h3><button class="cpx" aria-label="Close the chat" ${son(() => { closeSheet(); render(); })}>✕</button></div><div id="chatlist" class="chatlist">${chatHtml()}</div><div class="quick">${QUICK.map(q => `<button class="btn alt" ${son(() => talk(q))}>${esc(q)}</button>`).join('')}</div>
+      <div class="chatin">${CK.box({ id: 'say', ph: 'Say something', max: 100, send: son(() => CK.send($('#say'))) })}</div></div>`, render);
+    CK.fit(); const box = $('#chatlist'); box.scrollTop = 1e6; CK.pin(box); CK.arrivals('poker', box, '[data-k]', 'data-k');
+    CK.wire($('#say'), { key: 'poker', send: talk });
   }
 
   // ---------- tomatoes: tap the tomato, then whoever deserves it ----------

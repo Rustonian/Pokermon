@@ -3851,9 +3851,8 @@ end $$;
 revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
 
 -- =====================================================================================================
--- 34. Decks (Dec 14): a second deck of Players, the Space Bar, bought once with coins in the deck shop and kept for good.
---   Buying: the shop item 'deck:space', 20 coins, through shop_buy. Owning it is a row in crest_items, so my_wallet lists it
---     under "owned". Change the price in the Table Editor (shop_items).
+-- 34. Decks (Dec 14): a second deck of Players, the Space Bar. Free since Dec 21: it comes with the game (everyone's Christmas gift).
+--   Owning: the shop item 'deck:space' has price 0, and crest_owned() gives every player the free items, so everyone owns it.
 --   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
 --     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
 --     game is dealt the Christmas deck instead (SEASON in data.js).
@@ -3864,7 +3863,7 @@ revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
 -- =====================================================================================================
 alter table public.shop_items drop constraint if exists shop_items_id_check;
 alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$');
-insert into public.shop_items (id, price, badge, sort) values ('deck:space', 20, null, 100) on conflict (id) do nothing;
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', 0, null, 100) on conflict (id) do update set price = 0;
 -- may this player deal that deck? Says why not.
 create or replace function public.deck_check(p_user uuid, p_deck text) returns void
 language plpgsql stable security definer set search_path = public
@@ -4551,3 +4550,96 @@ do $$ begin
     perform cron.schedule('poker-tidy', '17 9 * * *', $job$delete from public.poker_tables where not open and updated_at < now() - interval '2 days'$job$);
   end if;
 end $$;
+
+-- 39. Stale games are cleared (Dec 21, 2026) ------------------------------------------------------------------------
+-- A saved game with no move for 7 days is deleted, whoever it was waiting on: no win, loss, coins, badge or Rage Quit,
+-- and nothing in the match history. Rooms nobody joined and challenges nobody answered go the same way. The game's chat
+-- goes with it. Finished games stay, and tournament games are left to tourney_sweep (section 10). Runs every hour.
+-- Live since Dec 21, 2026, ahead of the after-Christmas release. Stop it: select cron.unschedule('games-clear');
+create or replace function public.games_clear() returns int
+language plpgsql security definer set search_path = public
+as $$
+declare n int;
+begin
+  delete from public.games
+   where status in ('active', 'waiting', 'challenge') and tourney is null and updated_at < now() - interval '7 days';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.games_clear() from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'games-clear';
+    perform cron.schedule('games-clear', '17 * * * *', 'select public.games_clear()');
+  end if;
+end $$;
+
+-- 40. Better chat: answers, and "Seen" (Dec 22, 2026) -----------------------------------------------------------------
+-- An answer remembers which message it is about. game_say() and tavern_say() (section 13) stay as they are, with all their
+-- checks; game_reply() and tavern_reply() say the message through them, then note what it answers. If that message is gone
+-- by then, the answer is posted as an ordinary message. Only the id (and in the Tavern the name) is kept, never a copy of
+-- the words, so a message an admin takes down disappears from the answers to it as well.
+alter table public.game_chat add column if not exists re bigint;
+
+create or replace function public.game_reply(p_game uuid, p_text text, p_re bigint)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare nid bigint;
+begin
+  nid := public.game_say(p_game, p_text);
+  update public.game_chat c set re = o.id from public.game_chat o
+    where c.id = nid and o.id = p_re and o.id < nid and o.p1 = c.p1 and o.p2 = c.p2;
+  return nid;
+end $$;
+revoke all on function public.game_reply(uuid, text, bigint) from public, anon;
+grant execute on function public.game_reply(uuid, text, bigint) to authenticated;
+
+create or replace function public.tavern_reply(p_text text, p_re bigint)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare nid bigint;
+begin
+  nid := public.tavern_say(p_text);
+  update public.tavern t set data = coalesce(t.data, '{}'::jsonb) || jsonb_build_object('re', jsonb_build_object('id', o.id, 'uid', o.user_id, 'name', o.name))
+    from public.tavern o where t.id = nid and o.id = p_re and o.kind = 'say' and o.id < nid;
+  return nid;
+end $$;
+revoke all on function public.tavern_reply(text, bigint) from public, anon;
+grant execute on function public.tavern_reply(text, bigint) to authenticated;
+
+-- how far each player has read the chat they share with another (saved games only; not in the Tavern). Only the two of them see it
+create table if not exists public.game_chat_seen (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  other uuid not null references public.profiles (id) on delete cascade,
+  line bigint not null,
+  seen_at timestamptz not null default now(),
+  primary key (user_id, other)
+);
+create index if not exists game_chat_seen_other on public.game_chat_seen (other);
+alter table public.game_chat_seen enable row level security;
+revoke all on public.game_chat_seen from anon, authenticated;
+grant select on public.game_chat_seen to authenticated;
+drop policy if exists "players see who has read their chat" on public.game_chat_seen;
+create policy "players see who has read their chat" on public.game_chat_seen for select to authenticated
+  using ((select auth.uid()) in (user_id, other));
+
+create or replace function public.game_seen(p_game uuid, p_line bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); g public.games; o uuid; top bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into g from public.games where id = p_game;
+  if not found or g.guest is null or me not in (g.host, g.guest) then raise exception 'You are not in that game.'; end if;
+  o := case when me = g.host then g.guest else g.host end;
+  -- never further than the newest message there is
+  select max(id) into top from public.game_chat where p1 = least(me, o) and p2 = greatest(me, o) and id <= p_line;
+  if top is null then return; end if;
+  insert into public.game_chat_seen as s (user_id, other, line) values (me, o, top)
+    on conflict (user_id, other) do update set line = excluded.line, seen_at = now() where s.line < excluded.line;
+end $$;
+revoke all on function public.game_seen(uuid, bigint) from public, anon;
+grant execute on function public.game_seen(uuid, bigint) to authenticated;

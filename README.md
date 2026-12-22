@@ -5,13 +5,14 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - `data.js` — the character roster and Activity cards (edit this to change cards)
 - `engine.js` — the rules
 - `app.js`, `index.html`, `style.css` — the game page and online play
+- `chat.js` — the message box, sending, typing, replies and gestures shared by the Tavern and a game's chat
 - `update.js`, `version.json` — keeps open copies of the game on the newest build (bump `?v=` in `index.html`, `V` in `emoji.js` and `version.json` together)
 - `emoji/icons.pack` — every icon in one file that devices keep until the artwork changes. After adding or changing an icon run `tools/emoji-png.py`, then `tools/icon-pack.py`
 - `tests/run.js` — safety checks to run before every merge: `node tests/run.js` (quick) or `node tests/run.js full`
 - `push.js`, `sw.js`, `supabase/functions/turn-push` — "your turn" notifications for players who switch them on (see `supabase/SETUP.md`)
 - Tomatoes (looks only): the tomatoes section of `app.js`; `supabase/functions/tomato-push` sends the once-an-hour notification
 - `crest.js` — player crests: the picks and how a crest is drawn (looks only). Coins: the coins section of `app.js` (locked pieces are bought on the crest page; there is no separate merchant), section 16 of `supabase/schema.sql` (prices are in the `shop_items` table)
-- Decks: the Space Bar deck is `SPACE` in `data.js` (notes at the top of that file), its poker hands and powers are in `engine.js` (`handOf`, `handBonus`, `powerBonus`), and buying it (the deck shop, 20 coins) and dealing it are the decks section of `app.js` and section 34 of `supabase/schema.sql`. `supabase/after-christmas.sql` is the database update for this release: run it before the site update goes out (`tools/schema-diff.py` makes it)
+- Decks: the Space Bar deck is `SPACE` in `data.js` (notes at the top of that file), its poker hands and powers are in `engine.js` (`handOf`, `handBonus`, `powerBonus`), and dealing it (it is free and comes with the game) is the decks section of `app.js` and section 34 of `supabase/schema.sql`. `supabase/after-christmas.sql` is the database update for this release: run it before the site update goes out (`tools/schema-diff.py` makes it)
 - Live chat in games and the Tavern chat room: the chat sections of `app.js`, section 13 of `supabase/schema.sql` (see `supabase/SETUP.md`)
 - Tavern beers (looks only, 1 coin each): the beers section of `app.js`, section 17 of `supabase/schema.sql`; the mugs in `emoji/beer/` are built from the game's 🍺 by `tools/make-beers.py`
 - The Tavern Keeper's nightly word on a daily tournament: `tourney_recap()` (section 31 of `supabase/schema.sql`, pg_cron job `tourney-recap`) posts the day's facts in the Tavern when its matches end (`tourneys.close_hour`), and `recap.js` writes what she says from them.

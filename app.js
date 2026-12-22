@@ -2,6 +2,7 @@
 (function () {
   const E = window.POKERMON, D = E.DATA, AI = window.POKERMON_AI;
   const ACCT = window.POKERMON_ACCT || { enabled: false, uid: () => null };
+  const CK = window.MOTLEY_CHAT; // chat.js: the message box, sending, typing and gestures shared by the Tavern and a game's chat
   const CR = window.POKERMON_CREST;
   const SFX = window.POKERMON_SFX || { play() { }, cues() { }, cueFor() { return null; }, muted: () => true, setMuted() { }, supported: false };
   const PREFIX = 'pokermon-v1-';
@@ -30,10 +31,13 @@
   const snowy = () => E.season() === 'xmas';
   const felts = () => (snowy() ? [XFELT, ...FELTS] : FELTS);
   const feltKey = () => (snowy() ? 'pkm-felt-xmas' : 'pkm-felt');
-  // two more that come with the Space Bar deck: yours to use if you like, never forced
+  // two more that came with the Space Bar deck: there to use if you like, never forced
   const SPACE_FELTS = [['nebula', 'Nebula felt', '#4338a8'], ['space', 'Space sky', '#0b0a24']];
-  let noSpace = false; // true once the wallet has loaded and this account doesn't own the deck
-  const allFelts = () => (noSpace ? felts() : felts().concat(SPACE_FELTS));
+  // The Space Bar deck is free and comes with the game (Ruston, Dec 21, 2026), from Christmas Day, when it is everyone's gift
+  // (showDeckGift). Before that moment nothing about it shows, even if this build is already live.
+  const DECK_DAY = Date.parse('2026-12-25T00:00:00-06:00');
+  const deckOut = () => Date.now() >= DECK_DAY;
+  const allFelts = () => (deckOut() ? felts().concat(SPACE_FELTS) : felts());
   // People who were on the old dark Terminal skin start on Colorblind cards, the closest thing to it.
   function curCards() { const c = store.get('pkm-cards'); return CARDS.some(x => x[0] === c) ? c : store.get('pkm-skin') === 'terminal' ? 'cb' : 'classic'; }
   const feltOf = f => allFelts().find(x => x[0] === f) || felts()[0];
@@ -52,10 +56,8 @@
     return `<div class="themes">${CARDS.map(c => `<button class="opt ${curCards() === c[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-cards', c[0]); applyTheme(); after(); })}>${c[1]}</button>`).join('')}</div>`;
   }
   function feltPicker(reg, after) {
-    const own = hasDeck(), sky = own ? SPACE_FELTS : [];
-    const locked = !own && deckSold() ? SPACE_FELTS.map(f => `<button class="fsw lock ${f[0]}" style="--c:${f[2]}" aria-label="${f[1]}, comes with the Space Bar deck" title="${f[1]}: comes with the Space Bar deck" ${reg(() => showDeck(after))}><i class="lk">🔒</i></button>`).join('') : '';
-    return `<div class="felts">${felts().concat(sky).map(f => `<button class="fsw ${f[0]} ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]}" title="${f[1]}" ${reg(() => { store.set(feltKey(), f[0]); applyTheme(); after(); })}></button>`).join('')}${locked}</div>
-      <p class="muted" style="margin:6px 0 0">${feltOf(curFelt())[1]}${locked ? ' · 🔒 comes with the Space Bar deck' : ''}</p>`;
+    return `<div class="felts">${allFelts().map(f => `<button class="fsw ${f[0]} ${curFelt() === f[0] ? 'on' : ''}" style="--c:${f[2]}" aria-label="${f[1]}" title="${f[1]}" ${reg(() => { store.set(feltKey(), f[0]); applyTheme(); after(); })}></button>`).join('')}</div>
+      <p class="muted" style="margin:6px 0 0">${feltOf(curFelt())[1]}</p>`;
   }
   function lookPicker(reg, after) {
     return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}
@@ -74,88 +76,66 @@
     return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
   }
   // ---------- decks ----------
-  // The Classic deck is everyone's. The Space Bar deck (section 34 of schema.sql) is bought once with coins. Its owner can
-  // deal it when they are the challenger: a challenge or a gauntlet. Both players play it. While Christmas is on, every game is
-  // dealt the Christmas deck, so it can't be picked then.
+  // Both decks are everyone's: Classic, and the Space Bar (section 34 of schema.sql, where its price is 0). Classic is dealt unless
+  // the challenger picks the Space Bar for a challenge or a gauntlet; both players play it. Every other game started in the
+  // Christmas season is dealt the Christmas deck, but a game set up with the Space Bar is a Space Bar game, Christmas Day included.
   const SB = window.MOTLEY_SPACE; // its badges and drinks (space.js)
-  const SPACE_ITEM = 'deck:space', SPACE_BACK = 'December 26';
-  const hasDeck = () => signedIn() && shop.uid === ACCT.uid() && !!shop.w && (shop.w.owned || []).includes(SPACE_ITEM);
-  const deckSold = () => !!shopItem(SPACE_ITEM); // false until the database has the deck, and then nothing about it shows
-  // The deck shop (Ruston, Dec 20, 2026): decks are bought once with coins and kept for good. Only the Space Bar is on the shelf for now.
-  const deckPrice = () => coinTxt(shopItem(SPACE_ITEM).price);
+  const hasDeck = () => signedIn() && deckOut();
   // hidden features (features and testers in schema.sql): built, but only testers see them until Ruston opens them
   const featOk = name => !!(signedIn() && shop.w && shop.uid === ACCT.uid() && shop.w.features && shop.w.features[name]);
-  function curDeck() { return hasDeck() && !holiday() && store.get('pkm-deck') === 'space' ? 'space' : 'classic'; }
+  function curDeck() { return hasDeck() && store.get('pkm-deck') === 'space' ? 'space' : 'classic'; }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Space Bar deck' : '';
   // "Classic · 🛸 Space Bar deck": how a game, challenge or gauntlet is set up
   function gameName(g) { return modeName(g.teams) + deckTag(g); }
   // the deck step of the challenge and gauntlet sheets. `again` redraws the sheet it is on.
   function deckPicker(again) {
-    if (!signedIn()) return '';
-    if (!shop.w || shop.uid !== ACCT.uid()) { const tok = sheetTok; loadWallet().then(() => { if (sheetOpen() && sheetTok <= tok + 1) again(); }, () => { }); return ''; }
-    if (!deckSold()) return '';
-    const own = hasDeck(), xm = holiday(), cur = curDeck();
-    const note = !own ? `${deckPrice()} · tap to see it` : xm ? `Back ${SPACE_BACK}` : 'You both play it';
-    return `<p class="step">Deck</p><div class="themes decks">
-      <button class="opt ${cur === 'classic' ? 'on' : ''}" ${son(() => { store.set('pkm-deck', 'classic'); again(); })}>${xm ? '🎄 Christmas' : 'Classic Tavern'}<small>Everyone's deck</small></button>
-      <button class="opt ${cur === 'space' ? 'on' : ''}" ${own && xm ? 'disabled' : ''} ${son(() => { if (!own) return showDeck(again); store.set('pkm-deck', 'space'); again(); })}>${own ? '🛸' : '🔒'} Space Bar<small>${note}</small></button></div>`;
+    if (!hasDeck()) return '';
+    const cur = curDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { store.set('pkm-deck', k); again(); })}>${l}<small>${sub}</small></button>`;
+    return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${b('space', '🛸 Space Bar', 'Sci-fi Players')}</div>`;
   }
-  // the deck shop: your coins and the decks for sale. A new deck gets its own button here.
-  function showDeckShop() {
-    function draw() {
-      const w = shop.uid === ACCT.uid() ? shop.w : null, own = hasDeck();
-      openSheet(`<div class="deckstore"><h3>Deck shop</h3>
-        <p>Buy a deck once and it's yours for good. Deal it when you challenge someone or throw down a gauntlet, and you both play it.</p>
-        ${w ? `<p style="text-align:center">You have ${coinTxt(w.coins)}</p>` : '<p class="muted" style="text-align:center">Loading your coins…</p>'}
-        ${w && deckSold() ? `<button class="favrow deckrow" ${son(() => showDeck(showDeckShop))}><span class="deckico">🛸</span><span><small>${E.SPACE.length} sci-fi Players</small><b>Space Bar</b></span><em>${own ? '✔ Yours' : deckPrice()}</em></button>` : ''}
-        <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
-    }
-    draw();
-    if (!shop.w || shop.uid !== ACCT.uid()) loadWallet().then(() => { if ($('#sheet .deckstore')) draw(); }, () => { });
-  }
-  // the Space Bar deck: what it is, its price, and the button that buys it
+  // the Space Bar deck: what it is and how to play it
   function showDeck(back) {
     back = typeof back === 'function' ? back : null;
-    let busy = false, err = '';
-    const leave = back || closeSheet;
-    const buy = async () => {
-      if (busy) return; busy = true; err = ''; draw();
-      try {
-        shop.w = await ACCT.buy(SPACE_ITEM); if (!holiday()) store.set('pkm-deck', 'space');
-        noSpace = !hasDeck(); busy = false; SFX.play('good'); toast('The Space Bar deck is yours.'); if (!app.mode) render(); draw();
-      } catch (e) { busy = false; err = e.message; draw(); }
-    };
-    function draw() {
-      const w = shop.uid === ACCT.uid() ? shop.w : null, it = w && shopItem(SPACE_ITEM), own = hasDeck(), short = it && it.price > w.coins;
-      const faces = ['sb_kaiju', 'sb_kill_bot', 'sb_emperor', 'sb_little_green_men', 'sb_space_cowboy', 'sb_mothership'].map(id => E.BY_ID[id].icon);
-      openSheet(`<div class="deckshow"><h3>🛸 The Space Bar deck</h3>
-        <div class="deckfaces">${faces.map(f => `<span>${f}</span>`).join('')}</div>
-        <p>${E.SPACE.length} new Players in four classes: ♦ Tech, ♣ Cosmic, ♠ Outlaw and ♥ Crew. Many of them hit harder when the cards attached to them make a poker hand.</p>
-        <p><b>How you play it:</b> choose it when you challenge someone or throw down a gauntlet. You both play it in that game. It counts on the leaderboard and pays coins. It has its own badges, not the Classic ones.</p>
-        <p><b>What else comes with it:</b> ${SB.SPACE_BADGES.length} badges only its owners can earn, ${SB.SPACE_DRINKS.length} drinks only its owners can order (for anyone), and two table tops: Nebula felt and Space sky.</p>
-        <p class="decknote">🎄 ${holiday() ? `Christmas is on, so every game is dealt the Christmas deck. You can deal the Space Bar from ${SPACE_BACK}.` : E.season(Date.now() + 14 * 864e5) === 'xmas' || Date.now() < Date.parse('2026-12-16T06:00:00Z') ? `Every game is dealt the Christmas deck ${XMAS.dates}. The Space Bar is back ${SPACE_BACK}.` : ''}</p>
-        ${own ? '<p class="deckown">✔ You own this deck</p>' : w ? `<p style="text-align:center">${it ? coinTxt(it.price) : ''} · you have ${coinTxt(w.coins)}</p>${short ? `<p class="muted" style="text-align:center">You need ${num(it.price - w.coins)} more. Play games to earn coins.</p>` : ''}` : '<p class="muted" style="text-align:center">Loading your coins…</p>'}
-        ${err ? `<p class="status">${esc(err)}</p>` : ''}
-        ${own || !it ? '' : `<button class="btn" ${busy || short ? 'disabled' : ''} ${son(buy)}>${busy ? 'Buying…' : `Buy for ${coinTxt(it.price)}`}</button>`}
-        <button class="btn alt" ${son(() => showSpaceCards(() => showDeck(back)))}>See all ${E.SPACE.length} cards</button>
-        <button class="btn ghost" ${son(leave)}>${back ? 'Back' : 'Close'}</button></div>`.replace('<p class="decknote">🎄 </p>', ''));
-    }
-    draw();
-    if (!shop.w || shop.uid !== ACCT.uid()) loadWallet().then(() => { if ($('#sheet .deckshow')) draw(); }, e => { err = e.message; if ($('#sheet .deckshow')) draw(); });
+    const faces = ['sb_kaiju', 'sb_kill_bot', 'sb_emperor', 'sb_little_green_men', 'sb_space_cowboy', 'sb_mothership'].map(id => E.BY_ID[id].icon);
+    openSheet(`<div class="deckshow"><h3>🛸 The Space Bar deck</h3>
+      <div class="deckfaces">${faces.map(f => `<span>${f}</span>`).join('')}</div>
+      <p>${E.SPACE.length} sci-fi Players in four classes: ♦ Tech, ♣ Cosmic, ♠ Outlaw and ♥ Crew. It comes with the game, free for everyone.</p>
+      <p><b>How you play it:</b> choose it when you challenge someone or throw down a gauntlet. You both play it in that game. It counts on the leaderboard and pays coins. It has its own badges, not the Classic ones.</p>
+      <p><b>What else is in it:</b> ${SB.SPACE_BADGES.length} badges, ${SB.SPACE_DRINKS.length} drinks at the Tavern bar, and two table tops: Nebula felt and Space sky.</p>
+      <button class="btn" ${son(spaceVsCpu)}>Try it against the computer</button>
+      <button class="btn alt" ${son(() => showSpaceCards(() => showDeck(back)))}>See all ${E.SPACE.length} cards</button>
+      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
+  }
+  function spaceVsCpu() { closeSheet(); startCpu(false, 'space'); }
+  // ---------- the Christmas gift (gift.js): the Space Bar deck, once, from Christmas Day on ----------
+  // Everyone who joined before the day was over unwraps it the next time they open the game, whenever that is. Anyone later simply has the deck.
+  const deckGiftKey = () => 'pkm-gift-space-' + ACCT.user.id;
+  const deckGiftDue = () => !!window.MOTLEY_GIFT && hasDeck() && !app.deckGiftLater && !store.get(deckGiftKey()) && joinedAt() < DECK_DAY + 864e5;
+  // test: an admin looking at it early. It isn't marked as opened then.
+  function showDeckGift(test) {
+    const next = () => { if (!test) maybeNews(); };
+    window.MOTLEY_GIFT.show({
+      title: 'A Christmas gift for thee', sub: 'From Motley52, to all our motley crew.',
+      cards: ['sb_space_cowboy', 'sb_kill_bot', 'sb_kaiju', 'sb_mothership', 'sb_emperor'].map(id => demoCard(id)),
+      won: 'The Space Bar deck is yours!', text: `${E.SPACE.length} sci-fi Players, free for everyone. Deal it when you challenge someone or throw down a gauntlet.`,
+      buttons: [['Try it against the computer', '', spaceVsCpu], [`See all ${E.SPACE.length} cards`, 'alt', () => showSpaceCards(() => { closeSheet(); next(); })], ['Huzzah!', 'alt', next]],
+      play: (n, o) => SFX.play(n, o),
+      onOpen: () => { if (!test) store.set(deckGiftKey(), 1); },
+      onLater: () => { if (!test) app.deckGiftLater = true; next(); }, // still wrapped: it is back the next time the game opens
+    });
   }
   function showSpaceCards(back) {
     openSheet(`<div class="detail"><h3>🛸 The Space Bar deck</h3>${rosterHtml(false, true)}<button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
   }
   // the decks on your profile
   function deckRow() {
-    if (!signedIn() || !deckSold() || shop.uid !== ACCT.uid()) return '';
-    const own = hasDeck();
-    return `<button class="favrow deckrow" ${on(showDeckShop)}><span class="deckico">🛸</span><span><small>Deck shop</small><b>Space Bar</b></span><em>${own ? '✔ Yours' : deckPrice()}</em></button>`;
+    if (!hasDeck()) return '';
+    return `<button class="favrow deckrow" ${on(() => showDeck())}><span class="deckico">🛸</span><span><small>Sci-fi deck</small><b>Space Bar</b></span><em>See it</em></button>`;
   }
 
   // ---------- Christmas ----------
   // The Christmas deck (SKINS and SEASON in data.js): the regular deck, with a few Players under Christmas names and
-  // icons and a few Christmas-only Players added. Every game started December 16 through 25 (Central time) is dealt from it, and so is every
+  // icons and a few Christmas-only Players added. Every game started December 16 through 25 (Central time) is dealt from it (but see decks, above), and so is every
   // Christmas Tournament game. A game keeps the deck it was dealt until it ends.
   const XMAS = { slug: 'xmas-2026', dates: E.DATA.SEASON.xmas.dates };
   function holiday() { return E.season() === 'xmas'; }
@@ -171,8 +151,8 @@
     return app.view && app.view.xmas && XWORDS.n ? String(t).replace(XWORDS.re, k => XWORDS.m[k]) : t;
   }
   // xmas: true for a tournament game; left out, the season decides
-  // deck: 'space' deals the Space Bar deck, unless the game is a Christmas one
-  function freshGame(names, teams, xmas, deck) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas, space: deck === 'space' }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
+  // deck: 'space' deals the Space Bar deck, in the Christmas season too, unless it is a tournament game
+  function freshGame(names, teams, xmas, deck) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() && deck !== 'space' : !!xmas, space: deck === 'space' }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
@@ -349,7 +329,7 @@
       <div class="pair"><button class="btn" ${on(() => acceptChallenge(g))}>Accept</button><button class="btn ghost" ${on(() => dropChallenge(g))}>Decline</button></div></div>`;
     if (isChal(g)) return `<button class="opt grow" ${on(() => showChallenge(g))}>vs ${esc(g.guest_name)}
       <small>⚔️ Challenge sent · ${gameName(g)} · ${chalExpires(g)}</small></button>`;
-    if (g.status === 'waiting') return `<div class="opt grow wrow"><span>New game<small>Invite link · code ${esc(g.code)} · ${ago(g.updated_at)}</small></span>
+    if (g.status === 'waiting') return `<div class="opt grow wrow"><span>New game<small>Invite link · code ${esc(g.code)} · ${ago(g.updated_at)}</small>${clearNote(g)}</span>
       <span class="wact"><button class="dbtn" ${on(() => openGame(g.id))}>Open</button><button class="dbtn" ${on(() => cancelWaiting(g))}>Cancel</button></span></div>`;
     const what = g.status === 'over' ? (g.winner === seat ? '🏆 You won' : 'You lost')
       : mine ? (g.turn_no ? '▶ Your turn' : '▶ Ready to start') : tooSoon(g) ? opensText(g) : g.waiting_on == null ? 'Starting…' : 'Their turn';
@@ -357,7 +337,7 @@
     const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
     const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
     return pinWrap(g, `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`);
+      <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small>${clearNote(g)}</button>`);
   }
   function cancelWaiting(g) {
     ACCT.gameDelete(g.id).then(() => { toast('Game cancelled.'); if (cloud.list) cloud.list = cloud.list.filter(x => x.id !== g.id); render(); loadGames(true); }, e => toast(e.message));
@@ -1274,7 +1254,7 @@
   }
   function cloudListen() {
     const id = cloud.id, ch = ACCT.channel && ACCT.channel('pkm-game-' + id);
-    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, m => { if (cloud.id === id && !(m && m.payload && m.payload.ver <= cloud.ver)) cloudPull(true); }); ch.on('broadcast', { event: 'c' }, () => { if (cloud.id === id) chatLoad(true); }); ch.on('broadcast', { event: 't' }, m => { if (cloud.id === id) tomatoIn(m && m.payload && m.payload.n); }); ch.subscribe(); }
+    if (ch) { cloud.ch = ch; ch.on('broadcast', { event: 'v' }, m => { if (cloud.id === id && !(m && m.payload && m.payload.ver <= cloud.ver)) cloudPull(true); }); ch.on('broadcast', { event: 'c' }, () => { if (cloud.id === id) chatLoad(true); }); ch.on('broadcast', { event: 'y' }, () => { if (cloud.id === id && chatKey() === gchat.key) gtype.in('opp'); }); ch.on('broadcast', { event: 's' }, m => { if (cloud.id === id && chatKey() === gchat.key) chatSeenIn(m && m.payload && m.payload.n); }); ch.on('broadcast', { event: 't' }, m => { if (cloud.id === id) tomatoIn(m && m.payload && m.payload.n); }); ch.subscribe(); }
     clearInterval(cloud.poll);
     let tick = 0; // chat is checked every 30 seconds too, in case a live message was missed
     cloud.poll = setInterval(() => { if (document.visibilityState !== 'hidden') { cloudPull(); if (++tick % 5 === 0) chatLoad(true); } }, 6000);
@@ -1367,6 +1347,17 @@
     const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
     return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' d ago';
   }
+  // The database deletes a saved game with no move for 7 days, no result recorded (games_clear, section 39 of schema.sql).
+  // Its row says so for the last 2 days. Tournament games are never cleared, and challenges show their own countdown.
+  const CLEAR_MS = 7 * 864e5, CLEAR_WARN = 2 * 864e5;
+  function clearNote(g) {
+    if (g.tourney || (g.status !== 'active' && g.status !== 'waiting')) return '';
+    const left = CLEAR_MS - (Date.now() - new Date(g.updated_at).getTime());
+    if (!(left <= CLEAR_WARN)) return '';
+    const h = Math.floor(left / 36e5), d = Math.round(h / 24);
+    const when = h < 1 ? 'within the hour' : h < 24 ? `in ${h} hr` : d === 1 ? 'in 1 day' : `in ${d} days`;
+    return `<small class="clears">⏳ Clears ${when} ${g.status === 'waiting' ? 'if nobody joins' : myMove(g) ? 'unless you move' : 'unless they move'}</small>`;
+  }
   // ----- switching games from the in-game menu -----
   // my other games that have started or are waiting for a friend (not the one on screen, not finished ones)
   function otherGames() {
@@ -1384,7 +1375,7 @@
         const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
         const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}` : mine ? '▶ Your turn' : tooSoon(g) ? opensText(g) : g.waiting_on == null ? 'Starting…' : 'Their turn';
         return `<button class="opt grow ${mine ? 'on' : ''}" ${son(() => switchGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-          <small>${what} · ${g.tourney ? 'Tournament' : gameName(g)}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`;
+          <small>${what} · ${g.tourney ? 'Tournament' : gameName(g)}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small>${clearNote(g)}</button>`;
       }).join('')}</div>
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
       : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
@@ -1441,7 +1432,7 @@
       const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
       const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
       return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
-        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`;
+        <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small>${clearNote(g)}</button>`;
     }).join('')}</div>`;
   }
   // ranked results count once both players report. In a saved game the loser may never open the final
@@ -2017,7 +2008,7 @@
 
   // ---------- vs computer ----------
   // xmasTest (admins only, from the menu): a computer game dealt from the Christmas deck whatever the date, to try it out
-  // deck: 'space' for the admins' Space Bar test game; everyone else's practice games are Classic
+  // deck: 'space' for a Space Bar game (from the gift and the deck's page); other practice games are Classic
   function startCpu(xmasTest, deck) {
     app.xmasTest = !!xmasTest;
     app.mode = 'cpu'; app.seat = 0; app.state = freshGame([app.name, 'Computer'], null, xmasTest ? true : deck ? false : null, deck); cpuView();
@@ -2315,8 +2306,30 @@
   }
 
   // ---------- rendering ----------
+  // Phones, in a game (Dec 22): the page itself never scrolls. The board scrolls in its own space (.gmain) and the hand and
+  // the tab bar sit below it. They used to be stuck to the bottom of a scrolling page, and an iPhone could lose hold of
+  // them (the keyboard closing is one way) until the app was closed: the bar then moved with the board.
+  // A class set here, not a :has() rule, so it can't be left over from another screen.
+  function phoneGame() { return !!(app.mode && app.view) && !desk() && !phoneLocked(); }
+  function phoneGameWrap(top) {
+    const a = $('#app'), tr = a.querySelector(':scope > .tray'); if (!tr) return;
+    const g = document.createElement('div'); g.className = 'gmain';
+    while (a.firstChild !== tr) g.appendChild(a.firstChild);
+    a.insertBefore(g, tr); g.scrollTop = top;
+  }
+  // an iPhone slides the page up for the keyboard and sometimes leaves it there: put it back
+  function pageHome() {
+    const t = document.activeElement;
+    if (!document.documentElement.classList.contains('pgame') || (t && /^(INPUT|TEXTAREA)$/.test(t.tagName))) return;
+    const vv = window.visualViewport; if (window.scrollY || (vv && vv.offsetTop > 0 && vv.scale === 1)) window.scrollTo(0, 0);
+  }
+  document.addEventListener('focusout', () => [60, 350, 800].forEach(ms => setTimeout(pageHome, ms)));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') setTimeout(pageHome, 100); });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(pageHome, 60));
+  document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('gmain')) hideTip(); }, { capture: true, passive: true });
   function render() {
     if (tipFor && !document.contains(tipFor)) hideTip();
+    document.documentElement.classList.toggle('pgame', phoneGame());
     handlers = [];
     if (signedIn() && !phoneLocked()) { tavernRoom(); whereTell(); } // online for everyone's list, on every page and in games
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
@@ -2500,11 +2513,11 @@
         <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
       maybeReport(v);
     }
-    const keep = deskKeep();
+    const keep = deskKeep(), gm = $('#app > .gmain'), gtop = gm ? gm.scrollTop : 0;
     if (desk()) html = `${navHtml(true)}<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
     $('#app').innerHTML = html;
     if (desk()) navCoins();
-    else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
+    else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); phoneGameWrap(gtop); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
     deskRestore(keep);
     if (desk()) { handFan(); miniTavWire(keep); boardFit(); }
 
@@ -2996,7 +3009,8 @@
         // (the hand tray is pinned to the bottom, so only scroll down once the card has left it and come back)
         const tr = $('.tray'), edge = tr ? tr.getBoundingClientRect().top : window.innerHeight;
         if (drag.y < edge - 60) drag.left = true;
-        if (drag.y < 70) window.scrollBy(0, -10); else if (drag.left && drag.y > edge - 16) window.scrollBy(0, 10);
+        const sc = $('#app > .gmain') || window;
+        if (drag.y < 70) sc.scrollBy(0, -10); else if (drag.left && drag.y > edge - 16) sc.scrollBy(0, 10);
         drag.raf = requestAnimationFrame(tick);
       };
       drag.raf = requestAnimationFrame(tick);
@@ -3209,7 +3223,7 @@
   // schema.sql), where it belongs to the two players: it carries on into every later game between them; a live room sends it straight between the two devices. Not in games against the computer.
   // (The old one-line-per-turn chat still shows in the log of games that used it.)
   const CHAT_MAX = 200;
-  const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, sending: false, rx: [], rxLoaded: false, pick: null };
+  const gchat = { key: null, list: [], unread: 0, open: false, busy: false, again: false, rx: [], rxLoaded: false, pick: null, seenBy: 0, told: 0 };
   function chatKey() { return app.mode === 'cloud' && cloud.id ? 'c:' + cloud.id : (app.mode === 'host' || app.mode === 'guest') && app.code ? 'r:' + app.code : null; }
   // the last message seen on this device: one mark per opponent for saved games (the chat runs through all of them)
   const chatSeenKey = k => 'pkm-chatseen-' + (k && k[0] === 'c' && cloudOpp() ? 'p:' + ACCT.uid() + ':' + cloudOpp() : k);
@@ -3219,7 +3233,7 @@
   function chatSync() {
     const k = chatKey();
     if (k === gchat.key) return;
-    gchat.key = k; gchat.list = []; gchat.unread = 0; gchat.open = false; gchat.loaded = false; gchat.rx = []; gchat.rxLoaded = false; gchat.pick = null;
+    gchat.key = k; gchat.list = []; gchat.unread = 0; gchat.open = false; gchat.loaded = false; gchat.rx = []; gchat.rxLoaded = false; gchat.pick = null; gchat.seenBy = 0; gchat.told = 0; gtype.clear();
     if (!k) return;
     if (k[0] === 'r') { gchat.list = store.get(chatRoomKey(k)) || []; chatCount(); }
     else chatLoad();
@@ -3229,8 +3243,25 @@
     const seen = store.get(chatSeenKey(gchat.key)) || 0;
     gchat.unread = gchat.open ? 0 : gchat.list.filter(m => !chatMine(m) && m.n > seen).length;
   }
-  function chatMarkSeen() { const last = gchat.list[gchat.list.length - 1]; if (last && gchat.key) store.set(chatSeenKey(gchat.key), last.n); gchat.unread = 0; }
+  function chatMarkSeen() { const last = gchat.list[gchat.list.length - 1]; if (last && gchat.key) store.set(chatSeenKey(gchat.key), last.n); gchat.unread = 0; chatSeenTell(); }
   function chatMine(m) { return m.c ? m.u === ACCT.uid() : m.s === app.seat; }
+  // "Seen" (Dec 22, saved games): with the chat on screen, the other player is told how far you have read. Kept in
+  // game_chat_seen (section 40 of schema.sql) and sent straight to their screen through the game's channel
+  function chatCast(event, payload) { try { if (cloud.ch) cloud.ch.send({ type: 'broadcast', event, payload: payload || {} }); } catch (e) { } }
+  function chatSeenTell() {
+    if (!gchat.open || document.visibilityState === 'hidden' || !gchat.key || gchat.key[0] !== 'c' || !ACCT.gameSeen) return;
+    const last = gchat.list.filter(m => m.c && !chatMine(m)).pop(); if (!last || last.n <= gchat.told) return;
+    gchat.told = last.n; chatCast('s', { n: last.n }); ACCT.gameSeen(cloud.id, last.n).catch(() => { });
+  }
+  function chatSeenIn(n) { if (typeof n === 'number' && n > gchat.seenBy) { gchat.seenBy = n; chatDraw(); } }
+  // ask how far they have read, only while my message is the last word and not seen yet
+  function chatSeenLoad(k) {
+    const last = gchat.list[gchat.list.length - 1];
+    if (!last || !last.c || !chatMine(last) || last.n <= gchat.seenBy || !ACCT.gameSeenBy) return;
+    ACCT.gameSeenBy(cloudOpp()).then(n => { if (gchat.key === k) chatSeenIn(n); }, () => { });
+  }
+  // who is typing: a word through the game's channel, never stored
+  const gtype = CK.typers(() => chatCast('y'), () => chatDraw());
   // a saved game's chat from the database. quiet: a refresh, so news from the other player gets a toast
   function chatLoad(quiet) {
     const k = gchat.key, id = cloud.id, opp = cloudOpp();
@@ -3242,12 +3273,14 @@
       if (gchat.key !== k) return;
       const before = gchat.list.length ? gchat.list[gchat.list.length - 1].n : 0, first = !gchat.loaded;
       gchat.loaded = true;
-      gchat.list = rows.map(r => ({ c: 1, n: r.id, u: r.user_id, name: r.name, body: r.body, at: Date.parse(r.created_at) }));
+      const top = rows.length ? rows[rows.length - 1].id : 0, late = gchat.list.filter(m => m.c && m.n > top && chatMine(m) && Date.now() - m.at < 15000); // sent after this answer was on its way
+      gchat.list = rows.map(r => ({ c: 1, n: r.id, u: r.user_id, name: r.name, body: r.body, at: Date.parse(r.created_at), re: r.re || null })).concat(late);
       // first time here since the chat began to carry over: what was said in earlier games is not news
       if (store.get(chatSeenKey(k)) == null) store.set(chatSeenKey(k), Math.max(store.get('pkm-chatseen-' + k) || 0, ...rows.filter(r => r.game !== id).map(r => r.id)));
       const fresh = gchat.list.filter(m => m.n > before && !chatMine(m));
+      if (fresh.length) gtype.clear();
       chatArrived(quiet && !first ? fresh : []);
-      chatRxLoad(k, quiet);
+      chatRxLoad(k, quiet); chatSeenLoad(k);
       if (gchat.again) { gchat.again = false; chatLoad(quiet); }
     }, () => { gchat.busy = false; if (gchat.again) { gchat.again = false; chatLoad(quiet); } });
   }
@@ -3278,27 +3311,64 @@
     gchat.list = list.slice(-100).filter(m => m && typeof m.n === 'number' && (m.s === 0 || m.s === 1)).map(m => ({ n: m.n, s: m.s, name: String(m.name || '').slice(0, 16), body: chatTidy(m.body), at: m.at || m.n }));
     chatArrived(gchat.list.filter(m => m.n > before && !chatMine(m)));
   }
-  function chatSend(text) {
-    const body = chatTidy(text);
-    if (!body) return Promise.reject(new Error('Type a message first.'));
-    if (app.mode === 'cloud') {
-      const id = cloud.id;
-      return ACCT.gameSay(id, body).then(() => {
-        try { if (cloud.ch && cloud.id === id) cloud.ch.send({ type: 'broadcast', event: 'c', payload: {} }); } catch (e) { }
+  // Sending (Dec 22): the message shows at once and goes out in the background, one at a time, so the box is free for the
+  // next one. (It used to stay in the box until the server answered, and emptying the box then took whatever you had
+  // typed since with it.) One queue per chat; one that fails stays in the chat with Try again and Delete.
+  const gq = {};
+  function chatQ() {
+    const k = gchat.key; if (!k) return null;
+    return gq[k] || (gq[k] = CK.queue({
+      lastId: () => { if (gchat.key !== k) return Infinity; const l = gchat.list[gchat.list.length - 1]; return l ? l.n : gchat.loaded || k[0] === 'r' ? 0 : Infinity; },
+      post: it => {
+        if (it.gid) return ACCT.gameSay(it.gid, it.text, it.re && it.re.id).then(id => { if (cloud.id === it.gid) chatCast('c'); return id; });
+        if (gchat.key !== k || !(app.conn && app.conn.open)) return Promise.reject(new Error('Not connected right now.'));
+        app.conn.send({ t: 'chat', body: it.text }); chatFromRoom({ body: it.text }, app.seat);
+        return Promise.resolve(null);
+      },
+      arrived: it => it.gid ? ACCT.gameChat(ACCT.uid(), it.opp).then(rows => rows.some(r => r.user_id === ACCT.uid() && r.id > it.after && r.body === it.text)) : Promise.resolve(false),
+      landed: (it, id) => {
+        if (gchat.key !== k || !it.gid) return;
+        if (id && !gchat.list.some(m => m.n === id)) {
+          gchat.list.push({ c: 1, n: id, u: ACCT.uid(), name: ACCT.profile ? ACCT.profile.username : 'You', body: it.text, at: Date.now(), re: it.re && it.re.id });
+          gchat.list.sort((a, b) => a.n - b.n); CK.known('g:' + k, id);
+        }
         chatLoad();
-      });
-    }
-    if (!(app.conn && app.conn.open)) return Promise.reject(new Error('Not connected right now. Try again in a moment.'));
-    app.conn.send({ t: 'chat', body });
-    chatFromRoom({ body }, app.seat);
-    return Promise.resolve();
+      },
+      changed: toEnd => { if (gchat.key === k) chatDraw(toEnd); }
+    }));
   }
+  function chatSend(text, re) {
+    const body = chatTidy(text), q = chatQ(); if (!body || !q) return;
+    gtype.sent();
+    q.push(body, re, app.mode === 'cloud' ? { gid: cloud.id, opp: cloudOpp() } : {});
+  }
+  // the message box of the chat on screen: words kept per chat, typing told to the other player
+  function chatWire(i) { CK.wire(i, { key: gchat.key, send: chatSend, input: () => { if (chatRxOn()) gtype.say(i.value); } }); }
+  // a message in a few words, for the strip over the box and the quote on an answer
+  function chatSnip(body) { return gifUrl(body) ? 'GIF' : String(body || '').length > 90 ? String(body).slice(0, 88) + '…' : String(body || ''); }
+  // the message an answer is about, on top of it (tap to go there)
+  function chatQuote(id, who, body) { return `<button type="button" class="cquote"${id ? ` data-jump="${id}"` : ''}><b>${esc(who)}</b><span>${esc(body)}</span></button>`; }
+  function chatReOf(m) {
+    if (!m.re) return '';
+    const o = gchat.list.find(x => x.n === m.re); if (!o) return chatQuote(0, 'Earlier', 'A message further back');
+    return chatQuote(o.n, chatMine(o) ? 'You' : o.name, chatSnip(o.body));
+  }
+  function chatReply(id) { const m = gchat.list.find(x => x.n === id); if (!m) return; gchat.pick = null; chatDraw(); CK.replyTo($('#say') || $('#dsay'), { id, who: chatMine(m) ? 'yourself' : m.name, body: chatSnip(m.body) }); }
+  function copyText(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied.'), () => toast("Couldn't copy that.")); }
+  // from a quote to the message it is about
+  function chatJump(box, id) {
+    const el = box && box.querySelector(`[data-k="${id}"]`); if (!el) return toast('That message is no longer here.');
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('cflash'); void el.offsetWidth; el.classList.add('cflash');
+  }
+  // Reply and Copy, under the reactions on a message you hold (phones). Computers have a small Reply arrow beside the reactions
+  const actRow = '<span class="cacts"><button type="button" data-reply>' + CK.ICO.reply + 'Reply</button><button type="button" data-copy>Copy</button></span>';
+  const actIco = '<button type="button" class="rxb crpl" data-reply title="Reply" aria-label="Reply">' + CK.ICO.reply + '</button>';
   function chatOn(v) { return !!(v && chatKey()); }
   function sayBtn(v) {
     chatSync();
     if (!chatOn(v)) return '';
     const n = gchat.unread;
-    return `<button class="saybtn${n ? ' unread' : ''}" title="Chat" aria-label="Chat${n ? `, ${n} new` : ''}" ${on(showChat)}>${E.SAY}${n ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : ''}</button>`;
+    return `<button class="saybtn${n ? ' unread' : ''}${gtype.ids().length ? ' typing' : ''}" title="Chat" aria-label="Chat${n ? `, ${n} new` : ''}" ${on(showChat)}>${E.SAY}${n ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : ''}</button>`;
   }
   function chatTime(ms) { return logTime(ms); }
   // ---------- GIFs in a game's chat (Dec 18), from KLIPY ----------
@@ -3311,7 +3381,7 @@
   const gifKey = () => ((window.POKERMON_CONFIG || {}).klipyKey || '').trim();
   const gifOn = () => !!gifKey();
   function gifUrl(body) { const m = GIF_RE.exec(String(body || '')); return m ? m[1] : null; }
-  function chatBody(m) { const u = gifUrl(m.body); return u ? `<img class="cgif" src="${esc(u)}" alt="GIF" loading="lazy" decoding="async">` : esc(m.body); }
+  function chatBody(m) { const u = gifUrl(m.body); return u ? `<img class="cgif" src="${esc(u)}" alt="GIF" decoding="async">` : esc(m.body); }
   const gif = { open: false, q: '', items: [], busy: false, err: '', seq: 0, timer: null, btn: null };
   function gifCid() { let c = store.get('pkm-gifcid'); if (!c) { c = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('pkm-gifcid', c); } return c; }
   // the best small picture of one KLIPY item for a size (sm or md), webp first
@@ -3335,7 +3405,7 @@
       gif.busy = false; gifDraw();
     }, () => { if (n !== gif.seq) return; gif.busy = false; gif.items = []; gif.err = 'GIFs are not answering right now. Try again in a moment.'; gifDraw(); });
   }
-  function gifBtn(sheet) { return gifOn() ? `<button class="btn ghost gifbtn" type="button" title="Send a GIF" aria-label="Send a GIF" aria-expanded="${gif.open}" ${(sheet ? son : on)(gifToggle)}>GIF</button>` : ''; }
+  function gifBtn(sheet) { return gifOn() ? `<button class="gifbtn" type="button" title="Send a GIF" aria-label="Send a GIF" aria-expanded="${gif.open}" ${(sheet ? son : on)(gifToggle)}>GIF</button>` : ''; }
   function gifToggle(e) { if (gif.open) gifShut(); else gifOpen(e && e.target && e.target.closest ? e.target.closest('.gifbtn') : null); }
   function gifPanel() { let p = document.getElementById('gifpick'); if (!p) { p = document.createElement('div'); p.id = 'gifpick'; p.className = 'gifpick hidden'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Pick a GIF'); document.body.appendChild(p); } return p; }
   function gifOpen(btn) {
@@ -3372,7 +3442,7 @@
   }
   window.addEventListener('resize', gifPlace);
   // a GIF in the chat finished loading: keep the chat pinned to the bottom if it was there
-  document.addEventListener('load', e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('cgif')) return; const box = t.closest('#chatlist'); if (box && box.scrollHeight - box.scrollTop - box.clientHeight < t.offsetHeight + 80) box.scrollTop = box.scrollHeight; }, true);
+  document.addEventListener('load', e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('cgif')) return; const box = t.closest('#chatlist'); if (box && !desk()) return CK.gifLoaded(t, box); if (box && box.scrollHeight - box.scrollTop - box.clientHeight < t.offsetHeight + 80) box.scrollTop = box.scrollHeight; }, true);
   document.addEventListener('click', e => {
     if (!gif.open || !e.target.closest) return;
     if (e.target.closest('#gifpick') || e.target.closest('.gifbtn')) return;
@@ -3387,20 +3457,29 @@
     g.innerHTML = gif.items.map((x, i) => `<button class="gift" type="button" data-gi="${i}" title="${esc(x.t)}" aria-label="${esc(x.t)}"${x.th.w && x.th.h ? ` style="aspect-ratio:${x.th.w}/${x.th.h}"` : ''}><img src="${esc(x.th.url)}" alt="" loading="lazy" decoding="async"></button>`).join('');
   }
   function gifSend(i) {
-    const x = gif.items[i]; if (!x || gchat.sending) return;
-    const err = m => { const f = $('#ferr') || $('#dferr'); if (f) f.textContent = m; };
-    gchat.sending = true; gifShut();
-    chatSend(GIF_TAG + x.send.url).then(() => { gchat.sending = false; err(''); const b = document.querySelector('#chatlist'); if (b) b.scrollTop = b.scrollHeight; },
-      e => { gchat.sending = false; err(e.message); });
+    const x = gif.items[i]; if (!x) return;
+    const box = $('#say') || $('#dsay'), key = box && box._ckey, re = key && CK.draft(key).re;
+    gifShut(); chatSend(GIF_TAG + x.send.url, re);
+    if (re) { CK.setDraft(key, { re: null }); CK.sync(box); }
   }
   function chatHtml() {
-    if (!gchat.list.length) return `<p class="muted cempty">No messages yet. Say hello to ${esc(app.view ? app.view.players[1 - app.view.me].name : 'your opponent')}.</p>`;
-    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${chatBody(m)}${chatRxHtml(m)}</div>`; }).join(''); // computers: one line each, between the two sides
-    let last = '';
-    return gchat.list.map(m => {
-      const mine = chatMine(m), t = chatTime(m.at), head = (mine ? 'You' : m.name) + ' · ' + t, show = head !== last; last = head; // a new sender or a new minute
-      return `<div class="cmsg ${mine ? 'mine' : 'theirs'}${m.c && gchat.pick === m.n ? ' rxpick' : ''}"${m.c ? ` data-cm="${m.n}"` : ''}>${show ? `<span class="cwho">${esc(head)}</span>` : ''}<div class="cb${gifUrl(m.body) ? ' cbgif' : ''}">${chatBody(m)}</div>${chatRxHtml(m)}</div>`;
-    }).join('');
+    const q = chatQ(), pend = q ? q.show(it => gchat.list.some(m => chatMine(m) && m.n > it.after && m.body === it.text)) : [];
+    const opp = app.view ? app.view.players[1 - app.view.me].name : 'your opponent', typing = gtype.ids().length;
+    if (!gchat.list.length && !pend.length && !typing) return `<p class="muted cempty">No messages yet. Say hello to ${esc(opp)}.</p>`;
+    // Sent or Seen, only while your message is the last word
+    const last = gchat.list[gchat.list.length - 1], stat = !pend.length && last && last.c && chatMine(last) ? (last.n <= gchat.seenBy ? 'Seen' : 'Sent') : '';
+    const reP = it => it.re ? chatQuote(it.re.id, it.re.who === 'yourself' ? 'You' : it.re.who, it.re.body) : '';
+    if (desk()) return gchat.list.map(m => { const mine = chatMine(m); return `<div class="cl ${mine ? 'mine' : ''}" data-k="${m.n}"${m.c ? ` data-cm="${m.n}"` : ''} title="${esc(chatTime(m.at))}"><b>${esc(mine ? 'You' : m.name)}</b> ${chatReOf(m)}${chatBody(m)}${chatRxHtml(m)}${stat && m === last ? `<span class="cstat">${stat}</span>` : ''}</div>`; }).join('') // computers: one line each, between the two sides
+      + pend.map(it => `<div class="cl mine pend" data-k="${it.key}"><b>You</b> ${reP(it)}${chatBody({ body: it.text })}${CK.pendHtml(it)}</div>`).join('')
+      + (typing ? `<div class="cl ctyp">${esc(opp)} is typing${CK.dots}</div>` : '');
+    // phones: bubbles in groups (one sender, within 5 minutes), the time in the middle after a pause of 20
+    const rows = gchat.list.map(m => ({ m, mine: chatMine(m), at: m.at })).concat(pend.map(it => ({ it, mine: true, at: it.at })));
+    const joins = (a, b) => !!(a && b && a.mine === b.mine && Math.abs(b.at - a.at) < 5 * 6e4);
+    return rows.map((r, i) => {
+      const m = r.m, it = r.it, prev = rows[i - 1], body = it ? it.text : m.body, cont = joins(prev, r);
+      return `${!prev || r.at - prev.at > 20 * 6e4 ? `<div class="ctime">${esc(chatTime(r.at))}</div>` : ''}<div class="cmsg ${r.mine ? 'mine' : 'theirs'}${cont ? ' cont' : ''}${joins(r, rows[i + 1]) ? '' : ' tail'}${it ? ' pend' : ''}" data-k="${it ? it.key : m.n}"${m && m.c ? ` data-cm="${m.n}"` : ''}>
+        <div class="cb${gifUrl(body) ? ' cbgif' : ''}">${it ? reP(it) : chatReOf(m)}${chatBody({ body })}</div>${it ? CK.pendHtml(it) : chatRxHtml(m)}${stat && m === last ? `<span class="cstat">${stat}</span>` : ''}</div>`;
+    }).join('') + (typing ? `<div class="cmsg theirs tail ctyp" aria-label="${esc(opp)} is typing"><div class="cb">${CK.dots}</div></div>` : '');
   }
   // Reactions in a game's chat (Dec 11): the Tavern's six (RX) on any message of a saved game, yours or theirs.
   // Phones: tap a bubble to open the six under it. Computers: they show at the end of the line under the pointer.
@@ -3417,8 +3496,8 @@
       const names = who.map(x => x.user_id === me ? 'You' : other).join(', ');
       return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}">${ic}${who.length > 1 ? `<b>${who.length}</b>` : ''}</button>`;
     }).join('');
-    const bar = `<span class="rxbar" role="group" aria-label="React">${RX.map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}</span>`;
-    return `${chips ? `<span class="treacts">${chips}</span>` : ''}${bar}`;
+    const bar = `<span class="rxbar" role="group" aria-label="React">${RX.map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${actIco}</span>`;
+    return `${chips ? `<span class="treacts">${chips}</span>` : ''}${bar}${actRow}`;
   }
   // the reactions on the messages in the list. tell: a refresh, so a new one from the other player on something you said gets a toast
   function chatRxLoad(k, tell) {
@@ -3451,47 +3530,54 @@
       try { if (cloud.ch && cloud.id === gid) cloud.ch.send({ type: 'broadcast', event: 'c', payload: {} }); } catch (e) { }
     }, e => { toast(e.message); if (gchat.key === k) chatRxLoad(k); });
   }
+  // Try again and Delete on a message that didn't go out
+  function pendClick(e, q) {
+    const a = e.target.closest('[data-retry]'), b = e.target.closest('[data-toss]'); if (!q || !(a || b)) return false;
+    if (a) q.retry(a.dataset.retry); else q.drop(b.dataset.toss);
+    return true;
+  }
+  function chatPick(id) { gchat.pick = id; CK.menu($('#chatlist'), '[data-cm="?"]', id); }
+  // phones: hold a bubble for the reactions, Reply and Copy; swipe it to the right to answer it
+  CK.gestures({ sel: '#chatlist .cmsg[data-cm]', can: () => chatRxOn(), hold: el => { if (chatRxOn()) chatPick(+el.dataset.cm); }, swipe: el => chatReply(+el.dataset.cm) });
   // a click in a game's chat: a reaction, or (phones) the bubble itself, which opens the six under it
   function chatClick(e) {
     const msg = e.target.closest('[data-cm]'), id = msg ? +msg.dataset.cm : null;
     const rb = e.target.closest('[data-rx]'); if (rb) { if (id != null) chatRxTap(id, rb.dataset.rx); return; }
+    if (pendClick(e, chatQ())) return;
+    const jp = e.target.closest('[data-jump]'); if (jp) return void chatJump($('#chatlist'), jp.dataset.jump);
+    if (e.target.closest('[data-reply]')) { if (id != null) chatReply(id); return; }
+    if (e.target.closest('[data-copy]')) { const m = gchat.list.find(x => x.n === id); if (m) copyText(gifUrl(m.body) || m.body); gchat.pick = null; chatDraw(); return; }
     if (!chatRxOn()) return;
-    if (msg && !desk() && e.target.closest('.cb')) { gchat.pick = gchat.pick === id ? null : id; chatDraw(); const box = $('#chatlist'), el = box && box.querySelector('.rxpick'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
-    else if (gchat.pick != null) { gchat.pick = null; chatDraw(); }
+    if (msg && !desk() && e.target.closest('.cb')) chatPick(gchat.pick === id ? null : id);
+    else if (gchat.pick != null) chatPick(null);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#chatlist')) chatClick(e); });
   // redraw the open chat panel and the button's unread number, without touching what is being typed
-  function chatDraw() {
+  function chatDraw(toEnd) {
     const box = $('#chatlist');
-    if (gchat.open && box) { const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60; box.innerHTML = chatHtml(); if (atEnd) box.scrollTop = box.scrollHeight; }
+    if (gchat.open && box) { const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60, stay = gchat.pick != null; CK.patch(box, chatHtml()); if (!desk()) CK.gifs(box); chatNew(box); if (toEnd === true || (atEnd && !stay)) box.scrollTop = box.scrollHeight; CK.menu(box, '[data-cm="?"]', gchat.pick); }
     const b = document.querySelector('#app .saybtn');
     if (b) {
-      const n = gchat.unread; b.classList.toggle('unread', !!n);
+      const n = gchat.unread; b.classList.toggle('unread', !!n); b.classList.toggle('typing', !!gtype.ids().length);
       let d = b.querySelector('.cdot'); if (n) { if (!d) { d = document.createElement('b'); d.className = 'cdot'; b.appendChild(d); } d.textContent = n > 9 ? '9+' : n; } else if (d) d.remove();
     }
   }
+  function chatNew(box) { if (gchat.loaded || (gchat.key && gchat.key[0] === 'r')) CK.arrivals('g:' + gchat.key, box, '[data-k]', 'data-k'); }
   function showChat() {
     const v = app.view; if (!chatOn(v)) return;
     if (desk() && $('#dsay')) { $('#dsay').focus(); return; }
     chatSync(); gchat.open = true; chatMarkSeen();
     const tok = () => sheetTok;
     const shut = () => { gchat.open = false; gifShut(); chatMarkSeen(); chatDraw(); };
-    const send = () => {
-      const i = $('#say'), e = $('#ferr'); if (!i || gchat.sending) return;
-      const text = i.value;
-      if (!chatTidy(text)) { if (e) e.textContent = 'Type a message first.'; return; }
-      gchat.sending = true; if (e) e.textContent = '';
-      chatSend(text).then(() => { gchat.sending = false; const j = $('#say'); if (j) { j.value = ''; j.focus(); } const box = $('#chatlist'); if (box) box.scrollTop = box.scrollHeight; },
-        err => { gchat.sending = false; const f = $('#ferr'); if (f) f.textContent = err.message; });
-    };
-    openSheet(`<h3>Chat with ${esc(v.players[1 - v.me].name)}</h3>
-      <div id="chatlist" class="chatlist">${chatHtml()}</div>
-      <div class="chatin"><input id="say" maxlength="${CHAT_MAX}" placeholder="Say something" autocomplete="off" enterkeyhint="send">${gifBtn(true)}<button class="btn" ${son(send)}>Send</button></div>
-      <div id="ferr" class="ferr"></div>
-      <button class="btn ghost" ${son(() => { shut(); closeSheet(); })}>Close</button>`, shut);
+    const bye = () => { shut(); closeSheet(); };
+    openSheet(`<div class="cpanel"><div class="cphead"><h3>${esc(v.players[1 - v.me].name)}</h3><button class="cpx" aria-label="Close the chat" ${son(bye)}>✕</button></div>
+      <div id="chatlist" class="chatlist" aria-label="Messages">${chatHtml()}</div>
+      <div class="chatin">${CK.box({ id: 'say', ph: 'Message', aria: 'Message ' + v.players[1 - v.me].name, max: CHAT_MAX, tools: gifBtn(true), send: son(() => CK.send($('#say'))) })}</div></div>`, shut);
     const t0 = tok();
-    const box = $('#chatlist'); box.scrollTop = box.scrollHeight;
-    const i = $('#say'); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+    CK.fit();
+    const box = $('#chatlist'); CK.gifs(box); box.scrollTop = box.scrollHeight;
+    CK.pin(box);
+    const i = $('#say'); chatWire(i);
     // the sheet was replaced by something else (a choice popping up, a menu): the chat is no longer open
     const watch = setInterval(() => { if (tok() !== t0 || !sheetOpen()) { clearInterval(watch); if (gchat.open && tok() !== t0) shut(); } }, 500);
     if (app.mode === 'cloud') chatLoad();
@@ -3510,8 +3596,7 @@
         <div id="dlog" class="dlog" title="Click for the whole game log" ${on(showLog)}>${logItems(v).slice(-6).map(logRow).join('')}</div></div>
       ${chat ? `<div class="dbox dchat">
         <div class="dchrow"><div id="chatlist" class="chatlist" aria-label="Chat with ${esc(opp)}">${chatHtml()}</div>${(t => t ? `<div class="dtom">${t}</div>` : '')(tomBtn(v))}</div>
-        <div class="chatin"><input id="dsay" maxlength="${CHAT_MAX}" placeholder="Say something to ${esc(opp)}" autocomplete="off" aria-label="Message ${esc(opp)}">${gifBtn()}<button class="btn" ${on(deskSend)}>Send</button></div>
-        <div id="dferr" class="ferr"></div></div>`
+        <div class="chatin">${CK.box({ id: 'dsay', ph: 'Say something to ' + opp, aria: 'Message ' + opp, max: CHAT_MAX, tools: gifBtn(), send: on(() => CK.send($('#dsay'))) })}</div></div>`
       : `<div class="dbox dchat dnochat"><p class="muted">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : 'No chat in this game.'}</p></div>`}
     </div>`;
   }
@@ -3542,7 +3627,7 @@
         body = `<div class="dtavsub"><span class="tavcount">${hereText(n)}</span><button class="link dfull" title="${pour('The whole Tavern: duels, draughts and more')}" ${on(openTavernSheet)}>Open ⤢</button></div>
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
-        : `<div class="tavdock"><div id="tavat" class="tavat hidden" role="listbox" aria-label="Mention a player"></div><input id="tavin" maxlength="200" placeholder="Say something in the Tavern" autocomplete="off"><button id="tavsend" class="btn" disabled ${on(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
+        : `<div class="tavdock"><div id="tavat" class="tavat hidden" role="listbox" aria-label="Mention a player"></div>${CK.box({ id: 'tavin', ph: 'Say something in the Tavern', sendId: 'tavsend', send: on(tavernSend) })}</div>`}`;
       }
     }
     return `<aside class="dside dtav tavern${open ? ' dopen' : ' dshut'}"><div class="dtitle">The Tavern${!open && live && n ? `<small>${n} here</small>` : ''}</div>${btns}${body}${KEYS}</aside>`;
@@ -3559,9 +3644,8 @@
     const nw = document.querySelector('#app #tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
     const i = document.querySelector('#app #tavin');
     if (i) {
-      i.value = k.tavVal; i.oninput = tavSendState; tavSendState();
-      i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } else if (e.key === 'Escape') i.blur(); };
-      if (k.tavFocus) { try { i.focus({ preventScroll: true }); } catch (e) { } }
+      CK.wire(i, { key: 'tav', send: tavernPost, input: tavTyping });
+      if (k.tavFocus) { try { i.focus({ preventScroll: true }); i.setSelectionRange(k.tavS0, k.tavS1); } catch (e) { } }
     }
   }
   // your hand fans out a little, the cards overlapping, as if held
@@ -3576,27 +3660,18 @@
     if (!desk() && gchat.open && !document.querySelector('#sheet #chatlist')) gchat.open = false; // switched back to the phone layout
     const i = $('#dsay'), l = $('#dlog'), c = document.querySelector('#app #chatlist'), t = document.querySelector('#app #tavlist'), ti = document.querySelector('#app #tavin');
     const end = el => !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    return { val: i ? i.value : '', focus: !!i && document.activeElement === i, s0: i ? i.selectionStart : 0, s1: i ? i.selectionEnd : 0,
+    return { key: i ? i._ckey : null, focus: !!i && document.activeElement === i, s0: i ? i.selectionStart : 0, s1: i ? i.selectionEnd : 0,
       logEnd: end(l), logTop: l ? l.scrollTop : 0, chatEnd: end(c), chatTop: c ? c.scrollTop : 0,
-      tavEnd: end(t), tavTop: t ? t.scrollTop : 0, tavVal: ti ? ti.value : '', tavFocus: !!ti && document.activeElement === ti };
+      tavEnd: end(t), tavTop: t ? t.scrollTop : 0, tavS0: ti ? ti.selectionStart : 0, tavS1: ti ? ti.selectionEnd : 0, tavFocus: !!ti && document.activeElement === ti };
   }
   function deskRestore(k) {
     const l = $('#dlog'), c = document.querySelector('#app #chatlist'), i = $('#dsay');
     if (l) l.scrollTop = k.logEnd ? l.scrollHeight : k.logTop;
-    if (c) c.scrollTop = k.chatEnd ? c.scrollHeight : k.chatTop;
+    if (c) { c.scrollTop = k.chatEnd ? c.scrollHeight : k.chatTop; chatNew(c); }
     if (i) {
-      i.value = k.val;
-      i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); deskSend(); } else if (e.key === 'Escape') i.blur(); };
-      if (k.focus) { try { i.focus({ preventScroll: true }); i.setSelectionRange(k.s0, k.s1); } catch (e) { } }
+      chatWire(i);
+      if (k.focus && k.key === i._ckey) { try { i.focus({ preventScroll: true }); i.setSelectionRange(k.s0, k.s1); } catch (e) { } }
     }
-  }
-  function deskSend() {
-    const i = $('#dsay'); if (!i || gchat.sending) return;
-    const text = i.value, err = m => { const f = $('#dferr'); if (f) f.textContent = m; };
-    if (!chatTidy(text)) return err('Type a message first.');
-    gchat.sending = true; err('');
-    chatSend(text).then(() => { gchat.sending = false; const j = $('#dsay'); if (j) { j.value = ''; j.focus(); } const b = document.querySelector('#app #chatlist'); if (b) b.scrollTop = b.scrollHeight; },
-      e => { gchat.sending = false; err(e.message); });
   }
   // keyboard shortcuts in a game on a computer: A attack, R retreat, D draw, E end turn (the same as clicking the button)
   document.addEventListener('keydown', e => {
@@ -3978,7 +4053,7 @@
   }
   function tavernLoad() {
     if (tav.busy) return; tav.busy = true;
-    ACCT.tavern().then(rows => { tav.busy = false; tav.err = ''; tav.list = null; tavernAdd(rows); tavernDraw(true); rxLoad(); },
+    ACCT.tavern().then(rows => { tav.busy = false; tav.err = ''; if (!tav.list) CK.forget('tav'); tav.list = null; tavernAdd(rows); tavernDraw(true); rxLoad(); },
       e => { tav.busy = false; tav.err = e.message; tavernDraw(); });
     ACCT.tavernMe().then(m => { const was = JSON.stringify(tav.me); tav.me = m; if (was === JSON.stringify(m)) return;
       if (app.page === 'tavern' && !app.mode) renderTavern();
@@ -3998,14 +4073,25 @@
     if (!tav.feed && ACCT.tavernFeed) {
       tav.feed = ACCT.tavernFeed(r => {
         const mine = r.user_id === ACCT.uid(), seen = (tav.list || []).some(x => x.id === r.id);
-        tavernAdd([r]); if (r.kind === 'beer') beerLoad(true); tavernDraw(mine);
+        if (mine) CK.known('tav', r.id); else ttype.out(r.user_id);
+        tavernAdd([r]); if (r.kind === 'beer') beerLoad(true); tavernDraw(mine && !seen);
         if (!seen && !mine && r.kind === 'say' && !muted().includes(r.user_id)) SFX.play('say');
       }, id => { if (id != null && tav.list) { tav.list = tav.list.filter(r => r.id !== id); tavernDraw(); } }, rxFeed);
     }
+    // who is typing: a word between the people who have the Tavern's chat open, never stored
+    if (!tav.talk && ACCT.channel) {
+      const ch = ACCT.channel('motley-tavern-talk');
+      if (ch) { tav.talk = ch; ch.on('broadcast', { event: 'y' }, m => { const id = m && m.payload && m.payload.id; if (id && id !== ACCT.uid() && !muted().includes(id) && tavTypeName(id)) ttype.in(id); }); ch.subscribe(); }
+    }
     tavernLoad();
   }
+  const ttype = CK.typers(() => { try { if (tav.talk) tav.talk.send({ type: 'broadcast', event: 'y', payload: { id: ACCT.uid() } }); } catch (e) { } }, () => tavernDraw());
+  // the name comes from who is online, not from what was sent
+  function tavTypeName(id) { const h = hereList().find(x => x.id === id); return h ? h.name : null; }
+  function tavTyping(i) { ttype.say(i.value); }
   function tavernStop() {
-    tavernTrack(false);
+    tavernTrack(false); ttype.clear();
+    if (tav.talk) { try { ACCT.dropChannel(tav.talk); } catch (e) { } tav.talk = null; }
     if (tav.feed) { try { ACCT.dropChannel(tav.feed); } catch (e) { } tav.feed = null; }
   }
   function tavCrest(id, name) { const p = tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
@@ -4054,14 +4140,21 @@
   function keeperHtml(r) {
     const t = keeperTell(r); if (!t) return '';
     const x = s => esc(s).replace(/\[\[([^|\]]*)\|([0-9a-f-]{36})\]\]/g, '<b class="tname" data-u="$2" data-n="$1">$1</b>');
-    return `<div class="tkeep${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><div class="tkhead"><span class="tkface">🍻</span><span><b>The Tavern Keeper</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
+    return `<div class="tkeep" data-k="${r.id}" data-id="${r.id}"><div class="tkhead"><span class="tkface">🍻</span><span><b>The Tavern Keeper</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
       <div class="ttext"><p>${x(t.intro)}</p>${t.matches.length ? `<ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>` : ''}
       ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
       ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
       ${t.notice ? `<p class="tkcrown">🔔 ${x(t.notice)}</p>` : ''}
       ${t.next.length ? `<p class="tknext"><b>On the morrow</b>${t.next.map(x).join('<br>')}</p>` : ''}</div>${rxHtml(r)}</div>`;
   }
-  function tavLine(r, prev) {
+  // one sender, one after another within 5 minutes: a group
+  const tavJoins = (a, b) => !!(a && b && a.kind === 'say' && b.kind === 'say' && a.user_id === b.user_id && Date.parse(b.created_at) - Date.parse(a.created_at) < 5 * 6e4);
+  function tavReOf(r) {
+    const re = r.data && r.data.re; if (!re) return '';
+    const o = (tav.list || []).find(x => x.id === re.id), gone = !o || muted().includes(o.user_id);
+    return chatQuote(gone ? 0 : o.id, (o ? o.user_id : re.uid) === ACCT.uid() ? 'You' : re.name || 'Someone', gone ? 'This message is no longer here' : chatSnip(o.body));
+  }
+  function tavLine(r, prev, next) {
     if (r.kind === 'keeper') return keeperHtml(r);
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
@@ -4076,9 +4169,9 @@
       return `<div class="tev tbeer" data-id="${r.id}">${drinkIco(d.beer)} ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.tab ? ' on the tab' : ''}${d.two ? ' · now double fisting' : ''}</div>`;
     }
     if (r.kind === 'score') return `<div class="tev tscore" data-id="${r.id}">${tavScore(r.data || {}, nm)}</div>`;
-    const mine = r.user_id === ACCT.uid(), cont = prev && prev.kind === 'say' && prev.user_id === r.user_id && Date.parse(r.created_at) - Date.parse(prev.created_at) < 5 * 6e4;
-    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}${atMe(r) ? ' atme' : ''}" data-id="${r.id}"><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavText(r)}</div>${rxHtml(r)}</div></div>`;
+    const mine = r.user_id === ACCT.uid(), cont = tavJoins(prev, r), it = r.pend;
+    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
+      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
   }
   // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
   // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the six to pick from; on a
@@ -4091,7 +4184,7 @@
       const names = who.map(x => x.user_id === me ? 'You' : (tav.crest[x.user_id] && tav.crest[x.user_id].username) || 'Someone').join(', ');
       return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}"${can ? '' : ' disabled'}>${ic}<b>${who.length}</b></button>`;
     }).join('');
-    const bar = can ? `<div class="rxbar" role="group" aria-label="React">${RX.map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}</div>` : '';
+    const bar = can ? `<div class="rxbar" role="group" aria-label="React">${RX.map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${r.kind === 'say' ? actIco : ''}</div>${r.kind === 'say' ? actRow : ''}` : '';
     return `${chips ? `<div class="treacts">${chips}${can ? '<button class="trx tradd" data-rxadd aria-label="Add a reaction">+</button>' : ''}</div>` : ''}${bar}`;
   }
   function rxLoad() {
@@ -4120,28 +4213,43 @@
   function tavClick(e) {
     const line = e.target.closest('[data-id]'), lid = line ? +line.dataset.id : null;
     const rb = e.target.closest('[data-rx]'); if (rb) { if (lid != null) rxTap(lid, rb.dataset.rx); return; }
+    if (pendClick(e, tq)) return;
+    const jp = e.target.closest('[data-jump]'); if (jp) return void chatJump($('#tavlist'), jp.dataset.jump);
+    if (e.target.closest('[data-reply]')) { if (lid != null) tavReply(lid); return; }
+    if (e.target.closest('[data-copy]')) { const r = (tav.list || []).find(x => x.id === lid); if (r) copyText(r.body || ''); tav.pick = null; tavernDraw(); return; }
     const arc = e.target.closest('[data-arc]'); if (arc) { closeSheet(); goArcade(arc.dataset.arc); return; }
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
-    if (line && (line.classList.contains('tmsg') || line.classList.contains('tkeep')) && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) { tav.pick = tav.pick === lid ? null : lid; tavernDraw(); }
-    else if (tav.pick != null) { tav.pick = null; tavernDraw(); }
+    if (line && (line.classList.contains('tmsg') || line.classList.contains('tkeep')) && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) tavPick(tav.pick === lid ? null : lid);
+    else if (tav.pick != null) tavPick(null);
   }
+  function tavReply(id) { const r = (tav.list || []).find(x => x.id === id); if (!r || r.kind !== 'say') return; tav.pick = null; tavernDraw(); CK.replyTo($('#tavin'), { id, who: r.user_id === ACCT.uid() ? 'yourself' : r.name || 'Someone', body: chatSnip(r.body) }); }
+  const tavCan = () => !(tav.me && tav.me.banned) && !!$('#tavin');
+  // phones: hold a message for the reactions, Reply and Copy; swipe it to the right to answer it
+  CK.gestures({ sel: '#tavlist .tmsg[data-id]', can: tavCan, hold: el => { if (!tavCan()) return; tavPick(+el.dataset.id); }, swipe: el => tavReply(+el.dataset.id) });
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
     const mute = muted();
     const rows = tavRounds(tav.list).filter(r => tavShown(r) && !drinkOld(r) && !mute.includes(r.user_id));
-    if (!rows.length) return '<p class="muted tempty">The Tavern is quiet. Say something and get it going.</p>';
-    return rows.map((r, i) => tavLine(r, rows[i - 1])).join('');
+    const me = ACCT.uid();
+    tq.show(it => tav.list.some(r => r.kind === 'say' && r.user_id === me && r.id > it.after && (it.state === 'out' || r.body === it.text))).forEach(it => rows.push({ id: it.key, kind: 'say', user_id: me, name: ACCT.profile ? ACCT.profile.username : 'You', body: it.text, created_at: new Date(it.at).toISOString(), pend: it,
+      data: it.re ? { re: { id: it.re.id, name: it.re.who, uid: null } } : null }));
+    const who = ttype.ids().map(tavTypeName).filter(Boolean);
+    const typ = who.length ? `<div class="ttyp">${CK.dots}${who.length > 2 ? 'Several people are typing' : esc(who.join(' and ')) + (who.length > 1 ? ' are typing' : ' is typing')}</div>` : '';
+    if (!rows.length && !typ) return '<p class="muted tempty">The Tavern is quiet. Say something and get it going.</p>';
+    return rows.map((r, i) => tavLine(r, rows[i - 1], rows[i + 1])).join('') + typ;
   }
   // redraw the list only, keeping what is being typed. toEnd: scroll to the newest line. Scrolled up when
   // something new comes in: a "New messages" tag shows instead of jumping
+  function tavPick(id) { tav.pick = id; CK.menu($('#tavlist'), '[data-id="?"]', id); }
   function tavernDraw(toEnd) {
     const box = $('#tavlist'); if (!box) return;
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80, before = box.querySelectorAll('[data-id]').length;
-    box.innerHTML = tavListHtml();
+    CK.patch(box, tavListHtml()); if (tav.list) CK.arrivals('tav', box, '[data-k]', 'data-k');
     const tag = $('#tavnew');
-    if (toEnd || atEnd) { box.scrollTop = box.scrollHeight; if (tag) tag.classList.add('hidden'); }
+    CK.menu(box, '[data-id="?"]', tav.pick);
+    if (toEnd || (atEnd && tav.pick == null)) { box.scrollTop = box.scrollHeight; if (tag) tag.classList.add('hidden'); }
     else if (tag && box.querySelectorAll('[data-id]').length > before) tag.classList.remove('hidden');
     tavSaw();
   }
@@ -4267,20 +4375,26 @@
     });
     return out + esc(b.slice(k));
   }
-  function tavernSend() {
-    const i = $('#tavin'), e = $('#taverr'); if (!i || tav.sending) return;
-    const text = i.value.trim();
-    if (!text) return;
-    tav.sending = true; if (e) e.textContent = '';
-    atClose();
-    ACCT.tavernSay(text).then(id => {
-      if (id && text.includes('@') && ACCT.mentionPush) ACCT.mentionPush(id);
-      tav.sending = false; const j = $('#tavin'); if (j) { j.value = ''; j.focus(); } tavSendState();
-      setTimeout(() => { if (app.page === 'tavern' || tav.sheet || miniTavOn()) ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(true); }, () => { }); }, 1500); // in case the live feed missed it
-    }, err => { tav.sending = false; const f = $('#taverr'); if (f) f.textContent = err.message; });
-  }
-  // Send is greyed out until there is something to send
-  function tavSendState() { const i = $('#tavin'), b = $('#tavsend'); if (i && b) b.disabled = !i.value.trim(); }
+  // The Tavern takes one message every 3 seconds from a player; quicker ones wait their turn here instead of being refused
+  const tq = CK.queue({
+    gap: 3150,
+    lastId: () => tav.list ? Math.max(0, ...tav.list.filter(r => r.kind === 'say').map(r => r.id)) : Infinity,
+    post: it => ACCT.tavernSay(it.text, it.re && it.re.id),
+    arrived: it => ACCT.tavern().then(rows => rows.some(r => r.kind === 'say' && r.user_id === ACCT.uid() && r.id > it.after && r.body === it.text)),
+    landed: (it, id) => {
+      if (id && it.text.includes('@') && ACCT.mentionPush) ACCT.mentionPush(id);
+      if (id && tav.list) {
+        CK.known('tav', id);
+        if (!tav.list.some(r => r.id === id)) tavernAdd([{ id, kind: 'say', user_id: ACCT.uid(), name: ACCT.profile ? ACCT.profile.username : null, body: it.text, created_at: new Date().toISOString(), data: it.re ? { re: { id: it.re.id, name: it.re.who } } : null }]);
+      }
+      setTimeout(() => { if (app.page === 'tavern' || tav.sheet || miniTavOn()) ACCT.tavern().then(rows => { tavernAdd(rows); tavernDraw(); }, () => { }); }, 1500); // the database's own words for it (mentions, the word filter)
+    },
+    changed: toEnd => tavernDraw(toEnd)
+  });
+  function tavernPost(text, re) { atClose(); ttype.sent(); tq.push(text.replace(/\s+/g, ' ').trim(), re); }
+  function tavernSend() { CK.send($('#tavin')); }
+  // the message box after the app changed its words: Send is greyed out until there is something to send
+  function tavSendState() { CK.sync($('#tavin')); }
   // back: the sheet it was opened from (Find a player), if any.
   // tapping a name or a crest: challenge them (one tap, no detour through the profile), their profile, a beer, mute
   async function tavernWho(id, name, lineId, back) {
@@ -4354,19 +4468,18 @@
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? '<p class="muted tban">You can read the Tavern, but you can no longer post here.</p>'
         : `<div class="tavdock"><div id="tavat" class="tavat hidden" role="listbox" aria-label="Mention a player"></div>${side ? `<button class="tavmug" aria-label="${pour('Your draught')}" ${reg(() => beerMenu())}>${myMugHtml()}</button>` : ''}
-          <input id="tavin" maxlength="200" placeholder="${side ? 'Say something' : 'Message the Tavern'}" autocomplete="off" enterkeyhint="send"><button id="tavsend" class="btn" disabled ${reg(tavernSend)}>Send</button></div><div id="taverr" class="ferr"></div>`}`;
+          ${CK.box({ id: 'tavin', ph: side ? 'Say something' : 'Message the Tavern', sendId: 'tavsend', send: reg(tavernSend) })}</div>`}`;
   }
-  function tavWire(typed) {
+  function tavWire() {
     const box = $('#tavlist');
     box.onclick = tavClick;
     box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = $('#tavnew'); if (n) n.classList.add('hidden'); } };
     const nw = $('#tavnew'); if (nw) nw.onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); nw.classList.add('hidden'); };
     const hw = $('#tavwho'); if (hw) hw.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u && t.dataset.u !== ACCT.uid()) tavernWho(t.dataset.u, t.dataset.n, null); else if (t) showProfile(t.dataset.u); };
     const db = $('#duelbox'); if (db) db.onclick = e => { const t = e.target.closest('[data-u]'); if (t && t.dataset.u) tavernWho(t.dataset.u, t.dataset.n, null); };
-    tavernDraw(true);
-    const i = $('#tavin'); if (i) { i.value = typed || ''; i.onkeydown = e => { if (atKey(e)) return; if (e.key === 'Enter') { e.preventDefault(); tavernSend(); } }; i.oninput = () => { tavSendState(); atLook(); }; i.onclick = atLook; i.onfocus = tavFollow; i.onblur = () => { atClose(); setTimeout(tavFollow, 50); }; tavSendState(); }
-    // tapping Send or a name keeps the keyboard up (and the room from shifting under the finger)
-    const sb = $('#tavsend'); if (sb) sb.onmousedown = e => e.preventDefault();
+    tavernDraw(true); CK.pin(box);
+    const i = $('#tavin'); if (i) { CK.wire(i, { key: 'tav', send: tavernPost, keydown: atKey, input: () => { tavTyping(i); atLook(); } }); i.onclick = atLook; i.onfocus = tavFollow; i.onblur = () => { atClose(); setTimeout(tavFollow, 50); }; }
+    // tapping a name keeps the keyboard up (chat.js does the same for Send)
     const ap = $('#tavat'); if (ap) { atClose(); ap.onmousedown = e => e.preventDefault(); ap.onclick = e => { const b = e.target.closest('[data-k]'); if (b) atPick(+b.dataset.k); }; }
     if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { }).then(() => { if (pokerOn()) { duelPaint(); loadPoker(true); } });
     beerLoad();
@@ -4374,6 +4487,11 @@
   // On the page the room fills the screen: a bar at the top (Home, the name, who's here), the chat in the middle,
   // and the message bar pinned at the bottom, which rides up with the phone's keyboard (tavFit).
   function renderTavern() {
+    // someone is typing and the room is the same: freshen what's around the box and leave the box alone, or the phone's
+    // keyboard drops (Dec 22)
+    const sig = [ACCT.uid(), desk(), !!(tav.me && tav.me.banned)].join();
+    if (tav.sig === sig && $('.tavroom') && $('#tavin') && document.activeElement === $('#tavin')) { tavernCount(); duelPaint(true); tavernDraw(); return; }
+    tav.sig = sig;
     handlers = [];
     const top = n => signedIn() ? `<div class="tavtop solo">${tavDraughtBtn(on)}<div class="tavmidt"><h1 class="tavttl">The Tavern</h1><button class="tavhn" aria-label="Who's online" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">The Tavern</h1>${n || '<span></span>'}</div>`;
@@ -4384,12 +4502,11 @@
     }
     tav.sheet = false;
     if (!tav.feed) tavernStart(); else { tavernRoom(); if (!tav.tracked) tavernTrack(true); }
-    const typed = ($('#tavin') || {}).value || '';
     $('#app').innerHTML = desk()
       ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Online now <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn() + tavArcadeBtn(), true)}</div></div></div>`
       : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
-    tavWire(typed);
+    tavWire();
     tavFit();
     tavKeepAsks();
   }
@@ -4463,12 +4580,11 @@
   // the Tavern over a game, from the in-game menu: the game keeps going underneath, and closing drops you back on the board
   function openTavernSheet() {
     if (!signedIn() || !app.mode) return;
-    const typed = ($('#sheet .tsheet #tavin') || {}).value || '';
     tav.sheet = true;
     const side = document.querySelector('#app .dtav'); if (side && app.view) side.outerHTML = deskSide(app.view); // one chat box on screen at a time
     if (!tav.feed) tavernStart(); else { tavernRoom(); tavernTrack(true); }
     openSheet(`<div class="tavern tsheet"><div class="tshead">${tavDraughtBtn(son)}<h3>The Tavern</h3><button class="tsx" aria-label="Back to the game" ${son(closeSheet)}>✕</button></div>${tavBodyHtml(son)}</div>`);
-    tavWire(typed);
+    tavWire();
     // gone once no panel is open any more (a profile or a choice opened from here keeps it going), or the game is left
     clearInterval(tav.sheetTm);
     tav.sheetTm = setInterval(() => { if (!sheetOpen() || !app.mode) { clearInterval(tav.sheetTm); tav.sheet = false; if (miniTavOn()) { tavernTrack(false); render(); } else tavernStop(); } }, 700);
@@ -5516,7 +5632,7 @@
   const SPACE_BADGES = SB.SPACE_BADGES.map(b => Object.assign({}, b, { id: 'sb_' + b.id, icon: { four: art('badge-four', 'The number 4'), redshirt: art('badge-redshirt', 'Red shirt') }[b.icon] || b.icon }));
   const ALL_BADGES = BADGES.concat(SPACE_BADGES);
   const badgesGot = (list, has) => list.filter(b => b.tiers ? has[b.id + '_1'] : has[b.id]).length;
-  // every deck has its own badges. The Space Bar's show on an owner's profile, or on anyone's who has earned one
+  // every deck has its own badges. The Space Bar's show on your own profile, and on anyone's who has earned one
   function badgeDecks(p) {
     const has = (p && p.badges) || {}, mine = p && p.id === ACCT.uid();
     const out = [{ name: 'Classic Tavern', list: BADGES, got: badgesGot(BADGES, has) }];
@@ -5526,7 +5642,6 @@
   function badgeCase(p, reg) {
     const ds = badgeDecks(p), two = ds.length > 1, mine = p.id === ACCT.uid();
     return ds.map(d => `${two ? `<p class="step">${d.name} · ${d.got} of ${d.list.length}</p>` : ''}<div class="bdgs">${d.list.map(b => badgeTile(b, p)).join('')}</div>`).join('')
-      + (mine && !hasDeck() && deckSold() ? `<button class="favrow deckrow" ${reg(() => showDeck())}><span class="deckico">🔒</span><span><small>Space Bar</small><b>${SPACE_BADGES.length} more badges</b></span><em>See the deck</em></button>` : '')
       + `<p class="muted">Badges are earned in ranked games only${two ? ', each deck\'s in its own games' : ''}.</p>`;
   }
   const num = n => Number(n).toLocaleString('en-US');
@@ -5626,7 +5741,7 @@
     if (!force && shop.w && shop.uid === me) return Promise.resolve(shop.w);
     if (shop.busy && shop.uid === me) return shop.busy;
     shop.uid = me;
-    return (shop.busy = ACCT.wallet().then(w => { shop.busy = null; if (ACCT.uid() === me) { shop.w = w; const no = !(w.owned || []).includes(SPACE_ITEM); if (no !== noSpace) { noSpace = no; applyTheme(); } } return w; }, e => { shop.busy = null; throw e; }));
+    return (shop.busy = ACCT.wallet().then(w => { shop.busy = null; if (ACCT.uid() === me) { shop.w = w; } return w; }, e => { shop.busy = null; throw e; }));
   }
   const coinTxt = n => `🪙 ${num(n)}`;
   const shopItem = id => shop.w && (shop.w.items || []).find(x => x.id === id);
@@ -5692,7 +5807,6 @@
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on Customize Crest)</li>
         <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
         <li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>
-        ${deckSold() ? `<li>🛸 The Space Bar deck, ${deckPrice()}, in the deck shop on your profile. Both players play it, so it gives nobody an edge</li>` : ''}
         <li>Coins can't be bought with real money.</li></ul>`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
@@ -5902,7 +6016,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gift preview · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -5928,7 +6042,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gift preview · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -6175,7 +6289,7 @@
     const inb = chalIn(g);
     openSheet(`<h3>⚔️ ${inb ? esc(g.host_name) + ' challenged you' : 'Challenge to ' + esc(g.guest_name)}</h3>
       <p>Game mode: <b>${gameName(g)}</b> · sent ${ago(g.created_at)} · ${chalExpires(g)}</p>
-      ${g.deck === 'space' ? `<p>🛸 <b>The Space Bar deck:</b> ${E.SPACE.length} sci-fi Players. You both play it, and you don't need to own it. ${holiday() ? `Christmas is on, so a game that starts before ${SPACE_BACK} is dealt the Christmas deck instead.` : `<button class="link" ${son(() => showSpaceCards(() => showChallenge(g)))}>See the cards</button>`}</p>` : ''}
+      ${g.deck === 'space' ? `<p>🛸 <b>The Space Bar deck:</b> ${E.SPACE.length} sci-fi Players. You both play it. ${`<button class="link" ${son(() => showSpaceCards(() => showChallenge(g)))}>See the cards</button>`}</p>` : ''}
       ${inb ? `<p>Accept and the game goes into Your games like any other. Play it live or a turn at a time.</p>
         <button class="btn" ${son(() => acceptChallenge(g))}>Accept</button>
         <button class="btn ghost" ${son(() => dropChallenge(g))}>Decline</button>`
@@ -6331,7 +6445,7 @@
   // ---------- what's new ----------
   // Shown to each signed-in account on the home screen after an update, until they press a button in it.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-26-space-bar';
+  const NEWS_ID = '2026-12-25-space-bar';
   // Ruston's rule: a basic summary, not every detail.
   const NEWS = { // Ruston's order (Dec 20): poker hands, leaderboards, the Space Bar deck; card changes last
     top: [
@@ -6339,7 +6453,7 @@
       [null, "<b>Two leaderboards now.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1, so everyone gets a fresh start. The year's top three win gold, silver and bronze trophies, and from January each month's top player wins one too.", '🏆'],
     ],
     deck: [
-      [null, `<b>The Space Bar deck is here.</b> ${E.SPACE.length} new sci-fi Players, with their own badges, drinks and table tops. Buy it once in the new deck shop and it's yours for good. Deal it when you challenge someone or throw down a gauntlet, and you both play it.`, '🛸'],
+      [null, `<b>The Space Bar deck is here.</b> ${E.SPACE.length} new sci-fi Players, with their own badges, drinks and table tops. It's free and comes with the game. Deal it when you challenge someone or throw down a gauntlet, and you both play it.`, '🛸'],
     ],
     added: [],   // new Players go here as ['player_id', "one-line pitch"]
     roster: [],  // renames, class moves, departures
@@ -6358,7 +6472,7 @@
     const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>
       ${NEWS.top.map(line).join('')}${NEWS.deck.map(line).join('')}
-      <button class="btn alt" ${son(() => { done(); showDeckShop(); })}>🛸 Visit the deck shop</button>
+      <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the deck</button>
       ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${NEWS.rest.map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, () => { app.newsShut = true; }); // tapped away, not acknowledged: it is back the next time the game opens
@@ -6419,9 +6533,11 @@
         return showWelcomeTour();
       }
       if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
+      if (window.MOTLEY_GIFT && MOTLEY_GIFT.isOpen()) return;
       if (giftDue()) return claimGift(); // then the news, if there is any
+      if (deckGiftDue()) return showDeckGift(); // the same
       if (app.page) return;
-      if (store.get(newsKey()) === NEWS_ID || app.newsShut) return;
+      if (!deckOut() || store.get(newsKey()) === NEWS_ID || app.newsShut) return; // the news tells of the Space Bar, so it waits for the gift
       if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
       showNews();
     }, tries ? 1500 : 700);

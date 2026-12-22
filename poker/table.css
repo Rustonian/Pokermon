@@ -45,3 +45,4 @@
 [data-count] { font-weight: 800; color: var(--gold); } .board.bare .side.opp, .board.bare .deckpile { display: none; }
 body.sending .actions, body.sending .hand, body.sending .prompt .btn, body.sending #overlay .btn { pointer-events: none; } body.sending .actions button { opacity: .7; }
 .foes.four { grid-template-columns: 1fr 1fr; }
+.cpanel .quick { flex: none; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0 8px; scrollbar-width: none; } .cpanel .quick .btn { flex: none; white-space: nowrap; }
