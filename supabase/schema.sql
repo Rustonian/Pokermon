@@ -3625,9 +3625,10 @@ grant execute on function public.game_seen(uuid, bigint) to authenticated;
 
 
 -- 42. Feedback: the first game's three questions, and the admin's view of it all (Dec 22, 2026) ------------------------
--- After a player's first finished game the page asks three quick things (stars, how easy it was to learn, a note).
+-- After a finished game the page asks three quick things (stars, how easy it was to learn, a note): a new player after
+-- their first one, and everyone from before this went live after their next one.
 -- One row per account, written the moment it is asked, so nobody is ever asked twice, on any device, even if they skip.
---   survey_start()  true if this player should be asked now (and marks them asked)
+--   survey_start()  'first' or 'later' if this player should be asked now (and marks them asked), otherwise null
 --   survey_send()   their answers; all empty means they skipped
 -- Admins (chat_admins) read those answers and the notes in `feedback` (section 6) through admin_feedback().
 -- Both tables are closed to everyone: these functions are the only way in.
@@ -3647,22 +3648,21 @@ revoke all on public.surveys from anon, authenticated;
 alter table public.feedback add column if not exists read_at timestamptz;
 
 create or replace function public.survey_start()
-returns boolean
+returns text
 language plpgsql security definer set search_path = public
 as $$
 declare me uuid := auth.uid(); n int; got int;
 begin
-  if me is null or not exists (select 1 from public.profiles where id = me) then return false; end if;
-  if exists (select 1 from public.surveys where user_id = me) then return false; end if;
+  if me is null or not exists (select 1 from public.profiles where id = me) then return null; end if;
+  if exists (select 1 from public.surveys where user_id = me) then return null; end if;
   -- the game that just ended may be saved already or not, so one finished game still counts as the first.
-  -- games against the computer are not saved, so they are not counted here
+  -- games against the computer are not saved, so they are not counted here. It only picks the pop-up's title
   select count(*) into n from (
     select m.game_id from public.matches m where me in (m.winner, m.loser)
     union select x.gid from public.game_log x where me in (x.host, x.guest)) g;
-  if n > 1 then return false; end if;
   insert into public.surveys (user_id) values (me) on conflict do nothing;
   get diagnostics got = row_count;
-  return got > 0;
+  return case when got = 0 then null when n > 1 then 'later' else 'first' end;
 end $$;
 revoke all on function public.survey_start() from public, anon;
 grant execute on function public.survey_start() to authenticated;
