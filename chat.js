@@ -75,8 +75,8 @@
   }
   function send(i) { if (i && i._csend) i._csend(); }
   function replyTo(i, re) { if (!i) return; setDraft(i._ckey, { re }); sync(i); try { i.focus({ preventScroll: true }); } catch (e) { } }
-  // tapping an icon in the box keeps the phone's keyboard up
-  document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.csend, .crepx, .gifbtn')) e.preventDefault(); });
+  // tapping an icon in the box, or a message, keeps the phone's keyboard as it is
+  document.addEventListener('mousedown', e => { if (e.target.closest && (e.target.closest('.csend, .crepx, .gifbtn') || (finger && e.target.closest('.cmsg, .tmsg')))) e.preventDefault(); });
 
   // ---------- sending ----------
   // One message goes out at a time, in order, and shows in the chat right away. A message that fails stays, with its words,
@@ -155,6 +155,60 @@
   function known(name, id) { if (seen[name]) seen[name].add(String(id)); }
   function forget(name) { delete seen[name]; }
 
+  // ---------- redraw a list without rebuilding it ----------
+  // Only the messages that changed are replaced; the rest, and every GIF, stay exactly as they are, and so does your place.
+  // (Rebuilding the list made all its GIFs load again: each was a few pixels tall until it had, and the chat jumped.)
+  function patch(box, html) {
+    const t = document.createElement('template'); t.innerHTML = html;
+    const next = [...t.content.children], old = new Map(), keyOf = n => n.getAttribute('data-k') || '~' + n._src;
+    [...box.children].forEach(n => { if (n._src == null) n._src = n.outerHTML; const k = keyOf(n); if (old.has(k)) n.remove(); else old.set(k, n); });
+    next.forEach(n => { n._src = n.outerHTML; });
+    const keys = new Set(next.map(keyOf)), edge = box.getBoundingClientRect().top;
+    const hold = [...box.children].find(n => n.getAttribute('data-k') && keys.has(n.getAttribute('data-k')) && n.getBoundingClientRect().bottom > edge), was = hold && hold.getBoundingClientRect().top;
+    const hk = hold && hold.getAttribute('data-k');
+    old.forEach((n, k) => { if (!keys.has(k)) { n.remove(); old.delete(k); } });
+    let at = box.firstElementChild; const now = new Map();
+    next.forEach(n => {
+      const k = keyOf(n), p = old.get(k); old.delete(k);
+      if (p && p._src === n._src) { now.set(k, p); if (p === at) at = at.nextElementSibling; else box.insertBefore(p, at); return; }
+      box.insertBefore(n, at); now.set(k, n);
+      if (p) {
+        const gifs = [...p.querySelectorAll('.cgif')];
+        n.querySelectorAll('.cgif').forEach(g => { const same = gifs.find(x => x.getAttribute('src') === g.getAttribute('src')); if (same) g.replaceWith(same); });
+        if (p === at) at = at.nextElementSibling; p.remove();
+      }
+    });
+    if (hold) { const d = now.get(hk).getBoundingClientRect().top - was; if (Math.abs(d) >= 1) box.scrollTop += d; }
+  }
+
+  // ---------- the reactions, Reply and Copy on a message ----------
+  // They float over the chat, under the message or above it, whichever has room, so nothing else moves. The rest dims.
+  const MENU = 96;
+  function menu(box, sel, id) {
+    if (!box) return;
+    const el = id == null ? null : box.querySelector(sel.replace('?', id));
+    box.querySelectorAll('.rxpick').forEach(n => { if (n !== el) { n.classList.remove('rxpick'); n.style.removeProperty('--my'); } });
+    box.classList.toggle('picking', !!el);
+    if (!el || el.classList.contains('rxpick')) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const y = b.bottom - r.bottom >= MENU + 6 ? r.height + 6 : r.top - b.top >= MENU + 6 ? -MENU : Math.min(Math.max(b.top - r.top, 0) + 8, Math.max(0, b.bottom - r.top - MENU));
+    el.style.setProperty('--my', Math.round(y) + 'px'); el.classList.add('rxpick');
+  }
+
+  // ---------- GIFs keep their space ----------
+  // A GIF has a set size until it has loaded, then its own, remembered for next time. One that settles above what you are
+  // looking at moves the list along with it.
+  const GKEY = 'pkm-gifsize'; let gsize = {}; try { gsize = JSON.parse(localStorage.getItem(GKEY)) || {}; } catch (e) { }
+  function fitGif(g, w, h) { const k = Math.min(1, 220 / w, 200 / h); g.style.width = Math.round(w * k) + 'px'; g.style.height = Math.round(h * k) + 'px'; }
+  function gifs(box) { box.querySelectorAll('.cgif:not([style])').forEach(g => { const s = gsize[g.getAttribute('src')]; if (s) fitGif(g, s[0], s[1]); }); }
+  function gifLoaded(g, box) {
+    const w = g.naturalWidth, h = g.naturalHeight, src = g.getAttribute('src'); if (!w || !h) return;
+    const a = g.getBoundingClientRect(), above = a.top < box.getBoundingClientRect().top;
+    fitGif(g, w, h);
+    if (box._end) box.scrollTop = box.scrollHeight; else if (above) box.scrollTop += g.getBoundingClientRect().height - a.height;
+    if (!gsize[src]) { gsize[src] = [w, h]; const ks = Object.keys(gsize); if (ks.length > 200) delete gsize[ks[0]]; try { localStorage.setItem(GKEY, JSON.stringify(gsize)); } catch (e) { } }
+  }
+
   // ---------- hold a message, or swipe it to the right (fingers only) ----------
   // cb: sel (what can be held), hold(el), swipe(el) or null when it can't be answered
   const lists = [];
@@ -208,5 +262,5 @@
   // the box was hidden or a different width when it was measured
   window.addEventListener('resize', () => document.querySelectorAll('.cin').forEach(grow));
 
-  window.MOTLEY_CHAT = { ICO, box, wire, sync, send, replyTo, draft, setDraft, queue, pendHtml, typers, dots, arrivals, known, forget, gestures, fit, pin };
+  window.MOTLEY_CHAT = { ICO, box, wire, sync, send, replyTo, draft, setDraft, queue, pendHtml, typers, dots, arrivals, patch, menu, gifs, gifLoaded, known, forget, gestures, fit, pin };
 })();
