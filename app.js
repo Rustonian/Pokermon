@@ -5923,7 +5923,7 @@
   function showMinted(r) {
     const open = r.status === 'pending' || r.status === 'returned';
     sheetH = [];
-    openSheet(`<div class="mint"><h3>${esc(r.draft.name)}</h3><div class="mintshow">${mintCard(r.draft, r.def)}</div>${mintWords(r.draft, r.def)}
+    openSheet(`<div class="mint"><h3>${esc(r.draft.name)}</h3><div class="mintshow">${mintCard(r.draft, r.def)}</div>${mintWords(r.draft, r.def)}${r.draft.art ? `<div class="box"><b>Your note about the icon</b><p>${esc(r.draft.art)}</p></div>` : ''}
       <p><b>${MSTATUS[r.status][0]}.</b> ${r.status === 'approved' && r.live === false ? 'Out of the deck for now.' : MSTATUS[r.status][1]}</p>
       ${r.note ? `<div class="box"><b>A word from the mint</b><p>${esc(r.note)}</p></div>` : ''}
       ${open ? `<button class="btn" ${son(() => { const l = mintDraft(); showMintEdit(l && l.id === r.id ? l.d : r.draft, r); })}>Change it</button>
@@ -5936,7 +5936,7 @@
   const MPAGES = [['look', 'Look'], ['stats', 'Body'], ['power', 'Power'], ['attacks', 'Attacks'], ['mint', 'Mint']];
   function showMintEdit(from, was) {
     const d = JSON.parse(JSON.stringify(from));
-    let page = 'look', pickFor = null, busy = false, err = ''; // pickFor: [attack, 'effect' or 'drawback'] while that list is open
+    let page = 'look', pickFor = null, busy = false, err = '', group = Object.keys(MT.ICONS).find(g => MT.ICONS[g].some(x => x.i === MT.skinned(d.icon, 0))) || Object.keys(MT.ICONS)[0], find = '', skin = MT.skinOf(d.icon); // pickFor: [attack, 'effect' or 'drawback'] while that list is open
     const save = () => store.set('pkm-mint', { d, id: was ? was.id : null });
     const set = fn => son(() => { fn(); err = ''; save(); draw(); });
     const go = p => son(() => { page = p; pickFor = null; draw(true); });
@@ -5946,6 +5946,9 @@
     // typing changes the card without drawing the page again, or the keyboard would close
     const input = (id, val, ph, put) => { inputs.push([id, put]); return `<input id="${id}" class="tin" maxlength="24" value="${esc(val || '')}" placeholder="${esc(ph)}" autocomplete="off" enterkeyhint="done">`; };
     let inputs = [];
+    // one group of icons, or what the search found
+    const iconGrid = () => { const l = find.trim() ? MT.findIcons(find) : MT.ICONS[group], now = MT.skinned(d.icon, 0);
+      return l.map(x => `<button class="crb ${now === x.i ? 'on' : ''}" aria-label="${esc(x.w.split(' ').slice(0, 3).join(' '))}" aria-pressed="${now === x.i}" ${set(() => { d.icon = MT.skinned(x.i, skin); })}>${MT.skinned(x.i, skin)}</button>`).join('') || '<p class="muted">No icon like that. Try another word.</p>'; };
     function head() {
       const n = MT.points(d), cost = MT.price(n), k = MT.steps(n), room = MT.FREE + MT.STEP * (k || 0);
       return `<div class="minttop">${mintCard(d)}<div class="mintpow"><small>Power</small><b class="${cost == null ? 'over' : ''}">${n}<i> of ${cost == null ? MT.MAX : room}</i></b>
@@ -5955,8 +5958,13 @@
     }
     function body() {
       if (page === 'look') return `<p class="step">Name</p>${input('mname', d.name, 'What is it called?', v => { d.name = v; })}
+        <p class="step">Icon</p><input id="mfind" class="tin" type="search" maxlength="24" value="${esc(find)}" placeholder="Search ${num(MT.iconList().length)} icons" aria-label="Search the icons" autocomplete="off" enterkeyhint="search">
+        <div class="mgroups">${Object.keys(MT.ICONS).map(g => `<button class="opt ${g === group ? 'on' : ''}" aria-pressed="${g === group}" ${son(() => { group = g; find = ''; gridAt = 0; draw(); })}>${MT.ICONS[g][0].i} ${g}</button>`).join('')}</div>
+        <div class="micons" id="micons">${iconGrid()}</div>
+        ${MT.hasSkin(d.icon) ? `<p class="step">Skin</p><div class="felts mtints">${[0, 1, 2, 3, 4, 5].map(n => `<button class="fsw ${MT.skinOf(d.icon) === n ? 'on' : ''}" aria-label="${['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'][n]}" aria-pressed="${MT.skinOf(d.icon) === n}" ${set(() => { skin = n; d.icon = MT.skinned(d.icon, n); })}>${MT.skinned(d.icon, n)}</button>`).join('')}</div>` : ''}
         <p class="step">Color</p><div class="felts mtints">${MT.TINTS.map((t, i) => `<button class="fsw ${d.tint === i ? 'on' : ''}" aria-label="${t}" title="${t}" aria-pressed="${d.tint === i}" ${set(() => { d.tint = i; })}>${MT.iconOf({ icon: d.icon || '🦁', tint: i })}</button>`).join('')}</div>
-        ${Object.keys(MT.ICONS).map(g => `<p class="step">${g}</p><div class="micons">${MT.ICONS[g].split(' ').map(i => `<button class="crb ${d.icon === i ? 'on' : ''}" aria-pressed="${d.icon === i}" ${set(() => { d.icon = i; })}>${i}</button>`).join('')}</div>`).join('')}`;
+        <p class="step">Want something added to the icon?</p><textarea id="mart" class="tin" rows="2" maxlength="${MT.ART}" placeholder="Give the lion horns and an eyepatch">${esc(d.art || '')}</textarea>
+        <p class="muted">Leave a note for the mint. It may not always be possible.</p>`;
       if (page === 'stats') return `${step('HP', d.hp, d.hp > MT.HP.min && set(() => { d.hp -= 10; }), d.hp < MT.HP.max && set(() => { d.hp += 10; }))}<p class="muted">Every 10 HP is 1 power.</p>
         <p class="step">Retreat</p><div class="themes">${[0, 1, 2, 3].map(n => `<button class="opt ${d.retreat === n ? 'on' : ''}" ${set(() => { d.retreat = n; })}>${n ? `${n} card${n > 1 ? 's' : ''}` : 'Free'}<small>${MT.RETREAT[n]} power</small></button>`).join('')}</div>
         <p class="step">Class you'd like</p><div class="themes mwish">${[[null, 'Any'], ...['magic', 'brute', 'cunning', 'royal'].map(c => [c, `${suitSym(c)} ${CL(c).name}`])].map(([c, l]) => `<button class="opt ${d.wish === c ? 'on' : ''}" ${set(() => { d.wish = c; })}>${l}</button>`).join('')}</div>
@@ -5981,7 +5989,7 @@
           <button class="opt mopt" ${son(() => { pickFor = [i, 'effect']; draw(true); })}><span>${a.effect ? MT.EFFECTS[a.effect][0] : 'Add an effect'}<small>${a.effect ? esc(MT.EFFECTS[a.effect][2]) : 'Burn, heal, steal, hit the Bench…'}</small></span>${a.effect ? pts(MT.EFFECTS[a.effect][1]) : '›'}</button>
           ${locked ? '' : `<button class="opt mopt" ${son(() => { pickFor = [i, 'drawback']; draw(true); })}><span>${a.drawback ? MT.DRAWBACKS[a.drawback][0] : 'Add a drawback'}<small>${a.drawback ? esc(MT.DRAWBACKS[a.drawback][2]) : 'Gives some power back'}</small></span>${a.drawback ? pts(-MT.DRAWBACKS[a.drawback][1]) : '›'}</button>`}</div>`; }).join('');
       const miss = MT.missing(d), cost = MT.price(MT.points(d)), diff = cost == null ? 0 : cost - (was ? was.paid : 0), have = shop.w ? shop.w.coins : 0, short = diff > have;
-      return `${mintWords(d)}
+      return `${mintWords(d)}${MT.tidy(d.art) ? `<div class="box"><b>Your note about the icon</b><p>${esc(MT.tidy(d.art))}</p></div>` : ''}
         ${was && was.note ? `<div class="box"><b>A word from the mint</b><p>${esc(was.note)}</p></div>` : ''}
         ${miss ? `<p class="status">${esc(miss[1])}</p><button class="btn" ${go(miss[0])}>Take me there</button>`
           : `<p>${was ? (diff > 0 ? `This version costs ${coinTxt(diff)} more.` : diff < 0 ? `This version costs less: ${coinTxt(-diff)} come back.` : 'No more coins needed.') : `You pay ${coinTxt(cost)} now and have ${coinTxt(have)}. If the card is turned down, every coin comes back.`}</p>
@@ -5996,7 +6004,7 @@
         store.del('pkm-mint'); SFX.play('good'); toast(`${MT.tidy(d.name)} is on its way to the mint!`); showMint();
       } catch (e) { busy = false; err = e.message; draw(); }
     }
-    let toTop = false;
+    let toTop = false, gridAt = 0; // gridAt: how far down the icons were, which have a scroll of their own
     function draw(top) {
       const pan = $('#sheet .sheet-panel'), at = !top && !toTop && sheetOpen() && pan ? pan.scrollTop : 0; toTop = false;
       sheetH = []; inputs = [];
@@ -6006,6 +6014,11 @@
         ${pickFor || i === MPAGES.length - 1 ? '' : `<button class="btn" ${go(MPAGES[i + 1][0])}>Next: ${MPAGES[i + 1][1]}</button>`}
         ${pickFor ? '' : `<button class="btn ghost" ${son(() => showMint())}>Save for later</button>`}</div>`);
       for (const [id, put] of inputs) { const el = $('#' + id); el.oninput = () => { put(el.value); save(); const t = $('#sheet .minttop'), n = document.createElement('div'); n.innerHTML = head(); t.replaceWith(n.firstElementChild); }; }
+      const mf = $('#mfind'), ma = $('#mart'), gs = $('#sheet .mgroups'), gon = $('#sheet .mgroups .on'); // typing here doesn't draw the page again either
+      if (mf) mf.oninput = () => { find = mf.value; $('#micons').innerHTML = iconGrid(); $('#micons').scrollTop = gridAt = 0; };
+      const mg = $('#micons'); if (mg) { mg.scrollTop = gridAt; mg.onscroll = () => { gridAt = mg.scrollTop; }; }
+      if (ma) ma.oninput = () => { d.art = ma.value; save(); };
+      if (gon) gs.scrollLeft = gon.offsetLeft - gs.offsetLeft - 40;
       if (!top || at) { const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = at; } else { const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = 0; }
     }
     draw(true);
@@ -6099,7 +6112,7 @@
       const pan = $('#sheet .sheet-panel'), at = sheetOpen() && pan && $('#sheet .mrev') ? pan.scrollTop : 0;
       sheetH = [];
       const back = son(() => { stop(); showReview(true); }), def = made('m1r1');
-      const head = `<div class="mint mrev"><div class="minttop">${mintCard(d, closed || !sound ? (r.def || null) : def)}<div class="mintpow"><small>Made by</small><b class="mby">${esc(r.by)}</b><small>${ago(r.at)} · paid ${coinTxt(r.paid)}</small><small>Power ${r.points} of ${MT.MAX}${+r.points > MT.FREE ? ' · paid for extra' : ''}</small><small>Asked for ${d.wish ? `${suitSym(d.wish)} ${CL(d.wish).name}` : 'any class'}</small></div></div>`;
+      const head = `<div class="mint mrev"><div class="minttop">${mintCard(d, closed || !sound ? (r.def || null) : def)}<div class="mintpow"><small>Made by</small><b class="mby">${esc(r.by)}</b><small>${ago(r.at)} · paid ${coinTxt(r.paid)}</small><small>Power ${r.points} of ${MT.MAX}${+r.points > MT.FREE ? ' · paid for extra' : ''}</small><small>Asked for ${d.wish ? `${suitSym(d.wish)} ${CL(d.wish).name}` : 'any class'}</small></div></div>${d.art ? `<div class="box"><b>Asked for the icon</b><p>${esc(d.art)}</p></div>` : ''}`;
       if (closed) openSheet(`${head}${mintWords(d)}<p><b>${r.status === 'returned' ? 'Sent back' : 'Turned down, coins returned'}.</b></p>${r.note ? `<div class="box"><b>You said</b><p>${esc(r.note)}</p></div>` : ''}<button class="btn ghost" ${back}>Back</button></div>`);
       else if (saying) openSheet(`${head}<h3>${saying === 'back' ? 'Send it back' : 'Turn it down'}</h3><p>${saying === 'back' ? `${esc(r.by)} can change it and send it again. Their coins stay in.` : `${esc(r.by)} gets ${coinTxt(r.paid)} back.`}</p>
           <p class="step">${saying === 'back' ? 'What should change?' : 'Say why, if you like'}</p><textarea id="mnote" rows="3" maxlength="300" placeholder="They will read this">${esc(note)}</textarea>

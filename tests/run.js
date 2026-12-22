@@ -40,7 +40,7 @@ function versions() {
   let vj = null; try { vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).v; } catch (e) { }
   ok(String(vj) === vs[0], 'versions', `version.json is ${vj}, index.html is ${vs[0]}`);
   const map = JSON.parse((fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var MAP = (\{.*?\});/) || [0, '{}'])[1]);
-  for (const k of Object.keys(map)) ok(fs.existsSync(path.join(ROOT, 'emoji', map[k] + '.svg')), 'emoji', `${k} points at emoji/${map[k]}.svg, which is missing`);
+  for (const k of Object.keys(map)) ok(fs.existsSync(path.join(ROOT, 'emoji', map[k] + (/-mint$/.test(map[k]) ? '.webp' : '.svg'))), 'emoji', `${k} points at a picture that is missing: emoji/${map[k]}`);
   for (const m of html.matchAll(/src="([a-z]+\.js)\?v=/g)) ok(fs.existsSync(path.join(ROOT, m[1])), 'versions', m[1] + ' is in index.html but not in the repo');
   return vs[0];
 }
@@ -649,6 +649,7 @@ console.log(`  Version numbers agree: ${v}`);
   const map = JSON.parse(/var MAP = (\{.*?\});/.exec(fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'))[1]);
   let n = 0;
   for (const code of new Set(Object.values(map))) {
+    if (/-mint$/.test(code)) { const w = path.join(ROOT, 'emoji', code + '.webp'); ok(fs.existsSync(w) && fs.statSync(w).size > 400, 'icons', `emoji/${code}.webp is missing or empty: run tools/mint-icons.py`); n++; continue; } // the mint's are only a .webp
     const png = path.join(ROOT, 'emoji', code + '.png'), svg = path.join(ROOT, 'emoji', code + '.svg');
     ok(fs.existsSync(svg), 'icons', `emoji/${code}.svg is missing`);
     ok(fs.existsSync(png) && fs.statSync(png).size > 3000, 'icons', `emoji/${code}.png is missing or is a broken-image picture: render it again with tools/emoji-png.py`);
@@ -1147,8 +1148,13 @@ rules();
   const emo = fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'), map = JSON.parse(emo.match(/var MAP = (\{.*?\});/)[1]);
   ok(M.iconList().every(i => /-mint$/.test(map[i] || '')) && new Set(M.iconList()).size === M.iconList().length, T, 'an icon in the builder has no picture, or is there twice');
   ok(!E.REGULAR.concat(E.SPACE).some(d => M.iconList().includes(d.icon.replace(/\ufe0f/g, ''))), T, 'the builder offers the icon of a Classic or Space Bar Player');
+  // skin tones: every one has its picture, only icons that come in them take one, and the note about the icon is sent tidied
+  { const S = M.iconList().filter(M.hasSkin); ok(S.length > 200 && S.every(i => [1, 2, 3, 4, 5].every(n => { const t = M.skinned(i, n); return t.length <= 12 && M.skinOf(t) === n && M.iconOk(t) && M.skinned(t, 0) === i && fs.existsSync(path.join(ROOT, 'emoji', map[i] + '-' + n + '.webp')); })), T, 'a skin tone is wrong or has no picture');
+    ok(!M.iconOk('🦁🏽') && !M.iconOk('') && !M.iconOk('🂡') && M.skinned('🦁', 3) === '🦁', T, 'a lion can have a skin tone');
+    ok(M.findIcons('fire').length && M.findIcons('woman teach').some(x => x.i === '👩‍🏫') && !M.findIcons('  ').length, T, 'the icon search does not find things');
+    const d = M.blank(); d.art = '  add   horns ' + 'x'.repeat(200); ok(M.pack(d).art.startsWith('add horns x') && M.pack(d).art.length === M.ART && M.pack(M.blank()).art === null, T, 'the note about the icon is not tidied'); }
   ok(M.price(24) === 10 && M.price(26) === 15 && M.price(28) === 25 && M.price(30) === 45 && M.price(32) === 85 && M.price(33) === null && M.price(24.5) === 15, T, 'the prices are not 10, 15, 25, 45 and 85');
-  const made = () => { const d = M.blank(); d.name = 'Test ' + Math.floor(rnd() * 1e6); d.icon = pk(M.iconList()); d.tint = Math.floor(rnd() * 8); d.hp = 40 + 10 * Math.floor(rnd() * 12); d.retreat = Math.floor(rnd() * 4); d.power = rnd() < 0.8 ? pk(keys(M.POWERS)) : null; if (d.power) d.powerName = M.POWERS[d.power][0];
+  const made = () => { const d = M.blank(); d.name = 'Test ' + Math.floor(rnd() * 1e6); d.icon = M.skinned(pk(M.iconList()), Math.floor(rnd() * 6)); d.tint = Math.floor(rnd() * 8); d.hp = 40 + 10 * Math.floor(rnd() * 12); d.retreat = Math.floor(rnd() * 4); d.power = rnd() < 0.8 ? pk(keys(M.POWERS)) : null; if (d.power) d.powerName = M.POWERS[d.power][0];
     d.attacks.forEach((a, i) => { a.name = 'Hit ' + i; a.effect = rnd() < 0.8 ? pk(keys(M.EFFECTS)) : null; a.dmg = a.effect && M.EFFECTS[a.effect][4] ? 0 : 10 + 10 * Math.floor(rnd() * 12); const w = pk(keys(M.DRAWBACKS)); a.drawback = rnd() < 0.5 && M.fits(a.effect, w, a.dmg) ? w : null; }); return d; };
   // every part makes a card the engine takes, whatever the class
   for (const cls of ['magic', 'royal']) for (const [L, put] of [[M.POWERS, (d, k) => { d.power = k; d.powerName = 'My Power'; }], [M.EFFECTS, (d, k) => { d.attacks[0].effect = k; if (M.EFFECTS[k][4]) d.attacks[0].dmg = 0; }], [M.DRAWBACKS, (d, k) => { d.attacks[1].drawback = k; }]])

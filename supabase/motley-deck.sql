@@ -428,9 +428,10 @@ declare
   w text;
 begin
   if jsonb_typeof(d) is distinct from 'object' or length(d::text) > 1500 then return null; end if;
-  if exists (select 1 from jsonb_object_keys(d) k where k not in ('name', 'icon', 'tint', 'hp', 'retreat', 'power', 'powerName', 'wish', 'attacks')) then return null; end if;
+  if exists (select 1 from jsonb_object_keys(d) k where k not in ('name', 'icon', 'tint', 'art', 'hp', 'retreat', 'power', 'powerName', 'wish', 'attacks')) then return null; end if;
   if coalesce((d->>'hp')::int not between 40 and 150 or (d->>'hp')::int % 10 <> 0, true) or coalesce((d->>'retreat')::int not between 0 and 3, true)
     or coalesce((d->>'tint')::int not between 0 and 7, true) or coalesce(length(d->>'icon') not between 1 and 12, true) then return null; end if;
+  if length(d->>'art') > 140 or jsonb_typeof(d->'art') not in ('string', 'null') then return null; end if;   -- a note for the admins about the icon ("add horns")
   if d->>'wish' is not null and d->>'wish' not in ('magic', 'brute', 'cunning', 'royal') then return null; end if;
   if not public.mint_name_ok(d->>'name') then return null; end if;
   n := (d->>'hp')::int / 10 + (p->'retreat'->>((d->>'retreat')::int))::int;
@@ -505,8 +506,8 @@ begin
   if not public.feature_ok(me, 'card_minting') then raise exception 'Minting is not open yet.'; end if;
   if cost is null then raise exception 'That card is not right. Reload the page and try again.'; end if;
   if cost is distinct from p_price then raise exception 'The price has changed. Reload the page and look again.'; end if;
-  if exists (select 1 from (values (p_draft->>'name'), (p_draft->>'powerName'), (p_draft->'attacks'->0->>'name'), (p_draft->'attacks'->1->>'name')) t(s) where s is not null and public.chat_filter(s) <> s) then
-    raise exception 'Mind thy tongue: one of those names won''t do.';
+  if exists (select 1 from (values (p_draft->>'name'), (p_draft->>'powerName'), (p_draft->'attacks'->0->>'name'), (p_draft->'attacks'->1->>'name'), (p_draft->>'art')) t(s) where s is not null and public.chat_filter(s) <> s) then
+    raise exception 'Mind thy tongue: something you wrote won''t do.';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));   -- the same lock as every other purchase
   if p_id is not null then

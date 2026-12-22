@@ -6,16 +6,13 @@
 // The same numbers are in mint_parts() in supabase/schema.sql, where the price is worked out for real: tests/run.js compares them.
 (function (root) {
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.POKERMON;
-  // Icons only minted cards use (emoji/*-mint.svg, Microsoft's Fluent Emoji like the rest). A color is an invisible mark after the icon (emoji.js).
-  const ICONS = {
-    Beasts: '🦁 🐯 🐻 🐼 🐨 🦊 🐺 🦝 🐴 🦄 🐮 🐷 🐔 🐵 🦍 🦣 🐘 🦏 🦛 🐊 🐍 🦕 🦈 🐋 🐡 🦀 🦞 🦑 🦂 🕷 🦇 🦉 🦅 🦆 🦚 🦜 🐧 🦩 🦔 🦡 🦥 🐝 🐞 🦋 🐏',
-    Folk: '🧌 🥷 🤖 👸 🫅 👮 🕵 👨‍🍳 👩‍🎤 👨‍🌾 👩‍🔬 👩‍🚀 🧑‍🚒 👵 👴 👶 🧔 🧘 🏇 🤿 💃',
-    Things: '🔨 🪚 🥁 🎺 🪆 🧲 ⚓ 🚂 🗿 🪬 🧿 🪄 🕯 🧻 🪐 🌙 ⭐ ☀ 🌪 ❄',
-    Food: '🍕 🍔 🌮 🌭 🍩 🍪 🧁 🥨 🥐 🥑 🥦 🌶 🌽 🍌 🍉 🍍 🍓 🥚 🧀 🥓 🍿 🍣 🧋',
-    Plants: '🌵 🌳 🌻 🌹 🍁 🌾 🪴 🪸'
-  };
+  // Icons only minted cards use, by group: [{ i: icon, w: words to search, s: comes in skin tones }]. A color is an invisible mark after the icon (emoji.js).
+  const LIST = (typeof module !== 'undefined' && module.exports) ? require('./mint-icons.js') : root.MOTLEY_MINT_ICONS;
+  const ICONS = Object.fromEntries(Object.entries(LIST).map(([g, l]) => [g, l.split('|').map(x => { const at = x.indexOf(' '), i = x.slice(0, at); return { i: i.replace('+', ''), w: x.slice(at + 1), s: i.endsWith('+') }; })]));
+  const SKINS = ['🏻', '🏼', '🏽', '🏾', '🏿'], SKIN = /[\u{1F3FB}-\u{1F3FF}]/u;
   const TINTS = ['As it is', 'Warm', 'Lime', 'Green', 'Teal', 'Blue', 'Violet', 'Shadow'];
   const HP = { min: 40, max: 150 }, DMG = { max: 120 }, RETREAT = [3, 2, 1, 0]; // RETREAT[n]: points for a retreat of n cards
+  const ART = 140;                                  // letters in the note about the icon ("add horns"), which only the admins see
   const COIN = 10;                                  // coins to mint a card
   const FREE = 24, STEP = 2, EXTRA = [5, 10, 20, 40]; // points every card gets; each step up is STEP more points for that many more coins (Ruston, Dec 21)
 
@@ -103,7 +100,7 @@
     boom: ['Goes down with it', 5, 'Then it is knocked out', { selfKO: true }],
   };
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-  const blank = () => ({ name: '', icon: '', tint: 0, hp: 90, retreat: 1, power: null, powerName: '', wish: null, attacks: [{ name: '', dmg: 30, effect: null, drawback: null }, { name: '', dmg: 60, effect: null, drawback: null }] });
+  const blank = () => ({ name: '', icon: '', tint: 0, art: '', hp: 90, retreat: 1, power: null, powerName: '', wish: null, attacks: [{ name: '', dmg: 30, effect: null, drawback: null }, { name: '', dmg: 60, effect: null, drawback: null }] });
   // may this drawback go with that effect?
   function fits(effect, drawback, dmg) {
     if (!drawback) return true;
@@ -128,7 +125,7 @@
   // what still has to be done before the card can be minted, in the builder's order: [page, message], or null
   function missing(d) {
     if (!sound(d)) return ['stats', 'Something on this card is not allowed.'];
-    if (!d.icon || !iconList().includes(d.icon)) return ['look', 'Pick an icon.'];
+    if (!d.icon || !iconOk(d.icon)) return ['look', 'Pick an icon.'];
     const nm = tidy(d.name);
     if (!nm) return ['look', 'Give your card a name.'];
     if (!NAME.test(nm)) return ['look', 'A name can have letters, numbers, spaces and simple punctuation, up to 24.'];
@@ -144,10 +141,22 @@
     return null;
   }
   let icons = null;
-  function iconList() { return icons || (icons = Object.values(ICONS).flatMap(s => s.split(' '))); }
+  function iconList() { return icons || (icons = Object.values(ICONS).flatMap(l => l.map(x => x.i))); }
+  let toned = null;
+  const plain = i => String(i || '').replace(SKIN, '');
+  const hasSkin = i => (toned || (toned = new Set(Object.values(ICONS).flatMap(l => l.filter(x => x.s).map(x => x.i))))).has(plain(i));
+  // the icon in skin tone n (1 to 5, light to dark), or as it comes (0). The tone goes right after the first character.
+  const skinned = (i, n) => { const p = plain(i); return !n || !hasSkin(p) ? p : String.fromCodePoint(p.codePointAt(0)) + SKINS[n - 1] + p.slice(String.fromCodePoint(p.codePointAt(0)).length); };
+  const skinOf = i => { const m = SKIN.exec(i || ''); return m ? SKINS.indexOf(m[0]) + 1 : 0; };
+  const iconOk = i => iconList().includes(plain(i)) && i === skinned(i, skinOf(i));
+  // the icons whose words start with every word typed, up to n
+  function findIcons(q, n) {
+    const ws = tidy(q).toLowerCase().split(' ').filter(Boolean), all = Object.values(ICONS).flat();
+    return ws.length ? all.filter(x => { const w = ' ' + x.w; return ws.every(y => w.includes(' ' + y)); }).slice(0, n || 90) : [];
+  }
   // the icon as the card carries it: the color goes on as an invisible mark
   // (an icon that isn't on the list shows as nothing: it goes on the page as it is)
-  function iconOf(d) { return !iconList().includes(d.icon) ? '' : d.icon + (d.tint ? String.fromCodePoint(0xE0100 + d.tint) : ''); }
+  function iconOf(d) { return !iconOk(d.icon) ? '' : d.icon + (d.tint ? String.fromCodePoint(0xE0100 + d.tint) : ''); }
   // The card a draft makes. set: { cls, costs: [[total, min], [total, min]], id }, the admin's part; until then the class asked for, and free attacks.
   function build(d, set) {
     set = set || {};
@@ -168,7 +177,7 @@
     return out;
   }
   // only the fields a draft has, tidied: what is sent to the database
-  function pack(d) { return { name: tidy(d.name), icon: d.icon, tint: d.tint, hp: d.hp, retreat: d.retreat, power: d.power || null, powerName: d.power ? tidy(d.powerName) : null, wish: d.wish || null, attacks: d.attacks.map(a => ({ name: tidy(a.name), dmg: a.dmg, effect: a.effect || null, drawback: a.drawback || null })) }; }
+  function pack(d) { return { name: tidy(d.name), icon: d.icon, tint: d.tint, art: tidy(d.art).slice(0, ART) || null, hp: d.hp, retreat: d.retreat, power: d.power || null, powerName: d.power ? tidy(d.powerName) : null, wish: d.wish || null, attacks: d.attacks.map(a => ({ name: tidy(a.name), dmg: a.dmg, effect: a.effect || null, drawback: a.drawback || null })) }; }
   // the numbers alone, the way mint_parts() in schema.sql has them
   function parts() { const p = (o, f) => Object.fromEntries(Object.keys(o).map(k => [k, f(o[k])])); return { powers: p(POWERS, x => x[1]), effects: p(EFFECTS, x => x[1]), drawbacks: p(DRAWBACKS, x => x[1]), nodmg: Object.keys(EFFECTS).filter(k => EFFECTS[k][4]), retreat: RETREAT, free: FREE, step: STEP, coin: COIN, extra: EXTRA }; }
 
@@ -219,7 +228,7 @@
     return st.phase !== 'over' || st.winner == null ? null : st.winner === p ? 1 : 0;
   }
 
-  const api = { suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, TINTS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, build, pack, parts, tidy };
+  const api = { suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, TINTS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOTLEY_MINT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

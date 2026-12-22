@@ -2261,8 +2261,11 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .mbar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .7; }
 .mint .mtabs { grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 10px 0 8px; }
 .mint .tin { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: 600 16px Inter, sans-serif; }
-.micons { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; margin-top: 6px; }
+.micons { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; margin-top: 6px; max-height: 312px; overflow-y: auto; overscroll-behavior: auto; }
 .micons .crb { min-height: 50px; font-size: 28px; line-height: 1; }
+.micons > p { grid-column: 1 / -1; }
+.mgroups { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 4px; scrollbar-width: none; }
+.mgroups .opt { flex: none; width: auto; margin: 0; white-space: nowrap; min-height: 44px; }
 .mint .mtints { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
 .mtints .fsw { width: 100%; height: auto; aspect-ratio: 1; display: grid; place-items: center; background: var(--panel); font-size: 22px; line-height: 1; }
 .mstep { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
