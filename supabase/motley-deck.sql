@@ -380,3 +380,179 @@ alter table public.duels drop constraint if exists duels_deck_check;
 alter table public.duels drop constraint if exists duels_deck_check;
 
 alter table public.duels add constraint duels_deck_check check (deck in ('classic', 'space', 'motley'));
+
+alter table public.coins drop constraint if exists coins_reason_check;
+
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade', 'entry', 'refund', 'mint', 'mintback'));
+
+create table if not exists public.card_requests (
+  id bigint generated always as identity primary key,
+  maker uuid not null references public.profiles (id) on delete cascade,
+  draft jsonb not null,
+  points numeric not null,
+  paid int not null,
+  status text not null default 'pending' check (status in ('pending', 'returned', 'approved', 'rejected', 'withdrawn')),
+  note text,                                    -- what the admin said
+  card bigint references public.minted_cards (id),
+  sends int not null default 1,                 -- how often it was sent, so every coin line has a name of its own
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists card_requests_maker on public.card_requests (maker);
+
+create unique index if not exists card_requests_name on public.card_requests (lower(draft->>'name')) where status in ('pending', 'returned', 'approved');
+
+alter table public.card_requests enable row level security;
+
+revoke all on public.card_requests from anon, authenticated;
+
+-- What each part costs in power, and what the coins buy. The same numbers as mint.js, which tests/run.js checks: change both.
+create or replace function public.mint_parts() returns jsonb
+language sql immutable set search_path = public
+as $$ select '{"powers":{"regrow":2,"armor":3,"dodge":5,"revive":3,"clone":6,"lives":4,"recon":3,"immune":2,"thorns":2,"laugh":2,"dread":2,"bully":3,"quick":1,"avenge":2,"foresight":1,"hearts":2,"teleport":2,"hidden":2,"slippery":1,"drums":3,"medic":2,"shelter":2,"comic":2,"door":1,"lesson":2,"share":2},"effects":{"burn":2,"poison":3,"infect":3,"sleep":3,"dazzle":2,"curse":2,"hold":1,"lure":2,"drag":2,"snipe":2,"splash":2,"wave":4,"twin":2,"ambush":1,"stab":2,"grudge":2,"heavy":2,"hoard":3,"heart":2,"royal":2,"drain":2,"devour":2,"guard":3,"slip":1,"draw":2,"peek":3,"snatch":3,"pocket":3,"snip":2,"smash":4,"coins":5,"fate":4,"mend":3,"bandage":4,"feast":6,"mimic":5,"possess":4},"drawbacks":{"hurt1":1,"hurt2":2,"hurt3":3,"toss1":1,"toss2":2,"rest":1,"tired":3,"bench":2,"windup":4,"once":4,"boom":5},"nodmg":["coins","fate","mend","bandage","feast","mimic","possess"],"retreat":[3,2,1,0],"free":24,"step":2,"coin":10,"extra":[5,10,20,40]}'::jsonb $$;
+
+revoke all on function public.mint_parts() from public, anon, authenticated;
+
+-- the power a draft adds up to, or null when it isn't one the builder could have made
+create or replace function public.mint_points(d jsonb) returns numeric
+language plpgsql immutable set search_path = public
+as $$
+declare
+  p jsonb := public.mint_parts();
+  a jsonb;
+  n numeric := 0;
+  x numeric;
+  dmg int;
+  e text;
+  w text;
+begin
+  if jsonb_typeof(d) is distinct from 'object' or length(d::text) > 1500 then return null; end if;
+  if exists (select 1 from jsonb_object_keys(d) k where k not in ('name', 'icon', 'tint', 'hp', 'retreat', 'power', 'powerName', 'wish', 'attacks')) then return null; end if;
+  if coalesce((d->>'hp')::int not between 40 and 150 or (d->>'hp')::int % 10 <> 0, true) or coalesce((d->>'retreat')::int not between 0 and 3, true)
+    or coalesce((d->>'tint')::int not between 0 and 7, true) or coalesce(length(d->>'icon') not between 1 and 12, true) then return null; end if;
+  if d->>'wish' is not null and d->>'wish' not in ('magic', 'brute', 'cunning', 'royal') then return null; end if;
+  if not public.mint_name_ok(d->>'name') then return null; end if;
+  n := (d->>'hp')::int / 10 + (p->'retreat'->>((d->>'retreat')::int))::int;
+  if d->>'power' is not null then
+    if p->'powers'->(d->>'power') is null or not public.mint_name_ok(d->>'powerName') then return null; end if;
+    n := n + (p->'powers'->>(d->>'power'))::int;
+  end if;
+  if jsonb_typeof(d->'attacks') is distinct from 'array' or jsonb_array_length(d->'attacks') <> 2 then return null; end if;
+  for a in select jsonb_array_elements(d->'attacks') loop
+    if exists (select 1 from jsonb_object_keys(a) k where k not in ('name', 'dmg', 'effect', 'drawback')) then return null; end if;
+    dmg := (a->>'dmg')::int; e := a->>'effect'; w := a->>'drawback';
+    if coalesce(dmg not between 0 and 120 or dmg % 10 <> 0, true) or not public.mint_name_ok(a->>'name') then return null; end if;
+    if (e is not null and p->'effects'->e is null) or (w is not null and p->'drawbacks'->w is null) then return null; end if;
+    if (dmg = 0) <> (e is not null and p->'nodmg' ? e) then return null; end if;   -- an attack does damage, or has one of the effects that take its place
+    -- pairs that don't go together
+    if w is not null and (e in ('mimic', 'possess') or (w = 'windup' and dmg = 0) or (e = 'stab' and w in ('toss1', 'toss2')) or (e in ('snatch', 'pocket') and w in ('rest', 'tired'))) then return null; end if;
+    x := dmg / 10 + coalesce((p->'effects'->>e)::int, 0) - coalesce((p->'drawbacks'->>w)::int, 0);
+    n := n + greatest(x, 0);
+  end loop;
+  if lower(d->'attacks'->0->>'name') = lower(d->'attacks'->1->>'name') then return null; end if;
+  return n;
+exception when others then return null;
+end $$;
+
+revoke all on function public.mint_points(jsonb) from public, anon, authenticated;
+
+create or replace function public.mint_name_ok(s text) returns boolean
+language sql immutable set search_path = public
+as $$ select coalesce(length(s) between 1 and 24 and s ~ '^[[:alnum:]][[:alnum:] ''’!?.,-]*$' and s = btrim(s), false) $$;
+
+revoke all on function public.mint_name_ok(text) from public, anon, authenticated;
+
+-- coins for that much power, or null when no card may have so much
+create or replace function public.mint_price(p_points numeric) returns int
+language sql immutable set search_path = public
+as $$
+  select case when p_points is null or s.n > jsonb_array_length(m.p->'extra') then null
+    else (m.p->>'coin')::int + coalesce((select sum(v::int) from jsonb_array_elements_text(m.p->'extra') with ordinality t(v, i) where i <= s.n), 0)::int end
+  from (select public.mint_parts() p) m,
+    lateral (select greatest(0, ceil((p_points - (m.p->>'free')::int) / (m.p->>'step')::int))::int n) s
+$$;
+
+revoke all on function public.mint_price(numeric) from public, anon, authenticated;
+
+-- a player's own cards, newest first; for the ones in the deck, the card as it plays
+create or replace function public.my_cards() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'draft', r.draft, 'status', r.status, 'note', r.note, 'paid', r.paid, 'at', r.updated_at,
+      'live', c.live, 'def', v.def) order by r.id desc), '[]'::jsonb)
+  from public.card_requests r left join public.minted_cards c on c.id = r.card left join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev
+  where r.maker = auth.uid() and r.status <> 'withdrawn'
+$$;
+
+revoke all on function public.my_cards() from public, anon;
+
+grant execute on function public.my_cards() to authenticated;
+
+-- send a card in. p_id: one of yours that is waiting or came back, to change it. p_price: what the screen said it costs, so nobody pays more than they saw.
+create or replace function public.card_submit(p_draft jsonb, p_price int, p_id bigint default null) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  pts numeric := public.mint_points(p_draft);
+  cost int := public.mint_price(pts);
+  r public.card_requests;
+  diff int;
+begin
+  if me is null then raise exception 'Sign in to mint a card.'; end if;
+  if not exists (select 1 from public.profiles where id = me) then raise exception 'Pick a username first.'; end if;
+  if not public.feature_ok(me, 'card_minting') then raise exception 'Minting is not open yet.'; end if;
+  if cost is null then raise exception 'That card is not right. Reload the page and try again.'; end if;
+  if cost is distinct from p_price then raise exception 'The price has changed. Reload the page and look again.'; end if;
+  if exists (select 1 from (values (p_draft->>'name'), (p_draft->>'powerName'), (p_draft->'attacks'->0->>'name'), (p_draft->'attacks'->1->>'name')) t(s) where s is not null and public.chat_filter(s) <> s) then
+    raise exception 'Mind thy tongue: one of those names won''t do.';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));   -- the same lock as every other purchase
+  if p_id is not null then
+    select * into r from public.card_requests where id = p_id and maker = me for update;
+    if not found then raise exception 'That card is not yours.'; end if;
+    if r.status not in ('pending', 'returned') then raise exception 'That card can''t be changed any more.'; end if;
+  elsif (select count(*) from public.card_requests where maker = me and status in ('pending', 'returned')) >= 3 then
+    raise exception 'You have 3 cards waiting already. Let one through first.';
+  end if;
+  if exists (select 1 from public.minted_cards c join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev where lower(v.def->>'name') = lower(p_draft->>'name'))
+    or exists (select 1 from public.card_requests q where lower(q.draft->>'name') = lower(p_draft->>'name') and q.status in ('pending', 'returned', 'approved') and q.id is distinct from p_id) then
+    raise exception 'There is already a card named %. Yours has to be one of a kind.', p_draft->>'name';
+  end if;
+  diff := cost - coalesce(r.paid, 0);
+  if diff > 0 and public.coin_balance(me) < diff then raise exception 'Not enough coins. That takes % and you have %.', diff, public.coin_balance(me); end if;
+  if p_id is null then
+    insert into public.card_requests (maker, draft, points, paid) values (me, p_draft, pts, cost) returning * into r;
+  else
+    update public.card_requests set draft = p_draft, points = pts, paid = cost, status = 'pending', sends = sends + 1, updated_at = now() where id = p_id returning * into r;
+  end if;
+  if diff <> 0 then
+    insert into public.coins (user_id, amount, reason, ref) values (me, -diff, case when diff > 0 then 'mint' else 'mintback' end, r.id || ':' || r.sends);
+  end if;
+  return jsonb_build_object('id', r.id, 'paid', r.paid, 'coins', public.coin_balance(me));
+exception when unique_violation then
+  raise exception 'There is already a card named %. Yours has to be one of a kind.', p_draft->>'name';
+end $$;
+
+revoke all on function public.card_submit(jsonb, int, bigint) from public, anon;
+
+grant execute on function public.card_submit(jsonb, int, bigint) to authenticated;
+
+-- take a waiting card back, coins and all
+create or replace function public.card_withdraw(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  r public.card_requests;
+begin
+  update public.card_requests set status = 'withdrawn', updated_at = now() where id = p_id and maker = me and status in ('pending', 'returned') returning * into r;
+  if not found then raise exception 'That card is not waiting any more.'; end if;
+  perform public.coin_give(me, r.paid, 'mintback', r.id || ':back');
+  return jsonb_build_object('coins', public.coin_balance(me));
+end $$;
+
+revoke all on function public.card_withdraw(bigint) from public, anon;
+
+grant execute on function public.card_withdraw(bigint) to authenticated;

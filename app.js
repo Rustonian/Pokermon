@@ -2220,7 +2220,7 @@
     if (!mayActNow(v) || v.phase !== 'play' || !P.arena || v.t.retreated) return [];
     return P.bench.filter(i => E.def(P.chars[i]).benchTeleport);
   }
-  function tpName(v, iid) { return v.space ? E.def(v.players[v.me].chars[iid]).ability.split(':')[0] : xs('Teleport'); }
+  function tpName(v, iid) { const d = E.def(v.players[v.me].chars[iid]); return v.space || d.event ? d.ability.split(':')[0] : xs('Teleport'); }
   // Fuzzy Sidekick's Partners: every card that can move right now, as [{ from, card }] (his own cards, and everyone else's to him)
   function sharable(v) {
     const P = v.players[v.me], f = mayActNow(v) && !v.t.partners ? E.partner(P) : null;
@@ -5738,6 +5738,141 @@
       const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = top;
     }
   }
+  // ---------- minting a card ----------
+  // The builder (mint.js holds the lists and the points, section 40 of schema.sql takes the coins). Hidden: only who may use card_minting
+  // sees it. A draft lives on this device until it is sent; what was sent comes from the database.
+  const MT = window.MOTLEY_MINT, MINTING = 'card_minting';
+  const mintOk = () => !!MT && featOk(MINTING);
+  const MSTATUS = { pending: ['Waiting', 'Waiting to be approved. You can still change it.'], returned: ['Sent back', 'Change it and send it again.'], approved: ['In the deck', 'In the Motley Deck.'], rejected: ['Turned down', 'Your coins came back.'] };
+  function mintRow() {
+    if (!mintOk()) return '';
+    return `<button class="favrow deckrow" ${on(() => showMint())}><span class="deckico">⚒️</span><span><small>The mint</small><b>Make your own card</b></span><em>${coinTxt(MT.COIN)}</em></button>`;
+  }
+  const mintDraft = () => { const d = store.get('pkm-mint'); return d && d.d && MT.sound(d.d) ? d : null; };
+  // the card as it will look on the table. Nothing says what an attack costs until it is approved.
+  function mintCard(d, def) {
+    const x = def || MT.build(d), cls = def || d.wish ? x.cls : 'none';
+    return `<div class="pc big mintpc ${cls}">${cls === 'none' ? '' : `<span class="clsb">${suitSym(cls)}</span>`}<div class="ic">${x.icon}</div><div class="nm">${esc(x.name)}</div>
+      <div class="meta"><span>${cls === 'none' ? 'Class to come' : `${suitSym(cls)} ${CL(cls).name}`}</span><span>Retreat ${retreatText(x.retreat)}</span></div>
+      <div class="hpbar" style="--w:100%"></div><div class="hptxt">${x.hp} / ${x.hp} HP</div>
+      <div class="atks">${x.attacks.map(a => `<div class="atk"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${dmgText(a)}</strong></div>${def ? `<div class="aneed">Needs ${costText(a, x.cls)}</div>` : ''}</div>`).join('')}</div></div>`;
+  }
+  // what the card does, in the game's words
+  function mintWords(d, def) {
+    const x = def || MT.build(d);
+    return `${x.ability ? `<p class="abline"><b>Ability.</b> ${esc(x.ability)}</p>` : ''}${x.attacks.map(a => `<p><b>${esc(a.name)}</b> ${dmgText(a)}${a.text ? ' · ' + esc(a.text) : ''}</p>`).join('')}`;
+  }
+  // your cards, and the way into the builder
+  function showMint() {
+    if (!mintOk()) return;
+    let list = null, err = '';
+    const draw = () => {
+      const local = mintDraft(), waiting = (list || []).filter(r => r.status === 'pending' || r.status === 'returned').length;
+      sheetH = [];
+      openSheet(`<div class="mint"><h3>⚒️ The mint</h3>
+        <p>Make a card of your own. Once it's approved it joins the Motley Deck, with your name on it, and there will never be another like it.</p>
+        ${shop.w ? `<div class="purse slim"><b><span class="wbag">💰</span>${coinTxt(shop.w.coins)}</b><small>a card costs ${coinTxt(MT.COIN)}, more with extra power</small></div>` : ''}
+        ${local && !local.id ? `<button class="btn" ${son(() => showMintEdit(local.d, null))}>Finish ${esc(MT.tidy(local.d.name) || 'your card')}</button><button class="btn ghost" ${son(async () => { if (await choose('Start over?', [{ label: 'Yes, clear this card', value: 1 }])) { store.del('pkm-mint'); showMintEdit(MT.blank(), null); } else showMint(); })}>Start a new one</button>`
+          : `<button class="btn" ${waiting >= 3 ? 'disabled' : ''} ${son(() => showMintEdit(MT.blank(), null))}>${waiting >= 3 ? '3 cards waiting already' : 'Make a card'}</button>`}
+        ${err ? `<p class="status">${esc(err)}</p>` : list == null ? '<p class="muted">Fetching your cards…</p>' : list.length ? `<p class="step">Your cards</p>${list.map(r => `<button class="favrow deckrow" ${son(() => showMinted(r))}><span class="deckico">${MT.iconOf(r.draft)}</span><span><small>${MSTATUS[r.status][0]}</small><b>${esc(r.draft.name)}</b></span><em>›</em></button>`).join('')}` : ''}
+        <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+    };
+    draw();
+    const tok = sheetTok;
+    Promise.all([ACCT.myCards(), loadWallet(true).catch(() => null)]).then(([l]) => { list = l; }, e => { err = e.message; }).then(() => { if (sheetOpen() && sheetTok === tok) draw(); });
+  }
+  // one of your cards that was sent
+  function showMinted(r) {
+    const open = r.status === 'pending' || r.status === 'returned';
+    sheetH = [];
+    openSheet(`<div class="mint"><h3>${esc(r.draft.name)}</h3><div class="mintshow">${mintCard(r.draft, r.def)}</div>${mintWords(r.draft, r.def)}
+      <p><b>${MSTATUS[r.status][0]}.</b> ${r.status === 'approved' && r.live === false ? 'Out of the deck for now.' : MSTATUS[r.status][1]}</p>
+      ${r.note ? `<div class="box"><b>A word from the mint</b><p>${esc(r.note)}</p></div>` : ''}
+      ${open ? `<button class="btn" ${son(() => { const l = mintDraft(); showMintEdit(l && l.id === r.id ? l.d : r.draft, r); })}>Change it</button>
+        <button class="btn ghost" ${son(async () => {
+          if (!await choose(`Take back ${r.draft.name}?`, [{ label: 'Yes, take it back', sub: `Your ${coinTxt(r.paid)} come back`, value: 1 }])) return showMinted(r);
+          try { await ACCT.cardWithdraw(r.id); toast('Taken back. Your coins are in your wallet.'); loadWallet(true).catch(() => { }); } catch (e) { toast(e.message); } showMint(); })}>Take it back</button>` : ''}
+      <button class="btn ghost" ${son(() => showMint())}>Back</button></div>`);
+  }
+  // the builder: the card and its power on top, one page of choices at a time under it. `was`: the sent card being changed.
+  const MPAGES = [['look', 'Look'], ['stats', 'Body'], ['power', 'Power'], ['attacks', 'Attacks'], ['mint', 'Mint']];
+  function showMintEdit(from, was) {
+    const d = JSON.parse(JSON.stringify(from));
+    let page = 'look', pickFor = null, busy = false, err = ''; // pickFor: [attack, 'effect' or 'drawback'] while that list is open
+    const save = () => store.set('pkm-mint', { d, id: was ? was.id : null });
+    const set = fn => son(() => { fn(); err = ''; save(); draw(); });
+    const go = p => son(() => { page = p; pickFor = null; draw(true); });
+    const pts = n => `<i class="mpt ${n < 0 ? 'back' : ''}">${n > 0 ? '+' : ''}${n}</i>`;
+    const step = (label, val, less, more) => `<div class="mstep"><b>${label}</b><button ${less || 'disabled'} aria-label="Less ${label}">−</button><strong>${val}</strong><button ${more || 'disabled'} aria-label="More ${label}">+</button></div>`;
+    const opt = (sel, label, sub, n, fn, off) => `<button class="opt mopt ${sel ? 'on' : ''}" ${off ? 'disabled' : set(fn)} aria-pressed="${!!sel}"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span>${n == null ? '' : pts(n)}</button>`;
+    // typing changes the card without drawing the page again, or the keyboard would close
+    const input = (id, val, ph, put) => { inputs.push([id, put]); return `<input id="${id}" class="tin" maxlength="24" value="${esc(val || '')}" placeholder="${esc(ph)}" autocomplete="off" enterkeyhint="done">`; };
+    let inputs = [];
+    function head() {
+      const n = MT.points(d), cost = MT.price(n), k = MT.steps(n), room = MT.FREE + MT.STEP * (k || 0);
+      return `<div class="minttop">${mintCard(d)}<div class="mintpow"><small>Power</small><b class="${cost == null ? 'over' : ''}">${n}<i> of ${cost == null ? MT.MAX : room}</i></b>
+        <div class="mbar"><i style="width:${Math.min(100, n / MT.MAX * 100)}%" class="${cost == null ? 'over' : k ? 'paid' : ''}"></i><u style="left:${MT.FREE / MT.MAX * 100}%"></u></div>
+        <small>${cost == null ? 'Too much for one card. Take something off.' : k ? 'Extra power costs more.' : `${room - n} left before it costs extra.`}</small>
+        <strong>${cost == null ? '' : coinTxt(cost)}</strong></div></div>`;
+    }
+    function body() {
+      if (page === 'look') return `<p class="step">Name</p>${input('mname', d.name, 'What is it called?', v => { d.name = v; })}
+        <p class="step">Color</p><div class="felts mtints">${MT.TINTS.map((t, i) => `<button class="fsw ${d.tint === i ? 'on' : ''}" aria-label="${t}" title="${t}" aria-pressed="${d.tint === i}" ${set(() => { d.tint = i; })}>${MT.iconOf({ icon: d.icon || '🦁', tint: i })}</button>`).join('')}</div>
+        ${Object.keys(MT.ICONS).map(g => `<p class="step">${g}</p><div class="micons">${MT.ICONS[g].split(' ').map(i => `<button class="crb ${d.icon === i ? 'on' : ''}" aria-pressed="${d.icon === i}" ${set(() => { d.icon = i; })}>${i}</button>`).join('')}</div>`).join('')}`;
+      if (page === 'stats') return `${step('HP', d.hp, d.hp > MT.HP.min && set(() => { d.hp -= 10; }), d.hp < MT.HP.max && set(() => { d.hp += 10; }))}<p class="muted">Every 10 HP is 1 power.</p>
+        <p class="step">Retreat</p><div class="themes">${[0, 1, 2, 3].map(n => `<button class="opt ${d.retreat === n ? 'on' : ''}" ${set(() => { d.retreat = n; })}>${n ? `${n} card${n > 1 ? 's' : ''}` : 'Free'}<small>${MT.RETREAT[n]} power</small></button>`).join('')}</div>
+        <p class="step">Class you'd like</p><div class="themes mwish">${[[null, 'Any'], ...['magic', 'brute', 'cunning', 'royal'].map(c => [c, `${suitSym(c)} ${CL(c).name}`])].map(([c, l]) => `<button class="opt ${d.wish === c ? 'on' : ''}" ${set(() => { d.wish = c; })}>${l}</button>`).join('')}</div>
+        <p class="muted">The class is settled when the card is approved, to keep the Motley Deck balanced. So is how many pips each attack needs.</p>`;
+      if (page === 'power') return `<p>A card can have one power, or none.</p>${d.power ? `<p class="step">What it's called</p>${input('mpow', d.powerName, MT.POWERS[d.power][0], v => { d.powerName = v; })}` : ''}
+        <p class="step">Pick a power</p>${opt(!d.power, 'No power', '', 0, () => { d.power = null; d.powerName = ''; })}
+        ${Object.keys(MT.POWERS).map(k => { const p = MT.POWERS[k]; return opt(d.power === k, p[0], esc(p[2][0].toUpperCase() + p[2].slice(1)), p[1], () => { const old = d.power && MT.POWERS[d.power][0]; if (!MT.tidy(d.powerName) || d.powerName === old) d.powerName = p[0]; d.power = k; }); }).join('')}`;
+      if (page === 'attacks' && pickFor) {
+        const [i, what] = pickFor, a = d.attacks[i], L = what === 'effect' ? MT.EFFECTS : MT.DRAWBACKS;
+        const pickIt = k => () => {
+          if (what === 'effect') { const none = k && L[k][4]; if (none) a.dmg = 0; else if (!a.dmg) a.dmg = 30; a.effect = k; if (!MT.fits(a.effect, a.drawback, a.dmg)) a.drawback = null; } else a.drawback = k;
+          pickFor = null; toTop = true;
+        };
+        return `<p><b>${esc(MT.tidy(a.name) || (i ? 'Second attack' : 'First attack'))}</b> · ${what === 'effect' ? 'one effect' : 'a drawback gives power back'}</p>
+          ${opt(!a[what], what === 'effect' ? 'No effect' : 'No drawback', '', 0, pickIt(null))}
+          ${Object.keys(L).filter(k => what === 'effect' || MT.fits(a.effect, k, a.dmg)).map(k => opt(a[what] === k, L[k][0], esc(L[k][2]) + (L[k][4] && what === 'effect' ? '. No damage of its own' : ''), what === 'effect' ? L[k][1] : -L[k][1], pickIt(k))).join('')}
+          <button class="btn ghost" ${son(() => { pickFor = null; draw(true); })}>Back to the attacks</button>`;
+      }
+      if (page === 'attacks') return d.attacks.map((a, i) => { const none = a.effect && MT.EFFECTS[a.effect][4], locked = a.effect && !Object.keys(MT.DRAWBACKS).some(k => MT.fits(a.effect, k, a.dmg));
+        return `<div class="box matk"><p class="step">${i ? 'Second' : 'First'} attack · ${MT.attackPoints(a)} power</p>${input('matk' + i, a.name, i ? 'The big one' : 'The quick one', v => { a.name = v; })}
+          ${none ? '' : step('Damage', a.dmg, a.dmg > 10 && set(() => { a.dmg -= 10; }), a.dmg < MT.DMG.max && set(() => { a.dmg += 10; }))}
+          <button class="opt mopt" ${son(() => { pickFor = [i, 'effect']; draw(true); })}><span>${a.effect ? MT.EFFECTS[a.effect][0] : 'Add an effect'}<small>${a.effect ? esc(MT.EFFECTS[a.effect][2]) : 'Burn, heal, steal, hit the Bench…'}</small></span>${a.effect ? pts(MT.EFFECTS[a.effect][1]) : '›'}</button>
+          ${locked ? '' : `<button class="opt mopt" ${son(() => { pickFor = [i, 'drawback']; draw(true); })}><span>${a.drawback ? MT.DRAWBACKS[a.drawback][0] : 'Add a drawback'}<small>${a.drawback ? esc(MT.DRAWBACKS[a.drawback][2]) : 'Gives some power back'}</small></span>${a.drawback ? pts(-MT.DRAWBACKS[a.drawback][1]) : '›'}</button>`}</div>`; }).join('');
+      const miss = MT.missing(d), cost = MT.price(MT.points(d)), diff = cost == null ? 0 : cost - (was ? was.paid : 0), have = shop.w ? shop.w.coins : 0, short = diff > have;
+      return `${mintWords(d)}
+        ${was && was.note ? `<div class="box"><b>A word from the mint</b><p>${esc(was.note)}</p></div>` : ''}
+        ${miss ? `<p class="status">${esc(miss[1])}</p><button class="btn" ${go(miss[0])}>Take me there</button>`
+          : `<p>${was ? (diff > 0 ? `This version costs ${coinTxt(diff)} more.` : diff < 0 ? `This version costs less: ${coinTxt(-diff)} come back.` : 'No more coins needed.') : `You pay ${coinTxt(cost)} now and have ${coinTxt(have)}. If the card is turned down, every coin comes back.`}</p>
+          ${err ? `<p class="status">${esc(err)}</p>` : ''}
+          <button class="btn" ${busy || short || !shop.w ? 'disabled' : ''} ${son(send)}>${busy ? 'Sending…' : short ? `You need ${coinTxt(diff - have)} more` : was ? 'Send it again' : `Mint it for ${coinTxt(cost)}`}</button>`}
+        <p class="muted">Every card is looked over before it joins the deck. It gets its class and the cost of its attacks then.</p>`;
+    }
+    async function send() {
+      if (busy) return; busy = true; err = ''; draw();
+      try {
+        await ACCT.cardSubmit(MT.pack(d), MT.price(MT.points(d)), was ? was.id : null);
+        store.del('pkm-mint'); SFX.play('good'); toast(`${MT.tidy(d.name)} is on its way to the mint!`); showMint();
+      } catch (e) { busy = false; err = e.message; draw(); }
+    }
+    let toTop = false;
+    function draw(top) {
+      const pan = $('#sheet .sheet-panel'), at = !top && !toTop && sheetOpen() && pan ? pan.scrollTop : 0; toTop = false;
+      sheetH = []; inputs = [];
+      const b = body(), i = MPAGES.findIndex(p => p[0] === page);
+      openSheet(`<div class="mint">${head()}<div class="subtabs mtabs">${MPAGES.map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${go(k)}>${l}</button>`).join('')}</div>
+        <div class="mbody">${b}</div>
+        ${pickFor || i === MPAGES.length - 1 ? '' : `<button class="btn" ${go(MPAGES[i + 1][0])}>Next: ${MPAGES[i + 1][1]}</button>`}
+        ${pickFor ? '' : `<button class="btn ghost" ${son(() => showMint())}>Save for later</button>`}</div>`);
+      for (const [id, put] of inputs) { const el = $('#' + id); el.oninput = () => { put(el.value); save(); const t = $('#sheet .minttop'), n = document.createElement('div'); n.innerHTML = head(); t.replaceWith(n.firstElementChild); }; }
+      if (!top || at) { const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = at; } else { const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = 0; }
+    }
+    draw(true);
+    if (!shop.w) loadWallet().then(() => { if (sheetOpen() && $('#sheet .mint')) draw(); }, () => { });
+  }
   // the game summary as the database wants it: one entry per account
   // `deck` is 'space' for a Space Bar game and 'motley' for a Motley Deck one: the database keeps the Classic badges out of it
   function statsFor(sum, uids) {
@@ -5889,7 +6024,7 @@
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Customize Crest</button></div>
-      ${favRow(prof, on)}${deckRow()}
+      ${favRow(prof, on)}${deckRow()}${mintRow()}
       ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">` : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
     withNav();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); })).then(() => { if (!app.mode && app.page === 'you' && !sheetOpen()) render(); }, () => { }); // and the deck row, which needs its price

@@ -198,6 +198,10 @@
   A.cardRankings = async () => { const { data, error } = await sb.rpc('card_rankings'); if (error) fail(error); return data || []; };
   // every minted card in the Motley Deck, as the engine wants them (section 40 of schema.sql)
   A.motleyCards = async () => { const { data, error } = await sb.rpc('motley_cards'); if (error) fail(error); return data || []; };
+  // minting (section 40): your own cards, sending one in (or changing one that waits), and taking one back
+  A.myCards = async () => { const { data, error } = await sb.rpc('my_cards'); if (error) fail(error); return data || []; };
+  A.cardSubmit = async (draft, price, id) => { const { data, error } = await sb.rpc('card_submit', { p_draft: draft, p_price: price, p_id: id || null }); if (error) fail(error); return data; };
+  A.cardWithdraw = async id => { const { data, error } = await sb.rpc('card_withdraw', { p_id: id }); if (error) fail(error); return data; };
   // one player's profile card: record, rank, streak, knockouts, badges, and the viewer's record against them
   A.playerProfile = async id => {
     const { data, error } = await sb.rpc('player_profile', { p_user: id });

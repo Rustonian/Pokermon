@@ -663,7 +663,7 @@ console.log(`  Version numbers agree: ${v}`);
       h.update(code + '\0'); h.update(pic);
       ok(fs.existsSync(one) && fs.readFileSync(one).equals(pic), 'icons', `emoji/${code}.webp is not the picture in icons.pack: run python3 tools/icon-pack.py`);
     }
-    const alts = [...new Set(Object.values(map))].filter(c => c.endsWith('-alt')); // second colors load one by one, outside the pack
+    const alts = [...new Set(Object.values(map))].filter(c => c.match(/-(alt|mint)$/)); // second colors load one by one, outside the pack
     for (const c of alts) ok(fs.existsSync(path.join(ROOT, 'emoji', c + '.webp')), 'icons', `emoji/${c}.webp is missing: run python3 tools/icon-pack.py`);
     const want = [...new Set(Object.values(map))].filter(c => !alts.includes(c)).sort().join(), fp = h.digest('hex').slice(0, 10);
     const asked = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var PACK = '([0-9a-f]+)'/) || [])[1];
@@ -1138,6 +1138,34 @@ rules();
   Math.random = realRandom;
   { const x = E.newGame(['A', 'B'], seeded(3), { motley: true, xmas: true }); ok(!x.motley && x.xmas, T, 'Christmas does not come first'); }
   console.log(`  Motley Deck: ${games} games with made-up minted cards finished, ${Object.keys(off).length} kinds of bad card refused`);
+}
+// ---------- the mint (mint.js): making a card ----------
+{
+  const T = 'mint', M = require(path.join(ROOT, 'mint.js')), rnd = seeded(99), pk = x => x[Math.floor(rnd() * x.length)], keys = Object.keys;
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'), at = (sql.match(/function public\.mint_parts\(\)[\s\S]*?select '(.*?)'::jsonb/) || [])[1];
+  ok(at === JSON.stringify(M.parts()), T, 'mint_parts() in schema.sql has other numbers than mint.js');
+  const emo = fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'), map = JSON.parse(emo.match(/var MAP = (\{.*?\});/)[1]);
+  ok(M.iconList().every(i => /-mint$/.test(map[i] || '')) && new Set(M.iconList()).size === M.iconList().length, T, 'an icon in the builder has no picture, or is there twice');
+  ok(!E.REGULAR.concat(E.SPACE).some(d => M.iconList().includes(d.icon.replace(/\ufe0f/g, ''))), T, 'the builder offers the icon of a Classic or Space Bar Player');
+  ok(M.price(24) === 10 && M.price(26) === 15 && M.price(28) === 25 && M.price(30) === 45 && M.price(32) === 85 && M.price(33) === null && M.price(24.5) === 15, T, 'the prices are not 10, 15, 25, 45 and 85');
+  const made = () => { const d = M.blank(); d.name = 'Test ' + Math.floor(rnd() * 1e6); d.icon = pk(M.iconList()); d.tint = Math.floor(rnd() * 8); d.hp = 40 + 10 * Math.floor(rnd() * 12); d.retreat = Math.floor(rnd() * 4); d.power = rnd() < 0.8 ? pk(keys(M.POWERS)) : null; if (d.power) d.powerName = M.POWERS[d.power][0];
+    d.attacks.forEach((a, i) => { a.name = 'Hit ' + i; a.effect = rnd() < 0.8 ? pk(keys(M.EFFECTS)) : null; a.dmg = a.effect && M.EFFECTS[a.effect][4] ? 0 : 10 + 10 * Math.floor(rnd() * 12); const w = pk(keys(M.DRAWBACKS)); a.drawback = rnd() < 0.5 && M.fits(a.effect, w, a.dmg) ? w : null; }); return d; };
+  // every part makes a card the engine takes, whatever the class
+  for (const cls of ['magic', 'royal']) for (const [L, put] of [[M.POWERS, (d, k) => { d.power = k; d.powerName = 'My Power'; }], [M.EFFECTS, (d, k) => { d.attacks[0].effect = k; if (M.EFFECTS[k][4]) d.attacks[0].dmg = 0; }], [M.DRAWBACKS, (d, k) => { d.attacks[1].drawback = k; }]])
+    for (const k of keys(L)) { const d = M.blank(); d.name = 'Tester'; d.icon = '🦁'; d.attacks[0].name = 'One'; d.attacks[1].name = 'Two'; put(d, k); const c = M.build(d, { cls, costs: [[8, 4], [18, 9]] }); ok(M.sound(d) && !M.missing(d) && E.cleanCard(c) && (L !== M.POWERS || c.ability.startsWith('My Power: ')), T, `${k} does not make a good card: ${M.missing(d)}`); }
+  { const d = M.blank(); ok(M.missing(d)[0] === 'look', T, 'a blank card can be minted'); Object.assign(d, { icon: '🦁', name: 'zeus' }); d.attacks[0].name = 'A'; d.attacks[1].name = 'B'; ok(/one of a kind/.test(M.missing(d)[1]), T, 'a card may be called Zeus'); d.name = 'Leo'; ok(!M.missing(d), T, 'a plain card is refused'); d.attacks[1].dmg = 120; d.hp = 150; d.retreat = 0; ok(/more power/.test((M.missing(d) || [])[1]), T, 'too much power is let through'); }
+  // whole games with cards from the builder
+  let games = 0; const words = new Set();
+  for (let g = 1; g <= (FULL ? 1500 : 200) && problems.length < 40; g++) {
+    const cards = Array.from({ length: 60 }, (_, i) => { const d = made(), cls = pk(['magic', 'brute', 'cunning', 'royal']), c = [pk([0, 6, 10]), pk([14, 18, 24])]; if (!M.sound(d)) fail(T, 'the builder made a card it does not take: ' + JSON.stringify(d)); return M.build(d, { cls, id: `m${g * 100 + i}r7`, costs: c.map(t => [t, t >> 1]) }); });
+    ok(cards.every(d => E.cleanCard(d)), T, 'a card from the builder is refused by the engine'); const rng = seeded(12000 + g); Math.random = rng;
+    let st = E.newGame(['Avery', 'Blake'], rng, { motley: true, cards, teams: ['random', 'pick3', 'wild'][g % 3] });
+    for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); if (E.apply(st, p, AI.next(st, p), rng)) { if (E.apply(st, p, { type: 'endTurn' }, rng)) E.apply(st, p, { type: 'draw' }, rng); } if (i % 9 === 0) st = E.migrate(JSON.parse(JSON.stringify(st))); for (const l of st.log) words.add(l); }
+    ok(st.phase === 'over', T, `game ${g} did not finish`); games++;
+  }
+  ok(![...words].some(l => /undefined|NaN|\[object/.test(l)), T, 'a log line is broken: ' + [...words].find(l => /undefined|NaN|\[object/.test(l)));
+  Math.random = realRandom;
+  console.log(`  The mint: ${keys(M.POWERS).length} powers, ${keys(M.EFFECTS).length} effects, ${keys(M.DRAWBACKS).length} drawbacks and ${M.iconList().length} icons, ${games} games with cards from the builder finished`);
 }
 console.log(`  Single rule checks done`);
 console.log('');

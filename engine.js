@@ -161,10 +161,12 @@
   // Two of the same Player in one game (Pick 3): the challenger's wears its second color. The icon followed by ALT is that picture (emoji.js, tools/alt-icons.py).
   const ALT = '\u{1F501}', ADEF = new Map();
   function altIcon(ic) { const h = ic.slice(0, ic.length / 2); return ic === h + h ? h + ALT + h + ALT : ic + ALT; } // Twin Poppies: both of them
+  // a minted card has no second picture: its color changes instead (the invisible mark mint.js puts after the icon), to blue or back to plain
+  function mintAlt(ic) { const p = ic.replace(/[\u{E0101}-\u{E0107}]$/u, ''); return p === ic ? ic + '\u{E0105}' : p; }
   function def(inst) {
     const d = (inst.x && XDEF[inst.cid]) || BY_ID[inst.cid];
     if (!inst.alt || !d) return d;
-    if (!ADEF.has(d)) ADEF.set(d, Object.assign({}, d, { icon: altIcon(d.icon) }));
+    if (!ADEF.has(d)) ADEF.set(d, Object.assign({}, d, { icon: d.event === 'minted' ? mintAlt(d.icon) : altIcon(d.icon) }));
     return ADEF.get(d);
   }
   // the name used in the log and messages. When both sides have that Player, its icon comes first, so you can tell whose it is.
