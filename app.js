@@ -111,17 +111,49 @@
   // Everyone who joined before the day was over unwraps it the next time they open the game, whenever that is. Anyone later simply has the deck.
   const deckGiftKey = () => 'pkm-gift-space-' + ACCT.user.id;
   const deckGiftDue = () => !!window.MOTLEY_GIFT && hasDeck() && !app.deckGiftLater && !store.get(deckGiftKey()) && joinedAt() < DECK_DAY + 864e5;
-  // test: an admin looking at it early. It isn't marked as opened then.
+  // A second gift for the Christmas Tournament's top three: their gold, silver or bronze tree, to unwrap right after the deck.
+  // The database hands the trophy over the moment the tournament ends; this is only the unwrapping. trophyGift.y: the player's
+  // Christmas trophy, null for none, undefined until it has been looked up (gifts wait for that, so the first can announce the second).
+  const trophyGift = { uid: null, y: undefined, busy: false };
+  const trophyGiftKey = () => 'pkm-gift-xmas-trophy-2026-' + ACCT.user.id;
+  const trophyGiftOpen = () => !!window.MOTLEY_GIFT && signedIn() && deckOut() && !store.get(trophyGiftKey()); // still to be looked up or unwrapped
+  const trophyGiftDue = () => trophyGiftOpen() && !app.deckGiftLater && trophyGift.uid === ACCT.uid() && !!trophyGift.y;
+  function findTrophyGift() {
+    const me = ACCT.uid(); if (trophyGift.busy) return;
+    trophyGift.busy = true;
+    const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 5000)); // never hold the deck back for long
+    Promise.race([ACCT.playerProfile(me), slow]).then(p => {
+      const y = p && (p.trophies || []).find(x => x.kind === 'xmas' && String(x.at || '').startsWith('2026'));
+      if (p && !y && ACCT.uid() === me) store.set(trophyGiftKey(), 1); // the tournament was over before this build went out: nothing to come
+      return y || null;
+    }).catch(() => null).then(y => { trophyGift.busy = false; trophyGift.uid = me; trophyGift.y = y; maybeNews(); });
+  }
+  const trophyGiftUnknown = () => trophyGiftOpen() && !(trophyGift.uid === ACCT.uid() && trophyGift.y !== undefined);
+  // test: an admin looking at the gifts early. Nothing is marked as opened then, and the second one shows a champion's.
+  function showTrophyGift(test) {
+    const y = test ? { kind: 'xmas', place: 1 } : trophyGift.y, metal = PLACE[y.place - 1], next = () => { if (!test) maybeNews(); };
+    window.MOTLEY_GIFT.show({
+      look: 'pine', title: 'One more, for a victor', sub: 'Thou hast earned this one in the Christmas Tournament.',
+      prize: trophyIcon(y.kind, y.place), won: ['Christmas Champion!', 'Runner-up!', 'Third place!'][y.place - 1],
+      text: `The ${metal.toLowerCase()} Christmas tree of the 2026 Christmas Tournament. It stands in your Trophy Cabinet for all to see.`,
+      buttons: [['See my Trophy Cabinet', '', () => { you.tab = 'stats'; navGo('you'); next(); }], ['Huzzah!', 'alt', next]],
+      play: (n, o) => SFX.play(n, o),
+      onOpen: () => { if (!test) store.set(trophyGiftKey(), 1); },
+      onLater: () => { if (!test) app.deckGiftLater = true; next(); },
+    });
+  }
   function showDeckGift(test) {
-    const next = () => { if (!test) maybeNews(); };
+    const next = () => { if (test) showTrophyGift(true); else maybeNews(); }, two = test || trophyGiftDue();
+    const cards = [`See all ${E.SPACE.length} cards`, 'alt', () => showSpaceCards(() => { closeSheet(); next(); })];
     window.MOTLEY_GIFT.show({
       title: 'A Christmas gift for thee', sub: 'From Motley52, to all our motley crew.',
       cards: ['sb_space_cowboy', 'sb_kill_bot', 'sb_kaiju', 'sb_mothership', 'sb_emperor'].map(id => demoCard(id)),
       won: 'The Space Bar deck is yours!', text: `${E.SPACE.length} sci-fi Players, free for everyone. Deal it when you challenge someone or throw down a gauntlet.`,
-      buttons: [['Try it against the computer', '', spaceVsCpu], [`See all ${E.SPACE.length} cards`, 'alt', () => showSpaceCards(() => { closeSheet(); next(); })], ['Huzzah!', 'alt', next]],
+      // a victor goes on to the second gift first; the deck's own page has the computer game
+      buttons: two ? [['There is another gift for thee', '', next], cards] : [['Try it against the computer', '', spaceVsCpu], cards, ['Huzzah!', 'alt', next]],
       play: (n, o) => SFX.play(n, o),
       onOpen: () => { if (!test) store.set(deckGiftKey(), 1); },
-      onLater: () => { if (!test) app.deckGiftLater = true; next(); }, // still wrapped: it is back the next time the game opens
+      onLater: () => { if (!test) app.deckGiftLater = true; if (!test) next(); }, // still wrapped: it is back the next time the game opens
     });
   }
   function showSpaceCards(back) {
@@ -5968,7 +6000,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gift preview · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -5994,7 +6026,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gift preview · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -6487,7 +6519,9 @@
       if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
       if (window.MOTLEY_GIFT && MOTLEY_GIFT.isOpen()) return;
       if (giftDue()) return claimGift(); // then the news, if there is any
+      if (trophyGiftUnknown()) return findTrophyGift(); // comes back here when it knows
       if (deckGiftDue()) return showDeckGift(); // the same
+      if (trophyGiftDue()) return showTrophyGift();
       if (app.page) return;
       if (!deckOut() || store.get(newsKey()) === NEWS_ID || app.newsShut) return; // the news tells of the Space Bar, so it waits for the gift
       if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
