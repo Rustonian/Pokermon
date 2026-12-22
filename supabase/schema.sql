@@ -85,7 +85,7 @@ create table if not exists public.matches (
   check (winner <> loser)
 );
 alter table public.matches add column if not exists stats jsonb;
-alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
+alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- section 34
 create index if not exists matches_winner on public.matches (winner);
 create index if not exists matches_loser on public.matches (loser);
 alter table public.matches enable row level security;
@@ -179,7 +179,7 @@ begin
           case when mine.won then mine.opponent else me end,
           greatest(mine.turns, theirs.turns),
           case when mine.stats = theirs.stats then mine.stats end,
-          case when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end,
+          case when 'motley' in (mine.stats->>'deck', theirs.stats->>'deck') then 'motley' when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end,
           t0, t1, public.pair_day_free(me, mine.opponent, t0, t1))
   on conflict (game_id) do nothing;
   get diagnostics added = row_count;
@@ -308,7 +308,7 @@ alter table public.games add column if not exists chal boolean not null default 
 -- game modes (Dec 20, 2026): Hearts are wild came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
 alter table public.games drop constraint if exists games_teams_check;
 alter table public.games add constraint games_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
-alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
+alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley'));
 -- a tournament match dealt from the Christmas deck (the Christmas Tournament, section 10). Set by tourney_ready; players cannot write it.
 alter table public.games add column if not exists txmas boolean not null default false;
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
@@ -375,6 +375,16 @@ begin
         raise exception 'This tournament match ended at %. Reload to see the result.',
           (select public.tourney_hour(m.due_at, t.tz) from public.tourney_matches m join public.tourneys t on t.id = m.tourney where m.tourney = old.tourney and m.id = old.tmatch);
       end if;
+    end if;
+  end if;
+  -- the Motley Deck (section 40): dealt only by a copy of the game that knows it, and every minted card in the game has to be
+  -- the one in the database, word for word. An old copy would swap the minted Players for Classic ones, so a side's Players can't change either.
+  if new.state is not null then
+    if new.deck = 'motley' and (new.state->>'motley') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
+      raise exception 'Reload the page to play the Motley Deck.';
+    end if;
+    if (new.state->>'motley') = 'true' and (new.deck <> 'motley' or not public.motley_state_ok(new.state, old.state)) then
+      raise exception 'Reload the page to play this game.';
     end if;
   end if;
   -- the Space Bar deck (section 34): a game is dealt from it only when its challenger picked it, and only by a copy of the
@@ -677,7 +687,7 @@ begin
     'mode', case when s->>'mode' in ('random', 'pick', 'pick3', 'wild') then s->>'mode' else 'random' end,
     'forfeit', coalesce((s->>'forfeit')::boolean, false),
     'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
-    'p', seats) || case when s->>'deck' = 'space' then '{"deck": "space"}'::jsonb else '{}'::jsonb end;  -- section 34
+    'p', seats) || case when s->>'deck' in ('space', 'motley') then jsonb_build_object('deck', s->>'deck') else '{}'::jsonb end;  -- sections 34 and 40
 exception when others then
   return null;
 end $$;
@@ -2083,7 +2093,7 @@ create table if not exists public.duels (
 -- game modes (Dec 20, 2026): Hearts are wild came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
 alter table public.duels drop constraint if exists duels_teams_check;
 alter table public.duels add constraint duels_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
-alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
+alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- section 34
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
 alter table public.duels enable row level security;
@@ -2735,7 +2745,7 @@ as $$
   from public.matches m
   cross join lateral jsonb_each(case when jsonb_typeof(m.stats->'p') = 'object' then m.stats->'p' else '{}'::jsonb end) s
   cross join lateral jsonb_array_elements_text(case when jsonb_typeof(s.value->'team') = 'array' then s.value->'team' else '[]'::jsonb end) c(card)
-  where m.ranked and not coalesce((m.stats->>'forfeit')::boolean, false)
+  where m.ranked and m.deck <> 'motley' and not coalesce((m.stats->>'forfeit')::boolean, false)  -- a Motley Deck game (section 40) mixes the decks, so it ranks nobody
   group by c.card
 $$;
 revoke all on function public.card_rankings() from public;
@@ -3870,7 +3880,8 @@ create or replace function public.deck_check(p_user uuid, p_deck text) returns v
 language plpgsql stable security definer set search_path = public
 as $$
 begin
-  if p_deck is null or p_deck not in ('classic', 'space') then raise exception 'Pick a deck.'; end if;
+  if p_deck is null or p_deck not in ('classic', 'space', 'motley') then raise exception 'Pick a deck.'; end if;
+  if p_deck = 'motley' and not public.motley_owned(p_user) then raise exception 'Mint a card to unlock the Motley Deck.'; end if;  -- section 40
   if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
     raise exception 'You don''t own the Space Bar deck yet.';
   end if;
@@ -4400,3 +4411,126 @@ do $$ begin
     perform cron.schedule('games-clear', '17 * * * *', 'select public.games_clear()');
   end if;
 end $$;
+
+-- 40. Minted cards and the Motley Deck (Dec 22, 2026) --------------------------------------------------------------
+-- A HIDDEN feature: only testers can use it until  update public.features set open = true where name = 'card_minting';
+-- A minted card is a Player a player made. minted_cards is the card (who made it, which version is in play, whether it is live);
+-- minted_versions is what each version says. A version never changes, and none is ever deleted: a game under way keeps the version it
+-- was dealt (its own copy, in state.cards), and games_touch (section 7) checks that copy against the row here.
+--   Put a card in the deck, or a new version of one:  select public.card_publish(maker, card, definition);   (card: null for a new one)
+--   Take a card out of the deck:  update public.minted_cards set live = false where id = 12;   (games already dealt play on)
+-- card_publish is what the approval page will call; nobody can call it from a browser. The definition is the same shape as a Player in
+-- data.js, without the id. cleanCard in engine.js is the full check on what a card may say; the one here keeps markup and nonsense out.
+-- The Motley Deck: every Classic, Space Bar and live minted card. It unlocks with a player's first approved card and stays
+-- unlocked. A game counts on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays
+-- out of the card rankings (section 18), which are each deck's own.
+insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 40)') on conflict (name) do nothing;
+create table if not exists public.minted_cards (
+  id bigint generated always as identity primary key,
+  maker uuid references public.profiles (id) on delete set null,   -- the card outlives the account
+  rev int not null default 1,
+  live boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists minted_cards_maker on public.minted_cards (maker);
+create table if not exists public.minted_versions (
+  cid text primary key check (cid ~ '^m[1-9][0-9]{0,8}r[1-9][0-9]{0,3}$'),
+  card bigint not null references public.minted_cards (id),
+  def jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table public.minted_cards enable row level security;
+alter table public.minted_versions enable row level security;   -- no policies: read and written through the functions below
+revoke all on public.minted_cards, public.minted_versions from anon, authenticated;
+
+create or replace function public.card_def_ok(d jsonb) returns boolean
+language plpgsql immutable set search_path = public
+as $$
+declare a jsonb;
+begin
+  if jsonb_typeof(d) is distinct from 'object' or length(d::text) > 3000 or d::text ~ '[<>]' then return false; end if;
+  if coalesce(d->>'cls', '') not in ('magic', 'brute', 'cunning', 'royal') or length(coalesce(d->>'name', '')) not between 1 and 24
+    or length(coalesce(d->>'icon', '')) not between 1 and 24 then return false; end if;
+  if (d->>'hp')::int not between 30 and 200 or (d->>'hp')::int % 10 <> 0 or (d->>'retreat')::int not between 0 and 3 then return false; end if;
+  if jsonb_typeof(d->'attacks') is distinct from 'array' or jsonb_array_length(d->'attacks') not between 1 and 2 then return false; end if;
+  for a in select jsonb_array_elements(d->'attacks') loop
+    if length(coalesce(a->>'name', '')) not between 1 and 24 or (a->>'dmg')::int not between 0 and 150 or (a->>'dmg')::int % 10 <> 0
+      or (a->>'total')::int not between 0 and 40 or (a->>'min')::int not between 0 and (a->>'total')::int
+      or (d->>'cls' = 'royal' and (a->>'min')::int <> 0) then return false; end if;
+    if (a->>'dmg') is null or (a->>'total') is null or (a->>'min') is null then return false; end if;
+  end loop;
+  return (d->>'hp') is not null and (d->>'retreat') is not null;
+exception when others then return false;
+end $$;
+revoke all on function public.card_def_ok(jsonb) from public, anon, authenticated;
+
+create or replace function public.card_publish(p_maker uuid, p_card bigint, p_def jsonb) returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  c public.minted_cards;
+  d jsonb := p_def - 'id' - 'event' - 'by';
+  nm text;
+  k text;
+begin
+  if not public.card_def_ok(d) then raise exception 'That card is not right: check its class, HP, retreat and attack costs.'; end if;
+  if p_card is null then
+    if not exists (select 1 from public.profiles where id = p_maker) then raise exception 'No such player.'; end if;
+    insert into public.minted_cards (maker) values (p_maker) returning * into c;
+  else
+    update public.minted_cards set rev = rev + 1, live = true, updated_at = now() where id = p_card returning * into c;
+    if not found then raise exception 'No such card.'; end if;
+  end if;
+  select username into nm from public.profiles where id = c.maker;
+  k := 'm' || c.id || 'r' || c.rev;
+  insert into public.minted_versions (cid, card, def) values (k, c.id, d || jsonb_build_object('id', k) || case when nm is null then '{}'::jsonb else jsonb_build_object('by', nm) end);
+  return k;
+end $$;
+revoke all on function public.card_publish(uuid, bigint, jsonb) from public, anon, authenticated;
+
+-- every live minted card, oldest first: what a Motley Deck game is dealt from besides the two decks in data.js
+create or replace function public.motley_cards() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(v.def order by c.id), '[]'::jsonb)
+  from public.minted_cards c join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev
+  where c.live
+$$;
+revoke all on function public.motley_cards() from public, anon;
+grant execute on function public.motley_cards() to authenticated, service_role;
+
+-- may this player deal the Motley Deck? They may use minting, and a card of theirs has been approved (even if it was pulled since)
+create or replace function public.motley_owned(p_user uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$ select public.feature_ok(p_user, 'card_minting') and exists (select 1 from public.minted_cards c where c.maker = p_user) $$;
+revoke all on function public.motley_owned(uuid) from public, anon, authenticated;
+
+-- a saved Motley Deck game: its draw, its minted cards and its Players agree with each other and with minted_versions, and in one and
+-- the same game (state.meta.gid) nobody's Players change once they are on the table
+create or replace function public.motley_state_ok(p_new jsonb, p_old jsonb) returns boolean
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if jsonb_typeof(p_new->'pool') is distinct from 'array' or jsonb_array_length(p_new->'pool') > 60 or jsonb_typeof(p_new->'cards') is distinct from 'object' then return false; end if;
+  -- every minted card it carries is ours, unchanged
+  if exists (select 1 from jsonb_each(p_new->'cards') c left join public.minted_versions v on v.cid = c.key
+             where v.cid is null or (c.value - 'event') is distinct from v.def) then return false; end if;
+  -- it carries every minted card in its draw, and every Player came from the draw
+  if exists (select 1 from jsonb_array_elements_text(p_new->'pool') p(id) where p.id ~ '^m[0-9]' and not (p_new->'cards') ? p.id) then return false; end if;
+  if exists (select 1 from jsonb_array_elements(p_new->'players') pl, jsonb_each(pl->'chars') c where not (p_new->'pool') ? (c.value->>'cid')) then return false; end if;
+  if p_old is not null and p_old->>'phase' <> 'draft' and p_old->'meta'->>'gid' = p_new->'meta'->>'gid' and (
+      p_old->'pool' is distinct from p_new->'pool'
+      or (select jsonb_agg(c.value->>'cid' order by c.key) from jsonb_array_elements(p_old->'players') pl, jsonb_each(pl->'chars') c)
+         is distinct from (select jsonb_agg(c.value->>'cid' order by c.key) from jsonb_array_elements(p_new->'players') pl, jsonb_each(pl->'chars') c)) then return false; end if;
+  return true;
+end $$;
+revoke all on function public.motley_state_ok(jsonb, jsonb) from public, anon;
+grant execute on function public.motley_state_ok(jsonb, jsonb) to authenticated, service_role;   -- games_touch runs as the player who saves
+-- the deck column takes the new deck (the checks in sections 3, 7 and 15 only apply to a fresh database)
+alter table public.matches drop constraint if exists matches_deck_check;
+alter table public.matches add constraint matches_deck_check check (deck in ('classic', 'space', 'motley'));
+alter table public.games drop constraint if exists games_deck_check;
+alter table public.games add constraint games_deck_check check (deck in ('classic', 'space', 'motley'));
+alter table public.duels drop constraint if exists duels_deck_check;
+alter table public.duels add constraint duels_deck_check check (deck in ('classic', 'space', 'motley'));

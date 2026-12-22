@@ -86,7 +86,14 @@
   // hidden features (features and testers in schema.sql): built, but only testers see them until Ruston opens them
   const featOk = name => !!(signedIn() && shop.w && shop.uid === ACCT.uid() && shop.w.features && shop.w.features[name]);
   function curDeck() { return hasDeck() && !holiday() && store.get('pkm-deck') === 'space' ? 'space' : 'classic'; }
-  const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Space Bar deck' : '';
+  const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Space Bar deck' : g && g.deck === 'motley' ? ' · 🎭 Motley Deck' : '';
+  // ---------- the Motley Deck ----------
+  // Every card there is: Classic, Space Bar and the ones players minted. The minted ones are in the database, so they are fetched
+  // before a game is dealt from it. The game then carries its own copies (st.cards), and nothing is fetched while it is played.
+  // Hidden (the feature card_minting) until minting opens; so far only the admins' test game and a game row can ask for it.
+  const motley = { cards: null, at: 0 };
+  const motleyFresh = () => !!motley.cards && Date.now() - motley.at < 5 * 6e4;
+  async function loadMotley() { if (!motleyFresh()) { motley.cards = E.addCards(await ACCT.motleyCards()); motley.at = Date.now(); } return motley.cards; }
   // "Classic · 🛸 Space Bar deck": how a game, challenge or gauntlet is set up
   function gameName(g) { return modeName(g.teams) + deckTag(g); }
   // the deck step of the challenge and gauntlet sheets. `again` redraws the sheet it is on.
@@ -171,8 +178,8 @@
     return app.view && app.view.xmas && XWORDS.n ? String(t).replace(XWORDS.re, k => XWORDS.m[k]) : t;
   }
   // xmas: true for a tournament game; left out, the season decides
-  // deck: 'space' deals the Space Bar deck, unless the game is a Christmas one
-  function freshGame(names, teams, xmas, deck) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas, space: deck === 'space' }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
+  // deck: 'space' deals the Space Bar deck and 'motley' the Motley Deck (call loadMotley first), unless the game is a Christmas one
+  function freshGame(names, teams, xmas, deck) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() : !!xmas, space: deck === 'space', motley: deck === 'motley', cards: motley.cards }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
@@ -1192,7 +1199,11 @@
     app.state = row.state || null;
     if (app.state) E.syncClock(E.migrate(app.state), Date.now(), was); // the other device stamped the clock, or left it alone
     // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
-    if (!app.state && row.guest && !isChal(row) && row.status !== 'over') {
+    if (!app.state && row.deck === 'motley' && !motleyFresh() && !holiday() && row.guest && !isChal(row) && row.status !== 'over') { // fetch the minted cards, then deal
+      const id = row.id, ver = row.ver;
+      const again = () => { if (cloud.id === id && !app.state && cloud.ver === ver) { cloudTake(cloud.row); render(); } };
+      if (motley.busy !== id) { motley.busy = id; loadMotley().then(() => { motley.busy = null; again(); }, e => { motley.busy = null; if (cloud.id === id) toast(e.message); setTimeout(again, 5000); }); }
+    } else if (!app.state && row.guest && !isChal(row) && row.status !== 'over') {
       app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney && row.txmas !== false ? true : null, row.deck); // txmas: the Christmas Tournament (a hosted one deals by the season)
       app.state.meta = { gid: uuid(), uids: [row.host, row.guest], at: Date.now() };
       if (row.chal) app.state.meta.chal = true; // began as a challenge: the deck wears the challenger's crest
@@ -2030,6 +2041,7 @@
   // xmasTest (admins only, from the menu): a computer game dealt from the Christmas deck whatever the date, to try it out
   // deck: 'space' for the admins' Space Bar test game; everyone else's practice games are Classic
   function startCpu(xmasTest, deck) {
+    if (deck === 'motley' && !motleyFresh()) { loadMotley().then(() => startCpu(xmasTest, deck), e => toast(e.message)); return; }
     app.xmasTest = !!xmasTest;
     app.mode = 'cpu'; app.seat = 0; app.state = freshGame([app.name, 'Computer'], null, xmasTest ? true : deck ? false : null, deck); cpuView();
   }
@@ -2657,7 +2669,7 @@
     } else if (v && app.wait) {
       const first = v.players[v.turn].name;
       key = 'ready' + v.me; cls += ' light';
-      html = `<div class="turnbox">${v.space ? '<div class="evwho">🛸 The Space Bar deck</div>' : ''}<div class="big">Ready to battle?</div>
+      html = `<div class="turnbox">${v.space ? '<div class="evwho">🛸 The Space Bar deck</div>' : v.motley ? '<div class="evwho">🎭 The Motley Deck</div>' : ''}<div class="big">Ready to battle?</div>
         <div class="evline">${v.turn === v.me && app.mode !== 'local' ? 'You go first.' : esc(first) + ' goes first.'}</div>
         <button class="btn bigbtn" data-ov="ready">${app.mode === 'local' ? esc(first) + ' is ready' : 'Ready!'}</button></div>`;
     } else if (v && app.dealing) {
@@ -5106,7 +5118,7 @@
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
-    const xm = holiday() && !space, deck = space ? E.SPACE : xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
+    const xm = holiday() && !space, mot = !space && app.mode && app.view && app.view.motley, deck = space ? E.SPACE : mot ? E.poolFor(app.view) : xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
     const groups = ['magic', 'brute', 'cunning'].map(c => {
       const list = deck.filter(p => p.cls === c);
       return `<h4 class="rhead">${suitSym(c)} ${clsIn(c, space)} (${list.length}) <small>${CL(c).beats ? 'beats ' + clsIn(CL(c).beats, space) : ''}</small></h4>${list.map(row).join('')}`;
@@ -5116,6 +5128,7 @@
     // In the Christmas season this lists the Christmas deck; the rest of the year, the Classic one.
     if (ranks) loadCardRanks();
     if (space) return `${spaceRulesHtml()}${groups.join('')}`;
+    if (mot) return `<p>🎭 <b>The Motley Deck</b> is every card there is. This game was dealt from these ${deck.length}, drawn from all of them.</p>${groups.join('')}`;
     return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
       ${groups.join('')}`;
   }
@@ -5271,7 +5284,10 @@
       });
     }
     app.box = null; app.prev = null;
-    if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, app.mode === 'cpu' && app.xmasTest ? true : app.state.space ? false : null, app.state.space ? 'space' : null); refreshSolo(); return; } // a Christmas test game's rematch is one too
+    if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, app.mode === 'cpu' && app.xmasTest ? true : app.state.space || app.state.motley ? false : null, app.state.motley ? 'motley' : app.state.space ? 'space' : null); refreshSolo(); return; } // a Christmas test game's rematch is one too
+    if (app.mode === 'cloud' && cloud.row && cloud.row.deck === 'motley' && !motleyFresh() && !holiday()) { // the newest minted cards first
+      const id = cloud.id; loadMotley().then(() => { if (cloud.id === id && app.state && app.state.phase === 'over') { app.rematchOk = true; try { rematch(); } finally { app.rematchOk = false; } } }, e => toast(e.message)); return;
+    }
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, null, app.mode === 'cloud' && cloud.row ? cloud.row.deck : null); // the same deck again
     // a rematch is a challenge from whoever clicked Rematch first (the first save wins), so the deck wears their crest
@@ -5723,7 +5739,7 @@
     }
   }
   // the game summary as the database wants it: one entry per account
-  // `deck` is 'space' for a Space Bar game: the database keeps the Classic badges out of it
+  // `deck` is 'space' for a Space Bar game and 'motley' for a Motley Deck one: the database keeps the Classic badges out of it
   function statsFor(sum, uids) {
     if (!sum || !sum.seats || !uids || !uids[0] || !uids[1]) return null;
     return { v: sum.v, mode: sum.mode, deck: sum.deck, forfeit: sum.forfeit, roster: sum.roster, p: { [uids[0]]: sum.seats[0], [uids[1]]: sum.seats[1] } };
@@ -5865,7 +5881,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'motley'); })}>🎭 Motley Deck test game · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -5891,7 +5907,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>🎭 Motley Deck test game · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);

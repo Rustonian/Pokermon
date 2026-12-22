@@ -733,7 +733,7 @@ console.log(`  Version numbers agree: ${v}`);
   ok(at('sb_kaiju') === 1 && at('sb_emperor') === 36, W, 'the Space Bar deck is not ranked on its own');
   ok(!D.PLAYERS.some(p => /^xmas/.test(p.event || '') && b.byId[p.id]), W, 'a Christmas Player has a place');
   ok(E.SPACE.every(p => p.paper > 0) && E.REGULAR.every(p => p.paper > 0), W, 'a Player has nothing to settle a tie with');
-  ok(/where m\.ranked and not coalesce/.test((fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').match(/function public\.card_rankings[\s\S]*?\$\$;/) || [''])[0]), W, 'card_rankings() should count ranked games only');
+  ok(/where m\.ranked and m\.deck <> 'motley' and not coalesce/.test((fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').match(/function public\.card_rankings[\s\S]*?\$\$;/) || [''])[0]), W, 'card_rankings() should count ranked games only');
 }
 // what comes with the Space Bar deck (space.js): the database's lists, the engine's badges and the artwork agree
 {
@@ -1106,6 +1106,38 @@ rules();
   // the result each device reports has to carry the deck, or a Space Bar win hands out Classic badges
   ok(/function statsFor[\s\S]{0,300}deck: sum\.deck/.test(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8')), T, 'statsFor() in app.js does not send the deck');
   console.log(`  Space Bar deck: 36 Players, every new rule checked, ${lines.toLocaleString()} different log lines read`);
+}
+// ---------- minted cards and the Motley Deck ----------
+{
+  const T = 'Motley Deck', rnd = seeded(77), pk = x => x[Math.floor(rnd() * x.length)], base = () => ({ id: 'm1r1', icon: '🧪', name: 'Test Tube', cls: 'magic', hp: 90, retreat: 1, attacks: [{ name: 'Fizz', dmg: 30, total: 8, min: 4 }] });
+  ok(!!E.cleanCard(base()), T, 'a plain card is refused');
+  const off = { 'an id that is not a minted one': d => { d.id = 'witch'; }, 'markup in the name': d => { d.name = '<b>x</b>'; }, 'markup in the icon': d => { d.icon = '<img src=x>'; }, 'an unknown class': d => { d.cls = 'constructor'; },
+    '500 HP': d => { d.hp = 500; }, 'a field nobody knows': d => { d.winsGame = true; }, 'an unknown effect': d => { d.attacks[0].effect = 'win'; }, 'a power without words': d => { d.armor = 10; }, 'words without a power': d => { d.ability = 'Big: is big'; },
+    'a class cost on a Classless card': d => { d.cls = 'royal'; }, 'a minimum over the total': d => { d.attacks[0].min = 9; }, 'three attacks': d => { d.attacks = [1, 2, 3].map(n => Object.assign({}, d.attacks[0], { name: 'Hit ' + n })); },
+    'two attacks of one name': d => { d.attacks.push(Object.assign({}, d.attacks[0])); }, 'a rule about one other Player': d => { d.feud = { vs: 'witch', n: 30 }; d.ability = 'Grudge: hates mages'; } };
+  for (const k of Object.keys(off)) { const d = base(); off[k](d); ok(E.cleanCard(d) === null, T, k + ' got through'); }
+  { const d = Object.assign(base(), { id: 'm900000001r1' }); E.addCards([d]); E.addCards([Object.assign({}, d, { hp: 200 })]); ok(E.BY_ID[d.id].hp === 90, T, 'a version of a card changed'); ok(E.addCards([Object.assign(base(), { id: 'witch', hp: 30 })]).length === 0 && E.BY_ID.witch.hp !== 30, T, 'a minted card replaced a Classic Player'); }
+  // whole games with cards nobody would design: every power and effect the gate lets through, two at a time
+  const powers = Object.keys(E.CARD_FIELDS).filter(k => !['short', 'ability', 'by', 'boostName', 'reviveName'].includes(k)), bits = Object.keys(E.ATTACK_FIELDS).filter(k => k !== 'effect' && k !== 'text');
+  const val = f => pk([true, 'any', 10, 20, 30, 1, 2, 3].filter(f));
+  const wild = i => { const cls = pk(['magic', 'brute', 'cunning', 'royal']), d = { id: `m${i}r1`, icon: '🧪', name: 'Mint ' + i, cls, hp: pk([50, 80, 100, 130]), retreat: pk([0, 1, 2, 3]), attacks: [] };
+    if (rnd() < 0.8) { for (let n = 0; n < 2; n++) { const k = pk(powers); d[k] = k === 'as' ? pk([...E.POWERS]) : k === 'immune' ? [pk(['poison', 'infect', 'burn', 'sleep'])] : val(E.CARD_FIELDS[k]); } d.ability = `Power ${i}: does a thing`; }
+    for (let n = 0; n < 2; n++) { const total = pk([0, 5, 10, 15, 22]), a = { name: 'Hit ' + n, dmg: pk([0, 10, 30, 60, 90]), total, min: cls === 'royal' ? 0 : total >> 1 };
+      if (rnd() < 0.8) a.effect = pk([...E.EFFECTS]); for (let j = 0; j < 2; j++) if (rnd() < 0.6) { const k = pk(bits), v = val(E.ATTACK_FIELDS[k]); if (v !== undefined) a[k] = v; } d.attacks.push(a); }
+    return d; };
+  let games = 0, minted = 0;
+  for (let g = 1; g <= (FULL ? 1500 : 200) && problems.length < 40; g++) {
+    const cards = Array.from({ length: 60 }, (_, i) => wild(g * 100 + i)), rng = seeded(8000 + g); Math.random = rng;
+    ok(cards.every(d => E.cleanCard(d)), T, 'a card within the rules was refused');
+    let st = E.newGame(['Avery', 'Blake'], rng, { motley: true, cards, teams: ['random', 'pick3', 'wild'][g % 3] });
+    ok(st.pool.length === 4 * E.MOTLEY_CLS && ['magic', 'brute', 'cunning', 'royal'].every(k => E.poolFor(st).filter(d => d.cls === k).length === E.MOTLEY_CLS) && st.pool.filter(id => E.MINTED.test(id)).every(id => st.cards[id]), T, 'the draw is not 9 of each class, or a minted card is missing from the game');
+    for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); if (E.apply(st, p, AI.next(st, p), rng)) { if (E.apply(st, p, { type: 'endTurn' }, rng)) E.apply(st, p, { type: 'draw' }, rng); } if (i % 9 === 0) st = E.migrate(JSON.parse(JSON.stringify(st))); }
+    ok(st.phase === 'over' && !st.log.some(l => /undefined|NaN|\[object/.test(l)), T, `game ${g} did not finish, or its log is broken`);
+    ok(st.sum && st.sum.deck === 'motley' && st.sum.seats.every(s => !s.b && s.team.every(id => !/^m\d+r/.test(id))), T, 'the summary is not a Motley Deck one'); games++; minted += Object.keys(st.cards).length;
+  }
+  Math.random = realRandom;
+  { const x = E.newGame(['A', 'B'], seeded(3), { motley: true, xmas: true }); ok(!x.motley && x.xmas, T, 'Christmas does not come first'); }
+  console.log(`  Motley Deck: ${games} games with made-up minted cards finished, ${Object.keys(off).length} kinds of bad card refused`);
 }
 console.log(`  Single rule checks done`);
 console.log('');
