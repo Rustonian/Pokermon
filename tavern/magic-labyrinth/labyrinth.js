@@ -284,6 +284,24 @@
     ctx.fillStyle = `rgba(255,236,170,${0.75 + 0.25 * p})`; ctx.beginPath(); ctx.moveTo(x + 6, y + TS - 3); ctx.lineTo(x + 6, y + 11); ctx.arc(cx, y + 11, TS / 2 - 6, Math.PI, 0); ctx.lineTo(x + TS - 6, y + TS - 3); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#f2c14e'; ctx.fillRect(x + 2, y + TS - 3, TS - 4, 2);
   }
+  // the lit EXIT sign on the wall by the door: above it, or below when only that side is wall, so it stays off the hallways
+  const EXIT_LIGHT = 2.6; // tiles of floor the sign lights around the exit, even with the torch out
+  function drawExitSign(L) {
+    const e = L.exit, W = 40, H = 15, up = L.tiles[G.idx(e.x, e.y - 1)] || !L.tiles[G.idx(e.x, e.y + 1)];
+    const cx = Math.max(W / 2 + 2, Math.min(VW - W / 2 - 2, (e.x + 0.5) * TS)), y = up ? e.y * TS - H - 2 : (e.y + 1) * TS + 3, x = cx - W / 2;
+    ctx.save();
+    ctx.shadowColor = '#3dff7c'; ctx.shadowBlur = (9 + 3 * Math.sin(clock * 3)) * scale;
+    ctx.fillStyle = '#0b7a34'; ctx.fillRect(x, y, W, H); ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#d9ffe4'; ctx.lineWidth = 1.2; ctx.strokeRect(x + 1.5, y + 1.5, W - 3, H - 3);
+    ctx.font = '800 10.5px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff';
+    ctx.fillText('EXIT', cx, y + H / 2 + 0.7);
+    ctx.restore();
+  }
+  function drawExitLight(L) { // a wash of green on the floor and walls around it
+    const cx = (L.exit.x + 0.5) * TS, cy = (L.exit.y + 0.5) * TS, r = EXIT_LIGHT * TS, g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+    g.addColorStop(0, 'rgba(90,255,150,0.26)'); g.addColorStop(1, 'rgba(90,255,150,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  }
   function drawTorch(t, lit) {
     const x = (t.x + 0.5) * TS, y = (t.y + 0.5) * TS + 4, f = Math.sin(clock * 13 + t.x * 3) * 1.2;
     ctx.fillStyle = '#3a2410'; ctx.fillRect(x - 1.5, y, 3, 7);
@@ -366,6 +384,9 @@
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       d.fillStyle = g; d.beginPath(); d.arc(cx, cy, r, 0, Math.PI * 2); d.fill();
     }
+    const ex = (s.layout.exit.x + 0.5) * TS, ey = (s.layout.exit.y + 0.5) * TS, er = EXIT_LIGHT * TS; // the EXIT sign's own light
+    g = d.createRadialGradient(ex, ey, er * 0.45, ex, ey, er); g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    d.fillStyle = g; d.beginPath(); d.arc(ex, ey, er, 0, Math.PI * 2); d.fill();
     for (const t of s.layout.torches) {
       const tx = (t.x + 0.5) * TS, ty = (t.y + 0.5) * TS, tr = TS * 0.8;
       g = d.createRadialGradient(tx, ty, 2, tx, ty, tr); g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -384,10 +405,12 @@
 
     const P = s.player, me = G.pos(P);
     const reach = s.over ? Infinity : G.torchReach(s), lightsOut = Number.isFinite(reach); // the lightning bolt lights everything too
-    const shown = (x, y) => !lightsOut || Math.hypot(x - me.x, y - me.y) <= reach - 0.3;
-    const lit = (x, y) => lightsOut ? Math.max(0, Math.min(1, (reach - Math.hypot(x - me.x, y - me.y)) / 0.8)) : 1;
+    // how far inside a light a spot is, in tiles: your torch, or the EXIT sign
+    const inLight = (x, y) => Math.max(reach - Math.hypot(x - me.x, y - me.y), EXIT_LIGHT - 0.4 - Math.hypot(x - L.exit.x, y - L.exit.y));
+    const shown = (x, y) => !lightsOut || inLight(x, y) >= 0.3;
+    const lit = (x, y) => lightsOut ? Math.max(0, Math.min(1, inLight(x, y) / 0.8)) : 1;
     for (const t of L.torches) drawTorch(t, true);
-    drawExit(L);
+    drawExitLight(L); drawExit(L); drawExitSign(L);
     for (const b of s.bulls) drawCage(b, b.state !== 'caged');
     // beers: only inside the torchlight once the lights are out
     for (const b of s.beers) {
@@ -470,8 +493,7 @@
 
     if (lightsOut) {
       drawDark(me, reach);
-      // what still shows in the dark: the exit's glow, and the Minotaurs' red eyes
-      ctx.save(); ctx.globalAlpha = 0.35 + 0.15 * Math.sin(clock * 3); drawExit(L); ctx.restore();
+      // what still shows in the dark: the EXIT sign and the floor it lights (cut out of the dark above), and the Minotaurs' red eyes
       for (const b of s.bulls) {
         if (b.state !== 'out') continue;
         const q = G.pos(b); if (shown(q.x, q.y)) continue;
@@ -534,7 +556,7 @@
     if (!attract || attract.w !== cv.width) { const L = G.makeLayout(1, Math.random); attract = { L, layer: drawMaze(L), w: cv.width }; }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(attract.layer, 0, 0); ctx.restore();
     for (const t of attract.L.torches) drawTorch(t, true);
-    drawExit(attract.L);
+    drawExitLight(attract.L); drawExit(attract.L); drawExitSign(attract.L);
   }
 
   // ---------- the loop ----------

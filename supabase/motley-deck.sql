@@ -112,7 +112,7 @@ begin
       end if;
     end if;
   end if;
-  -- the Motley Deck (section 40): dealt only by a copy of the game that knows it, and every minted card in the game has to be
+  -- the Motley Deck (section 41): dealt only by a copy of the game that knows it, and every minted card in the game has to be
   -- the one in the database, word for word. An old copy would swap the minted Players for Classic ones, so a side's Players can't change either.
   if new.state is not null then
     if new.deck = 'motley' and (new.state->>'motley') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
@@ -215,7 +215,7 @@ as $$
   from public.matches m
   cross join lateral jsonb_each(case when jsonb_typeof(m.stats->'p') = 'object' then m.stats->'p' else '{}'::jsonb end) s
   cross join lateral jsonb_array_elements_text(case when jsonb_typeof(s.value->'team') = 'array' then s.value->'team' else '[]'::jsonb end) c(card)
-  where m.ranked and m.deck <> 'motley' and not coalesce((m.stats->>'forfeit')::boolean, false)  -- a Motley Deck game (section 40) mixes the decks, so it ranks nobody
+  where m.ranked and m.deck <> 'motley' and not coalesce((m.stats->>'forfeit')::boolean, false)  -- a Motley Deck game (section 41) mixes the decks, so it ranks nobody
   group by c.card
 $$;
 
@@ -225,13 +225,13 @@ language plpgsql stable security definer set search_path = public
 as $$
 begin
   if p_deck is null or p_deck not in ('classic', 'space', 'motley') then raise exception 'Pick a deck.'; end if;
-  if p_deck = 'motley' and not public.motley_owned(p_user) then raise exception 'Mint a card to unlock the Motley Deck.'; end if;  -- section 40
+  if p_deck = 'motley' and not public.motley_owned(p_user) then raise exception 'Mint a card to unlock the Motley Deck.'; end if;  -- section 41
   if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
     raise exception 'You don''t own the Space Bar deck yet.';
   end if;
 end $$;
 
--- 40. Minted cards and the Motley Deck (Dec 22, 2026) --------------------------------------------------------------
+-- 41. Minted cards and the Motley Deck (Dec 22, 2026) --------------------------------------------------------------
 -- A HIDDEN feature: only testers can use it until  update public.features set open = true where name = 'card_minting';
 -- A minted card is a Player a player made. minted_cards is the card (who made it, which version is in play, whether it is live);
 -- minted_versions is what each version says. A version never changes, and none is ever deleted: a game under way keeps the version it
@@ -243,7 +243,7 @@ end $$;
 -- The Motley Deck: every Classic, Space Bar and live minted card. It unlocks with a player's first approved card and stays
 -- unlocked. A game counts on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays
 -- out of the card rankings (section 18), which are each deck's own.
-insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 40)') on conflict (name) do nothing;
+insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 41)') on conflict (name) do nothing;
 
 create table if not exists public.minted_cards (
   id bigint generated always as identity primary key,

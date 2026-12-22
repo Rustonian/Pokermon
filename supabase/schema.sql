@@ -377,7 +377,7 @@ begin
       end if;
     end if;
   end if;
-  -- the Motley Deck (section 40): dealt only by a copy of the game that knows it, and every minted card in the game has to be
+  -- the Motley Deck (section 41): dealt only by a copy of the game that knows it, and every minted card in the game has to be
   -- the one in the database, word for word. An old copy would swap the minted Players for Classic ones, so a side's Players can't change either.
   if new.state is not null then
     if new.deck = 'motley' and (new.state->>'motley') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
@@ -2745,7 +2745,7 @@ as $$
   from public.matches m
   cross join lateral jsonb_each(case when jsonb_typeof(m.stats->'p') = 'object' then m.stats->'p' else '{}'::jsonb end) s
   cross join lateral jsonb_array_elements_text(case when jsonb_typeof(s.value->'team') = 'array' then s.value->'team' else '[]'::jsonb end) c(card)
-  where m.ranked and m.deck <> 'motley' and not coalesce((m.stats->>'forfeit')::boolean, false)  -- a Motley Deck game (section 40) mixes the decks, so it ranks nobody
+  where m.ranked and m.deck <> 'motley' and not coalesce((m.stats->>'forfeit')::boolean, false)  -- a Motley Deck game (section 41) mixes the decks, so it ranks nobody
   group by c.card
 $$;
 revoke all on function public.card_rankings() from public;
@@ -3880,7 +3880,7 @@ language plpgsql stable security definer set search_path = public
 as $$
 begin
   if p_deck is null or p_deck not in ('classic', 'space', 'motley') then raise exception 'Pick a deck.'; end if;
-  if p_deck = 'motley' and not public.motley_owned(p_user) then raise exception 'Mint a card to unlock the Motley Deck.'; end if;  -- section 40
+  if p_deck = 'motley' and not public.motley_owned(p_user) then raise exception 'Mint a card to unlock the Motley Deck.'; end if;  -- section 41
   if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
     raise exception 'You don''t own the Space Bar deck yet.';
   end if;
@@ -4411,7 +4411,77 @@ do $$ begin
   end if;
 end $$;
 
--- 40. Minted cards and the Motley Deck (Dec 22, 2026) --------------------------------------------------------------
+-- 40. Better chat: answers, and "Seen" (Dec 22, 2026) -----------------------------------------------------------------
+-- An answer remembers which message it is about. game_say() and tavern_say() (section 13) stay as they are, with all their
+-- checks; game_reply() and tavern_reply() say the message through them, then note what it answers. If that message is gone
+-- by then, the answer is posted as an ordinary message. Only the id (and in the Tavern the name) is kept, never a copy of
+-- the words, so a message an admin takes down disappears from the answers to it as well.
+alter table public.game_chat add column if not exists re bigint;
+
+create or replace function public.game_reply(p_game uuid, p_text text, p_re bigint)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare nid bigint;
+begin
+  nid := public.game_say(p_game, p_text);
+  update public.game_chat c set re = o.id from public.game_chat o
+    where c.id = nid and o.id = p_re and o.id < nid and o.p1 = c.p1 and o.p2 = c.p2;
+  return nid;
+end $$;
+revoke all on function public.game_reply(uuid, text, bigint) from public, anon;
+grant execute on function public.game_reply(uuid, text, bigint) to authenticated;
+
+create or replace function public.tavern_reply(p_text text, p_re bigint)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare nid bigint;
+begin
+  nid := public.tavern_say(p_text);
+  update public.tavern t set data = coalesce(t.data, '{}'::jsonb) || jsonb_build_object('re', jsonb_build_object('id', o.id, 'uid', o.user_id, 'name', o.name))
+    from public.tavern o where t.id = nid and o.id = p_re and o.kind = 'say' and o.id < nid;
+  return nid;
+end $$;
+revoke all on function public.tavern_reply(text, bigint) from public, anon;
+grant execute on function public.tavern_reply(text, bigint) to authenticated;
+
+-- how far each player has read the chat they share with another (saved games only; not in the Tavern). Only the two of them see it
+create table if not exists public.game_chat_seen (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  other uuid not null references public.profiles (id) on delete cascade,
+  line bigint not null,
+  seen_at timestamptz not null default now(),
+  primary key (user_id, other)
+);
+create index if not exists game_chat_seen_other on public.game_chat_seen (other);
+alter table public.game_chat_seen enable row level security;
+revoke all on public.game_chat_seen from anon, authenticated;
+grant select on public.game_chat_seen to authenticated;
+drop policy if exists "players see who has read their chat" on public.game_chat_seen;
+create policy "players see who has read their chat" on public.game_chat_seen for select to authenticated
+  using ((select auth.uid()) in (user_id, other));
+
+create or replace function public.game_seen(p_game uuid, p_line bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); g public.games; o uuid; top bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into g from public.games where id = p_game;
+  if not found or g.guest is null or me not in (g.host, g.guest) then raise exception 'You are not in that game.'; end if;
+  o := case when me = g.host then g.guest else g.host end;
+  -- never further than the newest message there is
+  select max(id) into top from public.game_chat where p1 = least(me, o) and p2 = greatest(me, o) and id <= p_line;
+  if top is null then return; end if;
+  insert into public.game_chat_seen as s (user_id, other, line) values (me, o, top)
+    on conflict (user_id, other) do update set line = excluded.line, seen_at = now() where s.line < excluded.line;
+end $$;
+revoke all on function public.game_seen(uuid, bigint) from public, anon;
+grant execute on function public.game_seen(uuid, bigint) to authenticated;
+
+-- 41. Minted cards and the Motley Deck (Dec 22, 2026) --------------------------------------------------------------
 -- A HIDDEN feature: only testers can use it until  update public.features set open = true where name = 'card_minting';
 -- A minted card is a Player a player made. minted_cards is the card (who made it, which version is in play, whether it is live);
 -- minted_versions is what each version says. A version never changes, and none is ever deleted: a game under way keeps the version it
@@ -4423,7 +4493,7 @@ end $$;
 -- The Motley Deck: every Classic, Space Bar and live minted card. It unlocks with a player's first approved card and stays
 -- unlocked. A game counts on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays
 -- out of the card rankings (section 18), which are each deck's own.
-insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 40)') on conflict (name) do nothing;
+insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 41)') on conflict (name) do nothing;
 create table if not exists public.minted_cards (
   id bigint generated always as identity primary key,
   maker uuid references public.profiles (id) on delete set null,   -- the card outlives the account

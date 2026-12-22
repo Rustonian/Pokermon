@@ -42,7 +42,7 @@
   function poolFor(st) { if (st && st.motley) return (st.pool || []).map(id => BY_ID[id]).filter(Boolean); if (st && st.space) return SPACE; const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
 
   // ---------- minted cards and the Motley Deck (Dec 22) ----------
-  // A minted card is a Player a player made. It lives in the database (section 40 of schema.sql), not in data.js, and its id is
+  // A minted card is a Player a player made. It lives in the database (section 41 of schema.sql), not in data.js, and its id is
   // m<card>r<version>: m12r1 is card 12 as it was first approved, m12r2 the same card after a change. A version never changes,
   // so BY_ID can hold it for good. A game carries its own copy of every minted card it may use in st.cards, and migrate() puts
   // them in BY_ID when the game is opened. So both devices, the Tavern Regulars and an old saved game all read the same card,

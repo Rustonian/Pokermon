@@ -263,7 +263,7 @@ async function play(regs: Reg[], games: Any[], only?: string) {
     if (!g.state) {
       if (since < 12000) continue;
       let cards: Any[] = [];
-      if (g.deck === 'motley') { // the Motley Deck: every minted card there is right now (section 40)
+      if (g.deck === 'motley') { // the Motley Deck: every minted card there is right now (section 41)
         const { data, error } = await admin.rpc('motley_cards');
         if (error) { console.error('motley cards', error.message); continue; }
         cards = data || [];
