@@ -5832,8 +5832,9 @@
     openSheet(`<h3>🛡️ All games</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     admLoad(false);
   }
-  // ---------- after the first game: three quick questions ----------
-  // Asked once per account, after its first finished game (survey_start in the database decides, schema section 42).
+  // ---------- after a game: three quick questions ----------
+  // Asked once per account: a new player after their first finished game, everyone else after their next one
+  // (survey_start in the database decides, schema section 42).
   // Everything can be skipped. It waits for the result to sink in, and never covers another sheet.
   const LEARN = [['easy', 'Easy'], ['ok', 'Took a minute'], ['hard', 'Confusing']];
   const firstKey = () => 'pkm-first-' + ACCT.user.id;
@@ -5849,7 +5850,7 @@
       if (asking || document.visibilityState === 'hidden' || sheetOpen() || app.coin || app.box || (app.mode && !(app.view && app.view.phase === 'over'))) return;
       if (ok) { stop(); return showSurvey(game); }
       asking = true;
-      ACCT.surveyStart().then(yes => { asking = false; store.set(firstKey(), 1); if (yes) ok = true; else stop(); }, stop); // not reachable: the next finished game tries again
+      ACCT.surveyStart().then(yes => { asking = false; store.set(firstKey(), 1); if (yes) { ok = true; game.first = yes === 'first'; } else stop(); }, stop); // not reachable: the next finished game tries again
     }, 1500);
   }
   function showSurvey(game) {
@@ -5865,7 +5866,7 @@
       await ACCT.surveySend(stars, learn, note, game);
       done = true; closeSheet(); toast('Thank you! That helps a lot.');
     });
-    openSheet(`<div class="survey"><h3>How was your first game?</h3><p>Three quick questions. Answer any you like, or skip.</p>
+    openSheet(`<div class="survey"><h3>${game.first ? 'How was your first game?' : 'How are you liking Motley52?'}</h3><p>Three quick questions. Answer any you like, or skip.</p>
       <p class="step">Rate Motley52</p>
       <div class="svstars">${[1, 2, 3, 4, 5].map(n => `<button class="svstar" aria-label="${n} star${n > 1 ? 's' : ''}" ${son(() => { stars = n; paint(); })}>★</button>`).join('')}</div>
       <p class="step">How was it to learn?</p>
@@ -5877,7 +5878,7 @@
       <button class="btn ghost" ${son(() => { skip(); closeSheet(); })}>Skip</button></div>`, skip);
   }
   // ---------- admin: feedback ----------
-  // Two tabs, for admins only (admin_feedback, schema section 42): what players answered after their first game, with
+  // Two tabs, for admins only (admin_feedback, schema section 42): what players answered after a game, with
   // totals, and the notes from "Send feedback", newest first. While the sheet
   // is open it looks for new notes every 20 seconds. The red count on the button is the notes no admin has opened yet;
   // it is kept in the database, so reading them on the phone clears it on the computer too.
@@ -5908,7 +5909,7 @@
   const fbkStars = n => n ? `<span class="fbkst" aria-label="${n} out of 5">${'★'.repeat(n)}<u>${'★'.repeat(5 - n)}</u></span>` : '<span class="muted">no rating</span>';
   function fbkFirstRow(r) {
     const g = r.game && typeof r.game === 'object' ? r.game : {}, l = LEARN.find(x => x[0] === r.learn);
-    const bits = [l ? 'Learning: ' + l[1].toLowerCase() : '', g.kind ? `${g.won ? 'beat' : 'lost to'} ${String(g.kind).slice(0, 40)}` : '', g.mode ? String(g.mode).slice(0, 40) : '', +g.turns ? +g.turns + ' turns' : '', fbkDevice(String(g.ua || ''))].filter(Boolean);
+    const bits = [g.first ? 'first game' : '', l ? 'Learning: ' + l[1].toLowerCase() : '', g.kind ? `${g.won ? 'beat' : 'lost to'} ${String(g.kind).slice(0, 40)}` : '', g.mode ? String(g.mode).slice(0, 40) : '', +g.turns ? +g.turns + ' turns' : '', fbkDevice(String(g.ua || ''))].filter(Boolean);
     return `<div class="admrow fbkrow${r.read ? '' : ' new'}"><div class="admtop"><span><b>${esc(r.username)}</b> ${fbkStars(r.stars)}${r.read ? '' : ' <i class="fbknew">New</i>'}</span><small>${admWhen(r.at)}</small></div>
       ${r.note ? `<div class="fbkmsg">${esc(r.note)}</div>` : ''}<div class="admsub">${esc(bits.join(' · '))}</div></div>`;
   }
@@ -5917,7 +5918,7 @@
     return `<div class="fbkbars">${list.map(x => `<span>${x[0]}</span><i><u style="width:${all ? Math.round(100 * x[1] / all) : 0}%"></u></i><b>${num(x[1])}</b>`).join('')}</div>`;
   }
   function fbkFirst(s) {
-    if (!s || !s.asked) return '<p>Nobody has been asked yet. Players see three quick questions after their first finished game.</p>';
+    if (!s || !s.asked) return '<p>Nobody has been asked yet. Each player sees three quick questions once, after a finished game.</p>';
     return `<div class="pstats"><div><b>${s.avg != null ? (+s.avg).toFixed(1) : '–'}</b><small>average stars</small></div><div><b>${num(s.answered)}</b><small>answered</small></div><div><b>${num(s.asked)}</b><small>asked</small></div></div>
       ${s.rated ? `<p class="step">Rating</p>${fbkBars([5, 4, 3, 2, 1].map(n => [n + ' ★', s.stars[n - 1]]))}` : ''}
       ${LEARN.some(l => s.learn[l[0]]) ? `<p class="step">How was it to learn?</p>${fbkBars(LEARN.map(l => [l[1], s.learn[l[0]]]))}` : ''}
@@ -5927,7 +5928,7 @@
     const d = fbk.d, s = d.first || {}, first = fbk.tab === 'first', top = keep ? $('#sheet .sheet-panel').scrollTop : 0;
     const tab = (id, label, fresh) => `<button class="${fbk.tab === id ? 'on' : ''}" ${son(() => { fbk.tab = id; fbkDraw(false); })}>${label}${fresh ? `<i class="frdot">${fresh}</i>` : ''}</button>`;
     openSheet(`<h3>💬 Feedback</h3><p>Only admins see this. New ones show up here by themselves.</p>
-      <div class="admchips">${tab('first', `First game · ${num(s.answered || 0)}`, (s.rows || []).filter(r => !r.read).length)}${tab('notes', `Notes · ${num(d.total)}`, d.rows.filter(r => !r.read).length)}</div>
+      <div class="admchips">${tab('first', `Ratings · ${num(s.answered || 0)}`, (s.rows || []).filter(r => !r.read).length)}${tab('notes', `Notes · ${num(d.total)}`, d.rows.filter(r => !r.read).length)}</div>
       ${first ? fbkFirst(s) : `${d.rows.length ? d.rows.map(fbkRow).join('') : '<p>No notes yet.</p>'}
       ${d.more ? `<button class="btn alt" ${son(fbkMore)}>Show older notes</button>` : ''}`}
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);

@@ -406,7 +406,7 @@
   };
   A.adminFeedbackRead = async (upto, first) => { const { error } = await sb.rpc('admin_feedback_read', { p_upto: upto, p_first: first }); if (error) fail(error); };
   // the three questions after a player's first game (section 42)
-  A.surveyStart = async () => { const { data, error } = await sb.rpc('survey_start'); if (error) fail(error); return !!data; };
+  A.surveyStart = async () => { const { data, error } = await sb.rpc('survey_start'); if (error) fail(error); return data || null; };
   A.surveySend = async (stars, learn, note, game) => {
     const { error } = await sb.rpc('survey_send', { p_stars: stars || null, p_learn: learn || null, p_note: note || null, p_game: game || null });
     if (error) fail(error);
