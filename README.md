@@ -5,6 +5,7 @@ A 2-player online card battle: fantasy creatures powered by a standard deck of p
 - `data.js` — the character roster and Activity cards (edit this to change cards)
 - `engine.js` — the rules
 - `app.js`, `index.html`, `style.css` — the game page and online play
+- `chat.js` — the message box, sending, typing, replies and gestures shared by the Tavern and a game's chat
 - `update.js`, `version.json` — keeps open copies of the game on the newest build (bump `?v=` in `index.html`, `V` in `emoji.js` and `version.json` together)
 - `emoji/icons.pack` — every icon in one file that devices keep until the artwork changes. After adding or changing an icon run `tools/emoji-png.py`, then `tools/icon-pack.py`
 - `tests/run.js` — safety checks to run before every merge: `node tests/run.js` (quick) or `node tests/run.js full`
