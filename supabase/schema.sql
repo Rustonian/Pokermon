@@ -3553,3 +3553,73 @@ begin
   return null;
 end $$;
 revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
+
+-- 40. Better chat: answers, and "Seen" (Dec 22, 2026) -----------------------------------------------------------------
+-- An answer remembers which message it is about. game_say() and tavern_say() (section 13) stay as they are, with all their
+-- checks; game_reply() and tavern_reply() say the message through them, then note what it answers. If that message is gone
+-- by then, the answer is posted as an ordinary message. Only the id (and in the Tavern the name) is kept, never a copy of
+-- the words, so a message an admin takes down disappears from the answers to it as well.
+alter table public.game_chat add column if not exists re bigint;
+
+create or replace function public.game_reply(p_game uuid, p_text text, p_re bigint)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare nid bigint;
+begin
+  nid := public.game_say(p_game, p_text);
+  update public.game_chat c set re = o.id from public.game_chat o
+    where c.id = nid and o.id = p_re and o.id < nid and o.p1 = c.p1 and o.p2 = c.p2;
+  return nid;
+end $$;
+revoke all on function public.game_reply(uuid, text, bigint) from public, anon;
+grant execute on function public.game_reply(uuid, text, bigint) to authenticated;
+
+create or replace function public.tavern_reply(p_text text, p_re bigint)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare nid bigint;
+begin
+  nid := public.tavern_say(p_text);
+  update public.tavern t set data = coalesce(t.data, '{}'::jsonb) || jsonb_build_object('re', jsonb_build_object('id', o.id, 'uid', o.user_id, 'name', o.name))
+    from public.tavern o where t.id = nid and o.id = p_re and o.kind = 'say' and o.id < nid;
+  return nid;
+end $$;
+revoke all on function public.tavern_reply(text, bigint) from public, anon;
+grant execute on function public.tavern_reply(text, bigint) to authenticated;
+
+-- how far each player has read the chat they share with another (saved games only; not in the Tavern). Only the two of them see it
+create table if not exists public.game_chat_seen (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  other uuid not null references public.profiles (id) on delete cascade,
+  line bigint not null,
+  seen_at timestamptz not null default now(),
+  primary key (user_id, other)
+);
+create index if not exists game_chat_seen_other on public.game_chat_seen (other);
+alter table public.game_chat_seen enable row level security;
+revoke all on public.game_chat_seen from anon, authenticated;
+grant select on public.game_chat_seen to authenticated;
+drop policy if exists "players see who has read their chat" on public.game_chat_seen;
+create policy "players see who has read their chat" on public.game_chat_seen for select to authenticated
+  using ((select auth.uid()) in (user_id, other));
+
+create or replace function public.game_seen(p_game uuid, p_line bigint)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); g public.games; o uuid; top bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into g from public.games where id = p_game;
+  if not found or g.guest is null or me not in (g.host, g.guest) then raise exception 'You are not in that game.'; end if;
+  o := case when me = g.host then g.guest else g.host end;
+  -- never further than the newest message there is
+  select max(id) into top from public.game_chat where p1 = least(me, o) and p2 = greatest(me, o) and id <= p_line;
+  if top is null then return; end if;
+  insert into public.game_chat_seen as s (user_id, other, line) values (me, o, top)
+    on conflict (user_id, other) do update set line = excluded.line, seen_at = now() where s.line < excluded.line;
+end $$;
+revoke all on function public.game_seen(uuid, bigint) from public, anon;
+grant execute on function public.game_seen(uuid, bigint) to authenticated;
