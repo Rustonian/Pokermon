@@ -680,3 +680,23 @@ end $$;
 revoke all on function public.card_live(bigint, boolean) from public, anon;
 
 grant execute on function public.card_live(bigint, boolean) to authenticated;
+
+-- The feed of minted cards on the Characters page (Dec 22): the ones in the deck, newest first, 30 at a time, with who made each and when it
+-- was minted (the day it was approved: a later change of class or costs doesn't move it up). p_before: the last card already shown.
+create or replace function public.mint_feed(p_before bigint default null) returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare j jsonb; n int;
+begin
+  if not public.feature_ok(auth.uid(), 'card_minting') then raise exception 'Minting is not open yet.'; end if;
+  select coalesce(jsonb_agg(x.j order by x.id desc), '[]'::jsonb) into j from (
+    select c.id, jsonb_build_object('id', c.id, 'def', v.def, 'at', c.created_at, 'maker', c.maker, 'by', coalesce(p.username, v.def->>'by'), 'crest', p.crest) as j
+    from public.minted_cards c join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev left join public.profiles p on p.id = c.maker
+    where c.live and (p_before is null or c.id < p_before) order by c.id desc limit 30) x;
+  select count(*) into n from public.minted_cards where live;
+  return jsonb_build_object('cards', j, 'total', n);
+end $$;
+
+revoke all on function public.mint_feed(bigint) from public, anon;
+
+grant execute on function public.mint_feed(bigint) to authenticated;

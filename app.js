@@ -5089,14 +5089,18 @@
   // every Player in the game, grouped by class
   // space: list the Space Bar deck. Left out, it is the deck of the game being played, else the one picked on the page (app.libDeck).
   function libSpace() { return app.mode && app.view ? !!app.view.space : app.libDeck === 'space'; }
-  function rosterHtml(ranks, space) {
-    if (space == null) space = libSpace();
-    ranks = ranks && ACCT.enabled;
-    const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && rankable(d.id) ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
+  // one Player on the list. foot: something to say under it (a minted card says who made it)
+  function rosterRow(d, ranks, foot) {
+    return `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && rankable(d.id) ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${dmgText(a)}</strong></div>
-        <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
+        <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}${foot || ''}</div>`;
+  }
+  function rosterHtml(ranks, space) {
+    if (space == null) space = libSpace();
+    ranks = ranks && ACCT.enabled;
+    const row = d => rosterRow(d, ranks);
     const xm = holiday() && !space, mot = !space && app.mode && app.view && app.view.motley, deck = space ? E.SPACE : mot ? E.poolFor(app.view) : xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
     const groups = ['magic', 'brute', 'cunning'].map(c => {
       const list = deck.filter(p => p.cls === c);
@@ -5108,7 +5112,7 @@
     if (ranks) loadCardRanks();
     if (space) return `${spaceRulesHtml()}${groups.join('')}`;
     if (mot) return `<p>🎭 <b>The Motley Deck</b> is every card there is. This game was dealt from these ${deck.length}, drawn from all of them.</p>${groups.join('')}`;
-    return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, or you take turns picking your team in a Pick 5 or Pick 3 game.</p>
+    return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in most games. In Pick 3 you both choose your own 3 at the same time.</p>
       ${groups.join('')}`;
   }
   // ---------- card rankings on the character list ----------
@@ -5147,17 +5151,47 @@
       <p><b>Poker hands:</b> some attacks do more for what is attached to that Player. A <b>run</b> is 3 in a row (Ace high or low), a <b>flush</b> is 3 of one suit, a <b>straight flush</b> is both with the same cards, and <b>face cards</b> are J, Q and K. A Joker is a 10 of any suit.</p>`;
   }
   // Classic or Space Bar, above the character list (not in a game: there it is that game's own deck)
-  function deckTabs(reg, again) {
+  // minted: offer the minted cards too (they have no Activity cards of their own)
+  function deckTabs(reg, again, minted) {
     if (app.mode) return '';
-    const b = (k, l) => `<button class="opt ${(app.libDeck || 'classic') === k ? 'on' : ''}" ${reg(() => { app.libDeck = k; again(); })}>${l}</button>`;
-    return `<div class="themes decktabs">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern')}${b('space', '🛸 Space Bar')}</div>`;
+    const cur = app.libDeck === 'minted' && !minted ? 'classic' : app.libDeck || 'classic';
+    const b = (k, l) => `<button class="opt ${cur === k ? 'on' : ''}" ${reg(() => { app.libDeck = k; again(); })}>${l}</button>`;
+    return `<div class="themes decktabs">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern')}${b('space', '🛸 Space Bar')}${minted ? b('minted', '⚒️ Minted') : ''}</div>`;
+  }
+  // ---------- the minted cards: a feed on the Characters page, newest first ----------
+  const mfeed = { uid: null, at: 0, list: null, total: 0, busy: false, err: '' };
+  const libMinted = tab => tab !== 'activities' && !app.mode && app.libDeck === 'minted' && mintOk();
+  function loadFeed(more) {
+    const me = ACCT.uid(); if (mfeed.busy) return;
+    if (mfeed.uid !== me) Object.assign(mfeed, { uid: me, at: 0, list: null, total: 0, err: '' });
+    if (!more && Date.now() - mfeed.at < 55e3) return;
+    mfeed.busy = true; mfeed.at = Date.now();
+    ACCT.mintFeed(more && mfeed.list && mfeed.list.length ? mfeed.list[mfeed.list.length - 1].id : null).then(r => {
+      if (ACCT.uid() !== me) return;
+      const got = r.cards.map(c => { const [def] = E.addCards([c.def]); return def ? Object.assign({}, c, { def }) : null; }).filter(Boolean);
+      const seen = new Set(got.map(c => c.id)), low = r.cards.length ? r.cards[r.cards.length - 1].id : 0;
+      mfeed.list = more ? (mfeed.list || []).concat(got) : got.concat((mfeed.list || []).filter(c => !seen.has(c.id) && c.id < low)); // a refresh keeps the pages already opened
+      mfeed.total = r.total; mfeed.err = '';
+    }, e => { mfeed.err = e.message; }).then(() => {
+      mfeed.busy = false;
+      if (sheetOpen() ? $('#sheet .mfeed') : $('#app .mfeed')) { if (sheetOpen()) { const p = $('#sheet .sheet-panel'), y = p.scrollTop; showRoster('characters'); $('#sheet .sheet-panel').scrollTop = y; } else render(); }
+    });
+  }
+  function feedHtml(reg) {
+    loadFeed();
+    const l = mfeed.uid === ACCT.uid() ? mfeed.list : null, day = iso => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    const foot = c => `<div class="mfoot">${c.maker ? `<button class="mfby" ${reg(() => showProfile(c.maker))}>${crestOf({ id: c.maker, username: c.by || '?', crest: c.crest }, 24)}<span>Minted by <b>${esc(c.by || 'a player')}</b></span></button>` : `<span class="mfby">Minted by <b>${esc(c.by || 'a player')}</b></span>`}<small title="${esc(new Date(c.at).toLocaleString())}">${day(c.at)} · ${ago(c.at)}</small></div>`;
+    return `<div class="mfeed"><p>${l && mfeed.total ? `${num(mfeed.total)} card${mfeed.total === 1 ? '' : 's'} made by players, the newest first. ` : 'Cards made by players. '}Each is one of a kind, and all of them are in the Motley Deck.</p>
+      <button class="btn alt" ${reg(() => showMint())}>⚒️ Make your own card</button>
+      ${mfeed.err && !l ? `<p class="status">${esc(mfeed.err)}</p>` : !l ? '<p class="muted">Fetching the cards…</p>' : l.length ? l.map(c => rosterRow(c.def, false, foot(c))).join('') : '<p class="muted">Nobody has minted a card yet. Be the first!</p>'}
+      ${l && l.length && l.length < mfeed.total ? `<button class="btn alt" ${mfeed.busy ? 'disabled' : reg(() => loadFeed(true))}>Show more</button>` : ''}</div>`;
   }
   const libTab = t => t === 'activities' ? 'activities' : 'characters';
-  function libraryBody(tab, ranks) { return tab === 'activities' ? activitiesHtml() : rosterHtml(ranks); }
+  function libraryBody(tab, ranks, reg) { return tab === 'activities' ? activitiesHtml() : reg && libMinted(tab) ? feedHtml(reg) : rosterHtml(ranks); }
   function libraryHtml(tab, reg, setTab, ranks) {
     return `<div class="themes libtabs"><button class="opt ${tab === 'characters' ? 'on' : ''}" ${reg(() => setTab('characters'))}>Characters</button>
       <button class="opt ${tab === 'activities' ? 'on' : ''}" ${reg(() => setTab('activities'))}>Activity cards</button></div>
-      ${deckTabs(reg, () => setTab(libTab(tab)))}${libraryBody(tab, ranks)}`;
+      ${deckTabs(reg, () => setTab(libTab(tab)), tab !== 'activities' && mintOk())}${libraryBody(tab, ranks, reg)}`;
   }
   function showRoster(tab) {
     tab = libTab(tab);
@@ -5216,8 +5250,8 @@
     if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
     else if (page === 'tourneys') body = hostedListHtml();
-    else if (hosting && page === 'characters') body = deckTabs(on, render) + libraryBody('characters', true) + `<h3 class="ptitle" id="acts">Activity cards</h3>` + activitiesHtml();
-    else body = deckTabs(on, render) + libraryBody(page, true);
+    else if (hosting && page === 'characters') body = deckTabs(on, render, mintOk()) + libraryBody('characters', true, on) + `<h3 class="ptitle" id="acts">Activity cards</h3>` + activitiesHtml();
+    else body = deckTabs(on, render, page === 'characters' && mintOk()) + libraryBody(page, true, on);
     const dot = hostedUnseen().length;
     $('#app').innerHTML = `<div class="lobby library ranks">
       <h2 class="ptitle">${page === 'ranks' ? `${trophyIco()}Leaderboard` : page === 'rules' ? 'How to play' : page === 'tourneys' ? '🏰 Tournaments' : 'Every card in the game'}</h2>
@@ -5963,7 +5997,7 @@
     }
     async function answer(fn, said) {
       if (busy) return; busy = true; err = ''; stop(); if (test && test.on) test = null; draw();
-      try { await fn(); motley.at = 0; SFX.play('good'); toast(said); loadMintDots(true); showReview(true); }
+      try { await fn(); motley.at = 0; mfeed.at = 0; SFX.play('good'); toast(said); loadMintDots(true); showReview(true); }
       catch (e) { busy = false; err = e.message; draw(); }
     }
     draw();
