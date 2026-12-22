@@ -2115,3 +2115,19 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .fbkmsg { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
 .fbkrow.new { border-left: 3px solid var(--gold); padding-left: 10px; }
 .fbknew { font-style: normal; font-size: 11px; font-weight: 800; color: var(--gold); }
+
+.btn.fbbtn { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.fbbtn + .btn.arcbtn { margin-top: 10px; }
+.desk .gtab .btn.fbbtn { grid-column: 1 / -1; margin-top: -22px; }
+.desk .gtab .btn.fbbtn + .btn.arcbtn { margin-top: -22px; }
+.fbkst { color: var(--gold); letter-spacing: 1px; } .fbkst u { text-decoration: none; opacity: .3; }
+.fbkbars { display: grid; grid-template-columns: auto 1fr auto; gap: 5px 10px; align-items: center; font-size: 13px; margin: 6px 0 4px; }
+.fbkbars i { height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--gold) 20%, transparent); overflow: hidden; }
+.fbkbars u { display: block; height: 100%; background: var(--gold); }
+/* ---------- after the first game: three questions (Dec 22) ---------- */
+.svstars { display: flex; justify-content: center; gap: 4px; margin: 4px 0; }
+.svstar { background: none; border: 0; padding: 0 6px; min-width: 48px; font-size: 40px; line-height: 48px; color: var(--text); opacity: .28; }
+.svstar.on { color: var(--gold); opacity: 1; }
+.svlearn { display: flex; gap: 8px; margin: 6px 0; }
+.svlearn button { flex: 1; min-height: 44px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font-weight: 700; font-size: 14px; }
+.svlearn button.on { border-color: var(--gold); color: var(--gold); }

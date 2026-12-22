@@ -3624,13 +3624,67 @@ revoke all on function public.game_seen(uuid, bigint) from public, anon;
 grant execute on function public.game_seen(uuid, bigint) to authenticated;
 
 
--- 42. Admin: feedback (Dec 22, 2026) ----------------------------------------------------------------------------------
--- The notes in `feedback` (section 6), for the admins in chat_admins. The table itself stays closed to everyone:
--- these two functions are the only way in, and both refuse anyone who is not an admin.
---   admin_feedback(p_limit, p_before)  newest first; p_before is the id to page from
---   admin_feedback_read(p_upto)        marks everything up to that id as read, on every device
+-- 42. Feedback: the first game's three questions, and the admin's view of it all (Dec 22, 2026) ------------------------
+-- After a player's first finished game the page asks three quick things (stars, how easy it was to learn, a note).
+-- One row per account, written the moment it is asked, so nobody is ever asked twice, on any device, even if they skip.
+--   survey_start()  true if this player should be asked now (and marks them asked)
+--   survey_send()   their answers; all empty means they skipped
+-- Admins (chat_admins) read those answers and the notes in `feedback` (section 6) through admin_feedback().
+-- Both tables are closed to everyone: these functions are the only way in.
+create table if not exists public.surveys (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  asked_at timestamptz not null default now(),
+  done_at timestamptz,
+  status text not null default 'asked' check (status in ('asked', 'skipped', 'answered')),
+  stars smallint check (stars between 1 and 5),
+  learn text check (learn in ('easy', 'ok', 'hard')),
+  note text check (char_length(note) <= 2000),
+  game jsonb,
+  read_at timestamptz
+);
+alter table public.surveys enable row level security;
+revoke all on public.surveys from anon, authenticated;
 alter table public.feedback add column if not exists read_at timestamptz;
 
+create or replace function public.survey_start()
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); n int; got int;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then return false; end if;
+  if exists (select 1 from public.surveys where user_id = me) then return false; end if;
+  -- the game that just ended may be saved already or not, so one finished game still counts as the first.
+  -- games against the computer are not saved, so they are not counted here
+  select count(*) into n from (
+    select m.game_id from public.matches m where me in (m.winner, m.loser)
+    union select x.gid from public.game_log x where me in (x.host, x.guest)) g;
+  if n > 1 then return false; end if;
+  insert into public.surveys (user_id) values (me) on conflict do nothing;
+  get diagnostics got = row_count;
+  return got > 0;
+end $$;
+revoke all on function public.survey_start() from public, anon;
+grant execute on function public.survey_start() to authenticated;
+
+create or replace function public.survey_send(p_stars int, p_learn text, p_note text, p_game jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare t text := nullif(left(btrim(coalesce(p_note, '')), 2000), ''); empty boolean;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  empty := p_stars is null and p_learn is null and t is null;
+  update public.surveys set status = case when empty then 'skipped' else 'answered' end, done_at = now(),
+      stars = p_stars, learn = p_learn, note = t,
+      game = case when jsonb_typeof(p_game) = 'object' and length(p_game::text) <= 1000 then p_game end
+    where user_id = auth.uid() and (status = 'asked' or (status = 'skipped' and not empty));
+end $$;
+revoke all on function public.survey_send(int, text, text, jsonb) from public, anon;
+grant execute on function public.survey_send(int, text, text, jsonb) to authenticated;
+
+-- p_limit notes at a time, newest first (p_before is the id to page from), and with the first page the
+-- first-game answers: the newest 200, and totals over all of them. unread counts both kinds.
 create or replace function public.admin_feedback(p_limit int default 50, p_before bigint default null)
 returns jsonb
 language plpgsql stable security definer set search_path = public
@@ -3650,13 +3704,31 @@ begin
     'rows', coalesce((select jsonb_agg(to_jsonb(q) order by q.id desc) from (select * from page order by id desc limit lim) q), '[]'::jsonb),
     'more', (select count(*) from page) > lim,
     'total', (select count(*) from public.feedback),
-    'unread', (select count(*) from public.feedback where read_at is null)) into res;
+    'unread', (select count(*) from public.feedback where read_at is null)
+            + (select count(*) from public.surveys where status = 'answered' and read_at is null)) into res;
+  if p_before is null then
+    res := res || jsonb_build_object('first', (select jsonb_build_object(
+      'asked', count(*),
+      'answered', count(*) filter (where s.status = 'answered'),
+      'avg', round(avg(s.stars), 1),
+      'rated', count(s.stars),
+      'stars', jsonb_build_array(count(*) filter (where s.stars = 1), count(*) filter (where s.stars = 2),
+        count(*) filter (where s.stars = 3), count(*) filter (where s.stars = 4), count(*) filter (where s.stars = 5)),
+      'learn', jsonb_build_object('easy', count(*) filter (where s.learn = 'easy'), 'ok', count(*) filter (where s.learn = 'ok'),
+        'hard', count(*) filter (where s.learn = 'hard')),
+      'rows', coalesce((select jsonb_agg(to_jsonb(q) order by q.at desc) from (
+        select a.user_id as id, a.done_at as at, p.username, a.stars, a.learn, a.note, a.game, a.read_at is not null as read
+        from public.surveys a join public.profiles p on p.id = a.user_id
+        where a.status = 'answered' order by a.done_at desc limit 200) q), '[]'::jsonb))
+      from public.surveys s));
+  end if;
   return res;
 end $$;
 revoke all on function public.admin_feedback(int, bigint) from public, anon;
 grant execute on function public.admin_feedback(int, bigint) to authenticated;
 
-create or replace function public.admin_feedback_read(p_upto bigint)
+-- marks what the admin has seen as read, on every device: notes up to p_upto, answers up to p_first
+create or replace function public.admin_feedback_read(p_upto bigint, p_first timestamptz default null)
 returns void
 language plpgsql security definer set search_path = public
 as $$
@@ -3665,6 +3737,7 @@ begin
     raise exception 'Only an admin can do that.';
   end if;
   update public.feedback set read_at = now() where read_at is null and id <= p_upto;
+  update public.surveys set read_at = now() where read_at is null and status = 'answered' and done_at <= p_first;
 end $$;
-revoke all on function public.admin_feedback_read(bigint) from public, anon;
-grant execute on function public.admin_feedback_read(bigint) to authenticated;
+revoke all on function public.admin_feedback_read(bigint, timestamptz) from public, anon;
+grant execute on function public.admin_feedback_read(bigint, timestamptz) to authenticated;

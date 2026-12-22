@@ -404,7 +404,13 @@
     if (error) fail(error);
     return data || { rows: [], more: false, total: 0, unread: 0 };
   };
-  A.adminFeedbackRead = async upto => { const { error } = await sb.rpc('admin_feedback_read', { p_upto: upto }); if (error) fail(error); };
+  A.adminFeedbackRead = async (upto, first) => { const { error } = await sb.rpc('admin_feedback_read', { p_upto: upto, p_first: first }); if (error) fail(error); };
+  // the three questions after a player's first game (section 42)
+  A.surveyStart = async () => { const { data, error } = await sb.rpc('survey_start'); if (error) fail(error); return !!data; };
+  A.surveySend = async (stars, learn, note, game) => {
+    const { error } = await sb.rpc('survey_send', { p_stars: stars || null, p_learn: learn || null, p_note: note || null, p_game: game || null });
+    if (error) fail(error);
+  };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
   // reactions (sections 22 and 23 of schema.sql): like, dislike, heart, draught, laugh and smh on Tavern messages

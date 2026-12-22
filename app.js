@@ -312,6 +312,7 @@
       ${cloud.list && !any ? `<div class="gempty"><p>No games yet.</p><button class="link" ${on(showQuick)}>New? Learn to play</button></div>` : ''}
       ${dk ? '</div>' : `${installBtn()}${pushBtn()}`}
       <button class="btn alt teachbtn" ${on(showQuick)}>📜 Teach me to play</button>
+      <button class="btn alt fbbtn" ${on(showFeedback)}>💬 Send feedback</button>
       ${arcadeOk() ? `<button class="btn arcbtn" ${on(() => goArcade())}>🕹️ Visit the Arcade</button>` : ''}
     </div>`;
     withNav();
@@ -2188,8 +2189,9 @@
           <button class="btn" ${on(() => switchGame(other.id))}>${isChal(other) ? (chalIn(other) ? 'Answer the challenge' : 'See your challenge') : 'Go to that game'}</button>`
           : app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
         ${rankNote(v)}
-        <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
-      maybeReport(v);
+        <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button>
+        <button class="link" ${on(showFeedback)}>Send feedback</button></div>` + html;
+      maybeReport(v); firstGame(v);
     }
     const keep = deskKeep(), gm = $('#app > .gmain'), gtop = gm ? gm.scrollTop : 0;
     if (desk()) html = `${navHtml(true)}<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
@@ -4691,7 +4693,7 @@
       ${barBeers()}
       ${switchHtml()}
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
-      <div class="barlinks"><button class="link" ${son(showRules)}>Rules</button><span>·</span><button class="link" ${son(showSettings)}>⚙️ Settings</button><span>·</span>
+      <div class="barlinks"><button class="link" ${son(showRules)}>Rules</button><span>·</span><button class="link" ${son(showSettings)}>⚙️ Settings</button><span>·</span><button class="link" ${son(showFeedback)}>Feedback</button><span>·</span>
         ${saved || app.mode === 'cpu' ? (live ? `<button class="link forfeit" ${son(forfeitGame)}>Forfeit</button>` : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>`)
           : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}</div>
       ${saved ? '<p class="muted barfoot">This game is saved. The Games tab below takes you to your other games; this one waits for you.</p>' : app.mode === 'cpu' && live ? '<p class="muted barfoot">This game is kept on this device. The Games tab takes you out of it and you can pick it up later; Forfeit ends it.</p>' : ''}`);
@@ -5830,11 +5832,56 @@
     openSheet(`<h3>🛡️ All games</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     admLoad(false);
   }
+  // ---------- after the first game: three quick questions ----------
+  // Asked once per account, after its first finished game (survey_start in the database decides, schema section 42).
+  // Everything can be skipped. It waits for the result to sink in, and never covers another sheet.
+  const LEARN = [['easy', 'Easy'], ['ok', 'Took a minute'], ['hard', 'Confusing']];
+  const firstKey = () => 'pkm-first-' + ACCT.user.id;
+  function firstGame(v) {
+    if (!signedIn() || !['cpu', 'cloud', 'host', 'guest'].includes(app.mode) || app.firstTm || store.get(firstKey())) return;
+    const who = ACCT.uid(), won = v.winner === v.me;
+    const game = { kind: app.mode === 'cpu' ? 'the computer' : 'a player', mode: modeName(v.teams), won, turns: v.turnNo || 0, screen: window.innerWidth + 'x' + window.innerHeight, ua: navigator.userAgent.slice(0, 200) };
+    let ok = false, asking = false, tries = 0;
+    const stop = () => { clearInterval(app.firstTm); app.firstTm = null; };
+    app.firstTm = setInterval(() => {
+      if (ACCT.uid() !== who || ++tries > 400) return stop();
+      // not in the middle of a new game, a coin flip or another pop-up
+      if (asking || document.visibilityState === 'hidden' || sheetOpen() || app.coin || app.box || (app.mode && !(app.view && app.view.phase === 'over'))) return;
+      if (ok) { stop(); return showSurvey(game); }
+      asking = true;
+      ACCT.surveyStart().then(yes => { asking = false; store.set(firstKey(), 1); if (yes) ok = true; else stop(); }, stop); // not reachable: the next finished game tries again
+    }, 1500);
+  }
+  function showSurvey(game) {
+    let stars = 0, learn = '', done = false;
+    const paint = () => {
+      document.querySelectorAll('#sheet .svstar').forEach((b, i) => { b.classList.toggle('on', i < stars); b.setAttribute('aria-pressed', i + 1 === stars); });
+      document.querySelectorAll('#sheet .svlearn button').forEach(b => { b.classList.toggle('on', b.dataset.k === learn); b.setAttribute('aria-pressed', b.dataset.k === learn); });
+    };
+    const skip = () => { if (done) return; done = true; ACCT.surveySend(0, '', '', game).catch(() => { }); };
+    const send = e => submitForm(e.target.closest('button'), async () => {
+      const note = $('#svnote').value.trim();
+      if (!stars && !learn && !note) throw new Error('Answer any one of these, or tap Skip.');
+      await ACCT.surveySend(stars, learn, note, game);
+      done = true; closeSheet(); toast('Thank you! That helps a lot.');
+    });
+    openSheet(`<div class="survey"><h3>How was your first game?</h3><p>Three quick questions. Answer any you like, or skip.</p>
+      <p class="step">Rate Motley52</p>
+      <div class="svstars">${[1, 2, 3, 4, 5].map(n => `<button class="svstar" aria-label="${n} star${n > 1 ? 's' : ''}" ${son(() => { stars = n; paint(); })}>★</button>`).join('')}</div>
+      <p class="step">How was it to learn?</p>
+      <div class="svlearn">${LEARN.map(l => `<button data-k="${l[0]}" ${son(() => { learn = l[0]; paint(); })}>${l[1]}</button>`).join('')}</div>
+      <p class="step">What would make it better?</p>
+      <textarea id="svnote" maxlength="2000" rows="3" placeholder="Anything confusing, missing, or that you loved"></textarea>
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(send)}>Send</button>
+      <button class="btn ghost" ${son(() => { skip(); closeSheet(); })}>Skip</button></div>`, skip);
+  }
   // ---------- admin: feedback ----------
-  // The notes from "Send feedback", newest first, for admins only (admin_feedback, schema section 42). While the sheet
+  // Two tabs, for admins only (admin_feedback, schema section 42): what players answered after their first game, with
+  // totals, and the notes from "Send feedback", newest first. While the sheet
   // is open it looks for new notes every 20 seconds. The red count on the button is the notes no admin has opened yet;
   // it is kept in the database, so reading them on the phone clears it on the computer too.
-  const fbk = { uid: null, d: null, unread: 0, at: 0, tok: -1, busy: false };
+  const fbk = { uid: null, d: null, unread: 0, at: 0, tok: -1, busy: false, tab: 'first' };
   function fbkDot() { fbkPeek(); return `<i class="frdot fbkdot" ${fbk.unread ? '' : 'hidden'}>${fbk.unread > 99 ? '99+' : fbk.unread}</i>`; }
   function fbkShow(n) { fbk.unread = n; document.querySelectorAll('.fbkdot').forEach(el => { el.hidden = !n; el.textContent = n > 99 ? '99+' : n; }); }
   // the count for the button: at most every 20 seconds, and only while the button is on the screen
@@ -5858,28 +5905,51 @@
     return `<div class="admrow fbkrow${r.read ? '' : ' new'}"><div class="admtop"><span><b>${esc(who)}</b>${r.read ? '' : ' <i class="fbknew">New</i>'}</span><small>${admWhen(r.at)}</small></div>
       <div class="fbkmsg">${esc(r.message)}</div><div class="admsub">${esc(bits.join(' · '))}</div></div>`;
   }
+  const fbkStars = n => n ? `<span class="fbkst" aria-label="${n} out of 5">${'★'.repeat(n)}<u>${'★'.repeat(5 - n)}</u></span>` : '<span class="muted">no rating</span>';
+  function fbkFirstRow(r) {
+    const g = r.game && typeof r.game === 'object' ? r.game : {}, l = LEARN.find(x => x[0] === r.learn);
+    const bits = [l ? 'Learning: ' + l[1].toLowerCase() : '', g.kind ? `${g.won ? 'beat' : 'lost to'} ${String(g.kind).slice(0, 40)}` : '', g.mode ? String(g.mode).slice(0, 40) : '', +g.turns ? +g.turns + ' turns' : '', fbkDevice(String(g.ua || ''))].filter(Boolean);
+    return `<div class="admrow fbkrow${r.read ? '' : ' new'}"><div class="admtop"><span><b>${esc(r.username)}</b> ${fbkStars(r.stars)}${r.read ? '' : ' <i class="fbknew">New</i>'}</span><small>${admWhen(r.at)}</small></div>
+      ${r.note ? `<div class="fbkmsg">${esc(r.note)}</div>` : ''}<div class="admsub">${esc(bits.join(' · '))}</div></div>`;
+  }
+  function fbkBars(list) { // [label, count]
+    const all = list.reduce((s, x) => s + x[1], 0);
+    return `<div class="fbkbars">${list.map(x => `<span>${x[0]}</span><i><u style="width:${all ? Math.round(100 * x[1] / all) : 0}%"></u></i><b>${num(x[1])}</b>`).join('')}</div>`;
+  }
+  function fbkFirst(s) {
+    if (!s || !s.asked) return '<p>Nobody has been asked yet. Players see three quick questions after their first finished game.</p>';
+    return `<div class="pstats"><div><b>${s.avg != null ? (+s.avg).toFixed(1) : '–'}</b><small>average stars</small></div><div><b>${num(s.answered)}</b><small>answered</small></div><div><b>${num(s.asked)}</b><small>asked</small></div></div>
+      ${s.rated ? `<p class="step">Rating</p>${fbkBars([5, 4, 3, 2, 1].map(n => [n + ' ★', s.stars[n - 1]]))}` : ''}
+      ${LEARN.some(l => s.learn[l[0]]) ? `<p class="step">How was it to learn?</p>${fbkBars(LEARN.map(l => [l[1], s.learn[l[0]]]))}` : ''}
+      ${s.rows.length ? `<p class="step">Answers</p>${s.rows.map(fbkFirstRow).join('')}` : '<p>No answers yet.</p>'}`;
+  }
   function fbkDraw(keep) {
-    const d = fbk.d, top = keep ? $('#sheet .sheet-panel').scrollTop : 0;
-    openSheet(`<h3>💬 Feedback</h3><p>Only admins see this. ${num(d.total)} ${d.total === 1 ? 'note' : 'notes'}, newest first. New ones show up here by themselves.</p>
-      ${d.rows.length ? d.rows.map(fbkRow).join('') : '<p>No feedback yet.</p>'}
-      ${d.more ? `<button class="btn alt" ${son(fbkMore)}>Show older notes</button>` : ''}
+    const d = fbk.d, s = d.first || {}, first = fbk.tab === 'first', top = keep ? $('#sheet .sheet-panel').scrollTop : 0;
+    const tab = (id, label, fresh) => `<button class="${fbk.tab === id ? 'on' : ''}" ${son(() => { fbk.tab = id; fbkDraw(false); })}>${label}${fresh ? `<i class="frdot">${fresh}</i>` : ''}</button>`;
+    openSheet(`<h3>💬 Feedback</h3><p>Only admins see this. New ones show up here by themselves.</p>
+      <div class="admchips">${tab('first', `First game · ${num(s.answered || 0)}`, (s.rows || []).filter(r => !r.read).length)}${tab('notes', `Notes · ${num(d.total)}`, d.rows.filter(r => !r.read).length)}</div>
+      ${first ? fbkFirst(s) : `${d.rows.length ? d.rows.map(fbkRow).join('') : '<p>No notes yet.</p>'}
+      ${d.more ? `<button class="btn alt" ${son(fbkMore)}>Show older notes</button>` : ''}`}
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     fbk.tok = sheetTok;
     if (keep) $('#sheet .sheet-panel').scrollTop = top;
   }
-  // what is on the screen counts as read from now on; the New marks stay until the sheet is opened again
+  // opening the sheet counts as reading both tabs; the New marks stay until it is opened again
   function fbkSaw(d) {
-    if (!d.unread || !d.rows.length) return fbkShow(0);
-    ACCT.adminFeedbackRead(d.rows[0].id).then(() => { fbk.at = Date.now(); fbkShow(0); }, () => { });
+    if (!d.unread) return fbkShow(0);
+    const f = (d.first && d.first.rows) || [];
+    ACCT.adminFeedbackRead(d.rows.length ? d.rows[0].id : 0, f.length ? f[0].at : null).then(() => { fbk.at = Date.now(); fbkShow(0); }, () => { });
   }
   function fbkLoad(again) {
     if (fbk.busy) return; fbk.busy = true;
     const tok = sheetTok;
     ACCT.adminFeedback(50).then(d => { fbk.busy = false; if (tok !== sheetTok || !sheetOpen()) return;
-      if (!again) { fbk.d = d; fbkDraw(false); return fbkSaw(d); }
-      const have = new Set(fbk.d.rows.map(r => r.id)), add = d.rows.filter(r => !have.has(r.id));
-      if (!add.length) return;
-      fbk.d.rows = add.concat(fbk.d.rows); fbk.d.total = d.total; fbkDraw(true); fbkSaw(d); },
+      if (!again) { fbk.d = d; fbk.tab = d.rows.some(r => !r.read) && !d.first.rows.some(r => !r.read) ? 'notes' : 'first'; fbkDraw(false); return fbkSaw(d); }
+      const old = fbk.d, have = new Set(old.rows.map(r => r.id)), add = d.rows.filter(r => !have.has(r.id));
+      if (!add.length && d.first.asked === old.first.asked && d.first.answered === old.first.answered) return;
+      const fresh = new Set(old.first.rows.filter(r => !r.read).map(r => r.id));
+      d.first.rows.forEach(r => { if (fresh.has(r.id)) r.read = false; });
+      old.rows = add.concat(old.rows); old.total = d.total; old.first = d.first; fbkDraw(true); fbkSaw(d); },
       e => { fbk.busy = false; if (again || tok !== sheetTok || !sheetOpen()) return; openSheet(`<h3>💬 Feedback</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
   }
   function fbkMore() {
