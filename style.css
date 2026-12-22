@@ -225,6 +225,7 @@ body.dragging { cursor: grabbing; }
 .sheet-panel p { margin: 4px 0 10px; color: var(--dim); font-size: 13px; }
 .opt { display: block; width: 100%; text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); margin-top: 6px; }
 .opt small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+.opt small.clears { color: #ffb86b; font-weight: 700; }
 .opt.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, var(--panel)); }
 .opt:disabled { opacity: .45; }
 .detail .atkd { background: var(--panel); border-radius: 12px; padding: 10px; margin-top: 8px; }
