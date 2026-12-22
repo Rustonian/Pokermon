@@ -2986,7 +2986,7 @@
   const gifKey = () => ((window.POKERMON_CONFIG || {}).klipyKey || '').trim();
   const gifOn = () => !!gifKey();
   function gifUrl(body) { const m = GIF_RE.exec(String(body || '')); return m ? m[1] : null; }
-  function chatBody(m) { const u = gifUrl(m.body); return u ? `<img class="cgif" src="${esc(u)}" alt="GIF" loading="lazy" decoding="async">` : esc(m.body); }
+  function chatBody(m) { const u = gifUrl(m.body); return u ? `<img class="cgif" src="${esc(u)}" alt="GIF" decoding="async">` : esc(m.body); }
   const gif = { open: false, q: '', items: [], busy: false, err: '', seq: 0, timer: null, btn: null };
   function gifCid() { let c = store.get('pkm-gifcid'); if (!c) { c = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('pkm-gifcid', c); } return c; }
   // the best small picture of one KLIPY item for a size (sm or md), webp first
@@ -3047,7 +3047,7 @@
   }
   window.addEventListener('resize', gifPlace);
   // a GIF in the chat finished loading: keep the chat pinned to the bottom if it was there
-  document.addEventListener('load', e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('cgif')) return; const box = t.closest('#chatlist'); if (box && box.scrollHeight - box.scrollTop - box.clientHeight < t.offsetHeight + 80) box.scrollTop = box.scrollHeight; }, true);
+  document.addEventListener('load', e => { const t = e.target; if (!t || !t.classList || !t.classList.contains('cgif')) return; const box = t.closest('#chatlist'); if (box && !desk()) return CK.gifLoaded(t, box); if (box && box.scrollHeight - box.scrollTop - box.clientHeight < t.offsetHeight + 80) box.scrollTop = box.scrollHeight; }, true);
   document.addEventListener('click', e => {
     if (!gif.open || !e.target.closest) return;
     if (e.target.closest('#gifpick') || e.target.closest('.gifbtn')) return;
@@ -3082,7 +3082,7 @@
     const joins = (a, b) => !!(a && b && a.mine === b.mine && Math.abs(b.at - a.at) < 5 * 6e4);
     return rows.map((r, i) => {
       const m = r.m, it = r.it, prev = rows[i - 1], body = it ? it.text : m.body, cont = joins(prev, r);
-      return `${!prev || r.at - prev.at > 20 * 6e4 ? `<div class="ctime">${esc(chatTime(r.at))}</div>` : ''}<div class="cmsg ${r.mine ? 'mine' : 'theirs'}${cont ? ' cont' : ''}${joins(r, rows[i + 1]) ? '' : ' tail'}${it ? ' pend' : ''}${m && m.c && gchat.pick === m.n ? ' rxpick' : ''}" data-k="${it ? it.key : m.n}"${m && m.c ? ` data-cm="${m.n}"` : ''}>
+      return `${!prev || r.at - prev.at > 20 * 6e4 ? `<div class="ctime">${esc(chatTime(r.at))}</div>` : ''}<div class="cmsg ${r.mine ? 'mine' : 'theirs'}${cont ? ' cont' : ''}${joins(r, rows[i + 1]) ? '' : ' tail'}${it ? ' pend' : ''}" data-k="${it ? it.key : m.n}"${m && m.c ? ` data-cm="${m.n}"` : ''}>
         <div class="cb${gifUrl(body) ? ' cbgif' : ''}">${it ? reP(it) : chatReOf(m)}${chatBody({ body })}</div>${it ? CK.pendHtml(it) : chatRxHtml(m)}${stat && m === last ? `<span class="cstat">${stat}</span>` : ''}</div>`;
     }).join('') + (typing ? `<div class="cmsg theirs tail ctyp" aria-label="${esc(opp)} is typing"><div class="cb">${CK.dots}</div></div>` : '');
   }
@@ -3141,7 +3141,7 @@
     if (a) q.retry(a.dataset.retry); else q.drop(b.dataset.toss);
     return true;
   }
-  function chatPick(id) { gchat.pick = id; chatDraw(); const box = $('#chatlist'), el = box && box.querySelector('.rxpick'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+  function chatPick(id) { gchat.pick = id; CK.menu($('#chatlist'), '[data-cm="?"]', id); }
   // phones: hold a bubble for the reactions, Reply and Copy; swipe it to the right to answer it
   CK.gestures({ sel: '#chatlist .cmsg[data-cm]', can: () => chatRxOn(), hold: el => { if (chatRxOn()) chatPick(+el.dataset.cm); }, swipe: el => chatReply(+el.dataset.cm) });
   // a click in a game's chat: a reaction, or (phones) the bubble itself, which opens the six under it
@@ -3154,13 +3154,13 @@
     if (e.target.closest('[data-copy]')) { const m = gchat.list.find(x => x.n === id); if (m) copyText(gifUrl(m.body) || m.body); gchat.pick = null; chatDraw(); return; }
     if (!chatRxOn()) return;
     if (msg && !desk() && e.target.closest('.cb')) chatPick(gchat.pick === id ? null : id);
-    else if (gchat.pick != null) { gchat.pick = null; chatDraw(); }
+    else if (gchat.pick != null) chatPick(null);
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#chatlist')) chatClick(e); });
   // redraw the open chat panel and the button's unread number, without touching what is being typed
   function chatDraw(toEnd) {
     const box = $('#chatlist');
-    if (gchat.open && box) { const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60, top = box.scrollTop; box.innerHTML = chatHtml(); chatNew(box); box.scrollTop = atEnd || toEnd === true ? box.scrollHeight : top; }
+    if (gchat.open && box) { const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60, stay = gchat.pick != null; CK.patch(box, chatHtml()); if (!desk()) CK.gifs(box); chatNew(box); if (toEnd === true || (atEnd && !stay)) box.scrollTop = box.scrollHeight; CK.menu(box, '[data-cm="?"]', gchat.pick); }
     const b = document.querySelector('#app .saybtn');
     if (b) {
       const n = gchat.unread; b.classList.toggle('unread', !!n); b.classList.toggle('typing', !!gtype.ids().length);
@@ -3180,7 +3180,7 @@
       <div class="chatin">${CK.box({ id: 'say', ph: 'Message', aria: 'Message ' + v.players[1 - v.me].name, max: CHAT_MAX, tools: gifBtn(true), send: son(() => CK.send($('#say'))) })}</div></div>`, shut);
     const t0 = tok();
     CK.fit();
-    const box = $('#chatlist'); box.scrollTop = box.scrollHeight;
+    const box = $('#chatlist'); CK.gifs(box); box.scrollTop = box.scrollHeight;
     CK.pin(box);
     const i = $('#say'); chatWire(i);
     // the sheet was replaced by something else (a choice popping up, a menu): the chat is no longer open
@@ -3686,7 +3686,7 @@
   function keeperHtml(r) {
     const t = keeperTell(r); if (!t) return '';
     const x = s => esc(s).replace(/\[\[([^|\]]*)\|([0-9a-f-]{36})\]\]/g, '<b class="tname" data-u="$2" data-n="$1">$1</b>');
-    return `<div class="tkeep${tav.pick === r.id ? ' rxpick' : ''}" data-id="${r.id}"><div class="tkhead"><span class="tkface">🍻</span><span><b>The Tavern Keeper</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
+    return `<div class="tkeep" data-k="${r.id}" data-id="${r.id}"><div class="tkhead"><span class="tkface">🍻</span><span><b>The Tavern Keeper</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
       <div class="ttext"><p>${x(t.intro)}</p><ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>
       ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
       ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
@@ -3716,7 +3716,7 @@
     }
     if (r.kind === 'score') return `<div class="tev tscore" data-id="${r.id}">${tavScore(r.data || {}, nm)}</div>`;
     const mine = r.user_id === ACCT.uid(), cont = tavJoins(prev, r), it = r.pend;
-    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${tav.pick === r.id ? ' rxpick' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
+    return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
       <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
   }
   // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
@@ -3766,13 +3766,13 @@
     const arc = e.target.closest('[data-arc]'); if (arc) { closeSheet(); goArcade(arc.dataset.arc); return; }
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
-    if (line && (line.classList.contains('tmsg') || line.classList.contains('tkeep')) && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) { tav.pick = tav.pick === lid ? null : lid; tavernDraw(); }
-    else if (tav.pick != null) { tav.pick = null; tavernDraw(); }
+    if (line && (line.classList.contains('tmsg') || line.classList.contains('tkeep')) && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) tavPick(tav.pick === lid ? null : lid);
+    else if (tav.pick != null) tavPick(null);
   }
   function tavReply(id) { const r = (tav.list || []).find(x => x.id === id); if (!r || r.kind !== 'say') return; tav.pick = null; tavernDraw(); CK.replyTo($('#tavin'), { id, who: r.user_id === ACCT.uid() ? 'yourself' : r.name || 'Someone', body: chatSnip(r.body) }); }
   const tavCan = () => !(tav.me && tav.me.banned) && !!$('#tavin');
   // phones: hold a message for the reactions, Reply and Copy; swipe it to the right to answer it
-  CK.gestures({ sel: '#tavlist .tmsg[data-id]', can: tavCan, hold: el => { if (!tavCan()) return; tav.pick = +el.dataset.id; tavernDraw(); const b = $('#tavlist .rxpick'); if (b) b.scrollIntoView({ block: 'nearest' }); }, swipe: el => tavReply(+el.dataset.id) });
+  CK.gestures({ sel: '#tavlist .tmsg[data-id]', can: tavCan, hold: el => { if (!tavCan()) return; tavPick(+el.dataset.id); }, swipe: el => tavReply(+el.dataset.id) });
   function tavListHtml() {
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
@@ -3788,13 +3788,14 @@
   }
   // redraw the list only, keeping what is being typed. toEnd: scroll to the newest line. Scrolled up when
   // something new comes in: a "New messages" tag shows instead of jumping
+  function tavPick(id) { tav.pick = id; CK.menu($('#tavlist'), '[data-id="?"]', id); }
   function tavernDraw(toEnd) {
     const box = $('#tavlist'); if (!box) return;
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80, before = box.querySelectorAll('[data-id]').length;
-    const top = box.scrollTop; box.innerHTML = tavListHtml(); if (tav.list) CK.arrivals('tav', box, '[data-k]', 'data-k');
+    CK.patch(box, tavListHtml()); if (tav.list) CK.arrivals('tav', box, '[data-k]', 'data-k');
     const tag = $('#tavnew');
-    if (!(toEnd || atEnd)) box.scrollTop = top;
-    if (toEnd || atEnd) { box.scrollTop = box.scrollHeight; if (tag) tag.classList.add('hidden'); }
+    CK.menu(box, '[data-id="?"]', tav.pick);
+    if (toEnd || (atEnd && tav.pick == null)) { box.scrollTop = box.scrollHeight; if (tag) tag.classList.add('hidden'); }
     else if (tag && box.querySelectorAll('[data-id]').length > before) tag.classList.remove('hidden');
     tavSaw();
   }
