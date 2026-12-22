@@ -341,15 +341,18 @@
   };
 
   // Chat (section 13 of schema.sql). Game chat: the two players of a saved game. The Tavern: every signed-in player.
-  const CHAT_COLS = 'id, user_id, name, body, created_at';
   // a game's chat is the two players' chat: it runs through every game between them
   A.gameChat = async (a, b) => {
     const [p1, p2] = [a, b].sort(); // lowercase ids: the same order the database's least() and greatest() use
-    const { data, error } = await sb.from('game_chat').select(CHAT_COLS + ', game').eq('p1', p1).eq('p2', p2).order('id', { ascending: false }).limit(100);
+    const { data, error } = await sb.from('game_chat').select().eq('p1', p1).eq('p2', p2).order('id', { ascending: false }).limit(100);
     if (error) fail(error);
     return (data || []).reverse();
   };
-  A.gameSay = async (id, text) => { const { data, error } = await sb.rpc('game_say', { p_game: id, p_text: text }); if (error) fail(error); return data; };
+  // re: the id of the message this one answers, if any (game_reply, section 40)
+  A.gameSay = async (id, text, re) => { const { data, error } = await (re ? sb.rpc('game_reply', { p_game: id, p_text: text, p_re: re }) : sb.rpc('game_say', { p_game: id, p_text: text })); if (error) fail(error); return data; };
+  // how far each player has read their chat (section 40): say how far I am; ask how far they are
+  A.gameSeen = async (id, line) => { const { error } = await sb.rpc('game_seen', { p_game: id, p_line: line }); if (error) fail(error); };
+  A.gameSeenBy = async other => { const { data, error } = await sb.from('game_chat_seen').select('line').eq('user_id', other).eq('other', A.uid()).maybeSingle(); if (error) fail(error); return data ? data.line : 0; };
   // reactions on a saved game's chat (section 25 of schema.sql): the Tavern's six, between the two players
   A.gameReacts = async ids => {
     if (!ids.length) return [];
@@ -404,7 +407,7 @@
   A.roundLook = async () => { const { data, error } = await sb.rpc('round_look'); if (error) roundErr(error); return data || {}; };
   A.buyHouse = async (beer, max, tab) => { const { data, error } = await sb.rpc('buy_round', { p_beer: beer, p_max: max, p_tab: tab || 0 }); if (error) roundErr(error); return data || {}; };
   A.closeTab = async () => { const { error } = await sb.rpc('close_tab'); if (error) roundErr(error); };
-  A.tavernSay = async text => { const { data, error } = await sb.rpc('tavern_say', { p_text: text }); if (error) fail(error); return data; };
+  A.tavernSay = async (text, re) => { const { data, error } = await (re ? sb.rpc('tavern_reply', { p_text: text, p_re: re }) : sb.rpc('tavern_say', { p_text: text })); if (error) fail(error); return data; };
   // admins only (chat_admins): every game on the site, in progress and finished (schema section 24)
   A.adminGames = async (limit, before) => {
     const { data, error } = await sb.rpc('admin_games', { p_limit: limit || 100, p_before: before || null });
@@ -474,6 +477,7 @@
     if (!sb) return null;
     const ch = sb.channel('tavern-feed-' + Math.random().toString(36).slice(2, 8))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern' }, p => onAdd(p.new))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tavern' }, p => onAdd(p.new)) // an answer: the line, then what it answers
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'tavern' }, p => onDrop(p.old && p.old.id));
     if (onReact) ch
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern_reacts' }, p => onReact(true, p.new))

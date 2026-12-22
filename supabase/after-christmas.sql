@@ -1,8 +1,7 @@
 -- The database update for the Christmas release (the space-bar-deck branch): everything in
--- schema.sql that the live database (main at build 290) doesn't have yet. Made by tools/schema-diff.py origin/main.
+-- schema.sql that the live database (main at build 294) doesn't have yet. Made by tools/schema-diff.py origin/main.
 -- Run it before the site update goes out (it is safe to run again). It replaces space-bar-deck.sql, which predates main's
 -- holiday drinks and would undo them.
-
 alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
 
 create or replace function public.report_match(p_game uuid, p_opponent uuid, p_won boolean, p_turns int default null, p_stats jsonb default null)
