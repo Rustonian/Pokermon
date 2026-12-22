@@ -5946,6 +5946,8 @@
     // typing changes the card without drawing the page again, or the keyboard would close
     const input = (id, val, ph, put) => { inputs.push([id, put]); return `<input id="${id}" class="tin" maxlength="24" value="${esc(val || '')}" placeholder="${esc(ph)}" autocomplete="off" enterkeyhint="done">`; };
     let inputs = [];
+    // as it is, then the 12 colors. what: tint, hair or accent
+    const colorRow = (name, what) => `<p class="step">${name}</p><div class="felts mtints">${[['As it is'], ...MT.COLORS].map(([n, c], i) => `<button class="fsw ${(d[what] || 0) === i ? 'on' : ''}" aria-label="${name}: ${n}" title="${n}" aria-pressed="${(d[what] || 0) === i}" ${c ? `style="background:${c}"` : ''} ${set(() => { d[what] = i; })}>${i ? '' : MT.skinned(d.icon, MT.skinOf(d.icon))}</button>`).join('')}</div>`;
     // one group of icons, or what the search found
     const iconGrid = () => { const l = find.trim() ? MT.findIcons(find) : MT.ICONS[group], now = MT.skinned(d.icon, 0);
       return l.map(x => `<button class="crb ${now === x.i ? 'on' : ''}" aria-label="${esc(x.w.split(' ').slice(0, 3).join(' '))}" aria-pressed="${now === x.i}" ${set(() => { d.icon = MT.skinned(x.i, skin); })}>${MT.skinned(x.i, skin)}</button>`).join('') || '<p class="muted">No icon like that. Try another word.</p>'; };
@@ -5961,8 +5963,9 @@
         <p class="step">Icon</p><input id="mfind" class="tin" type="search" maxlength="24" value="${esc(find)}" placeholder="Search ${num(MT.iconList().length)} icons" aria-label="Search the icons" autocomplete="off" enterkeyhint="search">
         <div class="mgroups">${Object.keys(MT.ICONS).map(g => `<button class="opt ${g === group ? 'on' : ''}" aria-pressed="${g === group}" ${son(() => { group = g; find = ''; gridAt = 0; draw(); })}>${MT.ICONS[g][0].i} ${g}</button>`).join('')}</div>
         <div class="micons" id="micons">${iconGrid()}</div>
-        ${MT.hasSkin(d.icon) ? `<p class="step">Skin</p><div class="felts mtints">${[0, 1, 2, 3, 4, 5].map(n => `<button class="fsw ${MT.skinOf(d.icon) === n ? 'on' : ''}" aria-label="${['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'][n]}" aria-pressed="${MT.skinOf(d.icon) === n}" ${set(() => { skin = n; d.icon = MT.skinned(d.icon, n); })}>${MT.skinned(d.icon, n)}</button>`).join('')}</div>` : ''}
-        <p class="step">Color</p><div class="felts mtints">${MT.TINTS.map((t, i) => `<button class="fsw ${d.tint === i ? 'on' : ''}" aria-label="${t}" title="${t}" aria-pressed="${d.tint === i}" ${set(() => { d.tint = i; })}>${MT.iconOf({ icon: d.icon || '🦁', tint: i })}</button>`).join('')}</div>
+        ${d.icon ? `${colorRow('Main color', 'tint')}
+        ${MT.hasSkin(d.icon) ? `<p class="step">Skin</p><div class="felts mtints mskins">${[0, 1, 2, 3, 4, 5].map(n => { const now = MT.skinOf(d.icon) === n && !(d.tint && MT.partsOf(d.icon).includes('f')); return `<button class="fsw ${now ? 'on' : ''}" aria-label="${['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'][n]}" aria-pressed="${now}" ${set(() => { skin = n; d.icon = MT.skinned(d.icon, n); if (MT.partsOf(d.icon).includes('f')) d.tint = 0; })}>${MT.skinned(d.icon, n)}</button>`; }).join('')}</div>` : ''}
+        ${MT.partsOf(d.icon).includes('h') ? colorRow('Hair color', 'hair') : ''}${MT.partsOf(d.icon).includes('a') ? colorRow('Accent color', 'accent') : ''}` : ''}
         <p class="step">Want something added to the icon?</p><textarea id="mart" class="tin" rows="2" maxlength="${MT.ART}" placeholder="Give the lion horns and an eyepatch">${esc(d.art || '')}</textarea>
         <p class="muted">Leave a note for the mint. It may not always be possible.</p>`;
       if (page === 'stats') return `${step('HP', d.hp, d.hp > MT.HP.min && set(() => { d.hp -= 10; }), d.hp < MT.HP.max && set(() => { d.hp += 10; }))}<p class="muted">Every 10 HP is 1 power.</p>

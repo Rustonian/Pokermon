@@ -4652,9 +4652,9 @@ declare
   w text;
 begin
   if jsonb_typeof(d) is distinct from 'object' or length(d::text) > 1500 then return null; end if;
-  if exists (select 1 from jsonb_object_keys(d) k where k not in ('name', 'icon', 'tint', 'art', 'hp', 'retreat', 'power', 'powerName', 'wish', 'attacks')) then return null; end if;
+  if exists (select 1 from jsonb_object_keys(d) k where k not in ('name', 'icon', 'tint', 'hair', 'accent', 'art', 'hp', 'retreat', 'power', 'powerName', 'wish', 'attacks')) then return null; end if;
   if coalesce((d->>'hp')::int not between 40 and 150 or (d->>'hp')::int % 10 <> 0, true) or coalesce((d->>'retreat')::int not between 0 and 3, true)
-    or coalesce((d->>'tint')::int not between 0 and 7, true) or coalesce(length(d->>'icon') not between 1 and 12, true) then return null; end if;
+    or coalesce((d->>'tint')::int not between 0 and 12, true) or coalesce((d->>'hair')::int, 0) not between 0 and 12 or coalesce((d->>'accent')::int, 0) not between 0 and 12 or coalesce(length(d->>'icon') not between 1 and 12, true) then return null; end if;
   if length(d->>'art') > 140 or jsonb_typeof(d->'art') not in ('string', 'null') then return null; end if;   -- a note for the admins about the icon ("add horns")
   if d->>'wish' is not null and d->>'wish' not in ('magic', 'brute', 'cunning', 'royal') then return null; end if;
   if not public.mint_name_ok(d->>'name') then return null; end if;

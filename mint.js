@@ -6,11 +6,12 @@
 // The same numbers are in mint_parts() in supabase/schema.sql, where the price is worked out for real: tests/run.js compares them.
 (function (root) {
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.POKERMON;
-  // Icons only minted cards use, by group: [{ i: icon, w: words to search, s: comes in skin tones }]. A color is an invisible mark after the icon (emoji.js).
+  // Icons only minted cards use, by group: [{ i: icon, w: words to search, p: what can be colored (mint-icons.js) }]. Colors are invisible marks after the icon (emoji.js).
   const LIST = (typeof module !== 'undefined' && module.exports) ? require('./mint-icons.js') : root.MOTLEY_MINT_ICONS;
-  const ICONS = Object.fromEntries(Object.entries(LIST).map(([g, l]) => [g, l.split('|').map(x => { const at = x.indexOf(' '), i = x.slice(0, at); return { i: i.replace('+', ''), w: x.slice(at + 1), s: i.endsWith('+') }; })]));
+  const ICONS = Object.fromEntries(Object.entries(LIST).map(([g, l]) => [g, l.split('|').map(x => { const [, i, p, w] = /^(.*?)~([a-z]*) (.*)$/u.exec(x); return { i, p, w }; })]));
   const SKINS = ['🏻', '🏼', '🏽', '🏾', '🏿'], SKIN = /[\u{1F3FB}-\u{1F3FF}]/u;
-  const TINTS = ['As it is', 'Warm', 'Lime', 'Green', 'Teal', 'Blue', 'Violet', 'Shadow'];
+  // The 12 colors, for the main color, the hair and the accent. 0 is as it is. The same list as PAINT in emoji.js.
+  const COLORS = [['Red', '#e0282e'], ['Orange', '#f5821f'], ['Yellow', '#f9c62b'], ['Green', '#3fae49'], ['Teal', '#16a5a0'], ['Blue', '#2f7fe6'], ['Purple', '#8347d6'], ['Pink', '#f060a8'], ['Brown', '#8a5230'], ['Black', '#2b2830'], ['Gray', '#8f9099'], ['White', '#f3f1f6']];
   const HP = { min: 40, max: 150 }, DMG = { max: 120 }, RETREAT = [3, 2, 1, 0]; // RETREAT[n]: points for a retreat of n cards
   const ART = 140;                                  // letters in the note about the icon ("add horns"), which only the admins see
   const COIN = 10;                                  // coins to mint a card
@@ -100,7 +101,7 @@
     boom: ['Goes down with it', 5, 'Then it is knocked out', { selfKO: true }],
   };
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-  const blank = () => ({ name: '', icon: '', tint: 0, art: '', hp: 90, retreat: 1, power: null, powerName: '', wish: null, attacks: [{ name: '', dmg: 30, effect: null, drawback: null }, { name: '', dmg: 60, effect: null, drawback: null }] });
+  const blank = () => ({ name: '', icon: '', tint: 0, hair: 0, accent: 0, art: '', hp: 90, retreat: 1, power: null, powerName: '', wish: null, attacks: [{ name: '', dmg: 30, effect: null, drawback: null }, { name: '', dmg: 60, effect: null, drawback: null }] });
   // may this drawback go with that effect?
   function fits(effect, drawback, dmg) {
     if (!drawback) return true;
@@ -115,7 +116,7 @@
   const MAX = FREE + STEP * EXTRA.length;
   // the numbers and picks are ones a player could have made
   function sound(d) {
-    return !!d && Number.isInteger(d.hp) && d.hp % 10 === 0 && d.hp >= HP.min && d.hp <= HP.max && Number.isInteger(d.retreat) && d.retreat >= 0 && d.retreat <= 3 && Number.isInteger(d.tint) && !!TINTS[d.tint]
+    return !!d && Number.isInteger(d.hp) && d.hp % 10 === 0 && d.hp >= HP.min && d.hp <= HP.max && Number.isInteger(d.retreat) && d.retreat >= 0 && d.retreat <= 3 && [d.tint, d.hair || 0, d.accent || 0].every(c => Number.isInteger(c) && c >= 0 && c <= COLORS.length)
       && (d.power == null || own(POWERS, d.power)) && (d.wish == null || own(E.DATA.CLASSES, d.wish)) && Array.isArray(d.attacks) && d.attacks.length === 2
       && d.attacks.every(a => a && Number.isInteger(a.dmg) && a.dmg % 10 === 0 && a.dmg >= 0 && a.dmg <= DMG.max && (a.effect == null || own(EFFECTS, a.effect)) && (a.drawback == null || own(DRAWBACKS, a.drawback))
         && !(a.effect && !!EFFECTS[a.effect][4] === !!a.dmg) && fits(a.effect, a.drawback, a.dmg));
@@ -142,9 +143,11 @@
   }
   let icons = null;
   function iconList() { return icons || (icons = Object.values(ICONS).flatMap(l => l.map(x => x.i))); }
-  let toned = null;
+  let known = null;
   const plain = i => String(i || '').replace(SKIN, '');
-  const hasSkin = i => (toned || (toned = new Set(Object.values(ICONS).flatMap(l => l.filter(x => x.s).map(x => x.i))))).has(plain(i));
+  // what can be colored on an icon besides its main color: the letters in mint-icons.js
+  const partsOf = i => { known = known || new Map(Object.values(ICONS).flatMap(l => l.map(x => [x.i, x.p]))); return known.get(plain(i)) || ''; };
+  const hasSkin = i => partsOf(i).includes('s');
   // the icon in skin tone n (1 to 5, light to dark), or as it comes (0). The tone goes right after the first character.
   const skinned = (i, n) => { const p = plain(i); return !n || !hasSkin(p) ? p : String.fromCodePoint(p.codePointAt(0)) + SKINS[n - 1] + p.slice(String.fromCodePoint(p.codePointAt(0)).length); };
   const skinOf = i => { const m = SKIN.exec(i || ''); return m ? SKINS.indexOf(m[0]) + 1 : 0; };
@@ -156,7 +159,10 @@
   }
   // the icon as the card carries it: the color goes on as an invisible mark
   // (an icon that isn't on the list shows as nothing: it goes on the page as it is)
-  function iconOf(d) { return !iconOk(d.icon) ? '' : d.icon + (d.tint ? String.fromCodePoint(0xE0100 + d.tint) : ''); }
+  // hair and accent only count on an icon that has them
+  const colorsOf = d => { const p = partsOf(d.icon); return { tint: d.tint || 0, hair: p.includes('h') ? d.hair || 0 : 0, accent: p.includes('a') ? d.accent || 0 : 0 }; };
+  const marks = d => { const c = colorsOf(d); return [c.tint, c.hair && c.hair + 16, c.accent && c.accent + 32].filter(Boolean).map(n => String.fromCodePoint(0xE0100 + n)).join(''); };
+  function iconOf(d) { return !iconOk(d.icon) ? '' : d.icon + marks(d); }
   // The card a draft makes. set: { cls, costs: [[total, min], [total, min]], id }, the admin's part; until then the class asked for, and free attacks.
   function build(d, set) {
     set = set || {};
@@ -177,7 +183,7 @@
     return out;
   }
   // only the fields a draft has, tidied: what is sent to the database
-  function pack(d) { return { name: tidy(d.name), icon: d.icon, tint: d.tint, art: tidy(d.art).slice(0, ART) || null, hp: d.hp, retreat: d.retreat, power: d.power || null, powerName: d.power ? tidy(d.powerName) : null, wish: d.wish || null, attacks: d.attacks.map(a => ({ name: tidy(a.name), dmg: a.dmg, effect: a.effect || null, drawback: a.drawback || null })) }; }
+  function pack(d) { return { name: tidy(d.name), icon: d.icon, ...colorsOf(d), art: tidy(d.art).slice(0, ART) || null, hp: d.hp, retreat: d.retreat, power: d.power || null, powerName: d.power ? tidy(d.powerName) : null, wish: d.wish || null, attacks: d.attacks.map(a => ({ name: tidy(a.name), dmg: a.dmg, effect: a.effect || null, drawback: a.drawback || null })) }; }
   // the numbers alone, the way mint_parts() in schema.sql has them
   function parts() { const p = (o, f) => Object.fromEntries(Object.keys(o).map(k => [k, f(o[k])])); return { powers: p(POWERS, x => x[1]), effects: p(EFFECTS, x => x[1]), drawbacks: p(DRAWBACKS, x => x[1]), nodmg: Object.keys(EFFECTS).filter(k => EFFECTS[k][4]), retreat: RETREAT, free: FREE, step: STEP, coin: COIN, extra: EXTRA }; }
 
@@ -228,7 +234,7 @@
     return st.phase !== 'over' || st.winner == null ? null : st.winner === p ? 1 : 0;
   }
 
-  const api = { suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, TINTS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
+  const api = { suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOTLEY_MINT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2266,7 +2266,9 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .micons > p { grid-column: 1 / -1; }
 .mgroups { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 4px; scrollbar-width: none; }
 .mgroups .opt { flex: none; width: auto; margin: 0; white-space: nowrap; min-height: 44px; }
-.mint .mtints { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.mint .mtints { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; }
+.mint .mtints .fsw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--gold); border-color: var(--panel); }
+.mint .mintpc .ic { font-size: 44px; line-height: 1.1; }
 .mtints .fsw { width: 100%; height: auto; aspect-ratio: 1; display: grid; place-items: center; background: var(--panel); font-size: 22px; line-height: 1; }
 .mstep { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
 .mstep > b { flex: 1; }

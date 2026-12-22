@@ -162,7 +162,8 @@
   const ALT = '\u{1F501}', ADEF = new Map();
   function altIcon(ic) { const h = ic.slice(0, ic.length / 2); return ic === h + h ? h + ALT + h + ALT : ic + ALT; } // Twin Poppies: both of them
   // a minted card has no second picture: its color changes instead (the invisible mark mint.js puts after the icon), to blue or back to plain
-  function mintAlt(ic) { const p = ic.replace(/[\u{E0101}-\u{E0107}]$/u, ''); return p === ic ? ic + '\u{E0105}' : p; }
+  // its main color becomes pink, or blue if it was pink already (the marks are in emoji.js); hair and accent stay
+  function mintAlt(ic) { const pink = ic.includes('\u{E0108}'); return ic.replace(/[\u{E0101}-\u{E010C}]/gu, '') + (pink ? '\u{E0106}' : '\u{E0108}'); }
   function def(inst) {
     const d = (inst.x && XDEF[inst.cid]) || BY_ID[inst.cid];
     if (!inst.alt || !d) return d;

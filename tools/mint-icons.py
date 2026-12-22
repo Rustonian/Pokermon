@@ -1,6 +1,6 @@
 # Draws the pictures of the mint's icons (mint-icons.js) that are missing: emoji/<code>-mint.webp, and -mint-1 to -5 for the skin tones.
-# Run after adding an icon there and in MAP in emoji.js: python3 tools/mint-icons.py <folder>
-# <folder> is where these were installed: npm i @iconify-json/fluent-emoji emojibase-data   (needs playwright, Chrome and Pillow)
+# Run after adding an icon there (as icon~s if it comes in skin tones, icon~ if not) and in MAP in emoji.js: python3 tools/mint-icons.py <folder>
+# <folder> is where these were installed: npm i @iconify-json/fluent-emoji emojibase-data   (needs playwright, Chrome and Pillow). Then run tools/mint-parts.py
 import re,os,io,sys,json
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -13,9 +13,9 @@ def slug(l):
     for a in (n,ODD.get(n),'person-'+n,re.sub('^deaf-(man|woman|person)$',r'\1-deaf',n),{'merman':'man-merpeople'}.get(n)):
         if a in art: return a
 todo=[]
-for icon,plus in re.findall(r'(?:"|\|)([^\x00-\x7e][^ +|"]*|[0-9]\u20e3)(\+?) ',open(root+'/mint-icons.js',encoding='utf8').read()):
+for icon,plus in re.findall(r'(?:"|\|)([^\x00-\x7e][^ ~|"]*|[0-9]\u20e3)~([a-z]*) ',open(root+'/mint-icons.js',encoding='utf8').read()):
     code='-'.join(f'{ord(c):x}' for c in icon)+'-mint'; n=slug(names[icon])
-    for t,tone in enumerate(['','-light','-medium-light','-medium','-medium-dark','-dark'] if plus else ['']):
+    for t,tone in enumerate(['','-light','-medium-light','-medium','-medium-dark','-dark'] if 's' in plus else ['']):
         f=f'{root}/emoji/{code}'+(f'-{t}' if t else '')+'.webp'
         if not os.path.exists(f): todo.append((f,art[n+tone]['body']))
 with sync_playwright() as p:
