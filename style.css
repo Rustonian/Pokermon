@@ -2291,3 +2291,4 @@ html[data-theme="felt"][data-felt="space"]:has(.lobby.tavern), [data-theme="felt
 [data-felt="space"] .tavern .gauntbtn { background: linear-gradient(180deg, #7a2cc8, #34106c); box-shadow: 0 0 18px #a04cff80, 0 4px 14px #0009; }
 html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
 .decktabs .opt small, .bdecks .opt small { display: block; font-weight: 600; }
+.tros.decksh .tro { font-size: 58px; }
