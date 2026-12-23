@@ -34,7 +34,7 @@
     if (target.status.shell) d -= target.status.shell;
     if (def(target).armor) d -= def(target).armor; // Volcano's Rock Solid
     if (!inArena) d -= E.benchSum(st.players[target.owner], 'benchArmor'); // Hunchback's Sanctuary
-    return Math.max(0, d);
+    return Math.max(0, E.share(st, d)); // split between the opponents at a poker table
   }
 
   function bestAttack(st, p) {

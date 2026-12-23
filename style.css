@@ -1970,6 +1970,15 @@ html:not(.desk) .tavroom:has(#tavin:focus) > .tavwrap { margin-top: calc(8px + e
 .cmsg.mine .cb.cbgif { background: transparent; border-color: var(--gold); }
 .desk .dmid .chatlist .cl .cgif { display: inline-block; vertical-align: top; max-width: 150px; max-height: 110px; margin: 2px 0; }
 
+/* the poker room (hidden feature): its row in the Tavern and the list of tables */
+.tavern .pokbtn { order: 5; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 14px; border-radius: 14px; border: 1.5px solid var(--gold); background: linear-gradient(180deg, #1d5a3e, #113d29); color: #f7efdc; text-align: left; font: 800 15px Inter, sans-serif; }
+.tavern .pokbtn small { display: block; font: 600 12px Inter, sans-serif; color: #cfe3d3; margin-top: 2px; } .tavern .pokbtn.mine { box-shadow: 0 0 14px var(--gold); } .pokbtn .psuit { font-size: 26px; line-height: 1; white-space: nowrap; } .pokbtn .psuit i { font-style: normal; color: #ff7b7b; }
+.ptable { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 10px; margin: 8px 0; } .ptable.mine { border-color: var(--gold); }
+.pchairs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .pchairs span { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pchairs .none { border-style: dashed; color: var(--dim); font-weight: 400; } .pchairs .me { color: var(--gold); }
+.pfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; } .pfoot small { color: var(--dim); font-size: 12px; } .pfoot .dact { display: flex; gap: 6px; flex: none; }
+#pokroom .dbtn { min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--gold); background: transparent; color: var(--text); font: 700 13px Inter, sans-serif; } #pokroom .dbtn.go { background: var(--gold); color: var(--on-gold); }
+.phead { margin: 12px 0 4px; } .psizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .psizes .opt { text-align: center; font-size: 18px; }
+
 /* ---------- Dec 22: one look for the Tavern's chat and a game's chat (chat.js) ---------- */
 /* the message box: grows as you type, the icons live inside it, the reply strip sits on top */
 .cbox { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto auto; align-items: end; border: 1px solid var(--line); border-radius: 24px; background: var(--bg2); transition: border-color .15s, box-shadow .15s; }
