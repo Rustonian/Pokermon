@@ -25,7 +25,7 @@ function summerParts(d: Due, site: string): Parts {
     lines: [`${x.players} duelists have laid out their towels. Only one shall have the golden sun.`, 'Lose once and thou still hast a chance in the losers bracket. Lose twice and it is back to the shade with thee.'],
     button: 'To battle!', link: game, small: hours };
   if (d.kind === 'start') return {
-    subject: 'A day in the shade: a first-round bye', pic: 'palm', alt: 'A flying cruise ship', head: `Put thy feet up, ${me}`,
+    subject: 'A day in the shade: a first-round bye', pic: 'palm', alt: 'A swimming hole with a tire swing', head: `Put thy feet up, ${me}`,
     lines: ['Thou hast a first-round bye. No duel today! Have something cold and watch the others get sunburned.',
       x.next ? `Thy first duel is ${dayName(String(x.day1), Number(x.next))}. We shall send word that morning.` : 'We shall send word the morning of thy first duel.'],
     button: 'Spy on the bracket', link: page };

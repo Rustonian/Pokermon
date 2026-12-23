@@ -461,7 +461,7 @@
   // A window with `yearly` comes back every year: from and to are month and day (601 is June 1).
   const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' },
     summer: { yearly: true, from: 601, to: 630, tz: 'America/Chicago', dates: 'June' } };
-  // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, 12 of them in
+  // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, 15 of them in
   // their summer clothes, plus the four in `only` (event: 'summer'). A game dealt from it has st.space and st.summer, and each of
   // its Players carries x: 2. The Activity cards keep their Sci-fi names. Names, icons and attack names are Claude's picks.
   const summer = {
@@ -469,11 +469,14 @@
     players: {
       sb_emperor:          { name: 'Emperor on Vacation', short: 'Emperor', icon: '🤴⬛⛱', attacks: ['Cabana Service', 'Sandcastle Siege'] },
       sb_dark_lord:        { name: 'Sunburned Lord', icon: '😈⛱', ability: 'Family Vacation', attacks: ['Towel Snap', 'Peeling Rage'] },
-      sb_sand_worm:        { name: 'Beach Worm', icon: '🐛⛱', ability: 'SPF 1000', attacks: ['Sandcastle Trap', 'Swallow the Cooler'] },
-      sb_mothership:       { name: 'Mother Cruiseship', icon: '🛸⛱', ability: 'All Aboard', attacks: ['Shore Excursion', 'Midnight Buffet'] },
+      sb_sand_worm:        { name: 'Giant Beach Worm', short: 'Beach Worm', icon: '🐛⛱', ability: 'SPF 1000', attacks: ['Sandcastle Trap', 'Swallow the Cooler'] },
       sb_little_green_men: { name: 'Little Green Tourists', icon: '👽⛱', ability: 'Back to the Shade', attacks: ['Splash Fight', 'Group Photo'] },
       sb_cantina_owner:    { name: 'Poolside Bartender', icon: '🍸⛱', ability: 'Happy Hour', attacks: ['Frozen Drinks', 'Cooler Toss'] },
-      sb_fuzzy_sidekick:   { name: 'Shaved Sidekick', icon: '🦧⛱', ability: 'Buddy System', attacks: ['Sweaty Hug', 'Heat Rage'] },
+      sb_fuzzy_sidekick:   { name: 'Yeti', icon: '🦧⛱', ability: 'Buddy System', attacks: ['Slushy Hug', 'Summer Shedding'] },
+      sb_kill_bot:         { name: 'Grill Bot', icon: '💀🤖⛱', ability: 'Fireproof Apron', attacks: ['Preheat', 'Well Done'] },
+      sb_crime_boss:       { name: 'Lemonade Racket', icon: '💰⛱', ability: 'Unlicensed Stand', attacks: ['Pay for the Refill', 'Squeeze Play'] },
+      sb_genius_mechanic:  { name: 'The AC Guy', icon: '🧑‍🔧⛱', ability: 'Between 8 and 5', attacks: ['Fresh Freon', 'Service Fee'] },
+      sb_wise_mentor:      { name: 'Campfire Mentor', icon: '🗡️⛱', ability: 'One Last Ghost Story', attacks: ['Perfect Toast', 'Smoke in Your Eyes'] },
       sb_the_brain:        { name: 'Brain Freeze', icon: '🧠⛱', attacks: ['Cold Snap', 'Sprinkle Storm'] },
       sb_black_hole:       { name: 'Swimming Hole', icon: '🕳️⛱', attacks: ['Rope Swing', 'No Lifeguard on Duty'] },
       sb_lab_rat:          { name: 'Boardwalk Rat', icon: '🐀⬜⛱', attacks: ['Fry Bite', 'Bad Shrimp'] },
