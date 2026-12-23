@@ -1,8 +1,8 @@
-// made by tools/sync-poker.js: the rules as of commit 3db600e, baked into the function when it is deployed
-import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@3db600ef5c9836cf4908fe2fe73ec7e005c0f698/data.js';
-import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@3db600ef5c9836cf4908fe2fe73ec7e005c0f698/engine.js';
-import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@3db600ef5c9836cf4908fe2fe73ec7e005c0f698/ai.js';
-import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@3db600ef5c9836cf4908fe2fe73ec7e005c0f698/poker/poker.js';
-export const RULES_HASH = '347f5d3b069d1adef399cc4fa3db4a388dd611c3c75e42b9690e178b3ed3e34c';
+// made by tools/sync-poker.js: the rules as of commit f82cfb1, baked into the function when it is deployed
+import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@f82cfb1898f59e8a622031979bd51d70b8908ea5/data.js';
+import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@f82cfb1898f59e8a622031979bd51d70b8908ea5/engine.js';
+import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@f82cfb1898f59e8a622031979bd51d70b8908ea5/ai.js';
+import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@f82cfb1898f59e8a622031979bd51d70b8908ea5/poker/poker.js';
+export const RULES_HASH = '3054ad6da21950ccd793604ef9a5a83fbe962068b4c3266f4364d9252aebf497';
 // deno-lint-ignore no-explicit-any
 export const K = (globalThis as any).MOTLEY_POKER, E = (globalThis as any).POKERMON;
