@@ -1208,6 +1208,8 @@ begin
   end if;
   -- Christmas: only holiday drinks are poured. A beer ordered then (by a Tavern Regular, or from a page left open) comes as one.
   if not hot and public.cocoa_names() ? p_beer then raise exception 'The holiday drinks are gone until next Christmas. Reload for the draughts.'; end if;
+  -- The Space Bar keeps its own menu all year, so its drinks are poured as ordered.
+  hot := hot and not public.space_drinks() ? p_beer;
   if hot then
     if not public.cocoa_names() ? p_beer then
       select k into p_beer from jsonb_object_keys(public.cocoa_names()) k order by md5(k || p_beer || me::text) limit 1;
@@ -1353,8 +1355,8 @@ end $$;
 create or replace function public.round_drink(p_beer text) returns text
 language sql stable security definer set search_path = public
 as $$
-  select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k order by md5(k || p_beer) limit 1) end
-  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() || public.space_drinks() end as names) x;
+  select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k where not public.space_drinks() ? k order by md5(k || p_beer) limit 1) end
+  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end || public.space_drinks() as names) x;
 $$;
 
 -- buy it. p_max: the most drinks to pour now (the number the buyer was shown, so it never costs more than that).

@@ -757,21 +757,21 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tavern.tsheet .tavlist { height: 44dvh; }
 /* the Tavern room (Dec 7): a dark chat room in front of the candlelit planks, which glow behind it whatever table is picked */
 html:has(.lobby.tavern), .sheet-panel:has(> .tsheet) {
-  --text: #f8ecd6; --dim: #d9bf98; --line: #8a623866; --glow: #f0a24a;
+  --text: var(--tv-f8ecd6, #f8ecd6); --dim: var(--tv-d9bf98, #d9bf98); --line: var(--tv-8a623866, #8a623866); --glow: var(--tv-f0a24a, #f0a24a);
   background:
     radial-gradient(70% 45% at 50% 30%, #ffb25ccc, #e0832e66 35%, transparent 70%),
     radial-gradient(60% 40% at 50% 85%, #c9772a66, transparent 70%),
     radial-gradient(130% 100% at 50% 40%, transparent 50%, #000000c0),
     var(--planks), var(--fuzz), #3a2010;
   background-attachment: fixed; color: var(--text); }
-.sheet-panel:has(> .tsheet) { background-attachment: scroll; border-top-color: #f0a24a88; box-shadow: 0 -6px 40px #f0a24a40; }
-.lobby.tavern .logo { text-shadow: 0 0 18px #f0a24a99, 0 2px 0 #0008; }
+.sheet-panel:has(> .tsheet) { background-attachment: scroll; border-top-color: var(--tv-f0a24a88, #f0a24a88); box-shadow: 0 -6px 40px var(--tv-f0a24a40, #f0a24a40); }
+.lobby.tavern .logo { text-shadow: 0 0 18px var(--tv-f0a24a99, #f0a24a99), 0 2px 0 #0008; }
 .lobby.tavern .tavlist, .tavern.tsheet .tavlist {
-  background: #0d0906eb; border: 1px solid #f0a24a59; border-radius: 16px;
-  box-shadow: 0 0 0 1px #0009, 0 0 28px #f0a24a4d, 0 10px 40px #000c, inset 0 0 30px #00000080; }
-.lobby.tavern .tavhere, .tavern.tsheet .tavhere { background: #0d0906d9; border-color: #f0a24a59; box-shadow: 0 0 14px #f0a24a33; }
-.lobby.tavern .tmsg.mine .tname, .tavern.tsheet .tmsg.mine .tname { color: #fff4e0; }
-.lobby.tavern .tev, .tavern.tsheet .tev { border-color: #f0a24a2e; }
+  background: var(--tv-0d0906eb, #0d0906eb); border: 1px solid var(--tv-f0a24a59, #f0a24a59); border-radius: 16px;
+  box-shadow: 0 0 0 1px #0009, 0 0 28px var(--tv-f0a24a4d, #f0a24a4d), 0 10px 40px #000c, inset 0 0 30px #00000080; }
+.lobby.tavern .tavhere, .tavern.tsheet .tavhere { background: var(--tv-0d0906d9, #0d0906d9); border-color: var(--tv-f0a24a59, #f0a24a59); box-shadow: 0 0 14px var(--tv-f0a24a33, #f0a24a33); }
+.lobby.tavern .tmsg.mine .tname, .tavern.tsheet .tmsg.mine .tname { color: var(--tv-fff4e0, #fff4e0); }
+.lobby.tavern .tev, .tavern.tsheet .tev { border-color: var(--tv-f0a24a2e, #f0a24a2e); }
 .lobby.tavern .tnote, .lobby.tavern .muted { color: var(--dim); text-shadow: 0 1px 2px #000c; }
 
 /* tomatoes: the button under the chat balloon, and the splats (a layer on top of the page, see app.js) */
@@ -819,18 +819,18 @@ html:has(.lobby.tavern), .sheet-panel:has(> .tsheet) {
 .tavern .tavbar .tavhere { margin: 0; }
 .tavern .tavflt { padding: 6px 11px; border-radius: 20px; border: 1px solid var(--line); background: transparent; color: var(--dim); font: 600 13px Inter, sans-serif; cursor: pointer; opacity: .7; text-decoration: line-through; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tavern .tavflt.on { background: var(--panel); color: var(--text); opacity: 1; text-decoration: none; }
-.lobby.tavern .tavflt.on, .tavern.tsheet .tavflt.on { background: #0d0906d9; border-color: #f0a24a59; box-shadow: 0 0 14px #f0a24a33; }
-.lobby.tavern .tavflt, .tavern.tsheet .tavflt { border-color: #f0a24a2e; }
+.lobby.tavern .tavflt.on, .tavern.tsheet .tavflt.on { background: var(--tv-0d0906d9, #0d0906d9); border-color: var(--tv-f0a24a59, #f0a24a59); box-shadow: 0 0 14px var(--tv-f0a24a33, #f0a24a33); }
+.lobby.tavern .tavflt, .tavern.tsheet .tavflt { border-color: var(--tv-f0a24a2e, #f0a24a2e); }
 .tsheet .tavbar { margin-top: 8px; }
 /* Tavern duels: the Tavern button when a gauntlet is down, the strip above the chat, the challenger's prompt */
-.btn.alt.tavbtn.duelon { background: linear-gradient(180deg, #9b2230, #5e1219); color: #fff; box-shadow: 0 0 0 2px var(--gold); animation: duelglow 1.6s ease-in-out infinite; }
+.btn.alt.tavbtn.duelon { background: linear-gradient(180deg, var(--tv-9b2230, #9b2230), var(--tv-5e1219, #5e1219)); color: #fff; box-shadow: 0 0 0 2px var(--gold); animation: duelglow 1.6s ease-in-out infinite; }
 .tavbtn.duelon small.tavsub { color: var(--gold); opacity: 1; font-weight: 800; }
 .tavbtn.duelon small.tavsub.on::before { display: none; }
 @keyframes duelglow { 0%, 100% { box-shadow: 0 0 0 2px var(--gold), 0 0 0 0 var(--glow1); } 50% { box-shadow: 0 0 0 2px var(--gold), 0 0 16px 4px var(--glow1); } }
 .tavern .duelbox { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; max-height: 30dvh; overflow-y: auto; text-align: left; }
 .tavern .duelbox:empty { display: none; }
 .tavern .duelbox .btn.gauntlet { margin: 0; background: #3a3366; color: var(--text); border: 1px dashed var(--gold); }
-.tavern .drow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: linear-gradient(90deg, #5e121944, var(--panel)); border: 1px solid #9b2230; }
+.tavern .drow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: linear-gradient(90deg, var(--tv-5e121944, #5e121944), var(--panel)); border: 1px solid var(--tv-9b2230, #9b2230); }
 .tavern .drow.mine { background: var(--panel); border: 1px dashed var(--gold); }
 .tavern .drow .dtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.25; }
 .tavern .drow .dtxt .tname { color: var(--gold); }
@@ -870,8 +870,8 @@ html:has(.tavroom), html:has(.tavroom) body { height: 100%; overflow: hidden; }
 #app:has(.tavroom) { position: fixed; left: 0; right: 0; top: var(--tavy, 0px); height: var(--tavh, 100dvh); display: flex; flex-direction: column; padding-top: 0; padding-bottom: 0; }
 .lobby.tavroom { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 0; }
 .tavtop { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 0 8px; }
-.tavhome { justify-self: start; min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid #f0a24a59; background: #0d0906d9; color: var(--text); font: 700 14px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
-.tavttl { margin: 0; font: 900 22px var(--display); color: #f6d79a; text-shadow: 0 0 16px #f0a24a99, 0 2px 0 #0008; white-space: nowrap; }
+.tavhome { justify-self: start; min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--tv-f0a24a59, #f0a24a59); background: var(--tv-0d0906d9, #0d0906d9); color: var(--text); font: 700 14px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
+.tavttl { margin: 0; font: 900 22px var(--display); color: var(--tv-f6d79a, #f6d79a); text-shadow: 0 0 16px var(--tv-f0a24a99, #f0a24a99), 0 2px 0 #0008; white-space: nowrap; }
 .tavroom .tavbar { flex: none; margin-bottom: 8px; }
 .tavern .tavflt.tavcoins { color: var(--gold); text-decoration: none; opacity: 1; }
 .tavern .tavflt.tavinfo { text-decoration: none; opacity: 1; min-width: 34px; }
@@ -886,7 +886,7 @@ html:has(.tavroom), html:has(.tavroom) body { height: 100%; overflow: hidden; }
 .tavern .tavdock { flex: none; display: flex; gap: 8px; align-items: center; }
 .tavroom .tavdock { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .tavmug { flex: none; width: 48px; height: 48px; padding: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer; touch-action: manipulation; }
-.tavmug { border: 1px solid #f0a24a59; background: #0d0906d9; }
+.tavmug { border: 1px solid var(--tv-f0a24a59, #f0a24a59); background: var(--tv-0d0906d9, #0d0906d9); }
 .tavmug .mug + .mug { margin-left: -10px; }
 .mplus { position: absolute; right: 4px; bottom: 1px; font: 800 14px Inter, sans-serif; font-style: normal; color: var(--gold); }
 .tavern .tban { flex: none; }
@@ -909,21 +909,21 @@ html:has(.tavroom), html:has(.tavroom) body { height: 100%; overflow: hidden; }
 /* the Tavern over a game: a ✕ in place of "Back to the game" */
 .tshead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tshead h3 { margin: 0; }
-.tsx { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid #f0a24a59; background: #0d0906d9; color: var(--text); font: 700 18px Inter, sans-serif; cursor: pointer; }
+.tsx { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--tv-f0a24a59, #f0a24a59); background: var(--tv-0d0906d9, #0d0906d9); color: var(--text); font: 700 18px Inter, sans-serif; cursor: pointer; }
 /* in the Tavern the duel rows and the pop-ups (the bar, a name's menu) stay tavern-colored, whatever table is picked */
-.lobby.tavern .drow, .tavern.tsheet .drow { background: linear-gradient(90deg, #5e1219e6, #2a0d0ce6); border-color: #9b2230; box-shadow: 0 0 18px #9b223044; }
-.lobby.tavern .drow.mine, .tavern.tsheet .drow.mine { background: #1a0e08e6; border: 1px dashed var(--gold); box-shadow: none; }
+.lobby.tavern .drow, .tavern.tsheet .drow { background: linear-gradient(90deg, var(--tv-5e1219e6, #5e1219e6), var(--tv-2a0d0ce6, #2a0d0ce6)); border-color: var(--tv-9b2230, #9b2230); box-shadow: 0 0 18px var(--tv-9b223044, #9b223044); }
+.lobby.tavern .drow.mine, .tavern.tsheet .drow.mine { background: var(--tv-1a0e08e6, #1a0e08e6); border: 1px dashed var(--gold); box-shadow: none; }
 html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.bmenu), .sheet-panel:has(.bfull) {
-  --panel: #33200f; --line: #8a623866; --text: #f8ecd6; --dim: #d9bf98;
-  background: linear-gradient(#24130af5, #170c05f5); border-top-color: #f0a24a88; box-shadow: 0 -6px 40px #f0a24a40; color: var(--text); }
+  --panel: var(--tv-33200f, #33200f); --line: var(--tv-8a623866, #8a623866); --text: var(--tv-f8ecd6, #f8ecd6); --dim: var(--tv-d9bf98, #d9bf98);
+  background: linear-gradient(var(--tv-24130af5, #24130af5), var(--tv-170c05f5, #170c05f5)); border-top-color: var(--tv-f0a24a88, #f0a24a88); box-shadow: 0 -6px 40px var(--tv-f0a24a40, #f0a24a40); color: var(--text); }
 .tavern .tev + .tev { border-top: 0; }
 .btn.beerbtn small { display: inline; }
 /* the gauntlet (Dec 8): a full-width button above the chat, the gold glove on the right */
 .tavern .gauntbtn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 10px 8px 16px; border-radius: 14px;
-  border: 1.5px solid var(--gold); background: linear-gradient(180deg, #9b2230, #5e1219); color: #fff4e0; text-align: left; cursor: pointer; touch-action: manipulation;
+  border: 1.5px solid var(--gold); background: linear-gradient(180deg, var(--tv-9b2230, #9b2230), var(--tv-5e1219, #5e1219)); color: var(--tv-fff4e0, #fff4e0); text-align: left; cursor: pointer; touch-action: manipulation;
   box-shadow: 0 0 0 1px #0008, 0 0 18px #f2c14e40; }
 .tavern .gauntbtn span { font: 800 17px Inter, sans-serif; letter-spacing: .2px; }
-.tavern .gauntbtn small { display: block; font: 600 12px Inter, sans-serif; color: #f2d69a; margin-top: 2px; }
+.tavern .gauntbtn small { display: block; font: 600 12px Inter, sans-serif; color: var(--tv-f2d69a, #f2d69a); margin-top: 2px; }
 .tavern .gauntbtn .gaunt { flex: none; width: 42px; height: 42px; filter: drop-shadow(0 2px 3px #0009); }
 .tavern .gauntbtn:active { transform: scale(.98); }
 
@@ -982,15 +982,15 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .tavtop.solo { grid-template-columns: 44px 1fr 44px; text-align: center; }
 /* the fiddle: Tavern music on or off. Faded when off, warm glow when on */
 .tavmus { justify-self: end; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%;
-  border: 1px solid #f0a24a40; background: #0d0906d9; cursor: pointer; touch-action: manipulation; font-size: 22px; line-height: 1; }
+  border: 1px solid var(--tv-f0a24a40, #f0a24a40); background: var(--tv-0d0906d9, #0d0906d9); cursor: pointer; touch-action: manipulation; font-size: 22px; line-height: 1; }
 .tavmus .emo { width: 28px; height: 28px; vertical-align: 0; }
 .tavmus:not(.on) { opacity: .65; }
 .tavmus:not(.on) .emo { filter: grayscale(.7); }
-.tavmus.on { border-color: #f0a24acc; box-shadow: 0 0 14px #f0a24a73, inset 0 0 10px #f0a24a33; }
+.tavmus.on { border-color: var(--tv-f0a24acc, #f0a24acc); box-shadow: 0 0 14px var(--tv-f0a24a73, #f0a24a73), inset 0 0 10px var(--tv-f0a24a33, #f0a24a33); }
 .tavmus.on .emo { animation: tavbob 1.6s ease-in-out infinite; }
 @keyframes tavbob { 50% { transform: rotate(-8deg) translateY(-1px); } }
 @media (prefers-reduced-motion: reduce) { .tavmus.on .emo { animation: none; } }
-.tavmus:focus-visible { outline: 2px solid #f6d79a; outline-offset: 2px; }
+.tavmus:focus-visible { outline: 2px solid var(--tv-f6d79a, #f6d79a); outline-offset: 2px; }
 /* the Arcade's door beside the fiddle (Dec 11): the same round button, in full color, never glowing or moving */
 .tavmus.tavarc { opacity: .9; }
 .tavmus.tavarc .emo { filter: none; animation: none; }
@@ -1087,7 +1087,7 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .menuout { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); }
 .sheet-panel .link.one.forfeit { color: #ff8f8f; }
 .sidehead.slim { justify-content: flex-end; margin-bottom: 4px; }
-#app:has(.tavroom) .tabbar { background: #0d0906f2; border-top-color: #f0a24a40; }
+#app:has(.tavroom) .tabbar { background: var(--tv-0d0906f2, #0d0906f2); border-top-color: var(--tv-f0a24a40, #f0a24a40); }
 .gico { width: 20px; height: 20px; vertical-align: -3px; }
 
 /* the Space Bar's drink menu, for owners of the deck: the same menu in its own colors, with a switch between the two bars */
@@ -1113,12 +1113,12 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 .bmenu .bmhead h3 { margin: 0; }
 .bmenu .bmsub { margin: 6px 0 10px; color: var(--dim); font-size: 14px; }
 .bmusual { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--gold);
-  background: #0d0906aa; color: var(--text); text-align: left; font: inherit; cursor: pointer; touch-action: manipulation; }
+  background: var(--tv-0d0906aa, #0d0906aa); color: var(--text); text-align: left; font: inherit; cursor: pointer; touch-action: manipulation; }
 .bmusual small { display: block; font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: .6px; font-weight: 800; }
 .bmtabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .bmtab { padding: 7px 2px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--dim); font: 700 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
 .bmtab b { display: block; font-size: 18px; line-height: 1.1; }
-.bmtab.on { background: #0d0906d9; color: var(--text); border-color: var(--gold); }
+.bmtab.on { background: var(--tv-0d0906d9, #0d0906d9); color: var(--text); border-color: var(--gold); }
 .bmtab.sD b, .brank.sD, .bmtab.sH b, .brank.sH { color: #e0525e; }
 .bmcat { margin: 10px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--gold); }
 .bgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-bottom: 6px; }
@@ -1126,13 +1126,13 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 .bgrid[data-suit="S"] .btile[data-suit="S"], .bgrid[data-suit="C"] .btile[data-suit="C"],
 .bgrid[data-suit="D"] .btile[data-suit="D"], .bgrid[data-suit="H"] .btile[data-suit="H"] { display: flex; }
 .btile { position: relative; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 12px; border: 1px solid var(--line);
-  background: #0d090699; color: var(--text); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font: inherit; }
+  background: var(--tv-0d090699, #0d090699); color: var(--text); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font: inherit; }
 .btile.on { border-color: var(--gold); background: #3a2410; box-shadow: 0 0 0 1px var(--gold), 0 0 14px #f2c14e40; }
 .btile .btn2 { font: 700 12px/1.2 Inter, sans-serif; text-align: center; min-height: 29px; }
 .btile .brank { position: absolute; top: 5px; left: 7px; font: 800 11px Inter, sans-serif; color: var(--dim); }
 .btile .bfav { position: absolute; top: 4px; right: 7px; font-size: 12px; color: var(--gold); }
 .bmfoot { position: sticky; bottom: calc(-21px - env(safe-area-inset-bottom)); margin: 6px -16px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
-  background: linear-gradient(#170c0500, #170c05 14px); }
+  background: linear-gradient(var(--tv-170c0500, #170c0500), var(--tv-170c05, #170c05) 14px); }
 .bmsel { display: flex; align-items: center; gap: 10px; min-height: 46px; }
 .bmsel b { display: block; }
 .bmsel small { display: block; color: var(--dim); font-size: 13px; }
@@ -1267,7 +1267,7 @@ html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
 .desk .tab .ti .lbi { width: 19px; height: 19px; }
 .desk .tab .tdot { position: static; order: 3; }
 .desk .tab .ti { order: 0; } .desk .tab .tl { order: 1; }
-.desk #app:has(.tavroom) .tabbar { position: static; margin: 0 -28px 10px; background: #0d0906f2; border-bottom-color: #f0a24a40; }
+.desk #app:has(.tavroom) .tabbar { position: static; margin: 0 -28px 10px; background: var(--tv-0d0906f2, #0d0906f2); border-bottom-color: var(--tv-f0a24a40, #f0a24a40); }
 
 /* desktop Games tab: Play and the tournament on the left, your games on the right */
 .desk .lobby.gtab { max-width: none; display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 32px; align-items: start; margin-bottom: 32px; text-align: left; }
@@ -1287,7 +1287,7 @@ html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
 /* same 1280px box as the menu bar and the other pages, so Who's here starts right under the M of Motley52 (Dec 15; was 1400px) */
 html.desk #app:has(.tavroom) { max-width: 1280px; margin: 0 auto; padding: 0 28px; }
 .tavdesk .tavcols { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; padding-bottom: 14px; }
-.tavdesk .tavside { text-align: left; min-height: 0; overflow-y: auto; padding: 12px; border-radius: 16px; background: #0d0906c7; border: 1px solid #f0a24a40; }
+.tavdesk .tavside { text-align: left; min-height: 0; overflow-y: auto; padding: 12px; border-radius: 16px; background: var(--tv-0d0906c7, #0d0906c7); border: 1px solid var(--tv-f0a24a40, #f0a24a40); }
 .tavdesk .tavside h4 { margin: 2px 4px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--dim); }
 .tavdesk .hrow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 700; font-size: 14px; }
 .tavdesk .hrow:hover { background: #ffffff12; }
@@ -1543,13 +1543,13 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .tray .hand .cards:not(.grid) > .slot:hover { transform: translateY(-4px) rotate(0deg); z-index: 40 !important; }
 .desk .tray .hand .cards:not(.grid) > .slot .card { box-shadow: -3px 2px 6px #0009; }
 /* the small Tavern on the right */
-.desk .dside.dtav { gap: 8px; background: radial-gradient(90% 40% at 50% 0%, #f0a24a33, transparent 70%), #0d0906d9; border-color: #f0a24a40;
-  --text: #f8ecd6; --dim: #d9bf98; --line: #8a623866; color: var(--text); }
+.desk .dside.dtav { gap: 8px; background: radial-gradient(90% 40% at 50% 0%, var(--tv-f0a24a33, #f0a24a33), transparent 70%), var(--tv-0d0906d9, #0d0906d9); border-color: var(--tv-f0a24a40, #f0a24a40);
+  --text: var(--tv-f8ecd6, #f8ecd6); --dim: var(--tv-d9bf98, #d9bf98); --line: var(--tv-8a623866, #8a623866); color: var(--text); }
 .desk .dtavhead { display: flex; align-items: center; gap: 8px; }
-.desk .dtavhead .dhead { color: #f6d79a; font-size: 12px; }
+.desk .dtavhead .dhead { color: var(--tv-f6d79a, #f6d79a); font-size: 12px; }
 .desk .dtavhead .tavcount { flex: 1; font-size: 12px; color: var(--dim); }
 .desk .dtav .tavwrap { flex: 1; min-height: 0; height: auto; margin: 0; }
-.desk .dtav .tavlist { padding: 6px 8px; border-radius: 12px; background: #0d0906eb; border: 1px solid #f0a24a40; }
+.desk .dtav .tavlist { padding: 6px 8px; border-radius: 12px; background: var(--tv-0d0906eb, #0d0906eb); border: 1px solid var(--tv-f0a24a40, #f0a24a40); }
 .desk .dtav .tmsg { gap: 7px; padding: 4px 0; }
 .desk .dtav .ttext { font-size: 13.5px; }
 .desk .dtav .thead { font-size: 13px; }
@@ -1591,18 +1591,18 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 /* ---------- Dec 9: the Tavern beside the desktop board keeps its width. Folded it is the title and three buttons;
    Pull up a stool drops the chat down below them ---------- */
 .desk .dside.dtav.dshut { height: auto; }
-.desk .dtav .dtitle { text-align: center; font: 900 20px var(--display); color: #f6d79a; letter-spacing: .5px; padding: 2px 0 4px; }
+.desk .dtav .dtitle { text-align: center; font: 900 20px var(--display); color: var(--tv-f6d79a, #f6d79a); letter-spacing: .5px; padding: 2px 0 4px; }
 .desk .dtav .dtitle small { display: block; font: 600 11px var(--font); color: var(--dim); letter-spacing: 0; margin-top: 2px; }
 .desk .dtbtns { display: flex; flex-direction: column; gap: 8px; }
 .desk .dtb { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 14px;
-  border-radius: 12px; background: #00000059; border: 1px solid #f0a24a66; color: #f8ecd6; font: 800 15px var(--font); cursor: pointer; }
-.desk .dtb:hover { border-color: var(--gold); background: #f0a24a1f; }
-.desk .dtb.dtbeer { background: linear-gradient(#f0c24a, #d9a12e); border-color: #f6d79a; color: #3b2304; }
+  border-radius: 12px; background: #00000059; border: 1px solid var(--tv-f0a24a66, #f0a24a66); color: var(--tv-f8ecd6, #f8ecd6); font: 800 15px var(--font); cursor: pointer; }
+.desk .dtb:hover { border-color: var(--gold); background: var(--tv-f0a24a1f, #f0a24a1f); }
+.desk .dtb.dtbeer { background: linear-gradient(#f0c24a, #d9a12e); border-color: var(--tv-f6d79a, #f6d79a); color: #3b2304; }
 .desk .dtb.dtbeer:hover { filter: brightness(1.06); }
 .desk .dtb .barmug { font-size: 26px; }
 .desk .dtb .dti { font-size: 22px; line-height: 1; }
 .desk .dtb.dtmus:not(.on) .dti { opacity: .55; filter: grayscale(.6); }
-.desk .dtb.dtmus.on { border-color: #f0a24a; }
+.desk .dtb.dtmus.on { border-color: var(--tv-f0a24a, #f0a24a); }
 .desk .dtb .stic { display: block; flex: none; }
 .desk .dtb.dtstool.on { color: var(--dim); }
 .desk .dtb .dot { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #c0392b; color: #fff; font: 800 11px/18px Inter, sans-serif; font-style: normal; text-align: center; }
@@ -1647,8 +1647,8 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .tavdesk .tavmm { font: 800 11px var(--font); letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim); margin: 2px 4px 6px; }
 .tavdesk .tavbtns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .tavdesk .tavbig { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; padding: 6px 14px; border-radius: 14px;
-  background: #0d0906d9; border: 1px solid #f0a24a66; color: #f8ecd6; font: 800 16px var(--font); cursor: pointer; }
-.tavdesk .tavbig:hover { border-color: var(--gold); background: #f0a24a1f; }
+  background: var(--tv-0d0906d9, #0d0906d9); border: 1px solid var(--tv-f0a24a66, #f0a24a66); color: var(--tv-f8ecd6, #f8ecd6); font: 800 16px var(--font); cursor: pointer; }
+.tavdesk .tavbig:hover { border-color: var(--gold); background: var(--tv-f0a24a1f, #f0a24a1f); }
 .tavdesk .tavbig .dti { font-size: 22px; line-height: 1; }
 .tavdesk .tavmusbig:not(.on) .dti { opacity: .55; filter: grayscale(.6); }
 .tavdesk .tavhow { align-self: center; font-size: 12px; color: var(--dim); margin-top: 2px; }
@@ -1674,30 +1674,30 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .tavern .tev, .tavern .tev.tduel { text-align: right; padding-right: 10px; }
 
 /* ---------- Dec 9: phone Tavern: (Matchmaking Lobby) under the title, Buy a Draught under the gauntlet ---------- */
-.tavttl .tavsub { display: block; margin-top: 2px; font: 700 12px Inter, sans-serif; letter-spacing: .4px; color: var(--dim, #d9bf98); text-shadow: none; }
-.tshead .tavsub { font: 700 12px Inter, sans-serif; color: var(--dim, #d9bf98); }
+.tavttl .tavsub { display: block; margin-top: 2px; font: 700 12px Inter, sans-serif; letter-spacing: .4px; color: var(--dim, var(--tv-d9bf98, #d9bf98)); text-shadow: none; }
+.tshead .tavsub { font: 700 12px Inter, sans-serif; color: var(--dim, var(--tv-d9bf98, #d9bf98)); }
 
 /* Dec 9: the wallet: the word Wallet before your coins where there's room, a money bag where it's tight */
-.wlab { font-weight: 700; color: var(--dim, #d9bf98); margin-right: 2px; }
+.wlab { font-weight: 700; color: var(--dim, var(--tv-d9bf98, #d9bf98)); margin-right: 2px; }
 .wbag { margin-right: 1px; }
 
 /* Tavern reactions (Dec 9): like, dislike, heart and draught. Chips with counts under a message (yours lit gold);
    the four to pick from open under a tapped message, and float at its top right while the pointer is over it */
 .tavern .tmsg { position: relative; }
 .tavern .treacts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
-.tavern .trx { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; border: 1px solid #f0a24a40; background: #ffffff0f; color: var(--text); font: 700 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tavern .trx { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--tv-f0a24a40, #f0a24a40); background: #ffffff0f; color: var(--text); font: 700 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tavern .trx .emo { width: 15px; height: 15px; vertical-align: 0; }
 .tavern .trx b { font-weight: 800; }
-.tavern .trx.on { border-color: var(--gold); background: #f0a24a2e; color: #fff4e0; box-shadow: 0 0 8px #f0a24a40; }
+.tavern .trx.on { border-color: var(--gold); background: var(--tv-f0a24a2e, #f0a24a2e); color: var(--tv-fff4e0, #fff4e0); box-shadow: 0 0 8px var(--tv-f0a24a40, #f0a24a40); }
 .tavern .trx:disabled { cursor: default; }
 .tavern .trx.tradd { width: 26px; padding: 0; justify-content: center; color: var(--dim); font-size: 15px; font-weight: 600; }
-.tavern .rxbar { display: none; gap: 4px; margin-top: 6px; padding: 4px; width: max-content; border-radius: 22px; background: #1b120ae6; border: 1px solid #f0a24a59; box-shadow: 0 4px 16px #000a; }
+.tavern .rxbar { display: none; gap: 4px; margin-top: 6px; padding: 4px; width: max-content; border-radius: 22px; background: var(--tv-1b120ae6, #1b120ae6); border: 1px solid var(--tv-f0a24a59, #f0a24a59); box-shadow: 0 4px 16px #000a; }
 .tavern .tmsg.rxpick .rxbar { display: flex; animation: rxpop .14s ease-out; }
 .tavern .rxb { width: 40px; height: 36px; border: 0; border-radius: 18px; background: none; cursor: pointer; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .1s; }
 .tavern .rxb .emo { width: 24px; height: 24px; vertical-align: middle; }
-.tavern .rxb.on { background: #f0a24a33; }
+.tavern .rxb.on { background: var(--tv-f0a24a33, #f0a24a33); }
 .tavern .rxb:active { transform: scale(1.25); }
-.tavern .tmsg.rxpick .ttext { color: #fff4e0; }
+.tavern .tmsg.rxpick .ttext { color: var(--tv-fff4e0, #fff4e0); }
 .tavern .tmsg .ttext { cursor: pointer; }
 @keyframes rxpop { from { opacity: 0; transform: translateY(-3px) scale(.95); } to { opacity: 1; transform: none; } }
 @media (hover: hover) {
@@ -1774,7 +1774,7 @@ html.desk #app:has(> .tabbar.ingame) .dmain { min-height: calc(100dvh - 73px); }
    The logo, tabs and your name stay in the same 1280px box; only the background (drawn by ::after) is wider,
    so the bar has no corners to sit short of the wider game board and Tavern. */
 .desk .tabbar { --barbg: color-mix(in srgb, var(--bg) 94%, transparent); --barline: var(--line); }
-.desk #app:has(.tavroom) .tabbar { --barbg: #0d0906f2; --barline: #f0a24a40; }
+.desk #app:has(.tavroom) .tabbar { --barbg: var(--tv-0d0906f2, #0d0906f2); --barline: var(--tv-f0a24a40, #f0a24a40); }
 .desk .tabbar, .desk .tabbar.ingame, .desk #app:has(.tavroom) .tabbar { background: none; backdrop-filter: none; box-shadow: none; border-bottom-color: transparent; }
 .desk .tabbar::after { content: ''; position: absolute; z-index: -1; top: 0; bottom: -1px; left: 50%; width: 100vw; transform: translateX(-50%); pointer-events: none;
   background: var(--barbg); backdrop-filter: blur(8px); border-bottom: 1px solid var(--barline); box-shadow: 0 6px 16px #00000033;
@@ -1822,10 +1822,9 @@ html.desk #app:has(> .tabbar.ingame) .dgame { padding-left: calc(max(-24px, 50% 
 .desk .tray .hand .cards:not(.grid) > .slot { flex: 0 1 34px; min-width: 16px; }
 .desk .tray .hand .cards:not(.grid) > .slot:last-child { flex: 0 0 55px; }
 
-/* ---------- decks (Dec 14): the Space Bar deck on the profile, in the challenge sheets and in the character list ---------- */
+/* ---------- decks (Dec 14): the Space Bar deck in the challenge sheets and in the character list ---------- */
 .themes.decks .opt { flex: 1; }
 .themes.decks .opt small { font-weight: 600; }
-.deckrow .deckico { flex: none !important; font-size: 28px; line-height: 1; width: 30px; text-align: center; }
 .deckfaces { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
 .deckfaces span { font-size: 38px; line-height: 1; }
 .decktabs { margin: 0 0 12px; }
@@ -1959,10 +1958,10 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 
 /* @mentions (Dec 16): the list over the message box, and the names in a message. Every Tavern, phone and computer */
 .tavern .tavdock, .dtav .tavdock { position: relative; }
-.tavat { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 6; padding: 4px; border-radius: 14px; background: #1b120a; border: 1px solid #f0a24a8c; box-shadow: 0 6px 22px #000c; }
+.tavat { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 6; padding: 4px; border-radius: 14px; background: var(--tv-1b120a, #1b120a); border: 1px solid var(--tv-f0a24a8c, #f0a24a8c); box-shadow: 0 6px 22px #000c; }
 .tavat.hidden { display: none; }
 .atrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 5px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 700 15px Inter, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
-.atrow.on { background: #f0a24a33; }
+.atrow.on { background: var(--tv-f0a24a33, #f0a24a33); }
 .desk .atrow { min-height: 36px; font-size: 14px; }
 .tavern .tat { color: var(--gold); font-weight: 800; cursor: pointer; }
 .tavern .tat.me { background: #f2c14e33; border-radius: 5px; padding: 0 3px; }
@@ -1972,7 +1971,7 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
    title, your messages in gold on the right, everyone else's on the left, drink orders as one small centered line, and
    while you type everything above the chat steps aside. Computers keep their own layout. */
 .tavmidt { min-width: 0; }
-.tavhn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 2px 10px 4px; border: 0; background: none; color: #d9b98a; font: 600 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; position: relative; }
+.tavhn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 2px 10px 4px; border: 0; background: none; color: var(--tv-d9b98a, #d9b98a); font: 600 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; position: relative; }
 .tavhn::after { content: ''; position: absolute; inset: -22px -6px -6px; } /* a bigger target: the title counts too */
 .tavhn i { width: 7px; height: 7px; border-radius: 50%; background: #5fd068; }
 html:not(.desk) .tavtop.solo { padding-bottom: 6px; }
@@ -1981,11 +1980,11 @@ html:not(.desk) .tavern .gauntbtn { min-height: 48px; padding: 5px 14px; }
 html:not(.desk) .tavern .gauntbtn span { font-size: 16.5px; }
 html:not(.desk) .tavern .gauntbtn small { display: none; }
 html:not(.desk) .tavern .gauntbtn .gaunt { width: 32px; height: 32px; }
-html:not(.desk) .tavern .tavlist { border: 0; border-radius: 14px; padding: 8px; background: #0d090699; box-shadow: none; }
+html:not(.desk) .tavern .tavlist { border: 0; border-radius: 14px; padding: 8px; background: var(--tv-0d090699, #0d090699); box-shadow: none; }
 html:not(.desk) .tavern .tmsg { padding: 4px 0; max-width: 88%; align-self: flex-start; }
 html:not(.desk) .tavern .tmsg.cont { padding-top: 0; }
 html:not(.desk) .tavern .tmsg .thead { margin: 0 0 3px 2px; font-size: 13px; }
-html:not(.desk) .tavern .tmsg .ttext { display: inline-block; padding: 8px 12px; border-radius: 5px 17px 17px 17px; background: #3a2717; font-size: 16px; text-align: left; }
+html:not(.desk) .tavern .tmsg .ttext { display: inline-block; padding: 8px 12px; border-radius: 5px 17px 17px 17px; background: var(--tv-3a2717, #3a2717); font-size: 16px; text-align: left; }
 html:not(.desk) .tavern .tmsg.cont .ttext { border-radius: 17px; }
 html:not(.desk) .tavern .tmsg.atme .ttext { box-shadow: 0 0 0 1.5px var(--gold); }
 html:not(.desk) .tavern .tmsg.mine { align-self: flex-end; }
@@ -2000,27 +1999,27 @@ html:not(.desk) .tavroom:has(#tavin:focus) > .tavtop, html:not(.desk) .tavroom:h
 html:not(.desk) .tavroom:has(#tavin:focus) > .tavwrap { margin-top: calc(8px + env(safe-area-inset-top)); }
 
 /* The Tavern Keeper's nightly word on the tournament (Dec 16): one wide card in the chat, on phones and computers */
-.tavern .tkeep { margin: 8px 0; padding: 12px 14px; border-radius: 16px; border: 1.5px solid #f2c14e99; background: linear-gradient(#4a2410f2, #2a150af2); position: relative; }
+.tavern .tkeep { margin: 8px 0; padding: 12px 14px; border-radius: 16px; border: 1.5px solid #f2c14e99; background: linear-gradient(var(--tv-4a2410f2, #4a2410f2), var(--tv-2a150af2, #2a150af2)); position: relative; }
 .tkhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .tkhead > span:nth-child(2) { flex: 1; min-width: 0; }
-.tkhead b { display: block; font: 900 17px var(--display); color: #f6d79a; }
-.tkhead small { display: block; font-size: 12px; color: #d9b98a; }
-.tkface { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #0d0906; border: 1px solid #f0a24a80; font-size: 22px; }
+.tkhead b { display: block; font: 900 17px var(--display); color: var(--tv-f6d79a, #f6d79a); }
+.tkhead small { display: block; font-size: 12px; color: var(--tv-d9b98a, #d9b98a); }
+.tkface { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--tv-0d0906, #0d0906); border: 1px solid var(--tv-f0a24a80, #f0a24a80); font-size: 22px; }
 .tkface .emo { width: 26px; height: 26px; vertical-align: 0; }
 .tavern .tkeep .ttext { font-size: 15px; line-height: 1.42; cursor: pointer; }
 .tkeep p { margin: 0 0 9px; color: inherit; }
 .tkeep p:last-child { margin-bottom: 0; }
 .tkeep .tname { color: var(--gold); }
 .tkeep .tkm { margin: 0 0 10px; padding: 0; list-style: none; }
-.tkeep .tkm li { padding: 5px 0; border-bottom: 1px solid #f0a24a2e; }
+.tkeep .tkm li { padding: 5px 0; border-bottom: 1px solid var(--tv-f0a24a2e, #f0a24a2e); }
 .tkeep .tkm li:last-child { border-bottom: 0; }
-.tkeep .tknext b:first-child { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #d9b98a; }
+.tkeep .tknext b:first-child { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--tv-d9b98a, #d9b98a); }
 .tkeep .tknext b.tname { display: inline; font-size: inherit; text-transform: none; letter-spacing: 0; color: var(--gold); }
-.tkstats { margin: 0 0 9px; padding: 8px 10px; border-radius: 10px; background: #0d090680; }
+.tkstats { margin: 0 0 9px; padding: 8px 10px; border-radius: 10px; background: var(--tv-0d090680, #0d090680); }
 .tkstats div { display: flex; gap: 10px; padding: 2px 0; font-size: 13.5px; }
-.tkstats dt { flex: 0 0 104px; color: #d9b98a; }
+.tkstats dt { flex: 0 0 104px; color: var(--tv-d9b98a, #d9b98a); }
 .tkstats dd { margin: 0; flex: 1; min-width: 0; }
-.tkcrown { font-weight: 700; color: #f6d79a; }
+.tkcrown { font-weight: 700; color: var(--tv-f6d79a, #f6d79a); }
 .tavern .tkeep.rxpick .rxbar { display: flex; }
 .dtav .tkstats div { display: block; }
 .hrow .hat { display: block; font-size: 11.5px; font-weight: 500; color: var(--dim); }
@@ -2145,8 +2144,8 @@ html.gifting, html.gifting body { overflow: hidden; }
 .crepb span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--dim); }
 .crepx { flex: none; width: 34px; height: 34px; border: 0; background: none; color: var(--dim); font-size: 15px; cursor: pointer; }
 @keyframes crepin { from { opacity: 0; transform: translateY(8px); } }
-.tavern .cbox, .dtav .cbox { background: #0d0906eb; border-color: #f0a24a59; }
-.tavern .cbox:focus-within, .dtav .cbox:focus-within { border-color: #f0a24a; box-shadow: 0 0 12px #f0a24a66; }
+.tavern .cbox, .dtav .cbox { background: var(--tv-0d0906eb, #0d0906eb); border-color: var(--tv-f0a24a59, #f0a24a59); }
+.tavern .cbox:focus-within, .dtav .cbox:focus-within { border-color: var(--tv-f0a24a, #f0a24a); box-shadow: 0 0 12px var(--tv-f0a24a66, #f0a24a66); }
 
 /* phones: the game chat is a panel that fills the space above the keyboard */
 .sheet:has(.cpanel) { top: var(--cpy, 0px); bottom: auto; height: var(--cph, 100dvh); }
@@ -2194,10 +2193,10 @@ html .tmsg.pend:not(.tail) .cstat.going, html .cmsg.pend:not(.tail) .cstat.going
 /* hold a message: the reactions, then Reply and Copy. Swipe it: the arrow */
 .cacts { display: none; gap: 6px; margin-top: 6px; }
 html:not(.desk) .rxpick > .cacts, html:not(.desk) .tmsg.rxpick .cacts { display: flex; animation: rxpop .14s ease-out; }
-.cacts button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 18px; background: #1b120ae6; color: #fff4e0; font: 700 13px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
+.cacts button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--tv-1b120ae6, #1b120ae6); color: var(--tv-fff4e0, #fff4e0); font: 700 13px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
 html:not(.desk) .crpl { display: none; }
 .desk .chatlist .crpl { color: #9a6a1c; }
-.desk .tavern .crpl, .desk .dtav .crpl { color: #f8ecd6; }
+.desk .tavern .crpl, .desk .dtav .crpl { color: var(--tv-f8ecd6, #f8ecd6); }
 .desk .crpl { display: inline-grid; place-items: center; }
 .desk .dmid .chatlist .cl .crpl svg { width: 12px; height: 12px; }
 html:not(.desk) .cmsg[data-cm], html:not(.desk) .tmsg[data-id] { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .22s cubic-bezier(.3, 1.3, .5, 1); position: relative; }
@@ -2275,3 +2274,20 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .svlearn { display: flex; gap: 8px; margin: 6px 0; }
 .svlearn button { flex: 1; min-height: 44px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font-weight: 700; font-size: 14px; }
 .svlearn button.on { border-color: var(--gold); color: var(--gold); }
+
+/* ---------- the Tavern as the Space Bar (Dec 22), for a player on the Space sky table (cosmic() in app.js) ----------
+   The Tavern's own colors above are written var(--tv-<color>, <color>): nothing sets them except here, so every other table
+   keeps the Tavern exactly as it was, and here each amber or brown has its counterpart in blue and violet. */
+[data-theme="felt"][data-felt="space"] { --tv-0d0906: #0a0820; --tv-0d090680: #0a082080; --tv-0d090699: #0a082099; --tv-0d0906aa: #0a0820aa; --tv-0d0906c7: #0a0820c7; --tv-0d0906d9: #0a0820d9; --tv-0d0906eb: #0a0820eb; --tv-0d0906f2: #0a0820f2; --tv-170c05: #090820; --tv-170c0500: #09082000; --tv-170c05f5: #090820f5; --tv-1a0e08e6: #100d2ce6; --tv-1b120a: #100d2c; --tv-1b120ae6: #100d2ce6; --tv-24130af5: #14123af5; --tv-2a0d0ce6: #150a35e6; --tv-2a150af2: #140f3af2; --tv-33200f: #1a1740; --tv-3a2717: #262257; --tv-4a2410f2: #2a2068f2; --tv-5e1219: #3a1470; --tv-5e121944: #3a147044; --tv-5e1219e6: #3a1470e6; --tv-8a623866: #5a54b066; --tv-9b2230: #8a3cc8; --tv-9b223044: #8a3cc844; --tv-d9b98a: #a9b4ec; --tv-d9bf98: #bdbbe6; --tv-f0a24a: #8fb4ff; --tv-f0a24a1f: #8fb4ff1f; --tv-f0a24a2e: #8fb4ff2e; --tv-f0a24a33: #8fb4ff33; --tv-f0a24a40: #8fb4ff40; --tv-f0a24a4d: #8fb4ff4d; --tv-f0a24a59: #8fb4ff59; --tv-f0a24a66: #8fb4ff66; --tv-f0a24a73: #8fb4ff73; --tv-f0a24a80: #8fb4ff80; --tv-f0a24a88: #8fb4ff88; --tv-f0a24a8c: #8fb4ff8c; --tv-f0a24a99: #8fb4ff99; --tv-f0a24acc: #8fb4ffcc; --tv-f2d69a: #d8ccff; --tv-f6d79a: #bfe6ff; --tv-f8ecd6: #f2f1ff; --tv-fff4e0: #f4f2ff; }
+[data-felt="space"] .lobby.tavern, [data-felt="space"] .tavern.tsheet, [data-felt="space"] .dtav, [data-felt="space"]:has(.tavroom) .sheet-panel, [data-felt="space"] .sheet-panel:has(.bmenu) { --gold: #8fd8ff; --on-gold: #0b0a24; }
+html[data-theme="felt"][data-felt="space"]:has(.lobby.tavern), [data-theme="felt"][data-felt="space"] .sheet-panel:has(> .tsheet) {
+  --line: #5a54b066; background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 120'%3E%3Cdefs%3E%3CradialGradient id='a' cx='.35' cy='.3' r='.8'%3E%3Cstop stop-color='%23ffc4ec'/%3E%3Cstop offset='.5' stop-color='%23b04ad0'/%3E%3Cstop offset='1' stop-color='%23331266'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg transform='rotate(-16 100 60)'%3E%3Cellipse cx='100' cy='60' rx='88' ry='17' fill='none' stroke='%238fd8ff' stroke-opacity='.6' stroke-width='5'/%3E%3Ccircle cx='100' cy='60' r='42' fill='url(%23a)'/%3E%3Cpath d='M12 60a88 17 0 0 0 176 0' fill='none' stroke='%23bfe6ff' stroke-opacity='.9' stroke-width='5'/%3E%3C/g%3E%3C/svg%3E") calc(100% + 52px) 122px / 210px auto no-repeat,
+  radial-gradient(70% 40% at 50% 26%, #d048d873, #6a2cc83d 45%, transparent 72%),
+  radial-gradient(70% 40% at 12% 70%, #2a6cff52, transparent 70%),
+  var(--fuzz), linear-gradient(170deg, #0a0a2a, #0c0922 55%, #1a0c3c), #0b0a24; background-attachment: fixed; }
+[data-felt="space"] .sheet-panel:has(> .tsheet) { background-attachment: scroll; }
+[data-felt="space"] .tavttl, [data-felt="space"] .dtav .dtitle, [data-felt="space"] .tshead h3 { color: #ffe6fb; text-shadow: 0 0 4px #ff6ae0, 0 0 14px #ff3cc8cc, 0 0 30px #a03cffaa; } /* a neon sign */
+[data-felt="space"] .tavern .gauntbtn { background: linear-gradient(180deg, #7a2cc8, #34106c); box-shadow: 0 0 18px #a04cff80, 0 4px 14px #0009; }
+html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
+.decktabs .opt small, .bdecks .opt small { display: block; font-weight: 600; }
