@@ -1001,12 +1001,10 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .coinpill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
   color: var(--gold); font: 800 15px Inter, sans-serif; cursor: pointer; }
 .btn.newduel { padding: 16px; font-size: 18px; margin: 8px 0 4px; }
-/* Visit the Arcade (Dec 12): a black button, always the last thing on the Games tab */
-.btn.arcbtn { background: #000; color: #fff; border: 1px solid #4a4370; margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.btn.arcbtn:active { transform: scale(.98); }
-/* Teach me to play (Dec 12): opens the walkthrough, sits right above the Arcade button */
+/* Game Info (Dec 23): always the last thing on the Games tab, where Visit the Arcade was */
+.btn.infobtn { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* Teach me to play (Dec 12): opens the walkthrough, above Send feedback and Game Info */
 .btn.teachbtn { margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.btn.teachbtn + .btn.arcbtn { margin-top: 10px; }
 .gsec { text-align: left; margin-top: 18px; }
 .gsec.tsec { margin-top: 12px; }
 .gsec.tsec .btn { margin-top: 0; }
@@ -1245,10 +1243,9 @@ html.desk #app:has(.tabbar) { max-width: 1280px; padding: 0 28px; }
 .desk .ghead { margin: 4px 2px 0; font: 900 22px var(--display); color: var(--gold); }
 .desk .gright .gsec:first-of-type { margin-top: 8px; }
 .desk .gright .gsec .opt { padding: 14px 16px; }
-/* the Arcade button spans both columns, so it is still the lowest thing on the page */
-.desk .gtab .btn.arcbtn { grid-column: 1 / -1; margin-top: 0; }
+/* these buttons span both columns, so they are still the lowest things on the page; 10px apart, not the 32px grid gap */
+.desk .gtab .btn.infobtn { grid-column: 1 / -1; margin-top: -22px; }
 .desk .gtab .btn.teachbtn { grid-column: 1 / -1; margin-top: 0; }
-.desk .gtab .btn.teachbtn + .btn.arcbtn { margin-top: -22px; } /* 10px under Teach me to play, not the 32px grid gap */
 
 /* desktop Tavern: who's here on the left, the chat in the middle, the open duels on the right */
 /* same 1280px box as the menu bar and the other pages, so Who's here starts right under the M of Motley52 (Dec 15; was 1400px) */
@@ -2167,9 +2164,7 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .fbknew { font-style: normal; font-size: 11px; font-weight: 800; color: var(--gold); }
 
 .btn.fbbtn { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.btn.fbbtn + .btn.arcbtn { margin-top: 10px; }
 .desk .gtab .btn.fbbtn { grid-column: 1 / -1; margin-top: -22px; }
-.desk .gtab .btn.fbbtn + .btn.arcbtn { margin-top: -22px; }
 .fbkst { color: var(--gold); letter-spacing: 1px; } .fbkst u { text-decoration: none; opacity: .3; }
 .fbkbars { display: grid; grid-template-columns: auto 1fr auto; gap: 5px 10px; align-items: center; font-size: 13px; margin: 6px 0 4px; }
 .fbkbars i { height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--gold) 20%, transparent); overflow: hidden; }
@@ -2272,11 +2267,13 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 .ycrest { flex: none; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; border-radius: 12px; touch-action: manipulation; } .ycrest:active { transform: scale(.95); }
 .youtab .yfriends { margin-top: 10px; } .frback { display: block; padding: 10px 0; text-align: left; } .frttl { margin: 2px 0 12px; text-align: left; font-family: var(--display); font-size: 24px; }
 
-/* the Ranks page (Dec 23): three big tabs, then a row of words with a line under the open one */
-.rsecs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
-.rsecs .opt { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 13px 6px; text-align: center; font: 800 17px/1.15 var(--display); }
-.rsecs .opt i { flex: none; font-style: normal; line-height: 1; }
-html:not(.desk) .rsecs .opt { flex-direction: column; justify-content: flex-start; gap: 5px; padding: 10px 4px; font-size: 14px; } html:not(.desk) .rsecs .opt i { font-size: 20px; }
+/* the leaderboard's two tabs (Dec 23): the year and the month */
+.rsecs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+.rsecs .opt { margin: 0; padding: 13px 6px; text-align: center; font: 800 17px/1.15 var(--display); }
+/* the Game Info page (Dec 23): a way back to Games, four tabs, then the page */
+.infotop { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0 0 4px; }
+.infotop .link { justify-self: start; min-height: 44px; margin: 0; padding: 8px 8px 8px 0; } .infotop h1 { margin: 0; font: 900 24px/1.2 var(--display); }
+.learnpage { max-width: 460px; margin: 0 auto; text-align: left; } .learnpage h3 { margin: 6px 0 10px; font-size: 22px; }
 .utabs { display: flex; justify-content: center; gap: 8px; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
 .utabs button { min-height: 44px; margin: 0 0 -1px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--dim); font: 700 14px/1.2 Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
 html:not(.desk) .utabs { gap: 0; } html:not(.desk) .utabs button { padding: 8px 10px; font-size: 13.5px; white-space: nowrap; }
