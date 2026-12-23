@@ -919,15 +919,6 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
   background: linear-gradient(var(--tv-24130af5, #24130af5), var(--tv-170c05f5, #170c05f5)); border-top-color: var(--tv-f0a24a88, #f0a24a88); box-shadow: 0 -6px 40px var(--tv-f0a24a40, #f0a24a40); color: var(--text); }
 .tavern .tev + .tev { border-top: 0; }
 .btn.beerbtn small { display: inline; }
-/* the gauntlet (Dec 8): a full-width button above the chat, the gold glove on the right */
-.tavern .gauntbtn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 10px 8px 16px; border-radius: 14px;
-  border: 1.5px solid var(--gold); background: linear-gradient(180deg, var(--tv-9b2230, #9b2230), var(--tv-5e1219, #5e1219)); color: var(--tv-fff4e0, #fff4e0); text-align: left; cursor: pointer; touch-action: manipulation;
-  box-shadow: 0 0 0 1px #0008, 0 0 18px #f2c14e40; }
-.tavern .gauntbtn span { font: 800 17px Inter, sans-serif; letter-spacing: .2px; }
-.tavern .gauntbtn small { display: block; font: 600 12px Inter, sans-serif; color: var(--tv-f2d69a, #f2d69a); margin-top: 2px; }
-.tavern .gauntbtn .gaunt { flex: none; width: 42px; height: 42px; filter: drop-shadow(0 2px 3px #0009); }
-.tavern .gauntbtn:active { transform: scale(.98); }
-
 /* ---------- phone lock screen: phones play from the home screen (renderLock in app.js) ---------- */
 .lockscr { max-width: 420px; margin: 0 auto; min-height: calc(100dvh - 24px); padding: 28px 10px 8px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
 .lktop { display: flex; align-items: center; gap: 14px; }
@@ -1697,11 +1688,11 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .dtrow .dtbeer { flex: 1 1 auto; width: auto; min-width: 0; }
 .desk .dtrow .tavmus { flex: none; width: 50px; height: 50px; margin: 0; justify-self: auto; }
 .tavdesk .tavright > .tavmm { margin-top: 16px; }
-.tavdesk .tavright > .duelbox .gauntbtn, .tavdesk .tavright > .duelbox .drow.mine { order: -1; margin-bottom: 4px; }
+.tavdesk .tavright > .duelbox .drow.mine { order: -1; margin-bottom: 4px; }
 .tavdesk .tavright > .tavhow { display: block; margin: 12px auto 0; }
 
 /* Dec 9: the gauntlet (or your own gauntlet row) sits above the open duels on every screen */
-.tavern .duelbox .gauntbtn, .tavern .duelbox .drow.mine { order: -1; }
+.tavern .duelbox .drow.mine { order: -1; }
 
 /* Dec 10: the desktop menu bar holds still between the Tavern and the other pages; only its colors change.
    The page keeps a scrollbar gutter on both sides so a scrolling page and the Tavern (which never scrolls) share one center. */
@@ -1811,22 +1802,12 @@ html.desk #app:has(> .tabbar.ingame) .dgame { padding-left: calc(max(-24px, 50% 
 .decktabs { margin: 0 0 12px; }
 .peekbox .cards.grid { justify-content: center; margin: 14px 0; }
 .pc.small .nm.lw { font-size: 9px; letter-spacing: -.3px; } /* a one-word name too long for a small Bench card (Mothership, Shapeshifter) */
-/* Dec 15: finding a match is what the Tavern is for, so the gauntlet is the first and loudest button in it: on top, bigger,
-   and the only bright one. The draught menu is a round icon beside the fiddle and the Arcade. */
-.tavern .gauntbtn { min-height: 68px; border-width: 2px; border-color: var(--gold); box-shadow: 0 0 18px #d8343a73, 0 4px 14px #0009; }
-.tavern .gauntbtn span { font-size: 19px; }
-.tavern .gauntbtn .gaunt { width: 50px; height: 50px; }
-.tavdesk .tavright > .duelbox .gauntbtn { min-height: 88px; padding: 12px 12px 12px 18px; margin-bottom: 6px; }
-.tavdesk .tavright > .duelbox .gauntbtn span { font-size: 20px; line-height: 1.2; }
-.tavdesk .tavright > .duelbox .gauntbtn small { margin-top: 5px; }
-.tavdesk .tavright > .duelbox .gauntbtn .gaunt { width: 56px; height: 56px; }
 .tavdesk .tavright > .duelbox { overflow: visible; }
 .tavdesk .tavright { padding: 0; overflow-x: visible; }
 .tavdesk .tavicons { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
 .tavdesk .tavicons .tavmus { width: 50px; height: 50px; margin: 0; }
 .tavmus.tavdra { justify-self: start; opacity: 1; }
-.tshead .tavdra { flex: none; }
-.tshead:has(.tavdra) { margin-bottom: 8px; }
+.tshead { margin-bottom: 8px; }
 
 /* Christmas table (December 16 through 25, the days the Christmas deck is dealt): red felt, with snow falling between
    the felt and the cards. Three sheets of flakes slide down at different speeds; each one moves exactly one tile, so it loops.
@@ -1957,10 +1938,6 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .tavhn i { width: 7px; height: 7px; border-radius: 50%; background: #5fd068; }
 html:not(.desk) .tavtop.solo { padding-bottom: 6px; }
 html:not(.desk) .tavtop.solo .tavttl { font-size: 20px; line-height: 1.1; }
-html:not(.desk) .tavern .gauntbtn { min-height: 48px; padding: 5px 14px; }
-html:not(.desk) .tavern .gauntbtn span { font-size: 16.5px; }
-html:not(.desk) .tavern .gauntbtn small { display: none; }
-html:not(.desk) .tavern .gauntbtn .gaunt { width: 32px; height: 32px; }
 html:not(.desk) .tavern .tavlist { border: 0; border-radius: 14px; padding: 8px; background: var(--tv-0d090699, #0d090699); box-shadow: none; }
 html:not(.desk) .tavern .tmsg { padding: 4px 0; max-width: 88%; align-self: flex-start; }
 html:not(.desk) .tavern .tmsg.cont { padding-top: 0; }
@@ -2251,7 +2228,6 @@ html[data-theme="felt"][data-felt="space"]:has(.lobby.tavern), [data-theme="felt
   var(--fuzz), linear-gradient(170deg, #0a0a2a, #0c0922 55%, #1a0c3c), #0b0a24; background-attachment: fixed; }
 [data-felt="space"] .sheet-panel:has(> .tsheet) { background-attachment: scroll; }
 [data-felt="space"] .tavttl, [data-felt="space"] .dtav .dtitle, [data-felt="space"] .tshead h3 { color: #ffe6fb; text-shadow: 0 0 4px #ff6ae0, 0 0 14px #ff3cc8cc, 0 0 30px #a03cffaa; } /* a neon sign */
-[data-felt="space"] .tavern .gauntbtn { background: linear-gradient(180deg, #7a2cc8, #34106c); box-shadow: 0 0 18px #a04cff80, 0 4px 14px #0009; }
 html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
 .decktabs .opt small, .bdecks .opt small { display: block; font-weight: 600; }
 .tros.decksh .tro { font-size: 58px; }
@@ -2316,3 +2292,16 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 .lbprize span { display: flex; flex: none; align-items: flex-end; }
 .lbprize .emo { width: 46px; height: 46px; }
 .lbprize .emo + .emo { width: 34px; height: 34px; margin-left: -7px; }
+
+/* the Tavern's three buttons (Dec 23): the poker table across, then a draught and the Arcade, every one the same height */
+.tavern .tavacts { order: -2; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6px; }
+.tavern .tavacts .pokbtn { order: 0; grid-column: 1 / -1; min-height: 52px; }
+.tavern .tavact { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 6px 8px; border-radius: 14px; border: 1.5px solid var(--gold); color: var(--tv-fff4e0, #fff4e0); font: 800 14px/1.15 Inter, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
+.tavern .pokbtn + .tavact:last-child { grid-column: 1 / -1; }
+.tavern .tavact.drink { background: linear-gradient(180deg, var(--tv-9b2230, #9b2230), var(--tv-5e1219, #5e1219)); }
+.tavern .tavact.arcade { background: linear-gradient(180deg, #4b2a8c, #271153); }
+.tavern .tavact:active, .tavern .pokbtn:active { transform: scale(.98); }
+.tavern .tavact .pcoins { flex: none; width: 38px; height: 38px; filter: drop-shadow(0 2px 3px #0008); }
+.tavtop.solo { grid-template-columns: 86px 1fr 86px; }
+.tavtop .tavback { padding: 8px 10px; white-space: nowrap; }
+.tavroom .duelbox { max-height: 38%; }

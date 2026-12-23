@@ -9,7 +9,7 @@ import glob, io, os, sys
 from PIL import Image
 from playwright.sync_api import sync_playwright
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/emoji/'
-names = sorted(f[len(root):-4] for k in ('trophy-*', 'badge-*', 'deck-*', 'coin-stack', 'sa-missile', 'beer/*') for f in glob.glob(root + k + '.svg'))
+names = sorted(f[len(root):-4] for k in ('trophy-*', 'badge-*', 'deck-*', 'coin-stack', 'arcade-cabinet', 'sa-missile', 'beer/*') for f in glob.glob(root + k + '.svg'))
 names = [n for n in names if n != 'trophy-sign-options' and (not sys.argv[1:] or n in sys.argv[1:])]
 S, BIG = 216, 660
 with sync_playwright() as p:
