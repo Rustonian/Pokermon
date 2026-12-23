@@ -134,10 +134,17 @@ def coal():
     del METALS['coal'], SOURCES['coal']
     svg = re.sub(r'fill="#08080b"( d="M9\.6 23\.6)', r'fill="#4a3a18"\1', svg)
     svg = svg.replace('translate(4.6 -.4)', 'translate(4.6 .75)')  # down onto the stand
-    # a brass plate, bigger than the other trophies' so the number has room, with '26 engraved in black
-    svg = re.sub(r'<rect x="11\.5"[^>]*rx="\.6"[^>]*/>', '<rect x="10.4" y="26.35" width="11.2" height="4.3" rx=".7" fill="#e0b84a"/>', svg)
-    svg = re.sub(r'<rect x="11\.5"[^>]*rx="\.4"[^>]*/>', '<rect x="10.4" y="26.35" width="11.2" height=".7" rx=".35" fill="#fff0b0"/>', svg)
-    return svg.replace('</svg>', '<path d="%s" transform="translate(16 28.8) scale(.54) translate(-17.2 -11.45)" fill="none" stroke="#1a1205" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>' % TWENTY_SIX)
+    # the plate stays brass
+    svg = re.sub(r'(rx="\.6" fill=")#33333d', r'\1#e0b84a', svg)
+    svg = re.sub(r'(rx="\.4" fill=")#a9aebd', r'\1#fff0b0', svg)
+
+    # '26 in black, raised off the front face: its shadow falls to the bottom right, the light catches its top left edge
+    def line(dx, dy, color, width, opacity=1):
+        return ('<path d="%s" transform="translate(%.2f %.2f) rotate(-3 17 11.5)" fill="none" stroke="%s" stroke-width="%s" stroke-opacity="%s"'
+                ' stroke-linecap="round" stroke-linejoin="round"/>' % (TWENTY_SIX, dx - .9, dy + 2.05, color, width, opacity))
+    number = [(.34, .38, '#000', 1.15, .28), (.2, .23, '#000', 1.12, .5), (-.09, -.11, '#e6eaf4', 1.06, .6), (.03, .04, '#0b0b0f', 1.08),
+              (0, 0, '#1d1d24', .8), (-.1, -.12, '#6b7082', .3, .55), (-.14, -.16, '#a9aec0', .1, .6)]
+    return svg.replace('</svg>', ''.join(line(*x) for x in number) + '</svg>')
 
 
 open(os.path.join(ROOT, 'trophy-coal.svg'), 'w', encoding='utf8').write(coal())
