@@ -3703,7 +3703,7 @@
   function miniTavWire(k) {
     const box = document.querySelector('#app #tavlist'); if (!box || tav.sheet) return; // only the small one beside the board, never the whole Tavern over it
     if (!tav.feed) { tavernStart(true); beerLoad(); }
-    box.innerHTML = tavListHtml();
+    box.innerHTML = tavListHtml(); tavGlowPaint(box);
     box.scrollTop = k.tavEnd ? box.scrollHeight : k.tavTop;
     box.onclick = tavClick;
     box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = document.querySelector('#app #tavnew'); if (n) n.classList.add('hidden'); } };
@@ -4114,7 +4114,7 @@
     for (const r of rows) if (r && r.id != null) byId.set(r.id, r);
     // messages and everything else are capped apart, so drink orders never push a message out
     const all = [...byId.values()].filter(r => !drinkOld(r, 3 * 6e4)).sort((a, b) => a.id - b.id), says = all.filter(r => r.kind === 'say').slice(-150), rest = all.filter(r => r.kind !== 'say').slice(-100);
-    tav.list = says.concat(rest).sort((a, b) => a.id - b.id);
+    tav.list = [...new Set(says.concat(rest, all.filter(pinSet)))].sort((a, b) => a.id - b.id);
     tavernCrests();
   }
   function tavernLoad() {
@@ -4137,9 +4137,10 @@
   function tavernStart(listen) { // listen: the small Tavern beside a game on a computer reads along without counting you in
     tavernRoom(); tavernTrack(!listen);
     if (!tav.feed && ACCT.tavernFeed) {
-      tav.feed = ACCT.tavernFeed(r => {
+      tav.feed = ACCT.tavernFeed((r, live) => {
         const mine = r.user_id === ACCT.uid(), seen = (tav.list || []).some(x => x.id === r.id);
-        if (mine) CK.known('tav', r.id); else ttype.out(r.user_id);
+        if (mine) CK.known('tav', r.id); else if (live) ttype.out(r.user_id);
+        if (live && !met.has(r.id) && (!atMe(r) || tavOnScreen())) met.set(r.id, Date.now());
         tavernAdd([r]); if (r.kind === 'beer') beerLoad(true); tavernDraw(mine && !seen);
         if (!seen && !mine && r.kind === 'say' && !muted().includes(r.user_id)) SFX.play('say');
       }, id => { if (id != null && tav.list) { tav.list = tav.list.filter(r => r.id !== id); tavernDraw(); } }, rxFeed);
@@ -4164,9 +4165,43 @@
   // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
   // beer orders show only when they're for you, by you, or by someone in your company (friends and foes)
   // a round for the whole Tavern (data.house) shows to everyone, and so do Arcade high scores (Dec 16)
-  // and only for 10 minutes (Dec 16): after that the line leaves the chat. The mug beside the name still drains over 30
-  const DRINK_MS = 10 * 60000;
-  const drinkOld = (r, extra) => r.kind === 'beer' && Date.now() - Date.parse(r.created_at) >= DRINK_MS + (extra || 0);
+  // ---------- talk fades (Ruston, Dec 23) ----------
+  // The Tavern is live chatter, not a log of who said what: a line is clear for its first minute, fades over the next four, and is
+  // gone at five. Drink orders and high scores go the same way. What stays: a message an admin pinned (tavern_pin, section 53 of
+  // schema.sql) and the Tavern Keeper's latest word, both on top, until an admin takes them down or she speaks again.
+  // The clock starts when a line reaches this device live, else when it was posted. A message that @mentions you waits: its clock
+  // starts when you first have the chat on screen, so the red bubble never leads to nothing.
+  // Display only: the database keeps what it kept before (tavern_prune).
+  const FADE_HOLD = 60000, FADE_END = 5 * 60000;
+  const drinkOld = (r, extra) => r.kind === 'beer' && Date.now() - Date.parse(r.created_at) >= 10 * 60000 + (extra || 0); // dropped from memory
+  const met = new Map(); let metFor = null; // line id -> when its clock started here; mentions are kept on the device too
+  const metKey = () => 'pkm-tavmet-' + (ACCT.uid() || '');
+  function metLoad() { if (metFor === ACCT.uid()) return; metFor = ACCT.uid(); Object.entries(store.get(metKey()) || {}).forEach(([k, t]) => met.set(+k, t)); }
+  const unmet = r => { const saw = store.get(sawKey()); return atMe(r) && !met.has(r.id) && saw != null && r.id > saw; };
+  // the mentions now on screen have been seen: start their clocks (before tavSaw moves the marker)
+  function tavMeet() {
+    metLoad(); const now = tav.list.filter(r => r.kind === 'say' && unmet(r)); if (!now.length) return;
+    now.forEach(r => met.set(r.id, Date.now()));
+    const kept = Object.assign(store.get(metKey()) || {}, Object.fromEntries(now.map(r => [r.id, Date.now()])));
+    store.set(metKey(), Object.fromEntries(Object.entries(kept).slice(-60)));
+  }
+  const pinSet = r => !!(r.data && r.data.pin === true);
+  const pinned = r => pinSet(r) || (r.kind === 'keeper' && !(r.data && r.data.pin === false) && !(tav.list || []).some(x => x.kind === 'keeper' && Date.parse(x.created_at) - Date.parse(r.created_at) > 36e5)); // within the hour: a month and a year end together
+  // how strongly a line shows: 1 is clear, 0 is gone
+  function tavGlow(r) {
+    if (r.pend || pinned(r) || tav.pick === r.id) return 1;
+    metLoad(); if (unmet(r)) return 1;
+    const age = Date.now() - (met.get(r.id) || Date.parse(r.created_at));
+    return Math.max(0, Math.min(1, (FADE_END - age) / (FADE_END - FADE_HOLD)));
+  }
+  // set on the lines already drawn, so nothing is rebuilt and no animation runs between steps
+  function tavGlowPaint(box) {
+    const by = new Map((tav.list || []).map(r => [String(r.id), r]));
+    box.querySelectorAll('[data-id]').forEach(el => {
+      const r = by.get(el.dataset.id), g = r ? tavGlow(r) : 1;
+      el.classList.toggle('tfade', g < 1); if (g < 1) el.style.setProperty('--glow', g.toFixed(3)); else el.style.removeProperty('--glow');
+    });
+  }
   const tavShown = r => r.kind === 'say' || r.kind === 'score' || (r.kind === 'keeper' && !!window.MOTLEY_RECAP) || (r.kind === 'beer' && ((r.data && r.data.house) || r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
   // a round (Dec 9): the same draught bought for someone, then for yourself, within 2 minutes, shows as one line.
   // Display only: the two pours stay two rows in the database. Paired before the friends filter, so whoever
@@ -4206,15 +4241,28 @@
   function keeperHtml(r) {
     const t = keeperTell(r); if (!t) return '';
     const x = s => esc(s).replace(/\[\[([^|\]]*)\|([0-9a-f-]{36})\]\]/g, '<b class="tname" data-u="$2" data-n="$1">$1</b>');
-    return `<div class="tkeep" data-k="${r.id}" data-id="${r.id}"><div class="tkhead"><span class="tkface">${cosmic() ? '🛸' : '🍻'}</span><span><b>${barTxt('The Tavern Keeper')}</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
+    return `<div class="tkeep" data-k="${r.id}" data-id="${r.id}">${pinMark(r)}<div class="tkhead"><span class="tkface">${cosmic() ? '🛸' : '🍻'}</span><span><b>${barTxt('The Tavern Keeper')}</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>
       <div class="ttext"><p>${x(t.intro)}</p>${t.matches.length ? `<ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>` : ''}
       ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
       ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
       ${t.notice ? `<p class="tkcrown">🔔 ${x(t.notice)}</p>` : ''}
       ${t.next.length ? `<p class="tknext"><b>On the morrow</b>${t.next.map(x).join('<br>')}</p>` : ''}</div>${rxHtml(r)}</div>`;
   }
+  // on top of a pinned line. Admins tap it to take the pin out
+  const pinMark = r => !pinned(r) ? '' : tav.me && tav.me.admin ? '<button type="button" class="tpin" data-unpin title="Unpin">📌 Pinned<i>Unpin</i></button>' : '<span class="tpin">📌 Pinned</span>';
+  async function tavPin(id, on) {
+    if (!on) {
+      const sure = await choose('Unpin this?', [{ label: '📌 Yes, unpin it', sub: 'If it is more than 5 minutes old, it leaves the chat right away', value: 1 }]);
+      if (tav.sheet) tavBack();
+      if (!sure) return;
+    }
+    ACCT.tavernPin(id, on).then(() => {
+      const r = (tav.list || []).find(x => x.id === id); if (r) r.data = Object.assign({}, r.data, { pin: on });
+      tav.pick = null; tavernDraw(); toast(on ? 'Pinned. It stays on top until an admin unpins it.' : 'Unpinned.');
+    }, e => toast(e.message));
+  }
   // one sender, one after another within 5 minutes: a group
-  const tavJoins = (a, b) => !!(a && b && a.kind === 'say' && b.kind === 'say' && a.user_id === b.user_id && Date.parse(b.created_at) - Date.parse(a.created_at) < 5 * 6e4);
+  const tavJoins = (a, b) => !!(a && b && !pinned(a) && !pinned(b) && a.kind === 'say' && b.kind === 'say' && a.user_id === b.user_id && Date.parse(b.created_at) - Date.parse(a.created_at) < 5 * 6e4);
   function tavReOf(r) {
     const re = r.data && r.data.re; if (!re) return '';
     const o = (tav.list || []).find(x => x.id === re.id), gone = !o || muted().includes(o.user_id);
@@ -4237,7 +4285,7 @@
     if (r.kind === 'score') return `<div class="tev tscore" data-id="${r.id}">${tavScore(r.data || {}, nm)}</div>`;
     const mine = r.user_id === ACCT.uid(), cont = tavJoins(prev, r), it = r.pend;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody"><div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
+      <div class="tbody">${pinMark(r)}<div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
   }
   // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
   // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the six to pick from; on a
@@ -4251,7 +4299,7 @@
       const names = who.map(x => x.user_id === me ? 'You' : (tav.crest[x.user_id] && tav.crest[x.user_id].username) || 'Someone').join(', ');
       return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}"${can ? '' : ' disabled'}>${ic}<b>${who.length}</b></button>`;
     }).join('');
-    const bar = can ? `<div class="rxbar" role="group" aria-label="React">${rxs().map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${r.kind === 'say' ? actIco : ''}</div>${r.kind === 'say' ? actRow : ''}` : '';
+    const bar = can ? `<div class="rxbar" role="group" aria-label="React">${rxs().map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${r.kind === 'say' ? actIco : ''}</div>${r.kind === 'say' ? tav.me && tav.me.admin && !pinned(r) ? actRow.replace('</span>', '<button type="button" data-pin>Pin</button></span>') : actRow : ''}` : '';
     return `${chips ? `<div class="treacts">${chips}${can ? '<button class="trx tradd" data-rxadd aria-label="Add a reaction">+</button>' : ''}</div>` : ''}${bar}`;
   }
   function rxLoad() {
@@ -4284,6 +4332,8 @@
     const jp = e.target.closest('[data-jump]'); if (jp) return void chatJump($('#tavlist'), jp.dataset.jump);
     if (e.target.closest('[data-reply]')) { if (lid != null) tavReply(lid); return; }
     if (e.target.closest('[data-copy]')) { const r = (tav.list || []).find(x => x.id === lid); if (r) copyText(r.body || ''); tav.pick = null; tavernDraw(); return; }
+    if (e.target.closest('[data-unpin]')) { if (lid != null) tavPin(lid, false); return; }
+    if (e.target.closest('[data-pin]')) { if (lid != null) tavPin(lid, true); return; }
     const arc = e.target.closest('[data-arc]'); if (arc) { closeSheet(); goArcade(arc.dataset.arc); return; }
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
@@ -4298,7 +4348,8 @@
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
     const mute = muted();
-    const rows = tavRounds(tav.list).filter(r => tavShown(r) && !drinkOld(r) && !mute.includes(r.user_id));
+    const rows = tavRounds(tav.list).filter(r => tavShown(r) && !mute.includes(r.user_id) && tavGlow(r) > 0);
+    rows.sort((a, b) => pinned(b) - pinned(a) || a.id - b.id); // pinned lines on top
     const me = ACCT.uid();
     tq.show(it => tav.list.some(r => r.kind === 'say' && r.user_id === me && r.id > it.after && (it.state === 'out' || r.body === it.text))).forEach(it => rows.push({ id: it.key, kind: 'say', user_id: me, name: ACCT.profile ? ACCT.profile.username : 'You', body: it.text, created_at: new Date(it.at).toISOString(), pend: it,
       data: it.re ? { re: { id: it.re.id, name: it.re.who, uid: null } } : null }));
@@ -4312,27 +4363,22 @@
   function tavPick(id) { tav.pick = id; CK.menu($('#tavlist'), '[data-id="?"]', id); }
   function tavernDraw(toEnd) {
     const box = $('#tavlist'); if (!box) return;
-    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80, before = box.querySelectorAll('[data-id]').length;
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80, newest = () => Math.max(0, ...[...box.querySelectorAll('[data-id]')].map(el => +el.dataset.id)), before = newest();
     CK.patch(box, tavListHtml()); if (tav.list) CK.arrivals('tav', box, '[data-k]', 'data-k');
+    tavGlowPaint(box);
     const tag = $('#tavnew');
     CK.menu(box, '[data-id="?"]', tav.pick);
     if (toEnd || (atEnd && tav.pick == null)) { box.scrollTop = box.scrollHeight; if (tag) tag.classList.add('hidden'); }
-    else if (tag && box.querySelectorAll('[data-id]').length > before) tag.classList.remove('hidden');
+    else if (tag && newest() > before) tag.classList.remove('hidden');
     tavSaw();
   }
-  // clear away drink orders as they turn 10 minutes old, keeping your place when you're scrolled up
-  function drinksFade() {
-    const box = $('#tavlist'); if (!box || !tav.list || document.visibilityState === 'hidden') return;
-    const old = new Set(tav.list.filter(r => drinkOld(r)).map(r => String(r.id)));
-    if (![...box.querySelectorAll('.tbeer[data-id]')].some(el => old.has(el.dataset.id))) return;
-    const top = box.getBoundingClientRect().top;
-    const keep = [...box.querySelectorAll('[data-id]')].find(el => !old.has(el.dataset.id) && el.getBoundingClientRect().bottom > top);
-    const at = keep && keep.getBoundingClientRect().top;
-    tavernDraw();
-    const now = keep && box.querySelector(`[data-id="${keep.dataset.id}"]`);
-    if (now && box.scrollHeight - box.scrollTop - box.clientHeight >= 80) box.scrollTop += now.getBoundingClientRect().top - at;
+  // every 5 seconds: each line a little fainter, and the ones that are gone leave (keeping your place when you're scrolled up)
+  function tavFadeStep() {
+    const box = $('#tavlist'); if (!box || !tav.list || !tavOnScreen()) return;
+    const by = new Map(tav.list.map(r => [String(r.id), r]));
+    if ([...box.querySelectorAll('[data-id]')].some(el => by.has(el.dataset.id) && tavGlow(by.get(el.dataset.id)) <= 0)) tavernDraw(); else tavGlowPaint(box);
   }
-  setInterval(drinksFade, 10000);
+  setInterval(tavFadeStep, 5000);
   // ---------- what's new in the Tavern while you are elsewhere (Dec 16) ----------
   // The red bubble on the Tavern tab means one thing: someone @mentioned you since you last had the chat on screen (not
   // anyone you muted). Other messages, open duels and who's here never light it (Ruston, Dec 16). Asked for every 45
@@ -4343,6 +4389,7 @@
   function tavOnScreen() { const b = $('#tavlist'); return !!b && b.offsetParent !== null && document.visibilityState !== 'hidden'; }
   function tavSaw() {
     if (!tav.list || !signedIn() || !tavOnScreen()) return;
+    tavMeet();
     const top = Math.max(0, ...tav.list.filter(r => r.kind === 'say').map(r => r.id)), was = store.get(sawKey()) || 0;
     if (top > was) store.set(sawKey(), top);
     if (news.n) { news.n = 0; navPaint(); }
@@ -4364,7 +4411,7 @@
     }, () => { news.busy = false; });
   }
   setInterval(() => tavPeek(), 45000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') { if (tavOnScreen()) tavSaw(); else tavPeek(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') { if (tavOnScreen()) { tavSaw(); tavFadeStep(); } else tavPeek(); } });
   // ---------- @mentions (Dec 16) ----------
   // Type @ in the Tavern's box and a short list of players comes up: who is here, who spoke lately, your company, then a
   // search of everyone. The database decides who a message really mentions (tavern_mentions), so typing a name by hand works too.
@@ -4481,7 +4528,7 @@
     items.push({ label: id === me ? pour('🍺 Order yourself a draught') : `${pour('🍺')} Buy ${esc(name)} ${pour('a draught')}`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : '🪙 1', value: 'b' });
     if (id !== me) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
     if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
-    if (admin && line && line.kind === 'say') items.push({ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
+    if (admin && line && line.kind === 'say') items.push(pinned(line) ? { label: '📌 Unpin this message', sub: 'Admin: it fades like the rest', value: 'n0' } : { label: '📌 Pin this message', sub: 'Admin: it stays on top and never fades', value: 'n' }, { label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
     if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'u0' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
     const pick = await choose(name, items);
     if (!pick && back) return back();
@@ -4496,6 +4543,7 @@
     if (pick === 'at') atPut(name);
     else if (pick === 'cw') toast(`Your challenge to ${name} is waiting on their answer.`);
     else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); duelPaint(); }
+    else if (pick === 'n' || pick === 'n0') tavPin(lineId, pick === 'n');
     else if (pick === 'd') ACCT.tavernDelete(lineId).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lineId); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
     else if (pick === 'u0') {
       const sure = await choose(`Ban ${name}?`, [{ label: 'Yes, ban them', sub: 'Their Tavern messages are deleted', value: 1 }]);
@@ -4510,10 +4558,11 @@
   }
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders and new Arcade high scores show here.</p>
+      <p><b>Talk fades.</b> Like any tavern, what's said hangs in the air a few minutes and is gone. A message that mentions you waits until you've seen it. Pinned messages stay.</p>
       <p>To find a duel, tap <b>Find a Match</b> under Play on the Games tab. It throws down thy gauntlet here for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p><b>Buy the Tavern a round</b> from the menu: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
-      <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show for 10 minutes, and only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
+      <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <p><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
     const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (in Settings). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';

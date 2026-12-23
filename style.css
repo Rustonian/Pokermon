@@ -2304,3 +2304,10 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 .tavtop.solo { grid-template-columns: 86px 1fr 86px; }
 .tavtop .tavback { padding: 8px 10px; white-space: nowrap; }
 .tavroom .duelbox { max-height: 38%; }
+
+/* Tavern talk fades (Dec 23): --glow is set every 5 seconds by tavGlowPaint. Pinned lines carry a small mark on top */
+.tavern .tfade { opacity: var(--glow, 1); }
+.tavern .tfade.rxpick { opacity: 1; }
+.tavern .tpin { display: inline-block; margin: 0 0 4px; padding: 2px 9px; border: 1px solid var(--gold); border-radius: 99px; background: none; color: var(--gold); font: 700 11px/1.5 inherit; font-family: inherit; }
+.tavern .tpin i { margin-left: 7px; padding-left: 7px; border-left: 1px solid currentColor; font-style: normal; font-weight: 500; }
+html:not(.desk) .tavern .tev.tfade { opacity: calc(var(--glow, 1) * .88); }

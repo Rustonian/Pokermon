@@ -383,10 +383,11 @@
   A.tavern = async () => {
     // messages, beer orders, Arcade high scores and the Tavern Keeper's word on the tournament (Dec 16); older win, badge and gauntlet lines are left out.
     // Messages are asked for on their own, so a run of drink orders can't crowd them out
-    const get = (kinds, n) => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', kinds).order('id', { ascending: false }).limit(n);
-    const [a, b, c] = await Promise.all([get(['say'], 100), get(['score', 'keeper'], 100), get(['beer'], 60)]); // drink orders: the app shows the last 10 minutes
-    if (a.error || b.error || c.error) fail(a.error || b.error || c.error);
-    return (a.data || []).concat(b.data || [], c.data || []).sort((x, y) => x.id - y.id);
+    const all = () => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').order('id', { ascending: false }), get = (kinds, n) => all().in('kind', kinds).limit(n);
+    const [a, b, c, d] = await Promise.all([get(['say'], 100), get(['score', 'keeper'], 100), get(['beer'], 60), all().eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
+    if (a.error || b.error || c.error || d.error) fail(a.error || b.error || c.error || d.error);
+    const rows = (a.data || []).concat(b.data || [], c.data || []), have = new Set(rows.map(r => r.id));
+    return rows.concat((d.data || []).filter(r => !have.has(r.id))).sort((x, y) => x.id - y.id);
   };
   // messages that @mention me, newer than one this device has seen, for the red bubble on the Tavern tab (newest first,
   // at most 30). With no id: just the newest message of all, to start counting from
@@ -447,6 +448,7 @@
     if (error) fail(error);
   };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
+  A.tavernPin = async (id, on) => { const { error } = await sb.rpc('tavern_pin', { p_id: id, p_on: !!on }); if (error) fail(error); };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
   // reactions (sections 22 and 23 of schema.sql): like, dislike, heart, draught, laugh and smh on Tavern messages
   A.tavernReacts = async ids => {
@@ -508,8 +510,8 @@
   A.tavernFeed = (onAdd, onDrop, onReact) => {
     if (!sb) return null;
     const ch = sb.channel('tavern-feed-' + Math.random().toString(36).slice(2, 8))
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern' }, p => onAdd(p.new))
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tavern' }, p => onAdd(p.new)) // an answer: the line, then what it answers
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern' }, p => onAdd(p.new, true))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tavern' }, p => onAdd(p.new)) // an answer: the line, then what it answers. Or a pin going in or out
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'tavern' }, p => onDrop(p.old && p.old.id));
     if (onReact) ch
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern_reacts' }, p => onReact(true, p.new))
