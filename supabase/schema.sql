@@ -16,6 +16,10 @@ create unique index if not exists profiles_username_lower on public.profiles (lo
 alter table public.profiles add column if not exists crest jsonb;
 -- the player's favorite beer (section 17): one of the 52 on tap, or null
 alter table public.profiles add column if not exists fav_beer text;
+-- the favorite deck (Dec 22): the one a player's challenges start on. None picked is the Classic Tavern. deck_check still decides who may deal it
+alter table public.profiles add column if not exists fav_deck text;
+alter table public.profiles drop constraint if exists profiles_fav_deck_check;
+alter table public.profiles add constraint profiles_fav_deck_check check (fav_deck is null or fav_deck in ('classic', 'space'));
 alter table public.profiles drop constraint if exists profiles_crest_check;
 alter table public.profiles add constraint profiles_crest_check check (crest is null or (
   jsonb_typeof(crest) = 'object'

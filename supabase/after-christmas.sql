@@ -2,6 +2,15 @@
 -- schema.sql that the live database (main at build 294) doesn't have yet. Made by tools/schema-diff.py origin/main.
 -- Run it before the site update goes out (it is safe to run again). It replaces space-bar-deck.sql, which predates main's
 -- holiday drinks and would undo them.
+-- the favorite deck (Dec 22): the one a player's challenges start on. None picked is the Classic Tavern. deck_check still decides who may deal it
+alter table public.profiles add column if not exists fav_deck text;
+
+alter table public.profiles drop constraint if exists profiles_fav_deck_check;
+
+alter table public.profiles drop constraint if exists profiles_fav_deck_check;
+
+alter table public.profiles add constraint profiles_fav_deck_check check (fav_deck is null or fav_deck in ('classic', 'space'));
+
 alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
 
 create or replace function public.report_match(p_game uuid, p_opponent uuid, p_won boolean, p_turns int default null, p_stats jsonb default null)

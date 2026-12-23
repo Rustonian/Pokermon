@@ -95,15 +95,31 @@
   const hasDeck = () => signedIn() && deckOut();
   // hidden features (features and testers in schema.sql): built, but only testers see them until Ruston opens them
   const featOk = name => !!(signedIn() && shop.w && shop.uid === ACCT.uid() && shop.w.features && shop.w.features[name]);
-  function curDeck(key) { return hasDeck() && store.get(key || 'pkm-deck') === 'space' ? 'space' : 'classic'; }
-  const CPU_DECK = 'pkm-deck-cpu'; // the deck for games against the computer, kept apart from the one you challenge with
+  // Your favorite deck, picked on your profile and kept on your account (Ruston, Dec 22), is the one already chosen on the challenge,
+  // gauntlet and practice sheets. Another deck picked on a sheet is for that game only: closeSheet forgets it.
+  let deckOnce = null;
+  function favDeck() { return hasDeck() && ACCT.profile && ACCT.profile.fav_deck === 'space' ? 'space' : 'classic'; }
+  function curDeck() { return hasDeck() ? deckOnce || favDeck() : 'classic'; }
+  function favDeckRow() {
+    if (!hasDeck()) return '';
+    const k = favDeck();
+    return `<button class="favrow favdeck" ${on(favDeckSheet)}>${art('deck-' + k, '')}<span><small>Favorite deck</small><b>${k === 'space' ? 'Space Bar' : 'Classic Tavern'}</b></span><em>Change</em></button>`;
+  }
+  function favDeckSheet() {
+    const cur = favDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => cur === k ? closeSheet() : pick(k, l))}>${art('deck-' + k, '')}${l}<small>${sub}</small></button>`;
+    const pick = (k, l) => ACCT.setFavDeck(k).then(() => { SFX.play('good'); toast(`${l} is your favorite deck.`); closeSheet(); if (app.page === 'you' && !app.mode) render(); }, e => { const f = $('#ferr'); if (f) f.textContent = e.message; });
+    openSheet(`<h3>Your favorite deck</h3><p>It is already picked for you when you challenge someone, throw down a gauntlet or practice. You can still switch decks for any one game.</p>
+      <div class="themes decks favdecks">${b('classic', 'Classic Tavern', 'Fantasy Players')}${b('space', 'Space Bar', 'Sci-fi Players')}</div>
+      ${holiday() ? '<p class="muted">Through December 25 the Classic Tavern deck is dealt as the Christmas deck.</p>' : ''}<div id="ferr" class="ferr"></div>
+      <button class="btn ghost" ${son(closeSheet)}>Not now</button>`);
+  }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Space Bar deck' : '';
   // "Classic · 🛸 Space Bar deck": how a game, challenge or gauntlet is set up
   function gameName(g) { return modeName(g.teams) + deckTag(g); }
   // the deck step of the challenge, gauntlet and computer game sheets. `again` redraws the sheet it is on.
-  function deckPicker(again, key) {
+  function deckPicker(again) {
     if (!hasDeck()) return '';
-    const cur = curDeck(key), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { store.set(key || 'pkm-deck', k); again(); })}>${l}<small>${sub}</small></button>`;
+    const cur = curDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { deckOnce = k; again(); })}>${l}<small>${sub}</small></button>`;
     return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${b('space', '🛸 Space Bar', 'Sci-fi Players')}</div>`;
   }
   // the Space Bar deck: what it is and how to play it
@@ -340,7 +356,7 @@
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
     clearTimeout(app.autoTm);
   }
-  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; scheduleAutoEnd(); }
+  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; setTimeout(() => { if ($('#sheet').classList.contains('hidden')) deckOnce = null; }, 0); scheduleAutoEnd(); }
   // choose one: items = [{label, sub, disabled, value}]
   function choose(title, items, sub) {
     return new Promise(res => {
@@ -885,7 +901,7 @@
         return joinCode(c);
       }
       if (ACCT.enabled && !signedIn()) { closeSheet(); return needAcct(() => showPlay(who), 'play'); }
-      go(() => { closeSheet(); who === 'cpu' ? startCpu(false, curDeck(CPU_DECK) === 'space' ? 'space' : undefined) : who === 'local' ? startLocal() : signedIn() ? createCloud() : startHost(randomCode(), false); });
+      go(() => { closeSheet(); who === 'cpu' ? startCpu(false, curDeck() === 'space' ? 'space' : undefined) : who === 'local' ? startLocal() : signedIn() ? createCloud() : startHost(randomCode(), false); });
     };
     if (signedIn() && !link) {
       const title = { host: '🔗 Invite a friend', join: 'Join with a room code', cpu: '🤖 Practice vs computer', local: 'Two players, one device' }[who] || 'Play';
@@ -893,7 +909,7 @@
       openSheet(`<h3>${title}</h3>${note ? `<p>${note}</p>` : ''}
         ${who === 'join' ? `<p class="step">Room code</p><input id="cd" class="code" maxlength="4" placeholder="CODE" value="${esc(app.joinCode || '')}">
           <p class="muted">Your friend picked the game mode when they created the game.</p>`
-          : `<p class="step">Game mode</p>${teamsPicker(son, () => showPlay(who))}${who === 'cpu' ? deckPicker(() => showPlay(who), CPU_DECK) : ''}`}
+          : `<p class="step">Game mode</p>${teamsPicker(son, () => showPlay(who))}${who === 'cpu' ? deckPicker(() => showPlay(who)) : ''}`}
         <button class="btn" ${son(start)}>${who === 'join' ? 'Join game' : who === 'host' ? 'Create game' : 'Play'}</button>
         <button class="btn ghost" ${son(showNewDuel)}>Back</button>`);
       return;
@@ -6134,7 +6150,7 @@
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Customize Crest</button></div>
-      ${favRow(prof, on)}
+      ${favRow(prof, on)}${favDeckRow()}
       ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">` : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
     withNav();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); })).then(() => { if (!app.mode && app.page === 'you' && !sheetOpen()) render(); }, () => { });
