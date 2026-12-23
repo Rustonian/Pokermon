@@ -1,6 +1,6 @@
-// made by tools/sync-keeper.js: the rules as of commit f82cfb1, baked into the function when it is deployed,
+// made by tools/sync-keeper.js: the rules as of commit 2f08239, baked into the function when it is deployed,
 // and their fingerprint (the three files, joined, through SHA-256), which the keeper checks against the live site
-import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@f82cfb1898f59e8a622031979bd51d70b8908ea5/data.js';
-import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@f82cfb1898f59e8a622031979bd51d70b8908ea5/engine.js';
-import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@f82cfb1898f59e8a622031979bd51d70b8908ea5/ai.js';
-export const RULES_HASH = '9a40750ee3861208a8afacba13043e4f878da0e3e90cb24b13d46e45f5503702';
+import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@2f08239d1c64960dab43e19f6001f9d1ce39c07a/data.js';
+import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@2f08239d1c64960dab43e19f6001f9d1ce39c07a/engine.js';
+import 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@2f08239d1c64960dab43e19f6001f9d1ce39c07a/ai.js';
+export const RULES_HASH = '856ad4b5bb4f7e3eb7ea6d2dcc1167d588ad47d7908dff452eef4ee381b52ce8';
