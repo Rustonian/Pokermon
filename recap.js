@@ -70,8 +70,9 @@
     }
     stats.push(['Format', `Double elimination, one match a day, room for ${d.spots}`]);
     if (sun) stats.push(['Deck', 'Sci-fi, in its summer clothes. No need to own it']);
+    else if (d.trophy === 'xmas') stats.push(['Deck', 'Classic, in its Christmas clothes']);
     stats.push(['Prizes', `Gold, silver and bronze ${metal}s${p[1] ? `, with ${[p[1], p[2], p[3]].filter(Boolean).join(', ')} coins` : ''}`]);
-    return Object.assign(out, { head: `${d.name} · Now open`, intro: sun ? 'Somebody propped the door open and let the summer in. The list is up on the wall, and there is sand on my floor already.' : 'The list is up on the wall. Who is brave enough to sign it?', crown: 'Join from the Games tab. Mugs up!' });
+    return Object.assign(out, { head: `${d.name} · Now open`, intro: sun ? 'Somebody propped the door open and let the summer in. The list is up on the wall, and there is sand on my floor already.' : 'Snow on the roof, holly on the bar, and the list is up on the wall. Who is brave enough to sign it?', crown: 'Join from the Games tab. Mugs up!' });
   }
   function tell(d, E) {
     if (d && d.type === 'board') return tellBoard(d);

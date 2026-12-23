@@ -672,7 +672,7 @@ console.log(`  Version numbers agree: ${v}`);
     const alts = [...new Set(Object.values(map))].filter(c => c.endsWith('-alt')); // second colors load one by one, outside the pack
     // our own artwork is shown as the picture made from its SVG, never as the SVG itself: iPhones draw the shading pixelated
     ok(!/emoji\/[^`'"\s]*\.svg[?`'"]/.test(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8')), 'icons', 'app.js shows an SVG from emoji/ directly: use its .webp (tools/art-png.py)');
-    for (const d of ['', 'beer']) for (const f of fs.readdirSync(path.join(ROOT, 'emoji', d))) if (f.endsWith('.svg') && f !== 'trophy-sign-options.svg' && (d || /^(trophy|badge|deck)-|^(coin-stack|sa-missile)\./.test(f))) {
+    for (const d of ['', 'beer']) for (const f of fs.readdirSync(path.join(ROOT, 'emoji', d))) if (f.endsWith('.svg') && f !== 'trophy-sign-options.svg' && (d || /^(trophy|badge|deck)-|^(coin-stack|arcade-cabinet|sa-missile)\./.test(f))) {
       ok(fs.existsSync(path.join(ROOT, 'emoji', d, f.replace('.svg', '.webp'))), 'icons', `emoji/${d ? d + '/' : ''}${f} has no picture: run python3 tools/art-png.py`);
       if (f.startsWith('trophy-')) ok(fs.existsSync(path.join(ROOT, 'emoji', f.replace('.svg', '-big.webp'))), 'icons', `emoji/${f} has no big picture: run python3 tools/art-png.py`);
     }
@@ -707,8 +707,9 @@ console.log(`  Version numbers agree: ${v}`);
   ok(B.COCOAS.length === 12 && Object.keys(cdb).length === B.COCOAS.length, 'beers', 'cocoa_names() and COCOAS list a different number of holiday drinks');
   for (const b of B.COCOAS) { ok(cdb[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${cdb[b.id]}`);
     for (const f of ['beer-' + b.id, 'top-' + b.top]) ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', f + '.svg')), 'beers', `emoji/beer/${f}.svg is missing: run python3 tools/make-beers.py`); }
-  const S = D.SEASON.xmas, day = n => String(n).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3');
-  ok(sql.includes(`between date '${day(S.from)}' and date '${day(S.to)}'`), 'beers', 'cocoa_time() in schema.sql has different days from SEASON in data.js');
+  const S = D.SEASON.xmas;
+  ok([2027, 2028, 2032].every(y => E.season(Date.UTC(y, 11, 8, 12)) === 'xmas' && E.season(Date.UTC(y, 11, 25, 12)) === 'xmas' && !E.season(Date.UTC(y, 11, 7, 12)) && !E.season(Date.UTC(y, 11, 26, 12))), 'beers', 'Christmas does not come back every year');
+  ok(sql.includes(`'MMDD') between '${S.from}' and '${S.to}'`), 'beers', 'cocoa_time() in schema.sql has different days from SEASON in data.js');
   console.log(`  On tap: ${B.BEERS.length} beers and ${B.COCOAS.length} holiday drinks, matching the database lists`);
 }
 // the character rankings: the Classic deck's 36, 1 to 36, by win share in ranked games
@@ -872,10 +873,10 @@ rules();
       ok(E.pullable(O, g, true) && !E.pullable(O, g), "rule: Can't Catch Me", 'with nobody else on the Bench, Foresight must be able to send Gingerbread Man in'); }
     Math.random = realRandom;
   }
-  // the season, in Central time: on from midnight Dec 16, off from midnight Dec 26
+  // the season, in Central time: every year, on from midnight Dec 8, off from midnight Dec 26
   const at = t => E.season(Date.parse(t));
-  ok(at('2026-12-16T06:00:00Z') === 'xmas' && at('2026-12-16T05:59:00Z') === null && at('2026-12-26T05:59:00Z') === 'xmas' && at('2026-12-26T06:00:00Z') === null && at('2026-12-10T18:00:00Z') === null,
-    'Christmas deck', 'the season does not run December 16 through 25, Central time');
+  ok(at('2027-12-08T06:00:00Z') === 'xmas' && at('2027-12-08T05:59:00Z') === null && at('2026-12-26T05:59:00Z') === 'xmas' && at('2026-12-26T06:00:00Z') === null && at('2027-12-02T18:00:00Z') === null,
+    'Christmas deck', 'the season does not run December 8 through 25, Central time');
   // whole Christmas games: no Classic name may turn up in the log, the pop-ups or the coin flips, and no blank is left unfilled
   const xw = new Set(), cw = new Set();
   for (const p of E.poolFor({ xmas: true })) { xw.add(p.name); if (p.short) xw.add(p.short); if (p.ability) xw.add(p.ability.split(':')[0]); p.attacks.forEach(a => xw.add(a.name)); }
@@ -936,6 +937,9 @@ rules();
   for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Summer Tournament', trophy: 'sun', deck: 'space', start: '2027-06-13', spots: 32, in: 9, prizes: { 1: 25, 2: 15, 3: 10 } }, E);
     ok(t && t.intro && Array.isArray(t.stats) && !/undefined|NaN|null/.test(JSON.stringify(t)) && (what === 'off' || /Sunday, June 13/.test(JSON.stringify(t))), T, `the Tavern Keeper's "${what}" line is broken`); }
   const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'); ok(/values \('summer', 'Summer Tournament', 'sun', 'space', 6, 2,/.test(sql) && Math.floor(D.SEASON.summer.from / 100) === 6, T, 'the season and tourney_calendar are in different months');
+  ok(/\('xmas', 'Christmas Tournament', 'xmas', 'classic', 12, 2,/.test(sql) && D.SEASON.xmas.from <= 1208 && D.SEASON.xmas.to >= 1225, T, 'the Christmas Tournament is not in tourney_calendar, or its deck comes too late');
+  for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Christmas Tournament', trophy: 'xmas', deck: 'classic', start: '2027-12-12', spots: 32, in: 3, prizes: { 1: 25, 2: 15, 3: 10 } }, E), j = JSON.stringify(t);
+    ok(t && t.intro && !/undefined|NaN|null|sun\b|sand/.test(j) && (what === 'off' || /Sunday, December 12/.test(j)), T, `the Tavern Keeper's Christmas "${what}" line is broken`); }
   console.log(`  Summer deck: ${seen.size.toLocaleString()} different log lines read, all under summer names`);
 }
 // ---------- the Space Bar deck: every new rule on a small set-up position ----------

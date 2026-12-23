@@ -453,10 +453,11 @@
   // (name, icon, and a game log line: {me} the player, {them} the opponent, {a} and {b} the Players or cards named, {n} a number).
   // SEASON: the Christmas deck is dealt in every game started from `from` through `to` (dates in Central time).
   // A window with `yearly` comes back every year: from and to are month and day (601 is June 1).
-  const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' },
+  // Christmas starts December 8, the earliest day the Christmas Tournament can (the second Sunday; 2026's was December 16 to 25).
+  const SEASON = { xmas: { yearly: true, from: 1208, to: 1225, tz: 'America/Chicago', dates: 'December 8 through 25' },
     summer: { yearly: true, from: 601, to: 630, tz: 'America/Chicago', dates: 'June' } };
   // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, 21 of them in
-  // their summer clothes, plus the four in `only` (event: 'summer'). A game dealt from it has st.space and st.summer, and each of
+  // their summer clothes, plus the six in `only` (event: 'summer'). A game dealt from it has st.space and st.summer, and each of
   // its Players carries x: 2. The Activity cards keep their Sci-fi names. Names, icons and attack names are Claude's picks.
   const summer = {
     name: 'Summer',

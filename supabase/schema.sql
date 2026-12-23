@@ -1043,7 +1043,7 @@ grant select on public.trophies to anon, authenticated;
 -- no insert/update/delete policies: only tourney_trophies() can hand out a trophy
 
 -- Thank-yous for playing (Dec 23, 2026): one for everyone who entered a tournament, whatever place they came in. Kept forever, like
--- the trophies above, but apart from them: they are for the Trophy Cabinet only, not the podium or the leaderboard.
+-- the trophies above, but apart from them: they never count for the podium. The leaderboard shows them too (Dec 23).
 create table if not exists public.keepsakes (
   tourney uuid not null references public.tourneys (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -1052,8 +1052,11 @@ create table if not exists public.keepsakes (
   primary key (tourney, user_id)
 );
 create index if not exists keepsakes_user on public.keepsakes (user_id);
-alter table public.keepsakes enable row level security;  -- no policies: read through player_profile() only
+alter table public.keepsakes enable row level security;
+drop policy if exists "keepsakes are public" on public.keepsakes;
+create policy "keepsakes are public" on public.keepsakes for select using (true);
 revoke all on public.keepsakes from anon, authenticated;
+grant select on public.keepsakes to anon, authenticated;
 
 -- The leaderboard's trophies (Dec 18, 2026), handed out by board_awards() (section 37) once a year or month is over.
 -- A year: gold, silver and bronze of that year's Chinese zodiac animal (2026 the horse). A month: one trophy, the
@@ -2576,10 +2579,10 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.cocoa_names() to anon, authenticated;
--- the same days as SEASON in data.js (December 16 through 25, 2026, Central time)
+-- the same days as SEASON in data.js (December 8 through 25, every year, Central time)
 create or replace function public.cocoa_time(p_at timestamptz default now()) returns boolean
 language sql stable set search_path = public
-as $$ select (p_at at time zone 'America/Chicago')::date between date '2026-12-16' and date '2026-12-25' $$;
+as $$ select to_char(p_at at time zone 'America/Chicago', 'MMDD') between '1208' and '1225' $$;
 grant execute on function public.cocoa_time(timestamptz) to anon, authenticated;
 
 create table if not exists public.beers (
@@ -4447,7 +4450,8 @@ on conflict do nothing;
 -- Fewer than 4 entries at the start: it is called off, and she says so.
 -- It starts on the nth Sunday of the month: 16 players take 8 days, so the final is on a Sunday too, with the Monday for a deciding game.
 -- 17 to 32 players take 10 days, or 11. To skip a year or stop one: update public.tourney_calendar set live = false where key = 'summer';
--- The Christmas Tournament is not in here yet: its deck is only set up for 2026 (SEASON in data.js).
+-- Christmas works the same way in December: it starts between the 8th and the 14th, so even 32 players are done by the 24th. The Christmas deck
+-- is dealt everywhere from the 8th through the 25th (SEASON in data.js, and cocoa_time). 2026's was made by hand (section 10).
 create table if not exists public.tourney_calendar (
   key text primary key check (key ~ '^[a-z]+$'),
   name text not null,
@@ -4464,7 +4468,8 @@ create table if not exists public.tourney_calendar (
 alter table public.tourney_calendar enable row level security;
 revoke all on public.tourney_calendar from anon, authenticated;
 insert into public.tourney_calendar (key, name, trophy, deck, month, sunday, prizes)
-values ('summer', 'Summer Tournament', 'sun', 'space', 6, 2, '{"1": 25, "2": 15, "3": 10}'::jsonb)
+values ('summer', 'Summer Tournament', 'sun', 'space', 6, 2, '{"1": 25, "2": 15, "3": 10}'::jsonb),
+  ('xmas', 'Christmas Tournament', 'xmas', 'classic', 12, 2, '{"1": 25, "2": 15, "3": 10}'::jsonb)
 on conflict (key) do nothing;
 
 -- the nth Sunday of a month

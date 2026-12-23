@@ -67,6 +67,11 @@ function parts(d: Due, site: string): Parts {
   const game = x.game ? site + '?game=' + x.game : site + '?tourney=1', page = site + '?tourney=1';
   const h = Number(x.close) || 24, end = h === 24 ? 'midnight' : h === 12 ? 'noon' : (h % 12) + (h < 12 ? ' AM' : ' PM');
   const hours = `Play any time today, 8 AM to ${end} Central. At ${end} the bells toll: if the game is waiting on thee, thou losest. Otherwise the duelist with less time on the clock wins.`;
+  if (d.kind === 'open') return {
+    subject: 'The Christmas Tournament is open', pic: 'tree', alt: 'A Christmas tree', head: `Christmas is coming, ${me}`,
+    lines: [`The Christmas Tournament begins ${dayName(String(x.day1), 1)}. One match a day, with the deck in its Christmas clothes.`,
+      `There is room for ${x.spots || 32}, and the list comes down at midnight the night before. A gold, silver or bronze Christmas tree awaits the top three.`],
+    button: 'Sign me up', link: page };
   if (d.kind === 'start' && foe) return {
     subject: `The bracket is drawn. Thy first foe: ${foe}`, pic: 'tree', alt: 'A Christmas tree', head: `Hark, ${me}! The Christmas Tournament begins`, foe,
     lines: [`${x.players} duelists have hung their stockings by the fire. Only one shall have the golden tree.`, 'Lose once and thou still hast a chance in the losers bracket. Lose twice and it is off to bed with no pudding.'],

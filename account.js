@@ -179,12 +179,14 @@
   const ARC_TROPHY = { trebuchet: ['zombie', 'Trebuchet of the Dead'], pizza: ['beer', 'Pizza Tavern'], labyrinth: ['minotaur', 'Magic Labyrinth'] };
   A.boardTrophies = async () => {
     const out = {}, add = (id, y) => (out[id] = out[id] || []).push(y);
-    const [t, a, b] = await Promise.all([
+    const [t, a, b, k] = await Promise.all([
       sb.from('trophies').select('user_id, kind, place, earned_at, tourneys(name)').order('earned_at', { ascending: false }).order('place', { ascending: true }),
       A.uid && A.uid() ? sb.rpc('arcade_state') : Promise.resolve({ data: null }),
-      sb.from('board_trophies').select('user_id, kind, place, period, earned_at').order('period', { ascending: false }).order('place', { ascending: true })]);
+      sb.from('board_trophies').select('user_id, kind, place, period, earned_at').order('period', { ascending: false }).order('place', { ascending: true }),
+      sb.from('keepsakes').select('user_id, kind, earned_at, tourneys(name)').order('earned_at', { ascending: false })]);
     if (!b.error) for (const y of b.data || []) add(y.user_id, { kind: y.kind, place: y.place, board: y.period, at: y.earned_at }); // the leaderboard's (Dec 18)
     if (!t.error) for (const y of t.data || []) add(y.user_id, { kind: y.kind, place: y.place, name: y.tourneys && y.tourneys.name, at: y.earned_at });
+    if (!k.error) for (const y of k.data || []) add(y.user_id, { kind: y.kind, place: 1, thanks: true, name: y.tourneys && y.tourneys.name, at: y.earned_at }); // the lump of coal
     const top = !a.error && a.data && a.data.top;
     if (top) {
       const held = [];

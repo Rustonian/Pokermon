@@ -79,7 +79,7 @@
     if (v.n === 1) t = t.replace('{n} cards', '1 card');
     return t.replace(/\{(me|them|a|b|n)\}/g, (m, k) => k === 'me' ? P.name : k === 'them' ? O.name : v[k] == null ? '' : v[k]);
   }
-  // Which deck a game started at `now` is dealt from: 'xmas' inside the SEASON window (dates in its time zone), 'summer' every June, else null.
+  // Which deck a game started at `now` is dealt from: 'xmas' every December 8 to 25, 'summer' every June (SEASON in data.js, dates in its time zone), else null.
   function season(now) {
     for (const k of Object.keys(SEASON)) { const w = SEASON[k];
       let n;

@@ -919,15 +919,6 @@ html:has(.tavroom) .sheet-panel, .sheet-panel:has(.beerrow), .sheet-panel:has(.b
   background: linear-gradient(var(--tv-24130af5, #24130af5), var(--tv-170c05f5, #170c05f5)); border-top-color: var(--tv-f0a24a88, #f0a24a88); box-shadow: 0 -6px 40px var(--tv-f0a24a40, #f0a24a40); color: var(--text); }
 .tavern .tev + .tev { border-top: 0; }
 .btn.beerbtn small { display: inline; }
-/* the gauntlet (Dec 8): a full-width button above the chat, the gold glove on the right */
-.tavern .gauntbtn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 10px 8px 16px; border-radius: 14px;
-  border: 1.5px solid var(--gold); background: linear-gradient(180deg, var(--tv-9b2230, #9b2230), var(--tv-5e1219, #5e1219)); color: var(--tv-fff4e0, #fff4e0); text-align: left; cursor: pointer; touch-action: manipulation;
-  box-shadow: 0 0 0 1px #0008, 0 0 18px #f2c14e40; }
-.tavern .gauntbtn span { font: 800 17px Inter, sans-serif; letter-spacing: .2px; }
-.tavern .gauntbtn small { display: block; font: 600 12px Inter, sans-serif; color: var(--tv-f2d69a, #f2d69a); margin-top: 2px; }
-.tavern .gauntbtn .gaunt { flex: none; width: 42px; height: 42px; filter: drop-shadow(0 2px 3px #0009); }
-.tavern .gauntbtn:active { transform: scale(.98); }
-
 /* ---------- phone lock screen: phones play from the home screen (renderLock in app.js) ---------- */
 .lockscr { max-width: 420px; margin: 0 auto; min-height: calc(100dvh - 24px); padding: 28px 10px 8px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
 .lktop { display: flex; align-items: center; gap: 14px; }
@@ -1080,7 +1071,7 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .ybtns { margin-top: 12px; }
 .ybtns .btn { margin-top: 0; font-size: 14px; padding: 12px 8px; }
 .ybody { text-align: left; }
-.ybody p.step { margin: 16px 0 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
+.ybody p.step, .youtab .yshelf p.step { margin: 16px 0 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
 
 /* ---------- settings and the in-game menu ---------- */
 .sheet-panel p.setlegal { text-align: center; margin-top: 16px; }
@@ -1697,11 +1688,11 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .dtrow .dtbeer { flex: 1 1 auto; width: auto; min-width: 0; }
 .desk .dtrow .tavmus { flex: none; width: 50px; height: 50px; margin: 0; justify-self: auto; }
 .tavdesk .tavright > .tavmm { margin-top: 16px; }
-.tavdesk .tavright > .duelbox .gauntbtn, .tavdesk .tavright > .duelbox .drow.mine { order: -1; margin-bottom: 4px; }
+.tavdesk .tavright > .duelbox .drow.mine { order: -1; margin-bottom: 4px; }
 .tavdesk .tavright > .tavhow { display: block; margin: 12px auto 0; }
 
 /* Dec 9: the gauntlet (or your own gauntlet row) sits above the open duels on every screen */
-.tavern .duelbox .gauntbtn, .tavern .duelbox .drow.mine { order: -1; }
+.tavern .duelbox .drow.mine { order: -1; }
 
 /* Dec 10: the desktop menu bar holds still between the Tavern and the other pages; only its colors change.
    The page keeps a scrollbar gutter on both sides so a scrolling page and the Tavern (which never scrolls) share one center. */
@@ -1811,22 +1802,12 @@ html.desk #app:has(> .tabbar.ingame) .dgame { padding-left: calc(max(-24px, 50% 
 .decktabs { margin: 0 0 12px; }
 .peekbox .cards.grid { justify-content: center; margin: 14px 0; }
 .pc.small .nm.lw { font-size: 9px; letter-spacing: -.3px; } /* a one-word name too long for a small Bench card (Mothership, Shapeshifter) */
-/* Dec 15: finding a match is what the Tavern is for, so the gauntlet is the first and loudest button in it: on top, bigger,
-   and the only bright one. The draught menu is a round icon beside the fiddle and the Arcade. */
-.tavern .gauntbtn { min-height: 68px; border-width: 2px; border-color: var(--gold); box-shadow: 0 0 18px #d8343a73, 0 4px 14px #0009; }
-.tavern .gauntbtn span { font-size: 19px; }
-.tavern .gauntbtn .gaunt { width: 50px; height: 50px; }
-.tavdesk .tavright > .duelbox .gauntbtn { min-height: 88px; padding: 12px 12px 12px 18px; margin-bottom: 6px; }
-.tavdesk .tavright > .duelbox .gauntbtn span { font-size: 20px; line-height: 1.2; }
-.tavdesk .tavright > .duelbox .gauntbtn small { margin-top: 5px; }
-.tavdesk .tavright > .duelbox .gauntbtn .gaunt { width: 56px; height: 56px; }
 .tavdesk .tavright > .duelbox { overflow: visible; }
 .tavdesk .tavright { padding: 0; overflow-x: visible; }
 .tavdesk .tavicons { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
 .tavdesk .tavicons .tavmus { width: 50px; height: 50px; margin: 0; }
 .tavmus.tavdra { justify-self: start; opacity: 1; }
-.tshead .tavdra { flex: none; }
-.tshead:has(.tavdra) { margin-bottom: 8px; }
+.tshead { margin-bottom: 8px; }
 
 /* Christmas table (December 16 through 25, the days the Christmas deck is dealt): red felt, with snow falling between
    the felt and the cards. Three sheets of flakes slide down at different speeds; each one moves exactly one tile, so it loops.
@@ -1957,10 +1938,6 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 .tavhn i { width: 7px; height: 7px; border-radius: 50%; background: #5fd068; }
 html:not(.desk) .tavtop.solo { padding-bottom: 6px; }
 html:not(.desk) .tavtop.solo .tavttl { font-size: 20px; line-height: 1.1; }
-html:not(.desk) .tavern .gauntbtn { min-height: 48px; padding: 5px 14px; }
-html:not(.desk) .tavern .gauntbtn span { font-size: 16.5px; }
-html:not(.desk) .tavern .gauntbtn small { display: none; }
-html:not(.desk) .tavern .gauntbtn .gaunt { width: 32px; height: 32px; }
 html:not(.desk) .tavern .tavlist { border: 0; border-radius: 14px; padding: 8px; background: var(--tv-0d090699, #0d090699); box-shadow: none; }
 html:not(.desk) .tavern .tmsg { padding: 4px 0; max-width: 88%; align-self: flex-start; }
 html:not(.desk) .tavern .tmsg.cont { padding-top: 0; }
@@ -2217,7 +2194,6 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .pkrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #ffffff1a; }
 .pkrow .pkc { flex: none; width: 122px; display: flex; gap: 3px; } .pkrow b { flex: 1; font-size: 14px; } .pkrow em { flex: none; font: 900 17px Inter, sans-serif; color: var(--gold); }
 .mc { width: 28px; height: 36px; border-radius: 5px; background: #fbf8f1; color: #1e1e1e; border: 1px solid #d8d2c4; font: 800 12.5px/34px Inter, sans-serif; text-align: center; } .mc.r { color: #c4242e; }
-.mdnews ul { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.4; } .mdnews li { margin: 4px 0; }
 .pknews .rhead { margin: 20px 0 4px; font-size: 16px; } .pknews .rhead + p { margin: 0 0 6px; }
 /* ---------- the notice box ---------- */
 .nbox { border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #4b3f86 0%, #322a62 45%, #211b45 100%); border: 1px solid #7a6cc4; box-shadow: 0 4px 14px #0005, inset 0 1px 0 #ffffff26; }
@@ -2238,14 +2214,6 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .nrow .xtxt em { display: block; margin-top: 3px; font-size: 12px; font-style: italic; color: #f6c945; }
 
 /* ---------- the leaderboard: the trophies being played for ---------- */
-.lbpzs { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0003; text-align: left; }
-.lbpzs h4 { margin: 0; padding: 9px 12px 7px; font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--gold); }
-.lbpz { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.lbpz.on { background: #ffffff14; box-shadow: inset 3px 0 0 var(--gold); }
-.lbpz:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
-.lbpi { flex: none; width: 92px; display: flex; justify-content: center; } .lbpi .emo { width: 50px; height: 50px; }
-.lbpi .emo + .emo { width: 36px; height: 36px; margin-left: -9px; align-self: flex-end; }
-.lbpt { min-width: 0; } .lbpt b { display: block; font-size: 15px; } .lbpt span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; } .lbpt small { display: block; margin-top: 2px; font-size: 12px; color: var(--dim); }
 /* ---------- the Tavern as the Space Bar (Dec 22), for a player on the Space sky table (cosmic() in app.js) ----------
    The Tavern's own colors above are written var(--tv-<color>, <color>): nothing sets them except here, so every other table
    keeps the Tavern exactly as it was, and here each amber or brown has its counterpart in blue and violet. */
@@ -2259,7 +2227,6 @@ html[data-theme="felt"][data-felt="space"]:has(.lobby.tavern), [data-theme="felt
   var(--fuzz), linear-gradient(170deg, #0a0a2a, #0c0922 55%, #1a0c3c), #0b0a24; background-attachment: fixed; }
 [data-felt="space"] .sheet-panel:has(> .tsheet) { background-attachment: scroll; }
 [data-felt="space"] .tavttl, [data-felt="space"] .dtav .dtitle, [data-felt="space"] .tshead h3 { color: #ffe6fb; text-shadow: 0 0 4px #ff6ae0, 0 0 14px #ff3cc8cc, 0 0 30px #a03cffaa; } /* a neon sign */
-[data-felt="space"] .tavern .gauntbtn { background: linear-gradient(180deg, #7a2cc8, #34106c); box-shadow: 0 0 18px #a04cff80, 0 4px 14px #0009; }
 html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
 .decktabs .opt small, .bdecks .opt small { display: block; font-weight: 600; }
 .tros.decksh .tro { font-size: 58px; }
@@ -2308,3 +2275,32 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 .tro.push.on { transform: translateY(4px); border-color: #00000073; background: #00000059; box-shadow: inset 0 4px 8px #000000b3, inset 0 -1px 0 #ffffff2e; }
 .tro.push.on img { filter: brightness(1.06); transform: scale(.94); }
 .yshelf .tros:has(.push) { gap: 10px 9px; margin-bottom: 12px; } .shnote { margin: 4px 0 0; font-size: 13px; }
+
+/* the You page without tabs (Dec 23): the crest is a button, and Friends opens a view of its own */
+.ycrest { flex: none; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; border-radius: 12px; touch-action: manipulation; } .ycrest:active { transform: scale(.95); }
+.youtab .yfriends { margin-top: 10px; } .frback { display: block; padding: 10px 0; text-align: left; } .frttl { margin: 2px 0 12px; text-align: left; font-family: var(--display); font-size: 24px; }
+
+/* the Ranks page in two sections, and the character list's sort (Dec 23) */
+.rsecs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.rsecs .opt { margin: 0; padding: 13px 6px; text-align: center; font: 800 17px var(--display); }
+.subtabs.rinfo { margin-top: 0; } .subtabs.lbscope .opt { white-space: nowrap; }
+.libsort { display: flex; align-items: center; gap: 8px; margin: -2px 0 12px; font-size: 13px; color: var(--dim); }
+.libsort .opt { flex: 1; margin: 0; padding: 8px 6px; text-align: center; font-weight: 800; font-size: 13px; }
+/* the board's trophy and one line about it */
+.lbprize { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 2px 0 14px; text-align: left; font-size: 15px; line-height: 1.3; }
+.lbprize span { display: flex; flex: none; align-items: flex-end; }
+.lbprize .emo { width: 46px; height: 46px; }
+.lbprize .emo + .emo { width: 34px; height: 34px; margin-left: -7px; }
+
+/* the Tavern's three buttons (Dec 23): the poker table across, then a draught and the Arcade, every one the same height */
+.tavern .tavacts { order: -2; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6px; }
+.tavern .tavacts .pokbtn { order: 0; grid-column: 1 / -1; min-height: 52px; }
+.tavern .tavact { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 6px 8px; border-radius: 14px; border: 1.5px solid var(--gold); color: var(--tv-fff4e0, #fff4e0); font: 800 14px/1.15 Inter, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
+.tavern .pokbtn + .tavact:last-child { grid-column: 1 / -1; }
+.tavern .tavact.drink { background: linear-gradient(180deg, var(--tv-9b2230, #9b2230), var(--tv-5e1219, #5e1219)); }
+.tavern .tavact.arcade { background: linear-gradient(180deg, #4b2a8c, #271153); }
+.tavern .tavact:active, .tavern .pokbtn:active { transform: scale(.98); }
+.tavern .tavact .pcoins { flex: none; width: 38px; height: 38px; filter: drop-shadow(0 2px 3px #0008); }
+.tavtop.solo { grid-template-columns: 86px 1fr 86px; }
+.tavtop .tavback { padding: 8px 10px; white-space: nowrap; }
+.tavroom .duelbox { max-height: 38%; }
