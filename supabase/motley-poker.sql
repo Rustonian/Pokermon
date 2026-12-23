@@ -1,3 +1,59 @@
+-- player_profile() is defined in section 10, after the trophies table it reads.
+
+-- Hidden features (Dec 20, 2026; Motley Poker, section 38, is the first). A feature that is built but not rolled out is closed: only the
+-- players in testers can see and use it. Opening it for everyone is one line in the SQL editor:
+--   update public.features set open = true where name = 'motley_poker';
+-- Add a tester (Table Editor, or): insert into public.testers (user_id) select id from public.profiles where username = 'NAME';
+create table if not exists public.features (
+  name text primary key,
+  open boolean not null default false,
+  note text
+);
+
+create table if not exists public.testers (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+
+alter table public.features enable row level security;
+
+alter table public.testers enable row level security;
+
+-- no policies: read through the functions below, changed in the SQL editor
+revoke all on public.features, public.testers from anon, authenticated;
+
+create or replace function public.is_tester(p_user uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$ select p_user is not null and exists (select 1 from public.testers t where t.user_id = p_user) $$;
+
+revoke all on function public.is_tester(uuid) from public, anon, authenticated;
+
+-- may this player use the feature? Open to everyone, or they are a tester
+create or replace function public.feature_ok(p_user uuid, p_name text) returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select f.open from public.features f where f.name = p_name), false) or public.is_tester(p_user) $$;
+
+revoke all on function public.feature_ok(uuid, text) from public, anon, authenticated;
+
+create or replace function public.feature_open(p_name text) returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select f.open from public.features f where f.name = p_name), false) $$;
+
+revoke all on function public.feature_open(text) from public, anon, authenticated;
+
+-- the signed-in player's purse: coins, the pieces they own, the shop's price list, and their latest coin lines
+create or replace function public.my_wallet() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select case when auth.uid() is null then null else jsonb_build_object(
+    'coins', public.coin_balance(auth.uid()),
+    'owned', to_jsonb(public.crest_owned(auth.uid())),
+    'features', (select jsonb_object_agg(f.name, public.feature_ok(auth.uid(), f.name)) from public.features f),  -- hidden features this player may use
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'price', price, 'badge', badge) order by sort, id) from public.shop_items), '[]'::jsonb),
+    'log', coalesce((select jsonb_agg(jsonb_build_object('amount', amount, 'reason', reason, 'ref', ref, 'at', created_at) order by created_at desc)
+                     from (select * from public.coins where user_id = auth.uid() order by created_at desc, id desc limit 20) c), '[]'::jsonb)) end
+$$;
+
 -- 38. Motley Poker tables (Dec 21, 2026) --------------------------------------------------------------------------
 --   Open to everyone from the day it ships (Ruston, Dec 21). To close it to all but testers, in the SQL editor:
 --     update public.features set open = false where name = 'motley_poker';
@@ -15,7 +71,7 @@ insert into public.features (name, open, note) values ('motley_poker', true, 'Mo
 
 alter table public.coins drop constraint if exists coins_reason_check;
 
-alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade', 'entry', 'refund', 'stake', 'pot'));
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade', 'refund', 'stake', 'pot'));
 
 create table if not exists public.poker_tables (
   id uuid primary key default gen_random_uuid(),
