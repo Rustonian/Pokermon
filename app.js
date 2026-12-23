@@ -348,8 +348,11 @@
   // this is only the unwrapping.
   // gifts.seen: what has been opened, { key: place }, from gifts_seen (section 50 of schema.sql) so it holds on every device,
   // with a copy on this one in case a save fails. null until loaded: nothing shows before that.
-  const gifts = { uid: null, seen: null, ts: [], items: [], at: 0, busy: false };
+  const gifts = { uid: null, seen: null, ts: [], items: [], got: {}, at: 0, busy: false }; // got: { item: when it was given }
   const GIFTS_FROM = Date.parse('2026-12-23T00:00:00-06:00'); // trophies from before this were never wrapped
+  // Gifts and news wait until they are opened or cleared, or for 30 days from the day they were given or went out (Ruston, Dec 23).
+  // Whatever was inside is the player's either way: only the unwrapping goes.
+  const NOTICE_DAYS = 30, fresh = at => !(Date.now() - Date.parse(at) > NOTICE_DAYS * 864e5);
   const DECK_GIFT = 'deck:space', feltGift = f => 'item:table:' + f;
   const feltWrapped = f => giftsDue().some(g => g.felt === f);
   const giftId = g => g.deck ? DECK_GIFT : g.felt ? feltGift(g.felt) : trophyKey(g) + g.place;
@@ -365,7 +368,7 @@
   function loadGifts(force) {
     if (!window.MOTLEY_GIFT || !signedIn() || !ACCT.giftsSeen) return;
     const me = ACCT.uid();
-    if (gifts.uid !== me) Object.assign(gifts, { uid: me, seen: null, ts: [], items: [], at: 0, busy: false });
+    if (gifts.uid !== me) Object.assign(gifts, { uid: me, seen: null, ts: [], items: [], got: {}, at: 0, busy: false });
     if (gifts.busy || (!force && Date.now() - gifts.at < 60000)) return;
     const started = gifts.at = Date.now(); gifts.busy = true;
     Promise.all([ACCT.giftsSeen(), ACCT.playerProfile(me), ACCT.itemsGiven().catch(() => null)]).then(([db, p, items]) => {
@@ -373,7 +376,7 @@
       syncPrefs(me, db, started);
       const was = noticeKey(), mine = Object.assign({}, store.get(giftStore()), gifts.seen);
       for (const k of Object.keys(mine)) if (k.startsWith('set:')) delete mine[k]; // the settings have a copy of their own
-      gifts.busy = false; if (items) gifts.items = items; gifts.ts = (p && p.trophies) || []; gifts.seen = Object.assign({}, mine, db);
+      gifts.busy = false; if (items) { gifts.items = items.map(x => x.item); gifts.got = Object.fromEntries(items.map(x => [x.item, x.at])); } gifts.ts = (p && p.trophies) || []; gifts.seen = Object.assign({}, mine, db);
       for (const k of Object.keys(mine)) if (!(k in db)) ACCT.giftSeen(k, mine[k]).catch(() => { });
       // The Arcade: a place lost, or held since before gifts, is noted without a gift. Winning it back is a gift again.
       const held = gifts.ts.filter(y => y.held), has = held.map(trophyKey);
@@ -412,10 +415,10 @@
   // what is still wrapped, in the order it opens: a thank-you (coal, and then the good ones), the Sci-fi deck and its theme, then trophies, oldest first
   function giftsDue() {
     if (!giftsOk()) return [];
-    const open = y => { const last = gifts.seen[trophyKey(y)]; return y.held ? !last || y.place < last : last == null && Date.parse(y.at) >= GIFTS_FROM; };
+    const open = y => { const last = gifts.seen[trophyKey(y)]; return fresh(y.at) && (y.held ? !last || y.place < last : last == null && Date.parse(y.at) >= GIFTS_FROM); };
     const ts = gifts.ts.filter(open).sort((a, b) => (b.thanks ? 1 : 0) - (a.thanks ? 1 : 0) || Date.parse(a.at) - Date.parse(b.at));
-    const deck = deckOut() && gifts.items.includes(DECK_GIFT) && gifts.seen[DECK_GIFT] == null ? [{ deck: true }] : [];
-    const felts = deckOut() ? gifts.items.filter(i => i.startsWith('table:')).map(i => ({ felt: i.slice(6) })).filter(g => SPACE_FELTS.some(x => x[0] === g.felt) && gifts.seen[feltGift(g.felt)] == null) : [];
+    const deck = deckOut() && gifts.items.includes(DECK_GIFT) && gifts.seen[DECK_GIFT] == null && fresh(gifts.got[DECK_GIFT]) ? [{ deck: true }] : [];
+    const felts = deckOut() ? gifts.items.filter(i => i.startsWith('table:') && fresh(gifts.got[i])).map(i => ({ felt: i.slice(6) })).filter(g => SPACE_FELTS.some(x => x[0] === g.felt) && gifts.seen[feltGift(g.felt)] == null) : [];
     return ts.filter(y => y.thanks).concat(deck, felts, ts.filter(y => !y.thanks));
   }
   function openGift() {
@@ -433,12 +436,13 @@
   }
   function winnersBox(t) {
     const top = (t.podium || []).slice().sort((a, b) => a.place - b.place).slice(0, 3);
-    if (!top.length || winCleared(t) || (t.ended_at && Date.now() - Date.parse(t.ended_at) > WIN_DAYS * 864e5)) return '';
+    if (!top.length || winCleared(t) || Date.now() >= winEnds(t)) return '';
     return `<div class="nwin"><div class="nwhead"><strong>🎉 Congrats to the winners!</strong><small>🎄 ${esc(t.name)}</small></div>
       <div class="nwpod">${top.map(y => `<div class="nwp p${y.place}"><span class="nwt">${trophyIcon(t.trophy, y.place)}</span><b${y.name.length > 11 ? ' class="long"' : ''}>${esc(y.name)}</b><small>${['Champion', 'Runner-up', 'Third place'][y.place - 1]}</small></div>`).join('')}</div>
       <div class="nwbtns"><button class="link" ${on(openTourney)}>See the final bracket</button><button class="nwclear" ${on(() => clearWinners(t))}>Clear</button></div></div>`;
   }
-  const WIN_DAYS = 14; // for anyone who never clears it
+  // when it goes for anyone who never clears it: 2026's at midnight as December 27 begins, Central (Ruston, Dec 23); later ones 3 days after the last match
+  function winEnds(t) { return t.slug === XMAS.slug ? Date.parse('2026-12-27T00:00:00-06:00') : t.ended_at ? Date.parse(t.ended_at) + 3 * 864e5 : Infinity; }
   const giftDone = () => { if (!app.mode) render(); };
   // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
   const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
@@ -505,7 +509,7 @@
   const giftSvg = `<svg class="ngift" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="23" rx="3" fill="#2c8a56"/><rect x="4" y="14" width="40" height="9" rx="2.5" fill="#37a267"/>
     <path d="M21 14h6v30h-6z" fill="#f6c945"/><path d="M24 14C15 14 9 10 12 5.5c3-4 10 1 12 8.5 2-7.5 9-12.5 12-8.5 3 4.5-3 8.5-12 8.5z" fill="none" stroke="#f6c945" stroke-width="3.2" stroke-linejoin="round"/></svg>`;
   const nrow = (cls, tile, title, sub, tag, go) => `<button class="nrow ${cls}" ${on(go)}><span class="xtile">${tile}</span><span class="xtxt"><strong>${title}</strong><small>${sub}</small>${tag ? `<em>${tag}</em>` : ''}</span></button>`;
-  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join() + '|' + (tour.data && winCleared(tour.data) ? 1 : 0);
+  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join() + '|' + (tour.data && (winCleared(tour.data) || (tour.data.status === 'done' && Date.now() >= winEnds(tour.data))) ? 1 : 0);
   function noticeBox() {
     loadGifts();
     const n = giftsDue().length, rows = [];
@@ -6896,7 +6900,7 @@
   ];
   function newsDue() {
     if (!giftsOk()) return [];
-    const n = NEWS.find(x => gifts.seen['news:' + x.id] == null && !joinedAfter(x.id)); // never to someone who joined after it went out
+    const n = NEWS.find(x => gifts.seen['news:' + x.id] == null && fresh(x.id.slice(0, 10)) && !joinedAfter(x.id)); // never to someone who joined after it went out
     return n ? [n] : [];
   }
   const newsRead = id => { giftSeen('news:' + id, 1); if (!app.mode) render(); };
