@@ -104,8 +104,17 @@
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;
   }
-  function def(inst) { return (inst.x && XDEF[inst.cid]) || BY_ID[inst.cid]; }
-  function shortName(inst) { const d = def(inst); return d.short || d.name; }
+  // Two of the same Player in one game (Pick 3): the challenger's wears its second color. The icon followed by ALT is that picture (emoji.js, tools/alt-icons.py).
+  const ALT = '\u{1F501}', ADEF = new Map();
+  function altIcon(ic) { const h = ic.slice(0, ic.length / 2); return ic === h + h ? h + ALT + h + ALT : ic + ALT; } // Twin Poppies: both of them
+  function def(inst) {
+    const d = (inst.x && XDEF[inst.cid]) || BY_ID[inst.cid];
+    if (!inst.alt || !d) return d;
+    if (!ADEF.has(d)) ADEF.set(d, Object.assign({}, d, { icon: altIcon(d.icon) }));
+    return ADEF.get(d);
+  }
+  // the name used in the log and messages. When both sides have that Player, its icon comes first, so you can tell whose it is.
+  function shortName(inst) { const d = def(inst); return (inst.twin ? d.icon + ' ' : '') + (d.short || d.name); }
   // White Wizard's Pure Heart: while player p's White Wizard stands in their Arena, a heart p discards to
   // heal any of their Players heals double. The opponent gets nothing from it, and nothing else about
   // hearts changes (energy value, the draw trade).
@@ -113,16 +122,16 @@
     const P = st && st.players && st.players[p], c = P && P.arena && P.chars && P.chars[P.arena];
     return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble;
   }
+  // Is card `c` in Player `inst`'s own suit? A Joker always is. In a Wild Hearts game (`inst.w`) every heart is too.
+  function inSuit(inst, c) { return c.s === CLASSES[def(inst).cls].suit || c.s === 'J' || (!!inst.w && c.s === 'H'); }
   function energyTotals(inst) {
-    const suit = CLASSES[def(inst).cls].suit;
     let total = 0, cls = 0;
-    for (const c of inst.energy) { const v = cardValue(c); total += v; if (c.s === suit || c.s === 'J') cls += v; }
+    for (const c of inst.energy) { const v = cardValue(c); total += v; if (inSuit(inst, c)) cls += v; }
     return { total, cls };
   }
   // Cards an attack's discard cost may be paid with: class-suit cards (Jokers count) when it asks for them.
   function payable(inst, atk) {
-    const suit = CLASSES[def(inst).cls].suit;
-    const cls = inst.energy.filter(c => c.s === suit || c.s === 'J');
+    const cls = inst.energy.filter(c => inSuit(inst, c));
     return atk.discardClass && cls.length ? cls : inst.energy;
   }
   // Hammer Punch: the fewest attached cards it can discard (`minDiscard`)
@@ -168,7 +177,7 @@
   function handOf(inst) {
     const cs = (inst && inst.energy) || [], n = {};
     for (const c of cs) { const k = c.r === 'JK' ? '10' : c.r; n[k] = (n[k] || 0) + 1; }
-    const suits = ['D', 'C', 'H', 'S'].map(s => cs.filter(c => c.s === s || c.s === 'J')), top = Math.max(0, ...Object.values(n));
+    const suits = ['D', 'C', 'H', 'S'].map(s => cs.filter(c => c.s === s || c.s === 'J' || (inst.w && c.s === 'H'))), top = Math.max(0, ...Object.values(n));
     return { pairs: Object.values(n).reduce((t, k) => t + Math.floor(k / 2), 0), pair: top >= 2, trips: top >= 3, quads: top >= 4, faces: cs.filter(c => FACES.includes(c.r)).length,
       run: inRow(cs), flush: suits.some(x => x.length >= 3), sflush: suits.some(inRow) };
   }
@@ -191,13 +200,15 @@
   function sunk(P, iid) { const c = P.chars[iid]; return !!c && !!c.status.sunk && P.bench.some(i => i !== iid && !P.chars[i].status.sunk); }
 
   // ---------- setup ----------
-  // opts.teams is the game mode: 'random' (Classic, each player is dealt 5 Players), 'pick' (Pick 5,
-  // players take turns picking their 5 from the whole pool, in the open, before choosing an Arena
-  // Player) or 'pick3' (Pick 3, the same draft with teams of 3 for a shorter game).
+  // opts.teams is the game mode: 'random' (Classic, each player is dealt 5 Players), 'pick3' (Pick 3: both players
+  // choose their 3 from the whole pool at the same time, without seeing the other's, and both may have the same Player)
+  // or 'wild' (Wild Hearts: Classic, but a heart attached to a Player counts as that Player's own suit).
+  // 'pick' (Pick 5) was retired on Dec 20, 2026: a game that still asks for it is dealt as Classic. Drafts that were under way
+  // then, Pick 5 or the old Pick 3, still finish by taking turns (`st.draft.turn`, 'draftPick').
   // opts.xmas deals the game from the Christmas deck (every game started in the SEASON window, see season()); st.xmas records it.
   // opts.gift, with opts.xmas in Classic, guarantees each player one Christmas Player (Christmas Tournament games only).
   const TEAM_SIZE = 5;
-  const DRAFT_SIZES = { pick: 5, pick3: 3 };
+  const DRAFT_SIZES = { pick3: 3 };
   // Counted as the game goes, for badges: how many Players each side has lost (a Player brought back by
   // Phoenix Feather still counts), and whether a side landed The Plague on a whole, untouched team.
   // Character matchup badges: `by` (yours) knocks out `ko` (theirs). `atk`: only with that attack. `bench`: only while `ko` is on the Bench.
@@ -208,9 +219,28 @@
     { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
   ];
   function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
-  function newChar(p, cid, x) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = 1; return c; }
+  function newChar(p, cid, x, w) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = 1; if (w) c.w = 1; return c; }
+  // Who still has to choose a team: 0, 1, 2 for both (the same numbers as games.waiting_on), or null.
+  function drafting(st) {
+    const dr = st.phase === 'draft' && st.draft; if (!dr) return null;
+    if (!dr.picks) return dr.turn;
+    return dr.picks[0] ? (dr.picks[1] ? null : 1) : dr.picks[1] ? 0 : 2;
+  }
+  function toDraft(st, p) { const w = drafting(st); return w === p || w === 2; }
+  // Both teams are in: put them on the table. A Player on both sides is marked `twin`, and the challenger's copy `alt`
+  // (st.chal is the challenger's seat when it isn't seat 0, after a rematch).
+  function draftDone(st) {
+    const dr = st.draft, both = dr.picks[0].filter(id => dr.picks[1].includes(id)), chal = st.chal === 1 ? 1 : 0;
+    st.players.forEach((P, p) => {
+      for (const cid of dr.picks[p]) { const c = newChar(p, cid, st.xmas); if (both.includes(cid)) { c.twin = 1; if (p === chal) c.alt = 1; } P.chars[c.iid] = c; }
+      P.bench = Object.keys(P.chars);
+      log(st, `${P.name} picks ${Object.values(P.chars).map(shortName).join(', ')}.`);
+    });
+    delete dr.picks; dr.pool = []; dr.turn = null; st.phase = 'setup';
+    log(st, 'Teams are set! Each player picks an Arena Player.');
+  }
   function newGame(names, rng = Math.random, opts = {}) {
-    const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
+    const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams], wild = opts.teams === 'wild';
     let n = 0;
     const deck = [];
     for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) deck.push({ id: 'c' + (n++), r, s });
@@ -230,18 +260,18 @@
     const players = [0, 1].map(p => {
       const chars = {};
       const ids = pick ? [] : gifts ? [gifts[p]].concat(rest.slice(p * (TEAM_SIZE - 1), (p + 1) * (TEAM_SIZE - 1))) : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
-      for (const cid of ids) { const c = newChar(p, cid, opts.xmas); chars[c.iid] = c; }
+      for (const cid of ids) { const c = newChar(p, cid, opts.xmas, wild); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
-    const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
+    const st = { phase: pick ? 'draft' : 'setup', teams: pick || wild ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
     if (opts.xmas) st.xmas = true;
     const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 4, acts: 3 }; // everyone starts with 4 playing cards; Pick 3 gets one less Activity card
     for (const p of [0, 1]) { draw(st, p, deal.cards); for (let i = 0; i < deal.acts; i++) drawAct(st, p); }
     if (pick) {
-      st.draft = { pool: all, turn: rng() < 0.5 ? 0 : 1, size };
-      log(st, `New game! Pick ${size}: take turns choosing ${size} Players each. ${pname(st, st.draft.turn)} picks first.`);
-    } else log(st, 'New game! Each player picks an Arena Player.');
+      st.draft = { pool: all, turn: null, size, picks: [null, null] };
+      log(st, `New game! Pick ${size}: each player chooses ${size} Players. You both pick at the same time.`);
+    } else log(st, `New game! ${wild ? "Wild Hearts: a heart attached to a Player counts as that Player's suit. " : ''}Each player picks an Arena Player.`);
     tickClock(st, Date.now());
     return st;
   }
@@ -615,6 +645,16 @@
 
     if (st.phase === 'draft') {
       const dr = st.draft;
+      if (dr.picks) {
+        if (a.type !== 'draftTeam') return 'Pick your team first.';
+        if (dr.picks[p]) return 'Your team is already in.';
+        const ids = a.cids;
+        if (!Array.isArray(ids) || ids.length !== dr.size || new Set(ids).size !== dr.size) return `Choose ${dr.size} different Players.`;
+        if (ids.some(id => !dr.pool.includes(id))) return "That Player isn't in this deck.";
+        dr.picks[p] = ids.slice();
+        if (dr.picks[1 - p]) draftDone(st);
+        return null;
+      }
       if (a.type !== 'draftPick') return 'Pick your team first.';
       if (dr.turn !== p) return `It's ${pname(st, dr.turn)}'s pick.`;
       const at = dr.pool.indexOf(a.cid);
@@ -1415,6 +1455,7 @@
     v.deckCount = v.deck.length; v.deck = [];
     v.actDeckCount = v.actDeck.length; v.actDeck = [];
     v.pending = v.pending.map(x => ((x.type === 'crystal' || x.type === 'map') && x.player !== p) ? { type: x.type, player: x.player } : x);
+    if (v.draft && v.draft.picks && v.draft.picks[1 - p]) v.draft.picks[1 - p] = true; // they are done, and that is all you may know until you are too
     v.me = p;
     return v;
   }
@@ -1447,7 +1488,7 @@
   }
 
   const api = { benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
+    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

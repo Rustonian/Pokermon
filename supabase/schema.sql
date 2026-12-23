@@ -300,6 +300,9 @@ alter table public.games add column if not exists tourney uuid;
 alter table public.games add column if not exists tmatch text;
 -- true on a game that began as a challenge (section 8): the deck wears the challenger's crest. Players cannot write it.
 alter table public.games add column if not exists chal boolean not null default false;
+-- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+alter table public.games drop constraint if exists games_teams_check;
+alter table public.games add constraint games_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
@@ -465,7 +468,7 @@ begin
   if p_opponent is null or p_opponent = me then raise exception 'Pick another player to challenge.'; end if;
   select username into them from public.profiles where id = p_opponent;
   if them is null then raise exception 'That player is no longer here.'; end if;
-  if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
 
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- one challenge at a time per challenger
   delete from public.games where status = 'challenge' and created_at < now() - interval '7 days';
@@ -533,7 +536,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   patient_zero       The Plague infects a whole team that has not lost a Player yet (win or lose)
 --   not_today          win with one Player left, at 30 HP or less
 --   flawless           win without losing a Player
---   blitz              win in under 25 turns (Classic), 28 (Pick 5) or 17 (Pick 3)
+--   blitz              win in under 25 turns (Classic and Wild Hearts), 28 (Pick 5, retired) or 17 (Pick 3)
 --   darwin_award       lose when Village Idiot's Faceplant knocks out your own last Player
 --   rage_quit          forfeit 5 ranked games
 --   peacock            use Vanity Flex 3 times in one game and win
@@ -647,7 +650,7 @@ begin
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
   end loop;
   return jsonb_build_object('v', 1,
-    'mode', case when s->>'mode' in ('random', 'pick', 'pick3') then s->>'mode' else 'random' end,
+    'mode', case when s->>'mode' in ('random', 'pick', 'pick3', 'wild') then s->>'mode' else 'random' end,
     'forfeit', coalesce((s->>'forfeit')::boolean, false),
     'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
     'p', seats);
@@ -1905,6 +1908,9 @@ create table if not exists public.duels (
   created_at timestamptz not null default now(),
   check (taker is null or taker <> host)
 );
+-- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+alter table public.duels drop constraint if exists duels_teams_check;
+alter table public.duels add constraint duels_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
 alter table public.duels enable row level security;
@@ -1981,7 +1987,7 @@ begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t throw down a gauntlet in the Tavern.'; end if;
-  if p_teams is null or p_teams not in ('random', 'pick', 'pick3') then raise exception 'Pick a game mode.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
   perform public.duel_sweep();
   if exists (select 1 from public.duels where host = me and game is null) then raise exception 'Your gauntlet is already down.'; end if;

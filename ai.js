@@ -7,7 +7,7 @@
   const def = E.def; // the game's own names (a Christmas game's attacks go by their Christmas names)
   const hpLeft = c => def(c).hp - c.dmg;
   const alive = P => [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
-  const fits = (card, c) => def(c).cls === 'royal' || card.s === 'J' || card.s === CLASSES[def(c).cls].suit;
+  const fits = (card, c) => def(c).cls === 'royal' || E.inSuit(c, card);
   const maxBy = (arr, f) => arr.reduce((b, x) => (b === null || f(x) > f(b)) ? x : b, null);
 
   function estimate(st, atk, me, target, inArena, boost) {
@@ -124,7 +124,7 @@
     const tgt = wanted(me) ? me : (maxBy(mine.filter(c => c !== me && wanted(c)), c => energyTotals(c).total * 2 + hpLeft(c)) || me);
     const want = wanted(tgt), e = energyTotals(tgt);
     const needCls = want ? want.min - e.cls > 0 : false;
-    const card = maxBy(cards, c => cardValue(c) + (needCls && fits(c, tgt) ? 100 : 0) + (fits(c, tgt) ? 5 : 0) - (isHeart(c) ? 3 : 0));
+    const card = maxBy(cards, c => cardValue(c) + (needCls && fits(c, tgt) ? 100 : 0) + (fits(c, tgt) ? 5 : 0) - (isHeart(c) && !tgt.w ? 3 : 0));
     return { type: 'attach', cardId: card.id, iid: tgt.iid };
   }
 
@@ -219,6 +219,11 @@
         s += theirs.filter(c => CLASSES[d.cls].beats === c).length * 2 - theirs.filter(c => CLASSES[c].beats === d.cls).length * 2;
         return s;
       };
+      if (st.draft.picks) { // Pick 3: the whole team at once. A little luck in the scores, so it isn't the same team every game
+        const team = [], luck = {}; for (const id of st.draft.pool) luck[id] = Math.random() * 24;
+        while (team.length < st.draft.size) { const id = maxBy(st.draft.pool.filter(x => !team.includes(x)), x => score(x) + luck[x]); team.push(id); mine.push(BY_ID[id].cls); }
+        return { type: 'draftTeam', cids: team };
+      }
       return { type: 'draftPick', cid: maxBy(st.draft.pool, score) };
     }
     if (st.phase === 'setup') {

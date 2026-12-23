@@ -1,4 +1,4 @@
--- Motley52: monthly and yearly leaderboards, what each player has read and unwrapped, and the tournament's lumps of coal. Made by tools/schema-diff.py against main. Apply before the site goes out.
+-- Motley52: monthly and yearly leaderboards, what each player has read and unwrapped, the tournament's lumps of coal, and the game modes (Wild Hearts in, Pick 5 retired). Made by tools/schema-diff.py against main. Apply before the site goes out.
 -- 4. Read-only views the game uses --------------------------------------------
 -- The leaderboard runs by the calendar (Dec 18, 2026): `leaderboard` is this year's board and clears on Jan 1,
 -- `leaderboard_month` (section 34) is this month's and clears on the 1st. A ranked game belongs to the month and year it
@@ -30,6 +30,119 @@ from public.profiles p
 join public.matches m on p.id in (m.winner, m.loser)
 where coalesce(m.ended_at, m.played_at) >= public.board_from('year')
 group by p.id, p.username, p.crest;
+
+-- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+alter table public.games drop constraint if exists games_teams_check;
+
+alter table public.games drop constraint if exists games_teams_check;
+
+alter table public.games add constraint games_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
+
+create or replace function public.challenge(p_opponent uuid, p_teams text default 'random')
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  them text;
+  gid uuid;
+begin
+  if me is null then raise exception 'Sign in to challenge a player.'; end if;
+  select username into nm from public.profiles where id = me;
+  if nm is null then raise exception 'Pick a username first.'; end if;
+  if p_opponent is null or p_opponent = me then raise exception 'Pick another player to challenge.'; end if;
+  select username into them from public.profiles where id = p_opponent;
+  if them is null then raise exception 'That player is no longer here.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- one challenge at a time per challenger
+  delete from public.games where status = 'challenge' and created_at < now() - interval '7 days';
+  if exists (select 1 from public.games where status = 'challenge' and host = me and guest = p_opponent) then
+    raise exception 'You already have an open challenge to %.', them;
+  end if;
+  if exists (select 1 from public.games where status = 'challenge' and host = p_opponent and guest = me) then
+    raise exception '% has already challenged you. Answer it under Your games.', them;
+  end if;
+  perform public.games_pair_lock(me, p_opponent);
+  if public.games_pair_busy(me, p_opponent) then
+    raise exception 'You and % already have a game going. Finish it before you start another.', them;
+  end if;
+  if (select count(*) from public.games where status = 'challenge' and host = me) >= 5 then
+    raise exception 'You have 5 open challenges. Wait for an answer or withdraw one first.';
+  end if;
+
+  begin
+    insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
+    values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
+            me, p_opponent, nm, them, p_teams, 'challenge', true)
+    returning id into gid;
+  exception when unique_violation then
+    raise exception 'You and % already have an open challenge.', them;
+  end;
+  return gid;
+end $$;
+
+-- no insert/update/delete policies: only award_badges() can hand out a badge
+
+-- Rebuild a device's game summary into a strict shape, or null when anything about it is off.
+-- a and b are the two players; the summary has one entry for each under "p".
+create or replace function public.match_stats_clean(s jsonb, a uuid, b uuid)
+returns jsonb
+language plpgsql immutable set search_path = public
+as $$
+declare
+  k uuid;
+  x jsonb;
+  seats jsonb := '{}'::jsonb;
+begin
+  if s is null or jsonb_typeof(s) <> 'object' or length(s::text) > 8000 then return null; end if;
+  if jsonb_typeof(s->'roster') <> 'array' or jsonb_array_length(s->'roster') > 200 then return null; end if;
+  foreach k in array array[a, b] loop
+    x := s->'p'->(k::text);
+    if x is null or jsonb_typeof(x->'team') <> 'array' or jsonb_array_length(x->'team') > 8 then return null; end if;
+    seats := seats || jsonb_build_object(k::text, jsonb_build_object(
+      'team', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(x->'team') t),  -- empty when a game is forfeited before teams are picked
+      'lost', least(greatest((x->>'lost')::int, 0), 99),
+      'left', least(greatest((x->>'left')::int, 0), 99),
+      'hp', least(greatest((x->>'hp')::int, 0), 9999),
+      'pz', coalesce((x->>'pz')::boolean, false),
+      'flex', least(greatest(coalesce((x->>'flex')::int, 0), 0), 999),
+      'ok', coalesce((x->>'ok')::boolean, false),
+      'dar', coalesce((x->>'dar')::boolean, false),
+      'mk', least(greatest(coalesce((x->>'mk')::int, 0), 0), 9),
+      'pk', least(greatest(coalesce((x->>'pk')::int, 0), 0), 9),  -- most opposing Players knocked out by one and the same Player
+      'mar', coalesce((x->>'mar')::boolean, false),
+      'tm', coalesce((x->>'tm')::boolean, false),
+      'ld', coalesce((x->>'ld')::boolean, false),
+      'ge', coalesce((x->>'ge')::boolean, false),
+      'dg', coalesce((x->>'dg')::boolean, false),
+      'se', coalesce((x->>'se')::boolean, false),
+      'hd', coalesce((x->>'hd')::boolean, false),
+      'dk', coalesce((x->>'dk')::boolean, false),
+      'fl', case when x->>'fl' in ('D', 'C', 'S') then x->>'fl' else '' end,  -- the team's one class suit, hearts wild; worked out by engine.js (teamSuit)
+      'warm', least(greatest(coalesce((x->>'warm')::int, 0), 0), 9),
+      'hl', least(greatest(coalesce((x->>'hl')::int, 0), 0), 9999),   -- HP healed on the player's own Players (Field Medic)
+      'sf', least(greatest(coalesce((x->>'sf')::int, 0), 0), 99),     -- cards stolen (Sticky Fingers)
+      'op', coalesce((x->>'op')::boolean, false),                     -- a 100+ HP Player knocked out from full health in one attack (One Punch)
+      'ct', least(greatest(coalesce((x->>'ct')::int, 0), 0), 9),      -- knockouts by infection, poison or burn (Contagious)
+      'fz', least(greatest(coalesce((x->>'fz')::int, 0), 0), 99),     -- coin flips lost, Loaded Coin aside (Against the Odds)
+      'cb', coalesce((x->>'cb')::boolean, false),                     -- down to one Player while the other side had 3 or more (Comeback Kid)
+      'ff', coalesce((x->>'ff')::boolean, false),                     -- character matchups: Barbarian knocked out the Undead Barbarian (Family Feud)
+      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave knocked out the Pirate Gang (Davy Jones)
+      'di', coalesce((x->>'di')::boolean, false),                     -- Demi God knocked out Zeus (Daddy Issues)
+      'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
+      'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)
+      'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
+  end loop;
+  return jsonb_build_object('v', 1,
+    'mode', case when s->>'mode' in ('random', 'pick', 'pick3', 'wild') then s->>'mode' else 'random' end,
+    'forfeit', coalesce((s->>'forfeit')::boolean, false),
+    'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
+    'p', seats);
+exception when others then
+  return null;
+end $$;
 
 -- board_rank: a player's place on this year's leaderboard (same order: wins, fewest losses, first to get there, name),
 -- leaving out one game (p_skip) to see the board as it stood before it. Null when the player is not on the board.
@@ -134,6 +247,35 @@ as $$
   from public.profiles p left join lb on lb.id = p.id
   where p.id = p_user;
 $$;
+
+-- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+alter table public.duels drop constraint if exists duels_teams_check;
+
+alter table public.duels drop constraint if exists duels_teams_check;
+
+alter table public.duels add constraint duels_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
+
+-- throw down the gauntlet; returns the duel's id
+create or replace function public.duel_throw(p_teams text default 'random')
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  nm text;
+  did bigint;
+begin
+  select username into nm from public.profiles where id = me;
+  if me is null or nm is null then raise exception 'Sign in first.'; end if;
+  if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t throw down a gauntlet in the Tavern.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
+  perform public.duel_sweep();
+  if exists (select 1 from public.duels where host = me and game is null) then raise exception 'Your gauntlet is already down.'; end if;
+  insert into public.duels (host, host_name, teams) values (me, nm, p_teams) returning id into did;
+  -- (no Tavern line any more: the Tavern is messages only; the open gauntlet shows on the duel board)
+  return did;
+end $$;
 
 -- 37. Monthly and yearly leaderboards, and their trophies (Dec 18, 2026) --------------------------------------------
 -- This month's board, the same shape as this year's (section 4). Clears on the 1st, Central time.

@@ -4,7 +4,7 @@ import { E, AI, patchOf, due, choose } from './play.ts';
 let done = 0, turns = 0, stuck = 0;
 const N = 300;
 for (let i = 0; i < N; i++) {
-  const teams = ['random', 'pick', 'pick3'][i % 3], bot = i % 2, skill = [0.05, 0.2, 0.35][i % 3];
+  const teams = ['random', 'wild', 'pick3'][i % 3], bot = i % 2, skill = [0.05, 0.2, 0.35][i % 3];
   let saved = JSON.stringify(E.newGame(['Human', 'Regular'], Math.random, { teams, xmas: i % 5 === 0, gift: false }));
   for (let step = 0; step < 6000; step++) {
     const st = E.migrate(JSON.parse(saved));
