@@ -940,6 +940,9 @@ rules();
   ok(/\('xmas', 'Christmas Tournament', 'xmas', 'classic', 12, 2,/.test(sql) && D.SEASON.xmas.from <= 1208 && D.SEASON.xmas.to >= 1225, T, 'the Christmas Tournament is not in tourney_calendar, or its deck comes too late');
   for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Christmas Tournament', trophy: 'xmas', deck: 'classic', start: '2027-12-12', spots: 32, in: 3, prizes: { 1: 25, 2: 15, 3: 10 } }, E), j = JSON.stringify(t);
     ok(t && t.intro && !/undefined|NaN|null|sun\b|sand/.test(j) && (what === 'off' || /Sunday, December 12/.test(j)), T, `the Tavern Keeper's Christmas "${what}" line is broken`); }
+  { const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8'), pics = [...new Set(css.match(/icons\/summer\/[\w.-]+/g) || [])];
+    ok(pics.length >= 9 && pics.every(f => fs.existsSync(path.join(ROOT, f))), T, 'a picture of the summer table is missing: run python3 tools/make-beach.py');
+    ok(/class="beach"/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')) && /\[data-felt="summer"\]/.test(css), T, 'the summer table is not in the page'); }
   console.log(`  Summer deck: ${seen.size.toLocaleString()} different log lines read, all under summer names`);
 }
 // ---------- the Space Bar deck: every new rule on a small set-up position ----------
