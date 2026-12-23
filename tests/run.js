@@ -708,7 +708,7 @@ console.log(`  Version numbers agree: ${v}`);
   for (const b of B.COCOAS) { ok(cdb[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${cdb[b.id]}`);
     for (const f of ['beer-' + b.id, 'top-' + b.top]) ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', f + '.svg')), 'beers', `emoji/beer/${f}.svg is missing: run python3 tools/make-beers.py`); }
   const S = D.SEASON.xmas;
-  ok([2027, 2028, 2032].every(y => E.season(Date.UTC(y, 11, 8, 12)) === 'xmas' && E.season(Date.UTC(y, 11, 25, 12)) === 'xmas' && !E.season(Date.UTC(y, 11, 7, 12)) && !E.season(Date.UTC(y, 11, 26, 12))), 'beers', 'Christmas does not come back every year');
+  ok([2027, 2028, 2032].every(y => E.season(Date.UTC(y, 11, 5, 12)) === 'xmas' && E.season(Date.UTC(y, 11, 25, 12)) === 'xmas' && !E.season(Date.UTC(y, 11, 4, 12)) && !E.season(Date.UTC(y, 11, 26, 12))), 'beers', 'Christmas does not come back every year');
   ok(sql.includes(`'MMDD') between '${S.from}' and '${S.to}'`), 'beers', 'cocoa_time() in schema.sql has different days from SEASON in data.js');
   console.log(`  On tap: ${B.BEERS.length} beers and ${B.COCOAS.length} holiday drinks, matching the database lists`);
 }
@@ -873,10 +873,10 @@ rules();
       ok(E.pullable(O, g, true) && !E.pullable(O, g), "rule: Can't Catch Me", 'with nobody else on the Bench, Foresight must be able to send Gingerbread Man in'); }
     Math.random = realRandom;
   }
-  // the season, in Central time: every year, on from midnight Dec 8, off from midnight Dec 26
+  // the season, in Central time: every year, on from midnight Dec 5, off from midnight Dec 26
   const at = t => E.season(Date.parse(t));
-  ok(at('2027-12-08T06:00:00Z') === 'xmas' && at('2027-12-08T05:59:00Z') === null && at('2026-12-26T05:59:00Z') === 'xmas' && at('2026-12-26T06:00:00Z') === null && at('2027-12-02T18:00:00Z') === null,
-    'Christmas deck', 'the season does not run December 8 through 25, Central time');
+  ok(at('2027-12-05T06:00:00Z') === 'xmas' && at('2027-12-05T05:59:00Z') === null && at('2026-12-26T05:59:00Z') === 'xmas' && at('2026-12-26T06:00:00Z') === null && at('2027-12-02T18:00:00Z') === null,
+    'Christmas deck', 'the season does not run December 5 through 25, Central time');
   // whole Christmas games: no Classic name may turn up in the log, the pop-ups or the coin flips, and no blank is left unfilled
   const xw = new Set(), cw = new Set();
   for (const p of E.poolFor({ xmas: true })) { xw.add(p.name); if (p.short) xw.add(p.short); if (p.ability) xw.add(p.ability.split(':')[0]); p.attacks.forEach(a => xw.add(a.name)); }
@@ -934,12 +934,16 @@ rules();
   ok(!x.summer && !y.summer && y.xmas, T, 'summer without the Sci-fi deck, or over Christmas');
   // what the Tavern Keeper says about it, and the database's list of yearly tournaments
   const R = require(path.join(ROOT, 'recap.js'));
-  for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Summer Tournament', trophy: 'sun', deck: 'space', start: '2027-06-13', spots: 32, in: 9, prizes: { 1: 25, 2: 15, 3: 10 } }, E);
-    ok(t && t.intro && Array.isArray(t.stats) && !/undefined|NaN|null/.test(JSON.stringify(t)) && (what === 'off' || /Sunday, June 13/.test(JSON.stringify(t))), T, `the Tavern Keeper's "${what}" line is broken`); }
+  for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Summer Tournament', trophy: 'sun', deck: 'space', start: '2027-06-10', spots: 128, in: 9, prizes: { 1: 25, 2: 15, 3: 10 } }, E);
+    ok(t && t.intro && Array.isArray(t.stats) && !/undefined|NaN|null/.test(JSON.stringify(t)) && (what === 'off' || /Thursday, June 10/.test(JSON.stringify(t))), T, `the Tavern Keeper's "${what}" line is broken`); }
+  { // a day of a 128-player bracket: 64 matches. She reads out ten, says how many more there are, and keeps to one screen or two
+    const P = i => ({ id: '00000000-0000-4000-8000-' + String(i).padStart(12, '0'), name: 'P' + i, seed: i });
+    const big = R.tell({ slug: 'summer-2027', name: 'Summer Tournament', day: 2, size: 128, rounds: ['W2', 'L1'], matches: Array.from({ length: 64 }, (_, i) => ({ id: (i < 32 ? 'W2-' : 'L1-') + i, w: P(i + 1).id, a: P(i + 1), b: P(i + 65), out: i >= 32 })), next: Array.from({ length: 48 }, (_, i) => ({ a: P(i + 1), b: P(i + 49) })) }, E);
+    ok(big.matches.length === 11 && /And 54 more matches/.test(big.matches[10]) && big.next.length === 11 && /and 38 more/.test(big.next[10]) && /and 22 others\.$/.test(big.gone), T, 'a 128-player day is not cut short in the recap'); }
   const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'); ok(/values \('summer', 'Summer Tournament', 'sun', 'space', 6, 2,/.test(sql) && Math.floor(D.SEASON.summer.from / 100) === 6, T, 'the season and tourney_calendar are in different months');
-  ok(/\('xmas', 'Christmas Tournament', 'xmas', 'classic', 12, 2,/.test(sql) && D.SEASON.xmas.from <= 1208 && D.SEASON.xmas.to >= 1225, T, 'the Christmas Tournament is not in tourney_calendar, or its deck comes too late');
-  for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Christmas Tournament', trophy: 'xmas', deck: 'classic', start: '2027-12-12', spots: 32, in: 3, prizes: { 1: 25, 2: 15, 3: 10 } }, E), j = JSON.stringify(t);
-    ok(t && t.intro && !/undefined|NaN|null|sun\b|sand/.test(j) && (what === 'off' || /Sunday, December 12/.test(j)), T, `the Tavern Keeper's Christmas "${what}" line is broken`); }
+  ok(/\('xmas', 'Christmas Tournament', 'xmas', 'classic', 12, 2,/.test(sql) && D.SEASON.xmas.from <= 1205 && D.SEASON.xmas.to >= 1225, T, 'the Christmas Tournament is not in tourney_calendar, or its deck comes too late');
+  for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Christmas Tournament', trophy: 'xmas', deck: 'classic', start: '2027-12-09', spots: 128, in: 3, prizes: { 1: 25, 2: 15, 3: 10 } }, E), j = JSON.stringify(t);
+    ok(t && t.intro && !/undefined|NaN|null|sun\b|sand/.test(j) && (what === 'off' || /Thursday, December 9/.test(j)), T, `the Tavern Keeper's Christmas "${what}" line is broken`); }
   { const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8'), pics = [...new Set(css.match(/icons\/summer\/[\w.-]+/g) || [])];
     ok(pics.length >= 9 && pics.every(f => fs.existsSync(path.join(ROOT, f))), T, 'a picture of the summer table is missing: run python3 tools/make-beach.py');
     ok(/class="beach"/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')) && /\[data-felt="summer"\]/.test(css), T, 'the summer table is not in the page'); }
