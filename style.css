@@ -561,7 +561,6 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .newbdg, .sheet-panel p.newbdg { color: var(--gold); font-weight: 800; font-size: 15px; margin: 6px 0; }
 
 /* ---------- Christmas Tournament ---------- */
-.home .btn.xmasbtn, .games .btn.xmasbtn { border-color: #c0392b; box-shadow: inset 0 0 0 1px rgba(192, 57, 43, .35); }
 .tourney { max-width: 720px; }
 .tourney .box { text-align: left; }
 .tourney .box.winner { text-align: center; }
@@ -616,7 +615,6 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .deckpile.cr b { font-size: 19px; font-weight: 900; -webkit-text-stroke-width: 3.5px; }
 
 /* home screen: tournament button inside Your games, and the Add to home screen button */
-.games .btn.xmasbtn { margin: 0 0 8px; padding: 13px; font-size: 15px; }
 .install { max-width: 340px; margin: 6px auto 10px; }
 .install .btn { margin-top: 0; padding: 11px; font-size: 14px; }
 .install .link { display: block; margin: 6px auto 0; font-size: 13px; }
@@ -1117,17 +1115,6 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { .cdl .hg .fall, .moon.late b { animation: none; } }
 .who.on .cdl .hg .sand { fill: #9a5a0c; } .who.on .cdl .hg .fall { stroke: #9a5a0c; }
 
-/* the Christmas Tournament button on the home screen: a red card with a countdown tile (app.js, tourneyBtn) */
-.btn.xmasbtn.xcard { display: flex; align-items: center; gap: 14px; text-align: left; padding: 12px 16px; color: #fff;
-  background: radial-gradient(120% 140% at 0% 0%, #c62f2a 0%, #9b1c1c 45%, #6c1010 100%); border: 1px solid #e0564b; box-shadow: 0 4px 14px #5a0b0b55, inset 0 1px 0 #ffffff26; }
-.btn.xmasbtn.xcard:active { transform: scale(.98); }
-.xcard .xtile { flex: none; width: 64px; height: 64px; border-radius: 12px; background: #00000030; border: 1px solid #ffffff38; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
-.xcard .xtile b { font: 800 28px/1 Georgia, serif; color: #f6c945; text-shadow: 0 1px 0 #0006; }
-.xcard .xtile i { font: 800 10px/1 Inter, sans-serif; font-style: normal; letter-spacing: 1px; margin-top: 4px; color: #ffe9e4; }
-.xcard .xtxt { min-width: 0; display: block; }
-.xcard .xtxt strong { display: block; font-size: 17px; color: #fff; }
-.xcard .xtxt small { display: block; margin-top: 3px; font-size: 13px; color: #ffe9e4; opacity: 1; }
-.xcard .xtxt em { display: block; margin-top: 3px; font-size: 12px; font-style: italic; color: #f6c945; }
 
 /* ---------- desktop layout (html.desk: a wide screen with a mouse, set in app.js) ----------
    The game spreads out: board on the left, the whole log and the chat in a panel on the right,
@@ -2145,3 +2132,68 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .pkrow .pkc { flex: none; width: 122px; display: flex; gap: 3px; } .pkrow b { flex: 1; font-size: 14px; } .pkrow em { flex: none; font: 900 17px Inter, sans-serif; color: var(--gold); }
 .mc { width: 28px; height: 36px; border-radius: 5px; background: #fbf8f1; color: #1e1e1e; border: 1px solid #d8d2c4; font: 800 12.5px/34px Inter, sans-serif; text-align: center; } .mc.r { color: #c4242e; }
 .pknews .rhead { margin: 20px 0 4px; font-size: 16px; } .pknews .rhead + p { margin: 0 0 6px; }
+/* ---------- the notice box ---------- */
+.nbox { border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #4b3f86 0%, #322a62 45%, #211b45 100%); border: 1px solid #7a6cc4; box-shadow: 0 4px 14px #0005, inset 0 1px 0 #ffffff26; }
+.nbox.xmas { background: radial-gradient(120% 140% at 0% 0%, #c62f2a 0%, #9b1c1c 45%, #6c1010 100%); border-color: #e0564b; }
+.nrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; text-align: left; color: #fff; background: none; border: 0; font: inherit; cursor: pointer; }
+.nbox > * + * { border-top: 1px solid #ffffff2e; }
+.nrow:active { background: #ffffff14; } .nrow:focus-visible { outline: 3px solid #f6c945; outline-offset: -3px; }
+.nrow .xtile { font-size: 32px; }
+.ngift { width: 48px; height: 48px; transform-origin: 50% 90%; animation: ngift 3.2s ease-in-out infinite; }
+@keyframes ngift { 0%, 72%, 100% { transform: none; } 77%, 87% { transform: rotate(-9deg); } 82%, 92% { transform: rotate(9deg); } }
+@media (prefers-reduced-motion: reduce) { .ngift { animation: none; } }
+.nrow .xtile { flex: none; width: 64px; height: 64px; border-radius: 12px; background: #00000030; border: 1px solid #ffffff38; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.nrow .xtile b { font: 800 28px/1 Georgia, serif; color: #f6c945; text-shadow: 0 1px 0 #0006; }
+.nrow .xtile i { font: 800 10px/1 Inter, sans-serif; font-style: normal; letter-spacing: 1px; margin-top: 4px; color: #ffe9e4; }
+.nrow .xtxt { min-width: 0; display: block; }
+.nrow .xtxt strong { display: block; font-size: 17px; color: #fff; }
+.nrow .xtxt small { display: block; margin-top: 3px; font-size: 13px; color: #ffe9e4; opacity: 1; }
+.nrow .xtxt em { display: block; margin-top: 3px; font-size: 12px; font-style: italic; color: #f6c945; }
+
+/* ---------- the Christmas gift (gift.js): hold the box to unwrap it ---------- */
+html.gifting, html.gifting body { overflow: hidden; }
+.gw { --p: 0; outline: none; position: fixed; inset: 0; z-index: 50; overflow: hidden auto; color: #f4f1ff; text-align: center; display: grid; justify-items: center; align-content: center; gap: 14px;
+  padding: calc(16px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom)); background: radial-gradient(90% 60% at 50% 55%, #33226e, #100d2c 70%, #080718); animation: gwIn .35s both;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.gw-sky { position: absolute; inset: 0; pointer-events: none; opacity: .8; background-image: radial-gradient(1.5px 1.5px at 20% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 70% 15%, #cfe, transparent), radial-gradient(2px 2px at 85% 60%, #fff, transparent), radial-gradient(1.5px 1.5px at 40% 80%, #fdc, transparent), radial-gradient(1px 1px at 55% 45%, #fff, transparent); background-size: 190px 210px; }
+.gw-rays { position: absolute; inset: 0; opacity: calc(var(--p) * .4); background: radial-gradient(circle, transparent 20%, var(--deep, #100d2c) 75%), repeating-conic-gradient(var(--ray, #8ff5ff33) 0 8deg, transparent 8deg 24deg); }
+.gw > * { position: relative; } .gw > .gw-fx { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.gw h2 { font-family: var(--display); font-weight: 900; font-size: clamp(24px, 7vw, 34px); line-height: 1.15; margin: 0 0 6px; outline: none; text-wrap: balance; }
+.gw p { margin: 0 auto; max-width: 36ch; font-size: 15px; line-height: 1.45; color: #d3ccf5; }
+.gw > .gw-x { position: absolute; right: 10px; top: calc(6px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: #cfc8f2; font: 600 14px var(--font); padding: 12px; cursor: pointer; }
+.gw-box { background: none; border: 0; padding: 0; width: min(290px, 74vw, 44dvh); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; border-radius: 24px; animation: gwBob 2.6s ease-in-out infinite; }
+.gw-box:focus { outline: none; } .gw-box:focus-visible { outline: 3px solid #8ff5ff; outline-offset: 6px; }
+.gw.held .gw-box { animation: none; }
+.gw-box svg { display: block; width: 100%; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 calc(var(--p) * 46px) var(--glow, #8ff5ff)); }
+.gw-seam { opacity: calc(.35 + var(--p) * .65); }
+.gw-l, .gw-lid { transform-box: fill-box; transform-origin: center; transition: transform .7s cubic-bezier(.2, .7, .4, 1), opacity .7s; }
+.gw-l.off { opacity: 0; }
+.gw-l.bow.off { transform: translate(10px, -150px) rotate(50deg); } .gw-l.rv.off { transform: translate(60px, -90px) rotate(70deg); } .gw-l.rh.off { transform: translate(-130px, 70px) rotate(-40deg); }
+.gw-l.p1.off, .gw-l.p3.off, .gw-l.p5.off { transform: translate(-130px, 60px) rotate(-75deg) scale(.8); } .gw-l.p2.off, .gw-l.p4.off, .gw-l.p6.off { transform: translate(130px, 60px) rotate(75deg) scale(.8); }
+.gw-hint { font-weight: 800; font-size: 17px; } .gw-hint span { display: block; min-height: 1.4em; }
+.gw-bar { width: 190px; height: 10px; margin: 8px auto 0; border-radius: 9px; background: #ffffff26; overflow: hidden; }
+.gw-bar i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #ffd97a, var(--glow, #8ff5ff)); transform-origin: left; transform: scaleX(var(--p)); }
+.gw-out { display: none; width: min(420px, 100%); }
+.gw .gw-out .btn { width: 100%; margin-top: 10px; } .gw .gw-out p { margin-bottom: 8px; }
+.gw.open .gw-out { display: block; } .gw.open .gw-head, .gw.open .gw-hint, .gw.open .gw-x { display: none; }
+.gw.open .gw-box { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; animation: gwGone .7s .1s both; }
+.gw.open .gw-lid { transform: translate(40px, -340px) rotate(120deg); }
+.gw.open .gw-rays { opacity: .55; }
+.gw.open::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle, #fff, var(--glow, #8ff5ff) 40%, transparent 75%); animation: gwFlash .8s ease-out both; }
+.gw-bits { position: absolute; left: 50%; top: 45%; pointer-events: none; } .gw-bits i { position: absolute; font-style: normal; animation: gwBit 1.5s cubic-bezier(.1, .7, .3, 1) both; }
+.gw-cards { position: relative; height: 222px; margin-bottom: 16px; }
+.gw-c { position: absolute; left: 50%; top: -42px; width: 168px; margin-left: -84px; text-align: left; pointer-events: none; transform-origin: 50% 100%; transform: translateX(calc(var(--i) * 48px)) translateY(calc(max(var(--i), -1 * var(--i)) * 9px)) rotate(calc(var(--i) * 7deg)) scale(.8);
+  animation: gwCard .8s cubic-bezier(.2, 1.4, .4, 1) calc(.25s + var(--n) * .1s) both; }
+.gw-c .pc { box-shadow: 0 8px 22px #000a; height: 236px; overflow: hidden; } .gw-c .pc .ic { text-align: left; padding-left: 24px; }
+.gw-out > h2, .gw-out > p, .gw-out > .btn { animation: gwUp .5s .9s both; }
+/* the winners' gift: green paper, a warm crate, the trophy */
+.gw.pine { --glow: #ffd97a; --deep: #06170f; --ray: #ffd97a2e; background: radial-gradient(90% 60% at 50% 55%, #17573a, #0a2a1b 70%, #051209); }
+.gw.pine p { color: #cfe6d6; } .gw.pine > .gw-x { color: #cfe6d6; }
+.gw-prize { font-size: min(230px, 56vw, 34dvh); line-height: 1; margin-bottom: 18px; animation: gwPrize 1s cubic-bezier(.2, 1.4, .4, 1) .25s both; filter: drop-shadow(0 0 34px #ffd97a88); }
+.gw-prize img { display: block; margin: 0 auto; }
+@keyframes gwPrize { from { transform: translateY(120px) scale(.1) rotate(-25deg); opacity: 0; } }
+@keyframes gwIn { from { opacity: 0; } } @keyframes gwBob { 50% { transform: translateY(-8px) rotate(-1.5deg); } }
+@keyframes gwGone { to { opacity: 0; scale: 1.25; } } @keyframes gwFlash { from { opacity: 1; } to { opacity: 0; } }
+@keyframes gwBit { from { transform: none; opacity: 1; } to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
+@keyframes gwCard { from { transform: translateY(170px) scale(.1); opacity: 0; } } @keyframes gwUp { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .gw, .gw *, .gw.open::after { animation: none !important; transition: none !important; } .gw.open::after, .gw.open .gw-box { display: none; } }
