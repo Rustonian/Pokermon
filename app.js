@@ -5519,10 +5519,21 @@
     if (free.length && !byRank) groups.push(`<h4 class="rhead">♥ ${clsIn('royal', space)} (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     // In the Christmas season this lists the Christmas deck; the rest of the year, the Classic one.
     if (ranks) loadCardRanks();
-    if (space) return `${summer ? sumIntro() : ''}${spaceRulesHtml(deck.length)}${groups.join('')}`;
+    const list = ranks ? `<div class="rgroups">${sortHtml(byRank ? 'rank' : 'class')}${groups.join('')}</div>` : groups.join('');
+    if (space) return `${summer ? sumIntro() : ''}${spaceRulesHtml(deck.length)}${list}`;
     return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic or Wild Hearts game, and you choose your own 3 in a Pick 3 game.</p>
-      ${groups.join('')}`;
+      ${list}`;
   }
+  // Class or Rank, at the top right of the cards (Ruston, Dec 23). It is part of the list, which paintRanks redraws, so its taps are caught here
+  // and only the list is redrawn. Never during a game: no rankings there
+  function sortHtml(by) {
+    return `<div class="libsort" role="group" aria-label="Sort by"><span aria-hidden="true">Sort by</span><div>${[['class', 'Class'], ['rank', 'Rank']].map(([k, l]) => `<button type="button" class="${by === k ? 'on' : ''}" aria-pressed="${by === k}" data-sort="${k}">${l}</button>`).join('')}</div></div>`;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.libsort [data-sort]'), l = b && b.closest('.rlist'); if (!l) return;
+    app.libSort = b.dataset.sort; l.outerHTML = libraryBody('characters', true);
+    const f = $(`.libsort [data-sort="${app.libSort}"]`); if (f) f.focus({ preventScroll: true });
+  });
   // ---------- card rankings on the character list ----------
   // Each deck ranks its own 36 Players by how often their team won, ranked games only (card_rankings in the database,
   // E.cardRanks for the order). Christmas-only Players get no number. Shown on every
@@ -5534,7 +5545,8 @@
     if (!ACCT.enabled || crank.busy || Date.now() - crank.at < 55e3) return;
     crank.busy = true;
     ACCT.cardRankings().then(rows => { crank.data = E.cardRanks(rows); crank.at = Date.now(); },
-      () => { crank.at = Date.now() - 45e3; }) // try again in 15 seconds
+      // asked before the accounts were ready (the page opened from its own link): the next draw asks again. Otherwise in 10 seconds
+      () => { crank.at = ACCT.ready ? Date.now() - 45e3 : 0; setTimeout(() => { if ($('.rlist')) loadCardRanks(); }, 10.2e3); })
       .then(() => { crank.busy = false; paintRanks(); });
   }
   function paintRanks() {
@@ -5561,24 +5573,21 @@
     return `<p><b>🛸 The Sci-fi deck</b> has ${n || E.SPACE.length} Players. It uses the same rules and playing cards as the Classic Tavern deck. The Activity cards do the same things under names of their own, and so do the classes: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
       <p><b>Poker hands:</b> some attacks do more for what is attached to that Player. A <b>run</b> is 3 in a row (Ace high or low), a <b>flush</b> is 3 of one suit, a <b>straight flush</b> is both with the same cards, and <b>face cards</b> are J, Q and K.</p>`;
   }
-  // Classic or Space Bar, above the character list (not in a game: there it is that game's own deck)
+  // which deck the cards come from: both decks as icons, like the shelf on the You page (Ruston, Dec 23). Not in a game: there it is that game's own deck
   function deckTabs(reg, again) {
     if (app.mode) return '';
-    const b = (k, l) => `<button class="opt ${(app.libDeck || 'classic') === k ? 'on' : ''}" ${reg(() => { app.libDeck = k; again(); })}>${l}</button>`;
-    return `<div class="themes decktabs">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern')}${b('space', summery() ? SUN + ' Sci-fi summer' : '🛸 Sci-fi deck')}</div>`;
+    const cur = app.libDeck === 'space' ? 'space' : 'classic', b = (k, l) => `<button type="button" class="dkpick ${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" ${reg(() => { app.libDeck = k; again(); })}>${art('deck-' + k, '')}<small>${l}</small></button>`;
+    return `<div class="dkpicks" role="group" aria-label="Deck">${b('classic', 'Classic Tavern')}${b('space', summery() ? 'Sci-fi summer' : 'Sci-fi deck')}</div>`;
+  }
+  // the second row of tabs on the Ranks page and the leaderboard sheet: words with a line under the open one, so they don't look like the big ones above
+  function lineTabs(label, list, cur, reg, go) {
+    return `<div class="utabs" role="tablist" aria-label="${label}">${list.map(([k, l]) => `<button type="button" class="${cur === k ? 'on' : ''}" role="tab" aria-selected="${cur === k}" ${reg(() => go(k))}>${l}</button>`).join('')}</div>`;
   }
   const libTab = t => t === 'activities' ? 'activities' : 'characters';
-  // above the list: which deck, then how the characters are sorted (Ruston, Dec 23). Never during a game: no rankings there
-  function libTools(tab, reg, again) {
-    if (app.mode) return '';
-    const by = app.libSort === 'rank' ? 'rank' : 'class', b = (k, l) => `<button class="opt ${by === k ? 'on' : ''}" aria-pressed="${by === k}" ${reg(() => { app.libSort = k; again(); })}>${l}</button>`;
-    return deckTabs(reg, again) + (tab === 'activities' || !ACCT.enabled ? '' : `<div class="libsort"><span>Sort by</span>${b('class', 'Class')}${b('rank', 'Rank')}</div>`);
-  }
   function libraryBody(tab, ranks) { return tab === 'activities' ? activitiesHtml() : `<div class="${ranks ? 'rlist' : ''}">${rosterHtml(ranks, null, null, ranks ? app.libSort : '')}</div>`; }
   function libraryHtml(tab, reg, setTab, ranks) {
-    return `<div class="themes libtabs"><button class="opt ${tab === 'characters' ? 'on' : ''}" ${reg(() => setTab('characters'))}>Characters</button>
-      <button class="opt ${tab === 'activities' ? 'on' : ''}" ${reg(() => setTab('activities'))}>Activity cards</button></div>
-      ${libTools(tab, reg, () => setTab(libTab(tab)))}${libraryBody(tab, ranks)}`;
+    return `${lineTabs('Cards', [['characters', 'Character cards'], ['activities', 'Activity cards']], tab, reg, setTab)}
+      ${deckTabs(reg, () => setTab(libTab(tab)))}${libraryBody(tab, ranks)}`;
   }
   function showRoster(tab) {
     tab = libTab(tab);
@@ -5624,16 +5633,16 @@
         <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
       return;
     }
-    // two sections (Ruston, Dec 23): the leaderboard, and everything there is to know about the game
-    const page = app.page, info = page !== 'ranks'; app.ranksTab = page; if (info) app.infoTab = page;
+    // three sections (Ruston, Dec 23): the players' leaderboard, the character cards, and how the game works
+    const page = app.page, sect = page === 'ranks' ? 'players' : page === 'characters' ? 'cards' : 'info'; app.ranksTab = page; if (sect === 'info') app.infoTab = page;
     let body;
-    if (!info) { lbLoad(); body = lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
+    if (sect === 'players') { lbLoad(); body = lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
-    else body = libTools(page, on, render) + libraryBody(page, true);
-    const sec = (k, icon, l, go) => `<button class="opt ${info === k ? 'on' : ''}" aria-pressed="${info === k}" ${on(go)}>${icon} ${l}</button>`;
+    else body = deckTabs(on, render) + libraryBody(page, true);
+    const sec = (k, icon, l, to) => `<button class="opt ${sect === k ? 'on' : ''}" role="tab" aria-selected="${sect === k}" ${on(() => { if (sect !== k) setLibrary(to); })}><i>${icon}</i><span>${l}</span></button>`;
     $('#app').innerHTML = `<div class="lobby library ranks">
-      <div class="rsecs">${sec(false, '🏆', 'Leaderboard', () => setLibrary('ranks'))}${sec(true, '📜', 'Game Info', () => { if (!info) setLibrary(app.infoTab || 'characters'); })}</div>
-      ${info ? `<div class="subtabs two three rinfo">${[['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']].map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${on(() => setLibrary(k))}>${l}</button>`).join('')}</div>` : ''}
+      <div class="rsecs" role="tablist" aria-label="Ranks">${sec('players', '🏆', 'Players', 'ranks')}${sec('cards', '🃏', 'Character Cards', 'characters')}${sec('info', '📜', 'Game Info', app.infoTab || 'activities')}</div>
+      ${sect === 'info' ? lineTabs('Game Info', [['activities', 'Activities'], ['rules', 'Rules']], page, on, k => setLibrary(k)) : ''}
       <div class="detail">${body}</div></div>`;
     withNav();
   }
@@ -6555,8 +6564,7 @@
   function lbToggle(d, reg, sheet) {
     if (!d.month) return '';
     const sc = lbScope(), set = lbSet(d, sheet);
-    return `<div class="subtabs two lbscope" role="tablist" aria-label="Which leaderboard">${[['month', `${MONTHS[boardNow().m - 1]} Leaderboard`], ['year', `${boardNow().y} Leaderboard`]].map(([k, l]) =>
-      `<button class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => set(k))}>${l}</button>`).join('')}</div>`;
+    return lineTabs('Which leaderboard', [['month', `${MONTHS[boardNow().m - 1]} Leaderboard`], ['year', `${boardNow().y} Leaderboard`]], sc, reg, set);
   }
   // The trophy the board on show is being played for, and one short line, nothing more (Ruston, Dec 23)
   function lbPrize(scope) {
