@@ -908,9 +908,9 @@ rules();
 {
   const T = 'summer deck', X = D.SKINS.summer, F = D.PLAYERS.filter(p => p.event === 'summer');
   const nums = d => JSON.stringify([d.cls, d.hp, d.retreat, d.immune, d.armor, d.attacks.map(a => Object.keys(a).filter(k => !['name', 'text', 'base'].includes(k)).sort().map(k => [k, a[k]]))]);
-  ok(Object.keys(X.players).length === 10 && F.map(p => p.id).join() === X.only.join() && new Set(F.map(p => p.cls)).size === 4, T, 'not ten summer looks and four new Players, one a class');
+  ok(Object.keys(X.players).length === 21 && F.map(p => p.id).join() === X.only.join() && F.length === 8 && ['magic', 'brute', 'cunning', 'royal'].every(c => F.filter(p => p.cls === c).length === 2), T, 'not 21 summer looks and eight new Players, two a class');
   ok(Object.keys(X.players).every(id => E.SPACE.some(p => p.id === id)) && F.every(p => /^sb_[a-z_]+$/.test(p.id)), T, 'a look for nobody, or a new Player the database would not take for a Sci-fi one');
-  ok(E.SUMMER.length === 40 && E.SPACE.length === 36 && !E.poolFor({ space: true }).some(p => F.includes(p)) && !E.poolFor({}).some(p => F.includes(p)), T, 'a summer Player is in another deck');
+  ok(E.SUMMER.length === 44 && E.SPACE.length === 36 && !E.poolFor({ space: true }).some(p => F.includes(p)) && !E.poolFor({}).some(p => F.includes(p)), T, 'a summer Player is in another deck');
   for (const p of E.SPACE) { const x = E.SUMMER.find(d => d.id === p.id); ok(nums(x) === nums(p), T, `${p.name} and ${x.name} do not have the same numbers`); }
   const at = t => E.season(Date.parse(t));
   for (const y of [2027, 2031]) ok(at(y + '-06-01T04:59:00Z') === null && at(y + '-06-01T05:00:00Z') === 'summer' && at(y + '-07-01T04:59:00Z') === 'summer' && at(y + '-07-01T05:00:00Z') === null, T, y + ': the season is not all of June, Central time');
@@ -928,7 +928,7 @@ rules();
     st.players.forEach(P => Object.values(P.chars).forEach(c => dealt.add(c.cid)));
     if (st.sum) ok(st.sum.deck === 'space', T, 'a summer game does not count as a Sci-fi one');
   }
-  Math.random = realRandom; ok(dealt.size === 40, T, 'some Players were never dealt');
+  Math.random = realRandom; ok(dealt.size === 44, T, 'some Players were never dealt');
   const x = E.newGame(['A', 'B'], seeded(1), { summer: true }), y = E.newGame(['A', 'B'], seeded(1), { xmas: true, space: true, summer: true });
   ok(!x.summer && !y.summer && y.xmas, T, 'summer without the Sci-fi deck, or over Christmas');
   // what the Tavern Keeper says about it, and the database's list of yearly tournaments

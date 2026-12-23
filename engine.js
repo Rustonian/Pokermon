@@ -46,7 +46,7 @@
   }
   const XDEF = dress(REGULAR, XS, XAB), SDEF = dress(SPACE, SS, {});
   for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
-  // the summer pool: the 36 as they look in June, and the four that only come out then
+  // the summer pool: the 36 as they look in June, and the ones that only come out then
   const SUMMER = SPACE.map(p => SDEF[p.id] || p).concat(SS.only.map(id => BY_ID[id]));
   const spacey = d => !!d && (d.event === 'space' || d.event === 'summer'); // a Player of the Sci-fi deck, the summer ones included
   const skinOf = st => !st ? 0 : st.xmas ? 1 : st.summer ? 2 : 0; // what its Players carry as `x`

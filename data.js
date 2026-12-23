@@ -257,7 +257,7 @@
   // ---- the Space Bar deck: see the notes at the top ----
   // `paper` here is each Player's win rate over 12,000 computer games (Dec 20, after the attack remix). It only settles ties in the character rankings,
   // like before anyone has played the deck (cardRanks in engine.js).
-  // ---- Summer (event: 'summer', Dec 23): four Players, one a class, that join the Sci-fi deck for the Summer Tournament and in June.
+  // ---- Summer (event: 'summer', Dec 23): eight Players, two a class, that join the Sci-fi deck for the Summer Tournament and in June.
   // They use rules other Players already have. Their ids start with sb_ like the rest of the deck: the database tells a Sci-fi game by that.
   const SUMMER = [
     { id: 'sb_lifeguard', icon: '🛟⛱', name: 'Lifeguard Droid', cls: 'magic', hp: 90, retreat: 1, paper: 45.6, event: 'summer', benchArmor: 10,
@@ -274,7 +274,21 @@
     { id: 'sb_ice_cream', icon: '🚚⛱', name: 'Ice Cream Truck', cls: 'royal', hp: 90, retreat: 2, paper: 57.5, event: 'summer', benchMend: 10,
       ability: 'Soft Serve: while it is on your Bench, your Arena Player heals 10 at the start of your turn', attacks: [
       { name: 'Free Samples', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
-      { name: 'Brain Freeze', dmg: 40, total: 20, min: 0, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
+      { name: 'Double Scoop', dmg: 40, total: 20, min: 0, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
+    { id: 'sb_grill', icon: '🔥⛱', name: 'Runaway Grill', cls: 'magic', hp: 110, retreat: 2, paper: 49.3, event: 'summer', immune: ['burn'],
+      ability: "Fireproof: can't be burned", attacks: [
+      { name: 'Flare-Up', dmg: 30, total: 10, min: 5, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
+      { name: 'Well Done', dmg: 60, total: 20, min: 11 } ] },
+    { id: 'sb_shark', icon: '🦈⛱', name: 'Space Shark', cls: 'brute', hp: 110, retreat: 1, paper: 50.3, event: 'summer', vsHurt: 20,
+      ability: 'Blood in the Water: its attacks do 20 more to a Player that is already damaged', attacks: [
+      { name: 'Chomp', dmg: 20, total: 9, min: 5 },
+      { name: 'Feeding Frenzy', dmg: 50, total: 20, min: 11 } ] },
+    { id: 'sb_seagull', icon: '🐦⛱', name: 'Seagull Gang', cls: 'cunning', hp: 80, retreat: 0, paper: 43.2, event: 'summer', attacks: [
+      { name: 'Snatch a Fry', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be used again on your next turn" },
+      { name: 'Dive Bomb', dmg: 40, total: 15, min: 8, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
+    { id: 'sb_vacation_dad', icon: '🧔⛱', name: 'Vacation Dad', cls: 'royal', hp: 100, retreat: 2, paper: 53.9, event: 'summer', attacks: [
+      { name: 'Dad Joke', dmg: 20, total: 10, min: 0, effect: 'sleep', text: 'Bores the target to sleep: each turn it flips a coin, tails it can\u2019t attack' },
+      { name: 'Turn This Ship Around', dmg: 50, total: 20, min: 0, effect: 'noretreat', text: "Target can't retreat next turn" } ] },
   ];
   const SPACE = [
     // ---- Tech (♦) ----
@@ -447,7 +461,7 @@
   // A window with `yearly` comes back every year: from and to are month and day (601 is June 1).
   const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' },
     summer: { yearly: true, from: 601, to: 630, tz: 'America/Chicago', dates: 'June' } };
-  // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, ten of them in
+  // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, 21 of them in
   // their summer clothes, plus the four in `only` (event: 'summer'). A game dealt from it has st.space and st.summer, and each of
   // its Players carries x: 2. The Activity cards keep their Sci-fi names. Names, icons and attack names are Claude's picks.
   const summer = {
@@ -455,17 +469,28 @@
     players: {
       sb_emperor:          { name: 'Emperor on Vacation', short: 'Emperor', icon: '🤴⬛⛱', attacks: ['Cabana Service', 'Sandcastle Siege'] },
       sb_dark_lord:        { name: 'Sunburned Lord', icon: '😈⛱', ability: 'Family Vacation', attacks: ['Towel Snap', 'Peeling Rage'] },
-      sb_kill_bot:         { name: 'Pool Bot', icon: '💀🤖⛱', ability: 'Waterproof', attacks: ['Super Soaked', 'Cannonball'] },
+      sb_kill_bot:         { name: 'Snorkel Bot', icon: '💀🤖⛱', ability: 'Waterproof', attacks: ['Target Spotted', 'Terminal Depth'] },
       sb_kaiju:            { name: 'Surfing Kaiju', icon: '🦖⛱', attacks: ['Hang Ten', 'Tidal Roar'] },
       sb_sand_worm:        { name: 'Beach Worm', icon: '🐛⛱', ability: 'SPF 1000', attacks: ['Sandcastle Trap', 'Swallow the Cooler'] },
       sb_mothership:       { name: 'Cruise Mothership', icon: '🛸⛱', ability: 'All Aboard', attacks: ['Shore Excursion', 'Midnight Buffet'] },
       sb_little_green_men: { name: 'Little Green Tourists', icon: '👽⛱', ability: 'Back to the Shade', attacks: ['Splash Fight', 'Group Photo'] },
       sb_cantina_owner:    { name: 'Poolside Bartender', icon: '🍸⛱', ability: 'Happy Hour', attacks: ['Frozen Drinks', 'Cooler Toss'] },
-      sb_space_pirates:    { name: 'Speedboat Pirates', icon: '🏴‍☠️⛱', attacks: ['Banana Boat Raid', 'Big Splash'] },
+      sb_space_pirates:    { name: 'Popsicle Pirates', icon: '🏴‍☠️⛱', attacks: ['Cooler Raid', 'Brain Freeze Broadside'] },
       sb_fuzzy_sidekick:   { name: 'Shaved Sidekick', icon: '🦧⛱', ability: 'Buddy System', attacks: ['Sweaty Hug', 'Heat Rage'] },
+      sb_space_cowboy:     { name: 'Beach Cowboy', icon: '🤠⛱', ability: 'Quick Tan', attacks: ['Sharp Shades', 'High Noon Heat'] },
+      sb_the_brain:        { name: 'Brain Freeze', icon: '🧠⛱', attacks: ['Cold Snap', 'Sprinkle Storm'] },
+      sb_black_hole:       { name: 'Swimming Hole', icon: '🕳️⛱', attacks: ['Undercurrent', 'Deep End'] },
+      sb_ancient_fungus:   { name: 'Shady Fungus', icon: '🍄⛱', ability: 'Always in the Shade', attacks: ['Sneeze Cloud', 'Siesta Slam'] },
+      sb_loyal_droid:      { name: 'Snack Bar Droid', icon: '🤖🟨⛱', ability: 'Order Up', attacks: ['Extra Mustard', 'Lunch Rush'] },
+      sb_lab_rat:          { name: 'Boardwalk Rat', icon: '🐀⬜⛱', attacks: ['Fry Bite', 'Bad Shrimp'] },
+      sb_chosen_one:       { name: 'Chosen Splasher', icon: '⚔️⛱', ability: 'Summer Destiny', attacks: ['Splash Guard', 'Double Soaker'] },
+      sb_crime_boss:       { name: 'Offshore Boss', icon: '💰⛱', ability: 'Tax Haven', attacks: ['Beach Chair Fee', 'Hired Lifeguards'] },
+      sb_rookie_cadet:     { name: 'Floatie Cadet', icon: '🧑‍🚀⛱', attacks: ['Swim Lessons', 'Lucky Cannonball'] },
+      sb_comet:            { name: 'Firework Comet', icon: '☄️⛱', ability: 'Slow Fuse', attacks: ['Sparkler', 'Grand Finale'] },
+      sb_space_parasite:   { name: 'Pool Parasite', icon: '🦠⛱', ability: 'Under the Filter', attacks: ['Cling to a Swimmer', 'Come Up for Air'] },
     },
     activities: {},
-    only: ['sb_lifeguard', 'sb_sun', 'sb_mosquito', 'sb_ice_cream'],
+    only: ['sb_lifeguard', 'sb_sun', 'sb_mosquito', 'sb_ice_cream', 'sb_grill', 'sb_shark', 'sb_seagull', 'sb_vacation_dad'],
   };
   const xmas = {
     name: 'Christmas',

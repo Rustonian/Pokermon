@@ -99,15 +99,30 @@ LOOK = {
   # The summer deck (tools/make-summer.py)
   'su-emperor': [('dark', 355, .7, 1.9), ((330, 30), '+0', 1, 1)],     # Emperor on Vacation: a red coat
   'su-dark-lord': [((325, 40), 275, .9, 1)],                           # Sunburned Lord: purple
-  'su-kill-bot': [((325, 20), 215, 1, 1), ('grey', 28, .4, .92)],      # Pool Bot: copper, a blue ring
+  'su-kill-bot': [((325, 20), 215, 1, 1), ((180, 260), 45, 1, 1), ('grey', 28, .4, .92)],  # Snorkel Bot: copper, a blue mask
   'su-kaiju': [((70, 180), 280, 1, 1.25)],                             # Surfing Kaiju: purple
   'su-sand-worm': [((20, 60), 130, .9, 1)],                            # Beach Worm: green
   'su-mothership': [('grey', 355, .5, .95)],                           # Cruise Mothership: red
   'su-tourists': [((70, 200), 275, .8, 1)],                            # Little Green Tourists: purple
   'su-bartender': [((0, 65), 300, .8, 1)],                             # Poolside Bartender: a purple drink
-  'su-pirates': [((0, 45), 130, .8, .9)],                              # Speedboat Pirates: a green boat
+  'su-pirates': [('dark', 355, .75, 2.4)],                             # Popsicle Pirates: a red flag
   'su-sidekick': [((0, 45), 200, .8, .95)],                            # Shaved Sidekick: blue
   'su-sun': [((0, 65), 345, 1, 1)],                                    # The Sun: pink
+  'su-cowboy': [((10, 32), 215, .9, 1.05)],                            # Beach Cowboy: a blue hat
+  'su-brain': [((290, 350), 165, .7, .95)],                            # Brain Freeze: mint
+  'su-black-hole': [((25, 60), 330, 1, .95), ((325, 20), 215, 1, 1)],  # Swimming Hole: a pink deck
+  'su-fungus': [((180, 270), 300, .9, 1)],                             # Shady Fungus: purple
+  'su-droid': [((25, 60), 205, .85, 1)],                               # Snack Bar Droid: blue
+  'su-lab-rat': [((325, 25), '+0', 1, 1), ((30, 60), '+0', 1, 1), ('all', 205, .6, .82)],  # Boardwalk Rat: blue
+  'su-chosen-one': [('all', '+150', 1, 1)],                            # Chosen Splasher: other colors
+  'su-crime-boss': [((28, 60), 185, .8, .95)],                         # Offshore Boss: teal
+  'su-cadet': [((290, 350), 45, 1, .95)],                              # Floatie Cadet: a yellow float
+  'su-comet': [('all', '+120', 1, 1)],                                 # Firework Comet: other colors
+  'su-parasite': [((90, 180), 280, .8, 1)],                            # Pool Parasite: purple
+  'su-shark': [('grey', 215, .55, .9)],                                # Space Shark: blue
+  'su-seagull': [('grey', 25, .45, .8), ((180, 260), 25, .6, .8)],     # Seagull Gang: brown
+  'su-grill': [((340, 15), 215, 1, 1)],                                # Runaway Grill: blue
+  'su-dad': [((175, 215), 110, .8, .95)],                              # Vacation Dad: a green shirt
   'su-truck': [((280, 360), 165, .9, .95)],                            # Ice Cream Truck: mint
   'su-mosquito': [('all', 150, .9, 1)],                                # Mosquito Swarm: green
   'su-lifeguard': [((325, 20), 215, 1, 1)],                            # Lifeguard Droid: blue
