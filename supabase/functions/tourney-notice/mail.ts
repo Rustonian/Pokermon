@@ -12,7 +12,7 @@ type Parts = { subject: string; head: string; lines: string[]; button: string; l
 function parts(d: Due, site: string): Parts {
   const x = d.data, me = String(x.name || 'duelist'), title = String(x.title || 'the tournament'), foe = x.foe ? String(x.foe) : 'thy foe';
   const page = site + '?tourney=' + encodeURIComponent(String(x.slug || '')), game = x.game ? site + '?game=' + x.game : page;
-  const end = hourText(Number(x.close) || 22), fee = Number(x.fee) || 0, how = `${MODE[String(x.teams)] || 'Classic'}, ${x.deck === 'space' ? 'the Space Bar deck, ' : ''}${x.format === 'single' ? 'single' : 'double'} elimination`;
+  const end = hourText(Number(x.close) || 22), fee = Number(x.fee) || 0, how = `${MODE[String(x.teams)] || 'Classic'}, ${x.deck === 'space' ? 'the Sci-fi deck, ' : ''}${x.format === 'single' ? 'single' : 'double'} elimination`;
   switch (d.kind) {
     case 'invite': return {
       subject: `${x.host} invites thee to ${title}`, head: `A summons, ${me}`,

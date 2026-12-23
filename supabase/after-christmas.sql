@@ -168,7 +168,7 @@ begin
   -- game that knows its cards (an old copy would deal or save Classic Players). While Christmas is on, it is dealt the Christmas deck.
   if new.state is not null then
     if new.deck = 'space' and (new.state->>'space') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
-      raise exception 'Reload the page to play the Space Bar deck.';
+      raise exception 'Reload the page to play the Sci-fi deck.';
     end if;
     if (new.state->>'space') = 'true' and (new.deck <> 'space' or exists (
         select 1 from jsonb_array_elements(new.state->'players') pl, jsonb_each(pl->'chars') c where c.value->>'cid' not like 'sb\_%')) then
@@ -1082,7 +1082,7 @@ begin
 end $$;
 
 create table if not exists public.shop_items (
-  id text primary key check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$'),   -- deck: section 34
+  id text primary key check (id ~ '^(paint|shape|pattern|symbol|deck|table):[a-z]+$'),   -- deck: section 34; table: a background, section 51
   price int check (price is null or price between 0 and 10000), -- 0: everyone has it; null: not sold (a badge symbol)
   badge text,                                   -- a symbol that comes with this badge (any tier) instead of coins
   sort int not null default 0
@@ -1115,6 +1115,7 @@ begin
   select * into it from public.shop_items where id = p_item;
   if not found then raise exception 'The merchant has no such thing.'; end if;
   if p_item = any (public.crest_owned(me)) then raise exception 'You already own that.'; end if;
+  if it.price is null and p_item like 'table:%' then raise exception 'That background is not for sale.'; end if;
   if it.price is null and p_item like 'deck:%' then raise exception 'That deck is not for sale.'; end if;
   if it.price is null then raise exception 'That one cannot be bought. It comes with a badge.'; end if;
   if public.coin_balance(me) < it.price then raise exception 'Not enough coins for that.'; end if;
@@ -1124,7 +1125,7 @@ begin
 end $$;
 
 -- the Space Bar's own drinks (section 35), id to name: SPACE_DRINKS in space.js (tests/run.js checks they match). Only an owner of the
--- Space Bar deck can buy one, for anyone (buy_beer below)
+-- Space Bar background can buy one, for anyone (buy_beer below)
 create or replace function public.space_drinks() returns jsonb
 language sql immutable set search_path = public
 as $$
@@ -1215,8 +1216,8 @@ begin
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
   if p_beer is null or not (names ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
-  if public.space_drinks() ? p_beer and not 'deck:space' = any (public.crest_owned(me)) then
-    raise exception 'That one is only poured at the Space Bar. You need the Space Bar deck to order it.';
+  if public.space_drinks() ? p_beer and not 'table:space' = any (public.crest_owned(me)) then
+    raise exception 'That one is only poured at the Space Bar. Unlock the Space Bar background to order it.';
   end if;
   -- Christmas: only holiday drinks are poured. A beer ordered then (by a Tavern Regular, or from a page left open) comes as one.
   if not hot and public.cocoa_names() ? p_beer then raise exception 'The holiday drinks are gone until next Christmas. Reload for the draughts.'; end if;
@@ -1384,8 +1385,8 @@ begin
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
   if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer or public.space_drinks() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
-  if public.space_drinks() ? p_beer and not 'deck:space' = any (public.crest_owned(me)) then
-    raise exception 'That one is only poured at the Space Bar. You need the Space Bar deck to order it.';
+  if public.space_drinks() ? p_beer and not 'table:space' = any (public.crest_owned(me)) then
+    raise exception 'That one is only poured at the Space Bar. Unlock the Space Bar background to order it.';
   end if;
   if coalesce(p_tab, 0) <> 0 and p_tab not between 2 and 50 then raise exception 'A tab runs from 2 to 50 drinks.'; end if;
   drink := public.round_drink(p_beer);
@@ -1432,7 +1433,7 @@ alter table public.shop_items drop constraint if exists shop_items_id_check;
 
 alter table public.shop_items drop constraint if exists shop_items_id_check;
 
-alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck):[a-z]+$');
+alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck|table):[a-z]+$');
 
 insert into public.shop_items (id, price, badge, sort) values ('deck:space', 0, null, 100) on conflict (id) do update set price = 0;
 
@@ -1443,7 +1444,7 @@ as $$
 begin
   if p_deck is null or p_deck not in ('classic', 'space') then raise exception 'Pick a deck.'; end if;
   if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
-    raise exception 'You don''t own the Space Bar deck yet.';
+    raise exception 'You don''t own the Sci-fi deck yet.';
   end if;
 end $$;
 
@@ -1995,7 +1996,7 @@ do $$ begin
 end $$;
 
 -- 50. The notice box: what each player has unwrapped and read (Dec 22, 2026) --------------------------------------------
--- One row per gift: 'deck:space', a trophy ('cup:...', 'board:...', 'arcade:...') or a piece of news ('news:...'). place is the
+-- One row per gift: 'deck:space', a background ('item:table:...'), a trophy ('cup:...', 'board:...', 'arcade:...') or a piece of news ('news:...'). place is the
 -- trophy's place when it was shown (0: an Arcade place since lost). Written by the game (loadGifts and giftSeen in app.js) and
 -- worth nothing: trophies and decks are handed out elsewhere.
 create table if not exists public.gifts_seen (
@@ -2016,3 +2017,34 @@ create policy "your own gifts" on public.gifts_seen for all to authenticated usi
 revoke all on public.gifts_seen from anon, authenticated;
 
 grant select, insert, update on public.gifts_seen to authenticated;
+
+-- 51. Backgrounds (Dec 22, 2026) -----------------------------------------------------------------------------------------
+-- A background is a shop item, 'table:<id>' (SPACE_FELTS in app.js), bought with coins like a crest piece (shop_buy) or given. The
+-- plain felts are everyone's and are not listed. Change a price in shop_items: running this file again leaves prices alone.
+-- To give one away: insert into public.crest_items (user_id, item, how) values ('<player>', 'table:nebula', 'gift') on conflict do nothing;
+-- it waits in that player's notice box as a present. The Space Bar's drinks come with 'table:space' (buy_beer, buy_round).
+insert into public.shop_items (id, price, badge, sort) values ('table:nebula', 20, null, 110), ('table:space', 40, null, 111)
+on conflict (id) do update set sort = excluded.sort;
+
+-- the Space Bar is a Christmas gift to everyone who joined before Christmas Day was over (Central), like the Sci-fi deck
+create or replace function public.profiles_space_bar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.created_at < '2026-12-26 00:00:00-06' and not public.is_regular(new.id) then
+    insert into public.crest_items (user_id, item, how) values (new.id, 'table:space', 'gift') on conflict do nothing;
+  end if;
+  return null;
+exception when others then return null; -- a gift must never stand in the way of signing up
+end $$;
+
+revoke all on function public.profiles_space_bar() from public, anon, authenticated;
+
+drop trigger if exists profiles_space_bar on public.profiles;
+
+drop trigger if exists profiles_space_bar on public.profiles;
+
+create trigger profiles_space_bar after insert on public.profiles for each row execute function public.profiles_space_bar();
+
+insert into public.crest_items (user_id, item, how)
+  select id, 'table:space', 'gift' from public.profiles where created_at < '2026-12-26 00:00:00-06' and not public.is_regular(id)
+on conflict do nothing;
