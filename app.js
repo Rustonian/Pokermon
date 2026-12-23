@@ -1731,7 +1731,7 @@
   setInterval(() => { if (!app.mode && (!app.page || app.page === 'tourney') && document.visibilityState !== 'hidden') loadTourney(); }, 20000);
   // "Winners round 2", "Losers final", "Final"
   // fit: until it starts, a tournament that sizes its bracket to the entries is shown as the bracket it would be right now
-  function tourSize(t) { return !t ? 16 : t.fit ? (t.entries.length > 16 ? 32 : 16) : t.size || 16; }
+  function tourSize(t) { return !t ? 16 : t.fit ? [16, 32, 64].find(n => t.entries.length <= n) || 128 : t.size || 16; }
   function matchName(id) {
     const m = /^([WLF])(\d+)/.exec(id || ''); if (!m) return 'Match';
     const size = tourSize(tour.data), k = Math.round(Math.log2(size)), r = +m[2];
@@ -1919,9 +1919,9 @@
     const col = (b, r) => { const ms = t.matches.filter(m => m.b === b && m.r === r).sort((x, y) => x.s - y.s); return ms.length ? `<div class="rnd"><h5>${esc(matchName(b + r).replace(/^(Winners|Losers) /, '').replace(/^./, c => c.toUpperCase()))}</h5>${ms.map(m => matchBox(t, m)).join('')}</div>` : ''; };
     const rounds = b => [...new Set(t.matches.filter(m => m.b === b).map(m => m.r))].sort((x, y) => x - y);
     const f2 = t.matches.find(m => m.id === 'F2'), fin = t.matches.filter(m => m.b === 'F' && (m.id === 'F1' || (f2 && f2.p1)));
-    const can = t.matches.some(m => m.game && !notYet(m));
-    return `${can ? '<p class="muted watchtip">👀 Tap a match to see its board and game log.</p>' : ''}<h4 class="rhead">Winners bracket</h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}</div>
-      <h4 class="rhead">Losers bracket <small>lose here and you are out</small></h4><div class="brk">${rounds('L').map(r => col('L', r)).join('')}</div>
+    const can = t.matches.some(m => m.game && !notYet(m)), brk = `brk${(t.size || 0) > 32 ? ' tall' : ''}`;
+    return `${can ? '<p class="muted watchtip">👀 Tap a match to see its board and game log.</p>' : ''}<h4 class="rhead">Winners bracket</h4><div class="${brk}">${rounds('W').map(r => col('W', r)).join('')}</div>
+      <h4 class="rhead">Losers bracket <small>lose here and you are out</small></h4><div class="${brk}">${rounds('L').map(r => col('L', r)).join('')}</div>
       <h4 class="rhead">Final <small>the winners bracket champion has to be beaten twice</small></h4><div class="brk">${fin.map(m => `<div class="rnd"><h5>${esc(matchName(m.id))}</h5>${matchBox(t, m)}</div>`).join('')}</div>`;
   }
   // ---------- watching a tournament match ----------
@@ -2007,7 +2007,7 @@
       ${sun ? `<p><b>Every match is played with the Sci-fi deck, dressed for summer</b>: ${esc(sumNames())} join in, and ${Object.keys(E.DATA.SKINS.summer.players).length} of the others show up in their summer clothes. Your 5 Players are dealt at random. You don't need to own the deck to play.</p>`
       : `<p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>`}
       ${t.daily ? `<p><b>One match a day, ${tourHours(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
-      ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). ${t.fit ? 'The bracket has 16 places, or 32 if more than 16 join. Empty places are first-round byes for the top-ranked players.' : `If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.`}</p>` : ''}
+      ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). ${t.fit ? 'The bracket has 16, 32, 64 or 128 places, the fewest that fit everyone who joins. Empty places are first-round byes for the top-ranked players.' : `If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.`}</p>` : ''}
       <p><b>At ${hourText(t.close_hour || 24)} an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
       : `<p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>`}
       <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze ${cup} for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon(t.trophy || 'xmas', n)).join(' ')}</p>
