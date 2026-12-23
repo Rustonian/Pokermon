@@ -11,6 +11,16 @@ alter table public.profiles drop constraint if exists profiles_fav_deck_check;
 
 alter table public.profiles add constraint profiles_fav_deck_check check (fav_deck is null or fav_deck in ('classic', 'space'));
 
+-- the trophies shown beside a player's name on the leaderboard: up to three they tapped (troKey in app.js). Null: none picked, the first
+-- three show. Only a choice: which trophies a player has is read from the trophies themselves
+alter table public.profiles add column if not exists lb_trophies text[];
+
+alter table public.profiles drop constraint if exists profiles_lb_trophies_check;
+
+alter table public.profiles drop constraint if exists profiles_lb_trophies_check;
+
+alter table public.profiles add constraint profiles_lb_trophies_check check (lb_trophies is null or (cardinality(lb_trophies) <= 3 and char_length(array_to_string(lb_trophies, ',', '')) <= 200));
+
 alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
 
 create or replace function public.report_match(p_game uuid, p_opponent uuid, p_won boolean, p_turns int default null, p_stats jsonb default null)
@@ -628,6 +638,7 @@ as $$
   )
   select jsonb_build_object(
     'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest, 'fav_beer', p.fav_beer,
+    'decks', (select coalesce(jsonb_agg(d), '[]'::jsonb) from unnest(public.crest_owned(p.id)) d where d like 'deck:%'),  -- the decks on their shelf (section 34)
     'regular', exists (select 1 from public.regulars r where r.id = p.id),                     -- a Tavern Regular (section 19)
     'lore', (select r.lore from public.regulars r where r.id = p.id),
     'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
@@ -1419,8 +1430,8 @@ begin
 end $$;
 
 -- =====================================================================================================
--- 34. Decks (Dec 14): a second deck of Players, the Space Bar. Free since Dec 21: it comes with the game (everyone's Christmas gift).
---   Owning: the shop item 'deck:space' has price 0, and crest_owned() gives every player the free items, so everyone owns it.
+-- 34. Decks (Dec 14): a second deck of Players, the Space Bar. A gift to everyone who played the 2026 Christmas Tournament (section 51), 20 coins for anyone else.
+--   Owning: a row for 'deck:space' in crest_items (section 16), bought with shop_buy() or given.
 --   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
 --     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
 --     game is dealt the Christmas deck instead (SEASON in data.js).
@@ -1435,7 +1446,7 @@ alter table public.shop_items drop constraint if exists shop_items_id_check;
 
 alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck|table):[a-z]+$');
 
-insert into public.shop_items (id, price, badge, sort) values ('deck:space', 0, null, 100) on conflict (id) do update set price = 0;
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', 20, null, 100) on conflict (id) do nothing;
 
 -- may this player deal that deck? Says why not.
 create or replace function public.deck_check(p_user uuid, p_deck text) returns void
@@ -2018,33 +2029,15 @@ revoke all on public.gifts_seen from anon, authenticated;
 
 grant select, insert, update on public.gifts_seen to authenticated;
 
--- 51. Backgrounds (Dec 22, 2026) -----------------------------------------------------------------------------------------
--- A background is a shop item, 'table:<id>' (SPACE_FELTS in app.js), bought with coins like a crest piece (shop_buy) or given. The
--- plain felts are everyone's and are not listed. Change a price in shop_items: running this file again leaves prices alone.
--- To give one away: insert into public.crest_items (user_id, item, how) values ('<player>', 'table:nebula', 'gift') on conflict do nothing;
+-- 51. Themes, and the Christmas Tournament's thank-you gifts (Dec 22, 2026) ----------------------------------------------
+-- A theme is a shop item, 'table:<id>' (SPACE_FELTS in app.js), bought with coins like a crest piece (shop_buy) or given. The plain
+-- felts are everyone's and are not listed. Change a price in shop_items: running this file again leaves prices alone.
+-- To give an item away: insert into public.crest_items (user_id, item, how) values ('<player>', 'table:space', 'gift') on conflict do nothing;
 -- it waits in that player's notice box as a present. The Space Bar's drinks come with 'table:space' (buy_beer, buy_round).
-insert into public.shop_items (id, price, badge, sort) values ('table:nebula', 20, null, 110), ('table:space', 40, null, 111)
-on conflict (id) do update set sort = excluded.sort;
+insert into public.shop_items (id, price, badge, sort) values ('table:space', 40, null, 111) on conflict (id) do update set sort = excluded.sort;
 
--- the Space Bar is a Christmas gift to everyone who joined before Christmas Day was over (Central), like the Sci-fi deck
-create or replace function public.profiles_space_bar() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  if new.created_at < '2026-12-26 00:00:00-06' and not public.is_regular(new.id) then
-    insert into public.crest_items (user_id, item, how) values (new.id, 'table:space', 'gift') on conflict do nothing;
-  end if;
-  return null;
-exception when others then return null; -- a gift must never stand in the way of signing up
-end $$;
-
-revoke all on function public.profiles_space_bar() from public, anon, authenticated;
-
-drop trigger if exists profiles_space_bar on public.profiles;
-
-drop trigger if exists profiles_space_bar on public.profiles;
-
-create trigger profiles_space_bar after insert on public.profiles for each row execute function public.profiles_space_bar();
-
+-- everyone who entered the 2026 Christmas Tournament is given the Sci-fi deck and the Space Bar theme (Ruston: tournament players only)
 insert into public.crest_items (user_id, item, how)
-  select id, 'table:space', 'gift' from public.profiles where created_at < '2026-12-26 00:00:00-06' and not public.is_regular(id)
+  select e.user_id, i.item, 'gift' from public.tourney_entries e join public.tourneys t on t.id = e.tourney and t.slug = 'xmas-2026'
+  cross join (values ('deck:space'), ('table:space')) i(item)
 on conflict do nothing;

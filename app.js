@@ -22,8 +22,8 @@
   // Colorblind cards: white lettering on dark cards, and every suit has its own color
   // (diamonds blue, clubs green, spades amber, hearts white).
   const CARDS = [['classic', 'Classic'], ['cb', 'Colorblind']];
-  const FELTS = [['green', 'Green felt', '#1f6b48'], ['purple', 'Purple felt', '#3d3275'], ['blue', 'Blue felt', '#1f5282'], ['red', 'Burgundy felt', '#7c2736'],
-    ['midnight', 'Midnight felt', '#1b1d22'], ['sage', 'Sage wool', '#a9bfa6'], ['tavern', 'Candlelit tavern', '#3a2010']];
+  // Themes (Ruston, Dec 22): four plain felts for everyone, and the Space Bar, which is unlocked.
+  const FELTS = [['green', 'Green felt', '#1f6b48'], ['red', 'Red felt', '#7c2736'], ['blue', 'Blue felt', '#1f5282'], ['midnight', 'Black felt', '#1b1d22']];
   // The Christmas table: red felt with falling snow (.snow in style.css). It is only offered while the Christmas deck is
   // dealt (SEASON in data.js), and everyone starts on it then, whatever table they had. A table picked during the season
   // is kept apart (pkm-felt-xmas), so when the season ends each player is back on the table they had before it.
@@ -31,16 +31,19 @@
   const snowy = () => E.season() === 'xmas';
   const felts = () => (snowy() ? [XFELT, ...FELTS] : FELTS);
   const feltKey = () => (snowy() ? 'pkm-felt-xmas' : 'pkm-felt');
-  // Backgrounds that are unlocked (Ruston, Dec 22): bought with coins, or given. Each is a shop item, 'table:<id>', with its price in
-  // shop_items (section 16 of schema.sql). The ones above are everyone's. The Space Bar was everybody's second Christmas gift.
-  const SPACE_FELTS = [['nebula', 'Nebula felt', '#4338a8'], ['space', 'Space Bar', '#0b0a24']];
-  const FELT_NOTE = { nebula: 'A blue and purple felt, straight out of deep space.', space: 'More than a background. The Tavern becomes the Space Bar, with a new menu of 52 cosmic drinks in place of the draughts.' };
-  // what this account owns, as last heard from the database (loadWallet), so the right table is there the moment the page opens
-  const ownsFelt = f => !SPACE_FELTS.some(x => x[0] === f) || (store.get('pkm-tables') || []).includes(f);
-  function feltsHeard(owned) {
-    const was = curFelt(), mine = SPACE_FELTS.map(x => x[0]).filter(f => (owned || []).includes('table:' + f));
-    store.set('pkm-tables', mine);
-    if (curFelt() !== was) { applyTheme(); if (!app.mode || app.view) render(); }
+  // Themes that are unlocked: bought with coins, or given. Each is a shop item, 'table:<id>', with its price in shop_items (section 16
+  // of schema.sql). The Space Bar and the Sci-fi deck ('deck:space') were the gifts to everyone who played the 2026 Christmas Tournament.
+  const SPACE_FELTS = [['space', 'Space Bar', '#0b0a24']];
+  const FELT_NOTE = { space: 'More than a background. The Tavern becomes the Space Bar, with a new menu of 52 cosmic drinks in place of the draughts.' };
+  // what this account owns, as last heard from the database (loadWallet), so the right look is there the moment the page opens
+  const ownedNow = () => store.get('pkm-owned') || [];
+  const ownsFelt = f => !SPACE_FELTS.some(x => x[0] === f) || ownedNow().includes('table:' + f);
+  function ownedHeard(owned) {
+    const was = JSON.stringify(ownedNow()), felt = curFelt(), mine = (owned || []).filter(x => /^(table|deck):/.test(x)).sort();
+    if (JSON.stringify(mine) === was) return;
+    store.set('pkm-owned', mine);
+    if (curFelt() !== felt) applyTheme();
+    if ((!app.mode || app.view) && !sheetOpen()) render();
   }
   // The Sci-fi deck is free and comes with the game (Ruston, Dec 21, 2026), from Christmas Day, when it is everyone's gift
   // (showDeckGift). Before that moment nothing about it shows, even if this build is already live.
@@ -88,7 +91,7 @@
   // a locked background: what it is and what it costs
   function feltSheet(f, after) {
     const [, name] = feltOf(f), back = () => after();
-    if (!signedIn()) return toast('Sign in to unlock backgrounds.');
+    if (!signedIn()) return toast('Sign in to unlock themes.');
     if (feltWrapped(f)) return toast('That one is still wrapped. Open your gift on the Games tab.');
     const draw = err => {
       const it = shopItem('table:' + f), coins = shop.w ? shop.w.coins : 0, price = it && it.price;
@@ -97,13 +100,10 @@
         <button class="btn" ${coins < price ? 'disabled' : ''} ${son(e => buy(e.target.closest('button')))}>Unlock it for 🪙 ${price}</button>`}
         ${err ? `<p class="status">${esc(err)}</p>` : ''}<button class="btn ghost" ${son(back)}>Back</button></div>`);
     };
-    const buy = b => { if (b) b.disabled = true; ACCT.buy('table:' + f).then(w => { shop.w = w; shop.uid = ACCT.uid(); feltsHeard(w.owned); setFelt(f); SFX.play('good'); toast(`${name} is yours!`); after(); }, e => draw(e.message)); };
+    const buy = b => { if (b) b.disabled = true; ACCT.buy('table:' + f).then(w => { shop.w = w; shop.uid = ACCT.uid(); ownedHeard(w.owned); setFelt(f); SFX.play('good'); toast(`${name} is yours!`); after(); }, e => draw(e.message)); };
     draw(); if (!shop.w) loadWallet().then(() => draw(), e => draw(e.message));
   }
-  function lookPicker(reg, after) {
-    return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}
-      <p style="margin:14px 0 0">Background</p>${feltPicker(reg, after)}`;
-  }
+  function lookPicker(reg, after) { return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}`; } // themes are picked on the You page
 
   // ---------- teams setting ----------
   // Classic deals each player 5 Players at random. In Pick 3 both players choose their own 3 at the same time. Hearts are wild
@@ -117,39 +117,29 @@
     return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
   }
   // ---------- decks ----------
-  // Both decks are everyone's: Classic, and the Space Bar (section 34 of schema.sql, where its price is 0). Classic is dealt unless
-  // the challenger picks the Space Bar for a challenge or a gauntlet; both players play it. Every other game started in the
-  // Christmas season is dealt the Christmas deck, but a game set up with the Space Bar is a Space Bar game, Christmas Day included.
+  // Classic is everyone's. The Sci-fi deck is owned ('deck:space', section 34 of schema.sql): a gift to everyone who played the Christmas
+  // Tournament, 20 coins for anyone else. Classic is dealt unless the challenger picks the Sci-fi deck for a challenge or a gauntlet;
+  // both players play it, owner or not. Every other game started in the Christmas season is dealt the Christmas deck.
   const SB = window.MOTLEY_SPACE; // its badges and drinks (space.js)
-  const hasDeck = () => signedIn() && deckOut();
+  const deckWrapped = () => giftsDue().some(g => g.deck); // still in its gift: open that first
+  const hasDeck = () => signedIn() && deckOut() && ownedNow().includes('deck:space') && !deckWrapped();
+  const deckPrice = () => { const it = shopItem('deck:space'); return it && it.price; };
   // hidden features (features and testers in schema.sql): built, but only testers see them until Ruston opens them
   const featOk = name => !!(signedIn() && shop.w && shop.uid === ACCT.uid() && shop.w.features && shop.w.features[name]);
-  // Your favorite deck, picked on your profile and kept on your account (Ruston, Dec 22), is the one already chosen on the challenge,
+  // Your default deck, tapped on the Decks shelf of your You page and kept on your account (Ruston, Dec 22), is the one already chosen on the challenge,
   // gauntlet and practice sheets. Another deck picked on a sheet is for that game only: closeSheet forgets it.
   let deckOnce = null;
   function favDeck() { return hasDeck() && ACCT.profile && ACCT.profile.fav_deck === 'space' ? 'space' : 'classic'; }
   function curDeck() { return hasDeck() ? deckOnce || favDeck() : 'classic'; }
-  function favDeckRow() {
-    if (!hasDeck()) return '';
-    const k = favDeck();
-    return `<button class="favrow favdeck" ${on(favDeckSheet)}>${art('deck-' + k, '')}<span><small>Favorite deck</small><b>${k === 'space' ? 'Sci-fi deck' : 'Classic Tavern'}</b></span><em>Change</em></button>`;
-  }
-  function favDeckSheet() {
-    const cur = favDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => cur === k ? closeSheet() : pick(k, l))}>${art('deck-' + k, '')}${l}<small>${sub}</small></button>`;
-    const pick = (k, l) => ACCT.setFavDeck(k).then(() => { SFX.play('good'); toast(`${l} is your favorite deck.`); closeSheet(); if (app.page === 'you' && !app.mode) render(); }, e => { const f = $('#ferr'); if (f) f.textContent = e.message; });
-    openSheet(`<h3>Your favorite deck</h3><p>It is already picked for you when you challenge someone, throw down a gauntlet or practice. You can still switch decks for any one game.</p>
-      <div class="themes decks favdecks">${b('classic', 'Classic Tavern', 'Fantasy Players')}${b('space', 'Sci-fi deck', 'Space Players')}</div>
-      ${holiday() ? '<p class="muted">Through December 25 the Classic Tavern deck is dealt as the Christmas deck.</p>' : ''}<div id="ferr" class="ferr"></div>
-      <button class="btn ghost" ${son(closeSheet)}>Not now</button>`);
-  }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Sci-fi deck' : '';
   // "Classic · 🛸 Space Bar deck": how a game, challenge or gauntlet is set up
   function gameName(g) { return modeName(g.teams) + deckTag(g); }
   // the deck step of the challenge, gauntlet and computer game sheets. `again` redraws the sheet it is on.
   function deckPicker(again) {
-    if (!hasDeck()) return '';
+    if (!signedIn() || !deckOut()) return '';
     const cur = curDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { deckOnce = k; again(); })}>${l}<small>${sub}</small></button>`;
-    return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${b('space', '🛸 Sci-fi deck', 'Space Players')}</div>`;
+    return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${hasDeck() ? b('space', '🛸 Sci-fi deck', 'Space Players')
+      : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : deckPrice() ? '🪙 ' + deckPrice() : 'Locked'}</small></button>`}</div>`;
   }
   // the Sci-fi deck: what it is and how to play it
   function showDeck(back) {
@@ -157,18 +147,23 @@
     const faces = ['sb_kaiju', 'sb_kill_bot', 'sb_emperor', 'sb_little_green_men', 'sb_space_cowboy', 'sb_mothership'].map(id => E.BY_ID[id].icon);
     openSheet(`<div class="deckshow"><h3>🛸 The Sci-fi deck</h3>
       <div class="deckfaces">${faces.map(f => `<span>${f}</span>`).join('')}</div>
-      <p>A whole new set of ${E.SPACE.length} Players in four classes: ♦ Tech, ♣ Cosmic, ♠ Outlaw and ♥ Crew. It comes with the game, free for everyone.</p>
+      <p>A whole new set of ${E.SPACE.length} Players in four classes: ♦ Tech, ♣ Cosmic, ♠ Outlaw and ♥ Crew. ${hasDeck() ? 'It is yours.' : 'It was a thank-you gift to everyone who played in the Christmas Tournament.'}</p>
       <p><b>How you play it:</b> choose it when you challenge someone or throw down a gauntlet, and you both play it. You can practice with it against the computer too. It counts on the leaderboard and pays coins. It has its own badges, not the Classic ones.</p>
-      <p><b>What else is in it:</b> ${SB.SPACE_BADGES.length} badges of its own. The Space Bar background goes with it: look under Background in Settings.</p>
-      <button class="btn" ${son(spaceVsCpu)}>Try it against the computer</button>
+      <p><b>What else is in it:</b> ${SB.SPACE_BADGES.length} badges of its own. The Space Bar theme goes with it: look under Theme on your You page.</p>
+      ${hasDeck() ? `<button class="btn" ${son(spaceVsCpu)}>Try it against the computer</button>` : deckWrapped() ? '<p class="muted">Yours is still wrapped. Open your gift on the Games tab.</p>'
+        : deckPrice() ? `<button class="btn" ${shop.w.coins < deckPrice() ? 'disabled' : ''} ${son(e => buyDeck(e.target.closest('button'), back))}>Unlock it for 🪙 ${deckPrice()}</button><p class="muted">You have 🪙 ${num(shop.w.coins)}.</p>` : ''}
       <button class="btn alt" ${son(() => showSpaceCards(() => showDeck(back)))}>See all ${E.SPACE.length} cards</button>
       <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
+  }
+  function buyDeck(btn, back) {
+    if (btn) btn.disabled = true;
+    ACCT.buy('deck:space').then(w => { shop.w = w; shop.uid = ACCT.uid(); ownedHeard(w.owned); SFX.play('good'); toast('The Sci-fi deck is yours!'); showDeck(back); if (!app.mode) render(); }, e => { if (btn) btn.disabled = false; toast(e.message); });
   }
   function spaceVsCpu() { closeSheet(); startCpu(false, 'space'); }
   // ---------- gifts (gift.js) ----------
   // Everything a player has to unwrap waits in the notice box on the Games tab (noticeBox) until they tap it; nothing opens by
-  // itself (Ruston, Dec 22, 2026). Three kinds: the Sci-fi deck, once, for everyone who joined before Christmas Day was over,
-  // any background they are given (the Space Bar, that same day), and every trophy they win. The database hands a trophy over the moment it is won; this is only the unwrapping.
+  // itself (Ruston, Dec 22, 2026). Three kinds: the Sci-fi deck and the Space Bar
+  // theme (given to everyone who played the Christmas Tournament; anything in crest_items with how = 'gift' is wrapped the same way), and every trophy they win. The database hands a trophy over the moment it is won; this is only the unwrapping.
   // gifts.seen: what has been opened, { key: place }, from gifts_seen (section 50 of schema.sql) so it holds on every device,
   // with a copy on this one in case a save fails. null until loaded: nothing shows before that.
   const gifts = { uid: null, seen: null, ts: [], items: [], at: 0, busy: false };
@@ -212,7 +207,7 @@
   function giftsDue() {
     if (!giftsOk()) return [];
     const open = y => { const last = gifts.seen[trophyKey(y)]; return y.held ? !last || y.place < last : last == null && Date.parse(y.at) >= GIFTS_FROM; };
-    const deck = hasDeck() && gifts.seen[DECK_GIFT] == null && joinedAt() < DECK_DAY + 864e5;
+    const deck = deckOut() && gifts.items.includes(DECK_GIFT) && gifts.seen[DECK_GIFT] == null;
     const felts = deckOut() ? gifts.items.filter(i => i.startsWith('table:')).map(i => i.slice(6)).filter(f => SPACE_FELTS.some(x => x[0] === f) && gifts.seen[feltGift(f)] == null) : [];
     return (deck ? [{ deck: true }] : []).concat(felts.map(f => ({ felt: f })), gifts.ts.filter(open).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)));
   }
@@ -245,7 +240,7 @@
     const t = tourOf(XMAS.slug), fought = !!t && t.entries.some(e => e.id === ACCT.uid());
     const cards = [`See all ${E.SPACE.length} cards`, 'alt', () => { giftDone(); showSpaceCards(); }];
     window.MOTLEY_GIFT.show({
-      title: fought ? 'Thank you for playing!' : 'A Christmas gift for thee', sub: fought ? 'Your participation trophy from the Christmas Tournament.' : 'From Motley52, to all our motley crew.',
+      title: fought || test ? 'Thank you for playing!' : 'A gift for thee', sub: fought || test ? 'Your participation trophy from the Christmas Tournament.' : 'From Motley52, with thanks.',
       cards: ['sb_space_cowboy', 'sb_kill_bot', 'sb_kaiju', 'sb_mothership', 'sb_emperor'].map(id => demoCard(id)),
       won: 'The Sci-fi deck is yours!', text: `A whole new set of ${E.SPACE.length} Players to battle with. Choose the Sci-fi deck when you start a challenge, and you both play with it.`,
       buttons: (more.length ? more : [['Try it against the computer', '', spaceVsCpu]]).concat([cards, ['Huzzah!', 'alt', giftDone]]),
@@ -258,12 +253,12 @@
   function showFeltGift(f, test) {
     const bar = f === 'space', name = feltOf(f)[1];
     const more = test ? [['There is another gift for thee', 'alt', () => showTrophyGift({ kind: 'xmas', place: 1, name: 'Christmas Tournament', at: '2026-12-24T12:00:00Z' }, true)]] : nextGift(giftsDue().length - 1).map(b => [b[0], 'alt', b[2]]);
-    const use = () => { if (!ownsFelt(f)) feltsHeard(['table:' + f].concat((store.get('pkm-tables') || []).map(x => 'table:' + x))); setFelt(f); if (bar && !more.length) navGo('tavern'); else giftDone(); toast(bar ? 'Welcome to the Space Bar.' : `${name} is on.`); };
+    const use = () => { if (!ownsFelt(f)) ownedHeard(ownedNow().concat('table:' + f)); setFelt(f); if (bar && !more.length) navGo('tavern'); else giftDone(); toast(bar ? 'Welcome to the Space Bar.' : `${name} is on.`); };
     window.MOTLEY_GIFT.show({
-      title: bar ? 'A place to play it' : 'A gift for thee', sub: bar ? 'Something to match your new Sci-fi deck.' : 'A new background for your table.',
+      title: bar ? 'A place to play it' : 'A gift for thee', sub: bar ? 'Something to match your new Sci-fi deck.' : 'A new theme for your table.',
       prize: feltArt(f), won: bar ? 'The Space Bar is open!' : `${esc(name)} is yours!`,
-      text: bar ? `A new background to match your Sci-fi deck. While you use it, the Space Bar replaces the Tavern and pours its own menu of ${SB.SPACE_DRINKS.length} cosmic drinks. Same room, same friends.` : `${FELT_NOTE[f] || ''} Change it any time in Settings.`,
-      buttons: [[bar && !more.length ? 'Take me to the Space Bar' : 'Use this background', '', use]].concat(more, [['Keep the one I have', 'alt', () => { giftDone(); toast('It is in Settings, under Background, whenever you want it.'); }]]),
+      text: bar ? `A new background theme to match your Sci-fi deck. While you use it, the Space Bar replaces the Tavern and pours its own menu of ${SB.SPACE_DRINKS.length} cosmic drinks. Same room, same friends.` : `${FELT_NOTE[f] || ''} Change it any time on your You page.`,
+      buttons: [[bar && !more.length ? 'Take me to the Space Bar' : 'Use this theme', '', use]].concat(more, [['Keep the one I have', 'alt', () => { giftDone(); toast('It is on your You page, under Theme, whenever you want it.'); }]]),
       play: (n, o) => SFX.play(n, o),
       onOpen: () => { if (!test) giftSeen(feltGift(f), 1); },
       onLater: giftDone,
@@ -275,12 +270,12 @@
   const giftSvg = `<svg class="ngift" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="23" rx="3" fill="#2c8a56"/><rect x="4" y="14" width="40" height="9" rx="2.5" fill="#37a267"/>
     <path d="M21 14h6v30h-6z" fill="#f6c945"/><path d="M24 14C15 14 9 10 12 5.5c3-4 10 1 12 8.5 2-7.5 9-12.5 12-8.5 3 4.5-3 8.5-12 8.5z" fill="none" stroke="#f6c945" stroke-width="3.2" stroke-linejoin="round"/></svg>`;
   const nrow = (cls, tile, title, sub, tag, go) => `<button class="nrow ${cls}" ${on(go)}><span class="xtile">${tile}</span><span class="xtxt"><strong>${title}</strong><small>${sub}</small>${tag ? `<em>${tag}</em>` : ''}</span></button>`;
-  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue();
+  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join();
   function noticeBox() {
     loadGifts();
     const n = giftsDue().length, rows = [];
     if (n) rows.push(nrow('gift', giftSvg, n === 1 ? 'You have a gift' : `You have ${n} gifts`, 'Tap to open', '', openGift));
-    if (newsDue()) rows.push(nrow('', '📣', "What's new in Motley52", NEWS.line, '', showNews));
+    for (const x of newsDue()) rows.push(nrow('', x.ico, x.title, x.line, '', x.show));
     const t = tourneyRow(); if (t) rows.push(t);
     const h = hostedTiles(); if (h) rows.push(h);
     return rows.length ? `<div class="gsec tsec"><div class="nbox${holiday() ? ' xmas' : ''}">${rows.join('')}</div></div>` : '';
@@ -361,6 +356,8 @@
     if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
     const tl = e.target.closest('#tip [data-lib]'); // "See the cards" under a deck
     if (tl) { const k = tl.dataset.lib; hideTip(); showDeckCards(k); return; }
+    const pk = e.target.closest('.yshelf .pick'); // a trophy or a deck on your own shelf: picked, and its tip says so
+    if (pk) { shelfTap(pk); return; }
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
@@ -1122,7 +1119,7 @@
   });
   function showSkins() {
     const redo = () => { if (!app.mode && !app.page) refreshLobby(); showSkins(); };
-    openSheet(`<h3>Colors</h3><p>Changes how the cards and the table look. You can also switch during a game, from the ☰ menu.</p>
+    openSheet(`<h3>Colors</h3><p>Changes how the cards look. You can also switch during a game, from the ☰ menu. Themes are on your You page once you sign in.</p>
       ${lookPicker(son, redo)}
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
   }
@@ -4648,7 +4645,7 @@
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show for 10 minutes, and only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
-    const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your background (Settings). Everyone on another background sees the Tavern, and what they drink looks like a martini from here.</p>';
+    const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (on your You page). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
     openSheet(cosmic() ? barTxt(pour(html)).replace('<p>Type <b>@', why + '<p>Type <b>@') : html);
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
@@ -5505,8 +5502,8 @@
   const lbScope = () => store.get('pkm-lbscope') === 'year' ? 'year' : 'month';
   // both boards, each row with that player's trophies (`trophies`) for the icons beside their name: { year, month }
   function lbFetch() {
-    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
-      .then(([y, m, t]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })); return { year: add(y || []), month: add(m) }; });
+    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}, ACCT.lbPicks().catch(() => ({}))])
+      .then(([y, m, t, k]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [], picks: k[r.id] || null })); return { year: add(y || []), month: add(m) }; });
   }
   function lbLoad(force) {
     if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
@@ -5909,7 +5906,7 @@
     if (!force && shop.w && shop.uid === me) return Promise.resolve(shop.w);
     if (shop.busy && shop.uid === me) return shop.busy;
     shop.uid = me;
-    return (shop.busy = ACCT.wallet().then(w => { shop.busy = null; if (ACCT.uid() === me) { shop.w = w; feltsHeard(w && w.owned); } return w; }, e => { shop.busy = null; throw e; }));
+    return (shop.busy = ACCT.wallet().then(w => { shop.busy = null; if (ACCT.uid() === me) { shop.w = w; ownedHeard(w && w.owned); } return w; }, e => { shop.busy = null; throw e; }));
   }
   const coinTxt = n => `🪙 ${num(n)}`;
   const shopItem = id => shop.w && (shop.w.items || []).find(x => x.id === id);
@@ -6112,14 +6109,44 @@
       ${decksHtml(p)}`;
   }
   // The decks a player owns, on a shelf of their own under the trophies (Ruston, Dec 22): icons with no words, a tap says what it is.
-  // Only here, never on the leaderboard. Every deck so far is everyone's; when one has to be earned or minted, ask who owns it here.
+  // Only here, never on the leaderboard. p.decks (player_profile) says which ones they own.
   function decksHtml(p) {
     if (p.regular || isReg(p.id)) return '';
     const has = p.badges || {}, ds = [{ key: 'classic', name: 'The Classic Tavern deck', n: E.REGULAR.length, kind: 'fantasy', list: BADGES }];
-    if (deckOut()) ds.push({ key: 'space', name: 'The Sci-fi deck', n: E.SPACE.length, kind: 'sci-fi', list: SPACE_BADGES });
+    if (deckOut() && (p.decks || []).includes('deck:space')) ds.push({ key: 'space', name: 'The Sci-fi deck', n: E.SPACE.length, kind: 'sci-fi', list: SPACE_BADGES });
     return `<p class="step">Decks</p><div class="tros decksh">${ds.map(d => {
       const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
       return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}" data-lib="${d.key}">${art('deck-' + d.key, d.name)}</span>`; }).join('')}</div>`;
+  }
+  // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Everything on them is tapped:
+  // trophies: up to three go beside your name on the leaderboard (profiles.lb_trophies; nothing picked yet means the first three);
+  // decks: the one your challenges start on; themes: the look of your table.
+  const TRO_MAX = 3, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
+  const troShown = (list, picks) => (picks ? list.filter(y => picks.includes(troKey(y))) : list).slice(0, TRO_MAX);
+  function myShelf(p) {
+    const ts = (p && p.trophies) || [], shown = troShown(ts, ACCT.profile.lb_trophies).map(troKey), cur = favDeck();
+    const tile = y => { const k = troKey(y); return trophyTile(y, true).replace('class="tro"', `class="tro pick${shown.includes(k) ? ' on' : ''}" data-pick="${esc(k)}"`); };
+    const deck = (k, name, tip) => { const lock = k === 'space' && !hasDeck(); return `<span class="tro pick${cur === k ? ' on' : ''}${lock ? ' lock' : ''}" role="button" tabindex="0" aria-label="${name}" data-tip="${name}: ${tip}" data-deck="${k}" data-lib="${k}">${art('deck-' + k, name)}${lock ? `<i class="lk">${deckWrapped() ? '🎁' : '🔒'}</i>` : ''}<small>${name}</small></span>`; };
+    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div><p class="muted shnote">Tap up to ${TRO_MAX} to show beside your name on the leaderboard.</p>`
+        : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
+      <p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${deckOut() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`) : ''}</div><p class="muted shnote">Tap the deck you want your challenges to start on.</p>
+      <p class="step">Theme</p>${feltPicker(on, () => { closeSheet(); render(); })}`;
+  }
+  function shelfTap(el) {
+    const flash = extra => { const t = el.dataset.tip; el.dataset.tip = `${t}. ${extra}`; showTip(el, true); el.dataset.tip = t; };
+    if (el.dataset.deck) {
+      const k = el.dataset.deck;
+      if (k === 'space' && !hasDeck()) return deckWrapped() ? toast('That one is still wrapped. Open your gift on the Games tab.') : showDeck();
+      const was = favDeck(), mark = d => document.querySelectorAll('.yshelf [data-deck]').forEach(x => x.classList.toggle('on', x.dataset.deck === d));
+      mark(k); flash('This is your default deck');
+      if (k !== was) ACCT.setFavDeck(k).then(() => SFX.play('place'), e => { mark(was); toast(e.message); });
+      return;
+    }
+    const all = [...document.querySelectorAll('.yshelf [data-pick]')], on1 = el.classList.contains('on');
+    if (!on1 && all.filter(x => x.classList.contains('on')).length >= TRO_MAX) return toast(`Three at most. Tap one to take it off first.`);
+    el.classList.toggle('on', !on1); flash(on1 ? 'Off the leaderboard' : 'Shown on the leaderboard');
+    const keys = [...new Set(all.filter(x => x.classList.contains('on')).map(x => x.dataset.pick))];
+    ACCT.setLbTrophies(keys).then(() => { lb.at = 0; }, e => { el.classList.toggle('on', on1); toast(e.message); });
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
@@ -6195,16 +6222,16 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}`;
-    const dk = desk();
+      : `${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}`;
+    const dk = desk(), shelf = `<div class="yshelf">${myShelf(p)}</div>`;
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
         ${dk ? '' : `<button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button>
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Customize Crest</button></div>
-      ${favRow(prof, on)}${favDeckRow()}
-      ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">` : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
+      ${favRow(prof, on)}${dk ? '' : shelf}
+      ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">${shelf}` : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
     withNav();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); })).then(() => { if (!app.mode && app.page === 'you' && !sheetOpen()) render(); }, () => { });
   }
@@ -6430,7 +6457,7 @@
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, small, after their name: tap or hover one to read how it was won
-    const lbTro = r => (r.trophies || []).length ? ` <span class="lbtros">${r.trophies.map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
+    const lbTro = r => troShown(r.trophies || [], r.picks).length ? ` <span class="lbtros">${troShown(r.trophies, r.picks).map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
     return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</td><td>${r.wins}</td><td>${r.losses}</td>
@@ -6756,45 +6783,45 @@
   }
   // ---------- what's new ----------
   // In each signed-in account's notice box after an update, until they press a button in the news itself.
-  // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-25-space-bar';
-  // Ruston's rule: a basic summary, not every detail.
-  const NEWS = {
-    line: 'Poker hands, the Sci-fi deck and new ways to play', // in the notice box // Ruston's order (Dec 20): poker hands, leaderboards, the Sci-fi deck; card changes last
-    top: [
-      [null, `<b>Poker hands power up your attacks.</b> When the cards attached to a Player make a poker hand, its damaging attacks hit harder:<ul class="earn"><li>Pair: +20</li><li>Run of 3: +20</li><li>Three of a kind: +30</li><li>Suited run of 3: +30</li><li>Four of a kind: +40</li></ul>Only your best hand counts. Look for 🃏 on the card. It works in both decks.`, '🃏'],
-      [null, `<b>Trade in poker hands to draw.</b> Once per turn, the Draw button swaps a hand you are holding for new cards:<ul class="earn"><li>Pair, straight or flush: draw 1</li><li>Three of a kind or straight flush: draw 2</li><li>Four of a kind: draw 3</li></ul>Hearts are no longer wild for this, and the Jokers are out of the deck.`, '🂠'],
-      [null, "<b>Two leaderboards now.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1, so everyone gets a fresh start. The year's top three win gold, silver and bronze trophies, and from January each month's top player wins one too.", '🏆'],
-    ],
-    deck: [
-      [null, `<b>The Sci-fi deck is here.</b> A whole new set of ${E.SPACE.length} Players, with badges of their own. It's free and comes with the game. Choose it when you start a challenge or throw down a gauntlet, and you both play with it.`, '🛸'],
-      [null, '<b>The Space Bar is open.</b> A new background that replaces the Tavern with a bar in deep space, with its own menu of cosmic drinks. More backgrounds can be unlocked with coins. Look under Background in Settings.', '🍸'],
-    ],
-    added: [],   // new Players go here as ['player_id', "one-line pitch"]
-    roster: [],  // renames, class moves, departures
-    rest: [
-      [null, "<b>New ways to play.</b> Pick 3: you both choose your 3 Players at the same time, and you can both have the same one. Hearts are wild: a heart attached to a Player counts as its suit. Pick 5 is gone.", '🎲'],
-      [null, "<b>Some Players were adjusted.</b> Matchups should be closer now. Check your favorites before your next duel.", '⚖️'],
-    ],
-  };
-  // the news waits in the notice box until it is acknowledged. It tells of the Sci-fi deck and the Space Bar, so it comes after those two gifts are
-  // opened, and never to someone who joined after it went out.
-  const newsDue = () => giftsOk() && deckOut() && store.get(newsKey()) !== NEWS_ID && gifts.seen['news:' + NEWS_ID] == null && !joinedAfterNews()
-    && !giftsDue().some(g => g.deck || g.felt === 'space');
-  const newsKey = () => 'pkm-news-' + ACCT.user.id;
+  // Each piece of news is a notice of its own in the notice box, one at a time, in this order, until it is acknowledged (Ruston,
+  // Dec 22): the poker hands stand alone and come first. For the next update: replace the list, with new ids that start with the date.
+  // `after` holds a notice back while something else has to be opened first.
+  const NEWS = [
+    { id: '2026-12-25-poker', ico: '🃏', title: 'New: poker hands', line: 'Hit harder. Draw more cards.', show: () => showPokerNews() },
+    { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'Balanced Players, no more Jokers and more', show: () => showNews(), after: () => giftsDue().some(g => g.deck || g.felt === 'space') },
+  ];
+  const newsSeen = n => gifts.seen['news:' + n.id] != null;
+  function newsDue() {
+    if (!giftsOk() || !deckOut()) return [];
+    const n = NEWS.find(x => !newsSeen(x) && !joinedAfter(x.id)); // never to someone who joined after it went out
+    return n && !(n.after && n.after()) ? [n] : [];
+  }
+  const newsRead = id => { giftSeen('news:' + id, 1); if (!app.mode) render(); };
+  // the poker hands, and nothing else: what they do attached, and what they do from your hand
+  function showPokerNews() {
+    const mc = c => `<i class="mc${/[♥♦]/.test(c) ? ' r' : ''}">${c}</i>`, row = (cs, name, what) => `<div class="pkrow"><span class="pkc">${cs.split(' ').map(mc).join('')}</span><b>${name}</b><em>${what}</em></div>`;
+    const dmg = k => '+' + E.pokerOf(k), draw = n => `draw ${n}`;
+    openSheet(`<div class="detail news pknews"><h3>🃏 Poker hands</h3><p>There are now two ways to use them.</p>
+      <h4 class="rhead">1. Attach them to hit harder</h4><p>When the cards attached to a Player make a poker hand, its attacks do extra damage.</p>
+      ${row('8♣ 8♥', 'Pair', dmg('pair'))}${row('5♣ 6♦ 7♠', 'Run of 3', dmg('run'))}${row('9♣ 9♦ 9♠', 'Three of a kind', dmg('trips'))}${row('5♠ 6♠ 7♠', 'Suited run of 3', dmg('sflush'))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', dmg('quads'))}
+      <p class="muted">Only the best hand on that Player counts. A Player holding one shows 🃏 on its card.</p>
+      <h4 class="rhead">2. Trade them in for new cards</h4><p>Once per turn, tap <b>Draw</b> to swap a poker hand you are holding for new cards.</p>
+      ${row('8♣ 8♥', 'Pair', draw(1))}${row('5♣ 6♦ 7♠', 'Straight', draw(1))}${row('2♦ 8♦ K♦', 'Flush', draw(1))}${row('9♣ 9♦ 9♠', 'Three of a kind', draw(2))}${row('5♠ 6♠ 7♠', 'Straight flush', draw(2))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', draw(3))}
+      <button class="btn" ${son(() => { newsRead(NEWS[0].id); closeSheet(); })}>Got it</button></div>`); // tapped away, not acknowledged: it stays in the notice box
+  }
   function showNews() {
-    const P = id => D.PLAYERS.find(p => p.id === id);
-    const card = ([id, txt]) => { const d = P(id); return !d ? '' : `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
-      <div class="cost">${suitSym(d.cls)} ${clsName(d)}</div><div class="atxt">${txt}</div></div>`; };
-    const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
-    const sec = (title, list, fn) => list.length ? `<h4 class="rhead">${title}</h4>${list.map(fn).join('')}` : '';
-    const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); giftSeen('news:' + NEWS_ID, 1); render(); };
-    openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>
-      ${NEWS.top.map(line).join('')}${NEWS.deck.map(line).join('')}
-      <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the deck</button>
-      ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${NEWS.rest.map(line).join('')}
+    const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
+    openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
+      ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
+      ['🚫', '<b>No more Jokers.</b> New games are dealt from a plain deck of 52.'],
+      ['🎲', '<b>New ways to play.</b> Pick 3: you both choose your 3 Players at the same time, and you can both have the same one. Hearts are wild: a heart attached to a Player counts as its suit. Pick 5 is gone.'],
+      ['🏆', "<b>Two leaderboards.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1. The year's top three win trophies, and from January each month's top player wins one too."],
+      ['🛸', `<b>The Sci-fi deck.</b> A whole new set of ${E.SPACE.length} Players, and a thank-you gift to everyone who played in the Christmas Tournament. Anyone else can unlock it with coins.`],
+      ['🛡️', '<b>Your You page.</b> Tap up to three trophies to show on the leaderboard, your default deck, and your theme. The felts are now green, red, blue and black.'],
+    ].map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
-      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`); // tapped away, not acknowledged: it stays in the notice box
+      <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the Sci-fi deck</button>
+      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`);
   }
   // ---------- welcome (brand new accounts) ----------
   // A brand new account gets the walkthrough instead of the news, with a welcome card in front: none of the news is news
@@ -6806,10 +6833,10 @@
   const joinedAt = () => Date.parse((ACCT.profile && ACCT.profile.created_at) || '') || 0;
   const isNewcomer = () => { const t = joinedAt(); return t >= WELCOME_SINCE && Date.now() - t < WELCOME_DAYS * 864e5; };
   const needsTour = () => signedIn() && isNewcomer() && !store.get(tourKey());
-  // the account was made on or after the day this news went out (NEWS_ID starts with that date)
-  const joinedAfterNews = () => { const t = joinedAt(), n = Date.parse(NEWS_ID.slice(0, 10)); return !!t && !!n && t >= n; };
+  // the account was made on or after the day a notice went out (its id starts with that date)
+  const joinedAfter = id => { const t = joinedAt(), n = Date.parse(id.slice(0, 10)); return !!t && !!n && t >= n; };
   function showWelcomeTour() {
-    store.set(tourKey(), 1); store.set(newsKey(), NEWS_ID);
+    store.set(tourKey(), 1);
     app.tourHello = true; showQuick(0);
   }
   // ---------- a gift of coins (Dec 15) ----------
