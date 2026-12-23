@@ -17,7 +17,7 @@
     if (E.uncharged(me, atk)) return 0; // a charge-up attack does nothing on the turn it charges
     let d = atk.effect === 'triplesnap' ? (atk.plus || 0) + (E.snapMax(atk) - (atk.plus || 0)) * odds : atk.effect === 'fate' ? 80 * odds : atk.dmg + (atk.flipBonus ? atk.flipBonus * odds : 0);
     d += E.pairBonus(me, atk); // Righteous Hand
-    if (boost) d += atk.boost;
+    if (boost) d += atk.perDiscard ? atk.perDiscard * boost : atk.boost;
     if (atk.perOwnEnergy) d += Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - d));
     if (atk.perFoeEnergy) d += atk.perFoeEnergy * target.energy.length;
     if (d <= 0) return 0;
@@ -25,6 +25,7 @@
     d += st.t.rage || 0;
     if (def(me).lastNerve && hpLeft(me) <= def(me).nerveAt) d += def(me).lastNerve; // Stressed Mom's Last Nerve
     d += E.benchBoost(st.players[me.owner], me); // Rudolph's Light the Way
+    { const ph = E.pokerHand(me); if (ph) d += ph.n; } // the poker hand rule
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (def(me).feud && target.cid === def(me).feud.vs) d += def(me).feud.n; // Undead Barbarian's Blood Feud
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
@@ -43,10 +44,11 @@
     let best = null;
     const consider = (action, atk) => {
       const targets = atk.target === 'any' ? alive(O) : [foe];
-      for (const t of targets) for (const boost of (atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
+      for (const t of targets) for (const boost of (atk.perDiscard ? [...Array(me.energy.length + 1).keys()].slice(E.leastDiscard(me, atk)) : atk.boostDiscard && t.dmg > 0 && me.energy.length >= atk.boostDiscard ? [false, true] : [false])) {
         const d = estimate(st, atk, me, t, t === foe, boost);
         let score = d + (d >= hpLeft(t) ? 100 : 0);
-        if (boost) score -= 8 * atk.boostDiscard; // the extra damage costs a card
+        if (boost) score -= atk.perDiscard ? 22 * boost : 8 * atk.boostDiscard; // the extra damage costs cards (Hammer Punch: only worth it for a knockout)
+        if (atk.healAll) score += alive(P).filter(c => c.dmg).length * 6;
         if (atk.discard) score -= 4 * atk.discard;
         if (['infect', 'pestilence', 'poison', 'burn', 'sleep', 'curse', 'noretreat', 'nightraid', 'plunder', 'shellup', 'benchsplash', 'twinbite'].includes(atk.effect)) score += 12;
         if (E.uncharged(me, atk)) score += hpLeft(me) > 50 ? 48 : 10; // charging is worth a turn while he is healthy enough to live to use it
@@ -80,7 +82,7 @@
         }
         if (atk.ownBench) for (const i of P.bench) score -= atk.ownBench >= hpLeft(P.chars[i]) ? 60 : atk.ownBench / 2;
         const a = Object.assign({}, action);
-        if (boost) a.boost = true;
+        if (boost) { if (atk.perDiscard) a.extra = boost; else a.boost = true; }
         if (hurt) a.hurt = hurt;
         if (possessIdx !== null) a.possessIdx = possessIdx;
         if (atk.target === 'any') a.target = t.iid;
@@ -124,6 +126,21 @@
     const needCls = want ? want.min - e.cls > 0 : false;
     const card = maxBy(cards, c => cardValue(c) + (needCls && fits(c, tgt) ? 100 : 0) + (fits(c, tgt) ? 5 : 0) - (isHeart(c) ? 3 : 0));
     return { type: 'attach', cardId: card.id, iid: tgt.iid };
+  }
+
+  // The draw trade: worth it when fresh cards should beat the ones it costs. Only one card is played a turn, so the best
+  // cards in hand count most and the fifth or sixth hardly at all. A card nobody has seen is worth about 9.
+  const SOON = [1, 0.75, 0.55, 0.4, 0.3, 0.2, 0.12, 0.08, 0.05];
+  function trade(st, p) {
+    const P = st.players[p], T = st.t;
+    if (T.heartDraw || P.hand.length < 2 || !P.arena) return null;
+    const mine = alive(P), hurt = mine.some(c => c.dmg >= 30), need = mine.filter(wanted);
+    const worth = c => cardValue(c) + (need.some(x => fits(c, x)) ? 3 : 0) + (isHeart(c) && hurt ? 3 : 0);
+    const sum = vs => vs.sort((a, b) => b - a).reduce((n, v, i) => n + v * (SOON[i] || 0), 0);
+    const now = sum(P.hand.map(worth));
+    const gain = t => sum(P.hand.filter(c => !t.cards.includes(c)).map(worth).concat(Array(t.draw).fill(9))) - now;
+    const best = maxBy(E.trades(P.hand), gain);
+    return best && gain(best) > 0 ? { type: 'heartDraw', cardIds: best.cards.map(c => c.id) } : null;
   }
 
   // Mage's Teleport: a free rescue when the Arena Player is nearly out and no knockout is on offer
@@ -227,6 +244,7 @@
     if (st.t.drawn === false) return { type: 'draw' };
     const play = cardPlay(st, p);
     if (play) return play;
+    const swap = trade(st, p); if (swap) return swap;
     const atk = bestAttack(st, p);
     return activity(st, p, atk) || teleportIn(st, p, atk) || shakeOff(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };
   }

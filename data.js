@@ -1,6 +1,6 @@
 // Motley52 card data. Edit this file to change the roster.
 // Attack cost: `total` energy attached, at least `min` of it in the Player's class suit.
-// Hearts count toward total only. Jokers count as 10 of any suit (including the class suit).
+// Hearts count toward total only. (Jokers left the deck on Dec 22; in a game dealt before then one counts as 10 of any suit, the class suit included.)
 // Anything that is paid by discarding is counted in whole cards, never points: `retreat` is the number of
 // attached cards to discard, and an attack with `discard: n` discards n attached cards after it resolves
 // (`discardClass: true` means they must be class-suit cards). `selfDmg: n` is recoil. `boost` with `boostDiscard: n`
@@ -42,6 +42,8 @@
 // `plus: n` on a `triplesnap` attack is damage it always does, before the coins (Juggle).
 // Effect `undertow` (Kraken): if the target survives, it goes to its Bench and can't come back to the Arena on its owner's next turn; its owner picks who steps in.
 // Effect `stealxmas` (Steal Christmas) takes one energy card from every opposing Player: the highest-value card on each, whatever its suit.
+// `perDiscard: n` with `minDiscard: k` (Hammer Punch): the attacker discards k or more attached cards, as many as it likes, for n more damage each.
+// `healAll: n` heals every Player on your team, `healAllPerHeart: n` adds n for every heart attached to the attacker (House Stew).
 (function (root) {
   const CLASSES = {
     magic:   { name: 'Magic',   suit: 'D', beats: 'cunning', color: '#7c4dff' },
@@ -121,13 +123,13 @@
     // Hercules: half god, all muscle
     { id: 'demi_god', icon: '💪', name: 'Demi God', cls: 'brute', hp: 130, retreat: 2, paper: 61, revives: true,
       ability: 'Immortality: once per game, when he is knocked out, he comes right back with 10 HP', attacks: [
-      { name: 'Vanity Flex', dmg: 0, total: 0, min: 0, text: 'Does nothing' },
-      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perOwnEnergy: 10, maxDmg: 100, discard: 2, text: 'Does 10 more for every card attached to him, up to 100. Then discard 2 attached cards' } ] },
+      { name: 'Vanity Flex', dmg: 10, total: 0, min: 0 },
+      { name: 'Hammer Punch', dmg: 40, total: 24, min: 14, perDiscard: 20, minDiscard: 1, text: 'Discard at least 1 attached card, or as many as you like: 20 more for each one' } ] },
 
     // ---- Cunning (♠) ----
     { id: 'pirate_gang', icon: '🏴‍☠️', name: 'Pirate Gang', cls: 'cunning', hp: 110, retreat: 1, paper: 54, attacks: [
       { name: 'Plunder', dmg: 20, total: 8, min: 4, effect: 'plunder', selfDmg: 20, rest: true, text: "Move 1 attached card from the opposing Arena Player to this one. Deals 20 to itself. Can't be used again on your next turn" },
-      { name: 'Cannonball', dmg: 40, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
+      { name: 'Cannonball', dmg: 30, total: 20, min: 10, perFoeEnergy: 10, text: 'Does 10 more for every card attached to the target' } ] },
     { id: 'hunchback', icon: '🔔', name: 'Hunchback', cls: 'cunning', hp: 80, retreat: 1, paper: 43, benchArmor: 10,
       ability: 'Sanctuary: while he is on your Bench, your Bench Players take 10 less from attacks', attacks: [
       { name: 'Bell Toll', dmg: 20, total: 6, min: 3, effect: 'noretreat', text: "Target can't retreat next turn" },
@@ -146,7 +148,7 @@
     { id: 'reptilian', icon: '🦎', name: 'Reptilian', cls: 'cunning', hp: 100, retreat: 1, paper: 64,
       ability: 'Regrow: heals 10 at the start of your turn', attacks: [
       { name: 'Tail Whip', dmg: 30, total: 9, min: 5 },
-      { name: 'Zeitgeist Hypnosis', dmg: 50, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
+      { name: 'Zeitgeist Hypnosis', dmg: 40, total: 16, min: 9, effect: 'curse', text: "Target's next attack does 20 less" } ] },
     // The joker in the pack. Last Laugh: `lastLaugh`.
     { id: 'jester', icon: '🃏', name: 'Jester', cls: 'cunning', hp: 80, retreat: 0, paper: 52, lastLaugh: 30,
       ability: 'Last Laugh: when an attack knocks him out, the attacker takes 30', attacks: [
@@ -154,7 +156,7 @@
       { name: 'Pie in the Face', dmg: 40, total: 14, min: 8, effect: 'dazzle', text: "Flip a coin: heads, the target can't attack next turn" } ] },
     { id: 'goblin', icon: '👺', name: 'Goblin', cls: 'cunning', hp: 70, retreat: 1, paper: 33, attacks: [
       { name: 'Pickpocket', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be used again on your next turn" },
-      { name: 'Shiv', dmg: 40, total: 18, min: 10 } ] },
+      { name: 'Shiv', dmg: 50, total: 18, min: 10 } ] },
     { id: 'street_rat', icon: '🐀', name: 'Street Rat', cls: 'cunning', hp: 40, retreat: 1, paper: 72,
       ability: 'Dodge: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Bite', dmg: 10, total: 0, min: 0, effect: 'pestilence', text: 'Infects the target' },
@@ -165,36 +167,36 @@
     // (Demi God is now a separate Brute Player, id 'demi_god'.)
     { id: 'lightning_goddess', icon: '⚡', name: 'Zeus', cls: 'royal', hp: 100, retreat: 1, paper: 44, attacks: [
       { name: 'Static Field', dmg: 20, total: 8, min: 0, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' },
-      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, text: 'Also 10 to each of your own Bench Players' } ] },
+      { name: 'Thunderbolt', dmg: 80, total: 30, min: 0, ownBench: 10, discard: 1, text: 'Also 10 to each of your own Bench Players. Then discard 1 attached card' } ] },
     { id: 'white_wizard', icon: '🧙‍♂️', name: 'White Wizard', cls: 'royal', hp: 90, retreat: 1, paper: 50, heartsDouble: true,
       ability: 'Pure Heart: while he is in the Arena, hearts heal double for your whole team', attacks: [
       { name: 'White Light', dmg: 10, total: 8, min: 0, perHeart: 10, selfHeal: 20, text: 'Does 10 more for every heart card attached to him. Heals him 20' },
       { name: 'Staff of Power', dmg: 60, total: 20, min: 0 } ] },
     { id: 'zombie_barbarian', icon: '🧟', name: 'Zombie', cls: 'royal', hp: 90, retreat: 1, paper: 48, attacks: [
       { name: 'Undead Infection', dmg: 10, total: 10, min: 0, effect: 'pestilence', perHeart: 10, text: 'Does 10 more for every heart card attached to him. Infects the target: 10 damage every turn until it is knocked out. Any heal cures it. If it goes to the Bench while it is infected, however it gets there, every other Player on its team is infected too' },
-      { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, selfPerHeart: 10, text: 'Does 10 more for every heart card attached to him, and deals 10 to himself for each one too' } ] },
+      { name: 'Acid Vomit', dmg: 50, total: 25, min: 0, perHeart: 10, text: 'Does 10 more for every heart card attached to him' } ] },
     // A new Player, not the old Zombie Barbarian (that id is Zombie's). Blood Feud: `feud: { vs: 'barbarian', n: 30 }`.
     { id: 'undead_barbarian', icon: '💀', name: 'Undead Barbarian', cls: 'royal', hp: 80, retreat: 1, paper: 33, feud: { vs: 'barbarian', n: 30 },
       ability: 'Blood Feud: his attacks do 30 more to Barbarian', attacks: [
-      { name: 'Grave Axe', dmg: 20, total: 12, min: 0, perHeart: 20, effect: 'pestilence', text: 'Does 20 more for every heart card attached to him. Infects the target' },
+      { name: 'Grave Axe', dmg: 40, total: 12, min: 0 },
       { name: 'Reckless Rampage', dmg: 90, total: 22, min: 0, selfDmg: 40, discard: 1, text: 'Deals 40 to himself. Then discard 1 attached card' } ] },
     // The worst Player in the game on purpose: lowest HP, one feeble attack that hurts him too. His one trick is free, and he is good company on the Bench.
     { id: 'village_idiot', icon: '🤪', name: 'Village Idiot', cls: 'royal', hp: 60, retreat: 0, paper: 26, koDraw: 1,
       ability: 'Comic Relief: while he is on your Bench, you draw a card whenever one of your Players is knocked out', attacks: [
-      { name: 'Stupid Question', dmg: 0, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
-      { name: 'Faceplant', dmg: 10, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
+      { name: 'Stupid Question', dmg: 10, total: 0, min: 0, effect: 'dazzle', text: "Flip a coin: heads, the opposing Arena Player is so confused it can't attack next turn" },
+      { name: 'Faceplant', dmg: 30, total: 2, min: 0, selfDmg: 10, text: 'Deals 10 to himself' } ] },
     // Jolly King was called Good King; the id stays 'good_king' so saved games keep working. He moved from Cunning to Classless.
     { id: 'good_king', icon: '🤴', name: 'Jolly King', cls: 'royal', hp: 100, retreat: 2, paper: 54, attacks: [
       { name: 'Royal Feast', dmg: 0, total: 14, min: 0, effect: 'feast', text: 'Heal 30 on each of your Players' },
-      { name: 'Righteous Hand', dmg: 60, total: 22, min: 0, pairBonus: [20, 40], text: 'Does 20 more for a pair among his attached cards, 40 more for three of a kind' } ] },
+      { name: 'Righteous Hand', dmg: 60, total: 22, min: 0 } ] },
     // Tavern Keeper was the Christmas Player Stressed Mom; the id stays 'stressed_mom' so saved games keep working. She is in the regular deck now.
     { id: 'stressed_mom', icon: '🍻', name: 'Tavern Keeper', cls: 'royal', hp: 80, retreat: 1, paper: 45, retreatAura: 1,
       ability: 'On the House: while she is on your Bench, your retreats cost 1 card less', attacks: [
-      { name: 'House Stew', dmg: 0, total: 3, min: 0, effect: 'mend', mend: 20, mendPerHeart: 20, text: 'Heal 20 on your most damaged Player, plus 20 for every heart card attached to her' },
-      { name: 'Bar Brawl', dmg: 20, total: 24, min: 0, effect: 'benchsplash', splash: 20, ownBench: 20, selfDmg: 20, perHeart: 20, text: 'Does 20 more for every heart card attached to her. Also 20 to each opposing Bench Player, 20 to herself and 20 to each of your own Bench Players' } ] },
+      { name: 'House Stew', dmg: 0, total: 3, min: 0, healAll: 20, healAllPerHeart: 10, rest: true, text: "Heal 20 on every one of your Players, plus 10 for every heart card attached to her. Can't be used again on your next turn" },
+      { name: 'Bar Brawl', dmg: 30, total: 24, min: 0, effect: 'benchsplash', splash: 20, perHeart: 10, text: 'Does 10 more for every heart card attached to her. Also 20 to each opposing Bench Player' } ] },
     { id: 'dragon', icon: '🐉', name: 'Dragon', cls: 'royal', hp: 120, retreat: 2, paper: 60, attacks: [
       { name: 'Fire Breath', dmg: 30, total: 10, min: 0, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
-      { name: 'Backdraft', dmg: 120, total: 22, min: 0, charge: true, text: 'Charge-up: the first use only inhales (no damage). Once charged, it does 120. The charge is lost if he leaves the Arena' } ] },
+      { name: 'Backdraft', dmg: 110, total: 22, min: 0, charge: true, text: 'Charge-up: the first use only inhales (no damage). Once charged, it does 110. The charge is lost if he leaves the Arena' } ] },
     { id: 'kraken', icon: '🐙', name: 'Kraken', cls: 'royal', hp: 130, retreat: 3, paper: 58, attacks: [
       { name: 'Tentacles', dmg: 20, total: 10, min: 0, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' },
       { name: 'Undertow', dmg: 50, total: 28, min: 0, effect: 'undertow', text: "If the target survives, it is dragged to its Bench and can't come back to the Arena next turn" } ] },

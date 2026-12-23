@@ -781,7 +781,7 @@
         <div><b>15</b><span>Attacks unlock with <b>pips</b>: every playing card you attach adds its value. <i>Needs 15 (8♦)</i> means 15 pips in total, at least 8 of them diamonds. Fireball is ready. Black Magic Beam is at 15 of 22 pips.</span></div>
         <div><b>+${E.CLASS_BONUS}</b><span>♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hit the class you beat for +${E.CLASS_BONUS} damage.</span></div>
       </div>
-      <p class="muted">Card values: 2 to 10 as printed, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit.</p>` },
+      <p class="muted">Card values: 2 to 10 as printed, Jack 11, Queen 12, King 13, Ace 14.</p>` },
     { t: 'Your turn', h: () => `
       <div class="tdemo trow"><div class="cards">${[pcd('9', 'D'), pcd('K', 'S'), pcd('4', 'C'), pcd('7', 'H')].map(c => cardFace(c, c.r === '9' ? 'sel' : '')).join('')}</div><span class="tarrow">➜</span>${demoCard('wizard', { size: 'small' })}</div>
       <div class="qs"><b>1</b><span>Tap <b>Draw</b> to draw a card.</span></div>
@@ -799,7 +799,7 @@
     { t: 'Extra plays', h: () => `
       <div class="tpts">
         <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
-        <div><b>🂠</b><span><b>Draw</b>: discard 3 cards of the same suit to draw a new card. Hearts are wild, so ${chip(pcd('7', 'S'))} ${chip(pcd('4', 'S'))} ${chip(pcd('9', 'H'))} counts. Once per turn. The Draw button lights up when you can.</span></div>
+        <div><b>🂠</b><span><b>Draw</b>: trade in a poker hand from your hand for new cards. A pair like ${chip(pcd('7', 'S'))} ${chip(pcd('7', 'H'))}, a straight or a flush (3 cards each) draws 1. Three of a kind or a straight flush draws 2, four of a kind draws 3. Once per turn. The Draw button lights up when you can.</span></div>
         <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
       </div>
       <p class="muted">Retreat and Draw don't end your turn. Only attacking or End turn does.</p>` },
@@ -1789,9 +1789,9 @@
   }
   function chip(c) { return `<span class="chip s${c.s} ${c.s === 'D' || c.s === 'H' ? 'r' : ''} ${c.s === 'J' ? 'j' : ''}">${esc(E.cardLabel(c))}</span>`; }
   // an attack whose damage can climb past the number shown gets a "+" after it (energy cards, hearts, knockouts, a coin flip, a paid boost)
-  function varies(a) { return !!(a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.pairBonus || a.effect === 'warpath'); }
+  function varies(a) { return !!(a.perDiscard || a.perOwnEnergy || a.perFoeEnergy || a.flipBonus || a.perHeart || a.boost || a.pairBonus || a.effect === 'warpath'); }
   // on the game screen a printed number keeps its old form (ranges, no icon): live cards show the real damage there
-  function plainDmg(a) { return a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
+  function plainDmg(a) { return a.perDiscard ? a.dmg + '+' : a.perOwnEnergy ? a.dmg + (a.maxDmg ? '-' + a.maxDmg : '+') : a.perFoeEnergy ? a.dmg + '+' : a.flipBonus ? a.dmg + '-' + (a.dmg + a.flipBonus) : a.dmg || (a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''); }
   // previews (character list, Pick your team): a "+" after the number, and the condition icon beside it
   function dmgText(a) { return a.dmg ? a.dmg + (varies(a) ? '+' : '') : a.effect === 'triplesnap' ? (a.plus || 0) + '-' + E.snapMax(a) : a.effect === 'fate' ? '0-80' : a.effect === 'mimic' ? '?' : ''; }
   // the lasting condition an attack leaves on its target, shown as that condition's icon beside the damage
@@ -1846,9 +1846,15 @@
     const tip = [c.revived ? `${own} used: ${nm} already came back once this game` : '', c.phoenix ? `Brought back by a ${feather.name}` : ''].filter(Boolean).join('. ');
     return `<span class="sti" role="img" aria-label="${esc(xs(tip))}" data-tip="${esc(xs(tip))}">${c.revived ? '🪶' : feather.icon}</span>`;
   }
+  // the poker hand rule: the best hand among its attached cards, and what it adds to its attacks
+  function pokerIcon(c) {
+    const h = E.pokerHand(c); if (!h) return '';
+    const tip = `${h.name}: its attacks that do damage do ${h.n} more`;
+    return `<span class="sti" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">🃏</span>`;
+  }
   function statusIcons(c) {
     const x = app.view && app.view.xmas; // in a Christmas game an Activity card's status wears that card's Christmas icon
-    return statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${x && E.ACT_BY_ID[s[0]] ? E.act(app.view, s[0]).icon : s[1]}</span>`).join('') + featherIcon(c);
+    return pokerIcon(c) + statusList(c).map(s => `<span class="sti" role="img" aria-label="${esc(xs(s[2]))}" data-tip="${esc(xs(s[2]))}">${x && E.ACT_BY_ID[s[0]] ? E.act(app.view, s[0]).icon : s[1]}</span>`).join('') + featherIcon(c);
   }
   // attack damage as it stands right now (hearts, class bonus, Rage, shields), not just the printed number
   function liveDmg(v, owner, iid, a, targetIid, boost) {
@@ -2749,6 +2755,16 @@
         }
       }
     }
+    if (atk.perDiscard && c.energy.length) { // Hammer Punch: you choose how many attached cards to throw in, perDiscard more damage each
+      const opts = [...Array(c.energy.length + 1).keys()].slice(E.leastDiscard(c, atk)).map(k => ({ label: `${k ? 'Discard ' + k + ' card' + (k === 1 ? '' : 's') : 'Keep your cards'}<b class="admg r">${liveDmg(v, me, P.arena, atk, aim.iid, k).text}</b>`, value: String(k) }));
+      const pick = await choose(`${atk.name}: how many attached cards to discard?`, opts, `Each card you discard adds ${atk.perDiscard} damage.`);
+      if (!pick) return;
+      const k = +pick; action.extra = k;
+      if (k && k < c.energy.length) {
+        const ids = await chooseMulti(`${atk.name}: discard ${k} attached card${k === 1 ? '' : 's'}`, c.energy.map(x => ({ label: E.cardLabel(x), value: x.id })), s => ({ ok: s.length === k, note: `Selected ${s.length} of ${k}` }));
+        if (!ids) return; action.payIds = ids;
+      }
+    }
     if (atk.discard) { // discard cost: pick whole cards, never points
       const n = E.payCount(c, atk), pool = E.payable(c, atk);
       if (pool.length > n) {
@@ -2778,10 +2794,13 @@
     act({ type: 'retreat', to, cardIds: ids });
   }
 
+  // the draw trade: a poker hand from your hand for new cards (TRADES and tradeOf in engine.js)
   async function doHeartDraw() {
     const P = app.view.players[app.view.me];
-    const ids = await chooseMulti('Discard 3 of a suit to draw 1', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })),
-      s => ({ ok: E.drawSetOk(s.map(id => P.hand.find(c => c.id === id))), note: `${s.length}/3 chosen` }), 'All 3 must be the same suit. Hearts are wild, so 2♠ and a ♥ works.');
+    const ids = await chooseMulti('Trade in a poker hand', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })), s => {
+      const t = E.tradeOf(s.map(id => P.hand.find(c => c.id === id)));
+      return { ok: !!t, note: t ? `<b>${t.name}: draw ${t.draw} card${t.draw === 1 ? '' : 's'}</b>` : s.length ? 'Not a poker hand yet' : 'Tap the cards to trade in' };
+    }, '<b>Draw 1:</b> pair, straight or flush<br><b>Draw 2:</b> three of a kind or straight flush<br><b>Draw 3:</b> four of a kind<br>Straights and flushes are 3 cards. What you trade in is discarded.');
     if (ids) act({ type: 'heartDraw', cardIds: ids });
   }
   // only ask "are you sure" when ending would skip something worth doing
@@ -4703,11 +4722,13 @@
     return `<p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 5</b> is a draft: a random player picks first, then you take turns choosing one Player at a time until you each have 5. Every pick is out in the open and no Player can be taken twice. <b>Pick 3</b> is the same draft with teams of 3, for a shorter game, and you start with 2 Activity cards instead of 3. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
-      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
+      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
+      <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Four of a kind +${E.pokerOf('quads')}, suited run (3 in a row, one suit) +${E.pokerOf('sflush')}, three of a kind +${E.pokerOf('trips')}, run of 3 (3 in a row, any suits) +${E.pokerOf('run')}, pair +${E.pokerOf('pair')}. Only the best hand counts. Ace is high or low, and a plain flush earns nothing extra. A Player with a hand shows 🃏 on its card.</p>
+      <p><b>Trading in a hand:</b> once per turn, tap Draw to discard a poker hand from the cards you are holding and draw new ones. A pair, a straight (3 in a row) or a flush (3 of one suit) draws 1 card. Three of a kind or a straight flush draws 2. Four of a kind draws 3. Nothing is wild here, hearts included.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
-      <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 3 cards of the same suit to draw a card (once per turn). Hearts are wild here, so 2♠ and a ♥ counts.</p>
+      <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully).</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
       <h3 class="rulesub">✨ Effects</h3>${effectRulesHtml()}
@@ -6012,56 +6033,37 @@
   }
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
-  // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
-  const NEWS_ID = '2026-12-10-deck36';
-  const NEWS = {
-    xmas: [
-      [null, "<b>The Christmas Tournament is open.</b> 16 players, double elimination. Join from the home screen by midnight Tuesday, December 15; play starts Wednesday the 16th.", '🎄'],
-      [null, `<b>Christmas comes to the deck</b> for every game started ${XMAS.dates}, tournament or not: a few Christmas Players join, and a few of the regulars dress for the season.`, '🎁'],
-    ],
-    added: [     // new Players go here as ['player_id', "one-line pitch"]; the section hides itself while this is empty
-      ['dragon', "<b>Backdraft</b> takes two turns: he inhales first, then breathes 120. You can see it coming, so get out of the way or knock him out."],
-      ['jester', "<b>Last Laugh</b>: knock him out with an attack and your attacker takes 30. <b>Juggle</b> does 10 plus 10 for every heads on 3 coins."],
-      ['kraken', "<b>Undertow</b> drags your Arena Player to the Bench, and it can't come back next turn."],
-      ['stressed_mom', "Stressed Mom has a year-round job. <b>On the House</b>: while she is on your Bench, your retreats cost 1 card less."],
-    ],
-    roster: [    // renames, class moves, departures; hides itself while empty
-      [null, "<b>The deck is 36 Players now</b>, 9 in each class.", '🃏'],
-      ['good_king', "<b>Jolly King</b> is Classless now. <b>Righteous Hand</b> does 20 more for a pair among his attached cards and 40 more for three of a kind."],
-      ['wizard', "<b>Dark Wizard's Black Magic Beam</b> heals him 20 when it lands."],
-      ['poison_oak', "<b>Poison Oak</b> has <b>Thorns</b>: whoever hits it with an attack takes 10, every time."],
-      ['orc', "<b>War Orc</b> has <b>War Drums</b>: while he is on your Bench, your Arena Player's attacks do 10 more."],
-      ['elf', "<b>Elf</b> has <b>Elven Blessing</b>: while she is on your Bench, your Arena Player heals 10 at the start of your turn."],
-      ['hunchback', "<b>Hunchback</b> has <b>Sanctuary</b>: while he is on your Bench, your Bench Players take 10 less from attacks."],
-      ['village_idiot', "<b>Village Idiot</b> has <b>Comic Relief</b>: while he is on your Bench, you draw a card whenever one of your Players is knocked out."],
-    ],
-    rules: [
-      [null, "<b>Duels in the Tavern.</b> Throw down the gauntlet and anyone in the Tavern can take it up. You say yes or no, then the ranked game starts for you both. The Tavern button glows when a gauntlet is down.", '🧤'],
-      [null, "<b>Tomatoes.</b> Tap the tomato under the chat balloon to pelt your opponent's Arena Player. They see it splat on their screen too, and in a saved game they get a notification, at most once an hour.", '🍅'],
-      [null, "<b>Live chat in your games.</b> Tap the speech balloon beside the game log to talk with the other player any time, on either turn. A gold number shows when you have new messages.", '💬'],
-      [null, "<b>The Tavern is open.</b> One chat room for everyone, on the home screen. See who is in right now, watch ranked wins and new badges roll in, and tap a name to see a profile or challenge them.", '🍺'],
-      [null, "<b>Every infection is contagious now.</b> If a Player infected by any attack goes from the Arena to the Bench, however it gets there, the rest of its team is infected too. It spreads once: teammates who catch it that way cannot pass it on, and the carrier cannot spread it again. Heal it first and it is safe to move. Street Rat's Plague is still the only attack that infects a whole team at once.", '🩸'],
-      [null, "<b>Turn notifications.</b> Get a notification on your phone when it is your turn. Open your profile and switch Notifications on. On iPhone and iPad, add Motley52 to your home screen first and switch them on from there.", '🔔'],
-      [null, "<b>A new name.</b> Pokermon is now <b>Motley52</b>. Same game, same accounts, same games in progress.", '🃏'],
-      [null, "<b>New draw trade.</b> Discard 3 cards of the same suit to draw a card, once per turn. Hearts are wild, so 2♠ and a ♥ counts. This replaces the old 2 hearts draw.", '🃏'],
-      ['grendel', "<b>Grendel's Dread.</b> The first time each of your Players attacks him, it flips a coin. Tails, it is too scared and the attack fails."],
-      [null, "<b>Any heal cures an infection.</b> Hearts, Jokers, Potion and healing attacks all work. Before, only a Potion did.", '❤️‍🩹'],
-    ],
-  };
+  // For the next update: replace the list, with new ids that start with the date. Each notice opens on its own, in this order,
+  // until its button is pressed: the poker hands alone come first (Ruston, Dec 22). Remembered per device and account.
+  const NEWS = [
+    { id: '2026-12-25-poker', show: () => showPokerNews() },
+    { id: '2026-12-25-update', show: () => showNews() },
+  ];
   const newsKey = () => 'pkm-news-' + ACCT.user.id;
+  const newsHeld = () => { const v = store.get(newsKey()); return Array.isArray(v) ? v : []; }; // the older What's new saved one name here
+  const newsRead = id => { if (signedIn()) store.set(newsKey(), [...new Set(newsHeld().concat(id))].filter(x => NEWS.some(n => n.id === x))); };
+  const newsDue = () => NEWS.find(n => !newsHeld().includes(n.id) && !joinedAfter(n.id)); // never to someone who joined after it went out
+  // the poker hands, and nothing else: what they do attached, and what they do from your hand
+  function showPokerNews() {
+    const mc = c => `<i class="mc${/[♥♦]/.test(c) ? ' r' : ''}">${c}</i>`, row = (cs, name, what) => `<div class="pkrow"><span class="pkc">${cs.split(' ').map(mc).join('')}</span><b>${name}</b><em>${what}</em></div>`;
+    const dmg = k => '+' + E.pokerOf(k), draw = n => `draw ${n}`;
+    openSheet(`<div class="detail news pknews"><h3>🃏 Poker hands</h3><p>There are now two ways to use them.</p>
+      <h4 class="rhead">1. Attach them to hit harder</h4><p>When the cards attached to a Player make a poker hand, its attacks do extra damage.</p>
+      ${row('8♣ 8♥', 'Pair', dmg('pair'))}${row('5♣ 6♦ 7♠', 'Run of 3', dmg('run'))}${row('9♣ 9♦ 9♠', 'Three of a kind', dmg('trips'))}${row('5♠ 6♠ 7♠', 'Suited run of 3', dmg('sflush'))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', dmg('quads'))}
+      <p class="muted">Only the best hand on that Player counts. A Player holding one shows 🃏 on its card.</p>
+      <h4 class="rhead">2. Trade them in for new cards</h4><p>Once per turn, tap <b>Draw</b> to swap a poker hand you are holding for new cards.</p>
+      ${row('8♣ 8♥', 'Pair', draw(1))}${row('5♣ 6♦ 7♠', 'Straight', draw(1))}${row('2♦ 8♦ K♦', 'Flush', draw(1))}${row('9♣ 9♦ 9♠', 'Three of a kind', draw(2))}${row('5♠ 6♠ 7♠', 'Straight flush', draw(2))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', draw(3))}
+      <button class="btn" ${son(() => { newsRead(NEWS[0].id); closeSheet(); maybeNews(); })}>Got it</button></div>`); // tapped away, not acknowledged: it opens again next time
+  }
   function showNews() {
-    const P = id => D.PLAYERS.find(p => p.id === id);
-    const card = ([id, txt]) => { const d = P(id); return !d ? '' : `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rhp">${d.hp} HP</span></div>
-      <div class="cost">${suitSym(d.cls)} ${clsName(d)}</div><div class="atxt">${txt}</div></div>`; };
-    const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
-    const sec = (title, list, fn) => list.length ? `<h4 class="rhead">${title}</h4>${list.map(fn).join('')}` : '';
-    const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
-    openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>
-      <h4 class="rhead">Christmas</h4>${NEWS.xmas.map(line).join('')}
-      <button class="btn alt" ${son(() => { done(); closeSheet(); openTourney(); })}>🎄 Christmas Tournament</button>
-      ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${sec('Rule changes', NEWS.rules, line)}
+    const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
+    openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
+      ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
+      ['🚫', '<b>No more Jokers.</b> New games are dealt from a plain deck of 52.'],
+      ['🏆', "<b>Two leaderboards.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1. The year's top three win trophies, and from January each month's top player wins one too."],
+    ].map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
-      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, done);
+      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`);
   }
   // ---------- welcome (brand new accounts) ----------
   // A brand new account gets the walkthrough instead of the news, with a welcome card in front: none of the news is news
@@ -6073,10 +6075,10 @@
   const joinedAt = () => Date.parse((ACCT.profile && ACCT.profile.created_at) || '') || 0;
   const isNewcomer = () => { const t = joinedAt(); return t >= WELCOME_SINCE && Date.now() - t < WELCOME_DAYS * 864e5; };
   const needsTour = () => signedIn() && isNewcomer() && !store.get(tourKey());
-  // the account was made on or after the day this news went out (NEWS_ID starts with that date)
-  const joinedAfterNews = () => { const t = joinedAt(), n = Date.parse(NEWS_ID.slice(0, 10)); return !!t && !!n && t >= n; };
+  // the account was made on or after the day a notice went out (its id starts with that date)
+  const joinedAfter = id => { const t = joinedAt(), n = Date.parse(id.slice(0, 10)); return !!t && !!n && t >= n; };
   function showWelcomeTour() {
-    store.set(tourKey(), 1); store.set(newsKey(), NEWS_ID);
+    store.set(tourKey(), 1);
     app.tourHello = true; showQuick(0);
   }
   // ---------- a gift of coins (Dec 15) ----------
@@ -6121,9 +6123,7 @@
       if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
       if (giftDue()) return claimGift(); // then the news, if there is any
       if (app.page) return;
-      if (store.get(newsKey()) === NEWS_ID) return;
-      if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
-      showNews();
+      const n = newsDue(); if (n) n.show();
     }, tries ? 1500 : 700);
   }
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed

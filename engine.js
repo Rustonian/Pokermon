@@ -80,17 +80,25 @@
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'J' ? 11 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
   function cardLabel(c) { return c.r === 'JK' ? 'Joker' : c.r + SUIT_SYM[c.s]; }
   function isHeart(c) { return c.s === 'H' || c.s === 'J'; }
-  // The 3-card draw: discard 3 cards of one suit to draw 1. Hearts (and Jokers) are wild, so 2♠ + 1♥ works,
-  // and so do 3 hearts. `drawSetOk` checks a chosen set, `hasDrawSet` checks whether a hand holds one.
-  function drawSetOk(cs) {
-    if (!Array.isArray(cs) || cs.length !== 3 || cs.some(c => !c) || new Set(cs.map(c => c.id)).size !== 3) return false;
-    return new Set(cs.filter(c => !isHeart(c)).map(c => c.s)).size <= 1;
+  // The draw trade: once per turn, discard a poker hand from your hand to draw (Ruston, Dec 22). Nothing is wild: hearts
+  // are a suit like any other here, in every game mode. `tradeOf` names the hand a chosen set of cards makes (null when
+  // it makes none, and every card has to be part of it), `hasDrawSet` checks whether a hand holds one, `trades` lists them all.
+  const TRADES = { quads: [4, 3, 'four of a kind', 'Four of a kind'], sflush: [3, 2, 'a straight flush', 'Straight flush'], trips: [3, 2, 'three of a kind', 'Three of a kind'],
+    flush: [3, 1, 'a flush', 'Flush'], run: [3, 1, 'a straight', 'Straight'], pair: [2, 1, 'a pair', 'Pair'] };
+  function tradeOf(cs) {
+    if (!Array.isArray(cs) || cs.length < 2 || cs.length > 4 || cs.some(c => !c || c.r === 'JK') || new Set(cs.map(c => c.id)).size !== cs.length) return null;
+    const rank = cs.every(c => c.r === cs[0].r), suit = cs.every(c => c.s === cs[0].s), n = cs.length;
+    const k = rank ? { 2: 'pair', 3: 'trips', 4: 'quads' }[n] : n !== 3 ? null : inRow(cs) ? (suit ? 'sflush' : 'run') : suit ? 'flush' : null;
+    return k ? { key: k, draw: TRADES[k][1], why: TRADES[k][2], name: TRADES[k][3] } : null;
   }
-  function hasDrawSet(hand) {
-    const wild = hand.filter(isHeart).length, n = {};
-    for (const c of hand) if (!isHeart(c)) n[c.s] = (n[c.s] || 0) + 1;
-    return wild >= 3 || Object.values(n).some(k => k + wild >= 3);
+  function trades(hand) {
+    const out = [], n = hand.length, go = (from, cs) => {
+      const t = tradeOf(cs); if (t) out.push(Object.assign({ cards: cs }, t));
+      if (cs.length < 4) for (let i = from; i < n; i++) go(i + 1, cs.concat(hand[i]));
+    };
+    go(0, []); return out;
   }
+  function hasDrawSet(hand) { return trades(hand).length > 0; }
   function healAmount(c, dbl) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10 * (dbl ? 2 : 1); }
   function shuffle(arr, rng) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
@@ -100,7 +108,7 @@
   function shortName(inst) { const d = def(inst); return d.short || d.name; }
   // White Wizard's Pure Heart: while player p's White Wizard stands in their Arena, a heart p discards to
   // heal any of their Players heals double. The opponent gets nothing from it, and nothing else about
-  // hearts changes (energy value, the 3-card draw).
+  // hearts changes (energy value, the draw trade).
   function heartsDouble(st, p) {
     const P = st && st.players && st.players[p], c = P && P.arena && P.chars && P.chars[P.arena];
     return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble;
@@ -117,6 +125,8 @@
     const cls = inst.energy.filter(c => c.s === suit || c.s === 'J');
     return atk.discardClass && cls.length ? cls : inst.energy;
   }
+  // Hammer Punch: the fewest attached cards it can discard (`minDiscard`)
+  function leastDiscard(inst, atk) { return atk.perDiscard ? Math.min(atk.minDiscard || 0, inst.energy.length) : 0; }
   // How many cards the attack's discard cost takes right now (never more than are attached).
   function payCount(inst, atk) { return Math.min(atk.discard || 0, inst.energy.length); }
   // Is this a legal way to pay? Class cards come first; other cards only cover a shortfall (Mimic can cause one).
@@ -148,6 +158,33 @@
     const top = Math.max(0, ...Object.values(n));
     return top >= 3 ? atk.pairBonus[1] : top === 2 ? atk.pairBonus[0] : 0;
   }
+  // ---------- poker hands ----------
+  // What the cards attached to a Player make. A Joker is a 10 of any suit, an Ace is high or low (Q K A and A 2 3, not K A 2).
+  const FACES = ['J', 'Q', 'K'];
+  function inRow(cs) {
+    const v = new Set(); for (const c of cs) { v.add(cardValue(c)); if (c.r === 'A') v.add(1); }
+    return [...v].some(n => v.has(n + 1) && v.has(n + 2));
+  }
+  function handOf(inst) {
+    const cs = (inst && inst.energy) || [], n = {};
+    for (const c of cs) { const k = c.r === 'JK' ? '10' : c.r; n[k] = (n[k] || 0) + 1; }
+    const suits = ['D', 'C', 'H', 'S'].map(s => cs.filter(c => c.s === s || c.s === 'J')), top = Math.max(0, ...Object.values(n));
+    return { pairs: Object.values(n).reduce((t, k) => t + Math.floor(k / 2), 0), pair: top >= 2, trips: top >= 3, quads: top >= 4, faces: cs.filter(c => FACES.includes(c.r)).length,
+      run: inRow(cs), flush: suits.some(x => x.length >= 3), sflush: suits.some(inRow) };
+  }
+  // The poker hand rule (every deck): the best hand among a Player's attached cards adds to any attack that does damage.
+  // Only the best one counts. A plain flush earns nothing extra (a class Player's own suit makes a flush too easily), but a
+  // suited run does (Ruston, Dec 20: suited run +30, four of a kind +40).
+  const POKER = [['quads', 40, 'four of a kind', 'Four of a kind'], ['sflush', 30, 'a suited run', 'Suited run'], ['trips', 30, 'three of a kind', 'Three of a kind'],
+    ['run', 20, 'a run of 3', 'Run of 3'], ['pair', 20, 'a pair', 'Pair']];
+  const pokerOf = k => POKER.find(x => x[0] === k)[1];
+  let pokerOn = true; // tests switch it off to check other rules on their own
+  function setPoker(on) { pokerOn = !!on; }
+  function pokerHand(inst) {
+    if (!pokerOn || !inst || !inst.energy || inst.energy.length < 2) return null;
+    const h = handOf(inst), x = POKER.find(k => h[k[0]]);
+    return x ? { key: x[0], n: x[1], why: x[2], name: x[3] } : null;
+  }
   // A charge-up attack (Backdraft) that this Player has not charged yet: using it now only charges it.
   function uncharged(c, atk) { return !!c && !!atk && !!atk.charge && c.status.charge !== atk.name; }
   // Undertow: a Player dragged under can't go back to the Arena on its owner's next turn, unless nobody else on the Bench can.
@@ -177,7 +214,7 @@
     let n = 0;
     const deck = [];
     for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) deck.push({ id: 'c' + (n++), r, s });
-    deck.push({ id: 'c' + (n++), r: 'JK', s: 'J' }, { id: 'c' + (n++), r: 'JK', s: 'J' });
+    // 52 cards, no Jokers since Dec 25. The rules still read a Joker (r: 'JK') because a game dealt before that keeps its two.
     shuffle(deck, rng);
     const actDeck = [];
     let an = 0;
@@ -695,12 +732,13 @@
       }
       case 'heartDraw': {
         if (T.heartDraw) return 'You can only do this once per turn.';
-        const need = 'Choose 3 cards of the same suit. Hearts are wild.';
+        const need = 'Choose a poker hand to trade in: a pair, a straight, a flush, three or four of a kind.';
         if (!Array.isArray(a.cardIds)) return need;
         const cs = a.cardIds.map(id => P.hand.find(x => x.id === id));
-        if (!drawSetOk(cs)) return need;
-        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true; draw(st, p, 1);
-        log(st, `${P.name} discards ${cs.map(cardLabel).join(', ')} to draw a card.`);
+        const tr = tradeOf(cs); if (!tr) return need;
+        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true;
+        log(st, `${P.name} trades in ${tr.why} (${cs.map(cardLabel).join(', ')}) to draw ${tr.draw === 1 ? 'a card' : tr.draw + ' cards'}.`);
+        draw(st, p, tr.draw);
         return null;
       }
       case 'retreat': {
@@ -1003,6 +1041,14 @@
       payIds = a.payIds ? a.payIds : autoPay(me, boostAtk);
       if (!payOk(me, boostAtk, payIds)) return `Choose ${atk.boostDiscard} attached card${atk.boostDiscard === 1 ? '' : 's'} to discard.`;
     }
+    // Hammer Punch: discard as many attached cards as you choose, `perDiscard` more damage for each (`extra` is how many)
+    const least = leastDiscard(me, atk), extra = atk.perDiscard ? (a.extra == null ? least : a.extra | 0) : 0;
+    if (atk.perDiscard && (extra < least || extra > me.energy.length)) return `${atk.name}: you can discard ${least} to ${me.energy.length} attached cards.`;
+    if (extra) {
+      const x = { discard: extra };
+      payIds = a.payIds ? a.payIds : autoPay(me, x);
+      if (!payOk(me, x, payIds)) return `Choose ${extra} attached card${extra === 1 ? '' : 's'} to discard.`;
+    }
     if (atk.discard) {
       payIds = a.payIds ? a.payIds : autoPay(me, atk);
       if (!payOk(me, atk, payIds)) { const n = payCount(me, atk); return `Choose ${n} ${atk.discardClass ? 'class ' : ''}attached card${n === 1 ? '' : 's'} to discard.`; }
@@ -1095,6 +1141,7 @@
     if (atk.pairBonus && !dodged) { const n = pairBonus(me, atk); if (n) { base += n; log(st, `${atk.name}: +${n} for ${n === atk.pairBonus[1] ? 'three of a kind' : 'a pair'} attached.`); } }
     if (atk.effect === 'warpath' && P.ko.length && !dodged) { base += 10 * P.ko.length; log(st, `${atk.name}: +${10 * P.ko.length} for knocked-out allies.`); }
     if (boosted && !dodged) { base += atk.boost; log(st, `${atk.name}: +${atk.boost} on a wounded target.`); }
+    if (extra && !dodged) { base += atk.perDiscard * extra; log(st, `${atk.name}: +${atk.perDiscard * extra} for ${extra} card${extra === 1 ? '' : 's'} discarded.`); }
     // Booby Trap springs on any hostile attack aimed at the trapped Arena Player, even if it is blocked or knocks it out
     const raged = T.rage > 0 && !dodged; // Rage Draught adds its damage even to an attack that does none (Possession)
     const hostile = atk.dmg > 0 || atk.effect === 'triplesnap' || atk.effect === 'fate' || raged;
@@ -1107,6 +1154,7 @@
       if (myDef.lastNerve && myDef.hp - me.dmg <= myDef.nerveAt) { dmg += myDef.lastNerve; log(st, `Last Nerve: +${myDef.lastNerve}.`); }
       const lit = benchBoost(P, me);
       if (lit) { dmg += lit; log(st, `${boostName(P)}: +${lit}.`); }
+      const ph = pokerHand(me); if (ph) { dmg += ph.n; log(st, `${ph.why}: +${ph.n}.`); }
       if (atk.perHeart) { const h = me.energy.filter(isHeart).length; if (h) { dmg += atk.perHeart * h; log(st, `+${atk.perHeart * h} for ${h} heart card${h > 1 ? 's' : ''}.`); } }
       if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `${AB(st, 'Blood Feud')}: +${myDef.feud.n}.`); }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${CLASSES[myDef.cls].name} beats ${CLASSES[def(target).cls].name}).`); }
@@ -1186,6 +1234,7 @@
     const mine = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
     if (atk.effect === 'rally') for (const c of P.bench.map(i => P.chars[i])) { const h = heal(st, c, 20); if (h) log(st, `${shortName(c)} heals ${h}.`); }
     if (atk.effect === 'feast') for (const c of mine) { const h = heal(st, c, 30); if (h) log(st, `${shortName(c)} heals ${h}.`); }
+    if (atk.healAll) { const n = atk.healAll + (atk.healAllPerHeart || 0) * me.energy.filter(isHeart).length; for (const c of mine) { const h = heal(st, c, n); if (h) log(st, `${shortName(c)} heals ${h}.`); } }
     if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const h = heal(st, c, (atk.mend || 30) + (atk.mendPerHeart || 0) * hearts); log(st, `${shortName(c)} heals ${h}.`); if (atk.guard) { me.status.shell = atk.guard; log(st, `${shortName(me)} is guarded: it takes ${atk.guard} less from attacks on ${O.name}'s next turn.`); } }
     if (atk.selfHeal && !P.ko.includes(me.iid)) { const h = heal(st, me, atk.selfHeal); if (h) log(st, `${atk.name} heals ${shortName(me)} ${h}.`); } // White Light
     if (atk.effect === 'shellup') { me.status.shell = 30; log(st, `${shortName(me)} shells up: it takes 30 less from attacks on ${O.name}'s next turn.`); }
@@ -1287,11 +1336,13 @@
     if (atk.perOwnEnergy) add(Math.min(atk.perOwnEnergy * me.energy.length, Math.max(0, (atk.maxDmg || Infinity) - printed)), 'his attached cards');
     if (atk.perFoeEnergy && target) add(atk.perFoeEnergy * target.energy.length, 'their attached cards');
     if (atk.boost && boost && target && target.dmg > 0) add(atk.boost, 'wounded target');
+    if (atk.perDiscard) { const k = Math.max(leastDiscard(me, atk), Math.min(+boost || 0, me.energy.length)); add(atk.perDiscard * k, `${k} card${k === 1 ? '' : 's'} discarded`); }
     }
     add(rage, act(st, 'rage').name);
     if (printed) {
     if (def(me).lastNerve && def(me).hp - me.dmg <= def(me).nerveAt) add(def(me).lastNerve, 'Last Nerve');
     add(benchBoost(P, me), boostName(P));
+    { const ph = pokerHand(me); if (ph) add(ph.n, ph.why); }
     if (atk.perHeart) add(atk.perHeart * me.energy.filter(isHeart).length, 'hearts');
     if (target) {
       out.target = target.iid;
@@ -1395,7 +1446,7 @@
     return { byId: out, ranked: list, count: list.length };
   }
 
-  const api = { benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, RANK_MIN, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

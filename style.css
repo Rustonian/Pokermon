@@ -2140,3 +2140,8 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .lbprize .lbprz .emo { width: 34px; height: 34px; }
 .lbprize .lbprz + .lbprz { margin-left: -6px; }
 .sheet-panel .lbprize { color: var(--text); }
+/* the poker hands notice */
+.pkrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #ffffff1a; }
+.pkrow .pkc { flex: none; width: 122px; display: flex; gap: 3px; } .pkrow b { flex: 1; font-size: 14px; } .pkrow em { flex: none; font: 900 17px Inter, sans-serif; color: var(--gold); }
+.mc { width: 28px; height: 36px; border-radius: 5px; background: #fbf8f1; color: #1e1e1e; border: 1px solid #d8d2c4; font: 800 12.5px/34px Inter, sans-serif; text-align: center; } .mc.r { color: #c4242e; }
+.pknews .rhead { margin: 20px 0 4px; font-size: 16px; } .pknews .rhead + p { margin: 0 0 6px; }
