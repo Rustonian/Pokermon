@@ -206,7 +206,7 @@
   };
   // what this account has unwrapped and read, { key: place } (gifts_seen, section 50 of schema.sql)
   // shop items this player was given (not bought): each one is a gift to unwrap (showFeltGift)
-  A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => r.item); };
+  A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item, got_at').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => ({ item: r.item, at: r.got_at })); };
   A.giftsSeen = async () => { const { data, error } = await sb.from('gifts_seen').select('gift, place').eq('user_id', A.uid()); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.gift, r.place])); };
   A.giftSeen = async (gift, place) => { const { error } = await sb.from('gifts_seen').upsert({ user_id: A.uid(), gift, place }); if (error) fail(error); };
   A.history = async id => {
