@@ -162,7 +162,7 @@
     gifts.busy = true; gifts.at = Date.now();
     Promise.all([ACCT.giftsSeen(), ACCT.playerProfile(me)]).then(([db, p]) => {
       if (gifts.uid !== me || ACCT.uid() !== me) return;
-      const was = noticeKey(), mine = Object.assign({}, store.get(giftStore()), gifts.seen);
+      const was = noticeKey(), mine = {};
       gifts.busy = false; gifts.ts = (p && p.trophies) || []; gifts.seen = Object.assign({}, mine, db);
       for (const k of Object.keys(mine)) if (!(k in db)) ACCT.giftSeen(k, mine[k]).catch(() => { });
       // The Arcade: a place lost, or held since before gifts, is noted without a gift. Winning it back is a gift again.
@@ -185,6 +185,8 @@
     const g = giftsDue()[0]; if (!g) return render();
     if (g.deck) showDeckGift(); else showTrophyGift(g);
   }
+  document.addEventListener('click', e => { if (!e.target.closest('[data-replay]')) return;
+    ACCT.tarpitReplay().then(() => { closeSheet(); if (app.mode) leave(); setPage(null); gifts.uid = null; loadGifts(true); render(); toast('Wrapped up again. Look in the notice box.'); }, err => toast(err.message)); });
   const giftDone = () => { if (!app.mode) render(); };
   // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
   const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
@@ -6144,7 +6146,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button><button class="btn alt" data-replay>🔁 Replay gifts and What's new · Tarpit</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -6171,7 +6173,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button><button class="btn alt" data-replay>🔁 Replay gifts and What's new · Tarpit</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -6727,7 +6729,7 @@
   };
   // the news waits in the notice box until it is acknowledged. It tells of the Space Bar deck, so it comes after that gift is
   // opened, and never to someone who joined after it went out.
-  const newsDue = () => giftsOk() && deckOut() && store.get(newsKey()) !== NEWS_ID && gifts.seen['news:' + NEWS_ID] == null && !joinedAfterNews()
+  const newsDue = () => giftsOk() && deckOut() && gifts.seen['news:' + NEWS_ID] == null && !joinedAfterNews()
     && !(giftsDue()[0] || {}).deck;
   const newsKey = () => 'pkm-news-' + ACCT.user.id;
   function showNews() {
