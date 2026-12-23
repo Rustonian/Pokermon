@@ -579,7 +579,6 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .newbdg, .sheet-panel p.newbdg { color: var(--gold); font-weight: 800; font-size: 15px; margin: 6px 0; }
 
 /* ---------- Christmas Tournament ---------- */
-.home .btn.xmasbtn, .games .btn.xmasbtn { border-color: #c0392b; box-shadow: inset 0 0 0 1px rgba(192, 57, 43, .35); }
 .tourney { max-width: 720px; }
 .tourney .box { text-align: left; }
 .tourney .box.winner { text-align: center; }
@@ -634,7 +633,6 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .deckpile.cr b { font-size: 19px; font-weight: 900; -webkit-text-stroke-width: 3.5px; }
 
 /* home screen: tournament button inside Your games, and the Add to home screen button */
-.games .btn.xmasbtn { margin: 0 0 8px; padding: 13px; font-size: 15px; }
 .install { max-width: 340px; margin: 6px auto 10px; }
 .install .btn { margin-top: 0; padding: 11px; font-size: 14px; }
 .install .link { display: block; margin: 6px auto 0; font-size: 13px; }
@@ -1164,17 +1162,24 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { .cdl .hg .fall, .moon.late b { animation: none; } }
 .who.on .cdl .hg .sand { fill: #9a5a0c; } .who.on .cdl .hg .fall { stroke: #9a5a0c; }
 
-/* the Christmas Tournament button on the home screen: a red card with a countdown tile (app.js, tourneyBtn) */
-.btn.xmasbtn.xcard { display: flex; align-items: center; gap: 14px; text-align: left; padding: 12px 16px; color: #fff;
-  background: radial-gradient(120% 140% at 0% 0%, #c62f2a 0%, #9b1c1c 45%, #6c1010 100%); border: 1px solid #e0564b; box-shadow: 0 4px 14px #5a0b0b55, inset 0 1px 0 #ffffff26; }
-.btn.xmasbtn.xcard:active { transform: scale(.98); }
-.xcard .xtile { flex: none; width: 64px; height: 64px; border-radius: 12px; background: #00000030; border: 1px solid #ffffff38; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
-.xcard .xtile b { font: 800 28px/1 Georgia, serif; color: #f6c945; text-shadow: 0 1px 0 #0006; }
-.xcard .xtile i { font: 800 10px/1 Inter, sans-serif; font-style: normal; letter-spacing: 1px; margin-top: 4px; color: #ffe9e4; }
-.xcard .xtxt { min-width: 0; display: block; }
-.xcard .xtxt strong { display: block; font-size: 17px; color: #fff; }
-.xcard .xtxt small { display: block; margin-top: 3px; font-size: 13px; color: #ffe9e4; opacity: 1; }
-.xcard .xtxt em { display: block; margin-top: 3px; font-size: 12px; font-style: italic; color: #f6c945; }
+/* the notice box on the Games tab: a row each for gifts, news and tournaments (app.js, noticeBox) */
+.nbox { border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #4b3f86 0%, #322a62 45%, #211b45 100%); border: 1px solid #7a6cc4; box-shadow: 0 4px 14px #0005, inset 0 1px 0 #ffffff26; }
+.nbox.xmas { background: radial-gradient(120% 140% at 0% 0%, #c62f2a 0%, #9b1c1c 45%, #6c1010 100%); border-color: #e0564b; }
+.nrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; text-align: left; color: #fff; background: none; border: 0; font: inherit; cursor: pointer; }
+.nbox > * + * { border-top: 1px solid #ffffff2e; }
+.nrow:active { background: #ffffff14; } .nrow:focus-visible { outline: 3px solid #f6c945; outline-offset: -3px; }
+.nrow .xtile { font-size: 32px; }
+.ngift { width: 48px; height: 48px; transform-origin: 50% 90%; animation: ngift 3.2s ease-in-out infinite; }
+@keyframes ngift { 0%, 72%, 100% { transform: none; } 77%, 87% { transform: rotate(-9deg); } 82%, 92% { transform: rotate(9deg); } }
+@media (prefers-reduced-motion: reduce) { .ngift { animation: none; } }
+.nhost { padding: 6px 10px 10px; } .nhost .glink { color: #fff; }
+.nrow .xtile { flex: none; width: 64px; height: 64px; border-radius: 12px; background: #00000030; border: 1px solid #ffffff38; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.nrow .xtile b { font: 800 28px/1 Georgia, serif; color: #f6c945; text-shadow: 0 1px 0 #0006; }
+.nrow .xtile i { font: 800 10px/1 Inter, sans-serif; font-style: normal; letter-spacing: 1px; margin-top: 4px; color: #ffe9e4; }
+.nrow .xtxt { min-width: 0; display: block; }
+.nrow .xtxt strong { display: block; font-size: 17px; color: #fff; }
+.nrow .xtxt small { display: block; margin-top: 3px; font-size: 13px; color: #ffe9e4; opacity: 1; }
+.nrow .xtxt em { display: block; margin-top: 3px; font-size: 12px; font-style: italic; color: #f6c945; }
 
 /* ---------- desktop layout (html.desk: a wide screen with a mouse, set in app.js) ----------
    The game spreads out: board on the left, the whole log and the chat in a panel on the right,

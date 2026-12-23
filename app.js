@@ -107,54 +107,102 @@
       <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
   }
   function spaceVsCpu() { closeSheet(); startCpu(false, 'space'); }
-  // ---------- the Christmas gift (gift.js): the Space Bar deck, once, from Christmas Day on ----------
-  // Everyone who joined before the day was over unwraps it the next time they open the game, whenever that is. Anyone later simply has the deck.
-  const deckGiftKey = () => 'pkm-gift-space-' + ACCT.user.id;
-  const deckGiftDue = () => !!window.MOTLEY_GIFT && hasDeck() && !app.deckGiftLater && !store.get(deckGiftKey()) && joinedAt() < DECK_DAY + 864e5;
-  // A second gift for the Christmas Tournament's top three: their gold, silver or bronze tree, to unwrap right after the deck.
-  // The database hands the trophy over the moment the tournament ends; this is only the unwrapping. trophyGift.y: the player's
-  // Christmas trophy, null for none, undefined until it has been looked up (gifts wait for that, so the first can announce the second).
-  const trophyGift = { uid: null, y: undefined, busy: false };
-  const trophyGiftKey = () => 'pkm-gift-xmas-trophy-2026-' + ACCT.user.id;
-  const trophyGiftOpen = () => !!window.MOTLEY_GIFT && signedIn() && deckOut() && !store.get(trophyGiftKey()); // still to be looked up or unwrapped
-  const trophyGiftDue = () => trophyGiftOpen() && !app.deckGiftLater && trophyGift.uid === ACCT.uid() && !!trophyGift.y;
-  function findTrophyGift() {
-    const me = ACCT.uid(); if (trophyGift.busy) return;
-    trophyGift.busy = true;
-    const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 5000)); // never hold the deck back for long
-    Promise.race([ACCT.playerProfile(me), slow]).then(p => {
-      const y = p && (p.trophies || []).find(x => x.kind === 'xmas' && String(x.at || '').startsWith('2026'));
-      if (p && !y && ACCT.uid() === me) store.set(trophyGiftKey(), 1); // the tournament was over before this build went out: nothing to come
-      return y || null;
-    }).catch(() => null).then(y => { trophyGift.busy = false; trophyGift.uid = me; trophyGift.y = y; maybeNews(); });
+  // ---------- gifts (gift.js) ----------
+  // Everything a player has to unwrap waits in the notice box on the Games tab (noticeBox) until they tap it; nothing opens by
+  // itself (Ruston, Dec 22, 2026). Two kinds: the Space Bar deck, once, for everyone who joined before Christmas Day was over,
+  // and every trophy they win. The database hands a trophy over the moment it is won; this is only the unwrapping.
+  // gifts.seen: what has been opened, { key: place }, from gifts_seen (section 50 of schema.sql) so it holds on every device,
+  // with a copy on this one in case a save fails. null until loaded: nothing shows before that.
+  const gifts = { uid: null, seen: null, ts: [], at: 0, busy: false };
+  const GIFTS_FROM = Date.parse('2026-12-23T00:00:00-06:00'); // trophies from before this were never wrapped
+  const DECK_GIFT = 'deck:space';
+  const giftStore = () => 'pkm-gifts-' + ACCT.uid();
+  const giftsOk = () => !!window.MOTLEY_GIFT && signedIn() && gifts.uid === ACCT.uid() && !!gifts.seen;
+  // An Arcade trophy is only held while the score stands, so its key is the machine and the place last shown is remembered.
+  const trophyKey = y => y.held ? 'arcade:' + y.kind : y.board ? 'board:' + y.board : `cup:${y.kind}:${y.at || ''}`;
+  function giftSeen(key, place) {
+    if (!giftsOk() || gifts.seen[key] === place) return;
+    gifts.seen[key] = place; store.set(giftStore(), gifts.seen);
+    ACCT.giftSeen(key, place).catch(() => { }); // tried again at the next load
   }
-  const trophyGiftUnknown = () => trophyGiftOpen() && !(trophyGift.uid === ACCT.uid() && trophyGift.y !== undefined);
-  // test: an admin looking at the gifts early. Nothing is marked as opened then, and the second one shows a champion's.
-  function showTrophyGift(test) {
-    const y = test ? { kind: 'xmas', place: 1 } : trophyGift.y, metal = PLACE[y.place - 1], next = () => { if (!test) maybeNews(); };
+  function loadGifts(force) {
+    if (!window.MOTLEY_GIFT || !signedIn() || !ACCT.giftsSeen) return;
+    const me = ACCT.uid();
+    if (gifts.uid !== me) Object.assign(gifts, { uid: me, seen: null, ts: [], at: 0, busy: false });
+    if (gifts.busy || (!force && Date.now() - gifts.at < 60000)) return;
+    gifts.busy = true; gifts.at = Date.now();
+    Promise.all([ACCT.giftsSeen(), ACCT.playerProfile(me)]).then(([db, p]) => {
+      if (gifts.uid !== me || ACCT.uid() !== me) return;
+      const was = noticeKey(), mine = Object.assign({}, store.get(giftStore()), gifts.seen);
+      gifts.busy = false; gifts.ts = (p && p.trophies) || []; gifts.seen = Object.assign({}, mine, db);
+      for (const k of Object.keys(mine)) if (!(k in db)) ACCT.giftSeen(k, mine[k]).catch(() => { });
+      // The Arcade: a place lost, or held since before gifts, is noted without a gift. Winning it back is a gift again.
+      const held = gifts.ts.filter(y => y.held), has = held.map(trophyKey);
+      for (const k of Object.keys(gifts.seen)) if (k.startsWith('arcade:') && gifts.seen[k] && !has.includes(k)) giftSeen(k, 0);
+      for (const y of held) { const last = gifts.seen[trophyKey(y)] || 0; if (last ? y.place > last : !(Date.parse(y.at) >= GIFTS_FROM)) giftSeen(trophyKey(y), y.place); }
+      store.set(giftStore(), gifts.seen);
+      if (noticeKey() !== was && !app.mode && !app.page) render();
+    }).catch(() => { if (gifts.uid === me) gifts.busy = false; }); // not reachable: tried again in a minute
+  }
+  setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') loadGifts(); }, 60000);
+  // what is still wrapped, in the order it opens: the deck, then trophies, oldest first
+  function giftsDue() {
+    if (!giftsOk()) return [];
+    const open = y => { const last = gifts.seen[trophyKey(y)]; return y.held ? !last || y.place < last : last == null && Date.parse(y.at) >= GIFTS_FROM; };
+    const deck = hasDeck() && gifts.seen[DECK_GIFT] == null && joinedAt() < DECK_DAY + 864e5;
+    return (deck ? [{ deck: true }] : []).concat(gifts.ts.filter(open).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)));
+  }
+  function openGift() {
+    const g = giftsDue()[0]; if (!g) return render();
+    if (g.deck) showDeckGift(); else showTrophyGift(g);
+  }
+  const giftDone = () => { if (!app.mode) render(); };
+  // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
+  const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
+  // test: an admin looking at the gifts early. Nothing is marked as opened then.
+  function showTrophyGift(y, test) {
+    const xmas = y.kind === 'xmas', n = y.place - 1, month = y.board && String(y.board).includes('-');
+    const won = y.held ? ['High score!', 'Second best score!', 'Third best score!'][n] : month ? 'Player of the month!'
+      : y.board ? ['Champion of the year!', 'Runner-up of the year!', 'Third in the year!'][n] : [xmas ? 'Christmas Champion!' : 'Champion!', 'Runner-up!', 'Third place!'][n];
+    const more = nextGift(test ? 0 : giftsDue().length - 1);
     window.MOTLEY_GIFT.show({
-      look: 'pine', title: 'One more, for a victor', sub: 'Thou hast earned this one in the Christmas Tournament.',
-      prize: trophyIcon(y.kind, y.place), won: ['Christmas Champion!', 'Runner-up!', 'Third place!'][y.place - 1],
-      text: `The ${metal.toLowerCase()} Christmas tree of the 2026 Christmas Tournament. It stands in your Trophy Cabinet for all to see.`,
-      buttons: [['See my Trophy Cabinet', '', () => { you.tab = 'stats'; navGo('you'); next(); }], ['Huzzah!', 'alt', next]],
+      look: 'pine', title: 'A gift for a victor', sub: y.held ? 'Thou hast earned this one in the Arcade.' : y.board ? 'Thou hast earned this one on the leaderboard.' : `Thou hast earned this one in the ${esc(y.name || 'tournament')}.`,
+      prize: trophyIcon(y.kind, y.place), won,
+      text: `${esc(trophyTip(y))}. ${y.held ? 'The trophy stands in your Trophy Cabinet for as long as your score holds.' : 'The trophy stands in your Trophy Cabinet for all to see.'}`,
+      buttons: more.concat([['See my Trophy Cabinet', more.length ? 'alt' : '', () => { you.tab = 'stats'; navGo('you'); }], ['Huzzah!', 'alt', giftDone]]),
       play: (n, o) => SFX.play(n, o),
-      onOpen: () => { if (!test) store.set(trophyGiftKey(), 1); },
-      onLater: () => { if (!test) app.deckGiftLater = true; next(); },
+      onOpen: () => { if (!test) giftSeen(trophyKey(y), y.place); },
+      onLater: giftDone, // still wrapped: it stays in the box
     });
   }
   function showDeckGift(test) {
-    const next = () => { if (test) showTrophyGift(true); else maybeNews(); }, two = test || trophyGiftDue();
-    const cards = [`See all ${E.SPACE.length} cards`, 'alt', () => showSpaceCards(() => { closeSheet(); next(); })];
+    const more = test ? [['There is another gift for thee', '', () => showTrophyGift({ kind: 'xmas', place: 1, name: 'Christmas Tournament', at: '2026-12-24T12:00:00Z' }, true)]] : nextGift(giftsDue().length - 1);
+    const cards = [`See all ${E.SPACE.length} cards`, 'alt', () => { giftDone(); showSpaceCards(); }];
     window.MOTLEY_GIFT.show({
       title: 'A Christmas gift for thee', sub: 'From Motley52, to all our motley crew.',
       cards: ['sb_space_cowboy', 'sb_kill_bot', 'sb_kaiju', 'sb_mothership', 'sb_emperor'].map(id => demoCard(id)),
       won: 'The Space Bar deck is yours!', text: `${E.SPACE.length} sci-fi Players, free for everyone. Deal it when you challenge someone or throw down a gauntlet.`,
-      // a victor goes on to the second gift first; the deck's own page has the computer game
-      buttons: two ? [['There is another gift for thee', '', next], cards] : [['Try it against the computer', '', spaceVsCpu], cards, ['Huzzah!', 'alt', next]],
+      buttons: (more.length ? more : [['Try it against the computer', '', spaceVsCpu]]).concat([cards, ['Huzzah!', 'alt', giftDone]]),
       play: (n, o) => SFX.play(n, o),
-      onOpen: () => { if (!test) store.set(deckGiftKey(), 1); },
-      onLater: () => { if (!test) app.deckGiftLater = true; if (!test) next(); }, // still wrapped: it is back the next time the game opens
+      onOpen: () => { if (!test) giftSeen(DECK_GIFT, 1); },
+      onLater: giftDone,
     });
+  }
+  // ---------- the notice box ----------
+  // One box near the top of the Games tab for whatever is going on: gifts to unwrap, news, tournaments. A row for each, and
+  // no box at all when there is nothing.
+  const giftSvg = `<svg class="ngift" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="23" rx="3" fill="#2c8a56"/><rect x="4" y="14" width="40" height="9" rx="2.5" fill="#37a267"/>
+    <path d="M21 14h6v30h-6z" fill="#f6c945"/><path d="M24 14C15 14 9 10 12 5.5c3-4 10 1 12 8.5 2-7.5 9-12.5 12-8.5 3 4.5-3 8.5-12 8.5z" fill="none" stroke="#f6c945" stroke-width="3.2" stroke-linejoin="round"/></svg>`;
+  const nrow = (cls, tile, title, sub, tag, go) => `<button class="nrow ${cls}" ${on(go)}><span class="xtile">${tile}</span><span class="xtxt"><strong>${title}</strong><small>${sub}</small>${tag ? `<em>${tag}</em>` : ''}</span></button>`;
+  const noticeKey = () => giftsDue().map(g => g.deck ? DECK_GIFT : trophyKey(g) + g.place).join() + '|' + newsDue();
+  function noticeBox() {
+    loadGifts();
+    const n = giftsDue().length, rows = [];
+    if (n) rows.push(nrow('gift', giftSvg, n === 1 ? 'You have a gift' : `You have ${n} gifts`, 'Tap to open', '', openGift));
+    if (newsDue()) rows.push(nrow('', '📣', "What's new in Motley52", NEWS.line, '', showNews));
+    const t = tourneyRow(); if (t) rows.push(t);
+    const h = hostedTiles(); if (h) rows.push(h);
+    return rows.length ? `<div class="gsec tsec"><div class="nbox${holiday() ? ' xmas' : ''}">${rows.join('')}</div></div>` : '';
   }
   function showSpaceCards(back) {
     openSheet(`<div class="detail"><h3>🛸 The Space Bar deck</h3>${rosterHtml(false, true)}<button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
@@ -402,9 +450,9 @@
     $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
       <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
       <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
-      ${dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${dk ? hostedTiles() : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
+      ${dk ? noticeBox() : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
-      ${!dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${!dk ? hostedTiles() : ''}
+      ${dk ? '' : noticeBox()}
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
       ${gSection('Needs you', G.needs)}
       ${gSection('Waiting on them', G.theirs)}
@@ -1444,14 +1492,14 @@
     openGame(id);
   }
   function gamesHtml() {
-    if (!signedIn()) { const t = tourneyBtn(); return t ? `<div class="games"><h4>Games</h4>${t}</div>` : ''; }
+    if (!signedIn()) { return noticeBox(); }
     loadGames();
     const list = (cloud.list || []).filter(g => !isChal(g) || chalOpen(g)); // an expired challenge just drops off
-    const tb = tourneyBtn();
-    if (!list.length) return tb ? `<div class="games"><h4>Games</h4>${tb}</div>` : '';
+    const tb = noticeBox();
+    if (!list.length) return tb;
     const rank = g => chalIn(g) ? 0 : myMove(g) ? 1 : g.status === 'active' ? 2 : g.status === 'over' ? 4 : 3;
     const rows = list.slice().sort((a, b) => rank(a) - rank(b));
-    return `<div class="games"><h4>Games</h4>${tb}${rows.map(g => {
+    return `${tb}<div class="games"><h4>Games</h4>${rows.map(g => {
       const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
       if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
         <small>${gameName(g)} · ${ago(g.created_at)} · ${chalExpires(g)}</small>
@@ -1652,13 +1700,13 @@
     const here = new Date(tourNow()).toLocaleDateString('en-CA', { timeZone: t.tz || 'America/Chicago' });
     return Math.round((Date.parse(ymd + 'T00:00:00Z') - Date.parse(here + 'T00:00:00Z')) / 864e5);
   }
-  // the home screen button: a red Christmas card with a tile on the left (days to go, today's day of the bracket,
+  // the Christmas Tournament's row in the notice box, with a tile on the left (days to go, today's day of the bracket,
   // or the tree once it is over)
-  function tourneyBtn() {
+  function tourneyRow() {
     if (!ACCT.enabled) return '';
     loadTourney(false, XMAS.slug);
     const t = tourOf(XMAS.slug); if (!t) return '';
-    if (t.status === 'done' && t.ended_at && Date.now() - Date.parse(t.ended_at) > 14 * 864e5) return ''; // two weeks after it ends, the tile goes
+    if (t.status === 'done' && t.ended_at && Date.now() - Date.parse(t.ended_at) > 3 * 864e5) return ''; // three days after it ends, the row goes
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
     let tile, sub, tag;
@@ -1681,7 +1729,7 @@
       sub = live ? (notYet(live) ? `Your next match: ${esc(tourDay(t, live.day))}, ${hourText(t.open_hour)}` : `Your match is ready: ${esc(matchName(live.id).toLowerCase())}`) : inIt ? 'Waiting for your next match' : 'The bracket is live';
       tag = t.daily ? `Matches ${hourText(t.open_hour)} to ${tourToday(t) || hourText(t.close_hour || 24)} ${tzName(t)}` : '';
     }
-    return `<button class="btn alt xmasbtn xcard" ${on(() => openTourney(XMAS.slug))}><span class="xtile">${tile}</span><span class="xtxt"><strong>🎄 ${esc(t.name)}</strong><small>${sub}</small>${tag ? `<em>${esc(tag)}</em>` : ''}</span></button>`;
+    return nrow('', tile, `🎄 ${esc(t.name)}`, sub, esc(tag), () => openTourney(XMAS.slug));
   }
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
@@ -1923,7 +1971,7 @@
     const mine = hl.list.filter(t => (t.joined || t.mine) && (t.status === 'open' || t.status === 'live' || (t.status === 'done' && Date.now() - Date.parse(t.ended_at) < 3 * 864e5)));
     const fresh = hl.list.filter(hFresh).sort((a, b) => (b.invited - a.invited) || (a.start_day < b.start_day ? -1 : 1));
     if (!mine.length && !fresh.length) return '';
-    return `<div class="gsec hsec"><h4>Tournaments</h4>${mine.map(t => hostedRow(t, false)).join('')}${fresh.slice(0, 2).map(t => hostedRow(t, true)).join('')}
+    return `<div class="nhost">${mine.map(t => hostedRow(t, false)).join('')}${fresh.slice(0, 2).map(t => hostedRow(t, true)).join('')}
       <button class="glink more" ${on(() => setLibrary('tourneys'))}>See all tournaments${fresh.length > 2 ? ` (${fresh.length - 2} more new)` : ''}</button></div>`;
   }
   // Ranks, Tournaments
@@ -6561,11 +6609,12 @@
     fbkLoad(false);
   }
   // ---------- what's new ----------
-  // Shown to each signed-in account on the home screen after an update, until they press a button in it.
+  // In each signed-in account's notice box after an update, until they press a button in the news itself.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
   const NEWS_ID = '2026-12-25-space-bar';
   // Ruston's rule: a basic summary, not every detail.
-  const NEWS = { // Ruston's order (Dec 20): poker hands, leaderboards, the Space Bar deck; card changes last
+  const NEWS = {
+    line: 'Poker hands, the Space Bar deck and new ways to play', // in the notice box // Ruston's order (Dec 20): poker hands, leaderboards, the Space Bar deck; card changes last
     top: [
       [null, `<b>Poker hands power up your attacks.</b> When the cards attached to a Player make a poker hand, its damaging attacks hit harder:<ul class="earn"><li>Pair: +20</li><li>Run of 3: +20</li><li>Three of a kind: +30</li><li>Suited run of 3: +30</li><li>Four of a kind: +40</li></ul>Only your best hand counts. Look for 🃏 on the card. It works in both decks.`, '🃏'],
       [null, "<b>Two leaderboards now.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1, so everyone gets a fresh start. The year's top three win gold, silver and bronze trophies, and from January each month's top player wins one too.", '🏆'],
@@ -6580,6 +6629,10 @@
       [null, "<b>Some Players were adjusted.</b> Matchups should be closer now. Check your favorites before your next duel.", '⚖️'],
     ],
   };
+  // the news waits in the notice box until it is acknowledged. It tells of the Space Bar deck, so it comes after that gift is
+  // opened, and never to someone who joined after it went out.
+  const newsDue = () => giftsOk() && deckOut() && store.get(newsKey()) !== NEWS_ID && gifts.seen['news:' + NEWS_ID] == null && !joinedAfterNews()
+    && !(giftsDue()[0] || {}).deck;
   const newsKey = () => 'pkm-news-' + ACCT.user.id;
   function showNews() {
     const P = id => D.PLAYERS.find(p => p.id === id);
@@ -6587,13 +6640,13 @@
       <div class="cost">${suitSym(d.cls)} ${clsName(d)}</div><div class="atxt">${txt}</div></div>`; };
     const line = ([id, txt, icon]) => { const d = id && P(id); return id && !d ? '' : `<div class="nline"><span>${d ? d.icon : icon}</span><div>${txt}</div></div>`; };
     const sec = (title, list, fn) => list.length ? `<h4 class="rhead">${title}</h4>${list.map(fn).join('')}` : '';
-    const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); };
+    const done = () => { if (signedIn()) store.set(newsKey(), NEWS_ID); giftSeen('news:' + NEWS_ID, 1); render(); };
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>
       ${NEWS.top.map(line).join('')}${NEWS.deck.map(line).join('')}
       <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the deck</button>
       ${sec('New Players', NEWS.added, card)}${sec('Roster changes', NEWS.roster, line)}${NEWS.rest.map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
-      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`, () => { app.newsShut = true; }); // tapped away, not acknowledged: it is back the next time the game opens
+      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`); // tapped away, not acknowledged: it stays in the notice box
   }
   // ---------- welcome (brand new accounts) ----------
   // A brand new account gets the walkthrough instead of the news, with a welcome card in front: none of the news is news
@@ -6639,7 +6692,7 @@
       <button class="btn ghost" ${son(() => { closeSheet(); showCrest(); })}>🛡️ Spend them on my crest</button></div>`, () => maybeNews());
   }
   // wait a moment so the sign-in sheet is out of the way; never cover another sheet.
-  // The walkthrough keeps trying for a while (the player may be picking a username or a game); the news gets one try.
+  // The walkthrough keeps trying for a while (the player may be picking a username or a game); the coins get one try.
   function maybeNews(tries) {
     clearTimeout(app.newsTm);
     tries = tries | 0;
@@ -6652,14 +6705,7 @@
       }
       if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
       if (window.MOTLEY_GIFT && MOTLEY_GIFT.isOpen()) return;
-      if (giftDue()) return claimGift(); // then the news, if there is any
-      if (trophyGiftUnknown()) return findTrophyGift(); // comes back here when it knows
-      if (deckGiftDue()) return showDeckGift(); // the same
-      if (trophyGiftDue()) return showTrophyGift();
-      if (app.page) return;
-      if (!deckOut() || store.get(newsKey()) === NEWS_ID || app.newsShut) return; // the news tells of the Space Bar, so it waits for the gift
-      if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
-      showNews();
+      if (giftDue()) claimGift();
     }, tries ? 1500 : 700);
   }
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
