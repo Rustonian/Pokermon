@@ -6735,7 +6735,6 @@
   const NEWS = [
     { id: '2026-12-25-poker', ico: '📜', title: 'Rule Updates!', line: 'Poker hands are here. Tap to read', show: () => showPokerNews() },
     { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'The poker room, leaderboards and more', show: () => showNews() },
-    { id: '2026-12-25-modes', ico: '🎲', title: 'New Game Modes!', line: 'Poker, Pick 3 and Wild Hearts. Tap to read', show: () => showModesNews() },
   ];
   function newsDue() {
     if (!giftsOk()) return [];
@@ -6766,27 +6765,6 @@
     ].map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`);
-  }
-  // the ways to play, Motley Poker included, and how each one goes (Ruston, Dec 23)
-  function showModesNews() {
-    const mode = (ico, name, tag, items) => `<h4 class="rhead">${ico} ${name}</h4><p>${tag}</p><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`, done = () => newsRead(NEWS[2].id);
-    openSheet(`<div class="detail news pknews mdnews"><h3>🎲 New Game Modes!</h3><p>There are now four ways to play.</p>
-      ${mode('🪙', 'Motley Poker', '2 to 4 players at one table, playing for a pot of coins.', [
-        'You get 2 Players, 4 playing cards and 2 Activity cards.',
-        '<b>Bet to stay in:</b> 1 coin to see your Players, 1 to see your hand, 1 after the first knockout, and 2 once somebody has lost both Players. That is 5 coins at most.',
-        'Your attacks hit everyone else at the table, and the damage is split between them.',
-        'You have 60 seconds. Miss a turn and it ends. Miss a bet and you fold.',
-        '<b>The last one standing takes the pot.</b> Coins only count when two or more real players are in the hand.',
-        'To play, tap <b>Open a Poker Table</b> in the Tavern.'])}
-      ${mode('🎯', 'Pick 3', 'You choose your team.', [
-        'You both pick 3 Players at the same time, so nobody waits for a turn.',
-        'You can both pick the same Player. The challenger\'s wears a second color.'])}
-      ${mode('♥️', 'Wild Hearts', 'Dealt like Classic, with 5 Players each.', [
-        'A heart attached to a Player counts as that Player\'s own suit, so big attacks are ready sooner.',
-        'Hearts still heal, the same as always.'])}
-      ${mode('⚔️', 'Classic', 'The game you know: 5 Players each, dealt at random.', ['Pick 5 is retired.'])}
-      <p class="muted">Choose Classic, Pick 3 or Wild Hearts when you challenge someone or throw down the gauntlet.</p>
-      <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button></div>`);
   }
   // ---------- welcome (brand new accounts) ----------
   // A brand new account gets the walkthrough instead of the news, with a welcome card in front: none of the news is news
