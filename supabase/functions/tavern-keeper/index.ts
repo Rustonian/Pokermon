@@ -262,7 +262,7 @@ async function play(regs: Reg[], games: Any[], only?: string) {
     // nobody has dealt yet (the player's device usually does it on opening): deal
     if (!g.state) {
       if (since < 12000) continue;
-      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday() && g.deck !== 'space', space: g.deck === 'space', gift: false });
+      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday() && g.deck !== 'space', space: g.deck === 'space', summer: g.deck === 'space' && E.season() === 'summer', gift: false });
       st.meta = { gid: crypto.randomUUID(), uids: [g.host, g.guest], unranked: true, regular: true };
       if (g.chal) st.meta.chal = true;
       if (await save(g, st)) moved++;

@@ -96,6 +96,21 @@ LOOK = {
   '1f9a7': [((0, 45), 270, .6, 1)],                                    # Fuzzy Sidekick: purple
   'sb-mechanic': [((180, 260), 135, .75, .85)],                        # Genius Mechanic: green
   '1f9d1-200d-1f680': [('grey', 25, .9, .72), ((190, 340), 25, 1, .72)],  # Rookie Cadet: an orange suit
+  # The summer deck (tools/make-summer.py)
+  'su-emperor': [('dark', 355, .7, 1.9), ((330, 30), '+0', 1, 1)],     # Emperor on Vacation: a red coat
+  'su-dark-lord': [((325, 40), 275, .9, 1)],                           # Sunburned Lord: purple
+  'su-kill-bot': [((325, 20), 215, 1, 1), ('grey', 28, .4, .92)],      # Pool Bot: copper, a blue ring
+  'su-kaiju': [((70, 180), 280, 1, 1.25)],                             # Surfing Kaiju: purple
+  'su-sand-worm': [((20, 60), 130, .9, 1)],                            # Beach Worm: green
+  'su-mothership': [('grey', 355, .5, .95)],                           # Cruise Mothership: red
+  'su-tourists': [((70, 200), 275, .8, 1)],                            # Little Green Tourists: purple
+  'su-bartender': [((0, 65), 300, .8, 1)],                             # Poolside Bartender: a purple drink
+  'su-pirates': [((0, 45), 130, .8, .9)],                              # Speedboat Pirates: a green boat
+  'su-sidekick': [((0, 45), 200, .8, .95)],                            # Shaved Sidekick: blue
+  'su-sun': [((0, 65), 345, 1, 1)],                                    # The Sun: pink
+  'su-truck': [((280, 360), 165, .9, .95)],                            # Ice Cream Truck: mint
+  'su-mosquito': [('all', 150, .9, 1)],                                # Mosquito Swarm: green
+  'su-lifeguard': [((325, 20), 215, 1, 1)],                            # Lifeguard Droid: blue
   '1f378': [((60, 170), 325, 1, 1)],                                   # Cantina Owner: a pink drink
 }
 def becomes(rgb, rules):

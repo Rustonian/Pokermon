@@ -165,7 +165,8 @@ function playGame(tag, seed, opts, chaos, reload) {
 }
 
 const MODES = [['Classic', {}], ['Wild Hearts', { teams: 'wild' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }],
-  ['Space Bar', { space: true }], ['Space Bar Wild Hearts', { space: true, teams: 'wild' }], ['Space Bar Pick 3', { space: true, teams: 'pick3' }]];
+  ['Space Bar', { space: true }], ['Space Bar Wild Hearts', { space: true, teams: 'wild' }], ['Space Bar Pick 3', { space: true, teams: 'pick3' }],
+  ['Summer', { space: true, summer: true }], ['Summer Pick 3', { space: true, summer: true, teams: 'pick3' }]];
 function batch(title, count, chaos, reload) {
   const t0 = Date.now(); let turns = 0, done = 0, seed = 1;
   for (const [name, opts] of MODES) for (let i = 0; i < count; i++) { const t = playGame(`${title} / ${name}`, seed++, opts, chaos, reload); if (t != null) { turns += t; done++; } }
@@ -197,7 +198,7 @@ function rules() {
   // every Player that can be dealt has a second color
   {
     const map = JSON.parse(/var MAP = (\{.*?\});/.exec(fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'))[1]), marks = Object.keys(map).filter(k => k.endsWith('\u{1F501}')).sort((a, b) => b.length - a.length);
-    for (const o of [{}, { space: true }, { xmas: true }]) for (const d of E.poolFor(o)) { let t = E.altIcon(d.icon).replace(/\ufe0f/g, ''); for (const k of marks) t = t.split(k).join(''); ok(!t, 'second colors', `${d.name} has no second color: add it to tools/alt-icons.py`); }
+    for (const o of [{}, { space: true }, { xmas: true }, { space: true, summer: true }]) for (const d of E.poolFor(o)) { let t = E.altIcon(d.icon).replace(/\ufe0f/g, ''); for (const k of marks) t = t.split(k).join(''); ok(!t, 'second colors', `${d.name} has no second color: add it to tools/alt-icons.py`); }
   }
   // drafts saved before Dec 20 still finish by taking turns, and a new game that asks for Pick 5 is dealt as Classic
   for (const size of [5, 3]) {
@@ -682,7 +683,7 @@ console.log(`  Version numbers agree: ${v}`);
     ok(fp === head.h && fp === asked, 'icons', 'the icon fingerprint in emoji.js is not the one of icons.pack: run python3 tools/icon-pack.py');
   }
   const used = new Set();
-  for (const d of E.poolFor({ xmas: true }).concat(D.PLAYERS)) used.add(d.icon);
+  for (const d of E.poolFor({ xmas: true }).concat(D.PLAYERS, E.SUMMER)) used.add(d.icon);
   for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); used.add(E.act({ space: true }, a.id).icon); }
   const keys = Object.keys(map).sort((a, b) => b.length - a.length);
   for (const ic of used) { let t = ic.replace(/️/g, ''); for (const k of keys) t = t.split(k).join(''); ok(!t, 'icons', `the icon ${ic} has no artwork in emoji.js`); }
@@ -902,6 +903,40 @@ rules();
   Math.random = realRandom;
   ok(lines > 2000 && (acts > 50 || !Object.keys(X.activities).length), 'Christmas deck', `the Christmas games said too little to check (${lines} lines, ${acts} Activity lines)`);
   console.log(`  Christmas deck: ${lines.toLocaleString()} different log lines read, none with the Classic name of a Player in Christmas clothes`);
+}
+// ---------- the summer deck: the Sci-fi deck in June, and the Summer Tournament ----------
+{
+  const T = 'summer deck', X = D.SKINS.summer, F = D.PLAYERS.filter(p => p.event === 'summer');
+  const nums = d => JSON.stringify([d.cls, d.hp, d.retreat, d.immune, d.armor, d.attacks.map(a => Object.keys(a).filter(k => !['name', 'text', 'base'].includes(k)).sort().map(k => [k, a[k]]))]);
+  ok(Object.keys(X.players).length === 10 && F.map(p => p.id).join() === X.only.join() && new Set(F.map(p => p.cls)).size === 4, T, 'not ten summer looks and four new Players, one a class');
+  ok(Object.keys(X.players).every(id => E.SPACE.some(p => p.id === id)) && F.every(p => /^sb_[a-z_]+$/.test(p.id)), T, 'a look for nobody, or a new Player the database would not take for a Sci-fi one');
+  ok(E.SUMMER.length === 40 && E.SPACE.length === 36 && !E.poolFor({ space: true }).some(p => F.includes(p)) && !E.poolFor({}).some(p => F.includes(p)), T, 'a summer Player is in another deck');
+  for (const p of E.SPACE) { const x = E.SUMMER.find(d => d.id === p.id); ok(nums(x) === nums(p), T, `${p.name} and ${x.name} do not have the same numbers`); }
+  const at = t => E.season(Date.parse(t));
+  for (const y of [2027, 2031]) ok(at(y + '-06-01T04:59:00Z') === null && at(y + '-06-01T05:00:00Z') === 'summer' && at(y + '-07-01T04:59:00Z') === 'summer' && at(y + '-07-01T05:00:00Z') === null, T, y + ': the season is not all of June, Central time');
+  // whole games: dealt right, and nobody in summer clothes goes by the old name anywhere
+  const rx = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), words = d => [d.name, d.short, d.ability && d.ability.split(':')[0], ...d.attacks.map(a => a.name)].filter(Boolean);
+  const now = new Set(E.SUMMER.flatMap(words).concat(D.ACTIVITIES.map(a => E.act({ space: true }, a.id).name))), old = new Set(E.SPACE.filter(p => X.players[p.id]).flatMap(words).filter(w => !now.has(w)));
+  const nre = new RegExp([...now].sort((a, b) => b.length - a.length).map(rx).join('|'), 'g'), ore = new RegExp('(?:^|[^A-Za-z])(' + [...old].map(rx).join('|') + ')(?![A-Za-z])');
+  const seen = new Set(), dealt = new Set();
+  const look = t => { if (typeof t !== 'string' || seen.has(t)) return; seen.add(t); const m = ore.exec(t.replace(nre, ' ')); ok(!m && !/undefined/.test(t), T, `an old name or a blank in "${t}"`); };
+  for (let s = 1; s <= 150 && problems.length < 40; s++) {
+    const rng = seeded(7000 + s); Math.random = rng; const st = E.newGame(['Avery', 'Blake'], rng, { space: true, summer: true, teams: s % 4 === 0 ? 'pick3' : undefined });
+    for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st), err = E.apply(st, p, AI.next(st, p), rng); if (err) { fail(T, `game ${s}: ${err}`); break; }
+      for (const l of st.log) look(l.replace(/^\u0001\d/, '')); if (st.event) (st.event.lines || []).forEach(look); for (const f of st.fl || []) { look(f.label); look(f.note); } }
+    ok(st.space && st.summer && st.players.every(P => Object.values(P.chars).every(c => c.x === 2 && E.SUMMER.some(d => d.id === c.cid))), T, `game ${s} was dealt wrong`);
+    st.players.forEach(P => Object.values(P.chars).forEach(c => dealt.add(c.cid)));
+    if (st.sum) ok(st.sum.deck === 'space', T, 'a summer game does not count as a Sci-fi one');
+  }
+  Math.random = realRandom; ok(dealt.size === 40, T, 'some Players were never dealt');
+  const x = E.newGame(['A', 'B'], seeded(1), { summer: true }), y = E.newGame(['A', 'B'], seeded(1), { xmas: true, space: true, summer: true });
+  ok(!x.summer && !y.summer && y.xmas, T, 'summer without the Sci-fi deck, or over Christmas');
+  // what the Tavern Keeper says about it, and the database's list of yearly tournaments
+  const R = require(path.join(ROOT, 'recap.js'));
+  for (const what of ['open', 'call', 'off']) { const t = R.tell({ type: 'tourney', what, name: 'Summer Tournament', trophy: 'sun', deck: 'space', start: '2027-06-13', spots: 32, in: 9, prizes: { 1: 25, 2: 15, 3: 10 } }, E);
+    ok(t && t.intro && Array.isArray(t.stats) && !/undefined|NaN|null/.test(JSON.stringify(t)) && (what === 'off' || /Sunday, June 13/.test(JSON.stringify(t))), T, `the Tavern Keeper's "${what}" line is broken`); }
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'); ok(/values \('summer', 'Summer Tournament', 'sun', 'space', 6, 2,/.test(sql) && Math.floor(D.SEASON.summer.from / 100) === 6, T, 'the season and tourney_calendar are in different months');
+  console.log(`  Summer deck: ${seen.size.toLocaleString()} different log lines read, all under summer names`);
 }
 // ---------- the Space Bar deck: every new rule on a small set-up position ----------
 {

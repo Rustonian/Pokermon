@@ -171,7 +171,15 @@
   // Christmas Tournament game. A game keeps the deck it was dealt until it ends.
   const XMAS = { slug: 'xmas-2026', dates: E.DATA.SEASON.xmas.dates };
   function holiday() { return E.season() === 'xmas'; }
-  // In a Christmas game, the Classic names of Activity cards and abilities in fixed screen text become the Christmas ones.
+  // ---------- Summer ----------
+  // The summer deck (SKINS.summer in data.js): the Sci-fi deck with ten Players in their summer clothes and four more that only come out then.
+  // Every Sci-fi game started in June is dealt from it, and so is every Summer Tournament game. The tournament comes back each June by
+  // itself: the database makes it, announces it and runs it (section 53 of schema.sql). Nothing here needs a date or a year.
+  const SUN = '🌞⛱', summery = () => E.season() === 'summer';
+  const tourSun = t => !!t && (t.trophy === 'sun' || t.deck === 'space'); // a tournament, or a game of one: is it the summer kind?
+  const tourIco = t => tourSun(t) ? SUN : '🎄';
+  const sumNames = () => E.DATA.SKINS.summer.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^The /, 'the ').replace(/, The /g, ', the ').replace(' and The ', ' and the ');
+    // In a Christmas game, the Classic names of Activity cards and abilities in fixed screen text become the Christmas ones.
   const XWORDS = (() => { const m = {}; for (const a of E.DATA.ACTIVITIES) m[a.name] = E.act({ xmas: true }, a.id).name;
     for (const p of E.REGULAR) if (p.ability) { const k = p.ability.split(':')[0]; m[k] = E.abilName({ xmas: true }, k); }
     const keys = Object.keys(m).filter(k => m[k] !== k).sort((a, b) => b.length - a.length);
@@ -204,7 +212,7 @@
   }
   // xmas: true for a tournament game; left out, the season decides
   // deck: 'space' deals the Sci-fi deck, in the Christmas season too, unless it is a tournament game
-  function freshGame(names, teams, xmas, deck) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() && deck !== 'space' : !!xmas, space: deck === 'space' }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
+  function freshGame(names, teams, xmas, deck) { return E.newGame(names, Math.random, { teams: teams || curTeams(), xmas: xmas == null ? holiday() && deck !== 'space' : !!xmas, space: deck === 'space' || deck === 'summer', summer: deck === 'summer' || (deck === 'space' && summery()) }); } // Dec 10: tournament games no longer deal a guaranteed Christmas Player first (the engine still knows how: opts.gift)
 
   const app = { mode: null, code: null, name: store.get('pkm-name') || '', state: null, view: null, seat: 0,
     peer: null, conn: null, status: '', sel: new Set(), retry: null,
@@ -435,7 +443,7 @@
   function winnersBox(t) {
     const top = (t.podium || []).slice().sort((a, b) => a.place - b.place).slice(0, 3);
     if (!top.length || winCleared(t) || (t.ended_at && Date.now() - Date.parse(t.ended_at) > WIN_DAYS * 864e5)) return '';
-    return `<div class="nwin"><div class="nwhead"><strong>🎉 Congrats to the winners!</strong><small>🎄 ${esc(t.name)}</small></div>
+    return `<div class="nwin"><div class="nwhead"><strong>🎉 Congrats to the winners!</strong><small>${tourIco(t)} ${esc(t.name)}</small></div>
       <div class="nwpod">${top.map(y => `<div class="nwp p${y.place}"><span class="nwt">${trophyIcon(t.trophy, y.place)}</span><b${y.name.length > 11 ? ' class="long"' : ''}>${esc(y.name)}</b><small>${['Champion', 'Runner-up', 'Third place'][y.place - 1]}</small></div>`).join('')}</div>
       <div class="nwbtns"><button class="link" ${on(openTourney)}>See the final bracket</button><button class="nwclear" ${on(() => clearWinners(t))}>Clear</button></div></div>`;
   }
@@ -460,7 +468,7 @@
   function showTrophyGift(y) {
     const xmas = y.kind === 'xmas', n = y.place - 1, month = y.board && String(y.board).includes('-');
     const won = y.held ? ['High score!', 'Second best score!', 'Third best score!'][n] : month ? 'Player of the month!'
-      : y.board ? ['Champion of the year!', 'Runner-up of the year!', 'Third in the year!'][n] : [xmas ? 'Christmas Champion!' : 'Champion!', 'Runner-up!', 'Third place!'][n];
+      : y.board ? ['Champion of the year!', 'Runner-up of the year!', 'Third in the year!'][n] : [xmas ? 'Christmas Champion!' : y.kind === 'sun' ? 'Summer Champion!' : 'Champion!', 'Runner-up!', 'Third place!'][n];
     const more = nextGift(giftsDue().length - 1);
     window.MOTLEY_GIFT.show({
       look: 'pine', title: 'A gift for a victor', sub: y.held ? 'Thou hast earned this one in the Arcade.' : y.board ? 'Thou hast earned this one on the leaderboard.' : `Thou hast earned this one in the ${esc(y.name || 'tournament')}.`,
@@ -568,7 +576,7 @@
     const oppId = seat ? g.host : g.guest;
     const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
     const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
-    return pinWrap(g, `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+    return pinWrap(g, `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? tourIco(g) + ' ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
       <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`);
   }
   function cancelWaiting(g) {
@@ -1406,7 +1414,7 @@
     if (app.state) E.syncClock(E.migrate(app.state), Date.now(), was); // the other device stamped the clock, or left it alone
     // both players are in but nobody has dealt yet: deal now (if both devices do, the first save wins)
     if (!app.state && row.guest && !isChal(row) && row.status !== 'over') {
-      app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney ? true : null, row.deck);
+      app.state = freshGame([row.host_name, row.guest_name], row.teams, row.tourney ? row.deck !== 'space' : null, row.tourney && row.deck === 'space' ? 'summer' : row.deck);
       app.state.meta = { gid: uuid(), uids: [row.host, row.guest], at: Date.now() };
       if (row.chal) app.state.meta.chal = true; // began as a challenge: the deck wears the challenger's crest
       if (isReg(row.host) || isReg(row.guest)) Object.assign(app.state.meta, { unranked: true, regular: true }); // a Tavern Regular: always a friendly
@@ -1596,7 +1604,7 @@
       ${list.length ? `<div class="games switch">${list.map(g => {
         const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
         const what = g.status === 'waiting' ? `Waiting for a friend to join · code ${esc(g.code)}` : mine ? '▶ Your turn' : tooSoon(g) ? opensText(g) : g.waiting_on == null ? 'Starting…' : 'Their turn';
-        return `<button class="opt grow ${mine ? 'on' : ''}" ${son(() => switchGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+        return `<button class="opt grow ${mine ? 'on' : ''}" ${son(() => switchGame(g.id))}>${g.tourney ? tourIco(g) + ' ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
           <small>${what} · ${g.tourney ? 'Tournament' : gameName(g)}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`;
       }).join('')}</div>
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
@@ -1653,7 +1661,7 @@
       const oppId = seat ? g.host : g.guest;
       const counts = g.status === 'active' && !g.tourney && oppId && !(g.meta && g.meta.unranked) ? gameCounts(oppId, g.meta && g.meta.gid, beganAt(g.meta, g)) : null;
       const rkTag = counts == null ? '' : counts ? ' · 🏆 Ranked' : ' · Friendly';
-      return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? '🎄 ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
+      return `<button class="opt grow ${mine ? 'on' : ''} ${g.status === 'over' ? 'done' : ''}" ${on(() => openGame(g.id))}>${g.tourney ? tourIco(g) + ' ' : ''}${opp ? 'vs ' + esc(opp) : 'New game'}
         <small>${g.tourney ? 'Tournament, ' + matchName(g.tmatch).toLowerCase() + ' · ' : ''}${what}${rkTag}${tooSoon(g) ? '' : ' · ' + ago(g.updated_at)}</small></button>`;
     }).join('')}</div>`;
   }
@@ -1701,7 +1709,7 @@
     tour.busy = true; tour.at = Date.now();
     // every few minutes, ask the database to end any match that is past its deadline (it does nothing otherwise)
     const sweep = tour.data && tour.data.status === 'live' && Date.now() - tour.swept > 5 * 60000 ? (tour.swept = Date.now(), ACCT.tourneySweep().catch(() => 0)) : Promise.resolve(0);
-    sweep.then(() => ACCT.tourney(XMAS.slug)).then(t => {
+    sweep.then(() => ACCT.tourney()).then(t => {
       tour.busy = false;
       const same = JSON.stringify(Object.assign({}, t, { now: 0 })) === JSON.stringify(Object.assign({}, tour.data, { now: 0 }));
       tour.data = t;
@@ -1712,9 +1720,11 @@
   }
   setInterval(() => { if (!app.mode && (!app.page || app.page === 'tourney') && document.visibilityState !== 'hidden') loadTourney(); }, 20000);
   // "Winners round 2", "Losers final", "Final"
+  // fit: until it starts, a tournament that sizes its bracket to the entries is shown as the bracket it would be right now
+  function tourSize(t) { return !t ? 16 : t.fit ? (t.entries.length > 16 ? 32 : 16) : t.size || 16; }
   function matchName(id) {
     const m = /^([WLF])(\d+)/.exec(id || ''); if (!m) return 'Match';
-    const size = (tour.data && tour.data.size) || 16, k = Math.round(Math.log2(size)), r = +m[2];
+    const size = tourSize(tour.data), k = Math.round(Math.log2(size)), r = +m[2];
     if (m[1] === 'F') return r === 1 ? 'Final' : 'Final, deciding game';
     if (m[1] === 'W') return r === k ? 'Winners final' : 'Winners round ' + r;
     return r === 2 * (k - 1) ? 'Losers final' : 'Losers round ' + r;
@@ -1753,7 +1763,7 @@
     const days = {};
     const add = (d, id) => { (days[d] = days[d] || []).includes(id) || days[d].push(id); };
     if (t.matches && t.matches.length) t.matches.filter(m => m.day && (m.id !== 'F2' || m.p1 || !t.matches.some(x => x.id === 'F1' && x.w))).forEach(m => add(m.day, m.b === 'F' ? m.id : m.b + m.r));
-    else { const k = Math.round(Math.log2(t.size || 16));
+    else { const k = Math.round(Math.log2(tourSize(t)));
       for (let r = 1; r <= k; r++) add(r, 'W' + r);
       for (let q = 1; q <= 2 * (k - 1); q++) add(q + 1, 'L' + q);
       add(2 * k, 'F1'); add(2 * k + 1, 'F2'); }
@@ -1764,7 +1774,7 @@
     const here = new Date(tourNow()).toLocaleDateString('en-CA', { timeZone: t.tz }); // today in the tournament's time zone, YYYY-MM-DD
     const today = t.day1 ? Math.round((Date.parse(here + 'T00:00:00Z') - Date.parse(t.day1 + 'T00:00:00Z')) / 864e5) + 1 : 0;
     return `<div class="box tsched"><h3>Schedule</h3>
-      <p class="muted">${t.day1 ? '' : 'Day 1 is the day after the bracket fills. '}One match a day, ${tourHours(t)}.${tourToday(t) ? ` Today's matches run to ${tourToday(t)}.` : ''}</p>
+      <p class="muted">${t.day1 ? '' : 'Day 1 is the day after the bracket fills. '}${t.fit ? 'This is for up to ' + tourSize(t) + ' players. ' : ''}One match a day, ${tourHours(t)}.${tourToday(t) ? ` Today's matches run to ${tourToday(t)}.` : ''}</p>
       ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${t.day1 ? esc(tourDay(t, x.d)) : 'Day ' + x.d}</b>${t.day1 && x.d === today ? ' · today' : ''}</span><span>${x.rounds.map(id => esc(matchName(id) + (id === 'F2' ? ' (if needed)' : ''))).join(', ')}</span></div>`).join('')}</div>`;
   }
   // ---- hourglasses and the midnight moon: tournament games show each player's turn clock as a small hourglass
@@ -1830,14 +1840,14 @@
   function tourneyRow() {
     if (!ACCT.enabled) return '';
     loadTourney();
-    const t = tour.data; if (!t) return '';
+    const t = tour.data; if (!t || t.status === 'off') return '';
     if (t.status === 'done') return winnersBox(t);
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
     let tile, sub, tag;
     if (t.status === 'open' && t.start_day) {
       const d = daysTo(t, t.start_day);
-      tile = d > 0 ? `<b>${d}</b><i>${d === 1 ? 'DAY' : 'DAYS'}</i>` : '<b>🎄</b><i>TODAY</i>';
+      tile = d > 0 ? `<b>${d}</b><i>${d === 1 ? 'DAY' : 'DAYS'}</i>` : `<b>${tourIco(t)}</b><i>TODAY</i>`;
       sub = `${inIt ? 'You are in' : t.entries.length >= t.size ? 'Full' : 'Join now'} · starts ${esc(tourDay(t, 1))}`;
       tag = 'Top ranked players get 1st round byes. Prove thy mettle ere the bells toll!';
     } else if (t.status === 'open') {
@@ -1846,11 +1856,11 @@
       tag = 'Starts the moment the bracket is full';
     } else {
       const n = t.day1 ? daysTo(t, t.day1) * -1 + 1 : 0;
-      tile = n >= 1 ? `<b>${n}</b><i>DAY</i>` : '<b>🎄</b><i>LIVE</i>';
+      tile = n >= 1 ? `<b>${n}</b><i>DAY</i>` : `<b>${tourIco(t)}</b><i>LIVE</i>`;
       sub = live ? (notYet(live) ? `Your next match: ${esc(tourDay(t, live.day))}, ${hourText(t.open_hour)}` : `Your match is ready: ${esc(matchName(live.id).toLowerCase())}`) : inIt ? 'Waiting for your next match' : 'The bracket is live';
       tag = t.daily ? `Matches ${hourText(t.open_hour)} to ${tourToday(t) || hourText(t.close_hour || 24)} ${tzName(t)}` : '';
     }
-    return nrow('', tile, `🎄 ${esc(t.name)}`, sub, esc(tag), openTourney);
+    return nrow('', tile, `${tourIco(t)} ${esc(t.name)}`, sub, esc(tag), openTourney);
   }
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
@@ -1872,12 +1882,12 @@
   function tourneyJoin(btn) {
     if (!signedIn()) { app.afterAuth = () => { openTourney(); }; showAuth('up'); toast('Create an account (or sign in) to join the tournament.'); return; }
     if (btn) btn.disabled = true;
-    ACCT.tourneyJoin(XMAS.slug).then(s => { toast(s === 'live' ? 'You were the last one in. The bracket is live!' : 'You are in!'); loadTourney(true); loadGames(true); },
+    ACCT.tourneyJoin(tour.data.slug).then(s => { toast(s === 'live' ? 'You were the last one in. The bracket is live!' : 'You are in!'); loadTourney(true); loadGames(true); },
       e => { toast(e.message); loadTourney(true); });
   }
   async function tourneyLeave() {
     const ok = await choose('Leave the tournament?', [{ label: 'Yes, take me out', sub: 'You can join again while places are open', value: 1 }]);
-    if (ok) ACCT.tourneyLeave(XMAS.slug).then(() => { toast('You are out of the tournament.'); loadTourney(true); }, e => { toast(e.message); loadTourney(true); });
+    if (ok) ACCT.tourneyLeave(tour.data.slug).then(() => { toast('You are out of the tournament.'); loadTourney(true); }, e => { toast(e.message); loadTourney(true); });
   }
   // one match box in the bracket
   function matchBox(t, m) {
@@ -1914,7 +1924,7 @@
   function watchLoad() {
     if (watch.busy) return; watch.busy = true;
     const tok = watch.tok, mine = () => watch.tok === tok; // a newer pop-up has its own request running
-    ACCT.tourneyWatch(XMAS.slug, watch.id).then(d => {
+    ACCT.tourneyWatch(tour.data && tour.data.slug, watch.id).then(d => {
       if (!mine()) return; watch.busy = false; if (!watchOn()) return;
       const key = JSON.stringify(Object.assign({}, d, { now: 0 }));
       if (key !== watch.key) { watch.d = d; watch.key = key; watchDraw(); }
@@ -1976,30 +1986,34 @@
     loadTourney();
     const t = tour.data, me = ACCT.uid();
     const back = signedIn() ? '' : `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
-    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
+    if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
-    const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
-      <p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>
+    const sun = tourSun(t), cup = sun ? 'sun' : 'Christmas tree';
+    const rules = `<div class="box trules"><p><b>${t.fit ? 'Up to ' + t.size : t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
+      ${sun ? `<p><b>Every match is played with the Sci-fi deck, dressed for summer</b>: ${esc(sumNames())} join in, and ${Object.keys(E.DATA.SKINS.summer.players).length} of the others show up in their summer clothes. Your 5 Players are dealt at random. You don't need to own the deck to play.</p>`
+      : `<p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>`}
       ${t.daily ? `<p><b>One match a day, ${tourHours(t)}.</b> The whole bracket is on a schedule, so you know your day ahead of time. Your matches show up under Your games.</p>
-      ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.</p>` : ''}
+      ${t.start_day ? `<p><b>Starts ${esc(tourDay(t, 1))}.</b> Join by ${esc(tourEve(t))} at midnight. Seeds follow the leaderboard (unranked players after, in random order). ${t.fit ? 'The bracket has 16 places, or 32 if more than 16 join. Empty places are first-round byes for the top-ranked players.' : `If fewer than ${t.size} have joined, it starts anyway and the top-ranked players get first-round byes.`}</p>` : ''}
       <p><b>At ${hourText(t.close_hour || 24)} an unfinished match is decided.</b> If the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins. Still level, or nobody started, and the higher seed advances.</p>`
       : `<p><b>${days} day${days === 1 ? '' : 's'} a match.</b> Your matches show up under Your games. When the time runs out, whoever the game is waiting on forfeits.</p>`}
-      <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze Christmas tree for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon('xmas', n)).join(' ')}</p>
+      <p class="muted">Tournament games don't count on the leaderboard. The top three win a gold, silver or bronze ${cup} for their Trophy Cabinet: ${[1, 2, 3].map(n => trophyIcon(t.trophy || 'xmas', n)).join(' ')}</p>
       ${prizeLine(t)}
-      ${holiday() ? `<button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas deck</button>` : ''}</div>`;
+      ${sun ? `<button class="link one" ${on(() => showSummerCards())}>See the summer deck</button>` : ''}
+      ${holiday() && !sun ? `<button class="link one" ${on(() => openLibrary('characters'))}>See the Christmas deck</button>` : ''}</div>`;
     let body;
-    if (t.status === 'open') {
+    if (t.status === 'off') body = `<div class="box"><p>Too few players joined, so this one was called off. It will be back next year.</p></div>`;
+    else if (t.status === 'open') {
       const left = t.size - t.entries.length;
-      body = `<div class="box"><h3>${t.entries.length} of ${t.size} joined</h3>
-        <p class="muted">${t.start_day ? `Starts <b>${esc(tourDay(t, 1))}</b> at ${hourText(t.open_hour)} ${tzName(t)}. Join by ${esc(tourEve(t))} at midnight.${left > 0 ? ' If it isn’t full by then, it starts anyway and the top-ranked players get first-round byes.' : ''}`
+      body = `<div class="box"><h3>${t.entries.length}${t.fit ? '' : ' of ' + t.size} joined</h3>
+        <p class="muted">${t.start_day ? `Starts <b>${esc(tourDay(t, 1))}</b> at ${hourText(t.open_hour)} ${tzName(t)}. Join by ${esc(tourEve(t))} at midnight.${left > 0 && !t.fit ? ' If it isn’t full by then, it starts anyway and the top-ranked players get first-round byes.' : t.fit ? ` There is room for ${t.size}.` : ''}`
           : left > 0 ? `The bracket starts by itself the moment the last ${left === 1 ? 'player joins' : left + ' players join'}.` : 'Starting…'}</p>
-        <div class="tents">${t.entries.map(e => `<span class="stchip ${e.id === me ? 'me' : ''}">${esc(e.name)}</span>`).join('')}${Array.from({ length: Math.max(0, left) }, () => '<span class="stchip open">open</span>').join('')}</div>
+        <div class="tents">${t.entries.map(e => `<span class="stchip ${e.id === me ? 'me' : ''}">${esc(e.name)}</span>`).join('')}${Array.from({ length: t.fit ? 0 : Math.max(0, left) }, () => '<span class="stchip open">open</span>').join('')}</div>
         ${inIt ? `<p><b>You are in.</b> Tell your friends${t.start_day ? `: places are open until ${esc(tourEve(t))}` : ': it starts when the bracket is full'}.</p><button class="link one" ${on(tourneyLeave)}>Leave the tournament</button>`
           : `<button class="btn" ${on(e => tourneyJoin(e.target.closest('button')))}>${signedIn() ? 'Join the tournament' : 'Sign in to join'}</button>`}</div>${t.daily ? scheduleHtml(t) : ''}${rules}`;
     } else {
       const mine = tourMine(t), live = mine.find(m => m.game && !m.w), lost = mine.filter(m => m.w && m.w !== me).length;
       let you = '';
-      if (t.status === 'done') you = `<div class="box winner"><div class="logo">${t.trophy ? trophyIcon(t.trophy, 1) : '🎄'} ${esc(t.champion_name || '')}</div><p>${t.champion === me ? 'You are the Christmas Champion!' : 'Christmas Champion'}</p>
+      if (t.status === 'done') you = `<div class="box winner"><div class="logo">${t.trophy ? trophyIcon(t.trophy, 1) : tourIco(t)} ${esc(t.champion_name || '')}</div><p>${t.champion === me ? 'You are the ' : ''}${sun ? 'Summer' : 'Christmas'} Champion${t.champion === me ? '!' : ''}</p>
         ${(t.podium || []).length ? `<div class="podium">${t.podium.map(y => `<span class="stchip ${y.id === me ? 'me' : ''}">${trophyIcon(t.trophy, y.place)} ${esc(y.name)}</span>`).join('')}</div>` : ''}</div>`;
       else if (live && notYet(live)) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
         you = `<div class="box"><h3>Your next match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id))}, <b>${esc(tourDay(t, live.day))}</b>, ${hourText(t.open_hour)} to ${dueText(t, live)} ${tzName(t)}.</p>
@@ -2010,7 +2024,7 @@
       else if (inIt) you = `<div class="box"><p>${lost >= 2 ? 'You are out of the tournament. Thanks for playing!' : `Waiting for your next opponent.${lost === 1 ? ' You are in the losers bracket: one more loss and you are out.' : ''}`}</p></div>`;
       body = `${you}${t.daily && t.status === 'live' ? scheduleHtml(t) : ''}<div class="detail">${bracketHtml(t)}</div>${rules}`;
     }
-    $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">🎄 ${esc(t.name)}</div>${body}
+    $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">${tourIco(t)} ${esc(t.name)}</div>${body}
       ${signedIn() ? '' : `<button class="btn ghost" ${on(() => setPage(null))}>Back to home</button>`}</div>`;
     withNav();
   }
@@ -2141,7 +2155,7 @@
       if (s[0] === 'infect' && c.status.infect === 2) return [s[0], s[1], c.status.pest ? 'The plague: a double infection, 20 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it' : 'The plague: a double infection, 20 damage at the start of every turn until it is knocked out. Any heal cures it'];
       if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it'];
       if (s[0] === 'shell' && !E.def(c).attacks.some(x => x.effect === 'shellup')) { const g = E.def(c).attacks.find(x => x.guard); return [s[0], '🛡️', `${g ? g.name : 'Guarded'}: takes ${c.status.shell} less damage from attacks until its next turn`]; } // a guard that isn't the Turtle's shell
-      if (s[0] === 'shell' && E.def(c).event === 'space') return [s[0], '🛡️', `Guarded: takes ${c.status.shell} less damage from attacks until its next turn`];
+      if (s[0] === 'shell' && E.spacey(E.def(c))) return [s[0], '🛡️', `Guarded: takes ${c.status.shell} less damage from attacks until its next turn`];
       if (s[0] === 'charge') return [s[0], s[1], `Charged up: ${c.status.charge} is ready. The charge is lost if it leaves the Arena`];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
@@ -2312,7 +2326,7 @@
     const out = P.ko.includes(iid);
     const pick = canPromote(v, owner, iid);
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
-      <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + clsIn(CL(d.cls).beats, d.event === 'space') : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${retreatText(d.retreat)}</p>
+      <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + clsIn(CL(d.cls).beats, E.spacey(d)) : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${retreatText(d.retreat)}</p>
       ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Pips: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>
@@ -5326,15 +5340,17 @@
   // every Player in the game, grouped by class
   // space: list the Sci-fi deck. Left out, it is the deck of the game being played, else the one picked on the page (app.libDeck).
   function libSpace() { return app.mode && app.view ? !!app.view.space : app.libDeck === 'space'; }
-  function rosterHtml(ranks, space) {
+  // summer: the summer deck. Left out, it is the one of the game being played, else whatever the month says.
+  function rosterHtml(ranks, space, summer) {
     if (space == null) space = libSpace();
+    if (summer == null) summer = !!space && (app.mode && app.view ? !!app.view.summer : summery());
     ranks = ranks && ACCT.enabled;
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && rankable(d.id) ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
       <div class="cost">${suitSym(d.cls)} ${clsName(d)} · Retreat ${retreatText(d.retreat)}</div>
       ${d.ability ? `<div class="rabil"><b>Ability.</b> ${esc(d.ability)}</div>` : ''}
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
-    const xm = holiday() && !space, deck = space ? E.SPACE : xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
+    const xm = holiday() && !space, deck = space ? (summer ? E.SUMMER : E.SPACE) : xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
     const groups = ['magic', 'brute', 'cunning'].map(c => {
       const list = deck.filter(p => p.cls === c);
       return `<h4 class="rhead">${suitSym(c)} ${clsIn(c, space)} (${list.length}) <small>${CL(c).beats ? 'beats ' + clsIn(CL(c).beats, space) : ''}</small></h4>${list.map(row).join('')}`;
@@ -5343,7 +5359,7 @@
     if (free.length) groups.push(`<h4 class="rhead">♥ ${clsIn('royal', space)} (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     // In the Christmas season this lists the Christmas deck; the rest of the year, the Classic one.
     if (ranks) loadCardRanks();
-    if (space) return `${spaceRulesHtml()}${groups.join('')}`;
+    if (space) return `${summer ? sumIntro() : ''}${spaceRulesHtml(deck.length)}${groups.join('')}`;
     return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic or Wild Hearts game, and you choose your own 3 in a Pick 3 game.</p>
       ${groups.join('')}`;
   }
@@ -5378,15 +5394,16 @@
       ${D.ACTIVITIES.map(x => (app.mode ? actDef : E.act)({ space: libSpace() }, x.id)).map(a => `<div class="atkd rost actl"><div class="h"><span class="rname"><span class="rico">${a.icon}</span>${esc(a.name)}</span><span class="rhp">${a.copies} in the pile</span></div>
         <div class="atxt">${esc(a.text)}</div></div>`).join('')}`;
   }
-  function spaceRulesHtml() {
-    return `<p><b>🛸 The Sci-fi deck</b> has ${E.SPACE.length} Players. It uses the same rules and playing cards as the Classic Tavern deck. The Activity cards do the same things under names of their own, and so do the classes: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
+  const sumIntro = () => `<p>${SUN} <b>The Sci-fi deck is on summer vacation.</b> ${Object.keys(E.DATA.SKINS.summer.players).length} Players are in their summer clothes, with the same numbers as ever, and ${esc(sumNames())} have joined the deck. Sci-fi games are dealt this way all through June.</p>`;
+  function spaceRulesHtml(n) {
+    return `<p><b>🛸 The Sci-fi deck</b> has ${n || E.SPACE.length} Players. It uses the same rules and playing cards as the Classic Tavern deck. The Activity cards do the same things under names of their own, and so do the classes: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
       <p><b>Poker hands:</b> some attacks do more for what is attached to that Player. A <b>run</b> is 3 in a row (Ace high or low), a <b>flush</b> is 3 of one suit, a <b>straight flush</b> is both with the same cards, and <b>face cards</b> are J, Q and K.</p>`;
   }
   // Classic or Space Bar, above the character list (not in a game: there it is that game's own deck)
   function deckTabs(reg, again) {
     if (app.mode) return '';
     const b = (k, l) => `<button class="opt ${(app.libDeck || 'classic') === k ? 'on' : ''}" ${reg(() => { app.libDeck = k; again(); })}>${l}</button>`;
-    return `<div class="themes decktabs">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern')}${b('space', '🛸 Sci-fi deck')}</div>`;
+    return `<div class="themes decktabs">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern')}${b('space', summery() ? SUN + ' Sci-fi summer' : '🛸 Sci-fi deck')}</div>`;
   }
   const libTab = t => t === 'activities' ? 'activities' : 'characters';
   function libraryBody(tab, ranks) { return tab === 'activities' ? activitiesHtml() : rosterHtml(ranks); }
@@ -5488,7 +5505,7 @@
       });
     }
     app.box = null; endHold(); app.prev = null;
-    if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, app.mode === 'cpu' && app.xmasTest ? true : app.state.space ? false : null, app.state.space ? 'space' : null); refreshSolo(); return; } // a Christmas test game's rematch is one too
+    if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, app.mode === 'cpu' && app.xmasTest ? true : app.state.space ? false : null, app.state.summer ? 'summer' : app.state.space ? 'space' : null); refreshSolo(); return; } // a Christmas test game's rematch is one too
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, null, app.mode === 'cloud' && cloud.row ? cloud.row.deck : null); // the same deck again
     // a rematch is a challenge from whoever clicked Rematch first (the first save wins), so the deck wears their crest
@@ -5592,7 +5609,7 @@
     const r = rankInfo(v);
     if (!r) return '';
     const lb = `<button class="btn alt lbl" ${on(showLeaderboard)}>${trophyIco()}Leaderboard</button>`;
-    if (r.tourney) { tour.at = 0; return `<p class="muted">Christmas Tournament, ${esc(matchName(r.tmatch).toLowerCase())}. The bracket moves on by itself. Tournament games don't count on the leaderboard.</p>
+    if (r.tourney) { tour.at = 0; return `<p class="muted">${esc((tour.data && tour.data.name) || 'Tournament')}, ${esc(matchName(r.tmatch).toLowerCase())}. The bracket moves on by itself. Tournament games don't count on the leaderboard.</p>
       <button class="btn" ${on(() => { leave(); openTourney(); })}>🎄 See the bracket</button>`; }
     if (!r.ranked) return `<p class="muted">Unranked game. It counts on the leaderboard when both players are signed in before the game starts.</p>${lb}`;
     const rep = app.reports[r.gid] || { status: 'sending' };
@@ -5970,7 +5987,7 @@
   // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth) go to the three best scores on a
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
+  const TROPHIES = { sun: { name: 'Sun', file: 'trophy-sun' }, xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
   // The leaderboard's trophies (Dec 18): the year's top three win its Chinese zodiac animal in gold, silver and bronze;
   // the month's top player wins its star sign (one trophy, one color). Same orders as year_animal() and month_sign()
   // in schema.sql and tools/make-trophies.py.
@@ -6134,7 +6151,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(() => showSummerCards(true))}>${SUN} Summer deck · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button>` : ''}`;
     const dk = desk(), shelf = `<div class="yshelf">${myShelf(p)}</div>`;
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -6168,7 +6185,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(() => showSummerCards(true))}>${SUN} Summer deck · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -6452,6 +6469,11 @@
           <span>vs ${esc(won ? r.loser_name : r.winner_name)}</span>
           <small>${new Date(r.played_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${r.turns ? ' · ' + r.turns + ' turns' : ''}</small></div>`; }).join('')}`;
     });
+  }
+  // the summer deck on its own, whatever the month: from the tournament page, and for admins from the You page, who can also play it.
+  function showSummerCards(admin) {
+    openSheet(`<div class="detail"><h3>${SUN} The summer deck</h3>${admin ? `<p>Only admins see this button. Sci-fi games are dealt this deck in June, and the Summer Tournament always is.</p><button class="btn" ${son(() => { closeSheet(); startCpu(false, 'summer'); })}>Play it against the computer</button>` : ''}
+      ${rosterHtml(false, true, true)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
   // ---------- admin: the Christmas deck, before it is dealt ----------
   // A preview for admins only (the button sits beside All games): the regular deck wearing its Christmas names and

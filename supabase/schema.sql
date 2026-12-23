@@ -364,10 +364,10 @@ begin
     end if;
   end if;
   -- tournament matches (section 10): a finished match stays finished (no rematch), and it can only be dealt by a
-  -- copy of the game that knows it is a tournament match (Christmas Players in the pool, not ranked)
+  -- copy of the game that knows it is a tournament match (Christmas or summer Players in the pool, not ranked)
   if old.tourney is not null then
     if old.status = 'over' then raise exception 'This tournament match is finished.'; end if;
-    if new.state is not null and ((new.state->>'xmas') is distinct from 'true' or (new.state->'meta'->>'unranked') is distinct from 'true') then
+    if new.state is not null and ((case when new.deck = 'space' then new.state->>'summer' else new.state->>'xmas' end) is distinct from 'true' or (new.state->'meta'->>'unranked') is distinct from 'true') then
       raise exception 'Reload the page to play this tournament match.';
     end if;
     -- a daily tournament match (section 10) plays from 8 AM to its deadline on its own day; the sweep closes it after
@@ -982,6 +982,16 @@ create table if not exists public.tourney_matches (
 );
 create index if not exists games_tourney on public.games (tourney) where tourney is not null;
 alter table public.tourneys add column if not exists trophy text;
+-- deck: what its matches are dealt from: 'classic' (the Christmas deck, for the Christmas Tournament) or 'space' (the summer deck). annual: which
+-- yearly tournament it is, a key of tourney_calendar (section 53); null for any other. fit: size is the most it can hold, and the bracket is
+-- sized to the entries when it starts, 16 places or 32. status 'off': called off, too few had joined.
+alter table public.tourneys add column if not exists deck text not null default 'classic';
+alter table public.tourneys drop constraint if exists tourneys_deck_check;
+alter table public.tourneys add constraint tourneys_deck_check check (deck in ('classic', 'space'));
+alter table public.tourneys add column if not exists annual text;
+alter table public.tourneys add column if not exists fit boolean not null default false;
+alter table public.tourneys drop constraint if exists tourneys_status_check;
+alter table public.tourneys add constraint tourneys_status_check check (status in ('open', 'live', 'done', 'off'));
 -- the daily schedule (see the top of this section)
 alter table public.tourneys add column if not exists daily boolean not null default false;
 alter table public.tourneys add column if not exists tz text not null default 'America/Chicago';
@@ -1228,11 +1238,11 @@ declare
 begin
   select * into m from public.tourney_matches where tourney = p_t and id = p_match for update;
   if not found or m.p1 is null or m.p2 is null or m.game is not null or m.winner is not null then return; end if;
-  insert into public.games (code, host, guest, host_name, guest_name, teams, status, waiting_on, tourney, tmatch)
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, waiting_on, tourney, tmatch, deck)
   values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
           m.p1, m.p2,
           (select username from public.profiles where id = m.p1), (select username from public.profiles where id = m.p2),
-          'random', 'active', 2, p_t, p_match)
+          'random', 'active', 2, p_t, p_match, (select deck from public.tourneys where id = p_t))
   returning id into gid;
   update public.tourney_matches set game = gid, ready_at = now() where tourney = p_t and id = p_match;
 end $$;
@@ -1367,7 +1377,17 @@ begin
   select * into t from public.tourneys where id = p_t for update;
   if not found or t.status <> 'open' then return; end if;
   n := (select count(*) from public.tourney_entries where tourney = p_t);
+  -- a yearly one that hardly anyone joined is called off; the Tavern Keeper says so (section 53)
+  if t.annual is not null and n < 4 and p_force then
+    update public.tourneys set status = 'off', ended_at = now() where id = p_t;
+    perform public.tourney_say(p_t, 'off');
+    return;
+  end if;
   if n < 2 or (n < t.size and not p_force) then return; end if;
+  if t.fit then
+    t.size := case when n <= 16 then 16 else 32 end;
+    update public.tourneys set size = t.size, fit = false where id = p_t;
+  end if;
   -- seeds follow the leaderboard (most wins, then fewest losses); players with no ranked games come after, in random order
   update public.tourney_entries e set seed = s.rn
     from (select x.user_id, row_number() over (
@@ -1548,7 +1568,18 @@ end $$;
 revoke all on function public.tourney_sweep() from public;
 grant execute on function public.tourney_sweep() to anon, authenticated;
 
--- everything the tournament page shows, in one call
+-- the yearly tournament the game shows: the one that is open or being played, else the last one that was. Null until there is one
+create or replace function public.tourney_current()
+returns text
+language sql stable security definer set search_path = public
+as $$
+  select slug from public.tourneys where annual is not null and status <> 'off'
+  order by (status in ('open', 'live')) desc, coalesce(day1, start_day) desc nulls last, created_at desc limit 1;
+$$;
+revoke all on function public.tourney_current() from public;
+grant execute on function public.tourney_current() to anon, authenticated;
+
+-- everything the tournament page shows, in one call. p_slug null: the current one
 create or replace function public.tourney_state(p_slug text)
 returns jsonb
 language sql stable security definer set search_path = public
@@ -1557,7 +1588,7 @@ as $$
     'id', t.id, 'slug', t.slug, 'name', t.name, 'size', t.size, 'status', t.status, 'match_hours', t.match_hours,
     'daily', t.daily, 'tz', t.tz, 'open_hour', t.open_hour, 'close_hour', t.close_hour, 'day1', coalesce(t.day1, t.start_day), 'start_day', t.start_day,
     'champion', t.champion, 'champion_name', (select username from public.profiles where id = t.champion),
-    'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes,
+    'started_at', t.started_at, 'ended_at', t.ended_at, 'now', now(), 'trophy', t.trophy, 'prizes', t.prizes, 'deck', t.deck, 'fit', t.fit, 'annual', t.annual,
     'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
     'podium', coalesce((select jsonb_agg(jsonb_build_object('place', y.place, 'id', y.user_id, 'name', p.username) order by y.place)
                         from public.trophies y join public.profiles p on p.id = y.user_id where y.tourney = t.id), '[]'::jsonb),
@@ -1568,7 +1599,7 @@ as $$
                            'day', m.day, 'opens', m.opens_at, 'due', m.due_at,
                            'turn', g.turn_no, 'on', g.waiting_on) order by m.bracket, m.round, m.slot)
                          from public.tourney_matches m left join public.games g on g.id = m.game where m.tourney = t.id), '[]'::jsonb))
-  from public.tourneys t where t.slug = p_slug;
+  from public.tourneys t where t.slug = coalesce(p_slug, public.tourney_current());
 $$;
 revoke all on function public.tourney_state(text) from public;
 grant execute on function public.tourney_state(text) to anon, authenticated;
@@ -1591,7 +1622,7 @@ do $$ begin
   end if;
 end $$;
 -- The Christmas Champion badge was replaced by the trophies (Dec 5, 2026).
-update public.tourneys set trophy = 'xmas', badge = null where slug = 'xmas-2026';
+update public.tourneys set trophy = 'xmas', badge = null, annual = 'xmas' where slug = 'xmas-2026';
 delete from public.badges where badge = 'xmas_champ';
 do $$ declare r record; begin   -- a tournament that already finished still gets its trophies
   for r in select id from public.tourneys where status = 'done' loop perform public.tourney_trophies(r.id); end loop;
@@ -3359,6 +3390,7 @@ grant execute on function public.arcade_score(bigint, int) to authenticated;
 -- 27. Tournament emails ----------------------------------------------------------
 -- Emails to the players in a daily tournament, sent by the Edge Function tourney-email (Resend), which pg_cron calls
 -- every 10 minutes. The database decides who is due what; the function only writes the email and sends it. Kinds:
+--   open   a yearly tournament is open to join: to everyone who has not joined yet, once, from the 8 AM it opens (section 53)
 --   start  8 AM on Day 1: the bracket is drawn, and who you play today (or that you have a first-round bye)
 --   match  8 AM on a later day you have a match: who you play, and whether a loss puts you out
 --   out    the 8 AM after your second loss (the player who finishes third gets the trophy email instead)
@@ -3368,11 +3400,13 @@ grant execute on function public.arcade_score(bigint, int) to authenticated;
 create table if not exists public.tourney_mails (
   tourney uuid not null references public.tourneys (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
-  kind text not null check (kind in ('start', 'match', 'out', 'trophy')),
+  kind text not null check (kind in ('open', 'start', 'match', 'out', 'trophy')),
   ref text not null default '',                 -- match: the match id
   sent_at timestamptz not null default now(),
   primary key (tourney, user_id, kind, ref)
 );
+alter table public.tourney_mails drop constraint if exists tourney_mails_kind_check;
+alter table public.tourney_mails add constraint tourney_mails_kind_check check (kind in ('open', 'start', 'match', 'out', 'trophy'));
 alter table public.tourney_mails enable row level security;   -- no policies: only the functions below touch it
 revoke all on public.tourney_mails from anon, authenticated;
 
@@ -3391,6 +3425,12 @@ as $$
     from public.tourney_matches m cross join lateral (values (m.p1), (m.p2)) u(id)
     where m.p1 is not null and m.p2 is not null and m.winner is null and m.game is not null and m.opens_at <= p_now and m.due_at > p_now
   ), due as (
+    select x.id as tourney, p.id as user_id, 'open'::text as kind, ''::text as ref, '{}'::jsonb as data
+    from public.tourneys x cross join public.profiles p
+    where x.daily and x.annual is not null and x.status = 'open' and x.start_day is not null and p_now < (x.start_day::timestamp at time zone x.tz)
+      and extract(hour from p_now at time zone x.tz) between x.open_hour and 20
+      and not exists (select 1 from public.tourney_entries e where e.tourney = x.id and e.user_id = p.id)
+    union all
     select t.id as tourney, e.user_id, 'start'::text as kind, ''::text as ref,
       jsonb_build_object('foe', mine.foe, 'game', mine.game, 'seed', e.seed, 'players', (select count(*) from public.tourney_entries c where c.tourney = t.id),
         'next', (select min(m.day) from public.tourney_matches m where m.tourney = t.id and m.winner is null and m.done_at is null and e.user_id in (m.p1, m.p2))) as data
@@ -3411,7 +3451,7 @@ as $$
     from open t join public.trophies y on y.tourney = t.id
     where t.status = 'done' and p_now - t.ended_at < interval '2 days'
   )
-  select d.tourney, d.user_id, d.kind, d.ref, d.data || jsonb_build_object('name', p.username, 'title', x.name, 'day1', x.day1, 'close', x.close_hour)
+  select d.tourney, d.user_id, d.kind, d.ref, d.data || jsonb_build_object('name', p.username, 'title', x.name, 'day1', coalesce(x.day1, x.start_day), 'close', x.close_hour, 'look', x.trophy, 'spots', x.size)
   from due d join public.profiles p on p.id = d.user_id join public.tourneys x on x.id = d.tourney
   where p.emails and not exists (select 1 from public.regulars r where r.id = d.user_id)
     and not exists (select 1 from public.tourney_mails s where s.tourney = d.tourney and s.user_id = d.user_id and s.kind = d.kind and s.ref = d.ref)
@@ -3472,7 +3512,7 @@ language sql stable security definer set search_path = public as $$
     'host', g.host, 'guest', g.guest,
     'game', case when g.state is null or jsonb_typeof(g.state->'players') is distinct from 'array' then null else
       jsonb_build_object(
-        'phase', g.state->'phase', 'turn', g.state->'turn', 'turnNo', g.state->'turnNo', 'xmas', g.state->'xmas',
+        'phase', g.state->'phase', 'turn', g.state->'turn', 'turnNo', g.state->'turnNo', 'xmas', g.state->'xmas', 'space', g.state->'space', 'summer', g.state->'summer',
         'winner', g.state->'winner', 'forfeit', g.state->'forfeit', 'midnight', g.state->'midnight', 'limit', g.state->'limit',
         'clock', g.state->'clock', 'rage', g.state->'t'->'rage',
         'players', (select jsonb_agg(jsonb_build_object(
@@ -3566,7 +3606,7 @@ language sql stable security definer set search_path = public as $$
     'matches', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'w', m.winner, 'a', a.j, 'b', b.j,
           'early', m.done_at < m.due_at, 'out', m.bracket = 'L',
           'g', case when jsonb_typeof(g.state->'players') = 'array' then jsonb_build_object(
-            'turns', g.state->'turnNo', 'xmas', g.state->'xmas', 'why', g.state->'midnight', 'tally', g.state->'tally', 'ms', g.state->'clock'->'ms',
+            'turns', g.state->'turnNo', 'xmas', g.state->'xmas', 'summer', g.state->'summer', 'why', g.state->'midnight', 'tally', g.state->'tally', 'ms', g.state->'clock'->'ms',
             'quit', coalesce((g.state->>'forfeit')::boolean, false) or coalesce((g.state->'sum'->>'forfeit')::boolean, false),
             'pl', (select jsonb_agg(jsonb_build_object('ko', jsonb_array_length(coalesce(p.v->'ko', '[]'::jsonb)),
                 'up', case when jsonb_typeof(p.v->'arena') = 'string' then jsonb_build_array(p.v->'arena') else '[]'::jsonb end || coalesce(p.v->'bench', '[]'::jsonb),
@@ -4396,3 +4436,89 @@ select public.space_unlock(p.id) from public.profiles p;
 insert into public.keepsakes (tourney, user_id, kind)
   select e.tourney, e.user_id, 'coal' from public.tourney_entries e join public.tourneys t on t.id = e.tourney where t.slug = 'xmas-2026'
 on conflict do nothing;
+
+-- 53. The yearly tournaments run themselves (Dec 23, 2026) -------------------------------------------------------------
+-- Ruston: two tournaments a year, the Christmas one and a sci-fi one in June, announced and run without him. A row here is a tournament
+-- that comes back every year. tourney_calendar_run(), every 10 minutes:
+--   from 8 AM on the 1st of its month   makes that year's tournament ('summer-2027'), open to join. The Games tab shows it to everyone, the
+--                                       Tavern Keeper announces it, and everyone with emails on gets one (tourney_mail_due, kind 'open')
+--   10 AM the day before it starts      she makes the last call, with how many are in
+-- The rest was already automatic (sections 10, 27 and 31): the bracket at midnight, the matches, deadlines, recaps, trophies, coins and emails.
+-- Fewer than 4 entries at the start: it is called off, and she says so.
+-- It starts on the nth Sunday of the month: 16 players take 8 days, so the final is on a Sunday too, with the Monday for a deciding game.
+-- 17 to 32 players take 10 days, or 11. To skip a year or stop one: update public.tourney_calendar set live = false where key = 'summer';
+-- The Christmas Tournament is not in here yet: its deck is only set up for 2026 (SEASON in data.js).
+create table if not exists public.tourney_calendar (
+  key text primary key check (key ~ '^[a-z]+$'),
+  name text not null,
+  trophy text not null,
+  deck text not null default 'classic' check (deck in ('classic', 'space')),
+  month int not null check (month between 1 and 12),
+  sunday int not null check (sunday between 1 and 4),
+  spots int not null default 32 check (spots in (16, 32)),
+  close_hour int not null default 22 check (close_hour between 9 and 24),
+  prizes jsonb not null default '{}'::jsonb,
+  tz text not null default 'America/Chicago',
+  live boolean not null default true
+);
+alter table public.tourney_calendar enable row level security;
+revoke all on public.tourney_calendar from anon, authenticated;
+insert into public.tourney_calendar (key, name, trophy, deck, month, sunday, prizes)
+values ('summer', 'Summer Tournament', 'sun', 'space', 6, 2, '{"1": 25, "2": 15, "3": 10}'::jsonb)
+on conflict (key) do nothing;
+
+-- the nth Sunday of a month
+create or replace function public.nth_sunday(p_year int, p_month int, p_n int) returns date
+language sql immutable as $$
+  select make_date(p_year, p_month, 1) + (7 - extract(dow from make_date(p_year, p_month, 1))::int) % 7 + 7 * (p_n - 1);
+$$;
+
+-- the Tavern Keeper's word on a yearly tournament: 'open', 'call' (last call) or 'off'. Each is said once. recap.js has the words.
+-- tourney_recaps keeps count: the bracket's days start at 1, so these three use -1, 0 and -2.
+create or replace function public.tourney_say(p_t uuid, p_what text) returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  insert into public.tourney_recaps (tourney, day) values (p_t, case p_what when 'open' then -1 when 'call' then 0 else -2 end) on conflict do nothing;
+  if not found then return; end if;
+  insert into public.tavern (kind, name, data)
+    select 'keeper', 'Tavern Keeper', jsonb_build_object('type', 'tourney', 'what', p_what, 'slug', t.slug, 'name', t.name, 'deck', t.deck, 'trophy', t.trophy,
+      'start', t.start_day, 'spots', t.size, 'prizes', t.prizes, 'in', (select count(*) from public.tourney_entries e where e.tourney = t.id))
+    from public.tourneys t where t.id = p_t;
+end $$;
+revoke all on function public.tourney_say(uuid, text) from public, anon, authenticated;
+
+create or replace function public.tourney_calendar_run(p_now timestamptz default now()) returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  c public.tourney_calendar;
+  t public.tourneys;
+  y int;
+  d date;
+  id uuid;
+  n int := 0;
+begin
+  for c in select * from public.tourney_calendar where live loop
+    y := extract(year from p_now at time zone c.tz)::int;
+    d := public.nth_sunday(y, c.month, c.sunday);
+    continue when p_now < ((make_date(y, c.month, 1)::timestamp + interval '8 hours') at time zone c.tz) or p_now >= (d::timestamp at time zone c.tz);
+    insert into public.tourneys (slug, name, size, fit, trophy, deck, annual, daily, tz, open_hour, close_hour, start_day, prizes)
+    values (c.key || '-' || y, c.name, c.spots, true, c.trophy, c.deck, c.key, true, c.tz, 8, c.close_hour, d, c.prizes)
+    on conflict (slug) do nothing returning tourneys.id into id;
+    if found then perform public.tourney_say(id, 'open'); n := n + 1; end if;
+  end loop;
+  for t in select * from public.tourneys x where x.annual is not null and x.status = 'open' and x.start_day is not null
+      and p_now >= ((x.start_day - 1)::timestamp + interval '10 hours') at time zone x.tz and p_now < (x.start_day::timestamp at time zone x.tz)
+      and not exists (select 1 from public.tourney_recaps r where r.tourney = x.id and r.day = 0) loop
+    perform public.tourney_say(t.id, 'call'); n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.tourney_calendar_run(timestamptz) from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'tourney-calendar';
+    perform cron.schedule('tourney-calendar', '2-59/10 * * * *', 'select public.tourney_calendar_run()');
+  end if;
+end $$;

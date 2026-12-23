@@ -333,7 +333,7 @@
 
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.
   // The sweep ends matches that ran past their deadline; any visitor's device may call it.
-  A.tourney = async slug => { const { data, error } = await sb.rpc('tourney_state', { p_slug: slug }); if (error) fail(error); return data || null; };
+  A.tourney = async slug => { const { data, error } = await sb.rpc('tourney_state', { p_slug: slug || null }); if (error) fail(error); return data || null; }; // no slug: the current one
   // one match as a watcher sees it: the board and the log, never a hand (section 29 of schema.sql). null: no game yet
   A.tourneyWatch = async (slug, match) => { const { data, error } = await sb.rpc('tourney_watch', { p_slug: slug, p_match: match }); if (error) fail(/tourney_watch/i.test(error.message || '') ? 'Watching matches is not open yet. Try again later.' : error); return data || null; };
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
