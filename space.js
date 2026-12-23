@@ -7,7 +7,7 @@
   // played (the Space Bar's badges in engine.js), and space_badges() in supabase/schema.sql lists them (tests/run.js checks all three agree).
   const SPACE_BADGES = [
     // winning and losing
-    { id: 'small_step', icon: '👣', name: 'One Small Step', how: 'Win your first Space Bar game' },
+    { id: 'small_step', icon: '👣', name: 'One Small Step', how: 'Win your first game with the Sci-fi deck' },
     { id: 'perfect_landing', icon: '🪂', name: 'Perfect Landing', how: 'Win without losing a single Player' },
     { id: 'escape_pod', icon: '🛟', name: 'Escape Pod', how: 'Win with one Player left, at 30 HP or less' },
     { id: 'warp_speed', icon: '💫', name: 'Warp Speed', how: 'Win in under 25 turns (28 in Pick 5, 17 in Pick 3)' },
@@ -62,8 +62,8 @@
     { id: 'partners', icon: '🤝', name: 'Partners in Crime', how: 'Move cards with Partners 3 times in one game and win' },
     // careers
     { id: 'exterminator', icon: '🔫', name: 'Exterminator', tiers: [10, 100, 1000], unit: 'knockouts', count: p => p.space_knockouts || 0 },
-    { id: 'frequent_flyer', icon: '🚀', name: 'Frequent Flyer', tiers: [10, 50, 250], unit: 'Space Bar games', count: p => p.space_games || 0 },
-    { id: 'full_manifest', icon: '📋', name: 'Full Manifest', how: 'Win with all 36 different Space Bar Players', of: 36, count: p => (p.space_won_with || []).length },
+    { id: 'frequent_flyer', icon: '🚀', name: 'Frequent Flyer', tiers: [10, 50, 250], unit: 'Sci-fi deck games', count: p => p.space_games || 0 },
+    { id: 'full_manifest', icon: '📋', name: 'Full Manifest', how: 'Win with all 36 different Sci-fi Players', of: 36, count: p => (p.space_won_with || []).length },
   ];
 
   // ---------- drinks ----------
