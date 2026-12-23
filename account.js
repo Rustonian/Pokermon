@@ -206,7 +206,7 @@
   };
   // what this account has unwrapped and read, { key: place } (gifts_seen, section 50 of schema.sql)
   // shop items this player was given (not bought): each one is a gift to unwrap (showFeltGift)
-  A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => r.item); };
+  A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item, got_at').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => ({ item: r.item, at: r.got_at })); };
   A.tarpitReplay = async () => { const { error } = await sb.rpc('tarpit_replay'); if (error) fail(error); };
   A.tarpitScifi = async () => { const { data, error } = await sb.rpc('tarpit_scifi'); if (error) fail(error); return data; };
   A.tarpitTourney = async () => { const { data, error } = await sb.rpc('tarpit_tourney'); if (error) fail(error); return data; };
