@@ -5608,7 +5608,7 @@
     { id: 'flush_brute', icon: art('badge-flush-brute', 'Club card'), name: 'Club Sandwich', how: 'Win with a team that is all Brute ♣. Classless ♥ Players are wild' },
     { id: 'full_deck', icon: art('badge-full-deck', 'Deck of cards'), name: 'Playing With a Full Deck', how: 'Be in a game where the whole draw pile gets used up' },
     { id: 'bench_warmer', icon: '🛋️', name: 'Bench Warmer', how: 'Win with at least 3 Players that never left your bench' },
-    { id: 'marathon', icon: '🐌', name: 'Marathon', how: 'Win a game that runs 60 turns or more' },
+    { id: 'double_fisting', icon: art('badge-double-fisting', 'Two mugs of ale'), name: 'Double Fisting', how: 'Win a game where you used 2 Rage Draughts in one turn' },
     { id: 'headhunter', icon: '💀', name: 'Headhunter', tiers: [10, 100, 1000], unit: 'knockouts', count: p => p.knockouts || 0 },
     { id: 'veteran', icon: '🎖️', name: 'Veteran', tiers: [10, 50, 250], unit: 'ranked games', count: p => p.classic_games != null ? p.classic_games : p.wins + p.losses },
     { id: 'collector', icon: '🃏', name: 'Collector', how: `Win with all ${E.REGULAR.length} different Players`, of: E.REGULAR.length,

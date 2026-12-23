@@ -471,6 +471,13 @@ function badges(start) {
   { const x = pos('village_idiot', 'minotaur'); x.O.loaded = 2; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(!x.T.fz, 'badge: Against the Odds', 'a flip lost to a Loaded Coin was counted'); }
   { const x = pos('elf', 'elf'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); const q = x.st.sum.seats[x.p];
     ok(['hl', 'sf', 'ct', 'fz'].every(k => q[k] === 0) && q.op === false && q.cb === false, 'badge: summary', 'the new badge counts are missing from the game summary'); }
+  // Double Fisting: two Rage Draughts in one turn; two over two turns don't count
+  { const x = pos('minotaur', 'elf'); const drink = id => { x.P.acts.push({ k: 'rage', id }); return E.apply(x.st, x.p, { type: 'activity', actId: id }, tails); };
+    const e1 = drink('t-rage1'), one = !x.T.df, e2 = drink('t-rage2');
+    ok(!e1 && !e2 && one && x.T.df === true && !x.OT.df, 'badge: Double Fisting', `two in one turn were not marked, or one was enough: ${e1 || e2}`);
+    E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].df === true && x.st.sum.seats[1 - x.p].df === false, 'badge: Double Fisting', 'missing from the game summary'); }
+  { const x = pos('minotaur', 'elf'); for (const id of ['t-rage1', 't-rage2']) { x.P.acts.push({ k: 'rage', id }); const e = E.apply(x.st, x.p, { type: 'activity', actId: id }, tails); ok(!e, 'badge: Double Fisting', e); x.st.t.rage = 0; }
+    ok(!x.T.df, 'badge: Double Fisting', 'earned for one Rage Draught in each of two turns'); }
   // character matchups
   { const x = pos('barbarian', 'undead_barbarian', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(x.O.ko.includes(x.foe.iid) && x.T.ff === true, 'badge: Family Feud', 'Barbarian knocking out the Undead Barbarian was not marked'); }
   { const x = pos('barbarian', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!x.T.ff, 'badge: Family Feud', 'marked against an Elf'); }
