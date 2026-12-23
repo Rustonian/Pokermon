@@ -28,9 +28,12 @@
   // dealt (SEASON in data.js), and everyone starts on it then, whatever table they had. A table picked during the season
   // is kept apart (pkm-felt-xmas), so when the season ends each player is back on the table they had before it.
   const XFELT = ['xmas', 'Christmas felt, with snow', '#a5161f'];
-  const snowy = () => E.season() === 'xmas';
-  const felts = () => (snowy() ? [XFELT, ...FELTS] : FELTS);
-  const feltKey = () => (snowy() ? 'pkm-felt-xmas' : 'pkm-felt');
+  // The summer table (Ruston, Dec 23): all of June, while the summer deck is dealt, and by the same rules as the Christmas one. A sunny
+  // lagoon with pool floats drifting by and the tide on the sand (.beach in style.css, pictures by tools/make-beach.py).
+  const JFELT = ['summer', 'Summer lagoon, with the tide coming in', '#0f7386'];
+  const SEASON_FELT = { xmas: XFELT, summer: JFELT }, seasonFelt = () => SEASON_FELT[E.season()];
+  const felts = () => (seasonFelt() ? [seasonFelt(), ...FELTS] : FELTS);
+  const feltKey = () => (seasonFelt() ? 'pkm-felt-' + seasonFelt()[0] : 'pkm-felt');
   // Themes that are earned. Each is an item, 'table:<id>'. The Space Bar and the Sci-fi deck ('deck:space') are a gift for finishing
   // 25 ranked games, won or lost (Ruston, Dec 23). Neither is sold. The count and the goal come with the wallet (section 51 of schema.sql).
   const SPACE_FELTS = [['space', 'Space Bar', '#0b0a24']];
@@ -68,7 +71,7 @@
   const cosmic = () => curFelt() === 'space';
   // a line of screen text that names the Tavern, as the bar you are in. Never used on what a player typed.
   function barTxt(t) { return cosmic() ? t.replace(/Tavern Keeper|Tavern Keep\b/g, 'Bartender').replace(/Tavern/g, 'Space Bar') : t; }
-  // pick a table. The Space Bar's two are not part of the Christmas season, so they are kept when it ends.
+  // pick a table. The Space Bar's is not part of Christmas or summer, so it is kept when the season ends.
   function setFelt(f) {
     const was = cosmic();
     store.set(feltKey(), f); if (SPACE_FELTS.some(x => x[0] === f)) store.set('pkm-felt', f);
@@ -455,7 +458,7 @@
     ACCT.tarpitScifi().then(async said => { closeSheet(); if (app.mode) leave(); gifts.uid = null; if (ACCT.profile) ACCT.profile.fav_deck = null; await loadWallet(true).catch(() => { }); setPage(said.startsWith('Locked') ? 'you' : null); loadGifts(true); render(); toast(said); }, err => toast(err.message)); });
   // shows the 2027 Summer Tournament or the 2027 Christmas Tournament, open to join (tarpit_tourney)
   document.addEventListener('click', e => { if (!e.target.closest('[data-tourney]')) return;
-    ACCT.tarpitTourney().then(said => { closeSheet(); toast(said); setTimeout(() => location.reload(), 2200); }, err => toast(err.message)); });
+    ACCT.tarpitTourney().then(said => { closeSheet(); try { localStorage.setItem('tarpit-season', /June/.test(said) ? 'summer' : 'xmas'); } catch (e) { } toast(said); setTimeout(() => location.reload(), 2200); }, err => toast(err.message)); });
   const giftDone = () => { if (!app.mode) render(); };
   // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
   const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
@@ -528,8 +531,8 @@
     const n = giftsDue().length, rows = [];
     if (n) rows.push(nrow('gift', giftSvg, n === 1 ? 'You have a gift' : `You have ${n} gifts`, 'Tap to open', '', openGift));
     for (const x of newsDue()) rows.push(nrow('', x.ico, x.title, x.line, '', x.show));
-    const t = tourneyRow(); if (t) rows.push(t);
-    return rows.length ? `<div class="gsec tsec">${rows.map(r => `<div class="nbox${holiday() ? ' xmas' : ''}">${r}</div>`).join('')}</div>` : ''; // each one a button of its own (Ruston, Dec 23)
+    const t = tourneyRow(), beach = t && tourSun(tour.data) && tour.data.status !== 'done'; if (t) rows.push(t);
+    return rows.length ? `<div class="gsec tsec">${rows.map(r => `<div class="nbox${beach && r === t ? ' beachy' : holiday() ? ' xmas' : summery() ? ' june' : ''}">${r}</div>`).join('')}</div>` : ''; // each one a button of its own (Ruston, Dec 23)
   }
   // ---------- Games tab: the signed-in home screen ----------
   // A small title bar (name and coins), one New duel button, the tournament, then your games sorted into
@@ -1855,7 +1858,7 @@
     let tile, sub, tag;
     if (t.status === 'open' && t.start_day) {
       const d = daysTo(t, t.start_day);
-      tile = d > 0 ? `<b>${d}</b><i>${d === 1 ? 'DAY' : 'DAYS'}</i>` : `<b>${tourIco(t)}</b><i>TODAY</i>`;
+      tile = d > 0 ? `<b${d > 99 ? ' class="long"' : ''}>${d}</b><i>${d === 1 ? 'DAY' : 'DAYS'}</i>` : `<b>${tourIco(t)}</b><i>TODAY</i>`;
       sub = `${inIt ? 'You are in' : t.entries.length >= t.size ? 'Full' : 'Join now'} · starts ${esc(tourDay(t, 1))}`;
       tag = 'Top ranked players get 1st round byes. Prove thy mettle ere the bells toll!';
     } else if (t.status === 'open') {
@@ -1867,6 +1870,10 @@
       tile = n >= 1 ? `<b>${n}</b><i>DAY</i>` : `<b>${tourIco(t)}</b><i>LIVE</i>`;
       sub = live ? (notYet(live) ? `Your next match: ${esc(tourDay(t, live.day))}, ${hourText(t.open_hour)}` : `Your match is ready: ${esc(matchName(live.id).toLowerCase())}`) : inIt ? 'Waiting for your next match' : 'The bracket is live';
       tag = t.daily ? `Matches ${hourText(t.open_hour)} to ${tourToday(t) || hourText(t.close_hour || 24)} ${tzName(t)}` : '';
+    }
+    if (tourSun(t)) { // summer's own box: a striped awning, the sun peeking in, and the days counted in a life ring (.nbox.beachy)
+      if (t.status === 'open' && t.start_day) tag = 'Top ranked players get 1st round byes. Bring thy sword and thy sunscreen!';
+      return nrow('', tile, esc(t.name), sub, esc(tag), openTourney).replace('</button>', `<span class="bsun">${SUN}</span></button>`);
     }
     return nrow('', tile, `${tourIco(t)} ${esc(t.name)}`, sub, esc(tag), openTourney);
   }

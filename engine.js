@@ -81,6 +81,7 @@
   }
   // Which deck a game started at `now` is dealt from: 'xmas' every December 8 to 25, 'summer' every June (SEASON in data.js, dates in its time zone), else null.
   function season(now) {
+    if (now == null) { let s = 'summer'; try { s = localStorage.getItem('tarpit-season') || s; } catch (e) { } return s; }
     for (const k of Object.keys(SEASON)) { const w = SEASON[k];
       let n;
       try { n = +new Intl.DateTimeFormat('en-CA', { timeZone: w.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now == null ? Date.now() : now)).replace(/-/g, ''); }

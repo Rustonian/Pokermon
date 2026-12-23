@@ -1831,6 +1831,43 @@ html:has(.lobby.tavern) .snow { display: none; } /* the Tavern is indoors */
 @keyframes snowfall { 0% { transform: translate(0, 0); } 25% { transform: translate(var(--x), calc(var(--t) * .25)); } 50% { transform: translate(0, calc(var(--t) * .5)); } 75% { transform: translate(calc(var(--x) * -1), calc(var(--t) * .75)); } 100% { transform: translate(0, var(--t)); } }
 @media (prefers-reduced-motion: reduce) { .snow i { animation: none; } }
 
+/* The summer table (June, the days the summer deck is dealt): a sunny lagoon from above. Two sheets of light slide over each other so the
+   water shimmers, pool floats drift by, and the tide comes in and out over the sand. Like the snow, only transforms move.
+   Pictures: tools/make-beach.py */
+[data-theme="felt"][data-felt="summer"] { --bg: #0f7386; --bg2: #0a5565; --panel: #0c5f70; --line: #4fb3c2; --dim: #cdeff3; --nap: none; }
+[data-theme="felt"][data-felt="summer"] .side { background: #07475699; }
+[data-felt="summer"] .lobby .btn.alt, [data-felt="summer"] .lobby .btn.ghost { background: #0a5565e0; } /* no floats behind the words */
+[data-theme="felt"][data-felt="summer"] .side.opp { border-color: #ffc98fcc; }
+[data-theme="felt"][data-felt="summer"] .side.mine { border-color: #ffffffb3; }
+[data-theme="felt"][data-felt="summer"] .side.opp .bench-label { color: #ffe0b8; }
+[data-theme="felt"][data-felt="summer"] .side.mine .bench-label { color: #fff; }
+[data-theme="felt"][data-felt="summer"] .logstrip, html.desk[data-theme="felt"][data-felt="summer"] .dbox { background: #074452f2; }
+[data-felt="summer"] .suits .r { color: #ffc2b3; }
+[data-felt="summer"] .lobby { text-shadow: 0 1px 2px #00303c, 0 0 6px #00303c99; } [data-felt="summer"] .lobby .btn, [data-felt="summer"] .lobby .logo { text-shadow: none; }
+.fsw.summer { background: url(icons/summer/alien.svg) center / 62% no-repeat, linear-gradient(#0000 78%, #fff 78% 83%, #e0ae66 83%), #12869a; }
+.beach { display: none; }
+[data-felt="summer"] .beach { display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: radial-gradient(90vmax 70vmax at 100% -10%, #ffe9a666, #ffe9a600 70%), linear-gradient(#0d6d82, #0f7a8c 55%, #1a93a0); }
+html:has(.lobby.tavern) .beach { display: none; } /* the Tavern is indoors */
+.beach > * { position: absolute; display: block; }
+.beach s { inset: -420px; background: url(icons/summer/water.webp) 0 0 / 420px; opacity: .34; animation: lagoon 46s linear infinite; will-change: transform; }
+.beach s + s { background-size: 300px; opacity: .22; animation: lagoon2 34s linear infinite; }
+@keyframes lagoon { to { transform: translate(420px, 420px); } }
+@keyframes lagoon2 { to { transform: translate(-300px, 300px); } }
+.beach i { left: -110px; top: var(--y); width: var(--w); aspect-ratio: 100 / 106; background: var(--p) center / contain no-repeat; opacity: .92; animation: drift var(--d) linear var(--o) infinite; will-change: transform; }
+.beach i:nth-of-type(1) { --p: url(icons/summer/alien.svg); --y: 9%; --w: 74px; --d: 74s; --o: -26s; }
+.beach i:nth-of-type(2) { --p: url(icons/summer/ball.svg); --y: 34%; --w: 46px; --d: 58s; --o: -47s; }
+.beach i:nth-of-type(3) { --p: url(icons/summer/ufo.svg); --y: 58%; --w: 66px; --d: 88s; --o: -30s; }
+.beach i:nth-of-type(4) { --p: url(icons/summer/ring.svg); --y: 74%; --w: 58px; --d: 68s; --o: -9s; }
+.beach i:nth-of-type(5) { --p: url(icons/summer/ball.svg); --y: 20%; --w: 38px; --d: 96s; --o: -80s; }
+@keyframes drift { 0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(calc(25vw + 55px), 22px) rotate(70deg); } 50% { transform: translate(calc(50vw + 110px), -6px) rotate(140deg); } 75% { transform: translate(calc(75vw + 165px), 24px) rotate(230deg); } 100% { transform: translate(calc(100vw + 220px), 0) rotate(300deg); } }
+/* the alien keeps his head up: he only rocks */
+.beach i:nth-of-type(1) { animation-name: lounge; }
+@keyframes lounge { 0% { transform: translate(0, 0) rotate(-12deg); } 25% { transform: translate(calc(25vw + 55px), 18px) rotate(10deg); } 50% { transform: translate(calc(50vw + 110px), 0) rotate(-10deg); } 75% { transform: translate(calc(75vw + 165px), 20px) rotate(12deg); } 100% { transform: translate(calc(100vw + 220px), 0) rotate(-12deg); } }
+.beach b { left: 0; right: 0; bottom: 0; height: 132px; background: url(icons/summer/sand.svg) center top / 480px 150px repeat-x; }
+.beach u { left: -480px; right: -480px; bottom: 82px; height: 60px; z-index: 1; background: url(icons/summer/foam.svg) center / 480px 60px repeat-x; animation: tide 9s ease-in-out infinite alternate; will-change: transform; }
+@keyframes tide { from { transform: translate(-30px, -10px); } to { transform: translate(40px, 20px); } }
+@media (prefers-reduced-motion: reduce) { .beach * { animation-play-state: paused !important; } }
+
 /* the Christmas deck's back: candy cane stripes, a wide red one and a thin one, on white */
 .deckpile.candy, .fback.candy { background: repeating-linear-gradient(45deg, #fffaf5 0 4px, #cf1b28 4px 11px, #fffaf5 11px 14px, #cf1b28 14px 15.5px); border-color: #fffaf5; }
 .deckpile.candy { color: #fff; }
@@ -2198,6 +2235,17 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 /* ---------- the notice box ---------- */
 .nbox { border-radius: 16px; overflow: hidden; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #4b3f86 0%, #322a62 45%, #211b45 100%); border: 1px solid #7a6cc4; box-shadow: 0 4px 14px #0005, inset 0 1px 0 #ffffff26; }
 .nbox.xmas { background: radial-gradient(120% 140% at 0% 0%, #c62f2a 0%, #9b1c1c 45%, #6c1010 100%); border-color: #e0564b; }
+.nbox.june { background: radial-gradient(120% 140% at 0% 0%, #ff9d5c 0%, #ee6a4a 45%, #c8452f 100%); border-color: #ffc59a; }
+/* the Summer Tournament's box: a beach hut. A striped awning on top, the shore along the bottom, the sun peeking in */
+.nbox.beachy { position: relative; background: url(icons/summer/awning.svg) 0 0 / 48px 20px repeat-x, url(icons/summer/shore.svg) 0 100% / 240px 34px repeat-x, linear-gradient(#1a8fc4, #1479a8 60%, #0f6a94); border-color: #ffe2b0; animation: shore 7s ease-in-out infinite alternate; }
+@keyframes shore { to { background-position: 0 0, 60px calc(100% + 5px), 0 0; } }
+.beachy .nrow { padding: 28px 70px 34px 14px; text-shadow: 0 1px 2px #00304a99; }
+.beachy .nrow .xtile { width: 68px; height: 70px; border: 0; border-radius: 0; padding-bottom: 4px; background: url(icons/summer/buoy.svg) center / contain no-repeat; }
+.beachy .nrow .xtile b { font-size: 21px; color: #fff; } .beachy .nrow .xtile b.long { font-size: 17px; } .beachy .nrow .xtile i { font-size: 7.5px; letter-spacing: .6px; margin-top: 2px; color: #fff; }
+.beachy .nrow .xtxt small { color: #fff; } .beachy .nrow .xtxt em { color: #ffe58a; }
+.bsun { position: absolute; right: 8px; top: 34px; font-size: 54px; line-height: 1; animation: bsun 5s ease-in-out infinite; } .bsun::before { content: ''; position: absolute; inset: -34px; border-radius: 50%; background: radial-gradient(#fff3b0b3, #fff3b000 65%); z-index: -1; }
+@keyframes bsun { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg) scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .nbox.beachy, .bsun { animation: none; } }
 .nrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; text-align: left; color: #fff; background: none; border: 0; font: inherit; cursor: pointer; }
 .nbox + .nbox { margin-top: 12px; } .nbox:has(> .nrow:active) { transform: scale(.985); }
 .nrow:active { background: #ffffff14; } .nrow:focus-visible { outline: 3px solid #f6c945; outline-offset: -3px; }
