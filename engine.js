@@ -44,7 +44,8 @@
       out[p.id] = Object.assign({}, p, { attacks: p.attacks.map(a => a.text ? Object.assign({}, a, { text: xtext(a.text) }) : a) }, p.ability ? { ability: xtext(p.ability) } : {}); }
     return out;
   }
-  const XDEF = dress(REGULAR, XS, XAB), SDEF = dress(SPACE, SS, {});
+  const SAB = {}, XDEF = dress(REGULAR, XS, XAB), SDEF = dress(SPACE, SS, SAB);
+  for (const p of SPACE) if (p.bond && SAB[p.bond.name]) (SDEF[p.id] = SDEF[p.id] || Object.assign({}, p)).bond = Object.assign({}, p.bond, { name: SAB[p.bond.name] });
   for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
   // the summer pool: the 36 as they look in June, and the ones that only come out then
   const SUMMER = SPACE.map(p => SDEF[p.id] || p).concat(SS.only.map(id => BY_ID[id]));
@@ -239,7 +240,7 @@
     if (atk.infectedBonus && target && target.status.infect) add(atk.infectedBonus, 'an infected target');
     if (d.vsHurt && target && target.dmg > 0) add(d.vsHurt, 'a damaged target'); // Kill Bot's Seek and Destroy: every attack on a Player that is already hurt
     if (atk.perBenchCls) { const k = onBench(P, atk.perBenchCls.cls); add(atk.perBenchCls.n * k, `${k} ${CLASSES[atk.perBenchCls.cls].space}${k === 1 ? '' : 's'} on the Bench`); }
-    if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, BY_ID[atk.vs.id].name);
+    if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, def(target).name);
     if (atk.markBonus && target && target.marked === me.iid) add(atk.markBonus, 'a marked target'); // Collect
     return out;
   }
@@ -255,12 +256,12 @@
     const out = [], d = def(me), up = [P.arena, ...P.bench].filter(i => i && i !== me.iid).map(i => P.chars[i]);
     const ph = pokerHand(me); if (ph) out.push({ n: ph.n, why: ph.why });
     if (d.network) { const k = Math.min(d.network.max, d.network.n * up.filter(c => def(c).cls === d.cls).length); if (k) out.push({ n: k, why: 'Network' }); }
-    if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: 'Quick Draw' });
+    if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: d.ability ? d.ability.split(':')[0] : 'Quick Draw' });
     if (d.benchCls) { const k = onBench(P, d.benchCls.cls) * d.benchCls.n; if (k) out.push({ n: k, why: d.ability.split(':')[0] }); }
     const b = bonded(P, me); if (b) out.push({ n: b.dmg, why: b.name });
     if (me.status.rally) out.push({ n: d.rally || 30, why: 'Rallying Cry' });
     if (me.status.overclock) out.push({ n: me.status.overclock, why: 'Overclock' });
-    if (me.status.train === 2) out.push({ n: 10, why: 'Training' });
+    if (me.status.train === 2) out.push({ n: 10, why: (d.attacks.find(a => a.effect === 'train') || { name: 'Training' }).name });
     if (T && T.lesson) out.push({ n: T.lesson, why: 'Final Lesson' });
     return out;
   }
