@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#24130a">
+<meta name="robots" content="noindex">
+<title>Pizza Tavern · Motley52 Arcade</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="pizza-tavern.css?v=12">
+<link rel="stylesheet" href="../../arcade/cabinet.css?v=4">
+</head>
+<body>
+<main id="pt">
+  <nav class="topbar" aria-label="Ways out and coins">
+    <a class="tb" href="../../"><span aria-hidden="true">◀</span> <span class="w">Back to </span><span class="c">cards</span></a>
+    <span class="tbr">
+      <button class="tb icon" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
+      <button class="tb gold" type="button" data-arc-coin disabled>Add a coin</button>
+      <a class="tb" href="../../arcade/"><span class="w">Back to </span><span class="c">arcade</span></a>
+    </span>
+  </nav>
+
+  <div class="marquee"><h1><b>Pizza</b><small>Tavern</small></h1></div>
+
+  <div class="hud">
+    <div><span>Served</span><b id="score">0</b></div>
+    <div><span>Level</span><b id="level">1</b></div>
+    <div><span>Lives</span><b id="lives" class="lives">♥♥♥♥</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+    <div class="cr"><span>Credits</span><b data-arc-credits="n">--</b></div>
+  </div>
+
+  <div class="glass">
+  <div class="bezel">
+    <div class="stage">
+      <canvas id="room" aria-label="The room: four lanes of guests."></canvas>
+      <div class="overlay" id="startCard">
+        <div class="doorsign" aria-hidden="true"><i class="chain"></i><div class="board"><b class="shut">Closed</b><b class="open">Open</b></div></div>
+        <div data-arc="Start"></div>
+      </div>
+      <div class="overlay hidden" id="overCard">
+        <div class="receipt" id="receipt">
+          <b class="shop">Pizza Tavern</b>
+          <small id="rClosed">Closed for the night</small>
+          <dl>
+            <div><dt>Guests served</dt><dd id="rServed">0</dd></div>
+            <div><dt>Level reached</dt><dd id="rLevel">1</dd></div>
+            <div><dt>Beers poured</dt><dd id="rBeers">0</dd></div>
+            <div><dt>Pizzas fired</dt><dd id="rPizzas">0</dd></div>
+          </dl>
+          <div class="stars" id="stars" role="img"></div>
+          <q id="review"></q>
+          <cite id="reviewer"></cite>
+        </div>
+        <div class="sub" id="finalSub"></div>
+        <div data-arc="Play again"></div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="deck">
+  <div class="pad" id="pad">
+    <div class="station tap" role="group" aria-label="Beer tap: one beer at a time"><span class="tag" aria-hidden="true">Beer tap</span>
+    <button class="key beer" id="key-light" type="button" aria-label="Light beer"><canvas width="112" height="112"></canvas><b>Light</b><i>Pour</i></button>
+    <button class="key beer" id="key-dark" type="button" aria-label="Dark beer"><canvas width="112" height="112"></canvas><b>Dark</b><i>Pour</i></button>
+    </div>
+    <div class="station oven" role="group" aria-label="Pizza oven: one pizza at a time"><span class="tag" aria-hidden="true">Pizza oven</span>
+    <button class="key pizza" id="key-cheese" type="button" aria-label="Cheese pizza"><canvas width="112" height="112"></canvas><b>Cheese</b><i>Fire</i></button>
+    <button class="key pizza" id="key-pepperoni" type="button" aria-label="Pepperoni pizza"><canvas width="112" height="112"></canvas><b>Pepperoni</b><i>Fire</i></button>
+    <button class="key pizza" id="key-supreme" type="button" aria-label="Supreme pizza"><canvas width="112" height="112"></canvas><b>Supreme</b><i>Fire</i></button>
+    </div>
+  </div>
+  <div class="arrows">
+    <button class="arrow" id="left" type="button" aria-label="Move left">◀</button>
+    <button class="arrow" id="right" type="button" aria-label="Move right">▶</button>
+  </div>
+  </div>
+</main>
+<script src="../../config.js?v=1"></script>
+<script src="../../arcade/cabinet.js?v=7"></script>
+<script src="logic.js?v=11"></script>
+<script src="pizza-tavern.js?v=11"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+html,body{margin:0;background:#14112a;color:#f2eefc;font:16px/1.6 Inter,system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 20px 60px}
+h1,h2{font-family:Cinzel,Georgia,serif;color:#f2c14e;line-height:1.25}
+h1{font-size:30px;margin:8px 0 4px}h2{font-size:19px;margin:30px 0 8px}
+p,li{color:#dcd6f2}a{color:#f2c14e}.dim{color:#a59fc7;font-size:14px}
+ul{padding-left:22px}.home{display:inline-block;margin-bottom:10px;text-decoration:none;font-weight:600}

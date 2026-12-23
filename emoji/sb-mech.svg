@@ -1,0 +1,19 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="hull" x1="16" y1="15" x2="16" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#8C939E"/><stop offset="1" stop-color="#555B65"/></linearGradient>
+<linearGradient id="tur" x1="13" y1="9" x2="17" y2="16" gradientUnits="userSpaceOnUse"><stop stop-color="#A7AEB8"/><stop offset="1" stop-color="#646B76"/></linearGradient>
+<linearGradient id="tread" x1="16" y1="21" x2="16" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#5A5E66"/><stop offset="1" stop-color="#2A2C31"/></linearGradient>
+<linearGradient id="gun" x1="20" y1="11" x2="20" y2="13.4" gradientUnits="userSpaceOnUse"><stop stop-color="#A7AEB8"/><stop offset="1" stop-color="#3E434B"/></linearGradient>
+</defs>
+<rect x="2.5" y="20.5" width="27" height="8.5" rx="4.25" fill="url(#tread)"/>
+<g fill="#8A8F99" stroke="#3A3D44" stroke-width=".35"><circle cx="6.8" cy="24.75" r="1.9"/><circle cx="11.1" cy="24.75" r="1.9"/><circle cx="15.4" cy="24.75" r="1.9"/><circle cx="19.7" cy="24.75" r="1.9"/><circle cx="24" cy="24.75" r="1.9"/></g>
+<circle cx="27.4" cy="24.75" r="1.2" fill="#8A8F99" stroke="#3A3D44" stroke-width=".35"/>
+<path d="M3.2 21.2L6.2 15.6H25.8L29 21.2Z" fill="url(#hull)"/>
+<path d="M6.2 15.6H25.8L26.6 17H5.5Z" fill="white" fill-opacity=".18"/>
+<rect x="17" y="10.9" width="12.8" height="2.4" rx="1.2" fill="url(#gun)"/>
+<rect x="28.2" y="10.4" width="2.3" height="3.4" rx=".8" fill="#3E434B"/>
+<path d="M9.5 15.7C9.5 11.6 12.4 9 16 9C19.6 9 22.5 11.6 22.5 15.7Z" fill="url(#tur)"/>
+<path d="M11.2 12.4C12.2 10.8 13.8 10 15.6 9.9" stroke="white" stroke-opacity=".55" stroke-width=".7" stroke-linecap="round"/>
+<rect x="14.2" y="7.4" width="3.6" height="2" rx=".7" fill="#3E434B"/>
+<circle cx="13.2" cy="13.4" r="1" fill="#FF4438"/>
+</svg>
