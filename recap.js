@@ -30,7 +30,7 @@
     const base = { head: d.name || 'Tournament', matches: [], stats: [], gone: '', notice: '', next: [], crown: '' };
     if (d.hosted === 'new') {
       const day = d.start ? new Date(d.start + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'soon';
-      return Object.assign(base, { head: 'A new tournament', intro: `Hear ye! ${who(d.host)} is hosting ${name}: ${MODES[d.teams] || 'Classic'}, ${d.format === 'single' ? 'single' : 'double'} elimination, ${d.fee} coin${d.fee === 1 ? '' : 's'} to enter. It starts ${day}. Find it under Ranks, Tournaments.` });
+      return Object.assign(base, { head: 'A new tournament', intro: `Hear ye! ${who(d.host)} is hosting ${name}: ${MODES[d.teams] || 'Classic'}, ${d.deck === 'space' ? 'the Space Bar deck, ' : ''}${d.format === 'single' ? 'single' : 'double'} elimination, ${d.fee} coin${d.fee === 1 ? '' : 's'} to enter. It starts ${day}. Find it under Ranks, Tournaments.` });
     }
     const pay = (d.payouts || []).filter(p => p.place > 1).map(p => `${who(p)} ${p.coins}`).join(', ');
     const first = (d.payouts || []).find(p => p.place === 1);

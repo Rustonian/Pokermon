@@ -338,7 +338,7 @@
   // player-hosted tournaments (section 36 of schema.sql; a hidden feature until it is opened)
   A.tourneyList = async () => { const { data, error } = await sb.rpc('tourney_list'); if (error) fail(error); return data || []; };
   A.tourneyMark = async (ids, dismiss) => { const { error } = await sb.rpc('tourney_mark', { p_ids: ids, p_dismiss: !!dismiss }); if (error) fail(error); };
-  A.tourneyHost = async o => { const { data, error } = await sb.rpc('tourney_host', { p_name: o.name, p_teams: o.teams, p_format: o.format, p_fee: o.fee, p_start: o.start, p_visibility: o.visibility, p_enter: !!o.enter }); if (error) fail(error); return data; };
+  A.tourneyHost = async o => { const { data, error } = await sb.rpc('tourney_host', { p_name: o.name, p_teams: o.teams, p_format: o.format, p_fee: o.fee, p_start: o.start, p_visibility: o.visibility, p_enter: !!o.enter, p_deck: o.deck || 'classic' }); if (error) fail(error); return data; };
   A.tourneyHostCancel = async slug => { const { error } = await sb.rpc('tourney_host_cancel', { p_slug: slug }); if (error) fail(error); };
   A.tourneySweep = async () => { const { data, error } = await sb.rpc('tourney_sweep'); if (error) fail(error); return data || 0; };
 
