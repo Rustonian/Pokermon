@@ -535,8 +535,9 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .who[data-tap] { cursor: pointer; }
 .pname { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
-.lbtros { display: inline-flex; gap: 2px; vertical-align: -3px; white-space: nowrap; }
-.lbtros .tro { font-size: 17px; border-radius: 4px; }
+.lb tr.lbtrow td { padding: 0 4px 9px; border-top: 0; } .lb tr:has(+ .lbtrow) td { padding-bottom: 5px; }
+.lbtros { display: flex; gap: 6px; }
+.lbtros .tro { font-size: 22px; line-height: 1; border-radius: 4px; }
 .who b { display: flex; align-items: baseline; gap: 5px; }
 .who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the name box: name; rank and bragging icons get their own line underneath */
@@ -2301,3 +2302,8 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 .segs button { flex: 1; min-height: 40px; padding: 6px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 800 13px Inter, sans-serif; cursor: pointer; }
 .segs button.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, var(--panel)); }
 .whatdid { display: block; margin: 12px auto 0; }
+/* more trophies than the leaderboard's row holds: each one is a button, and the ones on show are pushed in (pickTrophy in app.js) */
+.tro.push { padding: 6px; border-radius: 13px; border: 1px solid #ffffff3d; background: linear-gradient(#ffffff38, #ffffff14); box-shadow: 0 4px 0 #0000006b, 0 6px 9px #00000045; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .09s, box-shadow .09s; }
+.tro.push.on { transform: translateY(4px); border-color: #00000073; background: #00000059; box-shadow: inset 0 4px 8px #000000b3, inset 0 -1px 0 #ffffff2e; }
+.tro.push.on img { filter: brightness(1.06); transform: scale(.94); }
+.yshelf .tros:has(.push) { gap: 10px 9px; margin-bottom: 12px; } .shnote { margin: 4px 0 0; font-size: 13px; }

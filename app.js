@@ -227,6 +227,7 @@
     if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
     const tl = e.target.closest('#tip [data-lib]'); // "See the cards" under a deck
     if (tl) { const k = tl.dataset.lib; hideTip(); showDeckCards(k); return; }
+    const pk = e.target.closest('.yshelf [data-pick]'); if (pk) { pickTrophy(pk); return; } // more trophies than the leaderboard holds: push one in or out
     if (e.target.closest('.yshelf [data-locked]')) { lockedDeck(); return; } // a locked deck on your own shelf: how to earn it
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
@@ -5415,8 +5416,8 @@
   const lbScope = () => store.get('pkm-lbscope') === 'year' ? 'year' : 'month';
   // both boards, each row with that player's trophies (`trophies`) for the icons beside their name: { year, month }
   function lbFetch() {
-    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
-      .then(([y, m, t]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })); return { year: add(y || []), month: add(m) }; });
+    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}, ACCT.lbPicks ? ACCT.lbPicks().catch(() => ({})) : {}])
+      .then(([y, m, t, k]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [], picks: k[r.id] || null })); return { year: add(y || []), month: add(m) }; });
   }
   function lbLoad(force) {
     if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
@@ -6022,13 +6023,36 @@
       const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
       return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}" data-lib="${d.key}">${art('deck-' + d.key, d.name)}</span>`; }).join('')}</div>`;
   }
-  // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Trophies and decks are only shown, nothing on them is picked
-  // (Ruston, Dec 23): every trophy is on the leaderboard too, and challenges start on Classic. A locked deck, tapped, says how to
-  // earn it. Themes are the one thing chosen here.
+  // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Decks are only shown, and challenges start on Classic; a locked
+  // deck, tapped, says how to earn it. Trophies are only shown too, and all of them are on the leaderboard, until there are more than
+  // its row holds (TRO_MAX). From then on each is a button: the ones pushed in are the ones the leaderboard shows (Ruston, Dec 23).
+  // Kept in profiles.lb_trophies; nothing picked yet means the newest. The lump of coal stands in the cabinet only.
+  const TRO_MAX = 9, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
+  function troShown(list, picks) {
+    if (list.length <= TRO_MAX) return list;
+    const mine = picks ? list.filter(y => picks.includes(troKey(y))) : [];
+    if (mine.length) return mine.slice(0, TRO_MAX);
+    const newest = list.slice().sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || (troKey(a) < troKey(b) ? -1 : 1)).slice(0, TRO_MAX);
+    return list.filter(y => newest.includes(y));
+  }
+  const troNote = n => `The leaderboard fits ${TRO_MAX}. Push in the ones to show: <b>${n} of ${TRO_MAX}</b>`;
+  let troTm;
+  function pickTrophy(el) {
+    const all = [...document.querySelectorAll('.yshelf [data-pick]')], isOn = x => x.classList.contains('on'), was = isOn(el), n = all.filter(isOn).length;
+    if (!was && n >= TRO_MAX) { hideTip(); return toast(`Only ${TRO_MAX} fit. Tap one that is pushed in to let it out first.`); }
+    if (was && n === 1) { hideTip(); return toast('Keep at least one pushed in.'); }
+    el.classList.toggle('on', !was); el.setAttribute('aria-pressed', String(!was)); showTip(el, true); SFX.play('place');
+    const keys = all.filter(isOn).map(x => x.dataset.pick), note = $('.yshelf .shnote'), me = ACCT.uid();
+    if (note) note.innerHTML = troNote(keys.length);
+    ACCT.profile.lb_trophies = keys;
+    clearTimeout(troTm); // saved once the tapping stops, so quick taps can't overtake each other
+    troTm = setTimeout(() => { if (ACCT.uid() === me) ACCT.setLbTrophies(keys).then(() => { lb.at = 0; }, e => toast(e.message)); }, 500);
+  }
   function myShelf(p) {
-    const ts = (p && p.trophies) || [];
+    const ts = (p && p.trophies) || [], mine = ts.filter(y => !y.thanks), many = mine.length > TRO_MAX, shown = many ? troShown(mine, ACCT.profile.lb_trophies) : [];
+    const tile = y => many && !y.thanks ? trophyTile(y, true).replace('class="tro" role="img"', `class="tro push${shown.includes(y) ? ' on' : ''}" role="button" aria-pressed="${shown.includes(y)}" data-pick="${esc(troKey(y))}"`) : trophyTile(y, true);
     const deck = (k, name, tip) => { const lock = k === 'space' && !hasDeck(), t = `${name}: ${tip}`; return `<span class="tro dk${lock ? ' lock' : ''}" role="${lock ? 'button' : 'img'}" tabindex="0" aria-label="${t}" data-tip="${t}" ${lock ? 'data-locked' : `data-lib="${k}"`}>${art('deck-' + k, name)}${lock ? `<i class="lk">${deckWrapped() ? '🎁' : '🔒'}</i>` : ''}<small>${name}</small></span>`; };
-    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, true)).join('')}</div>`
+    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${troNote(shown.length)}</p>` : ''}`
         : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
       <p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${deckOut() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`) : ''}</div>
       <p class="step">Theme</p>${feltPicker(on, () => { closeSheet(); render(); })}`;
@@ -6355,12 +6379,13 @@
     const top = d.month ? lbPrizes(scope, reg, lbSet(d, sheet)) + lbToggle(d, reg, sheet) : '';
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
-    // the player's trophies, small, after their name: tap or hover one to read how it was won
-    const lbTro = r => (r.trophies || []).length ? ` <span class="lbtros">${r.trophies.map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
+    // the player's trophies, on a row of their own under the name, the whole width of the board (Ruston, Dec 23): tap or hover one
+    // to read how it was won
+    const lbTro = r => { const ts = troShown(r.trophies || [], r.picks); return ts.length ? `<tr class="lbtrow${r.id === me ? ' me' : ''}"><td></td><td colspan="${me ? 5 : 4}"><span class="lbtros">${ts.map(y => trophyTile(y, r.id === me)).join('')}</span></td></tr>` : ''; };
     return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</td><td>${r.wins}</td><td>${r.losses}</td>
-        <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>
+        <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>${lbTro(r)}`).join('')}</table>
       ${me && !rows.some(r => r.id === me) ? `<p>Play a ranked game to get on the board${scope === 'month' ? ' this month' : ''}.</p>` : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
   }

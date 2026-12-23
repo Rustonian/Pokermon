@@ -20,11 +20,11 @@ alter table public.profiles add column if not exists fav_beer text;
 alter table public.profiles add column if not exists fav_deck text;
 alter table public.profiles drop constraint if exists profiles_fav_deck_check;
 alter table public.profiles add constraint profiles_fav_deck_check check (fav_deck is null or fav_deck in ('classic', 'space'));
--- the trophies shown beside a player's name on the leaderboard: up to three they tapped (troKey in app.js). Null: none picked, the first
--- three show. Only a choice: which trophies a player has is read from the trophies themselves
+-- the trophies shown beside a player's name on the leaderboard: up to nine, picked once they have more than that (troKey in app.js). Null: none
+-- picked, the newest show. Only a choice: which trophies a player has is read from the trophies themselves
 alter table public.profiles add column if not exists lb_trophies text[];
 alter table public.profiles drop constraint if exists profiles_lb_trophies_check;
-alter table public.profiles add constraint profiles_lb_trophies_check check (lb_trophies is null or (cardinality(lb_trophies) <= 3 and char_length(array_to_string(lb_trophies, ',', '')) <= 200));
+alter table public.profiles add constraint profiles_lb_trophies_check check (lb_trophies is null or (cardinality(lb_trophies) <= 9 and char_length(array_to_string(lb_trophies, ',', '')) <= 400));
 alter table public.profiles drop constraint if exists profiles_crest_check;
 alter table public.profiles add constraint profiles_crest_check check (crest is null or (
   jsonb_typeof(crest) = 'object'
