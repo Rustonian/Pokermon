@@ -172,7 +172,7 @@
   const XMAS = { slug: 'xmas-2026', dates: E.DATA.SEASON.xmas.dates };
   function holiday() { return E.season() === 'xmas'; }
   // ---------- Summer ----------
-  // The summer deck (SKINS.summer in data.js): the Sci-fi deck with 21 Players in their summer clothes and eight more that only come out then.
+  // The summer deck (SKINS.summer in data.js): the Sci-fi deck with 12 Players in their summer clothes and eight more that only come out then.
   // Every Sci-fi game started in June is dealt from it, and so is every Summer Tournament game. The tournament comes back each June by
   // itself: the database makes it, announces it and runs it (section 53 of schema.sql). Nothing here needs a date or a year.
   const SUN = '🌞⛱', summery = () => E.season() === 'summer';

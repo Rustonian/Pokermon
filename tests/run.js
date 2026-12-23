@@ -908,7 +908,7 @@ rules();
 {
   const T = 'summer deck', X = D.SKINS.summer, F = D.PLAYERS.filter(p => p.event === 'summer');
   const nums = d => JSON.stringify([d.cls, d.hp, d.retreat, d.immune, d.armor, d.attacks.map(a => Object.keys(a).filter(k => !['name', 'text', 'base'].includes(k)).sort().map(k => [k, a[k]]))]);
-  ok(Object.keys(X.players).length === 21 && F.map(p => p.id).join() === X.only.join() && F.length === 8 && ['magic', 'brute', 'cunning', 'royal'].every(c => F.filter(p => p.cls === c).length === 2), T, 'not 21 summer looks and eight new Players, two a class');
+  ok(Object.keys(X.players).length === 12 && F.map(p => p.id).join() === X.only.join() && F.length === 8 && ['magic', 'brute', 'cunning', 'royal'].every(c => F.filter(p => p.cls === c).length === 2), T, 'not 12 summer looks and eight new Players, two a class');
   ok(Object.keys(X.players).every(id => E.SPACE.some(p => p.id === id)) && F.every(p => /^sb_[a-z_]+$/.test(p.id)), T, 'a look for nobody, or a new Player the database would not take for a Sci-fi one');
   ok(E.SUMMER.length === 44 && E.SPACE.length === 36 && !E.poolFor({ space: true }).some(p => F.includes(p)) && !E.poolFor({}).some(p => F.includes(p)), T, 'a summer Player is in another deck');
   for (const p of E.SPACE) { const x = E.SUMMER.find(d => d.id === p.id); ok(nums(x) === nums(p), T, `${p.name} and ${x.name} do not have the same numbers`); }
