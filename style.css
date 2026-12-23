@@ -1080,7 +1080,7 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .ybtns { margin-top: 12px; }
 .ybtns .btn { margin-top: 0; font-size: 14px; padding: 12px 8px; }
 .ybody { text-align: left; }
-.ybody p.step { margin: 16px 0 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
+.ybody p.step, .youtab .yshelf p.step { margin: 16px 0 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
 
 /* ---------- settings and the in-game menu ---------- */
 .sheet-panel p.setlegal { text-align: center; margin-top: 16px; }
@@ -2308,3 +2308,7 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 .tro.push.on { transform: translateY(4px); border-color: #00000073; background: #00000059; box-shadow: inset 0 4px 8px #000000b3, inset 0 -1px 0 #ffffff2e; }
 .tro.push.on img { filter: brightness(1.06); transform: scale(.94); }
 .yshelf .tros:has(.push) { gap: 10px 9px; margin-bottom: 12px; } .shnote { margin: 4px 0 0; font-size: 13px; }
+
+/* the You page without tabs (Dec 23): the crest is a button, and Friends opens a view of its own */
+.ycrest { flex: none; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; border-radius: 12px; touch-action: manipulation; } .ycrest:active { transform: scale(.95); }
+.youtab .yfriends { margin-top: 10px; } .frback { display: block; padding: 10px 0; text-align: left; } .frttl { margin: 2px 0 12px; text-align: left; font-family: var(--display); font-size: 24px; }
