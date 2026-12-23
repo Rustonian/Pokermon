@@ -536,8 +536,9 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .pname { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
 .lb tr.lbtrow td { padding: 0 4px 9px; border-top: 0; } .lb tr:has(+ .lbtrow) td { padding-bottom: 5px; }
-.lbtros { display: flex; gap: 6px; }
-.lbtros .tro { font-size: 22px; line-height: 1; border-radius: 4px; }
+.lbtros { display: flex; gap: 2px; width: 0; min-width: 100%; } /* takes the column's width, never widens it: on a narrow phone they shrink to fit */
+.lbtros .tro { flex: 0 1 24px; min-width: 0; line-height: 1; border-radius: 4px; } .lbtros .tro img.emo { width: 100%; height: auto; aspect-ratio: 1; }
+html:not(.desk) .lb th:nth-child(2) { width: 99%; } .lb th { white-space: nowrap; }
 .who b { display: flex; align-items: baseline; gap: 5px; }
 .who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the name box: name; rank and bragging icons get their own line underneath */

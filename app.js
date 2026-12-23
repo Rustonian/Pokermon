@@ -6029,7 +6029,7 @@
   // deck, tapped, says how to earn it. Trophies are only shown too, and all of them are on the leaderboard, until there are more than
   // its row holds (TRO_MAX). From then on each is a button: the ones pushed in are the ones the leaderboard shows (Ruston, Dec 23).
   // Kept in profiles.lb_trophies; nothing picked yet means the newest. The lump of coal stands in the cabinet only.
-  const TRO_MAX = 9, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
+  const TRO_MAX = 6, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
   function troShown(list, picks) {
     if (list.length <= TRO_MAX) return list;
     const mine = picks ? list.filter(y => picks.includes(troKey(y))) : [];
@@ -6381,9 +6381,10 @@
     const top = d.month ? lbPrizes(scope, reg, lbSet(d, sheet)) + lbToggle(d, reg, sheet) : '';
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
-    // the player's trophies, on a row of their own under the name, the whole width of the board (Ruston, Dec 23): tap or hover one
+    // the player's trophies, on a row of their own under the name, never past its column, so the record
+    // columns stay clear (Ruston, Dec 23): tap or hover one
     // to read how it was won
-    const lbTro = r => { const ts = troShown(r.trophies || [], r.picks); return ts.length ? `<tr class="lbtrow${r.id === me ? ' me' : ''}"><td></td><td colspan="${me ? 5 : 4}"><span class="lbtros">${ts.map(y => trophyTile(y, r.id === me)).join('')}</span></td></tr>` : ''; };
+    const lbTro = r => { const ts = troShown(r.trophies || [], r.picks); return ts.length ? `<tr class="lbtrow${r.id === me ? ' me' : ''}"><td></td><td><span class="lbtros">${ts.map(y => trophyTile(y, r.id === me)).join('')}</span></td><td colspan="${me ? 4 : 3}"></td></tr>` : ''; };
     return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}</td><td>${r.wins}</td><td>${r.losses}</td>

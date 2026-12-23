@@ -300,7 +300,7 @@
     if (error) fail(/fav_beer/i.test(error.message || '') ? 'Favorites are not open yet. Try again later.' : error);
     loadSeq++; A.profile = data; changed();
   };
-  // the trophies a player shows on the leaderboard once they have more than fit: up to nine keys (troKey in app.js)
+  // the trophies a player shows on the leaderboard once they have more than fit: up to TRO_MAX keys (troKey in app.js); the database allows nine
   A.setLbTrophies = async keys => {
     if (!A.uid()) fail('Sign in first.');
     const { data, error } = await sb.from('profiles').update({ lb_trophies: keys }).eq('id', A.user.id).select().single();
