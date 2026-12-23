@@ -308,6 +308,14 @@
     if (error) fail(/fav_deck/i.test(error.message || '') ? 'Favorite decks are not open yet. Try again later.' : error);
     loadSeq++; A.profile = data; changed();
   };
+  // the trophies a player shows beside their name on the leaderboard: up to three keys (troKey in app.js), or null for none picked yet
+  A.setLbTrophies = async keys => {
+    if (!A.uid()) fail('Sign in first.');
+    const { data, error } = await sb.from('profiles').update({ lb_trophies: keys }).eq('id', A.user.id).select().single();
+    if (error) fail(error);
+    loadSeq++; A.profile = data;
+  };
+  A.lbPicks = async () => { const { data, error } = await sb.from('profiles').select('id, lb_trophies').not('lb_trophies', 'is', null); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.id, r.lb_trophies])); };
   // Notifications (push.js, section 12 of schema.sql, supabase/functions/turn-push).
   // the public half of the key this game signs its notifications with; asked for once per device
   A.pushKey = async () => {
