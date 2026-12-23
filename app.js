@@ -6734,7 +6734,7 @@
   // with new ids that start with the date.
   const NEWS = [
     { id: '2026-12-25-poker', ico: '📜', title: 'Rule Updates!', line: 'Poker hands are here. Tap to read', show: () => showPokerNews() },
-    { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'The poker room, the Sci-fi deck and more', show: () => showNews() },
+    { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'The poker room, leaderboards and more', show: () => showNews() },
     { id: '2026-12-25-modes', ico: '🎲', title: 'New Game Modes!', line: 'Poker, Pick 3 and Wild Hearts. Tap to read', show: () => showModesNews() },
   ];
   function newsDue() {
@@ -6755,17 +6755,16 @@
       ${row('8♣ 8♥', 'Pair', draw(1))}${row('5♣ 6♦ 7♠', 'Straight', draw(1))}${row('2♦ 8♦ K♦', 'Flush', draw(1))}${row('9♣ 9♦ 9♠', 'Three of a kind', draw(2))}${row('5♠ 6♠ 7♠', 'Straight flush', draw(2))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', draw(3))}
       <button class="btn" ${son(() => { newsRead(NEWS[0].id); closeSheet(); })}>Got it</button></div>`); // tapped away, not acknowledged: it stays in the notice box
   }
+  // the Sci-fi deck is left out on purpose: being dealt one is the surprise (Ruston, Dec 23)
   function showNews() {
     const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
       ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed under Ranks, in Game Info.'],
       ['🪙', '<b>The poker room is open.</b> Motley Poker is a new way to play for 2 to 4 players: two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most. Tap Open a Poker Table in the Tavern.'],
-      ['🛸', `<b>The Sci-fi deck.</b> ${E.SPACE.length} new Players, and a Space Bar theme to match. Play ${spaceGoal()} ranked games and both are yours. If you have already played ${spaceGoal()}, your presents are waiting on the Games tab. See how close you are on your You page, under Decks.`],
       ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
       ['🏆', "<b>Two leaderboards.</b> Ranks now has one for the month and one for the year. The year's top three win trophies, and from January each month's top player wins one too."],
     ].map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
-      <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the Sci-fi deck</button>
       <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`);
   }
   // the ways to play, Motley Poker included, and how each one goes (Ruston, Dec 23)
