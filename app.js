@@ -453,7 +453,7 @@
     const more = nextGift(giftsDue().length - 1);
     window.MOTLEY_GIFT.show({
       look: 'pine', title: 'Thank you for playing!', sub: 'A gift for everyone who fought in our Christmas Tournament.',
-      prize: trophyIcon(y.kind, y.place), won: 'A lump of coal!',
+      prize: artBig(trophyIcon(y.kind, y.place)), won: 'A lump of coal!',
       text: victor ? "Truly, thank you for playing. The tournament would not have been the same without thee. Everyone gets coal this year, even the victors."
         : "Truly, thank you for playing. The tournament would not have been the same without thee. As for thy performance... better luck next year!",
       buttons: more.concat([['See my Trophy Cabinet', more.length ? 'alt' : '', () => { you.tab = 'stats'; navGo('you'); }], ['Huzzah!', 'alt', giftDone]]),
@@ -469,7 +469,7 @@
     const more = nextGift(giftsDue().length - 1);
     window.MOTLEY_GIFT.show({
       look: 'pine', title: 'A gift for a victor', sub: y.held ? 'Thou hast earned this one in the Arcade.' : y.board ? 'Thou hast earned this one on the leaderboard.' : `Thou hast earned this one in the ${esc(y.name || 'tournament')}.`,
-      prize: trophyIcon(y.kind, y.place), won,
+      prize: artBig(trophyIcon(y.kind, y.place)), won,
       text: `${esc(trophyTip(y))}. ${y.held ? 'The trophy stands in your Trophy Cabinet for as long as your score holds.' : 'The trophy stands in your Trophy Cabinet for all to see.'}`,
       buttons: more.concat([['See my Trophy Cabinet', more.length ? 'alt' : '', () => { you.tab = 'stats'; navGo('you'); }], ['Huzzah!', 'alt', giftDone]]),
       play: (n, o) => SFX.play(n, o),
@@ -901,7 +901,7 @@
     openSheet(`<h3>⚔️ Play</h3>
       ${res.length ? `<div class="resume"><p>Game in progress on this device</p>
         ${res.map(r => `<button class="btn" ${son(() => { closeSheet(); r.run(); })}>${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</button>`).join('')}</div>` : ''}
-      <button class="opt duelopt" ${son(duelThrowSheet)}><b><img class="gico" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""> Find a Match</b><small>Throw down your gauntlet in the tavern and find a challenger</small></button>
+      <button class="opt duelopt" ${son(duelThrowSheet)}><b><img class="gico" src="emoji/beer/gauntlet.webp?v=${VER}" alt=""> Find a Match</b><small>Throw down your gauntlet in the tavern and find a challenger</small></button>
       <button class="opt duelopt" ${son(showPickPlayer)}><b>⚔️ Challenge a friend</b><small>Pick someone by name. They answer from their Games tab.</small></button>
       <button class="opt duelopt" ${son(() => showPlay('host'))}><b>🔗 Invite a friend</b><small>Get a link to text someone who isn't playing yet</small></button>
       <button class="opt duelopt" ${son(() => showPlay('cpu'))}><b>🤖 Practice vs computer</b><small>Try a team or a card on your own</small></button>
@@ -3806,7 +3806,7 @@
     SFX.play('toss');
     if (calm() || !from) { tomSplat(side, spot); return; }
     const t = document.createElement('img');
-    t.src = 'emoji/1f345.svg'; t.alt = ''; t.className = 'tomfly';
+    t.src = 'emoji/1f345.webp'; t.alt = ''; t.className = 'tomfly';
     tomLayer().appendChild(t);
     const dur = side === 'opp' ? 520 : 600, t0 = performance.now(), spin = (Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 300);
     const step = now => {
@@ -3829,7 +3829,7 @@
     if (calm() || !from) { mslBoom(side, spot); return; }
     SFX.play('missile');
     const put = (cls, html) => { const d = document.createElement(cls === 'mslfly' ? 'img' : 'div'); d.className = cls; if (html) d.innerHTML = html; tomLayer().appendChild(d); return d; };
-    const lock = put('msllock', '<i></i><i></i><i></i><i></i>'), m = put('mslfly'); m.src = 'emoji/sa-missile.svg'; m.alt = '';
+    const lock = put('msllock', '<i></i><i></i><i></i><i></i>'), m = put('mslfly'); m.src = 'emoji/sa-missile.webp'; m.alt = '';
     const dur = side === 'opp' ? 1080 : 1180, t0 = performance.now(), sw = from.x > innerWidth * 0.66 ? -1 : from.x < innerWidth * 0.34 ? 1 : Math.random() < 0.5 ? -1 : 1, up = side === 'opp' ? -1 : 1;
     const wide = Math.min(innerWidth * 0.42, 230) * (0.8 + Math.random() * 0.4);
     let smoke = 0;
@@ -4027,7 +4027,7 @@
   function stz(h) { return Math.min(desk() ? 36 : 26, Math.round(h * (desk() ? 2 : 1.25))); }
   // the Tavern's who's here list and chat lines take a smaller size on a computer (Dec 9)
   function tsz(h) { return desk() ? 22 : stz(h); }
-  function regLamp(id, h) { return isReg(id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.svg?v=${VER}" style="width:${h}px;height:${h}px" alt="Tavern Regular" title="Tavern Regular">` : ''; }
+  function regLamp(id, h) { return isReg(id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.webp?v=${VER}" style="width:${h}px;height:${h}px" alt="Tavern Regular" title="Tavern Regular">` : ''; }
   // who is online (Dec 16): every signed-in player with the app open, wherever they are in it, and never the Regulars.
   // at: 'game', 'tavern', 'arcade' or 'app'. Players in the Tavern come first, then games, then the rest
   const WHERE = { get tavern() { return barTxt('In the Tavern'); }, game: 'In a game', arcade: 'In the Arcade', app: 'Looking around' }, WHERE_ORDER = ['tavern', 'game', 'arcade', 'app'];
@@ -4514,7 +4514,7 @@
       <p><b>Buy the Tavern a round</b> from the menu: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show for 10 minutes, and only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
-      <p><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
+      <p><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
     const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (on your You page). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
     openSheet(cosmic() ? barTxt(pour(html)).replace('<p>Type <b>@', why + '<p>Type <b>@') : html);
@@ -4722,10 +4722,10 @@
     beer = barSeen(beerOf(beer) ? beer : 'ipa');
     const sd = beerOf(beer), gl = sd && sd.bar === 'space' && SB.SPACE_SECTIONS.find(s => s.suit === sd.suit).glass, at = GLASSES[gl];
     if (at) { // a Space Bar glass: the empty glass, the drink cut off at its level, the ice (it sinks), then the straw or olive in front
-      const im = (n, st) => `<img src="emoji/beer/${n}.svg?v=${VER}"${st ? ` style="${st}"` : ''} alt="">`, low = (1 - l) * (at[1] - at[0]);
+      const im = (n, st) => `<img src="emoji/beer/${n}.webp?v=${VER}"${st ? ` style="${st}"` : ''} alt="">`, low = (1 - l) * (at[1] - at[0]);
       return `<span class="mug gl-${gl}" style="width:${h}px;height:${h}px${sd.glow && l > 0 ? `;filter:drop-shadow(0 0 4px ${sd.glow}cc)` : ''}">${im(gl + '-back')}${l > 0 ? im('beer-' + sd.id, `clip-path:inset(${((at[0] + low) / 32 * 100).toFixed(1)}% 0 0 0)`) : ''}${gl === 'whis' ? im('whis-ice', `transform:translateY(${(low / 32 * 100).toFixed(1)}%)`) : ''}${im(gl + '-front')}</span>`;
     }
-    const d = beerOf(beer) || {}, y = 9 + (1 - l) * 19, f = Math.max(0, Math.min(1, (l - .82) / .18)).toFixed(2), src = n => `emoji/beer/${n}.svg?v=${VER}`;
+    const d = beerOf(beer) || {}, y = 9 + (1 - l) * 19, f = Math.max(0, Math.min(1, (l - .82) / .18)).toFixed(2), src = n => `emoji/beer/${n}.webp?v=${VER}`;
     const band = l > .03 && f < 1 ? `<i class="mband" style="top:${((y - .3) / 32 * 100).toFixed(1)}%${d.glow ? ';background:' + d.pal[3] : ''}"></i>` : '';
     if (d.top) return `<span class="mug" style="width:${h}px;height:${h}px"><img src="${src('glass')}" alt="">` // a hot chocolate: the topping floats down with the level
       + (l > 0 ? `<img src="${src('beer-' + d.id)}" style="clip-path:inset(${(y / 32 * 100).toFixed(1)}% 0 0 0)" alt=""><img src="${src('top-' + d.top)}" style="transform:translateY(${((y - 9) / 32 * 100).toFixed(1)}%)" alt="">` : '')
@@ -5180,7 +5180,7 @@
     const me = ACCT.uid(), m = muted(), mine = myDuel();
     const left = d => `${Math.max(1, Math.ceil(duelLeft(d) / 6e4))} min left`;
     let h = '', own = '';
-    if (mine && !mine.taker) own = `<div class="drow mine gsearch"><span class="gradar" aria-hidden="true"><i></i><i></i><i></i><img src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></span>
+    if (mine && !mine.taker) own = `<div class="drow mine gsearch"><span class="gradar" aria-hidden="true"><i></i><i></i><i></i><img src="emoji/beer/gauntlet.webp?v=${VER}" alt=""></span>
       <span class="dtxt"><b><span class="gsay">${gauntSay(mine)}</span><span class="gdots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></b><small>${esc(gameName(mine))} · <span class="gnote">${gauntNote(mine)}</span></small></span>
       <span class="dact"><span class="gclock" role="timer" aria-label="Time searching">${gauntClock(mine)}</span><button class="dbtn" ${reg(() => duelWithdraw(mine))}>Pick it up</button></span></div>`;
     else if (mine) own = `<div class="drow mine"><span class="dtxt"><b>${esc(mine.taker_name)} takes it up!</b><small>${esc(gameName(mine))} · ${left(mine)}</small></span><span class="dact"><button class="dbtn go" ${reg(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button></span></div>`;
@@ -5192,7 +5192,7 @@
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(gameName(d))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }
-    if (!own && !(tav.me && tav.me.banned)) own = `<button class="gauntbtn" ${reg(duelThrowSheet)}><span>Throw down the gauntlet<small>${barTxt('Match with a challenger in the Tavern')}</small></span><img class="gaunt" src="emoji/beer/gauntlet.svg?v=${VER}" alt=""></button>`;
+    if (!own && !(tav.me && tav.me.banned)) own = `<button class="gauntbtn" ${reg(duelThrowSheet)}><span>Throw down the gauntlet<small>${barTxt('Match with a challenger in the Tavern')}</small></span><img class="gaunt" src="emoji/beer/gauntlet.webp?v=${VER}" alt=""></button>`;
     return h + own + pokerRow(reg);
   }
   // ---------- the poker room (Dec 21, 2026): Motley Poker tables ----------
@@ -5212,7 +5212,7 @@
     if (!pokerOn()) return '';
     const l = prm.list || [], mine = l.find(t => t.mine), open = l.filter(t => chairsLeft(t) > 0).length;
     const say = mine ? 'You have a chair. Tap to go back to it' : !l.length ? 'Last one standing takes the pot' : `${l.length} table${l.length === 1 ? '' : 's'}${open ? ` · ${open} with an empty chair` : ''}`;
-    return `<button class="pokbtn ${mine ? 'mine' : ''}" ${reg(() => mine ? goPoker(mine.id) : showPoker())}><img class="pcoins" src="emoji/coin-stack.svg?v=${VER}" alt=""><span>${mine ? 'Back to your poker table' : 'Open a Poker Table'}<small>${say}</small></span></button>`;
+    return `<button class="pokbtn ${mine ? 'mine' : ''}" ${reg(() => mine ? goPoker(mine.id) : showPoker())}><img class="pcoins" src="emoji/coin-stack.webp?v=${VER}" alt=""><span>${mine ? 'Back to your poker table' : 'Open a Poker Table'}<small>${say}</small></span></button>`;
   }
   function goPoker(id, sit) {
     if (app.mode === 'cloud' && (cloud.saving || cloud.dirty)) toast('Saving your move…');
@@ -5638,8 +5638,10 @@
   // Badges are earned in ranked games only and handed out by the database (section 9 of supabase/schema.sql).
   // The rules live there; this list is how they are shown. BLITZ must match award_badges.
   const BLITZ = { random: 25, pick: 28, pick3: 17 };
-  // artwork of our own (not an emoji), drawn the same size as an emoji: emoji/<file>.svg
-  const art = (file, alt) => `<img class="emo" alt="${alt}" draggable="false" src="emoji/${file}.svg">`;
+  // artwork of our own (not an emoji), drawn the same size as an emoji: emoji/<file>.svg, shown as the picture tools/art-png.py makes
+  // of it. Never show one of those SVGs directly: iPhones draw their soft shading pixelated (Ruston, Dec 23).
+  const art = (file, alt) => `<img class="emo" alt="${alt}" draggable="false" src="emoji/${file}.webp?v=${VER}">`;
+  const artBig = html => html.replace('.webp?', '-big.webp?'); // a trophy rising out of its gift box: 660px instead of 216
   const TIER = ['Bronze', 'Silver', 'Gold'];
   const BADGES = [
     { id: 'dumb_luck', icon: '🤪', name: 'Dumb Luck', how: 'Win with Village Idiot on your team' },
@@ -6084,14 +6086,14 @@
       : g && chalIn(g) ? `<button class="btn" ${son(() => showChallenge(g))}>⚔️ Answer their challenge</button>`
       : g ? '<p class="muted">You have an open challenge to this player.</p>'
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
-    return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}${p.regular || isReg(p.id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.svg?v=${VER}" style="width:24px;height:24px" alt="Tavern Regular" title="Tavern Regular">` : ''}${beerChip(p.id, 26)}</h3>
+    return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}${p.regular || isReg(p.id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.webp?v=${VER}" style="width:24px;height:24px" alt="Tavern Regular" title="Tavern Regular">` : ''}${beerChip(p.id, 26)}</h3>
         ${mine ? `<button class="link crlink" ${son(showCrest)}>Customize Crest</button>` : ''}</div></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       ${chal}
       ${!mine && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
       ${favRow(p, son)}
       ${signedIn() && !mine ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>${pour('🍺')} Buy ${esc(p.username)} ${pour('a draught')} <small>🪙 1</small></button>` : ''}
-      ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.svg?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
+      ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
       <button class="btn ghost" ${son(leave)}>${search ? 'Back to search' : 'Close'}</button>` : `
       ${pstatsHtml(p)}
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}

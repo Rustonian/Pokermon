@@ -39,8 +39,8 @@
   const MUGS = { rage: { beer: 'dew', glow: '#7dff8a' }, bane: { beer: 'moonbeam', glow: '#5aa0ff' }, swamp: { beer: 'bogbock', glow: '#b08a4a' } };
   const mugArt = {};
   function svgImg(name) {
-    const text = ART ? Promise.resolve(ART.beer[name]) : fetch(ROOT + 'emoji/beer/' + name + '.svg').then(r => r.text());
-    return text.then(t => new Promise(res => {
+    if (!ART) return new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = ROOT + 'emoji/beer/' + name + '.webp'; }); // the pre-drawn picture: iPhones draw the SVG's shading pixelated
+    return Promise.resolve(ART.beer[name]).then(t => new Promise(res => {
       const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null);
       i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t.replace('<svg ', '<svg width="96" height="96" '));
     })).catch(() => null);
