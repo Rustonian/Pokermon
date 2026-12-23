@@ -6033,7 +6033,7 @@
   // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Decks are only shown, and challenges start on Classic; a locked
   // deck, tapped, says how to earn it. Trophies are only shown too, and all of them are on the leaderboard, until there are more than
   // its row holds (TRO_MAX). From then on each is a button: the ones pushed in are the ones the leaderboard shows (Ruston, Dec 23).
-  // Kept in profiles.lb_trophies; nothing picked yet means the newest. The lump of coal stands in the cabinet only.
+  // Kept in profiles.lb_trophies; nothing picked yet means the newest.
   const TRO_MAX = 6, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
   function troShown(list, picks) {
     if (list.length <= TRO_MAX) return list;
@@ -6056,8 +6056,8 @@
     troTm = setTimeout(() => { if (ACCT.uid() === me) ACCT.setLbTrophies(keys).then(() => { lb.at = 0; }, e => toast(e.message)); }, 500);
   }
   function myShelf(p) {
-    const ts = (p && p.trophies) || [], mine = ts.filter(y => !y.thanks), many = mine.length > TRO_MAX, shown = many ? troShown(mine, ACCT.profile.lb_trophies) : [];
-    const tile = y => many && !y.thanks ? trophyTile(y, true).replace('class="tro" role="img"', `class="tro push${shown.includes(y) ? ' on' : ''}" role="button" aria-pressed="${shown.includes(y)}" data-pick="${esc(troKey(y))}"`) : trophyTile(y, true);
+    const ts = (p && p.trophies) || [], many = ts.length > TRO_MAX, shown = many ? troShown(ts, ACCT.profile.lb_trophies) : [];
+    const tile = y => many ? trophyTile(y, true).replace('class="tro" role="img"', `class="tro push${shown.includes(y) ? ' on' : ''}" role="button" aria-pressed="${shown.includes(y)}" data-pick="${esc(troKey(y))}"`) : trophyTile(y, true);
     const deck = (k, name, tip) => { const lock = k === 'space' && !hasDeck(), t = `${name}: ${tip}`; return `<span class="tro dk${lock ? ' lock' : ''}" role="${lock ? 'button' : 'img'}" tabindex="0" aria-label="${t}" data-tip="${t}" ${lock ? 'data-locked' : `data-lib="${k}"`}>${art('deck-' + k, name)}${lock ? `<i class="lk">${deckWrapped() ? '🎁' : '🔒'}</i>` : ''}<small>${name}</small></span>`; };
     return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${troNote(shown.length)}</p>` : ''}`
         : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
