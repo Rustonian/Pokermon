@@ -1854,7 +1854,7 @@
   }
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
-    app.page = page;
+    app.page = page; you.tab = 'stats';
     history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + pageQuery(page));
     render(); window.scrollTo(0, 0);
   }
@@ -4822,12 +4822,12 @@
     return beerOf(f) ? f : null;
   }
   // the favorite row on a profile: yours opens the menu to change it, someone else's buys them one
-  function favRow(p, reg) {
+  function favRow(p, reg, back) { // back: where the drink menu returns to (Customize)
     const mine = p.id === ACCT.uid(), f = barSeen(mine ? favOf(p.id) : (beerOf(p.fav_beer) ? p.fav_beer : null));
     if (!f && !mine) return '';
     const b = beerOf(f);
     if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${esc(b.name)}</b></span></div>`;
-    return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true }) : beerMenu(canOrder(f) ? { uid: p.id, name: p.username, pick: f, usual: f } : { uid: p.id, name: p.username }))}>
+    return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true, back }) : beerMenu(canOrder(f) ? { uid: p.id, name: p.username, pick: f, usual: f } : { uid: p.id, name: p.username }))}>
       ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
       <em>${mine ? (f ? 'Change' : 'Pick') : canOrder(f) ? (cocoaTime() ? 'Buy a drink 🪙 1' : 'Buy one 🪙 1') : '🛸 Space Bar'}</em></button>`;
   }
@@ -4868,7 +4868,7 @@
       <p class="bmcat">${esc(SECT.find(s => s.suit === bm.suit).name)}</p>
       <div class="bgrid" data-suit="${bm.suit}">${onTap.map(tile).join('')}</div>
       <div class="bmfoot"><div id="bmsel" class="bmsel"></div>
-        <div class="bmbtns"><button class="btn ghost" ${son(tavBack)}>Not now</button><button id="bmgo" class="btn" ${son(bmGo)}></button></div>
+        <div class="bmbtns"><button class="btn ghost" ${son(() => (o.back || tavBack)())}>${o.back ? 'Back' : 'Not now'}</button><button id="bmgo" class="btn" ${son(bmGo)}></button></div>
         <div id="ferr" class="ferr"></div></div></div>`);
     bmFoot();
     const mtok = sheetTok;
@@ -4928,7 +4928,7 @@
     const btn = e && e.target.closest('button');
     if (o.fav) {
       if (btn) btn.disabled = true;
-      return ACCT.setFavBeer(b.id).then(() => { SFX.play('good'); toast(`${b.name}: ${b.bar === 'space' ? 'your' : 'thy'} favorite.`); closeSheet(); if (app.page === 'you' && !app.mode) render(); },
+      return ACCT.setFavBeer(b.id).then(() => { SFX.play('good'); toast(`${b.name}: ${b.bar === 'space' ? 'your' : 'thy'} favorite.`); if (o.back) o.back(); else closeSheet(); if (app.page === 'you' && !app.mode) render(); },
         err => { if (btn) btn.disabled = false; const f = $('#ferr'); if (f) f.textContent = err.message; });
     }
     if (b.top) store.set('pkm-cocoa', b.id);
@@ -5875,7 +5875,7 @@
         <li>🪙 Prizes for the top three in a tournament, set by each tournament</li>
         <li>Games against Tavern Regulars and tournament games pay nothing on their own.</li></ul>
       <p class="step">Spending coins</p>
-      <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on Customize Crest)</li>
+      <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on your You page, under Customize)</li>
         <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
         <li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>
         <li>Coins can't be bought with real money.</li></ul>`;
@@ -5886,19 +5886,20 @@
     const draw = (w, err) => { sheetH = []; openSheet(`<h3 class="wallet"><span class="wbag">💰</span> Your wallet</h3>
       <div class="purse slim"><b>${w ? coinTxt(w.coins) : '🪙 …'}</b><small>${err ? esc(err) : 'only you can see this'}</small></div>
       ${coinRulesHtml()}
-      ${app.mode ? '' : `<button class="btn" ${son(showCrest)}>🛡️ Customize Crest</button>`}
+      ${app.mode ? '' : `<button class="btn" ${son(() => showCrest())}>🛡️ Customize</button>`}
       <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>
       ${w && arcadeOk() ? `<p class="arclink"><button class="link" ${son(() => goArcade())}>🕹️ ${w.coins > 0 ? 'Coins burning a hole in your wallet? Spend them in the arcade' : 'Win coins at the table, spend them in the arcade'}</button></p>` : ''}`, back); };
     draw(shop.w && shop.uid === me ? shop.w : null);
     loadWallet(true).then(w => { if (sheetOpen() && $('#sheet .wallet')) draw(w); }, e => draw(null, e.message));
   }
   // the crest builder, opened from your own profile. Pieces you don't own show locked; tap one to buy it.
-  function showCrest() {
+  // Customize: your favorite draught and your crest in one place (Ruston, Dec 23). draft: a crest being worked on when the drink menu was opened
+  function showCrest(draft) {
     const me = ACCT.uid(); if (!me || !CR) return;
     const name = ACCT.profile.username;
-    let c = CR.clean(ACCT.profile.crest) || CR.defaultFor(me), busy = false, err = '';
+    let c = draft || CR.clean(ACCT.profile.crest) || CR.defaultFor(me), busy = false, err = '';
     sheetH = [];
-    if (!shop.w) openSheet(`<h3>Your crest</h3><div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div><p class="muted" style="text-align:center">Loading your pieces…</p>`);
+    if (!shop.w) openSheet(`<h3>Customize</h3><div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div><p class="muted" style="text-align:center">Loading your pieces…</p>`);
     loadWallet().then(() => draw(), e => { err = e.message; draw(); });
     // keep the two field colors apart
     const fix = (key, val) => {
@@ -5925,7 +5926,9 @@
       const pan = $('#sheet .sheet-panel'), top = sheetOpen() && pan ? pan.scrollTop : 0;
       const ready = !!shop.w, owned = ready ? [...CR.FREE, ...(shop.w.owned || [])] : CR.FREE;
       sheetH = [];
-      openSheet(`<h3>Your crest</h3>
+      openSheet(`<h3>Customize</h3>
+        ${favRow({ id: me, username: name }, son, () => showCrest(c))}
+        <p class="step">Your crest</p>
         <div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div>
         <p class="muted" style="text-align:center">It shows beside your name. It changes nothing about how the game plays.</p>
         ${ready ? `<div class="purse slim"><b><span class="wbag">💰</span>${coinTxt(shop.w.coins)}</b><small>your coins · tap a 🔒 piece to buy it</small></div>` : ''}
@@ -5940,7 +5943,7 @@
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
         <button class="btn" ${busy || !ready || !CR.needs(c).every(owns) ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
         <button class="btn alt" ${son(() => { c = CR.random(owned); draw(); })}>Surprise me</button>
-        <button class="btn ghost" ${son(() => showProfile(me))}>Cancel</button>`);
+        <button class="btn ghost" ${son(() => !app.mode && app.page === 'you' ? closeSheet() : showProfile(me))}>Cancel</button>`);
       const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = top;
     }
   }
@@ -6082,7 +6085,7 @@
       : g ? '<p class="muted">You have an open challenge to this player.</p>'
       : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}${p.regular || isReg(p.id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.webp?v=${VER}" style="width:24px;height:24px" alt="Tavern Regular" title="Tavern Regular">` : ''}${beerChip(p.id, 26)}</h3>
-        ${mine ? `<button class="link crlink" ${son(showCrest)}>Customize Crest</button>` : ''}</div></div>
+        ${mine ? `<button class="link crlink" ${son(() => showCrest())}>Customize</button>` : ''}</div></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       ${chal}
       ${!mine && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
@@ -6111,8 +6114,8 @@
   }
 
   // ---------- You tab: your profile as a page ----------
-  // Your crest, name and coins at the top with the settings gear, then Stats or Badges.
-  const you = { p: null, at: 0, busy: false, tab: 'stats', bdeck: 'classic' };
+  // Your crest, name and coins at the top with the settings gear, your shelves, then stats and every badge.
+  const you = { p: null, at: 0, busy: false, tab: 'stats', bdeck: 'classic' }; // tab: 'friends' while the friends list is open
   function youLoad(force) {
     const me = ACCT.uid(); if (!me || you.busy || (!force && you.p && you.p.id === me && Date.now() - you.at < 30000)) return;
     you.busy = true;
@@ -6129,21 +6132,24 @@
     const st = p ? statuses(p) : [];
     const bds = p ? badgeDecks(p) : [], earned = bds.reduce((n, d) => n + d.got, 0);
     const nIn = frIn();
-    const tabs = `<div class="subtabs two three"><button class="opt ${you.tab === 'stats' ? 'on' : ''}" ${on(() => { you.tab = 'stats'; render(); })}>Stats</button>
-      <button class="opt ${you.tab === 'badges' ? 'on' : ''}" ${on(() => { you.tab = 'badges'; render(); })}>Badges${p ? ` · ${earned}/${bds.reduce((n, d) => n + d.list.length, 0)}` : ''}</button>
-      <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
-    const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
-      : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button>` : ''}`;
+    const friends = you.tab === 'friends', all = bds.reduce((n, d) => n + d.list.length, 0);
+    // no tabs (Ruston, Dec 23): your stats, then every badge right under them. Friends is a button that opens its own view here
+    const body = !p ? '<p class="muted">Loading your profile…</p>'
+      : `<p class="step">Stats</p>${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>
+        <p class="step">Badges · ${earned} of ${all}</p>${badgeCase(p, on)}
+        ${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button>` : ''}`;
+    const frView = () => `<button class="link frback" ${on(() => { you.tab = 'stats'; render(); window.scrollTo(0, 0); })}>← Back to your page</button><h2 class="frttl">Friends</h2><div class="ybody">${frListHtml()}</div>`;
     const dk = desk(), shelf = `<div class="yshelf">${myShelf(p)}</div>`;
+    if (friends && !dk) { $('#app').innerHTML = `<div class="lobby youtab">${frView()}</div>`; return withNav(); }
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
-      <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
+      <div class="yhead"><button class="ycrest" aria-label="Customize your crest" ${on(() => showCrest())}>${crestOf(prof, 64, 'Your crest')}</button><div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
         ${dk ? '' : `<button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button>
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
-      <div class="row2 ybtns"><button class="btn" ${on(showCrest)}>🛡️ Customize Crest</button></div>
-      ${favRow(prof, on)}${dk ? '' : shelf}
-      ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">${shelf}` : ''}${tabs}<div class="ybody">${body}</div>${dk ? '</div></div>' : ''}</div>`;
+      <div class="row2 ybtns"><button class="btn" ${on(() => showCrest())}>🛡️ Customize</button></div>
+      <button class="btn alt yfriends" ${on(() => { you.tab = 'friends'; frLoad(true); render(); window.scrollTo(0, 0); })}>🤝 Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button>
+      ${dk ? '' : shelf}
+      ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">${friends ? '' : shelf}` : ''}${friends ? frView() : `<div class="ybody">${body}</div>`}${dk ? '</div></div>' : ''}</div>`;
     withNav();
     if (CR && !shop.w) loadWallet().then(w => document.querySelectorAll('.gcoinn').forEach(el => { el.textContent = num(w.coins); })).then(() => { if (!app.mode && app.page === 'you' && !sheetOpen()) render(); }, () => { });
   }
