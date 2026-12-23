@@ -1,4 +1,4 @@
--- Database update for the Summer Tournament (section 53 of schema.sql). Run it after sci-fi-deck.sql, before the site goes out.
+-- Database update for the two yearly tournaments, summer and Christmas (section 53 of schema.sql). Run it after keepsakes-public (build 338), before the site goes out.
 -- Made by: python3 tools/schema-diff.py origin/sci-fi-deck
 
 -- every save must move the version up by exactly one. An open challenge (section 8) can only
@@ -197,6 +197,11 @@ $$;
 -- The Christmas Champion badge was replaced by the trophies (Dec 5, 2026).
 update public.tourneys set trophy = 'xmas', badge = null, annual = 'xmas' where slug = 'xmas-2026';
 
+-- the same days as SEASON in data.js (December 8 through 25, every year, Central time)
+create or replace function public.cocoa_time(p_at timestamptz default now()) returns boolean
+language sql stable set search_path = public
+as $$ select to_char(p_at at time zone 'America/Chicago', 'MMDD') between '1208' and '1225' $$;
+
 -- 27. Tournament emails ----------------------------------------------------------
 -- Emails to the players in a daily tournament, sent by the Edge Function tourney-email (Resend), which pg_cron calls
 -- every 10 minutes. The database decides who is due what; the function only writes the email and sends it. Kinds:
@@ -342,7 +347,8 @@ $$;
 -- Fewer than 4 entries at the start: it is called off, and she says so.
 -- It starts on the nth Sunday of the month: 16 players take 8 days, so the final is on a Sunday too, with the Monday for a deciding game.
 -- 17 to 32 players take 10 days, or 11. To skip a year or stop one: update public.tourney_calendar set live = false where key = 'summer';
--- The Christmas Tournament is not in here yet: its deck is only set up for 2026 (SEASON in data.js).
+-- Christmas works the same way in December: it starts between the 8th and the 14th, so even 32 players are done by the 24th. The Christmas deck
+-- is dealt everywhere from the 8th through the 25th (SEASON in data.js, and cocoa_time). 2026's was made by hand (section 10).
 create table if not exists public.tourney_calendar (
   key text primary key check (key ~ '^[a-z]+$'),
   name text not null,
@@ -362,7 +368,8 @@ alter table public.tourney_calendar enable row level security;
 revoke all on public.tourney_calendar from anon, authenticated;
 
 insert into public.tourney_calendar (key, name, trophy, deck, month, sunday, prizes)
-values ('summer', 'Summer Tournament', 'sun', 'space', 6, 2, '{"1": 25, "2": 15, "3": 10}'::jsonb)
+values ('summer', 'Summer Tournament', 'sun', 'space', 6, 2, '{"1": 25, "2": 15, "3": 10}'::jsonb),
+  ('xmas', 'Christmas Tournament', 'xmas', 'classic', 12, 2, '{"1": 25, "2": 15, "3": 10}'::jsonb)
 on conflict (key) do nothing;
 
 -- the nth Sunday of a month
