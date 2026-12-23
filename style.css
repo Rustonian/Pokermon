@@ -424,6 +424,7 @@ html[data-theme="felt"] { min-height: 100%; background:
 .opt.taken { opacity: .4; }
 .dpick, .dchip { border-left: 4px solid var(--cc, var(--line)); }
 .dpick.magic, .dchip.magic { --cc: var(--magic); } .dpick.brute, .dchip.brute { --cc: var(--brute); } .dpick.cunning, .dchip.cunning { --cc: var(--cunning); } .dpick.royal, .dchip.royal { --cc: var(--royal); }
+.twin { white-space: nowrap; } .twin .emo { width: 26px; height: 26px; vertical-align: middle; }
 .dcols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
 .dcol { min-width: 0; }
 .dcol .dteam { flex-direction: column; align-items: stretch; }
