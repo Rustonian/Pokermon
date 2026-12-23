@@ -1852,13 +1852,14 @@ revoke all on function public.chat_filter(text) from public, anon, authenticated
 
 -- keep the newest 500 messages and the newest 200 of everything else (drink orders, high scores), counted apart:
 -- until Dec 16 they shared one 500, and the Regulars' drinks pushed what people had said out of the Tavern.
--- Drink orders are erased for good once they're 15 minutes old. The app hides them at 10; the 5 spare minutes keep the
--- two halves of a round together until both are off the screen.
+-- Drink orders are erased for good once they're 15 minutes old. Every line fades from the app at 5 (Dec 23); the
+-- spare minutes keep the two halves of a round together until both are off the screen.
 create or replace function public.tavern_prune() returns void
 language sql security definer set search_path = public
 as $$
   delete from public.tavern where id in (
-    select id from (select id, kind = 'say' as said, row_number() over (partition by kind = 'say' order by id desc) as n from public.tavern) x
+    select id from (select id, kind = 'say' as said, row_number() over (partition by kind = 'say' order by id desc) as n from public.tavern
+      where data->>'pin' is distinct from 'true') x   -- a pinned message stays until it is unpinned (section 53)
     where n > case when said then 500 else 200 end)
     or (kind = 'beer' and created_at < now() - interval '15 minutes');
 $$;
@@ -1905,7 +1906,8 @@ begin
   t := public.chat_filter(t);
   at := public.tavern_mentions(t, me);
   insert into public.tavern (kind, user_id, name, body, data)
-  values ('say', me, nm, t, case when at is not null then jsonb_build_object('at', at) end) returning id into nid;
+  values ('say', me, nm, t, nullif(jsonb_strip_nulls(jsonb_build_object('at', at))
+    || coalesce(nullif(current_setting('motley.re', true), '')::jsonb, '{}'::jsonb), '{}'::jsonb)) returning id into nid;   -- motley.re: set by tavern_reply
   perform public.tavern_prune();
   return nid;
 end $$;
@@ -4219,15 +4221,18 @@ end $$;
 revoke all on function public.game_reply(uuid, text, bigint) from public, anon;
 grant execute on function public.game_reply(uuid, text, bigint) to authenticated;
 
+-- What it answers is written with the message itself (Dec 23), so a reply never shows in the main chat before it joins its thread
 create or replace function public.tavern_reply(p_text text, p_re bigint)
 returns bigint
 language plpgsql security definer set search_path = public
 as $$
-declare nid bigint;
+declare nid bigint; re jsonb;
 begin
+  select jsonb_build_object('re', jsonb_build_object('id', o.id, 'uid', o.user_id, 'name', o.name)) into re from public.tavern o where o.id = p_re and o.kind = 'say';
+  if re is null then raise exception 'That message is gone.'; end if;
+  perform set_config('motley.re', re::text, true);
   nid := public.tavern_say(p_text);
-  update public.tavern t set data = coalesce(t.data, '{}'::jsonb) || jsonb_build_object('re', jsonb_build_object('id', o.id, 'uid', o.user_id, 'name', o.name))
-    from public.tavern o where t.id = nid and o.id = p_re and o.kind = 'say' and o.id < nid;
+  perform set_config('motley.re', '', true);
   return nid;
 end $$;
 revoke all on function public.tavern_reply(text, bigint) from public, anon;
@@ -4527,3 +4532,18 @@ do $$ begin
     perform cron.schedule('tourney-calendar', '2-59/10 * * * *', 'select public.tourney_calendar_run()');
   end if;
 end $$;
+
+-- 53. Pinned Tavern messages (Ruston, Dec 23, 2026) ---------------------------------------------------------------------
+-- Tavern talk fades from the screen after a few minutes (app.js, "talk fades"). An admin can pin a message so it stays on top:
+-- data.pin is true. On the Tavern Keeper's word, which is pinned by itself while it is her latest, data.pin = false takes it down.
+create or replace function public.tavern_pin(p_id bigint, p_on boolean)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.chat_admins where user_id = auth.uid()) then raise exception 'Only an admin can do that.'; end if;
+  update public.tavern set data = coalesce(data, '{}'::jsonb) || jsonb_build_object('pin', coalesce(p_on, false)) where id = p_id and kind in ('say', 'keeper');
+  if not found then raise exception 'That message is gone.'; end if;
+end $$;
+revoke all on function public.tavern_pin(bigint, boolean) from public, anon;
+grant execute on function public.tavern_pin(bigint, boolean) to authenticated;
