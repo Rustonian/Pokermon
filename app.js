@@ -45,8 +45,8 @@
     if (curFelt() !== felt) applyTheme();
     if ((!app.mode || app.view) && !sheetOpen()) render();
   }
-  // The Sci-fi deck comes out on Christmas Day. Before that moment nothing about it shows, even if this build is already live.
-  const DECK_DAY = Date.parse('2026-12-01T00:00:00-06:00');
+  // The day the Sci-fi deck came out. Before it nothing about the deck shows.
+  const DECK_DAY = Date.parse('2026-12-01T00:00:00-06:00'); // open from the release on: it goes out the morning after the tournament ends (Ruston, Dec 23)
   const deckOut = () => Date.now() >= DECK_DAY;
   const walletMine = () => (signedIn() && shop.w && shop.uid === ACCT.uid() ? shop.w : null);
   const spaceGoal = () => { const w = walletMine(); return (w && w.space_goal) || 25; };
