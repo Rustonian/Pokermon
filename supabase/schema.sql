@@ -1033,7 +1033,7 @@ grant select on public.trophies to anon, authenticated;
 -- no insert/update/delete policies: only tourney_trophies() can hand out a trophy
 
 -- Thank-yous for playing (Dec 23, 2026): one for everyone who entered a tournament, whatever place they came in. Kept forever, like
--- the trophies above, but apart from them: they are for the Trophy Cabinet only, not the podium or the leaderboard.
+-- the trophies above, but apart from them: they never count for the podium. The leaderboard shows them too (Dec 23).
 create table if not exists public.keepsakes (
   tourney uuid not null references public.tourneys (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -1042,8 +1042,11 @@ create table if not exists public.keepsakes (
   primary key (tourney, user_id)
 );
 create index if not exists keepsakes_user on public.keepsakes (user_id);
-alter table public.keepsakes enable row level security;  -- no policies: read through player_profile() only
+alter table public.keepsakes enable row level security;
+drop policy if exists "keepsakes are public" on public.keepsakes;
+create policy "keepsakes are public" on public.keepsakes for select using (true);
 revoke all on public.keepsakes from anon, authenticated;
+grant select on public.keepsakes to anon, authenticated;
 
 -- The leaderboard's trophies (Dec 18, 2026), handed out by board_awards() (section 37) once a year or month is over.
 -- A year: gold, silver and bronze of that year's Chinese zodiac animal (2026 the horse). A month: one trophy, the
