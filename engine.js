@@ -282,6 +282,7 @@
   const MATCHUPS = [
     { k: 'ff', by: 'barbarian', ko: 'undead_barbarian' },                       // Family Feud
     { k: 'dj', by: 'siren', ko: 'pirate_gang', atk: 'Drowning Wave' },         // Davy Jones
+    { k: 'dj', by: 'kraken', ko: 'pirate_gang' },                               // Davy Jones too, with either attack
     { k: 'di', by: 'demi_god', ko: 'lightning_goddess' },                       // Daddy Issues
     { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
   ];
@@ -779,7 +780,8 @@
         warm: P.bench.filter(i => !P.chars[i].up).length,
         hl: (st.tally && st.tally[p].hl) || 0, sf: (st.tally && st.tally[p].sf) || 0, op: !!(st.tally && st.tally[p].op),
         ct: (st.tally && st.tally[p].ct) || 0, fz: (st.tally && st.tally[p].fz) || 0, cb: !!(st.tally && st.tally[p].cb),
-        ff: !!(st.tally && st.tally[p].ff), dj: !!(st.tally && st.tally[p].dj), di: !!(st.tally && st.tally[p].di), be: !!(st.tally && st.tally[p].be), bd: !!(st.tally && st.tally[p].bd) };
+        ff: !!(st.tally && st.tally[p].ff), dj: !!(st.tally && st.tally[p].dj), di: !!(st.tally && st.tally[p].di), be: !!(st.tally && st.tally[p].be), bd: !!(st.tally && st.tally[p].bd),
+        df: !!(st.tally && st.tally[p].df) };
     });
     const out = { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: (st.space ? SPACE : REGULAR).map(d => d.id).sort(), seats }; // Collector is the regular roster only
     if (st.space) { out.deck = 'space'; seats.forEach((s, p) => { s.b = spaceBadges(st, p); }); } // its own badges, none of the Classic ones
@@ -1117,7 +1119,7 @@
         t.energy = t.energy.filter(x => x !== c); st.discard.push(c);
         xv = { a: cardLabel(c) }; msg = `discards ${cardLabel(c)} from ${shortName(t)}`; break;
       }
-      case 'rage': T.rage += 20; msg = 'powers up: +20 damage this turn'; break;
+      case 'rage': T.rage += 20; if (T.rage >= 40 && st.tally) st.tally[p].df = true; msg = 'powers up: +20 damage this turn'; break; // (df: Double Fisting badge, two in one turn)
       case 'crystal': {
         if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
         const cards = [];
