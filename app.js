@@ -179,10 +179,10 @@
     return { m, n: keys.length, re: new RegExp('\\b(' + keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\b', 'g') }; })();
   // and in a Space Bar game, the Space Bar's names for the Activity cards
   const SWORDS = { m: Object.fromEntries(E.DATA.ACTIVITIES.map(a => [a.name, E.act({ space: true }, a.id).name])), re: new RegExp('\\b(' + E.DATA.ACTIVITIES.map(a => a.name).join('|') + ')\\b', 'g') };
-  // Settings > Activity cards (Ruston, Dec 22): someone who doesn't want to learn a second set of names can have the Classic
+  // Settings > How you play > Activity cards (Ruston, Dec 22): someone who doesn't want to learn a second set of names can have the Classic
   // Activity cards in Space Bar games too. Only this screen changes: the game, its rules and the other player's screen don't.
   // `app.view` puts every line of the game (log, pop-ups, recap, coin flips) through plainView, so nothing can be missed one by one.
-  const plainActs = () => store.get('pkm-acts') === 'classic';
+  const plainActs = () => pref('acts') === 1;
   const actDef = (v, k) => E.act(v && v.space && plainActs() ? null : v, k);
   const PWORDS = (() => { const m = Object.fromEntries(Object.entries(SWORDS.m).map(([k, x]) => [x, k])); return { m, re: new RegExp('\\b(' + Object.keys(m).join('|') + ')\\b', 'g') }; })();
   const PICONS = Object.fromEntries(E.DATA.ACTIVITIES.map(a => [E.act({ space: true }, a.id).icon, a.icon]));
@@ -196,14 +196,8 @@
     if (v.coins && v.coins.sets) o.coins = Object.assign({}, v.coins, { sets: v.coins.sets.map(x => Object.assign({}, x, { label: plainTxt(x.label) })) });
     return o;
   }
-  function setActs(k) {
-    store.set('pkm-acts', k);
-    if (app.view && app.rawView) { app.view = app.rawView; app.logPrev = app.view.log && app.view.log.slice(); render(); } // the same lines under other names are not news
-  }
-  function actsPicker(reg, after) {
-    if (!deckOut()) return '';
-    const b = (k, l, sub) => `<button class="opt ${plainActs() === (k === 'classic') ? 'on' : ''}" ${reg(() => { setActs(k); after(); })}>${l}<small>${sub}</small></button>`;
-    return `<p style="margin:14px 0 0">Activity cards in Sci-fi games</p><div class="themes decks">${b('deck', '🛸 Sci-fi', 'Wormhole, Power Pill')}${b('classic', 'Always Classic', 'Teleport Scroll, Rage Draught')}</div>`;
+  function actsChanged() {
+    if (app.view && app.rawView) { app.view = app.rawView; app.logPrev = app.view.log && app.view.log.slice(); } // the same lines under other names are not news
   }
   function xs(t) {
     if (app.view && app.view.space) return plainActs() ? t : String(t).replace(SWORDS.re, k => SWORDS.m[k]);
@@ -375,10 +369,12 @@
     const me = ACCT.uid();
     if (gifts.uid !== me) Object.assign(gifts, { uid: me, seen: null, ts: [], items: [], at: 0, busy: false });
     if (gifts.busy || (!force && Date.now() - gifts.at < 60000)) return;
-    gifts.busy = true; gifts.at = Date.now();
+    const started = gifts.at = Date.now(); gifts.busy = true;
     Promise.all([ACCT.giftsSeen(), ACCT.playerProfile(me), ACCT.itemsGiven().catch(() => null)]).then(([db, p, items]) => {
       if (gifts.uid !== me || ACCT.uid() !== me) return;
+      syncPrefs(me, db, started);
       const was = noticeKey(), mine = {};
+      for (const k of Object.keys(mine)) if (k.startsWith('set:')) delete mine[k]; // the settings have a copy of their own
       gifts.busy = false; if (items) gifts.items = items; gifts.ts = (p && p.trophies) || []; gifts.seen = Object.assign({}, mine, db);
       for (const k of Object.keys(mine)) if (!(k in db)) ACCT.giftSeen(k, mine[k]).catch(() => { });
       // The Arcade: a place lost, or held since before gifts, is noted without a gift. Winning it back is a gift again.
@@ -388,6 +384,31 @@
       store.set(giftStore(), gifts.seen);
       if (noticeKey() !== was && !app.mode && !app.page) render();
     }).catch(() => { if (gifts.uid === me) gifts.busy = false; }); // not reachable: tried again in a minute
+  }
+  // Game settings follow the account: one 'set:...' row each beside the gifts (gifts_seen holds 0 to 3). A change that has not
+  // been saved yet is listed in `todo` and wins over what the account says.
+  let prefAt = 0;
+  function savePrefs(p) { store.set('pkm-set', p); }
+  function setPref(k, n) {
+    const me = ACCT.uid() || null, was = prefs(), p = was.uid === me || !was.uid ? was : {};
+    savePrefs({ uid: me, v: Object.assign({}, p.v, { [k]: n }), todo: [...new Set([...(p.todo || []), k])] });
+    prefAt = Date.now(); pushPref(k);
+  }
+  function pushPref(k) {
+    const me = ACCT.uid(), n = pref(k); if (!signedIn() || !ACCT.giftSeen) return;
+    ACCT.giftSeen('set:' + k, n).then(() => {
+      if (gifts.uid === me && gifts.seen) gifts.seen['set:' + k] = n;
+      const p = prefs(); if (p.uid === me && pref(k) === n) savePrefs(Object.assign({}, p, { todo: (p.todo || []).filter(x => x !== k) }));
+    }, () => { }); // tried again at the next load
+  }
+  function syncPrefs(me, db, from) {
+    if (from < prefAt) return; // changed here while the account's copy was on its way
+    const p = prefs(), own = p.uid === me || !p.uid, todo = own ? p.todo || [] : [], v = {};
+    for (const g of Object.keys(db)) if (g.startsWith('set:')) v[g.slice(4)] = db[g];
+    for (const k of todo) v[k] = (p.v || {})[k] || 0;
+    const was = JSON.stringify(Object.entries(own && p.v || {}).filter(x => x[1]).sort());
+    savePrefs({ uid: me, v, todo }); todo.forEach(pushPref);
+    if (app.mode && app.view && JSON.stringify(Object.entries(v).filter(x => x[1]).sort()) !== was) { actsChanged(); render(); } // opened straight into a game
   }
   setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') loadGifts(); }, 60000);
   // what is still wrapped, in the order it opens: a thank-you (coal, and then the good ones), the Sci-fi deck and its theme, then trophies, oldest first
@@ -403,14 +424,23 @@
     const g = giftsDue()[0]; if (!g) return render();
     if (g.thanks) showThanksGift(g); else if (g.deck) showDeckGift(); else if (g.felt) showFeltGift(g.felt); else showTrophyGift(g);
   }
-  // The Christmas Tournament's row goes once this player has looked at the final bracket (Ruston, Dec 23). Kept with the gifts,
-  // so it holds on every device; before those have loaded it waits in this device's copy, which loadGifts() saves.
-  const bracketKey = t => 'bracket:' + (t.slug || t.id);
-  const bracketSeen = t => signedIn() && [gifts.uid === ACCT.uid() && gifts.seen, store.get(giftStore())].some(s => s && s[bracketKey(t)] != null);
-  function sawBracket(t) {
-    if (!signedIn() || t.status !== 'done' || bracketSeen(t)) return;
-    if (giftsOk()) giftSeen(bracketKey(t), 1); else store.set(giftStore(), Object.assign({}, store.get(giftStore()), { [bracketKey(t)]: 1 }));
+  // When the Christmas Tournament is over its row makes way for a box that congratulates the three winners, until the player clears it
+  // (Ruston, Dec 23). Kept with the gifts, so clearing holds on every device; before those have loaded, and for a visitor who isn't
+  // signed in, it is kept in this device's copy, which loadGifts() saves to the account.
+  const winKey = t => 'winners:' + (t.slug || t.id), winStore = () => signedIn() ? giftStore() : 'pkm-gifts-guest';
+  const winCleared = t => [signedIn() && gifts.uid === ACCT.uid() && gifts.seen, store.get(winStore())].some(s => s && s[winKey(t)] != null);
+  function clearWinners(t) {
+    if (giftsOk()) giftSeen(winKey(t), 1); else store.set(winStore(), Object.assign({}, store.get(winStore()), { [winKey(t)]: 1 }));
+    render();
   }
+  function winnersBox(t) {
+    const top = (t.podium || []).slice().sort((a, b) => a.place - b.place).slice(0, 3);
+    if (!top.length || winCleared(t) || (t.ended_at && Date.now() - Date.parse(t.ended_at) > WIN_DAYS * 864e5)) return '';
+    return `<div class="nwin"><div class="nwhead"><strong>🎉 Congrats to the winners!</strong><small>🎄 ${esc(t.name)}</small></div>
+      <div class="nwpod">${top.map(y => `<div class="nwp p${y.place}"><span class="nwt">${trophyIcon(t.trophy, y.place)}</span><b${y.name.length > 11 ? ' class="long"' : ''}>${esc(y.name)}</b><small>${['Champion', 'Runner-up', 'Third place'][y.place - 1]}</small></div>`).join('')}</div>
+      <div class="nwbtns"><button class="link" ${on(openTourney)}>See the final bracket</button><button class="nwclear" ${on(() => clearWinners(t))}>Clear</button></div></div>`;
+  }
+  const WIN_DAYS = 14; // for anyone who never clears it
   document.addEventListener('click', e => { if (!e.target.closest('[data-replay]')) return;
     ACCT.tarpitReplay().then(() => { closeSheet(); if (app.mode) leave(); setPage(null); gifts.uid = null; loadGifts(true); render(); toast('Wrapped up again. Look in the notice box.'); }, err => toast(err.message)); });
   // locks the Sci-fi deck and the Space Bar again, or hands them over as if the 25th ranked game was just played (tarpit_scifi)
@@ -482,7 +512,7 @@
   const giftSvg = `<svg class="ngift" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="23" rx="3" fill="#2c8a56"/><rect x="4" y="14" width="40" height="9" rx="2.5" fill="#37a267"/>
     <path d="M21 14h6v30h-6z" fill="#f6c945"/><path d="M24 14C15 14 9 10 12 5.5c3-4 10 1 12 8.5 2-7.5 9-12.5 12-8.5 3 4.5-3 8.5-12 8.5z" fill="none" stroke="#f6c945" stroke-width="3.2" stroke-linejoin="round"/></svg>`;
   const nrow = (cls, tile, title, sub, tag, go) => `<button class="nrow ${cls}" ${on(go)}><span class="xtile">${tile}</span><span class="xtxt"><strong>${title}</strong><small>${sub}</small>${tag ? `<em>${tag}</em>` : ''}</span></button>`;
-  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join() + '|' + (tour.data && bracketSeen(tour.data) ? 1 : 0);
+  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join() + '|' + (tour.data && winCleared(tour.data) ? 1 : 0);
   function noticeBox() {
     loadGifts();
     const n = giftsDue().length, rows = [];
@@ -1368,7 +1398,7 @@
   function openCloud(row) {
     if (app.mode) leave();
     app.mode = 'cloud'; app.code = row.code; app.seat = row.host === ACCT.uid() ? 0 : 1; app.page = null;
-    app.prev = null; app.seenEvent = null; app.seenCoin = null; app.seenPick = null; app.seenPeek = null; app.peek = null; app.logPrev = null; app.cues = []; app.ready = false; app.box = null;
+    app.prev = null; app.seenEvent = null; app.seenCoin = null; app.seenPick = null; app.seenPeek = null; app.peek = null; app.logPrev = null; app.cues = []; app.ready = false; app.box = null; endHold();
     cloud.id = row.id; cloud.queue = []; cloud.dirty = false;
     history.replaceState(null, '', location.pathname + '?game=' + row.id);
     closeSheet(); setStatus('');
@@ -1807,8 +1837,7 @@
     if (!ACCT.enabled) return '';
     loadTourney();
     const t = tour.data; if (!t) return '';
-    if (t.status === 'done' && t.ended_at && Date.now() - Date.parse(t.ended_at) > 3 * 864e5) return ''; // three days after it ends, the row goes
-    if (t.status === 'done' && bracketSeen(t)) return ''; // or as soon as the final bracket has been looked at
+    if (t.status === 'done') return winnersBox(t);
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
     let tile, sub, tag;
@@ -1821,10 +1850,6 @@
       tile = `<b>${t.entries.length}</b><i>OF ${t.size}</i>`;
       sub = inIt ? 'You are in' : t.entries.length >= t.size ? 'Full' : 'Join now';
       tag = 'Starts the moment the bracket is full';
-    } else if (t.status === 'done') {
-      tile = '<b>🏆</b><i>DONE</i>';
-      sub = `Champion: ${esc(t.champion_name || '')}`;
-      tag = 'See the final bracket';
     } else {
       const n = t.day1 ? daysTo(t, t.day1) * -1 + 1 : 0;
       tile = n >= 1 ? `<b>${n}</b><i>DAY</i>` : '<b>🎄</b><i>LIVE</i>';
@@ -1958,7 +1983,6 @@
     const t = tour.data, me = ACCT.uid();
     const back = signedIn() ? '' : `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
-    sawBracket(t);
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>
@@ -2028,9 +2052,9 @@
   // the computer makes one move at a time, with a pause so you can follow along
   function scheduleCpu() {
     clearTimeout(app.cpuTm);
-    if (!cpuDue() || app.box || app.peek || app.coin || app.wait || app.dealing) return;
+    if (!cpuDue() || app.box || app.hold || app.peek || app.coin || app.wait || app.dealing) return;
     app.cpuTm = setTimeout(() => {
-      if (!cpuDue() || app.box || app.peek || app.coin || app.wait || app.dealing) return;
+      if (!cpuDue() || app.box || app.hold || app.peek || app.coin || app.wait || app.dealing) return;
       const st = app.state;
       let err = E.apply(st, 1, AI.next(st, 1));
       if (err) err = E.apply(st, 1, { type: 'endTurn' });
@@ -2529,7 +2553,11 @@
     renderOverlay(v);
     if (app.dealNow) { app.dealNow = false; flyIn(v, ids, true); } else flyIn(v, newIds);
     if (app.cues.length && !app.coin) { SFX.cues(app.cues); app.cues = []; } // wait for a coin flip to finish, like the hits do
-    if (app.hits && !app.coin) { playHits(app.hits); app.hits = null; }
+    if (app.hits && !app.coin) {
+      playHits(app.hits);
+      if (app.hold) { clearTimeout(app.holdTm); app.holdTm = setTimeout(() => { endHold(); if (app.mode && app.view) { renderOverlay(app.view); scheduleAutoEnd(); scheduleCpu(); } }, 1300 + 200 * app.hits.length); }
+      app.hits = null;
+    }
     if (drag && drag.active) markTargets();
     scheduleAutoEnd(); scheduleCpu();
   }
@@ -2610,16 +2638,27 @@
   // ---------- overlays: turn start and "what just happened" ----------
   function onEvent(v, ev) {
     if (ev.type === 'activity') { if (app.mode !== 'local' && ev.by !== v.me) toast(`${ev.icon || ''} ${ev.lines[0]}`); return; }
-    app.box = ev; app.hits = (ev.hits || []).slice();
-    clearTimeout(app.boxTm);
+    app.hits = (ev.hits || []).slice(); clearTimeout(app.boxTm);
+    if (pref('recap')) { // Settings: no attack box. The headline goes by as a small note while the hits land, and then comes the Draw pop-up
+      app.box = null; app.hold = ev; toast(`${ev.icon || '⚔️'} ${ev.lines[0] || ''} ${hitSum(ev)}`); return;
+    }
+    app.box = ev;
     // the player who made the move doesn't need to dismiss their own news
     if (app.mode !== 'local' && ev.by === v.me) app.boxTm = setTimeout(() => { if (app.box === ev) { app.box = null; render(); } }, 4500);
+  }
+  const hitSum = ev => { const n = (ev.hits || []).reduce((s, h) => s + h.amt, 0); return n ? n + ' damage.' : 'No damage.'; };
+  function endHold() { clearTimeout(app.holdTm); app.hold = null; }
+  // the moves listed on the turn pop-up. Short: there was no attack box, so the attack's line says what it did as well
+  function recapLines(v) {
+    const ev = v.event, l = v.t.recap || [];
+    return !pref('recap') || !ev || ev.type !== 'attack' || ev.by === v.me ? l : l.map((x, i) => i === l.lastIndexOf(ev.lines[0]) ? `${x} ${hitSum(ev)}` : x);
   }
   function overlayClick(k) {
     if (k === 'coin') { clearTimeout(app.coinTm); app.coin = null; render(); }
     else if (k === 'pick') { clearTimeout(app.pickTm); app.pick = null; render(); }
     else if (k === 'peek') { app.peek = null; render(); }
     else if (k === 'dismiss') { clearTimeout(app.boxTm); app.box = null; render(); }
+    else if (k === 'log') showLog();
     else if (k === 'draw') act({ type: 'draw' });
     else if (k === 'ready') {
       const v = app.view, n = v.players[v.me].hand.length + v.players[v.me].acts.length;
@@ -2667,19 +2706,21 @@
       html = `<div class="turnbox">${v.space ? '<div class="evwho">🛸 The Sci-fi deck</div>' : ''}<div class="big">Ready to battle?</div>
         <div class="evline">${v.turn === v.me && app.mode !== 'local' ? 'You go first.' : esc(first) + ' goes first.'}</div>
         <button class="btn bigbtn" data-ov="ready">${app.mode === 'local' ? esc(first) + ' is ready' : 'Ready!'}</button></div>`;
-    } else if (v && app.dealing) {
+    } else if (v && (app.dealing || app.hold)) {
       key = '';
     } else if (v && needsDraw(v)) {
       const P = v.players[v.me], full = P.hand.length >= E.HAND_LIMIT, empty = !v.deckCount && !v.discard.length;
+      const did = recapLines(v), list = did.length && pref('recap') !== 2;
       key = 'turn' + v.turnNo + ':' + v.me + ':' + v.seq;
       html = `<div class="turnbox"><div class="big">${app.mode === 'local' ? esc(P.name) + "'s turn" : "It's your turn!"}</div>
-        ${(v.t.recap || []).length ? `<div class="recap"><div class="evwho">What ${esc(v.players[1 - v.me].name)} did</div>${v.t.recap.map(l => `<div class="evline${isSay(l) ? ' say' : ''}">${esc(l)}</div>`).join('')}</div>` : ''}
-        ${(v.t.notes || []).length && (v.t.recap || []).length ? '<div class="evwho" style="margin-top:10px">Start of your turn</div>' : ''}
+        ${list ? `<div class="recap"><div class="evwho">What ${esc(v.players[1 - v.me].name)} did</div>${did.map(l => `<div class="evline${isSay(l) ? ' say' : ''}">${esc(l)}</div>`).join('')}</div>` : ''}
+        ${(v.t.notes || []).length && list ? '<div class="evwho" style="margin-top:10px">Start of your turn</div>' : ''}
         ${(v.t.notes || []).map(l => `<div class="evline">${esc(l)}</div>`).join('')}
         ${v.turnNo === 1 ? `<div class="evline">You go first, so you can't attack this turn. Attach a card, then end your turn.</div>` : ''}
         ${v.turnNo > E.TURN_LIMIT - 10 ? `<div class="evline warn">Turn ${v.turnNo} of ${E.TURN_LIMIT}. The game ends after turn ${E.TURN_LIMIT}: most Players left wins, then most HP.</div>` : ''}
         ${full ? `<div class="evline warn">Your hand is full (${E.HAND_LIMIT}/${E.HAND_LIMIT}), so you don't draw this turn. Play some cards!</div>` : empty ? `<div class="evline">There are no cards left to draw.</div>` : ''}
-        <button class="btn bigbtn" data-ov="draw">${full || empty ? 'Start turn' : 'Draw'}</button></div>`;
+        <button class="btn bigbtn" data-ov="draw">${full || empty ? 'Start turn' : 'Draw'}</button>
+        ${did.length && !list ? '<button class="link whatdid" data-ov="log">What happened?</button>' : ''}</div>`;
     }
     const o = $('#overlay');
     if (key === app.ovKey) return;
@@ -2707,7 +2748,7 @@
   }
   function pcEl(owner, iid) { return document.querySelector(`[data-drop="pc:${owner}:${iid}"]`); }
   function playHits(hits) {
-    const ev = app.box;
+    const ev = app.box || app.hold;
     if (ev && ev.src) { const s = pcEl(ev.by, ev.src); if (s && s.animate) s.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 350 }); }
     hits.forEach((h, i) => {
       SFX.play(h.amt >= 50 ? 'bigHit' : 'hit', { delay: 0.25 + i * 0.2 });
@@ -2777,6 +2818,12 @@
   }
 
   // ---------- playing cards ----------
+  // Game settings (Dec 23): how this player likes to play. Each is 0, 1 or 2, and 0 is how the game works for everyone who never
+  // looks. Kept on this device in 'pkm-set' and copied to the account by setPref(). The poker table reads the same copy.
+  // sort: off, by suit, by number. attach: never ask, face cards and Aces, always. end: ask when an attack or a card is left,
+  // only when a card is left, never. recap: full, short, off. acts: the Sci-fi deck's own Activity cards, or always the Classic ones.
+  function prefs() { try { return JSON.parse(localStorage.getItem('pkm-set')) || {}; } catch (e) { return {}; } }
+  function pref(k) { return (prefs().v || {})[k] || 0; }
   // What can this playing card do on this Player right now?
   function cardOptions(v, c, iid) {
     const P = v.players[v.me], ch = P.chars[iid], out = [];
@@ -2819,6 +2866,11 @@
     const v = app.view, P = v.players[v.me];
     const opts = cardOptions(v, c, iid);
     if (!opts.length) return;
+    const ask = pref('attach');
+    if (opts.length === 1 && (ask === 2 || (ask === 1 && ['J', 'Q', 'K', 'A', 'JK'].includes(c.r)))) { // Settings: ask before attaching
+      if (await choose(`Attach ${E.cardLabel(c)} to ${E.def(P.chars[iid]).name}?`, [{ label: 'Attach it', sub: opts[0].sub, value: true }])) runCardAction(opts[0].value);
+      return;
+    }
     if (opts.length === 1) return runCardAction(opts[0].value);
     const a = await choose(`${E.cardLabel(c)} on ${E.def(P.chars[iid]).name}`, opts);
     if (a) runCardAction(a);
@@ -2909,6 +2961,7 @@
   // Your hand shows in whatever order you dragged it into. The order lives on this device only;
   // new cards join at the right-hand end.
   function handOrder(key, list) {
+    if (autoSorted(key)) { const s = sortHand(list); app.order[key] = s.map(c => c.id); return s; } // switched off later, the hand stays as it is
     const o = app.order[key] = (app.order[key] || []).filter(id => list.some(c => c.id === id));
     list.forEach(c => { if (!o.includes(c.id)) o.push(c.id); });
     return [...list].sort((a, b) => o.indexOf(a.id) - o.indexOf(b.id));
@@ -2919,8 +2972,12 @@
   // It only sets the order once: cards drawn later still join at the right, and you can still drag cards around.
   const SUIT_ORDER = 'DCHSJ';
   function bySuit(list) { return [...list].sort((a, b) => SUIT_ORDER.indexOf(a.s) - SUIT_ORDER.indexOf(b.s) || E.cardValue(a) - E.cardValue(b)); }
+  function byNumber(list) { return [...list].sort((a, b) => (a.r === 'JK') - (b.r === 'JK') || E.cardValue(a) - E.cardValue(b) || SUIT_ORDER.indexOf(a.s) - SUIT_ORDER.indexOf(b.s)); }
+  // Settings: the hand keeps itself sorted, new cards included. Only the playing cards; Activity cards stay where you put them.
+  function autoSorted(key) { return !!pref('sort') && /:h$/.test(key); }
+  function sortHand(list) { return pref('sort') === 2 ? byNumber(list) : bySuit(list); }
   function sortBtn(list) {
-    if (list.length < 3) return '';
+    if (list.length < 3 || pref('sort')) return '';
     const sorted = bySuit(list);
     if (sorted.every((c, i) => c === list[i])) return '<button class="hsort" disabled>Sort</button>';
     return `<button class="hsort" aria-label="Sort your cards by suit" ${on(() => { app.order[app.view.me + ':h'] = sorted.map(c => c.id); render(); })}>Sort</button>`;
@@ -2938,6 +2995,7 @@
   }
   // where in the hand would the dragged card land? (null when the pointer isn't over the hand)
   function handSlot(x, y) {
+    if (drag.kind === 'card' && pref('sort')) return null; // the hand sorts itself
     const at = document.elementFromPoint(x, y);
     if (!at || !at.closest('.tray')) return null;
     const self = document.querySelector(`.hand [data-drag="${drag.kind}:${drag.id}"]`); if (!self) return null;
@@ -3189,8 +3247,9 @@
   async function confirmEnd() {
     const v = app.view, P = v.players[v.me], t = v.t;
     const skipAttack = attackReady(v), skipPlay = !t.playUsed && P.hand.length > 0;
-    if (skipAttack || skipPlay) {
-      const ok = await choose(skipAttack ? 'End your turn without attacking?' : 'End your turn without attaching a card?', [{ label: 'End turn', value: true }]);
+    const ask = pref('end');
+    if (ask === 2 ? false : ask === 1 ? skipPlay : skipAttack || skipPlay) {
+      const ok = await choose(skipAttack && ask !== 1 ? 'End your turn without attacking?' : 'End your turn without attaching a card?', [{ label: 'End turn', value: true }]);
       if (!ok) return;
     }
     act({ type: 'endTurn' });
@@ -5434,7 +5493,7 @@
         app.rematchOk = true; try { rematch(); } finally { app.rematchOk = false; }
       });
     }
-    app.box = null; app.prev = null;
+    app.box = null; endHold(); app.prev = null;
     if (app.mode === 'local' || app.mode === 'cpu') { app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, app.mode === 'cpu' && app.xmasTest ? true : app.state.space ? false : null, app.state.space ? 'space' : null); refreshSolo(); return; } // a Christmas test game's rematch is one too
     const old = app.state.meta, last = app.mode === 'cloud' ? lastResult(app.state) : null;
     app.state = freshGame([app.state.players[0].name, app.state.players[1].name], app.state.teams, null, app.mode === 'cloud' && cloud.row ? cloud.row.deck : null); // the same deck again
@@ -5450,7 +5509,7 @@
     app.coin = null; app.seenCoin = null; app.pick = null; app.seenPick = null; app.seenPeek = null; app.peek = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     chatSync();
-    app.box = null; app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
+    app.box = null; endHold(); app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
     history.replaceState(null, '', location.pathname); closeSheet(); render();
   }
 
@@ -6095,10 +6154,17 @@
     const inGame = !!app.mode, redo = () => { if (!app.mode) render(); showSettings(); };
     openSheet(`<h3>⚙️ Settings</h3>
       ${signedIn() ? `<p class="step">Notices</p><div class="sets">${setRow('Emails', 'Challenges and tournament news', myEmails(), toggleEmails)}${pushRow()}</div>` : ''}
+      <p class="step">How you play</p>
+      <div class="sets">
+        ${setPick('Turn recap', ['Pop-ups show their attack, then everything else they did', 'No attack pop-up. The Draw pop-up lists what they did', 'Only the Draw pop-up. The rest is in the game log'], 'recap', ['Full', 'Short', 'Off'])}
+        ${setPick('Auto sort my hand', ['New cards join at the right. Drag them where you like', 'Keeps your cards in suits, low to high', 'Keeps your cards low to high'], 'sort', ['Off', 'By suit', 'By number'])}
+        ${setPick('Ask before attaching', ['Drop a card on a Player and it is attached', 'Asks first when you drop a Jack, Queen, King or Ace', 'Asks first every time you drop a card on a Player'], 'attach', ['Off', 'Face + Ace', 'Always'])}
+        ${setPick('Ask before ending turn', ['Asks if you can still attack or attach a card', 'Asks only if you can still attach a card', 'End turn always ends it right away'], 'end', ['On', 'Card left', 'Off'])}
+        ${deckOut() ? setPick('Activity cards in Sci-fi games', ['The Sci-fi deck\'s own names, like Wormhole and Power Pill', 'The names you know, like Teleport Scroll and Rage Draught'], 'acts', ['Sci-fi', 'Always Classic']) : ''}
+      </div>
       <p class="step">Look and sound</p>
       ${SFX.supported ? `<div class="sets">${setRow('Sound', 'Cards, hits, coin flips and chat', !SFX.muted(), () => { SFX.setMuted(!SFX.muted()); showSettings(); })}</div>` : ''}
       ${lookPicker(son, redo)}
-      ${actsPicker(son, redo)}
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
@@ -6125,6 +6191,12 @@
   function setRow(name, note, isOn, fn, word) {
     const end = word ? `<span class="setword">${word}</span>` : `<span class="tog${isOn ? ' on' : ''}"><i></i></span><span class="setword">${isOn ? 'On' : 'Off'}</span>`;
     return `<button type="button" class="setrow" ${word ? '' : `role="switch" aria-checked="${!!isOn}"`} ${fn ? son(fn) : 'disabled'}><span class="settxt"><b>${name}</b><small>${note}</small></span>${end}</button>`;
+  }
+  // a game setting with a few choices: the note under the name says what the picked one does
+  function setPick(name, notes, k, words) {
+    const n = pref(k);
+    return `<div class="setpick" role="group" aria-label="${name}"><span class="settxt"><b>${name}</b><small>${notes[n]}</small></span><div class="segs">${words.map((w, i) =>
+      `<button type="button" class="${i === n ? 'on' : ''}" aria-pressed="${i === n}" ${son(() => { if (i === n) return; setPref(k, i); if (k === 'acts') actsChanged(); if (app.mode && app.view) render(); showSettings(); })}>${w}</button>`).join('')}</div></div>`;
   }
   function togglePush(btn, after) {
     const want = PUSH.state() !== 'on';
@@ -6673,6 +6745,7 @@
       ['🚫', '<b>No more Jokers.</b> New games are dealt from a plain deck of 52.'],
       ['🏆', "<b>Two leaderboards.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1. The year's top three win trophies, and from January each month's top player wins one too."],
       ['🛡️', '<b>Your You page.</b> Tap up to three trophies to show on the leaderboard, the deck your challenges start on, and your theme. The felts are now green, red, blue and black.'],
+      ['⚙️', '<b>Play it your way.</b> Settings can now sort your hand for you, ask before you attach a card, turn off the turn recap, and keep the Classic Activity cards in Sci-fi games.'],
     ].map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the Sci-fi deck</button>
@@ -6762,7 +6835,7 @@
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
   ACCT.onChange = () => {
     if (ACCT.linkError && ACCT.ready && !app.linkShown) { app.linkShown = true; setTimeout(() => toast(ACCT.linkError), 400); }
-    if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); PUSH.sync(); }
+    if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); PUSH.sync(); loadGifts(); } // loaded on any page, since the game settings come with the gifts
     else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
     tour.at = 0;
     if (phoneLocked()) { render(); if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); } return; }

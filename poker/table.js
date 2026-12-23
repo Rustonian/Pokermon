@@ -435,7 +435,7 @@
   // ---- from app.js: moves ----
   function pcEl(owner, iid) { return document.querySelector(`[data-drop="pc:${owner}:${iid}"]`); }
   function playHits(hits) {
-    const ev = app.box;
+    const ev = app.box || app.hold;
     if (ev && ev.src) { const s = pcEl(ev.by, ev.src); if (s && s.animate) s.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 350 }); }
     hits.forEach((h, i) => {
       SFX.play(h.amt >= 50 ? 'bigHit' : 'hit', { delay: 0.25 + i * 0.2 });
@@ -485,6 +485,12 @@
   }
   // ---- from app.js: hand ----
   // ---------- playing cards ----------
+  // Game settings (Dec 23): how this player likes to play. Each is 0, 1 or 2, and 0 is how the game works for everyone who never
+  // looks. Kept on this device in 'pkm-set' and copied to the account by setPref(). The poker table reads the same copy.
+  // sort: off, by suit, by number. attach: never ask, face cards and Aces, always. end: ask when an attack or a card is left,
+  // only when a card is left, never. recap: full, short, off. acts: the Sci-fi deck's own Activity cards, or always the Classic ones.
+  function prefs() { try { return JSON.parse(localStorage.getItem('pkm-set')) || {}; } catch (e) { return {}; } }
+  function pref(k) { return (prefs().v || {})[k] || 0; }
   // What can this playing card do on this Player right now?
   function cardOptions(v, c, iid) {
     const P = v.players[v.me], ch = P.chars[iid], out = [];
@@ -527,6 +533,11 @@
     const v = app.view, P = v.players[v.me];
     const opts = cardOptions(v, c, iid);
     if (!opts.length) return;
+    const ask = pref('attach');
+    if (opts.length === 1 && (ask === 2 || (ask === 1 && ['J', 'Q', 'K', 'A', 'JK'].includes(c.r)))) { // Settings: ask before attaching
+      if (await choose(`Attach ${E.cardLabel(c)} to ${E.def(P.chars[iid]).name}?`, [{ label: 'Attach it', sub: opts[0].sub, value: true }])) runCardAction(opts[0].value);
+      return;
+    }
     if (opts.length === 1) return runCardAction(opts[0].value);
     const a = await choose(`${E.cardLabel(c)} on ${E.def(P.chars[iid]).name}`, opts);
     if (a) runCardAction(a);
@@ -617,6 +628,7 @@
   // Your hand shows in whatever order you dragged it into. The order lives on this device only;
   // new cards join at the right-hand end.
   function handOrder(key, list) {
+    if (autoSorted(key)) { const s = sortHand(list); app.order[key] = s.map(c => c.id); return s; } // switched off later, the hand stays as it is
     const o = app.order[key] = (app.order[key] || []).filter(id => list.some(c => c.id === id));
     list.forEach(c => { if (!o.includes(c.id)) o.push(c.id); });
     return [...list].sort((a, b) => o.indexOf(a.id) - o.indexOf(b.id));
@@ -627,8 +639,12 @@
   // It only sets the order once: cards drawn later still join at the right, and you can still drag cards around.
   const SUIT_ORDER = 'DCHSJ';
   function bySuit(list) { return [...list].sort((a, b) => SUIT_ORDER.indexOf(a.s) - SUIT_ORDER.indexOf(b.s) || E.cardValue(a) - E.cardValue(b)); }
+  function byNumber(list) { return [...list].sort((a, b) => (a.r === 'JK') - (b.r === 'JK') || E.cardValue(a) - E.cardValue(b) || SUIT_ORDER.indexOf(a.s) - SUIT_ORDER.indexOf(b.s)); }
+  // Settings: the hand keeps itself sorted, new cards included. Only the playing cards; Activity cards stay where you put them.
+  function autoSorted(key) { return !!pref('sort') && /:h$/.test(key); }
+  function sortHand(list) { return pref('sort') === 2 ? byNumber(list) : bySuit(list); }
   function sortBtn(list) {
-    if (list.length < 3) return '';
+    if (list.length < 3 || pref('sort')) return '';
     const sorted = bySuit(list);
     if (sorted.every((c, i) => c === list[i])) return '<button class="hsort" disabled>Sort</button>';
     return `<button class="hsort" aria-label="Sort your cards by suit" ${on(() => { app.order[app.view.me + ':h'] = sorted.map(c => c.id); render(); })}>Sort</button>`;
@@ -646,6 +662,7 @@
   }
   // where in the hand would the dragged card land? (null when the pointer isn't over the hand)
   function handSlot(x, y) {
+    if (drag.kind === 'card' && pref('sort')) return null; // the hand sorts itself
     const at = document.elementFromPoint(x, y);
     if (!at || !at.closest('.tray')) return null;
     const self = document.querySelector(`.hand [data-drag="${drag.kind}:${drag.id}"]`); if (!self) return null;
@@ -786,8 +803,9 @@
   async function confirmEnd() {
     const v = app.view, P = v.players[v.me], t = v.t;
     const skipAttack = attackReady(v), skipPlay = !t.playUsed && P.hand.length > 0;
-    if (skipAttack || skipPlay) {
-      const ok = await choose(skipAttack ? 'End your turn without attacking?' : 'End your turn without attaching a card?', [{ label: 'End turn', value: true }]);
+    const ask = pref('end');
+    if (ask === 2 ? false : ask === 1 ? skipPlay : skipAttack || skipPlay) {
+      const ok = await choose(skipAttack && ask !== 1 ? 'End your turn without attacking?' : 'End your turn without attaching a card?', [{ label: 'End turn', value: true }]);
       if (!ok) return;
     }
     act({ type: 'endTurn' });
