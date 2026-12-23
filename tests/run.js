@@ -483,6 +483,8 @@ function badges(start) {
   { const x = pos('barbarian', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!x.T.ff, 'badge: Family Feud', 'marked against an Elf'); }
   { const x = pos('siren', 'pirate_gang', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Drowning Wave') }, tails); ok(x.O.ko.includes(x.foe.iid) && x.T.dj === true, 'badge: Davy Jones', 'Drowning Wave sinking the Pirate Gang was not marked'); }
   { const x = pos('siren', 'pirate_gang', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Siren Song') }, tails); ok(!x.T.dj, 'badge: Davy Jones', 'marked for Siren Song'); }
+  for (const i of [0, 1]) { const x = pos('kraken', 'pirate_gang', 0, 10); const e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.dj === true, 'badge: Davy Jones', `the Kraken's attack ${i} sinking the Pirate Gang was not marked: ${e}`); }
+  { const x = pos('kraken', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(!x.T.dj, 'badge: Davy Jones', 'marked for the Kraken against an Elf'); }
   { const x = pos('demi_god', 'lightning_goddess', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Hammer Punch') }, tails); ok(x.O.ko.includes(x.foe.iid) && x.T.di === true, 'badge: Daddy Issues', 'Demi God knocking out Zeus was not marked'); }
   { const x = pos('elf', 'minotaur'); const b = x.O.chars[x.O.bench[0]]; b.cid = 'cyclops'; b.dmg = E.def(b).hp - 10;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Moonlit Arrow'), target: b.iid }, tails); ok(!e && x.O.ko.includes(b.iid) && x.T.be === true, 'badge: Bullseye', 'Moonlit Arrow on a Bench Cyclops was not marked: ' + e); }

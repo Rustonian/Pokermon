@@ -282,6 +282,7 @@
   const MATCHUPS = [
     { k: 'ff', by: 'barbarian', ko: 'undead_barbarian' },                       // Family Feud
     { k: 'dj', by: 'siren', ko: 'pirate_gang', atk: 'Drowning Wave' },         // Davy Jones
+    { k: 'dj', by: 'kraken', ko: 'pirate_gang' },                               // Davy Jones too, with either attack
     { k: 'di', by: 'demi_god', ko: 'lightning_goddess' },                       // Daddy Issues
     { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
   ];

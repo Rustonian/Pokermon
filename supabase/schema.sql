@@ -581,7 +581,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   underdog           win a ranked game against a player 10 or more places above you on the leaderboard (as it stood before the game)
 --   grandmaster        be #1 on the leaderboard after a ranked game
 --   family_feud, davy_jones, daddy_issues, bullseye, black_death   character matchups (win or lose): Barbarian knocks out
---                      the Undead Barbarian; Siren's Drowning Wave knocks out the Pirate Gang; Demi God knocks out Zeus; Elf's
+--                      the Undead Barbarian; Siren's Drowning Wave or the Kraken knocks out the Pirate Gang; Demi God knocks out Zeus; Elf's
 --                      Moonlit Arrow knocks out a Cyclops on the Bench; Street Rat's Plague knocks out the Jolly King (the hit or its infection)
 --   cleared_the_bar    beat every Tavern Regular (friendlies, so not from award_badges: see regular_wins in section 21)
 --   martyr             win a game in which one of your attacks knocked out an opposing Player and your own attacker with it
@@ -664,7 +664,7 @@ begin
       'fz', least(greatest(coalesce((x->>'fz')::int, 0), 0), 99),     -- coin flips lost, Loaded Coin aside (Against the Odds)
       'cb', coalesce((x->>'cb')::boolean, false),                     -- down to one Player while the other side had 3 or more (Comeback Kid)
       'ff', coalesce((x->>'ff')::boolean, false),                     -- character matchups: Barbarian knocked out the Undead Barbarian (Family Feud)
-      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave knocked out the Pirate Gang (Davy Jones)
+      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave or the Kraken knocked out the Pirate Gang (Davy Jones)
       'di', coalesce((x->>'di')::boolean, false),                     -- Demi God knocked out Zeus (Daddy Issues)
       'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
       'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)

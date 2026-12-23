@@ -5591,7 +5591,7 @@
     { id: 'cleared_the_bar', icon: '🍻', name: 'Cleared the Bar', how: 'Beat every Tavern Regular at least once (forfeits don\'t count)' },
     { id: 'family_feud', icon: '🪓', name: 'Family Feud', how: 'Knock out the Undead Barbarian with your Barbarian' },
     { id: 'black_death', icon: '☠️', name: 'Black Death', how: "Knock out the Jolly King with Street Rat's Plague, on the hit or by its infection" },
-    { id: 'davy_jones', icon: '🌊', name: 'Davy Jones', how: "Sink the Pirate Gang with Siren's Drowning Wave" },
+    { id: 'davy_jones', icon: '🌊', name: 'Davy Jones', how: "Sink the Pirate Gang with your Kraken or Siren's Drowning Wave" },
     { id: 'daddy_issues', icon: '🌩️', name: 'Daddy Issues', how: 'Knock out Zeus with your Demi God' },
     { id: 'bullseye', icon: '🏹', name: 'Bullseye', how: "Knock out a Cyclops on the Bench with the Elf's Moonlit Arrow" },
     { id: 'martyr', icon: '🕊️', name: 'Martyr', how: 'Win a game where your attacker knocked out a Player and itself in one attack' },
