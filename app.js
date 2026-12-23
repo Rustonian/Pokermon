@@ -513,7 +513,7 @@
     if (n) rows.push(nrow('gift', giftSvg, n === 1 ? 'You have a gift' : `You have ${n} gifts`, 'Tap to open', '', openGift));
     for (const x of newsDue()) rows.push(nrow('', x.ico, x.title, x.line, '', x.show));
     const t = tourneyRow(); if (t) rows.push(t);
-    return rows.length ? `<div class="gsec tsec"><div class="nbox${holiday() ? ' xmas' : ''}">${rows.join('')}</div></div>` : '';
+    return rows.length ? `<div class="gsec tsec">${rows.map(r => `<div class="nbox${holiday() ? ' xmas' : ''}">${r}</div>`).join('')}</div>` : ''; // each one a button of its own (Ruston, Dec 23)
   }
   // ---------- Games tab: the signed-in home screen ----------
   // A small title bar (name and coins), one New duel button, the tournament, then your games sorted into
