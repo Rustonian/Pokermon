@@ -37,6 +37,7 @@ function versions() {
   ok(vs.length > 0 && new Set(vs).size === 1, 'versions', 'index.html has mixed ?v= numbers: ' + [...new Set(vs)].join(', '));
   const emo = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var V = '(\d+)'/) || [])[1];
   ok(emo === vs[0], 'versions', `emoji.js V is ${emo}, index.html is ${vs[0]}`);
+  const pok = [...fs.readFileSync(path.join(ROOT, 'poker/index.html'), 'utf8').matchAll(/\?v=(\d+)/g)].map(m => m[1]); ok(pok.length && pok.every(x => x === vs[0]), 'versions', `poker/index.html is ${[...new Set(pok)].join(', ')}, index.html is ${vs[0]}`);
   let vj = null; try { vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).v; } catch (e) { }
   ok(String(vj) === vs[0], 'versions', `version.json is ${vj}, index.html is ${vs[0]}`);
   const map = JSON.parse((fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var MAP = (\{.*?\});/) || [0, '{}'])[1]);

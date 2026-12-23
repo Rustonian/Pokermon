@@ -328,6 +328,13 @@
   A.tourneyWatch = async (slug, match) => { const { data, error } = await sb.rpc('tourney_watch', { p_slug: slug, p_match: match }); if (error) fail(/tourney_watch/i.test(error.message || '') ? 'Watching matches is not open yet. Try again later.' : error); return data || null; };
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
   A.tourneyLeave = async slug => { const { error } = await sb.rpc('tourney_leave', { p_slug: slug }); if (error) fail(error); };
+  // Motley Poker (section 38 of schema.sql, a hidden feature): the open tables, and opening one. The table itself is the page /poker/
+  A.pokerList = async () => { const { data, error } = await sb.rpc('poker_list'); if (error) fail(error); return data || []; };
+  A.pokerOpen = async (size, regulars) => {
+    const { data, error } = await sb.functions.invoke('poker-table', { body: { act: 'open', size, regulars } });
+    if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (e) { } throw new Error(m || "Can't reach the server. Check your connection."); }
+    return data;
+  };
   A.tourneySweep = async () => { const { data, error } = await sb.rpc('tourney_sweep'); if (error) fail(error); return data || 0; };
 
   // Playtest feedback: anyone can send a note, signed in or not. Only admins can read them (A.adminFeedback).

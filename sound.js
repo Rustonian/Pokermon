@@ -170,6 +170,16 @@
         knock(land, 500, 0.12); tone(land + 0.09, 1750 * p, 0.08, { gain: 0.04, attack: 0.001 });
       }
     },
+    // the poker table (poker/): a coin dropped on the others, a small heap of them settling, a clock ticking, a hand thrown in
+    chip(t, o) { // dull and short, coin on coin: no ringing
+      const p = (o && o.pitch) || rnd(0.9, 1.12);
+      noise(t, 0.022, { f: 3000 * p, q: 1.4, gain: 0.3, attack: 0.001 });
+      tone(t, 1240 * p, 0.07, { gain: 0.09, attack: 0.001 }); tone(t, 1910 * p, 0.045, { gain: 0.05, attack: 0.001 });
+      knock(t + 0.004, 420 * p, 0.07);
+    },
+    heap(t) { for (let i = 0; i < 7; i++) S.chip(t + i * 0.035 + rnd(0, 0.02), { pitch: rnd(0.8, 1.2) }); tone(t, 130, 0.12, { to: 70, gain: 0.2, attack: 0.002 }); },
+    tock(t, o) { knock(t, o && o.n % 2 ? 620 : 820, 0.16); },
+    fold(t) { noise(t, 0.16, { f: 3000, to: 1200, q: 0.6, gain: 0.2, attack: 0.02 }); S.place(t + 0.13); },
     // battle
     // tomatoes (looks only, see app.js)
     toss(t) { noise(t, 0.24, { f: 700, to: 2600, q: 1.3, gain: 0.22, attack: 0.09 }); },
@@ -259,7 +269,7 @@
   };
 
   // volume of each sound, balanced so the card sounds sit under the hits and chimes
-  const TRIM = { toss: 2, splat: 1.6, deal: 1.7, slide: 3, whoosh: 2.5, coin: 1.5, revive: 1.4, heal: 1.2, poison: 2.6, burn: 1.6, infect: 2.6, curse: 1.3, sleep: 3.2, dazzle: 1.4, lose: 1.5 };
+  const TRIM = { toss: 2, splat: 1.6, deal: 1.7, slide: 3, whoosh: 2.5, coin: 1.5, chip: 1.3, heap: 1.1, tock: 1.4, fold: 1.4, revive: 1.4, heal: 1.2, poison: 2.6, burn: 1.6, infect: 2.6, curse: 1.3, sleep: 3.2, dazzle: 1.4, lose: 1.5 };
   function play(name, o) {
     if (muted) return;
     init();
