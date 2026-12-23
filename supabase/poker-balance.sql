@@ -1,4 +1,4 @@
--- Motley52: monthly and yearly leaderboards. Made by tools/schema-diff.py against main. Apply before the site goes out.
+-- Motley52: monthly and yearly leaderboards, and what each player has read and unwrapped. Made by tools/schema-diff.py against main. Apply before the site goes out.
 -- 4. Read-only views the game uses --------------------------------------------
 -- The leaderboard runs by the calendar (Dec 18, 2026): `leaderboard` is this year's board and clears on Jan 1,
 -- `leaderboard_month` (section 34) is this month's and clears on the 1st. A ranked game belongs to the month and year it
@@ -232,3 +232,26 @@ do $$ begin
     perform cron.schedule('board-awards', '*/15 * * * *', 'select public.board_awards()');
   end if;
 end $$;
+
+-- 50. The notice box: what each player has unwrapped and read (Dec 22, 2026) --------------------------------------------
+-- One row per gift: a trophy ('cup:...', 'board:...', 'arcade:...') or a piece of news ('news:...'). place is the
+-- trophy's place when it was shown (0: an Arcade place since lost). Written by the game (loadGifts and giftSeen in app.js) and
+-- worth nothing: trophies are handed out elsewhere.
+create table if not exists public.gifts_seen (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  gift text not null check (char_length(gift) between 1 and 80),
+  place smallint not null default 1 check (place between 0 and 3),
+  primary key (user_id, gift)
+);
+
+alter table public.gifts_seen enable row level security;
+
+drop policy if exists "your own gifts" on public.gifts_seen;
+
+drop policy if exists "your own gifts" on public.gifts_seen;
+
+create policy "your own gifts" on public.gifts_seen for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+revoke all on public.gifts_seen from anon, authenticated;
+
+grant select, insert, update on public.gifts_seen to authenticated;

@@ -3881,3 +3881,19 @@ begin
 end $$;
 revoke all on function public.admin_feedback_read(bigint, timestamptz) from public, anon;
 grant execute on function public.admin_feedback_read(bigint, timestamptz) to authenticated;
+
+-- 50. The notice box: what each player has unwrapped and read (Dec 22, 2026) --------------------------------------------
+-- One row per gift: a trophy ('cup:...', 'board:...', 'arcade:...') or a piece of news ('news:...'). place is the
+-- trophy's place when it was shown (0: an Arcade place since lost). Written by the game (loadGifts and giftSeen in app.js) and
+-- worth nothing: trophies are handed out elsewhere.
+create table if not exists public.gifts_seen (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  gift text not null check (char_length(gift) between 1 and 80),
+  place smallint not null default 1 check (place between 0 and 3),
+  primary key (user_id, gift)
+);
+alter table public.gifts_seen enable row level security;
+drop policy if exists "your own gifts" on public.gifts_seen;
+create policy "your own gifts" on public.gifts_seen for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on public.gifts_seen from anon, authenticated;
+grant select, insert, update on public.gifts_seen to authenticated;

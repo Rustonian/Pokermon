@@ -202,6 +202,9 @@
     if (error) fail(error);
     return data || null;
   };
+  // what this account has unwrapped and read, { key: place } (gifts_seen, section 50 of schema.sql)
+  A.giftsSeen = async () => { const { data, error } = await sb.from('gifts_seen').select('gift, place').eq('user_id', A.uid()); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.gift, r.place])); };
+  A.giftSeen = async (gift, place) => { const { error } = await sb.from('gifts_seen').upsert({ user_id: A.uid(), gift, place }); if (error) fail(error); };
   A.history = async id => {
     const { data, error } = await sb.from('match_list').select('game_id, played_at, turns, winner, loser, winner_name, loser_name')
       .or(`winner.eq.${id},loser.eq.${id}`).order('played_at', { ascending: false }).limit(50);

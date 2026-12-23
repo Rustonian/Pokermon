@@ -211,6 +211,87 @@
     </div>`;
   }
 
+  // ---------- gifts (gift.js) ----------
+  // Everything a player has to unwrap waits in the notice box on the Games tab (noticeBox) until they tap it; nothing opens by
+  // itself (Ruston, Dec 22, 2026). For now that is every trophy they win. The database hands a trophy over the moment it is won;
+  // this is only the unwrapping.
+  // gifts.seen: what has been opened, { key: place }, from gifts_seen (section 50 of schema.sql) so it holds on every device,
+  // with a copy on this one in case a save fails. null until loaded: nothing shows before that.
+  const gifts = { uid: null, seen: null, ts: [], at: 0, busy: false };
+  const GIFTS_FROM = Date.parse('2026-12-23T00:00:00-06:00'); // trophies from before this were never wrapped
+  const giftId = g => trophyKey(g) + g.place;
+  const giftStore = () => 'pkm-gifts-' + ACCT.uid();
+  const giftsOk = () => !!window.MOTLEY_GIFT && signedIn() && gifts.uid === ACCT.uid() && !!gifts.seen;
+  // An Arcade trophy is only held while the score stands, so its key is the machine and the place last shown is remembered.
+  const trophyKey = y => y.held ? 'arcade:' + y.kind : y.board ? 'board:' + y.board : `cup:${y.kind}:${y.at || ''}`;
+  function giftSeen(key, place) {
+    if (!giftsOk() || gifts.seen[key] === place) return;
+    gifts.seen[key] = place; store.set(giftStore(), gifts.seen);
+    ACCT.giftSeen(key, place).catch(() => { }); // tried again at the next load
+  }
+  function loadGifts(force) {
+    if (!window.MOTLEY_GIFT || !signedIn() || !ACCT.giftsSeen) return;
+    const me = ACCT.uid();
+    if (gifts.uid !== me) Object.assign(gifts, { uid: me, seen: null, ts: [], at: 0, busy: false });
+    if (gifts.busy || (!force && Date.now() - gifts.at < 60000)) return;
+    gifts.busy = true; gifts.at = Date.now();
+    Promise.all([ACCT.giftsSeen(), ACCT.playerProfile(me)]).then(([db, p]) => {
+      if (gifts.uid !== me || ACCT.uid() !== me) return;
+      const was = noticeKey(), mine = Object.assign({}, store.get(giftStore()), gifts.seen);
+      gifts.busy = false; gifts.ts = (p && p.trophies) || []; gifts.seen = Object.assign({}, mine, db);
+      for (const k of Object.keys(mine)) if (!(k in db)) ACCT.giftSeen(k, mine[k]).catch(() => { });
+      // The Arcade: a place lost, or held since before gifts, is noted without a gift. Winning it back is a gift again.
+      const held = gifts.ts.filter(y => y.held), has = held.map(trophyKey);
+      for (const k of Object.keys(gifts.seen)) if (k.startsWith('arcade:') && gifts.seen[k] && !has.includes(k)) giftSeen(k, 0);
+      for (const y of held) { const last = gifts.seen[trophyKey(y)] || 0; if (last ? y.place > last : !(Date.parse(y.at) >= GIFTS_FROM)) giftSeen(trophyKey(y), y.place); }
+      store.set(giftStore(), gifts.seen);
+      if (noticeKey() !== was && !app.mode && !app.page) render();
+    }).catch(() => { if (gifts.uid === me) gifts.busy = false; }); // not reachable: tried again in a minute
+  }
+  setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') loadGifts(); }, 60000);
+  // what is still wrapped, oldest first
+  function giftsDue() {
+    if (!giftsOk()) return [];
+    const open = y => { const last = gifts.seen[trophyKey(y)]; return y.held ? !last || y.place < last : last == null && Date.parse(y.at) >= GIFTS_FROM; };
+    return gifts.ts.filter(open).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  }
+  function openGift() {
+    const g = giftsDue()[0]; if (!g) return render();
+    showTrophyGift(g);
+  }
+  const giftDone = () => { if (!app.mode) render(); };
+  // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
+  const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
+  function showTrophyGift(y) {
+    const xmas = y.kind === 'xmas', n = y.place - 1, month = y.board && String(y.board).includes('-');
+    const won = y.held ? ['High score!', 'Second best score!', 'Third best score!'][n] : month ? 'Player of the month!'
+      : y.board ? ['Champion of the year!', 'Runner-up of the year!', 'Third in the year!'][n] : [xmas ? 'Christmas Champion!' : 'Champion!', 'Runner-up!', 'Third place!'][n];
+    const more = nextGift(giftsDue().length - 1);
+    window.MOTLEY_GIFT.show({
+      look: 'pine', title: 'A gift for a victor', sub: y.held ? 'Thou hast earned this one in the Arcade.' : y.board ? 'Thou hast earned this one on the leaderboard.' : `Thou hast earned this one in the ${esc(y.name || 'tournament')}.`,
+      prize: trophyIcon(y.kind, y.place), won,
+      text: `${esc(trophyTip(y))}. ${y.held ? 'The trophy stands in your Trophy Cabinet for as long as your score holds.' : 'The trophy stands in your Trophy Cabinet for all to see.'}`,
+      buttons: more.concat([['See my Trophy Cabinet', more.length ? 'alt' : '', () => { you.tab = 'stats'; navGo('you'); }], ['Huzzah!', 'alt', giftDone]]),
+      play: (n, o) => SFX.play(n, o),
+      onOpen: () => { giftSeen(trophyKey(y), y.place); },
+      onLater: giftDone, // still wrapped: it stays in the box
+    });
+  }
+  // ---------- the notice box ----------
+  // One box near the top of the Games tab for whatever is going on: gifts to unwrap, news, tournaments. A row for each, and
+  // no box at all when there is nothing.
+  const giftSvg = `<svg class="ngift" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="23" rx="3" fill="#2c8a56"/><rect x="4" y="14" width="40" height="9" rx="2.5" fill="#37a267"/>
+    <path d="M21 14h6v30h-6z" fill="#f6c945"/><path d="M24 14C15 14 9 10 12 5.5c3-4 10 1 12 8.5 2-7.5 9-12.5 12-8.5 3 4.5-3 8.5-12 8.5z" fill="none" stroke="#f6c945" stroke-width="3.2" stroke-linejoin="round"/></svg>`;
+  const nrow = (cls, tile, title, sub, tag, go) => `<button class="nrow ${cls}" ${on(go)}><span class="xtile">${tile}</span><span class="xtxt"><strong>${title}</strong><small>${sub}</small>${tag ? `<em>${tag}</em>` : ''}</span></button>`;
+  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join();
+  function noticeBox() {
+    loadGifts();
+    const n = giftsDue().length, rows = [];
+    if (n) rows.push(nrow('gift', giftSvg, n === 1 ? 'You have a gift' : `You have ${n} gifts`, 'Tap to open', '', openGift));
+    for (const x of newsDue()) rows.push(nrow('', x.ico, x.title, x.line, '', x.show));
+    const t = tourneyRow(); if (t) rows.push(t);
+    return rows.length ? `<div class="gsec tsec"><div class="nbox${holiday() ? ' xmas' : ''}">${rows.join('')}</div></div>` : '';
+  }
   // ---------- Games tab: the signed-in home screen ----------
   // A small title bar (name and coins), one New duel button, the tournament, then your games sorted into
   // what needs you, what is waiting on them, what you sent, what has gone quiet and what is finished.
@@ -298,9 +379,9 @@
     $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
       <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
       <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
-      ${dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
+      ${dk ? noticeBox() : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
-      ${!dk && tourneyBtn() ? `<div class="gsec tsec">${tourneyBtn()}</div>` : ''}
+      ${dk ? '' : noticeBox()}
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
       ${gSection('Needs you', G.needs)}
       ${gSection('Waiting on them', G.theirs)}
@@ -1329,14 +1410,14 @@
     openGame(id);
   }
   function gamesHtml() {
-    if (!signedIn()) { const t = tourneyBtn(); return t ? `<div class="games"><h4>Games</h4>${t}</div>` : ''; }
+    if (!signedIn()) return noticeBox();
     loadGames();
     const list = (cloud.list || []).filter(g => !isChal(g) || chalOpen(g)); // an expired challenge just drops off
-    const tb = tourneyBtn();
-    if (!list.length) return tb ? `<div class="games"><h4>Games</h4>${tb}</div>` : '';
+    const tb = noticeBox();
+    if (!list.length) return tb;
     const rank = g => chalIn(g) ? 0 : myMove(g) ? 1 : g.status === 'active' ? 2 : g.status === 'over' ? 4 : 3;
     const rows = list.slice().sort((a, b) => rank(a) - rank(b));
-    return `<div class="games"><h4>Games</h4>${tb}${rows.map(g => {
+    return `${tb}<div class="games"><h4>Games</h4>${rows.map(g => {
       const seat = gameSeat(g), opp = seat ? g.host_name : g.guest_name, mine = myMove(g);
       if (chalIn(g)) return `<div class="opt on chal">⚔️ ${esc(g.host_name)} challenged you
         <small>${modeName(g.teams)} · ${ago(g.created_at)} · ${chalExpires(g)}</small>
@@ -1523,10 +1604,11 @@
   }
   // the home screen button: a red Christmas card with a tile on the left (days to go, today's day of the bracket,
   // or the tree once it is over)
-  function tourneyBtn() {
+  function tourneyRow() {
     if (!ACCT.enabled) return '';
     loadTourney();
     const t = tour.data; if (!t) return '';
+    if (t.status === 'done' && t.ended_at && Date.now() - Date.parse(t.ended_at) > 3 * 864e5) return ''; // three days after it ends, the row goes
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
     let tile, sub, tag;
@@ -1549,7 +1631,7 @@
       sub = live ? (notYet(live) ? `Your next match: ${esc(tourDay(t, live.day))}, ${hourText(t.open_hour)}` : `Your match is ready: ${esc(matchName(live.id).toLowerCase())}`) : inIt ? 'Waiting for your next match' : 'The bracket is live';
       tag = t.daily ? `Matches ${hourText(t.open_hour)} to ${tourToday(t) || hourText(t.close_hour || 24)} ${tzName(t)}` : '';
     }
-    return `<button class="btn alt xmasbtn xcard" ${on(openTourney)}><span class="xtile">${tile}</span><span class="xtxt"><strong>🎄 ${esc(t.name)}</strong><small>${sub}</small>${tag ? `<em>${esc(tag)}</em>` : ''}</span></button>`;
+    return nrow('', tile, `🎄 ${esc(t.name)}`, sub, esc(tag), openTourney);
   }
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
@@ -6033,27 +6115,30 @@
   }
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
-  // For the next update: replace the list, with new ids that start with the date. Each notice opens on its own, in this order,
-  // until its button is pressed: the poker hands alone come first (Ruston, Dec 22). Remembered per device and account.
+  // Each piece of news is a notice of its own in the notice box, one at a time, in this order, until its Got it is pressed
+  // (Ruston, Dec 22 and 23): the rule updates (poker hands) stand alone and come first. For the next update: replace the list,
+  // with new ids that start with the date.
   const NEWS = [
-    { id: '2026-12-25-poker', show: () => showPokerNews() },
-    { id: '2026-12-25-update', show: () => showNews() },
+    { id: '2026-12-25-poker', ico: '📜', title: 'Rule Updates!', line: 'Poker hands are here. Tap to read', show: () => showPokerNews() },
+    { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'Balanced Players, no more Jokers and more', show: () => showNews() },
   ];
-  const newsKey = () => 'pkm-news-' + ACCT.user.id;
-  const newsHeld = () => { const v = store.get(newsKey()); return Array.isArray(v) ? v : []; }; // the older What's new saved one name here
-  const newsRead = id => { if (signedIn()) store.set(newsKey(), [...new Set(newsHeld().concat(id))].filter(x => NEWS.some(n => n.id === x))); };
-  const newsDue = () => NEWS.find(n => !newsHeld().includes(n.id) && !joinedAfter(n.id)); // never to someone who joined after it went out
+  function newsDue() {
+    if (!giftsOk()) return [];
+    const n = NEWS.find(x => gifts.seen['news:' + x.id] == null && !joinedAfter(x.id)); // never to someone who joined after it went out
+    return n ? [n] : [];
+  }
+  const newsRead = id => { giftSeen('news:' + id, 1); if (!app.mode) render(); };
   // the poker hands, and nothing else: what they do attached, and what they do from your hand
   function showPokerNews() {
     const mc = c => `<i class="mc${/[♥♦]/.test(c) ? ' r' : ''}">${c}</i>`, row = (cs, name, what) => `<div class="pkrow"><span class="pkc">${cs.split(' ').map(mc).join('')}</span><b>${name}</b><em>${what}</em></div>`;
     const dmg = k => '+' + E.pokerOf(k), draw = n => `draw ${n}`;
-    openSheet(`<div class="detail news pknews"><h3>🃏 Poker hands</h3><p>There are now two ways to use them.</p>
+    openSheet(`<div class="detail news pknews"><h3>📜 Rule Updates!</h3><p>Poker hands now count, in two ways.</p>
       <h4 class="rhead">1. Attach them to hit harder</h4><p>When the cards attached to a Player make a poker hand, its attacks do extra damage.</p>
       ${row('8♣ 8♥', 'Pair', dmg('pair'))}${row('5♣ 6♦ 7♠', 'Run of 3', dmg('run'))}${row('9♣ 9♦ 9♠', 'Three of a kind', dmg('trips'))}${row('5♠ 6♠ 7♠', 'Suited run of 3', dmg('sflush'))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', dmg('quads'))}
       <p class="muted">Only the best hand on that Player counts. A Player holding one shows 🃏 on its card.</p>
       <h4 class="rhead">2. Trade them in for new cards</h4><p>Once per turn, tap <b>Draw</b> to swap a poker hand you are holding for new cards.</p>
       ${row('8♣ 8♥', 'Pair', draw(1))}${row('5♣ 6♦ 7♠', 'Straight', draw(1))}${row('2♦ 8♦ K♦', 'Flush', draw(1))}${row('9♣ 9♦ 9♠', 'Three of a kind', draw(2))}${row('5♠ 6♠ 7♠', 'Straight flush', draw(2))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', draw(3))}
-      <button class="btn" ${son(() => { newsRead(NEWS[0].id); closeSheet(); maybeNews(); })}>Got it</button></div>`); // tapped away, not acknowledged: it opens again next time
+      <button class="btn" ${son(() => { newsRead(NEWS[0].id); closeSheet(); })}>Got it</button></div>`); // tapped away, not acknowledged: it stays in the notice box
   }
   function showNews() {
     const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
@@ -6121,9 +6206,8 @@
         return showWelcomeTour();
       }
       if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
-      if (giftDue()) return claimGift(); // then the news, if there is any
-      if (app.page) return;
-      const n = newsDue(); if (n) n.show();
+      if (window.MOTLEY_GIFT && MOTLEY_GIFT.isOpen()) return;
+      if (giftDue()) claimGift();
     }, tries ? 1500 : 700);
   }
   // account state changed (signed in or out, username set): refresh the home screen, keeping anything typed
