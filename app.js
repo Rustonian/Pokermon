@@ -217,6 +217,10 @@
     const h = hostedTiles(); if (h) rows.push(h);
     return rows.length ? `<div class="gsec tsec"><div class="nbox${holiday() ? ' xmas' : ''}">${rows.join('')}</div></div>` : '';
   }
+  function showDeckCards(k) {
+    if (k === 'space') return showSpaceCards();
+    openSheet(`<div class="detail"><h3>${holiday() ? '🎄 The Christmas deck' : 'The Classic Tavern deck'}</h3>${rosterHtml(false, false)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+  }
   function showSpaceCards(back) {
     openSheet(`<div class="detail"><h3>🛸 The Space Bar deck</h3>${rosterHtml(false, true)}<button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
   }
@@ -287,6 +291,8 @@
     if (Date.now() - suppressClick < 80) return;
     const tg = e.target.closest('#tip [data-go]'); // "Think you can beat it?" under an Arcade trophy's score
     if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
+    const tl = e.target.closest('#tip [data-lib]'); // "See the cards" under a deck
+    if (tl) { const k = tl.dataset.lib; hideTip(); showDeckCards(k); return; }
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
@@ -306,12 +312,13 @@
     t.textContent = el.dataset.tip; t.classList.remove('hidden'); tipFor = el; tipTap = !!timed;
     // an Arcade trophy, tapped: the score, and a way to that machine (a hover tip can't be reached, so it stays words only)
     const go = !!(timed && el.dataset.go && arcadeOk());
-    t.classList.toggle('golink', go);
+    t.classList.toggle('golink', go || !!(timed && el.dataset.lib));
     if (go) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.go = el.dataset.go; b.textContent = el.dataset.gotext || 'Play it'; t.appendChild(b); }
+    if (timed && el.dataset.lib) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.lib = el.dataset.lib; b.textContent = 'See the cards'; t.appendChild(b); }
     const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
     t.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
     t.style.top = (r.bottom + h + 14 > window.innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
-    clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, go ? 8000 : 5000);
+    clearTimeout(tipTm); if (timed) tipTm = setTimeout(hideTip, go || el.dataset.lib ? 8000 : 5000);
   }
   function hideTip() { const t = $('#tip'); if (t) t.classList.add('hidden'); tipFor = null; clearTimeout(tipTm); }
   document.addEventListener('mouseover', e => { const ab = e.target.closest && e.target.closest(TIPS); if (ab && ab !== tipFor) showTip(ab); });
@@ -6032,7 +6039,18 @@
   function cabinetHtml(p) {
     const ts = p.trophies || [];
     return `<p class="step">Trophy Cabinet</p>
-      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}`;
+      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
+      ${decksHtml(p)}`;
+  }
+  // The decks a player owns, on a shelf of their own under the trophies (Ruston, Dec 22): icons with no words, a tap says what it is.
+  // Only here, never on the leaderboard. Every deck so far is everyone's; when one has to be earned or minted, ask who owns it here.
+  function decksHtml(p) {
+    if (p.regular || isReg(p.id)) return '';
+    const has = p.badges || {}, ds = [{ key: 'classic', name: 'The Classic Tavern deck', n: E.REGULAR.length, kind: 'fantasy', list: BADGES }];
+    if (deckOut()) ds.push({ key: 'space', name: 'The Space Bar deck', n: E.SPACE.length, kind: 'sci-fi', list: SPACE_BADGES });
+    return `<p class="step">Decks</p><div class="tros decksh">${ds.map(d => {
+      const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
+      return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}" data-lib="${d.key}">${art('deck-' + d.key, d.name)}</span>`; }).join('')}</div>`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
