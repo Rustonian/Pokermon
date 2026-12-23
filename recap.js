@@ -22,21 +22,7 @@
     'Pull your stools in close. There was blood on my good rug today.',
     'Another day, another broken table. Let me tell you who broke it.',
   ];
-  // a player-hosted tournament (section 36 of schema.sql) gets two lines, only once that feature is open to everyone:
-  // when it is posted (hosted: 'new') and when it is won (hosted: 'done')
-  const MODES = { random: 'Classic', pick: 'Pick 5', pick3: 'Pick 3', wild: 'Hearts are wild' };
-  function hostedTell(d) {
-    const who = p => (p && p.id ? `[[${p.name}|${p.id}]]` : p ? p.name : 'nobody'), name = `"${d.name || 'a tournament'}"`;
-    const base = { head: d.name || 'Tournament', matches: [], stats: [], gone: '', notice: '', next: [], crown: '' };
-    if (d.hosted === 'new') {
-      const day = d.start ? new Date(d.start + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'soon';
-      return Object.assign(base, { head: 'A new tournament', intro: `Hear ye! ${who(d.host)} is hosting ${name}: ${MODES[d.teams] || 'Classic'}, ${d.deck === 'space' ? 'the Sci-fi deck, ' : ''}${d.format === 'single' ? 'single' : 'double'} elimination, ${d.fee} coin${d.fee === 1 ? '' : 's'} to enter. It starts ${day}. Find it under Ranks, Tournaments.` });
-    }
-    const pay = (d.payouts || []).filter(p => p.place > 1).map(p => `${who(p)} ${p.coins}`).join(', ');
-    const first = (d.payouts || []).find(p => p.place === 1);
-    return Object.assign(base, { head: 'A champion', intro: `${name} is over.`, crown: `${who(d.champion)} wins ${name}${first ? ` and takes ${first.coins} coins` : ''}.${pay ? ` Also paid: ${pay}.` : ''}` });
-  }
-  // ---- the leaderboard: a month or a year is over (board_awards() in section 37 of schema.sql)
+  // ---- the leaderboard: a month or a year is over (board_awards() in section 34 of schema.sql)
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const ANIMALS = ['Rat', 'Ox', 'Tiger', 'Rabbit', 'Dragon', 'Snake', 'Horse', 'Goat', 'Monkey', 'Rooster', 'Dog', 'Pig'];
   const BOARD_INTRO = [
@@ -73,7 +59,6 @@
   }
   function tell(d, E) {
     if (d && d.type === 'board') return tellBoard(d);
-    if (d && d.hosted) return hostedTell(d);
     const who = p => (p && p.id ? `[[${p.name}|${p.id}]]` : p ? p.name : 'nobody');
     const mins = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'under a minute' : m === 1 ? 'a minute' : m < 90 ? m + ' minutes' : (Math.round(m / 6) / 10) + ' hours'; };
     const all = (d.matches || []).map(m => read(m, E)), real = all.filter(m => !m.bye);

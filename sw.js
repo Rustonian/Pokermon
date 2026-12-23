@@ -23,21 +23,19 @@ self.addEventListener('push', function (e) {
   try { d = e.data ? e.data.json() : {}; } catch (err) { }
   var tomato = d.k === 'tomato'; // someone threw a tomato (tomato-push): its own notification, and the app icon number stays as it is
   var mention = d.k === 'mention'; // someone @mentioned this player in the Tavern (mention-push)
-  var tourney = d.k === 'tourney'; // a hosted tournament's notice (tourney-notice): opens its match, or its page (d.s, the slug)
-  var tag = mention ? 'tavern-mention' : tourney ? 'tourney-' + (d.s || '') : (tomato ? 'tomato-' : 'game-') + (d.g || 'motley52');
+  var tag = mention ? 'tavern-mention' : (tomato ? 'tomato-' : 'game-') + (d.g || 'motley52');
   var scope = self.registration.scope;
   var opts = {
     body: d.b || "'Tis thy turn.", tag: tag, renotify: true,
     icon: scope + 'icons/icon-192.png', badge: scope + 'icons/badge-96.png',
-    data: { url: scope + (mention ? '?tavern=1' : d.g ? '?game=' + d.g : tourney && d.s ? '?tourney=' + encodeURIComponent(d.s) : ''), game: d.g || null, tavern: mention, tourney: tourney ? d.s || null : null },
+    data: { url: scope + (mention ? '?tavern=1' : d.g ? '?game=' + d.g : ''), game: d.g || null, tavern: mention },
   };
   e.waitUntil(self.registration.showNotification(d.t || 'Motley52', opts).then(function () {
-    if (tourney) return null; // stays up even with the game on screen; the app icon number is left alone
     return Promise.all([tomato || mention ? null : setBadge(+d.n || 0), windows().then(function (list) {
       // the game is on screen right now: tell it, and take the notification straight back down
       var open = list.filter(function (c) { return c.visibilityState === 'visible'; });
       if (!open.length) return;
-      open.forEach(function (c) { c.postMessage({ type: mention ? 'mention' : tomato ? 'tomato' : 'turn', game: d.g || null, from: d.f || null, missile: !!d.m }); });
+      open.forEach(function (c) { c.postMessage({ type: mention ? 'mention' : tomato ? 'tomato' : 'turn', game: d.g || null, from: d.f || null }); });
       return self.registration.getNotifications({ tag: tag }).then(function (ns) { ns.forEach(function (n) { n.close(); }); });
     })]);
   }));
@@ -50,7 +48,7 @@ self.addEventListener('notificationclick', function (e) {
   e.waitUntil(windows().then(function (list) {
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      if (c.focus) { c.postMessage({ type: 'open', game: data.game || null, tavern: !!data.tavern, tourney: data.tourney || null, url: url }); return c.focus(); }
+      if (c.focus) { c.postMessage({ type: 'open', game: data.game || null, tavern: !!data.tavern, url: url }); return c.focus(); }
     }
     return self.clients.openWindow(url);
   }));

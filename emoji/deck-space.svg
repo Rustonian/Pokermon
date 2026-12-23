@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-<g transform="rotate(-9 26 20)"><rect x="13" y="4" width="28" height="36" rx="3.5" fill="#fbf8f1" stroke="#cfc7b6"/><text x="16" y="15" font-family="Georgia,serif" font-weight="700" font-size="10" fill="#d02a34">K♦</text></g>
-<g transform="rotate(7 34 20)"><rect x="18" y="3" width="28" height="36" rx="3.5" fill="#6a2cc8" stroke="#fbf8f1" stroke-width="2"/><path d="M22 7h20v12H22z" fill="#8fd8ff" opacity=".28"/></g>
-<path d="M47 21l7-4.5v37L47 61z" fill="#140e42"/><path d="M10 21l7-4.5h37L47 21z" fill="#3d33a0"/>
-<rect x="10" y="21" width="37" height="40" rx="2.5" fill="#241c6a"/><path d="M21 21a7.5 6.5 0 0 0 15 0z" fill="#3d33a0"/>
-<rect x="13" y="24" width="31" height="34" rx="1.8" stroke="#8fd8ff" stroke-width="1.4"/><path d="M21 22.7h15v2.6H21z" fill="#241c6a"/><path d="M21 21a7.5 6.5 0 0 0 15 0z" fill="#3d33a0" stroke="#8fd8ff" stroke-width="1.1"/>
-<g transform="rotate(-18 28.500 43)"><ellipse cx="28.500" cy="43" rx="14" ry="3.300" stroke="#8fd8ff" stroke-width="1.700"/><circle cx="28.500" cy="43" r="7.600" fill="#d05ae0"/><path d="M22 39.200a7.600 7.600 0 0 1 12.500-.800c-4 1.800-8.500 2-12.500.800z" fill="#ff9ae8"/><path d="M21.700 46.500c4 1.500 9.500 1.500 13.600 0a7.600 7.600 0 0 1-13.600 0z" fill="#8a2cb8"/><path d="M14.500 43c0 1.800 6.300 3.300 14 3.300s14-1.500 14-3.300" stroke="#c8efff" stroke-width="1.700"/></g><path d="M18 30.500l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7zM39 50.500l.6 1.700 1.700.6-1.700.6-.6 1.700-.6-1.700-1.700-.6 1.700-.6z" fill="#fff"/><circle cx="38" cy="31.500" r=".9" fill="#bfe6ff"/><circle cx="19" cy="53" r=".9" fill="#ffd0f4"/>
-</svg>

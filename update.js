@@ -29,7 +29,6 @@
     var el = document.activeElement;
     if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName)) return false; // typing a name, password or feedback
     if (location.hash.length > 1) return false; // a sign-in or password reset link is being handled
-    if (document.querySelector('.gw')) return false; // unwrapping a gift
     var over = document.getElementById('overlay'), sheet = document.getElementById('sheet');
     if (over && !over.classList.contains('hidden')) return false; // a coin flip or other pop-up is on screen
     if (!app.mode) return !sheet || sheet.classList.contains('hidden') || !sheet.querySelector('input, textarea, select'); // home screen, lists, tournament page

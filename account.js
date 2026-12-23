@@ -202,12 +202,6 @@
     if (error) fail(error);
     return data || null;
   };
-  // what this account has unwrapped and read, { key: place } (gifts_seen, section 50 of schema.sql)
-  // shop items this player was given (not bought): each one is a gift to unwrap (showFeltGift)
-  A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => r.item); };
-  A.tarpitReplay = async () => { const { error } = await sb.rpc('tarpit_replay'); if (error) fail(error); };
-  A.giftsSeen = async () => { const { data, error } = await sb.from('gifts_seen').select('gift, place').eq('user_id', A.uid()); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.gift, r.place])); };
-  A.giftSeen = async (gift, place) => { const { error } = await sb.from('gifts_seen').upsert({ user_id: A.uid(), gift, place }); if (error) fail(error); };
   A.history = async id => {
     const { data, error } = await sb.from('match_list').select('game_id, played_at, turns, winner, loser, winner_name, loser_name')
       .or(`winner.eq.${id},loser.eq.${id}`).order('played_at', { ascending: false }).limit(50);
@@ -226,7 +220,7 @@
   };
 
   // Saved games: a game between two signed-in players lives in the database (see section 7 of schema.sql).
-  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, deck, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch, txmas';
+  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch';
   A.gameCreate = async (code, name, teams) => {
     const { data, error } = await sb.from('games').insert({ code, host_name: name, teams }).select().single();
     if (error) { const e = new Error(friendly(error)); e.dup = error.code === '23505'; throw e; }
@@ -284,7 +278,7 @@
   A.gameDelete = async id => { const { error } = await sb.from('games').delete().eq('id', id); if (error) fail(error); };
   // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
   // Declining or withdrawing a challenge is gameDelete.
-  A.challenge = async (opponentId, teams, deck) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
+  A.challenge = async (opponentId, teams) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams }); if (error) fail(error); return data; };
   // tell the challenged player by email (supabase/functions/challenge-email). Best effort: a challenge still works without it.
   A.challengeEmail = id => { try { if (sb && id) sb.functions.invoke('challenge-email', { body: { game: id } }).catch(() => { }); } catch (e) { } };
   // the player's own switch for emails from the game (challenges)
@@ -301,21 +295,6 @@
     if (error) fail(/fav_beer/i.test(error.message || '') ? 'Favorites are not open yet. Try again later.' : error);
     loadSeq++; A.profile = data; changed();
   };
-  // the player's favorite deck (section 1 of schema.sql): the one their challenges start on
-  A.setFavDeck = async deck => {
-    if (!A.uid()) fail('Sign in first.');
-    const { data, error } = await sb.from('profiles').update({ fav_deck: deck }).eq('id', A.user.id).select().single();
-    if (error) fail(/fav_deck/i.test(error.message || '') ? 'Favorite decks are not open yet. Try again later.' : error);
-    loadSeq++; A.profile = data; changed();
-  };
-  // the trophies a player shows beside their name on the leaderboard: up to three keys (troKey in app.js), or null for none picked yet
-  A.setLbTrophies = async keys => {
-    if (!A.uid()) fail('Sign in first.');
-    const { data, error } = await sb.from('profiles').update({ lb_trophies: keys }).eq('id', A.user.id).select().single();
-    if (error) fail(error);
-    loadSeq++; A.profile = data;
-  };
-  A.lbPicks = async () => { const { data, error } = await sb.from('profiles').select('id, lb_trophies').not('lb_trophies', 'is', null); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.id, r.lb_trophies])); };
   // Notifications (push.js, section 12 of schema.sql, supabase/functions/turn-push).
   // the public half of the key this game signs its notifications with; asked for once per device
   A.pushKey = async () => {
@@ -346,11 +325,6 @@
   A.tourneyWatch = async (slug, match) => { const { data, error } = await sb.rpc('tourney_watch', { p_slug: slug, p_match: match }); if (error) fail(/tourney_watch/i.test(error.message || '') ? 'Watching matches is not open yet. Try again later.' : error); return data || null; };
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
   A.tourneyLeave = async slug => { const { error } = await sb.rpc('tourney_leave', { p_slug: slug }); if (error) fail(error); };
-  // player-hosted tournaments (section 36 of schema.sql; a hidden feature until it is opened)
-  A.tourneyList = async () => { const { data, error } = await sb.rpc('tourney_list'); if (error) fail(error); return data || []; };
-  A.tourneyMark = async (ids, dismiss) => { const { error } = await sb.rpc('tourney_mark', { p_ids: ids, p_dismiss: !!dismiss }); if (error) fail(error); };
-  A.tourneyHost = async o => { const { data, error } = await sb.rpc('tourney_host', { p_name: o.name, p_teams: o.teams, p_format: o.format, p_fee: o.fee, p_start: o.start, p_visibility: o.visibility, p_enter: !!o.enter, p_deck: o.deck || 'classic' }); if (error) fail(error); return data; };
-  A.tourneyHostCancel = async slug => { const { error } = await sb.rpc('tourney_host_cancel', { p_slug: slug }); if (error) fail(error); };
   A.tourneySweep = async () => { const { data, error } = await sb.rpc('tourney_sweep'); if (error) fail(error); return data || 0; };
 
   // Playtest feedback: anyone can send a note, signed in or not. Only admins can read them (A.adminFeedback).
@@ -461,7 +435,7 @@
   A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
   // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up, answer yes or no
   A.duels = async () => { const { data, error } = await sb.rpc('duel_board'); if (error) fail(error); return data || []; };
-  A.duelThrow = async (teams, deck) => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
+  A.duelThrow = async teams => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams }); if (error) fail(error); return data; };
   A.duelWithdraw = async id => { const { error } = await sb.rpc('duel_withdraw', { p_id: id }); if (error) fail(error); };
   A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
   A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };
