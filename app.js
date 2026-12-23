@@ -249,19 +249,31 @@
     }).catch(() => { if (gifts.uid === me) gifts.busy = false; }); // not reachable: tried again in a minute
   }
   setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') loadGifts(); }, 60000);
-  // what is still wrapped, oldest first
+  // what is still wrapped, oldest first. A thank-you comes before anything won: coal, and then the good one
   function giftsDue() {
     if (!giftsOk()) return [];
     const open = y => { const last = gifts.seen[trophyKey(y)]; return y.held ? !last || y.place < last : last == null && Date.parse(y.at) >= GIFTS_FROM; };
-    return gifts.ts.filter(open).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return gifts.ts.filter(open).sort((a, b) => (b.thanks ? 1 : 0) - (a.thanks ? 1 : 0) || Date.parse(a.at) - Date.parse(b.at));
   }
   function openGift() {
     const g = giftsDue()[0]; if (!g) return render();
-    showTrophyGift(g);
+    if (g.thanks) showThanksGift(g); else showTrophyGift(g);
   }
   const giftDone = () => { if (!app.mode) render(); };
   // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
   const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
+  function showThanksGift(y) {
+    const more = nextGift(giftsDue().length - 1);
+    window.MOTLEY_GIFT.show({
+      look: 'pine', title: 'Thank you for playing!', sub: `A little something for everyone who fought in the ${esc(y.name || 'tournament')}.`,
+      prize: trophyIcon(y.kind, y.place), won: 'A lump of coal!',
+      text: "Thou wert on the naughty list, it seems. But only those who played in the 2026 tournament will ever have one. It stands in your Trophy Cabinet for all to see.",
+      buttons: more.concat([['See my Trophy Cabinet', more.length ? 'alt' : '', () => { you.tab = 'stats'; navGo('you'); }], ['Huzzah!', 'alt', giftDone]]),
+      play: (n, o) => SFX.play(n, o),
+      onOpen: () => { giftSeen(trophyKey(y), y.place); },
+      onLater: giftDone,
+    });
+  }
   function showTrophyGift(y) {
     const xmas = y.kind === 'xmas', n = y.place - 1, month = y.board && String(y.board).includes('-');
     const won = y.held ? ['High score!', 'Second best score!', 'Third best score!'][n] : month ? 'Player of the month!'
@@ -5440,7 +5452,7 @@
   // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth) go to the three best scores on a
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' } };
+  const TROPHIES = { xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
   // The leaderboard's trophies (Dec 18): the year's top three win its Chinese zodiac animal in gold, silver and bronze;
   // the month's top player wins its star sign (one trophy, one color). Same orders as year_animal() and month_sign()
   // in schema.sql and tools/make-trophies.py.
@@ -5464,6 +5476,7 @@
   const HELD = ['high score', 'second best score', 'third best score'];
   function trophyTip(y) {
     if (y.held) return `${y.name || 'Arcade'} ${HELD[y.place - 1] || 'high score'}: ${num(y.score || 0)}`; // "Pizza Tavern high score: 212"
+    if (y.thanks) return `Lump of Coal: played in the ${y.at ? new Date(y.at).getFullYear() + ' ' : ''}${y.name || 'tournament'}`;
     if (y.board) { // the leaderboard's: "2026 Year of the Horse: leaderboard champion", "Top player of January 2027 (Capricorn)"
       const [by, bm] = String(y.board).split('-').map(Number), k = TROPHIES[y.kind];
       if (bm) return `Top player of ${MONTHS[bm - 1]} ${by}${k ? ` (${k.name})` : ''}`;

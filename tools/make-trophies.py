@@ -9,6 +9,8 @@
   emoji/trophy-<animal>-*.svg (trophy-horse-gold.svg for 2026, trophy-goat-*.svg for 2027 ...).
 - The month's leaderboard (Dec 18): one trophy, the month's star sign on a medallion, in SIGN_COLOR:
   emoji/trophy-<sign>.svg (trophy-capricorn.svg for January ...), sources in emoji/zodiac/.
+- The thank-you for playing in the 2026 Christmas Tournament (Dec 23): a lump of coal with '26 on it, one color:
+  emoji/trophy-coal.svg, from emoji/1faa8.svg.
   emoji/trophy-sign-options.svg shows one sign in every color in SIGN_COLORS, to choose from.
 Every color in an icon is swapped for the metal's shade of the same brightness. Run it again after
 changing an icon. The Christmas tree trophies (trophy-xmas-*) are not made here.
@@ -120,6 +122,27 @@ def medal(sign, color):
             f'<rect x="11.5" y="27.2" width="9" height=".8" rx=".4" fill="{l}"/>'
             '</svg>')
 
+
+# '26, drawn as lines so it looks the same everywhere, on the coal's front face
+TWENTY_SIX = 'M12.9 9.1l-.35 1.3M14.3 10.3q.1-1.5 1.5-1.5q1.45 0 1.45 1.35q0 .9-.95 1.75l-2 1.95h3.1M21.2 9q-2.3.5-2.45 3.15M18.75 12.3a1.4 1.5 0 1 0 2.8 0a1.4 1.5 0 1 0-2.8 0'
+
+
+def coal():
+    METALS['coal'] = ('#08080b', '#33333d', '#a9aebd')
+    SOURCES['coal'] = '1faa8'
+    svg = build('coal', 'coal')
+    del METALS['coal'], SOURCES['coal']
+    # the plinth keeps its brass plate
+    svg = re.sub(r'(rx="\.6" fill=")#33333d', r'\1#e0b84a', svg)
+    svg = re.sub(r'(rx="\.4" fill=")#a9aebd', r'\1#fff0b0', svg)
+    svg = re.sub(r'fill="#08080b"( d="M9\.6 23\.6)', r'fill="#4a3a18"\1', svg)
+    svg = svg.replace('translate(4.6 -.4)', 'translate(4.6 .75)')  # down onto the stand
+    line = '<path d="%s" transform="translate(-.9 2.05) rotate(-3 17 11.5)" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"/>'
+    return svg.replace('</svg>', line % (TWENTY_SIX, '#120d04', '1.55') + line % (TWENTY_SIX, '#ffcf4d', '.85') + '</svg>')
+
+
+open(os.path.join(ROOT, 'trophy-coal.svg'), 'w', encoding='utf8').write(coal())
+print('wrote emoji/trophy-coal.svg')
 
 for kind in SOURCES:
     for metal in METALS:

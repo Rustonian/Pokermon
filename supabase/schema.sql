@@ -950,6 +950,19 @@ revoke all on public.trophies from anon, authenticated;
 grant select on public.trophies to anon, authenticated;
 -- no insert/update/delete policies: only tourney_trophies() can hand out a trophy
 
+-- Thank-yous for playing (Dec 23, 2026): one for everyone who entered a tournament, whatever place they came in. Kept forever, like
+-- the trophies above, but apart from them: they are for the Trophy Cabinet only, not the podium or the leaderboard.
+create table if not exists public.keepsakes (
+  tourney uuid not null references public.tourneys (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null,                         -- TROPHIES in app.js
+  earned_at timestamptz not null default now(),
+  primary key (tourney, user_id)
+);
+create index if not exists keepsakes_user on public.keepsakes (user_id);
+alter table public.keepsakes enable row level security;  -- no policies: read through player_profile() only
+revoke all on public.keepsakes from anon, authenticated;
+
 -- The leaderboard's trophies (Dec 18, 2026), handed out by board_awards() (section 34) once a year or month is over.
 -- A year: gold, silver and bronze of that year's Chinese zodiac animal (2026 the horse). A month: one trophy, the
 -- top player of the month, with that month's star sign (January Capricorn). Kept forever.
@@ -1055,6 +1068,8 @@ as $$
                           from public.trophies y join public.tourneys t on t.id = y.tourney where y.user_id = p.id), '[]'::jsonb)
                 || coalesce((select jsonb_agg(jsonb_build_object('kind', b.kind, 'place', b.place, 'board', b.period, 'at', b.earned_at) order by b.period desc, b.place)
                              from public.board_trophies b where b.user_id = p.id), '[]'::jsonb)   -- the leaderboard's (Dec 18)
+                || coalesce((select jsonb_agg(jsonb_build_object('kind', k.kind, 'place', 1, 'thanks', true, 'name', t.name, 'at', k.earned_at) order by k.earned_at desc)
+                             from public.keepsakes k join public.tourneys t on t.id = k.tourney where k.user_id = p.id), '[]'::jsonb)   -- thank-yous for playing (Dec 23)
                 || public.arcade_trophies(p.id),  -- the Trophy Cabinet: tournament and leaderboard trophies are kept, arcade trophies only while held
     'vs', case when auth.uid() is not null and auth.uid() <> p.id then jsonb_build_object(
       'wins', (select count(*) from public.matches x where x.winner = auth.uid() and x.loser = p.id),
@@ -3897,3 +3912,9 @@ drop policy if exists "your own gifts" on public.gifts_seen;
 create policy "your own gifts" on public.gifts_seen for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 revoke all on public.gifts_seen from anon, authenticated;
 grant select, insert, update on public.gifts_seen to authenticated;
+
+-- 52. A lump of coal for everyone who played in the 2026 Christmas Tournament (Dec 23, 2026) ----------------------------
+-- Ruston: only its players, as a thank you for playing. It waits in each one's notice box as a gift.
+insert into public.keepsakes (tourney, user_id, kind)
+  select e.tourney, e.user_id, 'coal' from public.tourney_entries e join public.tourneys t on t.id = e.tourney where t.slug = 'xmas-2026'
+on conflict do nothing;
