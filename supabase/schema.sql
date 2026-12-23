@@ -16,6 +16,15 @@ create unique index if not exists profiles_username_lower on public.profiles (lo
 alter table public.profiles add column if not exists crest jsonb;
 -- the player's favorite beer (section 17): one of the 52 on tap, or null
 alter table public.profiles add column if not exists fav_beer text;
+-- the favorite deck (Dec 22): the one a player's challenges start on. None picked is the Classic Tavern. deck_check still decides who may deal it
+alter table public.profiles add column if not exists fav_deck text;
+alter table public.profiles drop constraint if exists profiles_fav_deck_check;
+alter table public.profiles add constraint profiles_fav_deck_check check (fav_deck is null or fav_deck in ('classic', 'space'));
+-- the trophies shown beside a player's name on the leaderboard: up to three they tapped (troKey in app.js). Null: none picked, the first
+-- three show. Only a choice: which trophies a player has is read from the trophies themselves
+alter table public.profiles add column if not exists lb_trophies text[];
+alter table public.profiles drop constraint if exists profiles_lb_trophies_check;
+alter table public.profiles add constraint profiles_lb_trophies_check check (lb_trophies is null or (cardinality(lb_trophies) <= 3 and char_length(array_to_string(lb_trophies, ',', '')) <= 200));
 alter table public.profiles drop constraint if exists profiles_crest_check;
 alter table public.profiles add constraint profiles_crest_check check (crest is null or (
   jsonb_typeof(crest) = 'object'
@@ -85,6 +94,7 @@ create table if not exists public.matches (
   check (winner <> loser)
 );
 alter table public.matches add column if not exists stats jsonb;
+alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
 create index if not exists matches_winner on public.matches (winner);
 create index if not exists matches_loser on public.matches (loser);
 alter table public.matches enable row level security;
@@ -172,12 +182,13 @@ begin
     from public.game_log x left join public.games g on g.id = x.game where x.gid = p_game;
   t1 := coalesce(t1, now()); t0 := least(coalesce(t0, t1), t1);
 
-  insert into public.matches (game_id, winner, loser, turns, stats, began_at, ended_at, ranked)
+  insert into public.matches (game_id, winner, loser, turns, stats, deck, began_at, ended_at, ranked)
   values (p_game,
           case when mine.won then me else mine.opponent end,
           case when mine.won then mine.opponent else me end,
           greatest(mine.turns, theirs.turns),
           case when mine.stats = theirs.stats then mine.stats end,
+          case when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end,
           t0, t1, public.pair_day_free(me, mine.opponent, t0, t1))
   on conflict (game_id) do nothing;
   get diagnostics added = row_count;
@@ -210,7 +221,7 @@ grant execute on function public.report_match(uuid, uuid, boolean, int, jsonb) t
 -- The leaderboard runs by the calendar (Dec 18, 2026): `leaderboard` is this year's board and clears on Jan 1,
 -- `leaderboard_month` (section 34) is this month's and clears on the 1st. A ranked game belongs to the month and year it
 -- ENDED, Central time (the same moment that decides its ranked day). Ties: fewer losses, then whoever reached their win
--- total first (the earlier last win), then the name. board_awards() (section 34) hands out the trophies.
+-- total first (the earlier last win), then the name. board_awards() (section 37) hands out the trophies.
 create or replace function public.board_from(p_unit text) returns timestamptz   -- the start of this year or month
 language sql stable as $$ select date_trunc(p_unit, now() at time zone 'America/Chicago') at time zone 'America/Chicago' $$;
 -- streak: how many games in a row the player has won (positive) or lost (negative), counting back from their latest
@@ -303,6 +314,7 @@ alter table public.games add column if not exists chal boolean not null default 
 -- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
 alter table public.games drop constraint if exists games_teams_check;
 alter table public.games add constraint games_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
+alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- which deck it is dealt from (section 34). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
@@ -367,6 +379,17 @@ begin
         raise exception 'This tournament match ended at %. Reload to see the result.',
           (select public.tourney_hour(m.due_at, t.tz) from public.tourney_matches m join public.tourneys t on t.id = m.tourney where m.tourney = old.tourney and m.id = old.tmatch);
       end if;
+    end if;
+  end if;
+  -- the Space Bar deck (section 34): a game is dealt from it only when its challenger picked it, and only by a copy of the
+  -- game that knows its cards (an old copy would deal or save Classic Players). While Christmas is on, it is dealt the Christmas deck.
+  if new.state is not null then
+    if new.deck = 'space' and (new.state->>'space') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
+      raise exception 'Reload the page to play the Sci-fi deck.';
+    end if;
+    if (new.state->>'space') = 'true' and (new.deck <> 'space' or exists (
+        select 1 from jsonb_array_elements(new.state->'players') pl, jsonb_each(pl->'chars') c where c.value->>'cid' not like 'sb\_%')) then
+      raise exception 'Reload the page to play this game.';
     end if;
   end if;
   new.updated_at := now();
@@ -452,7 +475,8 @@ drop policy if exists "players drop an open challenge" on public.games;
 create policy "players drop an open challenge" on public.games for delete to authenticated
   using ((select auth.uid()) in (host, guest) and status = 'challenge');
 
-create or replace function public.challenge(p_opponent uuid, p_teams text default 'random')
+drop function if exists public.challenge(uuid, text); -- before decks (section 34)
+create or replace function public.challenge(p_opponent uuid, p_teams text default 'random', p_deck text default 'classic')
 returns uuid
 language plpgsql security definer set search_path = public
 as $$
@@ -469,6 +493,7 @@ begin
   select username into them from public.profiles where id = p_opponent;
   if them is null then raise exception 'That player is no longer here.'; end if;
   if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+  perform public.deck_check(me, p_deck);
 
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- one challenge at a time per challenger
   delete from public.games where status = 'challenge' and created_at < now() - interval '7 days';
@@ -487,17 +512,17 @@ begin
   end if;
 
   begin
-    insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
+    insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal, deck)
     values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
-            me, p_opponent, nm, them, p_teams, 'challenge', true)
+            me, p_opponent, nm, them, p_teams, 'challenge', true, p_deck)
     returning id into gid;
   exception when unique_violation then
     raise exception 'You and % already have an open challenge.', them;
   end;
   return gid;
 end $$;
-revoke all on function public.challenge(uuid, text) from public, anon;
-grant execute on function public.challenge(uuid, text) to authenticated;
+revoke all on function public.challenge(uuid, text, text) from public, anon;
+grant execute on function public.challenge(uuid, text, text) to authenticated;
 
 -- the challenged player accepts: the challenge becomes a saved game, dealt when either player opens it
 create or replace function public.accept_challenge(p_game uuid)
@@ -648,16 +673,38 @@ begin
       'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
       'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
+    if s->>'deck' = 'space' and jsonb_typeof(x->'b') = 'array' then  -- the Space Bar's badges earned in this game (section 35)
+      seats := jsonb_set(seats, array[k::text, 'b'], (select coalesce(jsonb_agg(distinct t order by t), '[]'::jsonb) from jsonb_array_elements_text(x->'b') t where t = any (public.space_badges())));
+    end if;
   end loop;
   return jsonb_build_object('v', 1,
     'mode', case when s->>'mode' in ('random', 'pick', 'pick3', 'wild') then s->>'mode' else 'random' end,
     'forfeit', coalesce((s->>'forfeit')::boolean, false),
     'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
-    'p', seats);
+    'p', seats) || case when s->>'deck' = 'space' then '{"deck": "space"}'::jsonb else '{}'::jsonb end;  -- section 34
 exception when others then
   return null;
 end $$;
 revoke all on function public.match_stats_clean(jsonb, uuid, uuid) from public, anon, authenticated;
+
+-- the same two numbers for one deck's games (the Space Bar's career badges, section 35)
+create or replace function public.deck_knockouts(p_user uuid, p_deck text)
+returns int
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(sum(((m.stats->'p'->((case when m.winner = p_user then m.loser else m.winner end)::text))->>'lost')::int), 0)::int
+  from public.matches m where p_user in (m.winner, m.loser) and m.stats is not null and m.deck = p_deck;
+$$;
+revoke all on function public.deck_knockouts(uuid, text) from public, anon, authenticated;
+create or replace function public.deck_won_with(p_user uuid, p_deck text)
+returns text[]
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(array_agg(distinct t order by t), '{}')
+  from public.matches m, jsonb_array_elements_text(m.stats->'p'->(p_user::text)->'team') t
+  where m.winner = p_user and m.stats is not null and m.deck = p_deck and not (m.stats->>'forfeit')::boolean;
+$$;
+revoke all on function public.deck_won_with(uuid, text) from public, anon, authenticated;
 
 -- knockouts: every opposing Player knocked out in the player's ranked games
 create or replace function public.player_knockouts(p_user uuid)
@@ -665,7 +712,7 @@ returns int
 language sql stable security definer set search_path = public
 as $$
   select coalesce(sum(((m.stats->'p'->((case when m.winner = p_user then m.loser else m.winner end)::text))->>'lost')::int), 0)::int
-  from public.matches m where p_user in (m.winner, m.loser) and m.stats is not null;
+  from public.matches m where p_user in (m.winner, m.loser) and m.stats is not null and m.deck = 'classic';
 $$;
 revoke all on function public.player_knockouts(uuid) from public, anon, authenticated;
 
@@ -676,7 +723,7 @@ language sql stable security definer set search_path = public
 as $$
   select coalesce(array_agg(distinct t order by t), '{}')
   from public.matches m, jsonb_array_elements_text(m.stats->'p'->(p_user::text)->'team') t
-  where m.winner = p_user and m.stats is not null and not (m.stats->>'forfeit')::boolean;
+  where m.winner = p_user and m.stats is not null and m.deck = 'classic' and not (m.stats->>'forfeit')::boolean;
 $$;
 revoke all on function public.player_won_with(uuid) from public, anon, authenticated;
 
@@ -731,9 +778,11 @@ declare
 begin
   select * into m from public.matches where game_id = p_game;
   if not found then return; end if;
+  if m.deck = 'space' then perform public.award_space_badges(m); return; end if; -- its own 52 badges (section 35)
+  if m.deck <> 'classic' then return; end if; -- the 52 below belong to the Classic deck
 
   foreach u in array array[m.winner, m.loser] loop
-    select count(*) into n from public.matches where u in (winner, loser);
+    select count(*) into n from public.matches where u in (winner, loser) and deck = 'classic';
     if n >= 10 then perform public.badge_give(u, 'veteran_1', p_game); end if;
     if n >= 50 then perform public.badge_give(u, 'veteran_2', p_game); end if;
     if n >= 250 then perform public.badge_give(u, 'veteran_3', p_game); end if;
@@ -762,7 +811,7 @@ begin
   end if;
 
   -- Nemesis and Punching Bag: the fifth time this winner beats this loser
-  select count(*) into n from public.matches x where x.winner = m.winner and x.loser = m.loser;
+  select count(*) into n from public.matches x where x.winner = m.winner and x.loser = m.loser and x.deck = 'classic';
   if n >= 5 then
     perform public.badge_give(m.winner, 'nemesis', p_game);
     perform public.badge_give(m.loser, 'punching_bag', p_game);
@@ -808,7 +857,7 @@ begin
   end loop;
   w := s->'p'->(m.winner::text);
   if (s->>'forfeit')::boolean then
-    select count(*) into n from public.matches x where x.loser = m.loser and (x.stats->>'forfeit')::boolean;
+    select count(*) into n from public.matches x where x.loser = m.loser and x.deck = 'classic' and (x.stats->>'forfeit')::boolean;
     if n >= 5 then perform public.badge_give(m.loser, 'rage_quit', p_game); end if;
     return;
   end if;
@@ -996,7 +1045,7 @@ create index if not exists keepsakes_user on public.keepsakes (user_id);
 alter table public.keepsakes enable row level security;  -- no policies: read through player_profile() only
 revoke all on public.keepsakes from anon, authenticated;
 
--- The leaderboard's trophies (Dec 18, 2026), handed out by board_awards() (section 34) once a year or month is over.
+-- The leaderboard's trophies (Dec 18, 2026), handed out by board_awards() (section 37) once a year or month is over.
 -- A year: gold, silver and bronze of that year's Chinese zodiac animal (2026 the horse). A month: one trophy, the
 -- top player of the month, with that month's star sign (January Capricorn). Kept forever.
 create table if not exists public.board_trophies (
@@ -1075,6 +1124,7 @@ revoke all on function public.arcade_trophies(uuid) from public, anon, authentic
 -- Everything a profile card shows about one player. "vs" is the viewer's own record against them.
 -- pace is the player's usual seconds per turn; pace25 and pace75 are the quartiles across all players
 -- with a pace (the game shows a rabbit below pace25 and a turtle above pace75).
+set check_function_bodies = off;  -- player_profile() reads crest_owned(), which comes later in this file (section 16)
 create or replace function public.player_profile(p_user uuid)
 returns jsonb
 language sql stable security definer set search_path = public
@@ -1084,6 +1134,7 @@ as $$
   )
   select jsonb_build_object(
     'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest, 'fav_beer', p.fav_beer,
+    'decks', (select coalesce(jsonb_agg(d), '[]'::jsonb) from unnest(public.crest_owned(p.id)) d where d like 'deck:%'),  -- the decks on their shelf (section 34)
     'regular', exists (select 1 from public.regulars r where r.id = p.id),                     -- a Tavern Regular (section 19)
     'lore', (select r.lore from public.regulars r where r.id = p.id),
     'wins', coalesce(lb.wins, 0), 'losses', coalesce(lb.losses, 0), 'streak', coalesce(lb.streak, 0),
@@ -1092,10 +1143,13 @@ as $$
     'pace75', (select percentile_cont(0.75) within group (order by pace) from lb where pace is not null),
     'rank', lb.rank, 'ranked', (select count(*) from lb),
     'knockouts', public.player_knockouts(p.id),
-    'forfeits', (select count(*) from public.matches x where x.loser = p.id and (x.stats->>'forfeit')::boolean),
-    'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id group by x.loser) q), 0),  -- most wins over one player (Nemesis)
-    'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
+    'classic_games', (select count(*) from public.matches x where p.id in (x.winner, x.loser) and x.deck = 'classic'),  -- Veteran
+    'forfeits', (select count(*) from public.matches x where x.loser = p.id and x.deck = 'classic' and (x.stats->>'forfeit')::boolean),
+    'beat_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.winner = p.id and x.deck = 'classic' group by x.loser) q), 0),  -- most wins over one player (Nemesis)
+    'lost_most', coalesce((select max(c) from (select count(*) c from public.matches x where x.loser = p.id and x.deck = 'classic' group by x.winner) q), 0),  -- most losses to one player (Punching Bag)
     'won_with', to_jsonb(public.player_won_with(p.id)),
+    'space_games', (select count(*) from public.matches x where p.id in (x.winner, x.loser) and x.deck = 'space'),  -- the Space Bar's career badges (section 35)
+    'space_knockouts', public.deck_knockouts(p.id, 'space'), 'space_won_with', to_jsonb(public.deck_won_with(p.id, 'space')),
     'badges', coalesce((select jsonb_object_agg(b.badge, jsonb_build_object('at', b.earned_at, 'game', b.game_id)) from public.badges b where b.user_id = p.id), '{}'::jsonb),
     'trophies', coalesce((select jsonb_agg(jsonb_build_object('kind', y.kind, 'place', y.place, 'name', t.name, 'at', y.earned_at) order by y.earned_at desc, y.place)
                           from public.trophies y join public.tourneys t on t.id = y.tourney where y.user_id = p.id), '[]'::jsonb)
@@ -1110,6 +1164,7 @@ as $$
   from public.profiles p left join lb on lb.id = p.id
   where p.id = p_user;
 $$;
+set check_function_bodies = on;
 revoke all on function public.player_profile(uuid) from public;
 grant execute on function public.player_profile(uuid) to anon, authenticated;
 
@@ -1941,6 +1996,7 @@ create table if not exists public.duels (
 -- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
 alter table public.duels drop constraint if exists duels_teams_check;
 alter table public.duels add constraint duels_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
+alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
 alter table public.duels enable row level security;
@@ -1992,7 +2048,7 @@ begin
   if me is null then return '[]'::jsonb; end if;
   perform public.duel_sweep();
   return coalesce((select jsonb_agg(jsonb_build_object(
-      'id', d.id, 'host', d.host, 'host_name', d.host_name, 'teams', d.teams, 'created_at', d.created_at,
+      'id', d.id, 'host', d.host, 'host_name', d.host_name, 'teams', d.teams, 'deck', d.deck, 'created_at', d.created_at,
       'taker', d.taker, 'taker_name', d.taker_name, 'asked_at', d.asked_at,
       'game', case when me in (d.host, d.taker) then d.game end,
       'block', case when d.game is not null or d.host = me then null
@@ -2005,7 +2061,8 @@ revoke all on function public.duel_board() from public, anon;
 grant execute on function public.duel_board() to authenticated;
 
 -- throw down the gauntlet; returns the duel's id
-create or replace function public.duel_throw(p_teams text default 'random')
+drop function if exists public.duel_throw(text); -- before decks (section 34)
+create or replace function public.duel_throw(p_teams text default 'random', p_deck text default 'classic')
 returns bigint
 language plpgsql security definer set search_path = public
 as $$
@@ -2018,15 +2075,16 @@ begin
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t throw down a gauntlet in the Tavern.'; end if;
   if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+  perform public.deck_check(me, p_deck);
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
   perform public.duel_sweep();
   if exists (select 1 from public.duels where host = me and game is null) then raise exception 'Your gauntlet is already down.'; end if;
-  insert into public.duels (host, host_name, teams) values (me, nm, p_teams) returning id into did;
+  insert into public.duels (host, host_name, teams, deck) values (me, nm, p_teams, p_deck) returning id into did;
   -- (no Tavern line any more: the Tavern is messages only; the open gauntlet shows on the duel board)
   return did;
 end $$;
-revoke all on function public.duel_throw(text) from public, anon;
-grant execute on function public.duel_throw(text) to authenticated;
+revoke all on function public.duel_throw(text, text) from public, anon;
+grant execute on function public.duel_throw(text, text) to authenticated;
 
 -- pick the gauntlet back up
 create or replace function public.duel_withdraw(p_id bigint)
@@ -2105,9 +2163,9 @@ begin
   if why = 'busy' then                                  -- they became busy after asking: the challenger can still say no
     raise exception 'You and % already have a game going.', d.taker_name;
   end if;
-  insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal)
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal, deck)
   values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
-          me, d.taker, d.host_name, d.taker_name, d.teams, 'active', true)
+          me, d.taker, d.host_name, d.taker_name, d.teams, 'active', true, d.deck)
   returning id into gid;
   update public.duels set game = gid where id = p_id;
   -- both players are seated now: any other gauntlet either of them was waiting on is let go
@@ -2118,7 +2176,7 @@ revoke all on function public.duel_answer(bigint, boolean) from public, anon;
 grant execute on function public.duel_answer(bigint, boolean) to authenticated;
 
 -- 16. Coins and the merchant ------------------------------------------------------------
--- Coins buy crest pieces from the merchant. Looks only: nothing here touches the rules.
+-- Coins buy crest pieces from the merchant (looks only) and decks to deal (section 34).
 -- Earning (each one paid once, so running anything twice never pays twice):
 --   win    2 coins for a ranked win: the pair's first game of the day (match_ranked); 1 if the other player forfeited.
 --          1 coin for an unranked win (a later game that day); nothing if the other player forfeited (report_match)
@@ -2148,7 +2206,7 @@ revoke all on public.coins from anon, authenticated;
 grant select on public.coins to authenticated;
 
 create table if not exists public.shop_items (
-  id text primary key check (id ~ '^(paint|shape|pattern|symbol):[a-z]+$'),
+  id text primary key check (id ~ '^(paint|shape|pattern|symbol|deck|table):[a-z]+$'),   -- deck: section 34; table: a background, section 51
   price int check (price is null or price between 0 and 10000), -- 0: everyone has it; null: not sold (a badge symbol)
   badge text,                                   -- a symbol that comes with this badge (any tier) instead of coins
   sort int not null default 0
@@ -2219,12 +2277,20 @@ $$;
 revoke all on function public.crest_owned(uuid) from public, anon, authenticated;
 
 -- the signed-in player's purse: coins, the pieces they own, the shop's price list, and their latest coin lines
+-- ranked games a player has finished, won or lost, counted like the leaderboard; and how many of them earn the Sci-fi deck and the
+-- Space Bar theme (section 51)
+create or replace function public.ranked_games(p_user uuid) returns int
+language sql stable security definer set search_path = public
+as $$ select count(*)::int from public.matches m where m.ranked and p_user in (m.winner, m.loser) $$;
+revoke all on function public.ranked_games(uuid) from public, anon, authenticated;
+create or replace function public.space_goal() returns int language sql immutable as $$ select 25 $$;
 create or replace function public.my_wallet() returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select case when auth.uid() is null then null else jsonb_build_object(
     'coins', public.coin_balance(auth.uid()),
     'owned', to_jsonb(public.crest_owned(auth.uid())),
+    'ranked', public.ranked_games(auth.uid()), 'space_goal', public.space_goal(),  -- how close the Sci-fi deck is (section 51)
     'features', (select jsonb_object_agg(f.name, public.feature_ok(auth.uid(), f.name)) from public.features f),  -- hidden features this player may use
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'price', price, 'badge', badge) order by sort, id) from public.shop_items), '[]'::jsonb),
     'log', coalesce((select jsonb_agg(jsonb_build_object('amount', amount, 'reason', reason, 'ref', ref, 'at', created_at) order by created_at desc)
@@ -2247,6 +2313,8 @@ begin
   select * into it from public.shop_items where id = p_item;
   if not found then raise exception 'The merchant has no such thing.'; end if;
   if p_item = any (public.crest_owned(me)) then raise exception 'You already own that.'; end if;
+  if it.price is null and p_item like 'table:%' then raise exception 'That background is not for sale.'; end if;
+  if it.price is null and p_item like 'deck:%' then raise exception 'That deck is not for sale.'; end if;
   if it.price is null then raise exception 'That one cannot be bought. It comes with a badge.'; end if;
   if public.coin_balance(me) < it.price then raise exception 'Not enough coins for that.'; end if;
   insert into public.crest_items (user_id, item, how) values (me, p_item, 'buy');
@@ -2396,6 +2464,67 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.beer_names() to anon, authenticated;
+-- the Space Bar's own drinks (section 35), id to name: SPACE_DRINKS in space.js (tests/run.js checks they match). Only an owner of the
+-- Space Bar background can buy one, for anyone (buy_beer below)
+create or replace function public.space_drinks() returns jsonb
+language sql immutable set search_path = public
+as $$
+  select '{
+    "zerog": "Zero-G Zinger",
+    "shirley": "Shirley Temporal",
+    "orbitade": "Orbit Orangeade",
+    "rocketpop": "Rocket Pop Fizz",
+    "saturnslush": "Saturn Slush",
+    "cosmicade": "Cosmic Lemonade",
+    "milkyshake": "Milky Way Shake",
+    "limealien": "Alien Limeade",
+    "bubblegum": "Bubblegum Nebula",
+    "cometcoco": "Comet Coconut Cooler",
+    "sherbot": "Sherbet the Robot",
+    "blueberry": "Blueberry Black Hole",
+    "captainapple": "Captain''s Apple Juice",
+    "interipa": "Interplanetary Pale Ale",
+    "liftoff": "Liftoff Lager",
+    "redgiant": "Red Giant Ale",
+    "darkmatter": "Dark Matter Stout",
+    "smallsip": "Moon Landing Pilsner",
+    "hopdrive": "Hop Drive IPA",
+    "asteroid": "Asteroid Amber",
+    "martianred": "Martian Red",
+    "warpwheat": "Warp Wheat",
+    "slimemold": "Slime Mold Saison",
+    "wormhole": "Wormhole Porter",
+    "supernova": "Supernova Sour",
+    "jupiterbock": "Jupiter Bock",
+    "oldfuture": "Old Fashioned Future",
+    "moonshine": "Actual Moonshine",
+    "neutron": "Neutron Neat",
+    "rustyrobot": "Rusty Robot",
+    "gravity": "Gravity Sour",
+    "contraband": "Smuggler''s Cut",
+    "bountybourbon": "Bounty Hunter''s Bourbon",
+    "cryosleep": "Cryosleep on the Rocks",
+    "meteorrye": "Meteor Rye",
+    "degreaser": "Engine Degreaser",
+    "airlock": "Dead Man''s Airlock",
+    "saturnqueen": "Queen of Saturn",
+    "emperors": "Emperor''s Reserve",
+    "lasertini": "Laser Martini",
+    "eveningstar": "Evening Star Martini",
+    "cosmonaut": "Cosmonaut Cosmo",
+    "lightspeed": "Lightspeed Espresso Martini",
+    "greentini": "Little Green Martini",
+    "moonboots": "Dirty Moon Boots",
+    "electricsheep": "Electric Sheep",
+    "appletini": "Newton''s Appletini",
+    "plasmatini": "Plasma Martini",
+    "abduction": "Lychee Abduction",
+    "baydoor": "Bay Door Martini",
+    "venus": "Venus in Vermouth",
+    "voidtini": "Void Martini"
+  }'::jsonb
+$$;
+grant execute on function public.space_drinks() to anon, authenticated;
 -- Holiday drinks (Dec 15; first 15 hot chocolates, then Ruston's own twelve): poured instead of beers on the days the Christmas deck is dealt. Listed in COCOAS in beers.js too.
 create or replace function public.cocoa_names() returns jsonb
 language sql immutable set search_path = public
@@ -2441,10 +2570,10 @@ begin
   update public.tavern t set data = jsonb_set(t.data, '{beer}', to_jsonb(g.new)) from _gone g where t.kind = 'beer' and t.data->>'beer' = g.old;
 end $$;
 alter table public.beers drop constraint if exists beers_beer_check;   -- was the first five only
-alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.cocoa_names() ? beer);
+alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.space_drinks() ? beer or public.cocoa_names() ? beer);
 -- a player's favorite beer: theirs to set (the profiles update policy, section 1), one on tap or none
 alter table public.profiles drop constraint if exists profiles_fav_beer_check;
-alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer);
+alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer or public.space_drinks() ? fav_beer);
 alter table public.beers enable row level security;
 revoke all on public.beers from anon, authenticated;
 grant select on public.beers to authenticated;
@@ -2469,7 +2598,7 @@ declare
   for_nm text;
   held int;
   bid bigint;
-  names jsonb := public.beer_names();
+  names jsonb := public.beer_names() || public.space_drinks();
   hot boolean := public.cocoa_time();
   mug text;
 begin
@@ -2477,8 +2606,13 @@ begin
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
   if p_beer is null or not (names ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if public.space_drinks() ? p_beer and not 'table:space' = any (public.crest_owned(me)) then
+    raise exception 'That one is only poured at the Space Bar. It opens with the Space Bar theme, after 25 ranked games.';
+  end if;
   -- Christmas: only holiday drinks are poured. A beer ordered then (by a Tavern Regular, or from a page left open) comes as one.
   if not hot and public.cocoa_names() ? p_beer then raise exception 'The holiday drinks are gone until next Christmas. Reload for the draughts.'; end if;
+  -- The Space Bar keeps its own menu all year, so its drinks are poured as ordered.
+  hot := hot and not public.space_drinks() ? p_beer;
   if hot then
     if not public.cocoa_names() ? p_beer then
       select k into p_beer from jsonb_object_keys(public.cocoa_names()) k order by md5(k || p_beer || me::text) limit 1;
@@ -2514,8 +2648,8 @@ grant execute on function public.buy_beer(uuid, text) to authenticated;
 
 -- 18. Card rankings ---------------------------------------------------------------------
 -- Every Player card's record in ranked games (matches.ranked): how many it was on a team for, and how many of those its team won.
--- Any way of picking teams; the character list ranks the 36 Classic Players by it (ranks.js). Forfeits are left out; tournament
--- games never reach matches.
+-- Every deck and every way of picking teams; the character list ranks each deck's 36 on its own (cardRanks in engine.js), which
+-- works because a Player belongs to one deck. Forfeits are left out; tournament games never reach matches.
 -- Public and read-only: it shows no player's name, only card totals.
 create or replace function public.card_rankings() returns table (card text, games int, wins int)
 language sql stable security definer set search_path = public
@@ -3534,8 +3668,8 @@ revoke all on function public.round_pour(uuid, uuid, text) from public, anon, au
 create or replace function public.round_drink(p_beer text) returns text
 language sql stable security definer set search_path = public
 as $$
-  select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k order by md5(k || p_beer) limit 1) end
-  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end as names) x;
+  select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k where not public.space_drinks() ? k order by md5(k || p_beer) limit 1) end
+  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end || public.space_drinks() as names) x;
 $$;
 revoke all on function public.round_drink(text) from public, anon, authenticated;
 
@@ -3567,7 +3701,10 @@ begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
-  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer or public.space_drinks() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if public.space_drinks() ? p_beer and not 'table:space' = any (public.crest_owned(me)) then
+    raise exception 'That one is only poured at the Space Bar. It opens with the Space Bar theme, after 25 ranked games.';
+  end if;
   if coalesce(p_tab, 0) <> 0 and p_tab not between 2 and 50 then raise exception 'A tab runs from 2 to 50 drinks.'; end if;
   drink := public.round_drink(p_beer);
   most := case when coalesce(p_tab, 0) > 0 then p_tab else least(greatest(coalesce(p_max, 0), 0), 50) end;
@@ -3636,6 +3773,82 @@ begin
 end $$;
 revoke all on function public.tab_pour(uuid) from public, anon, authenticated;
 
+-- =====================================================================================================
+-- 34. Decks (Dec 14): a second deck of Players, the Space Bar. Earned with 25 ranked games, never sold (section 51).
+--   Owning: a row for 'deck:space' in crest_items (section 16), put there by space_unlock().
+--   Dealing: only its owner, and only as the challenger: a challenge (section 8) or a gauntlet (section 15) carries the deck
+--     on `deck`, and both players play it. Every other game is dealt the Classic deck. From December 16 through 25 every
+--     game is dealt the Christmas deck instead (SEASON in data.js).
+--   Guarding: players can't write games.deck, and games_touch (section 7) refuses a saved game whose cards and deck disagree.
+--   Results: a Space Bar game counts on the leaderboard and pays coins like any other (matches.deck = 'space'), but earns
+--     none of the 52 Classic badges and doesn't count toward them. It has 52 of its own: section 35.
+-- The columns and the function changes are in the sections above; this section is the rest.
+-- =====================================================================================================
+alter table public.shop_items drop constraint if exists shop_items_id_check;
+alter table public.shop_items add constraint shop_items_id_check check (id ~ '^(paint|shape|pattern|symbol|deck|table):[a-z]+$');
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', null, null, 100) on conflict (id) do nothing;
+-- may this player deal that deck? Says why not.
+create or replace function public.deck_check(p_user uuid, p_deck text) returns void
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if p_deck is null or p_deck not in ('classic', 'space') then raise exception 'Pick a deck.'; end if;
+  if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
+    raise exception 'You don''t own the Sci-fi deck yet.';
+  end if;
+end $$;
+revoke all on function public.deck_check(uuid, text) from public, anon, authenticated;
+
+-- =====================================================================================================
+-- 35. The Space Bar's badges and drinks (Dec 15): what comes with owning the deck, besides dealing it.
+--   Badges: 52 of their own (SPACE_BADGES in space.js), each stored with sb_ in front. Earned in ranked Space Bar games, and only by a
+--     player who owns the deck: their opponent plays the same game but gets none. 49 are worked out by the game itself and come with
+--     the result both devices report (seat.b, cleaned by match_stats_clean against the list here); the rest are career counts.
+--     Career counts take in every ranked Space Bar game the player has played, also those from before they bought the deck.
+--   Drinks: space_drinks() and buy_beer in section 17.
+-- =====================================================================================================
+create or replace function public.space_badges() returns text[]
+language sql immutable set search_path = public
+as $$ select array[
+    'small_step', 'perfect_landing', 'escape_pod', 'warp_speed', 'light_years', 'houston', 'machines',
+    'invaders', 'outlaw_country', 'skeleton_crew', 'royal', 'full_house', 'to_the_moon', 'flush_gordon',
+    'clowns', 'dead_mans_hand', 'high_roller', 'fours', 'dead_or_alive', 'work_day', 'rebellion',
+    'foretold', 'monster_mash', 'city_limits', 'leader', 'turned_off', 'rebel_yell', 'dino_killer',
+    'not_the_droid', 'red_shirt', 'beginners_luck', 'montage', 'core_breach', 'clones', 'be_back',
+    'dinner_guest', 'lab_leak', 'can_run', 'read_em', 'ctrl_freak', 'deja_vu', 'protection',
+    'last_call', 'helmets', 'bad_trip', 'spaghettified', 'own_medicine', 'hug_it_out', 'partners'
+  ] $$;
+revoke all on function public.space_badges() from public, anon, authenticated;
+
+create or replace function public.award_space_badges(m public.matches) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  u uuid;
+  b text;
+  n int;
+begin
+  foreach u in array array[m.winner, m.loser] loop
+    continue when not 'deck:space' = any (public.crest_owned(u));
+    if m.stats is not null and jsonb_typeof(m.stats->'p'->(u::text)->'b') = 'array' then
+      for b in select jsonb_array_elements_text(m.stats->'p'->(u::text)->'b') loop
+        if b = any (public.space_badges()) then perform public.badge_give(u, 'sb_' || b, m.game_id); end if;
+      end loop;
+    end if;
+    select count(*) into n from public.matches where u in (winner, loser) and deck = 'space';
+    if n >= 10 then perform public.badge_give(u, 'sb_frequent_flyer_1', m.game_id); end if;
+    if n >= 50 then perform public.badge_give(u, 'sb_frequent_flyer_2', m.game_id); end if;
+    if n >= 250 then perform public.badge_give(u, 'sb_frequent_flyer_3', m.game_id); end if;
+    n := public.deck_knockouts(u, 'space');
+    if n >= 10 then perform public.badge_give(u, 'sb_exterminator_1', m.game_id); end if;
+    if n >= 100 then perform public.badge_give(u, 'sb_exterminator_2', m.game_id); end if;
+    if n >= 1000 then perform public.badge_give(u, 'sb_exterminator_3', m.game_id); end if;
+    if u = m.winner and (select count(*) from unnest(public.deck_won_with(u, 'space')) t where t like 'sb\_%') >= 36 then
+      perform public.badge_give(u, 'sb_full_manifest', m.game_id);
+    end if;
+  end loop;
+end $$;
+revoke all on function public.award_space_badges(public.matches) from public, anon, authenticated;
 -- 37. Monthly and yearly leaderboards, and their trophies (Dec 18, 2026) --------------------------------------------
 -- This month's board, the same shape as this year's (section 4). Clears on the 1st, Central time.
 create or replace view public.leaderboard_month with (security_invoker = true) as
@@ -3742,6 +3955,29 @@ do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'board-awards';
     perform cron.schedule('board-awards', '*/15 * * * *', 'select public.board_awards()');
+  end if;
+end $$;
+
+-- 39. Stale games are cleared (Dec 21, 2026) ------------------------------------------------------------------------
+-- A saved game with no move for 7 days is deleted, whoever it was waiting on: no win, loss, coins, badge or Rage Quit,
+-- and nothing in the match history. Rooms nobody joined and challenges nobody answered go the same way. The game's chat
+-- goes with it. Finished games stay, and tournament games are left to tourney_sweep (section 10). Runs every hour.
+-- Live since Dec 21, 2026, ahead of the after-Christmas release. Stop it: select cron.unschedule('games-clear');
+create or replace function public.games_clear() returns int
+language plpgsql security definer set search_path = public
+as $$
+declare n int;
+begin
+  delete from public.games
+   where status in ('active', 'waiting', 'challenge') and tourney is null and updated_at < now() - interval '7 days';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.games_clear() from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'games-clear';
+    perform cron.schedule('games-clear', '17 * * * *', 'select public.games_clear()');
   end if;
 end $$;
 
@@ -4109,9 +4345,9 @@ revoke all on function public.admin_feedback_read(bigint, timestamptz) from publ
 grant execute on function public.admin_feedback_read(bigint, timestamptz) to authenticated;
 
 -- 50. The notice box: what each player has unwrapped and read (Dec 22, 2026) --------------------------------------------
--- One row per gift: a trophy ('cup:...', 'board:...', 'arcade:...') or a piece of news ('news:...'). place is the
+-- One row per gift: 'deck:space', a theme ('item:table:...'), a trophy ('cup:...', 'board:...', 'arcade:...') or a piece of news ('news:...'). place is the
 -- trophy's place when it was shown (0: an Arcade place since lost). Written by the game (loadGifts and giftSeen in app.js) and
--- worth nothing: trophies are handed out elsewhere.
+-- worth nothing: trophies and decks are handed out elsewhere.
 create table if not exists public.gifts_seen (
   user_id uuid not null references public.profiles(id) on delete cascade,
   gift text not null check (char_length(gift) between 1 and 80),
@@ -4123,6 +4359,37 @@ drop policy if exists "your own gifts" on public.gifts_seen;
 create policy "your own gifts" on public.gifts_seen for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 revoke all on public.gifts_seen from anon, authenticated;
 grant select, insert, update on public.gifts_seen to authenticated;
+
+-- 51. The Sci-fi deck and the Space Bar theme: earned with 25 ranked games (Ruston, Dec 23, 2026) ------------------------
+-- Nobody can buy either one: their price in shop_items is empty, and shop_buy() refuses. The 25th ranked game a player finishes, won
+-- or lost, puts both in crest_items with how = 'gift', and they wait in that player's notice box as two presents. Ranked games are
+-- counted the way the leaderboard counts them (matches.ranked). Change the number in space_goal(); the game reads it from my_wallet().
+-- A theme is a shop item, 'table:<id>' (SPACE_FELTS in app.js). The plain felts are everyone's and are not listed. The Space Bar's
+-- drinks come with 'table:space' (buy_beer, buy_round).
+-- To give an item away by hand: insert into public.crest_items (user_id, item, how) values ('<player>', 'table:space', 'gift') on conflict do nothing;
+insert into public.shop_items (id, price, badge, sort) values ('deck:space', null, null, 100), ('table:space', null, null, 111)
+  on conflict (id) do update set price = null, sort = excluded.sort;
+create or replace function public.space_unlock(p_user uuid) returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if p_user is null or exists (select 1 from public.regulars where id = p_user) or public.ranked_games(p_user) < public.space_goal() then return; end if;
+  insert into public.crest_items (user_id, item, how) values (p_user, 'deck:space', 'gift'), (p_user, 'table:space', 'gift') on conflict do nothing;
+end $$;
+revoke all on function public.space_unlock(uuid) from public, anon, authenticated;
+create or replace function public.matches_space_unlock() returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.ranked then perform public.space_unlock(new.winner); perform public.space_unlock(new.loser); end if;
+  return null;
+exception when others then return null;                -- a gift problem must never lose a result: the next ranked game tries again
+end $$;
+revoke all on function public.matches_space_unlock() from public, anon, authenticated;
+drop trigger if exists matches_space_unlock on public.matches;
+create trigger matches_space_unlock after insert or update of ranked on public.matches for each row execute function public.matches_space_unlock();
+-- everyone who is already there
+select public.space_unlock(p.id) from public.profiles p;
 
 -- 52. A lump of coal for everyone who played in the 2026 Christmas Tournament (Dec 23, 2026) ----------------------------
 -- Ruston: only its players, as a thank you for playing. It waits in each one's notice box as a gift.

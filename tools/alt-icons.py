@@ -63,6 +63,40 @@ LOOK = {
   '1f385': [((325, 13), 215, .95, 1)],                                 # Jolly St Nick: in blue
   '1f926-200d-2640': [((225, 320), 160, .8, .9)],                      # Stressed Mom: a green shirt
   '1f479': [((225, 360), 205, 1, 1)],                                  # Kraumpus: blue
+  # Space Bar
+  '1f47e': [('all', 130, 1.3, .95)],                                   # AI Overlord: green
+  '1f480-bot': [((330, 30), '+0', 1, 1), ('dark', '+0', 1, 1), ('all', 28, .6, .85)],  # Kill Bot: copper
+  'sb-mech': [((330, 30), '+0', 1, 1), ('all', 85, .35, .95)],         # Battle Mech: army green
+  '269b-neon': [((70, 170), 315, 1, 1.1)],                             # Nuclear Reactor: neon pink
+  '1f300': [('all', 8, 1, 1)],                                         # The Singularity: red
+  '1f465': [('all', 200, .8, 2.3)],                                    # Mutant Clones: blue
+  '1f9be': [('all', 42, .75, .88)],                                    # Cyborg: gold
+  '1fae7': [('all', '+150', 1.2, .95)],                                # Liquid Metal: green and gold
+  '1f916-gold': [('all', '+170', .85, 1)],                             # Loyal Droid: blue
+  '1f996-kaiju': [((70, 200), 280, 1, 1.25)],                          # Kaiju: purple
+  '2604': [((315, 40), 140, .85, .85)],                                # Comet: green
+  '1f6f8': [((35, 70), 130, 1, 1), ((170, 220), 325, 1, 1), ('all', 355, .5, .95)],  # Mothership: red, green beam
+  '1f9e0': [('all', 130, .7, .9)],                                     # The Brain: green
+  '1f9a0': [((70, 200), 310, .8, 1)],                                  # Space Parasite: pink
+  '1f573': [('grey', 20, .85, .85), ('all', 15, 1, 1.5)],              # Black Hole: a burning rim
+  '1f41b': [((70, 220), 32, 1, 1)],                                    # Giant Sand Worm: sand
+  '1f344-blue': [((180, 270), 300, .9, 1)],                            # Ancient Fungus: purple
+  '1f4dc': [('all', 200, .7, .95)],                                    # The Prophecy: blue paper
+  '1f920': [((0, 28), 215, .9, 1.05)],                                 # Space Cowboy: a blue hat
+  '1f3af': [('all', '+170', 1, .95)],                                  # Bounty Hunter: green target
+  '1f4bb': [((170, 260), 130, .85, .85)],                              # Hacker Kid: green screen
+  '23f1': [((300, 360), 190, 1, 1), ('dark', 355, .6, 1.7), ((220, 300), 355, 1, 1.5)],  # Time Traveller: red
+  '1f400-lab': [((325, 25), '+0', 1, 1), ('all', 205, .6, .82)],       # Lab Rat: blue
+  'sb-survivor': [((335, 25), 280, .8, 1.1)],                          # Lone Survivor: purple hair
+  '1f47d': [((70, 200), 275, .8, 1)],                                  # Little Green Men: purple
+  '1f4b0': [((0, 60), 140, .8, .85)],                                  # Crime Boss: a green bag
+  '1f934-dark': [((330, 30), 200, 1, 1.1), ('dark', 355, .7, 1.9)],    # Emperor: a red coat
+  '2694': [('all', 42, .8, .85)],                                      # Chosen One: golden swords
+  '1f977-red': [((325, 14), 215, .9, 1)],                              # Rebel Princess: blue
+  '1f9a7': [((0, 45), 270, .6, 1)],                                    # Fuzzy Sidekick: purple
+  'sb-mechanic': [((180, 260), 135, .75, .85)],                        # Genius Mechanic: green
+  '1f9d1-200d-1f680': [('grey', 25, .9, .72), ((190, 340), 25, 1, .72)],  # Rookie Cadet: an orange suit
+  '1f378': [((60, 170), 325, 1, 1)],                                   # Cantina Owner: a pink drink
 }
 def becomes(rgb, rules):
     h, l, s = colorsys.rgb_to_hls(*rgb); H = h * 360

@@ -11,6 +11,8 @@
   const app = { mode: 'poker', fly: [], betN: 0, paidHand: 0, outs: {}, snap: null, strip: null, aim: false, says: {}, chatSeen: 0, view: null, seat: 0, sel: new Set(), fresh: new Set(), order: {}, prev: null, coin: null, pick: null, box: null, hits: null, ovKey: '', autoTm: null, logN: null, map: null };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const desk = () => false, arcadeOk = () => false, xs = t => t, DEAL_GAP = 230;
+  // the duel screen's Sci-fi parts, switched off: a poker table deals Classic Players only
+  let deckOnce = null; const plainOut = t => t, PWORDS = { m: {} }, mslFly = () => { };
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   // ---------- the duel screen's parts ----------

@@ -25,7 +25,7 @@ DUEL = {
     'helpers': sub(part(h + 'helpers ----------', h + 'rendering ----------'), ('function liveDmg(', 'function duelLive('), ('function showDetail(', 'function duelDetail('), ('function actUsable(', 'function duelUsable(')) + fn('defStats'),
     'prompts': fn('renderPrompt') + const('const isSay = ') + const('const ACT_LINES = ') + const('const isActPlay = ') + fn('logLine'),
     'moves': part('  function pcEl(owner, iid)', h + 'pick your team ----------') + fn('flyIn') + fn('pickArena'),
-    'hand': sub(part(h + 'playing cards ----------', h + 'attack / retreat / end ----------'), ('function actTargets(', 'function duelTargets('), ('function playActOn(', 'function duelPlayOn('), ('E.act(v, card.k)', 'actDef(v, card.k)'), ('E.act(v, a.k)', 'actDef(v, a.k)')),
+    'hand': sub(part(h + 'playing cards ----------', h + 'attack / retreat / end ----------'), ('function actTargets(', 'function duelTargets('), ('function playActOn(', 'function duelPlayOn(')),
     'tomatoes': fn('tomLayer') + const('const calm = ') + sub(fn('tomFly'), ("side === 'opp'", "side !== 'mine'"), ("'emoji/1f345.svg'", "iconSrc('1f345')")) + part('  const SPLAT_SVG = ', '  function tomSplat(') + fn('tomSplat') + fn('tomTick'),
     'turn': fn('doRetreat') + fn('doHeartDraw') + fn('confirmEnd'),
 }

@@ -35,7 +35,7 @@ self.addEventListener('push', function (e) {
       // the game is on screen right now: tell it, and take the notification straight back down
       var open = list.filter(function (c) { return c.visibilityState === 'visible'; });
       if (!open.length) return;
-      open.forEach(function (c) { c.postMessage({ type: mention ? 'mention' : tomato ? 'tomato' : 'turn', game: d.g || null, from: d.f || null }); });
+      open.forEach(function (c) { c.postMessage({ type: mention ? 'mention' : tomato ? 'tomato' : 'turn', game: d.g || null, from: d.f || null, missile: !!d.m }); });
       return self.registration.getNotifications({ tag: tag }).then(function (ns) { ns.forEach(function (n) { n.close(); }); });
     })]);
   }));
