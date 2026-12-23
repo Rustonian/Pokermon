@@ -403,14 +403,23 @@
     const g = giftsDue()[0]; if (!g) return render();
     if (g.thanks) showThanksGift(g); else if (g.deck) showDeckGift(); else if (g.felt) showFeltGift(g.felt); else showTrophyGift(g);
   }
-  // The Christmas Tournament's row goes once this player has looked at the final bracket (Ruston, Dec 23). Kept with the gifts,
-  // so it holds on every device; before those have loaded it waits in this device's copy, which loadGifts() saves.
-  const bracketKey = t => 'bracket:' + (t.slug || t.id);
-  const bracketSeen = t => signedIn() && [gifts.uid === ACCT.uid() && gifts.seen, store.get(giftStore())].some(s => s && s[bracketKey(t)] != null);
-  function sawBracket(t) {
-    if (!signedIn() || t.status !== 'done' || bracketSeen(t)) return;
-    if (giftsOk()) giftSeen(bracketKey(t), 1); else store.set(giftStore(), Object.assign({}, store.get(giftStore()), { [bracketKey(t)]: 1 }));
+  // When the Christmas Tournament is over its row makes way for a box that congratulates the three winners, until the player clears it
+  // (Ruston, Dec 23). Kept with the gifts, so clearing holds on every device; before those have loaded, and for a visitor who isn't
+  // signed in, it is kept in this device's copy, which loadGifts() saves to the account.
+  const winKey = t => 'winners:' + (t.slug || t.id), winStore = () => signedIn() ? giftStore() : 'pkm-gifts-guest';
+  const winCleared = t => [signedIn() && gifts.uid === ACCT.uid() && gifts.seen, store.get(winStore())].some(s => s && s[winKey(t)] != null);
+  function clearWinners(t) {
+    if (giftsOk()) giftSeen(winKey(t), 1); else store.set(winStore(), Object.assign({}, store.get(winStore()), { [winKey(t)]: 1 }));
+    render();
   }
+  function winnersBox(t) {
+    const top = (t.podium || []).slice().sort((a, b) => a.place - b.place).slice(0, 3);
+    if (!top.length || winCleared(t) || (t.ended_at && Date.now() - Date.parse(t.ended_at) > WIN_DAYS * 864e5)) return '';
+    return `<div class="nwin"><div class="nwhead"><strong>🎉 Congrats to the winners!</strong><small>🎄 ${esc(t.name)}</small></div>
+      <div class="nwpod">${top.map(y => `<div class="nwp p${y.place}"><span class="nwt">${trophyIcon(t.trophy, y.place)}</span><b${y.name.length > 11 ? ' class="long"' : ''}>${esc(y.name)}</b><small>${['Champion', 'Runner-up', 'Third place'][y.place - 1]}</small></div>`).join('')}</div>
+      <div class="nwbtns"><button class="link" ${on(openTourney)}>See the final bracket</button><button class="nwclear" ${on(() => clearWinners(t))}>Clear</button></div></div>`;
+  }
+  const WIN_DAYS = 14; // for anyone who never clears it
   const giftDone = () => { if (!app.mode) render(); };
   // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
   const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
@@ -477,7 +486,7 @@
   const giftSvg = `<svg class="ngift" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="23" rx="3" fill="#2c8a56"/><rect x="4" y="14" width="40" height="9" rx="2.5" fill="#37a267"/>
     <path d="M21 14h6v30h-6z" fill="#f6c945"/><path d="M24 14C15 14 9 10 12 5.5c3-4 10 1 12 8.5 2-7.5 9-12.5 12-8.5 3 4.5-3 8.5-12 8.5z" fill="none" stroke="#f6c945" stroke-width="3.2" stroke-linejoin="round"/></svg>`;
   const nrow = (cls, tile, title, sub, tag, go) => `<button class="nrow ${cls}" ${on(go)}><span class="xtile">${tile}</span><span class="xtxt"><strong>${title}</strong><small>${sub}</small>${tag ? `<em>${tag}</em>` : ''}</span></button>`;
-  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join() + '|' + (tour.data && bracketSeen(tour.data) ? 1 : 0);
+  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join() + '|' + (tour.data && winCleared(tour.data) ? 1 : 0);
   function noticeBox() {
     loadGifts();
     const n = giftsDue().length, rows = [];
@@ -1802,8 +1811,7 @@
     if (!ACCT.enabled) return '';
     loadTourney();
     const t = tour.data; if (!t) return '';
-    if (t.status === 'done' && t.ended_at && Date.now() - Date.parse(t.ended_at) > 3 * 864e5) return ''; // three days after it ends, the row goes
-    if (t.status === 'done' && bracketSeen(t)) return ''; // or as soon as the final bracket has been looked at
+    if (t.status === 'done') return winnersBox(t);
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
     let tile, sub, tag;
@@ -1816,10 +1824,6 @@
       tile = `<b>${t.entries.length}</b><i>OF ${t.size}</i>`;
       sub = inIt ? 'You are in' : t.entries.length >= t.size ? 'Full' : 'Join now';
       tag = 'Starts the moment the bracket is full';
-    } else if (t.status === 'done') {
-      tile = '<b>🏆</b><i>DONE</i>';
-      sub = `Champion: ${esc(t.champion_name || '')}`;
-      tag = 'See the final bracket';
     } else {
       const n = t.day1 ? daysTo(t, t.day1) * -1 + 1 : 0;
       tile = n >= 1 ? `<b>${n}</b><i>DAY</i>` : '<b>🎄</b><i>LIVE</i>';
@@ -1953,7 +1957,6 @@
     const t = tour.data, me = ACCT.uid();
     const back = signedIn() ? '' : `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
-    sawBracket(t);
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>
