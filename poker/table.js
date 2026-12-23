@@ -166,7 +166,7 @@
       if (s[0] === 'infect' && c.status.infect === 2) return [s[0], s[1], c.status.pest ? 'The plague: a double infection, 20 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it' : 'The plague: a double infection, 20 damage at the start of every turn until it is knocked out. Any heal cures it'];
       if (s[0] === 'infect' && c.status.pest) return [s[0], s[1], 'Contagious: infected, 10 damage at the start of every turn. If it goes from the Arena to the Bench, however it gets there, the rest of its team is infected too, one time. Any heal cures it'];
       if (s[0] === 'shell' && !E.def(c).attacks.some(x => x.effect === 'shellup')) { const g = E.def(c).attacks.find(x => x.guard); return [s[0], '🛡️', `${g ? g.name : 'Guarded'}: takes ${c.status.shell} less damage from attacks until its next turn`]; } // a guard that isn't the Turtle's shell
-      if (s[0] === 'shell' && E.def(c).event === 'space') return [s[0], '🛡️', `Guarded: takes ${c.status.shell} less damage from attacks until its next turn`];
+      if (s[0] === 'shell' && E.spacey(E.def(c))) return [s[0], '🛡️', `Guarded: takes ${c.status.shell} less damage from attacks until its next turn`];
       if (s[0] === 'charge') return [s[0], s[1], `Charged up: ${c.status.charge} is ready. The charge is lost if it leaves the Arena`];
       if (s[0] === 'rest') return [s[0], s[1], `${c.status.rest.a} can't be used two turns in a row: it is ready again after its next turn`];
       return a ? [s[0], s[1], `Possessed: can't use ${a.name} while it stays in the Arena`] : s; });
@@ -311,7 +311,7 @@
     // status and power-up icons sit in the top right corner; the ability star sits under the class suit
     const rage = v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.rage;
     const st = statusIcons(c) + (rage ? `<span class="sti" role="img" aria-label="${esc(xs('Rage Draught'))}" data-tip="${esc(xs('Rage Draught'))}: its attack this turn does ${rage} more">${actDef(v, 'rage').icon}</span>` : '')
-      + (v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.lesson ? `<span class="sti" role="img" aria-label="Final Lesson" data-tip="Final Lesson: its attack this turn does ${v.t.lesson} more">✨</span>` : '');
+      + (v.phase === 'play' && v.turn === owner && P.arena === iid && v.t && v.t.lesson ? `<span class="sti" role="img" aria-label="${esc(v.summer && E.SWORD['Final Lesson'] || 'Final Lesson')}" data-tip="${esc(v.summer && E.SWORD['Final Lesson'] || 'Final Lesson')}: its attack this turn does ${v.t.lesson} more">✨</span>` : '');
     let inner = `${clsBadge(d)}${abilBadge(d)}${st ? `<div class="stat">${st}</div>` : ''}<div class="ic">${d.icon || '?'}</div><div class="nm${/\S{10}/.test(d.short || d.name) ? ' lw' : ''}">${esc(d.short || d.name)}</div>`;
     if (size !== 'small') {
       inner += `<div class="meta"><span>${suitSym(d.cls)} ${clsName(d)}</span><span>Retreat ${retreatText(d.retreat)}</span></div>
@@ -337,7 +337,7 @@
     const out = P.ko.includes(iid);
     const pick = canPromote(v, owner, iid);
     openSheet(`<div class="detail"><h3>${d.icon} ${esc(d.name)}</h3>
-      <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + clsIn(CL(d.cls).beats, d.event === 'space') : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${retreatText(d.retreat)}</p>
+      <p>${suitSym(d.cls)} ${clsName(d)} · ${CL(d.cls).beats ? 'beats ' + clsIn(CL(d.cls).beats, E.spacey(d)) : 'no weakness'} · ${Math.max(0, d.hp - c.dmg)}/${d.hp} HP · Retreat ${retreatText(d.retreat)}</p>
       ${d.ability ? `<p class="abline"><b>Ability.</b> ${esc(d.ability)}</p>` : ''}
       ${sl.map(x => `<p>${x}</p>`).join('')}
       <p>Pips: ${c.energy.map(chip).join(' ') || 'none'} ${c.energy.length ? `· total ${et.total}, ${et.cls}${suitSym(d.cls)}` : ''}</p>

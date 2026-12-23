@@ -635,7 +635,7 @@
       ${dk ? '</div>' : `${installBtn()}${pushBtn()}`}
       <button class="btn alt teachbtn" ${on(showQuick)}>📜 Teach me to play</button>
       <button class="btn alt fbbtn" ${on(showFeedback)}>💬 Send feedback</button>
-      ${arcadeOk() ? `<button class="btn arcbtn" ${on(() => goArcade())}>🕹️ Visit the Arcade</button>` : ''}
+      <button class="btn alt infobtn" ${on(() => openInfo())}>🃏 Game Info</button>
     </div>`;
     withNav();
     if (!app.newsTm && (needsTour() || giftDue())) maybeNews();
@@ -645,8 +645,9 @@
   // ---------- tab bar ----------
   // Shown on every page outside a game once you are signed in: Games, the Tavern, Ranks and You.
   // It sits at the end of #app and sticks to the bottom of the screen (in the Tavern it is the last row of the room).
-  const RANK_PAGES = ['ranks', 'characters', 'activities', 'rules'];
-  function tabOf(page) { return !page || page === 'tourney' ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
+  // Game Info (everything about how the game works) is a page of its own, opened from the Games tab, so Games stays lit there
+  const INFO_PAGES = ['learn', 'rules', 'characters', 'activities'];
+  function tabOf(page) { return !page || page === 'tourney' || INFO_PAGES.includes(page) ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
   // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
   function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
@@ -757,7 +758,7 @@
     if (waitRoom()) { app.page = null; leave(); if (k === 'games') return; } // the game stays saved on the Games tab
     if (k === 'games') { if (app.page) setPage(null, true); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (k === 'tavern') return openTavern();
-    if (k === 'ranks') return setPage(RANK_PAGES.includes(app.page) ? app.page : app.ranksTab || 'ranks', true);
+    if (k === 'ranks') return setPage('ranks', true);
     setPage('you', true);
   }
 
@@ -1117,7 +1118,7 @@
         <div><b>3</b><span>You start with 3, and draw another every time one of your Players is knocked out.</span></div>
         <div><b>∞</b><span>Play <b>as many as you like</b> on your turn, on top of your one card play. Drag them onto their target, or onto the board.</span></div>
       </div>
-      <p class="muted">Tap one in your hand to read it. The full list is under ☰ Menu, Rules.</p>` },
+      <p class="muted">Tap one in your hand to read it. The full list is in Game Info, on the Games tab.</p>` },
     { t: 'Extra plays', h: () => `
       <div class="tpts">
         <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
@@ -1885,12 +1886,12 @@
   // every page has its own address, so a link (or the back button) lands on it
   function pageQuery(page) {
     return page === 'tourney' ? '?tourney=1' : page === 'tavern' ? '?tavern=1' : page === 'you' ? '?you=1' : page === 'ranks' ? '?ranks=1'
-      : page === 'rules' ? '?ranks=rules' : page === 'characters' || page === 'activities' ? '?cards=' + page : '';
+      : page === 'learn' ? '?info=1' : page === 'rules' ? '?info=rules' : page === 'characters' || page === 'activities' ? '?cards=' + page : '';
   }
   function pageFromUrl() {
     const q = params();
-    return q.get('tourney') ? 'tourney' : q.get('tavern') ? 'tavern' : q.get('you') ? 'you' : q.get('ranks') ? (q.get('ranks') === 'rules' ? 'rules' : 'ranks')
-      : q.get('cards') ? libTab(q.get('cards')) : null;
+    return q.get('tourney') ? 'tourney' : q.get('tavern') ? 'tavern' : q.get('you') ? 'you' : q.get('ranks') ? (q.get('ranks') === 'rules' ? 'rules' : 'ranks') // ?ranks=rules: where the rules were until Dec 23
+      : q.get('info') ? (q.get('info') === 'rules' ? 'rules' : 'learn') : q.get('cards') ? libTab(q.get('cards')) : null;
   }
   function openTourney() { closeSheet(); tour.at = 0; setPage('tourney', true); }
   function tourneyJoin(btn) {
@@ -5586,7 +5587,7 @@
     const cur = app.libDeck === 'space' ? 'space' : 'classic', b = (k, l) => `<button type="button" class="dkpick ${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" ${reg(() => { app.libDeck = k; again(); })}>${art('deck-' + k, '')}<small>${l}</small></button>`;
     return `<div class="dkpicks" role="group" aria-label="Deck">${b('classic', 'Classic Tavern')}${b('space', summery() ? 'Sci-fi summer' : 'Sci-fi deck')}</div>`;
   }
-  // the second row of tabs on the Ranks page and the leaderboard sheet: words with a line under the open one, so they don't look like the big ones above
+  // the tabs on the Game Info page and the card sheets: words with a line under the open one
   function lineTabs(label, list, cur, reg, go) {
     return `<div class="utabs" role="tablist" aria-label="${label}">${list.map(([k, l]) => `<button type="button" class="${cur === k ? 'on' : ''}" role="tab" aria-selected="${cur === k}" ${reg(() => go(k))}>${l}</button>`).join('')}</div>`;
   }
@@ -5609,8 +5610,8 @@
     render(); if (push || !tab) window.scrollTo(0, 0);
   }
   function openLibrary(tab) { setLibrary(libTab(tab), true); }
-  // The Ranks tab: the player leaderboard, every character (with the card rankings), every Activity card, and the rules.
-  // Signed out, the card pages keep their old look (a back link and a Play button) for people arriving from a shared link.
+  function openInfo(tab) { setLibrary(tab || app.infoTab || 'learn', true); }
+  // The Ranks tab: the player leaderboard and nothing else, this year's or this month's (Ruston, Dec 23).
   // rows: this year's board (also what Find a player reads); month: this month's, null until the database has it (Dec 18)
   const lb = { rows: null, month: null, at: 0, err: '', busy: false };
   // which board shows, remembered on this device: 'month' or 'year'
@@ -5630,28 +5631,33 @@
   function findBar() { return `<button class="findbar" ${on(() => showFindPlayer())}><span aria-hidden="true">🔎</span> Find a player by name</button>`; }
   function renderLibrary() {
     handlers = [];
-    if (!signedIn()) {
-      if (app.page === 'ranks' || app.page === 'rules') app.page = 'characters';
-      const tab = libTab(app.page);
-      $('#app').innerHTML = `<div class="lobby library">
-        <button class="link back" ${on(() => setLibrary(null))}>← Back to home</button>
-        <h1 class="logo">Motley52</h1><div class="tag">Every card in the game</div>
-        <div class="detail">${libraryHtml(tab, on, t => setLibrary(t), true)}</div>
-        <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
-      return;
-    }
-    // three sections (Ruston, Dec 23): the players' leaderboard, the character cards, and how the game works
-    const page = app.page, sect = page === 'ranks' ? 'players' : page === 'characters' ? 'cards' : 'info'; app.ranksTab = page; if (sect === 'info') app.infoTab = page;
-    let body;
-    if (sect === 'players') { lbLoad(); body = lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
-    else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
-    else body = deckTabs(on, render) + libraryBody(page, true);
-    const sec = (k, icon, l, to) => `<button class="opt ${sect === k ? 'on' : ''}" role="tab" aria-selected="${sect === k}" ${on(() => { if (sect !== k) setLibrary(to); })}><i>${icon}</i><span>${l}</span></button>`;
-    $('#app').innerHTML = `<div class="lobby library ranks">
-      <div class="rsecs" role="tablist" aria-label="Ranks">${sec('players', '🏆', 'Players', 'ranks')}${sec('cards', '🃏', 'Character Cards', 'characters')}${sec('info', '📜', 'Game Info', app.infoTab || 'activities')}</div>
-      ${sect === 'info' ? lineTabs('Game Info', [['activities', 'Activities'], ['rules', 'Rules']], page, on, k => setLibrary(k)) : ''}
-      <div class="detail">${body}</div></div>`;
+    if (!signedIn() && app.page === 'ranks') app.page = 'characters'; // signed out, the leaderboard is a sheet on the home screen
+    if (app.page !== 'ranks') return renderInfo();
+    lbLoad();
+    $('#app').innerHTML = `<div class="lobby library ranks"><div class="detail">${lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false)
+      : `${lbToggle({ month: true }, on, false)}<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`}</div></div>`;
     withNav();
+  }
+  // Game Info: the quick walkthrough, the full rules, every character (with the card rankings) and every Activity card.
+  // Signed out it has a Play button at the end, for people arriving from a shared link.
+  function renderInfo() {
+    const page = app.infoTab = app.page, inn = signedIn();
+    const body = page === 'learn' ? learnHtml() : page === 'rules' ? `<div class="rulespage">${rulesHtml()}</div>` : deckTabs(on, render) + libraryBody(page, true);
+    $('#app').innerHTML = `<div class="lobby library ranks info">
+      <div class="infotop"><button class="link" ${on(() => inn ? goTab('games') : setLibrary(null))}>← ${inn ? 'Games' : 'Home'}</button><h1>Game Info</h1><span></span></div>
+      ${lineTabs('Game Info', [['learn', 'Quick Learn'], ['rules', 'Full Rules'], ['characters', 'Characters'], ['activities', 'Activities']], page, on, k => { if (k !== page) setLibrary(k); })}
+      ${page === 'learn' ? body : `<div class="detail">${body}</div>`}
+      ${inn ? '' : `<button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button>`}</div>`;
+    withNav();
+  }
+  // the same screens as "Teach me to play", one at a time on the page
+  function learnHtml() {
+    const n = app.learnStep = Math.max(0, Math.min(TOUR.length - 1, app.learnStep | 0)), s = TOUR[n], last = n === TOUR.length - 1;
+    const go = to => () => { app.learnStep = to; render(); window.scrollTo(0, 0); };
+    return `<div class="tour learnpage"><div class="tdots">${TOUR.map((_, i) => `<i class="${i === n ? 'on' : i < n ? 'done' : ''}"></i>`).join('')}</div>
+      <h3>${esc(s.t)}</h3>${s.h()}
+      <button class="btn" ${on(last ? () => { app.learnStep = 0; setLibrary('rules'); } : go(n + 1))}>${last ? 'Read the full rules' : `Next: ${esc(TOUR[n + 1].t)}`}</button>
+      <div class="tnav">${n ? `<button class="link" ${on(go(n - 1))}>← Back</button>` : '<span></span>'}${last ? `<button class="link" ${on(go(0))}>Start over</button>` : '<span></span>'}</div></div>`;
   }
   window.addEventListener('popstate', () => { if (app.mode) return; app.page = pageFromUrl(); render(); });
   function shareLink() {
@@ -6570,7 +6576,8 @@
   function lbToggle(d, reg, sheet) {
     if (!d.month) return '';
     const sc = lbScope(), set = lbSet(d, sheet);
-    return lineTabs('Which leaderboard', [['month', `${MONTHS[boardNow().m - 1]} Leaderboard`], ['year', `${boardNow().y} Leaderboard`]], sc, reg, set);
+    return `<div class="rsecs" role="tablist" aria-label="Which leaderboard">${[['year', boardNow().y], ['month', MONTHS[boardNow().m - 1]]].map(([k, l]) =>
+      `<button type="button" class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => { if (sc !== k) set(k); })}>${l}</button>`).join('')}</div>`;
   }
   // The trophy the board on show is being played for, and one short line, nothing more (Ruston, Dec 23)
   function lbPrize(scope) {
@@ -6946,7 +6953,7 @@
   function showNews() {
     const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
-      ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed under Ranks, in Game Info.'],
+      ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed in Game Info, on the Games tab.'],
       ['🪙', '<b>The poker room is open.</b> Motley Poker is a new way to play for 2 to 4 players: two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most. Tap Open a Poker Table in the Tavern.'],
       ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
       ['🏆', "<b>Two leaderboards.</b> Ranks now has one for the month and one for the year. The year's top three win trophies, and from January each month's top player wins one too."],
