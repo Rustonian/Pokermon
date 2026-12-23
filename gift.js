@@ -1,5 +1,5 @@
 // Gifts (since Dec 25, 2026): a wrapped box you hold to unwrap, and what flies out of it.
-// This file only knows how to show a gift. What is in it, who gets it and when are in app.js (showTrophyGift).
+// This file only knows how to show a gift. What is in it, who gets it and when are in app.js (showDeckGift, showTrophyGift).
 //
 // MOTLEY_GIFT.show({ title, sub, cards, won, text, buttons, play, onOpen, onLater })
 //   cards    HTML of the cards that fan out, left to right (5 looks best), or
