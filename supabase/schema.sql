@@ -1875,7 +1875,8 @@ begin
   t := public.chat_filter(t);
   at := public.tavern_mentions(t, me);
   insert into public.tavern (kind, user_id, name, body, data)
-  values ('say', me, nm, t, case when at is not null then jsonb_build_object('at', at) end) returning id into nid;
+  values ('say', me, nm, t, nullif(jsonb_strip_nulls(jsonb_build_object('at', at))
+    || coalesce(nullif(current_setting('motley.re', true), '')::jsonb, '{}'::jsonb), '{}'::jsonb)) returning id into nid;   -- motley.re: set by tavern_reply
   perform public.tavern_prune();
   return nid;
 end $$;
@@ -4180,15 +4181,18 @@ end $$;
 revoke all on function public.game_reply(uuid, text, bigint) from public, anon;
 grant execute on function public.game_reply(uuid, text, bigint) to authenticated;
 
+-- What it answers is written with the message itself (Dec 23), so a reply never shows in the main chat before it joins its thread
 create or replace function public.tavern_reply(p_text text, p_re bigint)
 returns bigint
 language plpgsql security definer set search_path = public
 as $$
-declare nid bigint;
+declare nid bigint; re jsonb;
 begin
+  select jsonb_build_object('re', jsonb_build_object('id', o.id, 'uid', o.user_id, 'name', o.name)) into re from public.tavern o where o.id = p_re and o.kind = 'say';
+  if re is null then raise exception 'That message is gone.'; end if;
+  perform set_config('motley.re', re::text, true);
   nid := public.tavern_say(p_text);
-  update public.tavern t set data = coalesce(t.data, '{}'::jsonb) || jsonb_build_object('re', jsonb_build_object('id', o.id, 'uid', o.user_id, 'name', o.name))
-    from public.tavern o where t.id = nid and o.id = p_re and o.kind = 'say' and o.id < nid;
+  perform set_config('motley.re', '', true);
   return nid;
 end $$;
 revoke all on function public.tavern_reply(text, bigint) from public, anon;

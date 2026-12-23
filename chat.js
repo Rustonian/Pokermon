@@ -74,9 +74,9 @@
     sync(i);
   }
   function send(i) { if (i && i._csend) i._csend(); }
-  function replyTo(i, re) { if (!i) return; setDraft(i._ckey, { re }); sync(i); try { i.focus({ preventScroll: true }); } catch (e) { } }
+  function replyTo(i, re, still) { if (!i) return; setDraft(i._ckey, { re }); sync(i); if (still) return; try { i.focus({ preventScroll: true }); } catch (e) { } }
   // tapping an icon in the box, or a message, keeps the phone's keyboard as it is
-  document.addEventListener('mousedown', e => { if (e.target.closest && (e.target.closest('.csend, .crepx, .gifbtn') || (finger && e.target.closest('.cmsg, .tmsg')))) e.preventDefault(); });
+  document.addEventListener('mousedown', e => { if (e.target.closest && (e.target.closest('.csend, .crepx, .gifbtn, .tthead button') || (finger && e.target.closest('.cmsg, .tmsg')))) e.preventDefault(); });
 
   // ---------- sending ----------
   // One message goes out at a time, in order, and shows in the chat right away. A message that fails stays, with its words,
