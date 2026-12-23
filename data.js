@@ -257,6 +257,33 @@
   // ---- the Space Bar deck: see the notes at the top ----
   // `paper` here is each Player's win rate over 12,000 computer games (Dec 20, after the attack remix). It only settles ties in the character rankings,
   // like before anyone has played the deck (cardRanks in engine.js).
+  // ---- Summer (event: 'summer', Dec 23): six Players of their own that join the Sci-fi deck for the Summer Tournament and in June.
+  // They use rules other Players already have. Their ids start with sb_ like the rest of the deck: the database tells a Sci-fi game by that.
+  const SUMMER = [
+    { id: 'sb_lifeguard', icon: '🛟⛱', name: 'Lifeguard Droid', cls: 'magic', hp: 90, retreat: 1, paper: 45.6, event: 'summer', benchArmor: 10,
+      ability: 'On Duty: while it is on your Bench, your Bench Players take 10 less from attacks', attacks: [
+      { name: 'Whistle', dmg: 20, total: 8, min: 4, effect: 'noretreat', text: 'Target can\'t retreat next turn' },
+      { name: 'Rescue Tow', dmg: 50, total: 18, min: 10, effect: 'lure', text: 'First, you may pull an opposing Bench Player into the Arena' } ] },
+    { id: 'sb_sun', icon: '🌞⛱', name: 'The Sun', cls: 'brute', hp: 130, retreat: 3, paper: 57.3, event: 'summer', thorns: 10, immune: ['burn'],
+      ability: "Too Hot to Touch: whoever hits it with an attack takes 10, and it can't be burned", attacks: [
+      { name: 'Sunburn', dmg: 20, total: 10, min: 5, effect: 'burn', text: 'Burn: 10 damage each turn until it retreats' },
+      { name: 'Solar Flare', dmg: 80, total: 26, min: 14, effect: 'benchsplash', splash: 10, ownBench: 10, text: 'Also 10 to every Bench Player on both sides' } ] },
+    { id: 'sb_mosquito', icon: '🦟⛱', name: 'Mosquito Swarm', cls: 'cunning', hp: 60, retreat: 0, paper: 44, event: 'summer', attacks: [
+      { name: 'Itchy Bites', dmg: 10, total: 0, min: 0, effect: 'pestilence', text: 'Infects the target' },
+      { name: 'Bloodsucker', dmg: 40, total: 14, min: 8, drain: 20, text: 'Heals them 20 when it does damage' } ] },
+    { id: 'sb_ice_cream', icon: '🚚⛱', name: 'Ice Cream Truck', cls: 'royal', hp: 90, retreat: 2, paper: 57.5, event: 'summer', benchMend: 10,
+      ability: 'Soft Serve: while it is on your Bench, your Arena Player heals 10 at the start of your turn', attacks: [
+      { name: 'Free Samples', dmg: 0, total: 8, min: 0, effect: 'mend', text: 'Heal 30 on your most damaged Player' },
+      { name: 'Double Scoop', dmg: 40, total: 20, min: 0, effect: 'sleep', frozen: true, text: 'Target is frozen: each turn it flips a coin, tails it can\u2019t attack' } ] },
+    { id: 'sb_shark', icon: '🦈⛱', name: 'Laser Shark', cls: 'magic', hp: 110, retreat: 1, paper: 45.1, event: 'summer', vsHurt: 20,
+      ability: 'Blood in the Water: its attacks do 20 more to a Player that is already damaged', attacks: [
+      { name: 'Chomp', dmg: 20, total: 9, min: 5 },
+      { name: 'Head Laser', dmg: 50, total: 20, min: 11, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
+    { id: 'sb_surfer', icon: '🏄⛱', name: 'Surfer Bro', cls: 'brute', hp: 100, retreat: 1, paper: 47.5, event: 'summer', immune: ['sleep'],
+      ability: "Up at Dawn: can't be put to sleep", attacks: [
+      { name: 'Hang Loose', dmg: 20, total: 8, min: 4, effect: 'smokebomb', swapSay: 'paddles out', text: 'Then you may swap with one of your Bench Players for free' },
+      { name: 'Total Wipeout', dmg: 60, total: 20, min: 11, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
+  ];
   const SPACE = [
     // ---- Tech (♦) ----
     { id: 'sb_ai_overlord', icon: '👾', name: 'AI Overlord', cls: 'magic', hp: 110, retreat: 2, paper: 48.2, event: 'space', attacks: [
@@ -398,7 +425,7 @@
       { name: 'House Special', dmg: 0, total: 3, min: 0, healAll: 20, healAllPerHeart: 10, rest: true, text: "Heal 20 on every one of your Players, plus 10 for every heart card attached to her. Can't be used again on your next turn" },
       { name: 'Bar Fight', dmg: 30, total: 24, min: 0, effect: 'benchsplash', splash: 20, perHeart: 10, text: 'Does 10 more for every heart card attached to her. Also 20 to each opposing Bench Player' } ] },
   ];
-  PLAYERS.push(...SPACE);
+  PLAYERS.push(...SPACE, ...SUMMER);
 
   const ACTIVITIES = [
     { id: 'potion', icon: '🧪', name: 'Potion', copies: 3, text: 'Fully heal any one of your Players and cure its infection' },
@@ -425,7 +452,41 @@
   // Players carries x: 1, so engine.js names it from here (def). `activities` can rename Activity cards the same way
   // (name, icon, and a game log line: {me} the player, {them} the opponent, {a} and {b} the Players or cards named, {n} a number).
   // SEASON: the Christmas deck is dealt in every game started from `from` through `to` (dates in Central time).
-  const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' } };
+  // A window with `yearly` comes back every year: from and to are month and day (601 is June 1).
+  // Christmas starts December 8, the earliest day the Christmas Tournament can (the second Sunday; 2026's was December 16 to 25).
+  const SEASON = { xmas: { yearly: true, from: 1208, to: 1225, tz: 'America/Chicago', dates: 'December 8 through 25' },
+    summer: { yearly: true, from: 601, to: 630, tz: 'America/Chicago', dates: 'June' } };
+  // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, 21 of them in
+  // their summer clothes, plus the six in `only` (event: 'summer'). A game dealt from it has st.space and st.summer, and each of
+  // its Players carries x: 2. The Activity cards keep their Sci-fi names. Names, icons and attack names are Claude's picks.
+  const summer = {
+    name: 'Summer',
+    players: {
+      sb_emperor:          { name: 'Emperor on Vacation', short: 'Emperor', icon: '🤴⬛⛱', attacks: ['Cabana Service', 'Sandcastle Siege'] },
+      sb_dark_lord:        { name: 'Sunburned Lord', icon: '😈⛱', ability: 'Family Vacation', attacks: ['Towel Snap', 'Peeling Rage'] },
+      sb_sand_worm:        { name: 'Giant Beach Worm', short: 'Beach Worm', icon: '🐛⛱', ability: 'SPF 1000', attacks: ['Sandcastle Trap', 'Swallow the Cooler'] },
+      sb_little_green_men: { name: 'Little Green Tourists', icon: '👽⛱', ability: 'Back to the Shade', attacks: ['Splash Fight', 'Group Photo'] },
+      sb_cantina_owner:    { name: 'Poolside Bartender', icon: '🍸⛱', ability: 'Happy Hour', attacks: ['Frozen Drinks', 'Cooler Toss'] },
+      sb_fuzzy_sidekick:   { name: 'Yeti', icon: '🦧⛱', ability: 'Buddy System', attacks: ['Slushy Hug', 'Summer Shedding'] },
+      sb_nuclear_reactor:  { name: 'Bug Zapper', icon: '⚛️⛱', ability: 'Citronella', attacks: ['Buzzing Glow', 'Full Voltage'] },
+      sb_prophecy:         { name: 'The Forecast', icon: '📜⛱', attacks: ['Clear Skies', 'Scattered Storms'] },
+      sb_kaiju:            { name: 'Sandcastle Kaiju', icon: '🦖⛱', attacks: ['Kick Sand', 'High Tide Roar'] },
+      sb_battle_mech:      { name: 'Lawn Monster', icon: '🦿⛱', attacks: ['Mulch', 'Clippings Barrage'] },
+      sb_time_traveller:   { name: 'Road Tripper', icon: '⏱️⛱', ability: 'Rearview Mirror', attacks: ['Fast Lane', 'Turn the Van Around'] },
+      sb_space_pirates:    { name: 'Seagull Gang', icon: '🏴‍☠️⛱', attacks: ['Snatch a Fry', 'Dive Bomb'] },
+      sb_kill_bot:         { name: 'Grill Bot', icon: '💀🤖⛱', ability: 'Fireproof Apron', attacks: ['Preheat', 'Well Done'] },
+      sb_crime_boss:       { name: 'Lemonade Racket', icon: '💰⛱', ability: 'Unlicensed Stand', attacks: ['Pay for the Refill', 'Squeeze Play'] },
+      sb_genius_mechanic:  { name: 'The AC Guy', icon: '🧑‍🔧⛱', ability: 'Between 8 and 5', attacks: ['Fresh Freon', 'Service Fee'] },
+      sb_wise_mentor:      { name: 'Campfire Mentor', icon: '🗡️⛱', ability: 'One Last Ghost Story', attacks: ['Perfect Toast', 'Smoke in Your Eyes'] },
+      sb_the_brain:        { name: 'Brain Freeze', icon: '🧠⛱', attacks: ['Cold Snap', 'Sprinkle Storm'] },
+      sb_black_hole:       { name: 'Swimming Hole', icon: '🕳️⛱', attacks: ['Rope Swing', 'No Lifeguard on Duty'] },
+      sb_lab_rat:          { name: 'Boardwalk Rat', icon: '🐀⬜⛱', attacks: ['Fry Bite', 'Bad Shrimp'] },
+      sb_comet:            { name: 'Fireworks Show', icon: '☄️⛱', ability: 'Safe Distance', attacks: ['Sparkler', 'Grand Finale'] },
+      sb_space_parasite:   { name: 'Pool Parasite', icon: '🦠⛱', ability: 'Under the Filter', attacks: ['Cling to a Swimmer', 'Come Up for Air'] },
+    },
+    activities: {},
+    only: ['sb_lifeguard', 'sb_sun', 'sb_mosquito', 'sb_ice_cream', 'sb_shark', 'sb_surfer'],
+  };
   const xmas = {
     name: 'Christmas',
     players: {
@@ -515,7 +576,7 @@
     grave: { name: 'Space Junk', icon: '⚰🛸' },
     trap: { name: 'Tripwire', icon: '🪤🛸' },
   };
-  const SKINS = { xmas };
+  const SKINS = { xmas, summer };
   const data = { CLASSES, PLAYERS, ACTIVITIES, SPACE_ACTS, SKINS, SEASON };
   if (typeof module !== 'undefined' && module.exports) module.exports = data;
   else root.POKERMON_DATA = data;

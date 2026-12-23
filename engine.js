@@ -13,33 +13,47 @@
   // ability name and attack names, with the Classic Players' names swapped in its rule text. Nothing else differs, so
   // every rule reads the same numbers either way. An attack's Classic name stays on it as `base` (badges go by it).
   // A game dealt from the Christmas deck has st.xmas, and each of its Players carries x: 1 (see newChar and def).
-  const XS = SKINS.xmas, XDEF = {}, XAB = {}, XACT = {};
-  {
-    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // The summer deck (SKINS.summer) does the same for the Sci-fi Players: SDEF, st.summer beside st.space, and x: 2.
+  const XS = SKINS.xmas, XAB = {}, XACT = {}, SS = SKINS.summer;
+  const SPACE = PLAYERS.filter(p => p.event === 'space'); // the Space Bar deck: 36 Players of its own; a game dealt from it has st.space
+  function dress(deck, skin, ab) {
+    const out = {}, esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pairs = [];
-    for (const p of REGULAR) { const x = XS.players[p.id]; if (!x) continue;
+    for (const p of deck) { const x = skin.players[p.id]; if (!x) continue;
       pairs.push([p.name, x.name]); if (p.short) pairs.push([p.short, x.short || x.name]); }
     pairs.sort((a, b) => b[0].length - a[0].length);
     const re = new RegExp('\\b(' + pairs.map(n => esc(n[0])).join('|') + ')\\b', 'g'), to = Object.fromEntries(pairs);
     const xtext = t => t && pairs.length ? t.replace(re, m => to[m]) : t;
-    for (const p of REGULAR) {
-      const x = XS.players[p.id]; if (!x) continue;
+    for (const p of deck) {
+      const x = skin.players[p.id]; if (!x) continue;
       const d = Object.assign({}, p, { name: x.name, icon: x.icon, base: p.name });
       if (x.short) d.short = x.short; else delete d.short;
       if (p.ability) {
         const i = p.ability.indexOf(':'), old = p.ability.slice(0, i), nm = x.ability || old;
-        XAB[old] = nm; d.ability = nm + xtext(p.ability.slice(i));
+        ab[old] = nm; d.ability = nm + xtext(p.ability.slice(i));
         if (p.revives) d.reviveName = nm;
         if (p.boostName) d.boostName = nm;
         if (p.lullaby) d.lullaby = nm;
       }
       d.attacks = p.attacks.map((a, n) => Object.assign({}, a, { name: (x.attacks && x.attacks[n]) || a.name, base: a.name }, a.text ? { text: xtext(a.text) } : {}));
-      XDEF[p.id] = d;
+      out[p.id] = d;
     }
-    for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
+    // a Player in its usual clothes whose rules name one that changed (Battle Mech and the Kaiju) needs the new name too
+    if (skin === SS) for (const p of deck) { if (out[p.id]) continue;
+      const t = [p.ability].concat(p.attacks.map(a => a.text)).filter(Boolean).join(' '); re.lastIndex = 0; if (!re.test(t)) continue;
+      out[p.id] = Object.assign({}, p, { attacks: p.attacks.map(a => a.text ? Object.assign({}, a, { text: xtext(a.text) }) : a) }, p.ability ? { ability: xtext(p.ability) } : {}); }
+    return out;
   }
-  const SPACE = PLAYERS.filter(p => p.event === 'space'); // the Space Bar deck: 36 Players of its own; a game dealt from it has st.space
-  function poolFor(st) { if (st && st.space) return SPACE; const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
+  const SAB = {}, XDEF = dress(REGULAR, XS, XAB), SDEF = dress(SPACE, SS, SAB);
+  for (const p of SPACE) if (p.bond && SAB[p.bond.name]) (SDEF[p.id] = SDEF[p.id] || Object.assign({}, p)).bond = Object.assign({}, p.bond, { name: SAB[p.bond.name] });
+  for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
+  // every name that changes in the summer deck, old to new: for a power named on another Player's attack (Overclock, Final Lesson)
+  const SWORD = Object.assign({}, SAB); for (const id in SS.players) BY_ID[id].attacks.forEach((a, n) => { const x = (SS.players[id].attacks || [])[n]; if (x) SWORD[a.name] = x; });
+  // the summer pool: the 36 as they look in June, and the ones that only come out then
+  const SUMMER = SPACE.map(p => SDEF[p.id] || p).concat(SS.only.map(id => BY_ID[id]));
+  const spacey = d => !!d && (d.event === 'space' || d.event === 'summer'); // a Player of the Sci-fi deck, the summer ones included
+  const skinOf = st => !st ? 0 : st.xmas ? 1 : st.summer ? 2 : 0; // what its Players carry as `x`
+  function poolFor(st) { if (st && st.space) return st.summer ? SUMMER : SPACE; const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
   // a Player by its id, as the game `st` names it (the draft pool, lists)
   // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck, or a `mend` attack with `guard`)
   function shellName(c) { const a = def(c).attacks.find(x => x.effect === 'shellup' || x.guard); return a ? a.name : 'Shell Up'; }
@@ -51,13 +65,13 @@
     if (!slippery(W.chars[iid])) return true;
     return !!forced && !W.bench.some(i => i !== iid && !sunk(W, i) && !slippery(W.chars[i]));
   }
-  function defOf(st, cid) { return (st && st.xmas && XDEF[cid]) || BY_ID[cid]; }
+  function defOf(st, cid) { return (st && (st.xmas ? XDEF[cid] : st.summer && SDEF[cid])) || BY_ID[cid]; }
   // an ability's name, and an Activity card, as the game `st` names them
   function AB(st, name) { return (st && st.xmas && XAB[name]) || name; }
   // the same for a power that a Space Bar Player shares with a Classic one: that Player's own ability name
-  function AN(st, c, name) { const d = c && def(c); return d && d.event === 'space' && d.ability ? d.ability.split(':')[0] : AB(st, name); }
+  function AN(st, c, name) { const d = c && def(c); return spacey(d) && d.ability ? d.ability.split(':')[0] : AB(st, name); }
   // a class's name in the deck that Player is from (Magic is Tech at the Space Bar)
-  function clsName(d) { const k = CLASSES[d.cls]; return d.event === 'space' ? k.space : k.name; }
+  function clsName(d) { const k = CLASSES[d.cls]; return spacey(d) ? k.space : k.name; }
   const SACT = Object.fromEntries(ACTIVITIES.map(a => [a.id, Object.assign({}, a, SPACE_ACTS[a.id])])); // the Space Bar's names for them
   function act(st, k) { return (st && (st.xmas ? XACT[k] : st.space && SACT[k])) || ACT_BY_ID[k]; }
   // a Christmas log line for an Activity card: {me} {them} {a} {b} {n}
@@ -65,12 +79,13 @@
     if (v.n === 1) t = t.replace('{n} cards', '1 card');
     return t.replace(/\{(me|them|a|b|n)\}/g, (m, k) => k === 'me' ? P.name : k === 'them' ? O.name : v[k] == null ? '' : v[k]);
   }
-  // Which deck a game started at `now` is dealt from: 'xmas' inside the SEASON window (dates in its time zone), else null.
+  // Which deck a game started at `now` is dealt from: 'xmas' every December 8 to 25, 'summer' every June (SEASON in data.js, dates in its time zone), else null.
   function season(now) {
     for (const k of Object.keys(SEASON)) { const w = SEASON[k];
       let n;
       try { n = +new Intl.DateTimeFormat('en-CA', { timeZone: w.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now == null ? Date.now() : now)).replace(/-/g, ''); }
       catch (e) { const d = new Date(now == null ? Date.now() : now); n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+      if (w.yearly) n %= 10000;
       if (n >= w.from && n <= w.to) return k; }
     return null;
   }
@@ -114,7 +129,7 @@
   const ALT = '\u{1F501}', ADEF = new Map();
   function altIcon(ic) { const h = ic.slice(0, ic.length / 2); return ic === h + h ? h + ALT + h + ALT : ic + ALT; } // Twin Poppies: both of them
   function def(inst) {
-    const d = (inst.x && XDEF[inst.cid]) || BY_ID[inst.cid];
+    const d = (inst.x === 2 ? SDEF[inst.cid] : inst.x && XDEF[inst.cid]) || BY_ID[inst.cid];
     if (!inst.alt || !d) return d;
     if (!ADEF.has(d)) ADEF.set(d, Object.assign({}, d, { icon: altIcon(d.icon) }));
     return ADEF.get(d);
@@ -227,7 +242,7 @@
     if (atk.infectedBonus && target && target.status.infect) add(atk.infectedBonus, 'an infected target');
     if (d.vsHurt && target && target.dmg > 0) add(d.vsHurt, 'a damaged target'); // Kill Bot's Seek and Destroy: every attack on a Player that is already hurt
     if (atk.perBenchCls) { const k = onBench(P, atk.perBenchCls.cls); add(atk.perBenchCls.n * k, `${k} ${CLASSES[atk.perBenchCls.cls].space}${k === 1 ? '' : 's'} on the Bench`); }
-    if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, BY_ID[atk.vs.id].name);
+    if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, def(target).name);
     if (atk.markBonus && target && target.marked === me.iid) add(atk.markBonus, 'a marked target'); // Collect
     return out;
   }
@@ -243,13 +258,13 @@
     const out = [], d = def(me), up = [P.arena, ...P.bench].filter(i => i && i !== me.iid).map(i => P.chars[i]);
     const ph = pokerHand(me); if (ph) out.push({ n: ph.n, why: ph.why });
     if (d.network) { const k = Math.min(d.network.max, d.network.n * up.filter(c => def(c).cls === d.cls).length); if (k) out.push({ n: k, why: 'Network' }); }
-    if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: 'Quick Draw' });
+    if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: d.ability ? d.ability.split(':')[0] : 'Quick Draw' });
     if (d.benchCls) { const k = onBench(P, d.benchCls.cls) * d.benchCls.n; if (k) out.push({ n: k, why: d.ability.split(':')[0] }); }
     const b = bonded(P, me); if (b) out.push({ n: b.dmg, why: b.name });
     if (me.status.rally) out.push({ n: d.rally || 30, why: 'Rallying Cry' });
-    if (me.status.overclock) out.push({ n: me.status.overclock, why: 'Overclock' });
-    if (me.status.train === 2) out.push({ n: 10, why: 'Training' });
-    if (T && T.lesson) out.push({ n: T.lesson, why: 'Final Lesson' });
+    if (me.status.overclock) out.push({ n: me.status.overclock, why: me.x === 2 && SWORD.Overclock || 'Overclock' });
+    if (me.status.train === 2) out.push({ n: 10, why: (d.attacks.find(a => a.effect === 'train') || { name: 'Training' }).name });
+    if (T && T.lesson) out.push({ n: T.lesson, why: me.x === 2 && SWORD['Final Lesson'] || 'Final Lesson' });
     return out;
   }
   // Three Omens: three of a kind makes every coin heads, so nothing is flipped
@@ -289,6 +304,7 @@
   // then, Pick 5 or the old Pick 3, still finish by taking turns (`st.draft.turn`, 'draftPick').
   // opts.xmas deals the game from the Christmas deck (every game started in the SEASON window, see season()); st.xmas records it.
   // opts.space deals it from the Space Bar deck (never together with opts.xmas, which wins); st.space records it.
+  // opts.summer, with opts.space, deals it from the summer deck (June and the Summer Tournament); st.summer records it.
   // opts.gift, with opts.xmas in Classic, guarantees each player one Christmas Player (Christmas Tournament games only).
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick3: 3 };
@@ -302,7 +318,7 @@
     { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
   ];
   function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
-  function newChar(p, cid, x, w) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = 1; if (w) c.w = 1; return c; }
+  function newChar(p, cid, x, w) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = +x; if (w) c.w = 1; return c; }
   // Who still has to choose a team: 0, 1, 2 for both (the same numbers as games.waiting_on), or null.
   function drafting(st) {
     const dr = st.phase === 'draft' && st.draft; if (!dr) return null;
@@ -315,7 +331,7 @@
   function draftDone(st) {
     const dr = st.draft, both = dr.picks[0].filter(id => dr.picks[1].includes(id)), chal = st.chal === 1 ? 1 : 0;
     st.players.forEach((P, p) => {
-      for (const cid of dr.picks[p]) { const c = newChar(p, cid, st.xmas); if (both.includes(cid)) { c.twin = 1; if (p === chal) c.alt = 1; } P.chars[c.iid] = c; }
+      for (const cid of dr.picks[p]) { const c = newChar(p, cid, skinOf(st)); if (both.includes(cid)) { c.twin = 1; if (p === chal) c.alt = 1; } P.chars[c.iid] = c; }
       P.bench = Object.keys(P.chars);
       log(st, `${P.name} picks ${Object.values(P.chars).map(shortName).join(', ')}.`);
     });
@@ -333,8 +349,8 @@
     let an = 0;
     for (const a of ACTIVITIES) for (let i = 0; i < a.copies; i++) actDeck.push({ id: 'a' + (an++), k: a.id });
     shuffle(actDeck, rng);
-    const space = !!opts.space && !opts.xmas;
-    const all = poolFor({ xmas: !!opts.xmas, space }).map(p => p.id);
+    const space = !!opts.space && !opts.xmas, summer = space && !!opts.summer;
+    const all = poolFor({ xmas: !!opts.xmas, space, summer }).map(p => p.id);
     const pool = shuffle(all.slice(), rng);
     // opts.gift (Christmas Tournament games): each player is dealt one Christmas Player first, then the
     // other 4 come from what is left of the same shuffled pool, exactly as a normal deal would.
@@ -344,13 +360,14 @@
     const players = [0, 1].map(p => {
       const chars = {};
       const ids = pick ? [] : gifts ? [gifts[p]].concat(rest.slice(p * (TEAM_SIZE - 1), (p + 1) * (TEAM_SIZE - 1))) : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
-      for (const cid of ids) { const c = newChar(p, cid, opts.xmas, wild); chars[c.iid] = c; }
+      for (const cid of ids) { const c = newChar(p, cid, skinOf({ xmas: opts.xmas, summer }), wild); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
     const st = { phase: pick ? 'draft' : 'setup', teams: pick || wild ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
     if (opts.xmas) st.xmas = true;
     if (space) st.space = true;
+    if (summer) st.summer = true;
     const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 4, acts: 3 }; // everyone starts with 4 playing cards; Pick 3 gets one less Activity card
     for (const p of [0, 1]) { draw(st, p, deal.cards); for (let i = 0; i < deal.acts; i++) drawAct(st, p); }
     if (pick) {
@@ -832,7 +849,7 @@
       const at = dr.pool.indexOf(a.cid);
       if (at < 0) return 'That Player is already taken.';
       dr.pool.splice(at, 1);
-      const c = newChar(p, a.cid, st.xmas); P.chars[c.iid] = c; P.bench.push(c.iid);
+      const c = newChar(p, a.cid, skinOf(st)); P.chars[c.iid] = c; P.bench.push(c.iid);
       log(st, `${pname(st, p)} picks ${shortName(c)}.`);
       if (st.players.every(x => Object.keys(x.chars).length >= dr.size)) {
         st.phase = 'setup'; dr.turn = null;
@@ -989,7 +1006,7 @@
         if (sunk(P, a.iid)) return `${shortName(m)} was dragged under and can't come back to the Arena this turn.`;
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.iid); P.bench.push(arena.iid); P.arena = a.iid; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
-        log(st, `${shortName(m)} ${def(m).event === 'space' ? 'blinks' : 'teleports'} into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena); noWayOut(st, arena, rng);
+        log(st, `${shortName(m)} ${spacey(def(m)) ? 'blinks' : 'teleports'} into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena); noWayOut(st, arena, rng);
         return null;
       }
       case 'partners': { // Fuzzy Sidekick's Partners: one attached card between him and any of your Players, once a turn
@@ -1068,7 +1085,7 @@
     const n = victim && victim.owner !== p && def(victim).thorns;
     if (!n || st.phase !== 'play' || st.players[p].ko.includes(me.iid)) return;
     if (st.tbl) { st.tbl.bounce.push({ n, why: AB(st, 'Thorns') }); return; }
-    log(st, `${AB(st, 'Thorns')}: ${shortName(me)} takes ${n}.`);
+    log(st, `${AN(st, victim, 'Thorns')}: ${shortName(me)} takes ${n}.`);
     const by = st.by; st.by = victim.iid; damage(st, p, me.iid, n, rng); st.by = by;
   }
 
@@ -1239,7 +1256,7 @@
       if (atk.effect === 'overclock') { pick.status.overclock = atk.boostAlly || 30; log(st, `${atk.name}: ${shortName(pick)}'s next attack does ${pick.status.overclock} more.`); }
       if (atk.healPick && !P.ko.includes(pick.iid)) { const x2 = healMult(me, atk), h = heal(st, pick, atk.healPick * x2); log(st, `${atk.name}: ${shortName(pick)} heals ${h}${x2 > 1 ? ' (double, for a pair)' : ''}.`); }
     }
-    if (atk.effect === 'shellup') { me.status.shell = atk.shell || 30; log(st, `${shortName(me)} ${myDef.event === 'space' ? 'braces' : 'shells up'}: it takes ${atk.shell || 30} less from attacks on ${O.name}'s next turn.`); }
+    if (atk.effect === 'shellup') { me.status.shell = atk.shell || 30; log(st, `${shortName(me)} ${spacey(myDef) ? 'braces' : 'shells up'}: it takes ${atk.shell || 30} less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
       let sum = 0; const gone = [];
@@ -1488,7 +1505,7 @@
     delete me.status.curse; delete me.status.rally; delete me.status.overclock; if (myDef.quickDraw) me.fired = true;
     if (st.space && dmg > 0) {
       if (atk.sflushDouble && handOf(me).sflush) spark(st, p, 'high_roller');
-      if (atk.name === 'Death Sentence' && dmg >= 80) spark(st, p, 'helmets');
+      if ((atk.base || atk.name) === 'Death Sentence' && dmg >= 80) spark(st, p, 'helmets');
     }
     let ko = false;
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
@@ -1625,7 +1642,7 @@
       const theirs = O.ko.length - koWas[1], mine = P.ko.length - koWas[0];
       if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
       if ((atk.base || atk.name) === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true;
-      if (atk.name === 'Meltdown' && theirs + mine >= 2) spark(st, p, 'core_breach');
+      if ((atk.base || atk.name) === 'Meltdown' && theirs + mine >= 2) spark(st, p, 'core_breach');
       // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
     }
     delete st.by; delete st.atk; delete st.pulled;
@@ -1780,7 +1797,7 @@
   }
 
   const api = { SPACE_KO, immune, edgeOver, lastOne, healMult, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, share, startTurn, turnSweep, selfEffects, damage, draw, drawAct, shuffle, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
+    TEAM_SIZE, REGULAR, XDEF, SDEF, SUMMER, SWORD, spacey, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

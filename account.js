@@ -209,6 +209,7 @@
   A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => r.item); };
   A.tarpitReplay = async () => { const { error } = await sb.rpc('tarpit_replay'); if (error) fail(error); };
   A.tarpitScifi = async () => { const { data, error } = await sb.rpc('tarpit_scifi'); if (error) fail(error); return data; };
+  A.tarpitTourney = async () => { const { data, error } = await sb.rpc('tarpit_tourney'); if (error) fail(error); return data; };
   A.giftsSeen = async () => { const { data, error } = await sb.from('gifts_seen').select('gift, place').eq('user_id', A.uid()); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.gift, r.place])); };
   A.giftSeen = async (gift, place) => { const { error } = await sb.from('gifts_seen').upsert({ user_id: A.uid(), gift, place }); if (error) fail(error); };
   A.history = async id => {
@@ -337,7 +338,7 @@
 
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.
   // The sweep ends matches that ran past their deadline; any visitor's device may call it.
-  A.tourney = async slug => { const { data, error } = await sb.rpc('tourney_state', { p_slug: slug }); if (error) fail(error); return data || null; };
+  A.tourney = async slug => { const { data, error } = await sb.rpc('tourney_state', { p_slug: slug || null }); if (error) fail(error); return data || null; }; // no slug: the current one
   // one match as a watcher sees it: the board and the log, never a hand (section 29 of schema.sql). null: no game yet
   A.tourneyWatch = async (slug, match) => { const { data, error } = await sb.rpc('tourney_watch', { p_slug: slug, p_match: match }); if (error) fail(/tourney_watch/i.test(error.message || '') ? 'Watching matches is not open yet. Try again later.' : error); return data || null; };
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
