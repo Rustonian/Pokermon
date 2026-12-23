@@ -2007,7 +2007,7 @@
   function hSplit(n) { return n <= 5 ? [100] : n <= 10 ? [70, 30] : n <= 15 ? [50, 30, 20] : [40, 30, 20, 10]; }
   function hPays(n) { const k = hSplit(n).length; return k === 1 ? 'Winner takes all' : `Pays the top ${k}`; }
   function hDate(ymd) { return ymd ? new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''; }
-  function hHow(t) { return `${modeName(t.teams)} · ${t.format === 'single' ? 'Single' : 'Double'} elimination`; }
+  function hHow(t) { return `${gameName(t)} · ${t.format === 'single' ? 'Single' : 'Double'} elimination`; }
   function hWhen(t) {
     if (t.status === 'cancelled') return 'Called off';
     if (t.status === 'done') return t.champion_name ? `Won by ${t.champion_name}` : 'Finished';
@@ -2054,7 +2054,7 @@
     if (!featOk(HOSTED)) return;
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
     const plus = n => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-    const f = { name: (ACCT.profile.username || 'My') + "'s Melee", teams: 'random', format: 'double', fee: 3, start: plus(3), visibility: 'public', enter: true, busy: false, err: '' };
+    const f = { name: (ACCT.profile.username || 'My') + "'s Melee", teams: 'random', deck: favDeck(), format: 'double', fee: 3, start: plus(3), visibility: 'public', enter: true, busy: false, err: '' };
     const opt = (k, v, label, sub) => `<button class="opt ${f[k] === v ? 'on' : ''}" ${son(() => { keep(); f[k] = v; draw(); })}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
     const keep = () => { const n = $('#hname'), d = $('#hstart'), e = $('#henter'); if (n) f.name = n.value; if (d && d.value) f.start = d.value; if (e) f.enter = e.checked; };
     async function go() {
@@ -2070,6 +2070,7 @@
       openSheet(`<div class="hostsheet"><h3>🏰 Host a tournament</h3>
         <p class="step">Name</p><input id="hname" class="tin" maxlength="40" value="${esc(f.name)}" autocomplete="off">
         <p class="step">Game mode</p><div class="themes">${TEAMS.map(x => opt('teams', x[0], x[1])).join('')}</div>
+        ${hasDeck() ? `<p class="step">Deck</p><div class="themes decks">${opt('deck', 'classic', 'Classic Tavern', 'Fantasy Players')}${opt('deck', 'space', '🛸 Space Bar', 'Sci-fi Players')}</div><p class="muted">Every match is dealt from it, and it can't be changed once the tournament is posted.</p>` : ''}
         <p class="step">Format</p><div class="themes">${opt('format', 'double', 'Double elimination', 'lose twice and you are out')}${opt('format', 'single', 'Single elimination', 'lose once and you are out')}</div>
         <p class="step">Entry</p><div class="themes">${HFEES.map(n => opt('fee', n, '🪙 ' + n)).join('')}</div>
         <p class="step">Starts</p><input id="hstart" class="tin" type="date" min="${plus(2)}" max="${plus(30)}" value="${f.start}">
@@ -2096,6 +2097,7 @@
     const who = t.visibility === 'public' ? 'Open to any ranked player.' : `Private: ${t.visibility === 'both' ? 'friends and foes' : t.visibility} of ${esc(t.host_name || 'the host')} only.`;
     const rules = `<div class="box trules">
       <p><b>${esc(hHow(t))}.</b> ${t.format === 'single' ? 'Lose once and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the losers bracket. Lose twice and you are out.'}</p>
+      ${t.deck === 'space' ? `<p>🛸 <b>The Space Bar deck:</b> every match is dealt from it, ${E.SPACE.length} sci-fi Players. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : ''}
       <p><b>Up to 32 players.</b> Join by ${esc(tourEve(t))} at midnight. The bracket is drawn then, at the size that fits, and seeds follow the leaderboard: the top seeds get first-round byes. Fewer than 4 and it is called off, with every coin given back.</p>
       <p><b>One match a day, ${tourHours(t)}.</b> At ${hourText(t.close_hour || 22)} an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
       <p><b>🪙 ${t.fee} to enter.</b> The entries make the pot, paid when it ends: ${pays.length === 1 ? 'the winner takes it all' : pays.map((p, i) => `${['1st', '2nd', '3rd', '4th'][i]} ${p}%`).join(', ')}${n < 16 ? ` (more places as more join: 6 players pay 2, 11 pay 3, 16 pay 4)` : ''}. Leave before it starts and your coins come back.</p>

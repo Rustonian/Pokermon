@@ -1022,6 +1022,7 @@ alter table public.tourneys add constraint tourneys_prizes_check check (
 --   hosted      true for a player's tournament (false for the house ones, like the Christmas Tournament)
 --   format      'double' elimination (the usual) or 'single': one loss and you are out, with a match for third place
 --   teams       the game mode of every match: 'random' (Classic), 'pick3' (Pick 3) or 'wild' (Hearts are wild); 'pick' (Pick 5) is retired
+--   deck        the deck every match is dealt from: 'classic', or 'space' for the Space Bar (section 34). Whoever enters plays it, owner or not
 --   fee         coins to enter (0, or 1, 3, 5 or 10 on a hosted one); held from the moment you join (section 16)
 --   visibility  'public' (any ranked player), or private: 'friends', 'foes' or 'both', from the host's friends and foes (section 20)
 --   pot         the coins in the pot, fixed when the bracket is drawn (fee x players); paid out by place when it ends
@@ -1029,6 +1030,7 @@ alter table public.tourneys add constraint tourneys_prizes_check check (
 alter table public.tourneys add column if not exists hosted boolean not null default false;
 alter table public.tourneys add column if not exists format text not null default 'double';
 alter table public.tourneys add column if not exists teams text not null default 'random';
+alter table public.tourneys add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space'));
 alter table public.tourneys add column if not exists fee int not null default 0;
 alter table public.tourneys add column if not exists visibility text not null default 'public';
 alter table public.tourneys add column if not exists pot int not null default 0;
@@ -1260,11 +1262,11 @@ declare
 begin
   select * into m from public.tourney_matches where tourney = p_t and id = p_match for update;
   if not found or m.p1 is null or m.p2 is null or m.game is not null or m.winner is not null then return; end if;
-  insert into public.games (code, host, guest, host_name, guest_name, teams, status, waiting_on, tourney, tmatch, txmas)
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, waiting_on, tourney, tmatch, txmas, deck)
   select (select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
           m.p1, m.p2,
           (select username from public.profiles where id = m.p1), (select username from public.profiles where id = m.p2),
-          t.teams, 'active', 2, p_t, p_match, coalesce(t.trophy = 'xmas', false)   -- the tournament's game mode; Christmas Players only in the Christmas one
+          t.teams, 'active', 2, p_t, p_match, coalesce(t.trophy = 'xmas', false), t.deck   -- the tournament's game mode and deck; Christmas Players only in the Christmas one
   from public.tourneys t where t.id = p_t
   returning id into gid;
   update public.tourney_matches set game = gid, ready_at = now() where tourney = p_t and id = p_match;
@@ -1646,7 +1648,7 @@ as $$
     'host', t.host, 'host_name', (select username from public.profiles where id = t.host),
     'host_crest', (select crest from public.profiles where id = t.host),
     -- a player's hosted tournament (section 36)
-    'hosted', t.hosted, 'format', t.format, 'teams', t.teams, 'fee', t.fee, 'visibility', t.visibility, 'cap', case when t.hosted then 32 else t.size end,
+    'hosted', t.hosted, 'format', t.format, 'teams', t.teams, 'deck', t.deck, 'fee', t.fee, 'visibility', t.visibility, 'cap', case when t.hosted then 32 else t.size end,
     'pot', case when t.status = 'open' then t.fee * (select count(*) from public.tourney_entries e where e.tourney = t.id) else t.pot end,
     'cancelled_at', t.cancelled_at,
     'payouts', case when t.hosted and t.status = 'done' then public.tourney_payouts(t.id) end,
@@ -3936,7 +3938,7 @@ revoke all on function public.award_space_badges(public.matches) from public, an
 -- 36. Player-hosted tournaments (Dec 20, 2026). A HIDDEN feature: only testers see it (features and testers, just before section 10)
 --   until the feature 'hosted_tournaments' is opened. Everything below checks feature_ok, so a closed feature can't be
 --   reached by calling the functions directly either.
---   Hosting: tourney_host(). One tournament at a time per host (open or live). The host picks a name, the game mode, single
+--   Hosting: tourney_host(). One tournament at a time per host (open or live). The host picks a name, the game mode, the deck, single
 --     or double elimination, an entry fee of 1, 3, 5 or 10 coins, a start date 2 to 30 days out, and who may enter: any ranked
 --     player (public), or their own friends, foes, or both (private). The host may enter it too (and pays the fee like anyone).
 --   The format is the Christmas Tournament's (section 10): one match a day, 8 AM to 10 PM Central, decided at 10 PM if unfinished.
@@ -4075,8 +4077,9 @@ end $$;
 revoke all on function public.tourney_payout(uuid) from public, anon, authenticated;
 
 -- host one. Returns its slug. p_enter: the host joins it right away (and pays the fee).
-drop function if exists public.tourney_host(text, text, text, int, date, text, boolean);
-create or replace function public.tourney_host(p_name text, p_teams text, p_format text, p_fee int, p_start date, p_visibility text, p_enter boolean default true)
+drop function if exists public.tourney_host(text, text, text, int, date, text, boolean); -- before it knew decks
+drop function if exists public.tourney_host(text, text, text, int, date, text, boolean, text);
+create or replace function public.tourney_host(p_name text, p_teams text, p_format text, p_fee int, p_start date, p_visibility text, p_enter boolean default true, p_deck text default 'classic')
 returns text
 language plpgsql security definer set search_path = public
 as $$
@@ -4092,6 +4095,7 @@ begin
   if exists (select 1 from public.regulars r where r.id = me) then raise exception 'The Regulars do not host.'; end if;
   if char_length(nm) < 3 or char_length(nm) > 40 then raise exception 'Give it a name of 3 to 40 letters.'; end if;
   if p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+  perform public.deck_check(me, p_deck); -- the host has to own the deck
   if p_format not in ('double', 'single') then raise exception 'Pick single or double elimination.'; end if;
   if p_fee not in (1, 3, 5, 10) then raise exception 'The entry is 1, 3, 5 or 10 coins.'; end if;
   if p_visibility not in ('public', 'friends', 'foes', 'both') then raise exception 'Pick who may enter.'; end if;
@@ -4101,8 +4105,8 @@ begin
     raise exception 'You are already hosting a tournament. One at a time.';
   end if;
   sl := 'h-' || substr(md5(gen_random_uuid()::text), 1, 8);
-  insert into public.tourneys (slug, name, size, match_hours, daily, tz, open_hour, close_hour, start_day, host, hosted, format, teams, fee, visibility)
-  values (sl, nm, 32, 24, true, 'America/Chicago', 8, 22, p_start, me, true, p_format, p_teams, p_fee, p_visibility)
+  insert into public.tourneys (slug, name, size, match_hours, daily, tz, open_hour, close_hour, start_day, host, hosted, format, teams, fee, visibility, deck)
+  values (sl, nm, 32, 24, true, 'America/Chicago', 8, 22, p_start, me, true, p_format, p_teams, p_fee, p_visibility, p_deck)
   returning id into tid;
   insert into public.tourney_seen (user_id, tourney, seen_at) values (me, tid, now()) on conflict do nothing;
   if p_enter then perform public.tourney_join(sl); end if;
@@ -4110,13 +4114,13 @@ begin
     begin
       insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', jsonb_build_object('hosted', 'new', 'name', nm, 'slug', sl,
         'host', (select jsonb_build_object('id', id, 'name', username) from public.profiles where id = me),
-        'teams', p_teams, 'format', p_format, 'fee', p_fee, 'start', p_start));
+        'teams', p_teams, 'deck', p_deck, 'format', p_format, 'fee', p_fee, 'start', p_start));
     exception when others then null; end;
   end if;
   return sl;
 end $$;
-revoke all on function public.tourney_host(text, text, text, int, date, text, boolean) from public, anon;
-grant execute on function public.tourney_host(text, text, text, int, date, text, boolean) to authenticated;
+revoke all on function public.tourney_host(text, text, text, int, date, text, boolean, text) from public, anon;
+grant execute on function public.tourney_host(text, text, text, int, date, text, boolean, text) to authenticated;
 
 -- the host calls it off before it starts
 create or replace function public.tourney_host_cancel(p_slug text) returns void
@@ -4151,7 +4155,7 @@ as $$
   select coalesce(jsonb_agg(x.j order by x.ord, x.start_day, x.created_at desc), '[]'::jsonb) from (
     select t.start_day, t.created_at,
       case t.status when 'live' then 0 when 'open' then 1 else 2 end as ord,
-      jsonb_build_object('id', t.id, 'slug', t.slug, 'name', t.name, 'status', t.status, 'format', t.format, 'teams', t.teams,
+      jsonb_build_object('id', t.id, 'slug', t.slug, 'name', t.name, 'status', t.status, 'format', t.format, 'teams', t.teams, 'deck', t.deck,
         'fee', t.fee, 'visibility', t.visibility, 'start_day', t.start_day, 'day1', t.day1, 'size', t.size, 'cap', 32,
         'host', t.host, 'host_name', h.username, 'host_crest', h.crest, 'created_at', t.created_at, 'ended_at', t.ended_at,
         'players', (select count(*) from public.tourney_entries e where e.tourney = t.id),
@@ -4251,7 +4255,7 @@ as $$
     where t.status = 'cancelled' and t.hr between 8 and 20
   )
   select d.tourney, d.user_id, d.kind, d.ref, p.emails, d.push,
-    d.data || jsonb_build_object('name', p.username, 'title', x.name, 'slug', x.slug, 'start', x.start_day, 'fee', x.fee, 'teams', x.teams, 'format', x.format)
+    d.data || jsonb_build_object('name', p.username, 'title', x.name, 'slug', x.slug, 'start', x.start_day, 'fee', x.fee, 'teams', x.teams, 'deck', x.deck, 'format', x.format)
   from due d join public.profiles p on p.id = d.user_id join public.tourneys x on x.id = d.tourney
   where public.feature_ok(d.user_id, 'hosted_tournaments') and not exists (select 1 from public.regulars r where r.id = d.user_id)
     and not exists (select 1 from public.tourney_notices s where s.tourney = d.tourney and s.user_id = d.user_id and s.kind = d.kind and s.ref = d.ref)
