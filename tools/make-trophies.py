@@ -138,12 +138,11 @@ def coal():
     svg = re.sub(r'(rx="\.6" fill=")#33333d', r'\1#e0b84a', svg)
     svg = re.sub(r'(rx="\.4" fill=")#a9aebd', r'\1#fff0b0', svg)
 
-    # '26 in black, raised off the front face: its shadow falls to the bottom right, the light catches its top left edge
+    # '26 in black, pressed into the front face: shadow inside its top left edge, light caught on the bottom right one
     def line(dx, dy, color, width, opacity=1):
         return ('<path d="%s" transform="translate(%.2f %.2f) rotate(-3 17 11.5)" fill="none" stroke="%s" stroke-width="%s" stroke-opacity="%s"'
                 ' stroke-linecap="round" stroke-linejoin="round"/>' % (TWENTY_SIX, dx - .9, dy + 2.05, color, width, opacity))
-    number = [(.34, .38, '#000', 1.15, .28), (.2, .23, '#000', 1.12, .5), (-.09, -.11, '#e6eaf4', 1.06, .6), (.03, .04, '#0b0b0f', 1.08),
-              (0, 0, '#1d1d24', .8), (-.1, -.12, '#6b7082', .3, .55), (-.14, -.16, '#a9aec0', .1, .6)]
+    number = [(.12, .14, '#eef1f8', 1.06, .5), (-.06, -.07, '#000', 1.08), (.07, .08, '#24242c', .78)]
     return svg.replace('</svg>', ''.join(line(*x) for x in number) + '</svg>')
 
 
