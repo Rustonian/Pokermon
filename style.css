@@ -2295,3 +2295,11 @@ html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
 .nwclear { min-height: 40px; padding: 8px 18px; border-radius: 12px; border: 1px solid #ffffff59; background: #00000030; color: #fff; font: 700 14px var(--font); cursor: pointer; }
 /* phones: the Tavern's top buttons sit clear of the status bar, where a thumb can reach them (Ruston, Dec 23) */
 html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
+
+/* game settings (Dec 23): a name, what the picked choice does, and the choices side by side */
+.setpick { padding: 12px 14px; }
+.setpick + .setpick { border-top: 1px solid #fff2; }
+.segs { display: flex; gap: 6px; margin-top: 8px; }
+.segs button { flex: 1; min-height: 40px; padding: 6px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 800 13px Inter, sans-serif; cursor: pointer; }
+.segs button.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, var(--panel)); }
+.whatdid { display: block; margin: 12px auto 0; }
