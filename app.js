@@ -4510,7 +4510,7 @@
   }
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders and new Arcade high scores show here.</p>
-      <p>The gauntlet button above the chat throws down a duel for whoever takes it up: ranked if it's your first game together today, a friendly if not. The round <b>${cosmic() ? 'glass' : 'mug'} button</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. So does the ${cosmic() ? 'glass' : 'mug'} by the message box. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
+      <p>To find a duel, tap <b>Find a Match</b> under Play on the Games tab. It throws down thy gauntlet here for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p><b>Buy the Tavern a round</b> from the menu: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show for 10 minutes, and only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
@@ -4526,13 +4526,13 @@
   function tavBodyHtml(reg, fiddle, side) {
     const banned = tav.me && tav.me.banned;
     const coins = shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '';
-    // desktop (Dec 15): the gauntlet on top as the Tavern's main button, the open duels, then a row of icons: the draught menu, the fiddle and the Arcade
+    // desktop: the three buttons, the open duels, then the fiddle
     const bar = side
-      ? `<div class="tavicons">${tavDraughtBtn(reg)}${fiddle || ''}</div>`
+      ? `<div class="tavicons">${fiddle || ''}</div>`
       : `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
         <button class="tavflt on tavcoins" aria-label="Your wallet" ${reg(showCrestFromTavern)}><span class="wbag">💰</span>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${fiddle || ''}</div>`;
     const duels = `<div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>`;
-    // phones (Dec 9): no who's-here, wallet or info pills; (Dec 15) the gauntlet on top, the open duels, then the chat. The draught menu is the mug at the top left
+    // phones (Dec 9): no who's-here, wallet or info pills; (Dec 23) the three buttons, the open duels, then the chat
     return `${side ? `<div class="tavright">${duels}${bar}<button class="link tavhow" ${reg(tavInfo)}>ⓘ ${barTxt('How the Tavern works')}</button></div>` : duels}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? `<p class="muted tban">${barTxt('You can read the Tavern, but you can no longer post here.')}</p>`
@@ -4562,7 +4562,7 @@
     if (tav.sig === sig && $('.tavroom') && $('#tavin') && document.activeElement === $('#tavin')) { tavernCount(); duelPaint(true); tavernDraw(); return; }
     tav.sig = sig;
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo">${tavDraughtBtn(on)}<div class="tavmidt"><h1 class="tavttl">${barTxt('The Tavern')}</h1><button class="tavhn" aria-label="Who's online" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${tavArcadeBtn()}${tavMusicBtn()}</span></div>`
+    const top = n => signedIn() ? `<div class="tavtop solo"><button class="tavhome tavback" ${on(() => goTab('games'))}>← Games</button><div class="tavmidt"><h1 class="tavttl">${barTxt('The Tavern')}</h1><button class="tavhn" aria-label="Who's online" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${tavMusicBtn()}</span></div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">${barTxt('The Tavern')}</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -4572,7 +4572,7 @@
     tav.sheet = false;
     if (!tav.feed) tavernStart(); else { tavernRoom(); if (!tav.tracked) tavernTrack(true); }
     $('#app').innerHTML = desk()
-      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Online now <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn() + tavArcadeBtn(), true)}</div></div></div>`
+      ? `<div class="lobby library tavern tavroom tavdesk"><div class="tavcols"><aside class="tavside"><h4>Online now <span class="tavwhon">${hereCount() || ''}</span></h4><div id="tavwho" class="tavwho">${hereRows()}</div></aside><div class="tavmid">${tavBodyHtml(on, tavMusicBtn(), true)}</div></div></div>`
       : `<div class="lobby library tavern tavroom">${top()}${tavBodyHtml(on)}</div>`;
     withNav();
     tavWire();
@@ -4587,12 +4587,7 @@
     const m = Music.isOn();
     return `<button class="tavmus${m ? ' on' : ''}" aria-pressed="${m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(tavMusicToggle)}>${bandIco()}</button>`;
   }
-  // the Arcade's door, beside the fiddle: a joystick that stays still and plain (the fiddle is the one that glows).
-  // The first tap on a device, the Tavern Keep says what is back there; after that it goes straight in.
-  function tavArcadeBtn() { return `<button class="tavmus tavarc" aria-label="The Arcade" title="The Arcade" ${on(tavArcade)}>🕹️</button>`; }
-  // the draught menu: a round button like the fiddle and the Arcade, showing your favorite draught (Dec 15; was the Buy a Draught button).
-  // It carries .tavarc too, so it stays plain and the music switch leaves it alone
-  function tavDraughtBtn(reg) { return `<button class="tavmus tavarc tavdra" aria-label="${pour('Buy a Draught')}" title="${pour('Buy a Draught')}" ${reg(() => beerMenu())}>${mugHtml(usualOf(ACCT.uid()), 1, 28)}</button>`; }
+  // the Arcade: the first tap on a device, the Tavern Keep says what is back there; after that it goes straight in
   function tavArcade() {
     if (store.get('pkm-arcade-seen') === 1) return goArcade();
     store.set('pkm-arcade-seen', 1);
@@ -4654,7 +4649,7 @@
     tav.sheet = true;
     const side = document.querySelector('#app .dtav'); if (side && app.view) side.outerHTML = deskSide(app.view); // one chat box on screen at a time
     if (!tav.feed) tavernStart(); else { tavernRoom(); tavernTrack(true); }
-    openSheet(`<div class="tavern tsheet"><div class="tshead">${tavDraughtBtn(son)}<h3>${barTxt('The Tavern')}</h3><button class="tsx" aria-label="Back to the game" ${son(closeSheet)}>✕</button></div>${tavBodyHtml(son)}</div>`);
+    openSheet(`<div class="tavern tsheet"><div class="tshead"><h3>${barTxt('The Tavern')}</h3><button class="tsx" aria-label="Back to the game" ${son(closeSheet)}>✕</button></div>${tavBodyHtml(son)}</div>`);
     tavWire();
     // gone once no panel is open any more (a profile or a choice opened from here keeps it going), or the game is left
     clearInterval(tav.sheetTm);
@@ -5173,7 +5168,13 @@
     put('.gclock', gauntClock(d)); put('.gsay', gauntSay(d)); put('.gnote', gauntNote(d));
   }
   setInterval(gauntTick, 1000);
-  // the strip above the Tavern chat: my gauntlet (or the button to throw one), then everyone else's
+  // the Tavern's buttons (Ruston, Dec 23): the poker table on top, and under it, side by side and just as tall, a draught and the Arcade
+  function tavActs(reg) {
+    const b = (cls, pic, l, go) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}</span></button>`;
+    return `<div class="tavacts">${pokerRow(reg)}${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', `<img class="pcoins" src="emoji/arcade-cabinet.webp?v=${VER}" alt="">`, 'Visit the Arcade', tavArcade) : ''}</div>`;
+  }
+  // the strip above the Tavern chat: the buttons, my gauntlet while it is down, then everyone else's. A gauntlet is thrown from
+  // the Games tab, Find a Match (the Tavern's own button for it came out Dec 23)
   function duelBoxHtml(reg) {
     if (!signedIn()) return '';
     reg = reg || (tav.sheet && app.mode ? son : on);
@@ -5192,8 +5193,7 @@
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(gameName(d))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }
-    if (!own && !(tav.me && tav.me.banned)) own = `<button class="gauntbtn" ${reg(duelThrowSheet)}><span>Throw down the gauntlet<small>${barTxt('Match with a challenger in the Tavern')}</small></span><img class="gaunt" src="emoji/beer/gauntlet.webp?v=${VER}" alt=""></button>`;
-    return h + own + pokerRow(reg);
+    return tavActs(reg) + h + own;
   }
   // ---------- the poker room (Dec 21, 2026): Motley Poker tables ----------
   // Shown to players the feature 'motley_poker' is open to (featOk): everyone, unless it is closed in the database. A row in the Tavern opens the
