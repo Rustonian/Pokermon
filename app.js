@@ -107,7 +107,7 @@
         <button class="btn ghost" ${son(back)}>Back</button></div>`);
     draw(); const tok = sheetTok; loadWallet(true).then(() => { if (sheetTok === tok && sheetOpen()) draw(); }, e => { if (sheetTok === tok && sheetOpen()) draw(e.message); });
   }
-  function lookPicker(reg, after) { return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}`; } // themes are picked on the You page
+  function lookPicker(reg, after) { return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}`; } // themes are at the top of Settings, and at the bottom of Customize
 
   // ---------- teams setting ----------
   // Classic deals each player 5 Players at random. In Pick 3 both players choose their own 3 at the same time. Wild Hearts
@@ -498,8 +498,8 @@
     window.MOTLEY_GIFT.show({
       title: bar ? 'A place to play it' : 'A gift for thee', sub: bar ? 'Something to match your new Sci-fi deck.' : 'A new theme for your table.',
       prize: feltArt(f), won: bar ? 'The Space Bar is open!' : `${esc(name)} is yours!`,
-      text: bar ? `A new theme to match your Sci-fi deck. While you use it, the Space Bar replaces the Tavern and pours its own menu of ${SB.SPACE_DRINKS.length} cosmic drinks. Same room, same friends.` : `${FELT_NOTE[f] || ''} Change it any time on your You page.`,
-      buttons: [[bar && !more.length ? 'Take me to the Space Bar' : 'Use this theme', '', use]].concat(more, [['Keep the one I have', 'alt', () => { giftDone(); toast('It is on your You page, under Theme, whenever you want it.'); }]]),
+      text: bar ? `A new theme to match your Sci-fi deck. While you use it, the Space Bar replaces the Tavern and pours its own menu of ${SB.SPACE_DRINKS.length} cosmic drinks. Same room, same friends.` : `${FELT_NOTE[f] || ''} Change it any time in Settings.`,
+      buttons: [[bar && !more.length ? 'Take me to the Space Bar' : 'Use this theme', '', use]].concat(more, [['Keep the one I have', 'alt', () => { giftDone(); toast('It is in Settings, under Theme, whenever you want it.'); }]]),
       play: (n, o) => SFX.play(n, o),
       onOpen: () => { giftSeen(feltGift(f), 1); mine(); },
       onLater: giftDone,
@@ -1168,7 +1168,7 @@
   });
   function showSkins() {
     const redo = () => { if (!app.mode && !app.page) refreshLobby(); showSkins(); };
-    openSheet(`<h3>Colors</h3><p>Changes how the cards look. You can also switch during a game, from the ☰ menu. Themes are on your You page once you sign in.</p>
+    openSheet(`<h3>Colors</h3><p>Changes how the cards look. You can also switch during a game, from the ☰ menu. Themes are in Settings once you sign in.</p>
       ${lookPicker(son, redo)}
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
   }
@@ -4516,7 +4516,7 @@
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show for 10 minutes, and only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <p><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
-    const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (on your You page). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
+    const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (in Settings). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
     openSheet(cosmic() ? barTxt(pour(html)).replace('<p>Type <b>@', why + '<p>Type <b>@') : html);
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
@@ -5463,7 +5463,7 @@
     // two sections (Ruston, Dec 23): the leaderboard, and everything there is to know about the game
     const page = app.page, info = page !== 'ranks'; app.ranksTab = page; if (info) app.infoTab = page;
     let body;
-    if (!info) { lbLoad(); body = lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `${findBar()}<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
+    if (!info) { lbLoad(); body = lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
     else body = libTools(page, on, render) + libraryBody(page, true);
     const sec = (k, icon, l, go) => `<button class="opt ${info === k ? 'on' : ''}" aria-pressed="${info === k}" ${on(go)}>${icon} ${l}</button>`;
@@ -5965,6 +5965,7 @@
         ${err ? `<p class="status">${esc(err)}</p>` : ''}
         <button class="btn" ${busy || !ready || !CR.needs(c).every(owns) ? 'disabled' : ''} ${son(save)}>${busy ? 'Saving…' : 'Save crest'}</button>
         <button class="btn alt" ${son(() => { c = CR.random(owned); draw(); })}>Surprise me</button>
+        <p class="step">Theme</p>${feltPicker(son, () => { if (!app.mode) render(); draw(); })}
         <button class="btn ghost" ${son(() => !app.mode && app.page === 'you' ? closeSheet() : showProfile(me))}>Cancel</button>`);
       const p2 = $('#sheet .sheet-panel'); if (p2) p2.scrollTop = top;
     }
@@ -6081,8 +6082,7 @@
     const deck = (k, name, tip) => { const lock = k === 'space' && !hasDeck(), t = `${name}: ${tip}`; return `<span class="tro dk${lock ? ' lock' : ''}" role="${lock ? 'button' : 'img'}" tabindex="0" aria-label="${t}" data-tip="${t}" ${lock ? 'data-locked' : `data-lib="${k}"`}>${art('deck-' + k, name)}${lock ? `<i class="lk">${deckWrapped() ? '🎁' : '🔒'}</i>` : ''}<small>${name}</small></span>`; };
     return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${troNote(shown.length)}</p>` : ''}`
         : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
-      <p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${deckOut() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`) : ''}</div>
-      <p class="step">Theme</p>${feltPicker(on, () => { closeSheet(); render(); })}`;
+      <p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${deckOut() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`) : ''}</div>`;
   }
   function lockedDeck() { deckWrapped() ? toast('That one is still wrapped. Open your gift on the Games tab.') : showDeck(); }
   function badgeTile(b, p) {
@@ -6181,6 +6181,7 @@
   function showSettings() {
     const inGame = !!app.mode, redo = () => { if (!app.mode) render(); showSettings(); };
     openSheet(`<h3>⚙️ Settings</h3>
+      ${signedIn() ? `<p class="step">Theme</p>${feltPicker(son, redo)}` : ''}
       ${signedIn() ? `<p class="step">Notices</p><div class="sets">${setRow('Emails', 'Challenges and tournament news', myEmails(), toggleEmails)}${pushRow()}</div>` : ''}
       <p class="step">How you play</p>
       <div class="sets">
@@ -6393,18 +6394,15 @@
     return `<div class="subtabs two lbscope" role="tablist" aria-label="Which leaderboard">${[['month', `${MONTHS[boardNow().m - 1]} Leaderboard`], ['year', `${boardNow().y} Leaderboard`]].map(([k, l]) =>
       `<button class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => set(k))}>${l}</button>`).join('')}</div>`;
   }
-  // What the board on show is being played for (Ruston, Dec 23: only that board's trophy): the month's star sign, or the year's animal
+  // The trophy the board on show is being played for, and one short line, nothing more (Ruston, Dec 23)
   function lbPrize(scope) {
-    const { y, m, d } = boardNow(), a = yearAnimal(y), soon = y * 12 + m < MONTH_TROPHIES_FROM, k = MONTH_SIGNS[soon ? 0 : m - 1];
-    const left = end => { const n = Math.round((end - Date.UTC(y, m - 1, d)) / 864e5); return n === 1 ? 'last day' : `${n} days left`; };
-    const card = (head, icons, title, how, when) => `<div class="lbpzs"><h4>🏆 ${head}</h4><div class="lbpz"><span class="lbpi">${icons}</span><span class="lbpt"><b>${title}</b><span>${how}</span><small>${when}</small></span></div></div>`;
-    if (scope === 'year') return card('Trophies up for grabs', [1, 2, 3].map(n => trophyIcon(a, n)).join(''), `${y}: Year of the ${cap(a)}`, 'The top three this year win gold, silver and bronze.', `${left(Date.UTC(y + 1, 0, 1))} · a new animal every year`);
-    return soon ? card('Monthly trophies start in January', trophyIcon(k, 1), 'January: Capricorn', "The first monthly trophy. January's top player wins it.", `No trophy for ${MONTHS[m - 1]}. A new sign every month from January`)
-      : card('Trophy up for grabs', trophyIcon(k, 1), `${MONTHS[m - 1]}: ${TROPHIES[k].name}`, 'The top player this month wins it.', `${left(Date.UTC(y, m, 1))} · a new sign every month`);
+    const { y, m } = boardNow(), a = yearAnimal(y), n = y * 12 + m < MONTH_TROPHIES_FROM ? 0 : m - 1, k = MONTH_SIGNS[n]; // before the first monthly trophy: January's
+    return `<div class="lbprize">${scope === 'year' ? `<span>${[1, 2, 3].map(p => trophyIcon(a, p)).join('')}</span><b>${y}'s top three take the ${cap(a)} trophies</b>`
+      : `<span>${trophyIcon(k, 1)}</span><b>${MONTHS[n]} winner takes the ${TROPHIES[k].name} trophy</b>`}</div>`;
   }
   function lbBody(d, reg, sheet) {
     const me = ACCT.uid(), scope = d.month ? lbScope() : 'year', rows = (scope === 'month' ? d.month : d.year) || [];
-    const top = (d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '') + (sheet ? '' : findBar());
+    const top = d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '';
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, on a row of their own under the name, never past its column, so the record
