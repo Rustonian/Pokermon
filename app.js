@@ -3703,7 +3703,7 @@
   function miniTavWire(k) {
     const box = document.querySelector('#app #tavlist'); if (!box || tav.sheet) return; // only the small one beside the board, never the whole Tavern over it
     if (!tav.feed) { tavernStart(true); beerLoad(); }
-    box.innerHTML = tavListHtml(); tavGlowPaint(box);
+    box.innerHTML = tavListHtml(); tavGlowPaint(box); tavBoxWord();
     box.scrollTop = k.tavEnd ? box.scrollHeight : k.tavTop;
     box.onclick = tavClick;
     box.onscroll = () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) { const n = document.querySelector('#app #tavnew'); if (n) n.classList.add('hidden'); } };
@@ -3931,7 +3931,7 @@
   // else is posted (ranked wins, badges and gauntlets used to be); old lines of those kinds stay hidden. The count of who is here is live too:
   // everyone signed in listens (the home screen shows it), and only players on the Tavern page are counted.
   // Mute is per device. Admins (chat_admins in the database) can take a line down or ban a player.
-  const tav = { list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '', rx: [], pick: null };
+  const tav = { thread: null, list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '', rx: [], pick: null };
   // The Tavern Regulars (section 19 of schema.sql): ten house players run by the tavern-keeper function. They come and
   // go, order beers, take up gauntlets that have sat for 2 minutes and play whole games, always as friendlies. Their profiles say so.
   const regs = { list: [], at: 0, busy: false, uid: null };
@@ -4158,6 +4158,7 @@
   function tavTyping(i) { ttype.say(i.value); }
   function tavernStop() {
     tavernTrack(false); ttype.clear();
+    tav.thread = null; const di = CK.draft('tav'); if (di.re) CK.setDraft('tav', { re: null });
     if (tav.talk) { try { ACCT.dropChannel(tav.talk); } catch (e) { } tav.talk = null; }
     if (tav.feed) { try { ACCT.dropChannel(tav.feed); } catch (e) { } tav.feed = null; }
   }
@@ -4187,16 +4188,72 @@
   }
   const pinSet = r => !!(r.data && r.data.pin === true);
   const pinned = r => pinSet(r) || (r.kind === 'keeper' && !(r.data && r.data.pin === false) && !(tav.list || []).some(x => x.kind === 'keeper' && Date.parse(x.created_at) - Date.parse(r.created_at) > 36e5)); // within the hour: a month and a year end together
-  // how strongly a line shows: 1 is clear, 0 is gone
+  // Threads (Ruston, Dec 23): an answer never sits in the main chat. The message it began with shows how many replies it has, and a
+  // tap opens the whole thread. An answer to an answer joins the same thread. The first reply gives the message and its thread 50
+  // clear minutes, and every reply starts the 50 again; then all of it fades over the same four minutes.
+  const THREAD_HOLD = 50 * 60000, FADE_LEN = FADE_END - FADE_HOLD;
+  const lineAt = r => { metLoad(); return unmet(r) ? Date.now() : met.get(r.id) || Date.parse(r.created_at); };
+  const reId = r => (r.data && r.data.re && r.data.re.id) || null;
+  // tav.thr: Map of the first message's id -> { key, head, rows (oldest first, head included), at (the newest line's clock) }.
+  // If the first message was taken down, or its writer is muted, the oldest reply left stands in for it
+  function tavThreads() {
+    const mute = muted(), says = (tav.list || []).filter(r => r.kind === 'say' && !mute.includes(r.user_id)), by = new Map((tav.list || []).map(r => [r.id, r]));
+    const top = id => { for (let n = 0; n < 200; n++) { const up = by.get(id) && reId(by.get(id)); if (!up || up >= id) break; id = up; } return id; };
+    const all = new Map();
+    says.forEach(r => { const k = top(r.id); if (!all.has(k)) all.set(k, []); all.get(k).push(r); });
+    tav.thr = new Map(); tav.thrOf = new Map(); tav.thrTop = top;
+    all.forEach((rows, key) => {
+      if (!rows.some(reId)) return;
+      const t = { key, head: rows[0], rows, at: Math.max(...rows.map(lineAt)) };
+      tav.thr.set(key, t); rows.forEach(r => tav.thrOf.set(r.id, t));
+    });
+    if (tav.thread != null && !by.has(tav.thread) && !tav.thr.has(tav.thread)) tav.thread = null; // taken down while it was open
+  }
+  const glowAt = (at, hold) => Math.max(0, Math.min(1, (hold + FADE_LEN - (Date.now() - at)) / FADE_LEN));
+  // an open thread never fades away under the reader
+  const thrGlow = t => Math.max(glowAt(t.at, THREAD_HOLD), tav.thread === t.key ? .35 : 0);
+  // how strongly a line shows: 1 is clear, 0 is gone. Goes by the threads as last counted (tavThreads)
   function tavGlow(r) {
     if (r.pend || pinned(r) || tav.pick === r.id) return 1;
-    metLoad(); if (unmet(r)) return 1;
-    const age = Date.now() - (met.get(r.id) || Date.parse(r.created_at));
-    return Math.max(0, Math.min(1, (FADE_END - age) / (FADE_END - FADE_HOLD)));
+    const t = tav.thrOf && tav.thrOf.get(r.id);
+    return t ? thrGlow(t) : Math.max(glowAt(lineAt(r), FADE_HOLD), tav.thread === r.id ? .35 : 0);
+  }
+  // the newest reply you have seen in each thread, kept on the device
+  const thrKey = () => 'pkm-tavthr-' + (ACCT.uid() || '');
+  function thrSaw(t) {
+    const saw = store.get(thrKey()) || {}, top = t.rows[t.rows.length - 1].id; if (saw[t.key] >= top) return;
+    saw[t.key] = top; store.set(thrKey(), Object.fromEntries(Object.entries(saw).slice(-60)));
+  }
+  // under the first message: who answered, how many, and what is new to you
+  function thrChip(t, pend) {
+    const me = ACCT.uid(), reps = t ? t.rows.slice(1) : [], n = reps.length, bad = pend.some(it => it.state === 'fail');
+    if (!n && !pend.length) return '';
+    const saw = (store.get(thrKey()) || {})[t ? t.key : 0] || 0, news = reps.filter(r => r.id > saw && r.user_id !== me), mine = !!t && t.rows.some(r => r.user_id === me);
+    const call = news.some(atMe), fresh = news.length && (saw || mine);
+    const who = [...new Set(reps.slice().reverse().map(r => r.user_id))].slice(0, 3).map(id => { const r = reps.find(x => x.user_id === id); return crestOf(tav.crest[id] || { id, username: r.name }, 18); }).join('');
+    const word = !n ? 'Sending a reply…' : `${n} ${n === 1 ? 'reply' : 'replies'}`;
+    return `<button type="button" class="tthr${fresh || call ? ' new' : ''}" data-thread>${who}<b>${word}</b>${bad ? '<i>Not sent</i>' : call ? '<i>Mentions you</i>' : fresh ? `<i>${news.length} new</i>` : ''}<span aria-hidden="true">›</span></button>`;
+  }
+  // in and out of a thread. It opens in the chat's own place, so it works the same on the page, over a game and beside the board
+  function thrOpen(id) {
+    const r = (tav.list || []).find(x => x.id === id); if (!r) return;
+    tavThreads(); const t = tav.thrOf.get(id), box = $('#tavlist');
+    tav.thread = t ? t.key : id; tav.pick = null; CK.forget('tav');
+    if (box) box.innerHTML = '';
+    tavernDraw(true);
+  }
+  function thrClose() {
+    const key = tav.thread, box = $('#tavlist'); if (key == null) return;
+    const t = tav.thr && tav.thr.get(key), head = t ? t.head.id : key;
+    tav.thread = null; tav.pick = null; CK.forget('tav');
+    const i = $('#tavin'); if (i) { CK.replyTo(i, null, true); if (!desk()) i.blur(); } // what is typed stays; what it answered doesn't
+    if (box) box.innerHTML = '';
+    tavernDraw(true);
+    const el = box && box.querySelector(`[data-id="${head}"]`); if (el) el.scrollIntoView({ block: 'nearest' });
   }
   // set on the lines already drawn, so nothing is rebuilt and no animation runs between steps
   function tavGlowPaint(box) {
-    const by = new Map((tav.list || []).map(r => [String(r.id), r]));
+    tavThreads(); const by = new Map((tav.list || []).map(r => [String(r.id), r]));
     box.querySelectorAll('[data-id]').forEach(el => {
       const r = by.get(el.dataset.id), g = r ? tavGlow(r) : 1;
       el.classList.toggle('tfade', g < 1); if (g < 1) el.style.setProperty('--glow', g.toFixed(3)); else el.style.removeProperty('--glow');
@@ -4262,13 +4319,14 @@
     }, e => toast(e.message));
   }
   // one sender, one after another within 5 minutes: a group
-  const tavJoins = (a, b) => !!(a && b && !pinned(a) && !pinned(b) && a.kind === 'say' && b.kind === 'say' && a.user_id === b.user_id && Date.parse(b.created_at) - Date.parse(a.created_at) < 5 * 6e4);
+  const tavJoins = (a, b) => !!(a && b && !(tav.thread == null && tav.thrOf && tav.thrOf.has(a.id)) && !pinned(a) && !pinned(b) && a.kind === 'say' && b.kind === 'say' && a.user_id === b.user_id && Date.parse(b.created_at) - Date.parse(a.created_at) < 5 * 6e4);
   function tavReOf(r) {
     const re = r.data && r.data.re; if (!re) return '';
+    if (tav.thread != null && (re.id === tav.thread || (tav.thr.get(tav.thread) || { head: {} }).head.id === re.id)) return ''; // answers the first message: no need to say so
     const o = (tav.list || []).find(x => x.id === re.id), gone = !o || muted().includes(o.user_id);
     return chatQuote(gone ? 0 : o.id, (o ? o.user_id : re.uid) === ACCT.uid() ? 'You' : re.name || 'Someone', gone ? 'This message is no longer here' : chatSnip(o.body));
   }
-  function tavLine(r, prev, next) {
+  function tavLine(r, prev, next, chip) {
     if (r.kind === 'keeper') return keeperHtml(r);
     const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
@@ -4285,7 +4343,7 @@
     if (r.kind === 'score') return `<div class="tev tscore" data-id="${r.id}">${tavScore(r.data || {}, nm)}</div>`;
     const mine = r.user_id === ACCT.uid(), cont = tavJoins(prev, r), it = r.pend;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody">${pinMark(r)}<div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
+      <div class="tbody">${pinMark(r)}<div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div><div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}${chip || ''}</div></div>`;
   }
   // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
   // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the six to pick from; on a
@@ -4330,6 +4388,8 @@
     const rb = e.target.closest('[data-rx]'); if (rb) { if (lid != null) rxTap(lid, rb.dataset.rx); return; }
     if (pendClick(e, tq)) return;
     const jp = e.target.closest('[data-jump]'); if (jp) return void chatJump($('#tavlist'), jp.dataset.jump);
+    if (e.target.closest('[data-thrback]')) return thrClose();
+    if (e.target.closest('[data-thread]')) { if (lid != null) thrOpen(lid); return; }
     if (e.target.closest('[data-reply]')) { if (lid != null) tavReply(lid); return; }
     if (e.target.closest('[data-copy]')) { const r = (tav.list || []).find(x => x.id === lid); if (r) copyText(r.body || ''); tav.pick = null; tavernDraw(); return; }
     if (e.target.closest('[data-unpin]')) { if (lid != null) tavPin(lid, false); return; }
@@ -4340,7 +4400,13 @@
     if (line && (line.classList.contains('tmsg') || line.classList.contains('tkeep')) && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) tavPick(tav.pick === lid ? null : lid);
     else if (tav.pick != null) tavPick(null);
   }
-  function tavReply(id) { const r = (tav.list || []).find(x => x.id === id); if (!r || r.kind !== 'say') return; tav.pick = null; tavernDraw(); CK.replyTo($('#tavin'), { id, who: r.user_id === ACCT.uid() ? 'yourself' : r.name || 'Someone', body: chatSnip(r.body) }); }
+  // Reply opens the message's thread with the box ready. Inside a thread, answering a reply quotes it
+  function tavReply(id) {
+    const r = (tav.list || []).find(x => x.id === id); if (!r || r.kind !== 'say') return;
+    if (tav.thread == null) thrOpen(id); else { tav.pick = null; tavernDraw(); }
+    const t = tav.thr.get(tav.thread), first = id === tav.thread || (t && t.head.id === id);
+    CK.replyTo($('#tavin'), first ? null : { id, who: r.user_id === ACCT.uid() ? 'yourself' : r.name || 'Someone', body: chatSnip(r.body) });
+  }
   const tavCan = () => !(tav.me && tav.me.banned) && !!$('#tavin');
   // phones: hold a message for the reactions, Reply and Copy; swipe it to the right to answer it
   CK.gestures({ sel: '#tavlist .tmsg[data-id]', can: tavCan, hold: el => { if (!tavCan()) return; tavPick(+el.dataset.id); }, swipe: el => tavReply(+el.dataset.id) });
@@ -4348,23 +4414,48 @@
     if (tav.err && !tav.list) return `<p class="muted">${esc(tav.err)}</p>`;
     if (!tav.list) return '<p class="muted">Pouring you a drink…</p>';
     const mute = muted();
-    const rows = tavRounds(tav.list).filter(r => tavShown(r) && !mute.includes(r.user_id) && tavGlow(r) > 0);
-    rows.sort((a, b) => pinned(b) - pinned(a) || a.id - b.id); // pinned lines on top
+    tavThreads();
+    const th = tav.thread, open = th == null ? null : tav.thr.get(th) || { key: th, rows: tav.list.filter(r => r.id === th), solo: true };
+    if (open) open.head = open.rows[0];
+    // the main chat leaves replies out, unless one is pinned; an open thread is only itself
+    const rows = open ? open.rows.slice() : tavRounds(tav.list).filter(r => tavShown(r) && !mute.includes(r.user_id) && tavGlow(r) > 0 && (!tav.thrOf.has(r.id) || tav.thrOf.get(r.id).head === r || pinned(r)));
+    if (!open) rows.sort((a, b) => pinned(b) - pinned(a) || a.id - b.id); // pinned lines on top
     const me = ACCT.uid();
     tq.show(it => tav.list.some(r => r.kind === 'say' && r.user_id === me && r.id > it.after && (it.state === 'out' || r.body === it.text))).forEach(it => rows.push({ id: it.key, kind: 'say', user_id: me, name: ACCT.profile ? ACCT.profile.username : 'You', body: it.text, created_at: new Date(it.at).toISOString(), pend: it,
       data: it.re ? { re: { id: it.re.id, name: it.re.who, uid: null } } : null }));
+    // replies still on their way: in their own thread when it is open, else noted on its first message
+    const going = new Map();
+    for (let k = rows.length - 1; k >= 0; k--) {
+      const it = rows[k].pend; if (!it) continue;
+      const key = it.re ? tav.thrTop(it.re.id) : null; if (key === (open ? open.key : null)) continue;
+      rows.splice(k, 1); if (key != null) going.set(key, (going.get(key) || []).concat(it));
+    }
+    const chipOf = r => { const t = tav.thrOf.get(r.id), key = t ? t.key : r.id; return open || r.pend || (t && t.head !== r) || (t && !going.has(key) && !(glowAt(t.at, THREAD_HOLD) > 0)) ? '' : thrChip(t, going.get(key) || []); };
     const who = ttype.ids().map(tavTypeName).filter(Boolean);
     const typ = who.length ? `<div class="ttyp">${CK.dots}${who.length > 2 ? 'Several people are typing' : esc(who.join(' and ')) + (who.length > 1 ? ' are typing' : ' is typing')}</div>` : '';
     if (!rows.length && !typ) return `<p class="muted tempty">${barTxt('The Tavern is quiet. Say something and get it going.')}</p>`;
-    return rows.map((r, i) => tavLine(r, rows[i - 1], rows[i + 1])).join('') + typ;
+    if (open) {
+      const n = rows.length - 1, top = rows[0];
+      if (!open.solo) thrSaw(open);
+      return `<div class="tthead"><button type="button" data-thrback>← ${barTxt('The Tavern')}</button><b>Thread</b></div>${top ? tavLine(top) : ''}<div class="tthsep"><span>${n > 0 ? `${n} ${n === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div>${rows.slice(1).map((r, i, l) => tavLine(r, l[i - 1], l[i + 1])).join('')}${typ}`;
+    }
+    const chips = rows.map(chipOf);
+    return rows.map((r, i) => tavLine(r, rows[i - 1], chips[i] ? null : rows[i + 1], chips[i])).join('') + typ;
   }
   // redraw the list only, keeping what is being typed. toEnd: scroll to the newest line. Scrolled up when
   // something new comes in: a "New messages" tag shows instead of jumping
   function tavPick(id) { tav.pick = id; CK.menu($('#tavlist'), '[data-id="?"]', id); }
+  // the message box says where it will post
+  function tavBoxWord() {
+    const i = $('#tavin'); if (!i) return;
+    if (!i._ph) i._ph = i.placeholder;
+    const w = tav.thread != null ? 'Reply in the thread' : i._ph; if (i.placeholder !== w) { i.placeholder = w; i.setAttribute('aria-label', w); }
+    $('#tavlist').classList.toggle('inthr', tav.thread != null);
+  }
   function tavernDraw(toEnd) {
     const box = $('#tavlist'); if (!box) return;
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80, newest = () => Math.max(0, ...[...box.querySelectorAll('[data-id]')].map(el => +el.dataset.id)), before = newest();
-    CK.patch(box, tavListHtml()); if (tav.list) CK.arrivals('tav', box, '[data-k]', 'data-k');
+    CK.patch(box, tavListHtml()); tavBoxWord(); if (tav.list) CK.arrivals('tav', box, '[data-k]', 'data-k');
     tavGlowPaint(box);
     const tag = $('#tavnew');
     CK.menu(box, '[data-id="?"]', tav.pick);
@@ -4375,7 +4466,7 @@
   // every 5 seconds: each line a little fainter, and the ones that are gone leave (keeping your place when you're scrolled up)
   function tavFadeStep() {
     const box = $('#tavlist'); if (!box || !tav.list || !tavOnScreen()) return;
-    const by = new Map(tav.list.map(r => [String(r.id), r]));
+    tavThreads(); const by = new Map(tav.list.map(r => [String(r.id), r]));
     if ([...box.querySelectorAll('[data-id]')].some(el => by.has(el.dataset.id) && tavGlow(by.get(el.dataset.id)) <= 0)) tavernDraw(); else tavGlowPaint(box);
   }
   setInterval(tavFadeStep, 5000);
@@ -4505,7 +4596,12 @@
     },
     changed: toEnd => tavernDraw(toEnd)
   });
-  function tavernPost(text, re) { atClose(); ttype.sent(); tq.push(text.replace(/\s+/g, ' ').trim(), re); }
+  function tavernPost(text, re) {
+    if (tav.thread != null && !re) { // plain words in an open thread answer its first message
+      const t = tav.thr.get(tav.thread), h = t ? t.head : (tav.list || []).find(r => r.id === tav.thread);
+      if (h) re = { id: h.id, who: h.user_id === ACCT.uid() ? 'yourself' : h.name || 'Someone', body: chatSnip(h.body) };
+    }
+    atClose(); ttype.sent(); tq.push(text.replace(/\s+/g, ' ').trim(), re); }
   function tavernSend() { CK.send($('#tavin')); }
   // the message box after the app changed its words: Send is greyed out until there is something to send
   function tavSendState() { CK.sync($('#tavin')); }
@@ -4558,7 +4654,7 @@
   }
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders and new Arcade high scores show here.</p>
-      <p><b>Talk fades.</b> Like any tavern, what's said hangs in the air a few minutes and is gone. A message that mentions you waits until you've seen it. Pinned messages stay.</p>
+      <p><b>Talk fades.</b> Like any tavern, what's said hangs in the air a few minutes and is gone. Reply to a message and it becomes a thread: tap its replies to open it. A thread stays for 50 minutes after its latest reply. A message that mentions you waits until you've seen it. Pinned messages stay.</p>
       <p>To find a duel, tap <b>Find a Match</b> under Play on the Games tab. It throws down thy gauntlet here for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p><b>Buy the Tavern a round</b> from the menu: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
