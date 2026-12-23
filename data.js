@@ -257,7 +257,7 @@
   // ---- the Space Bar deck: see the notes at the top ----
   // `paper` here is each Player's win rate over 12,000 computer games (Dec 20, after the attack remix). It only settles ties in the character rankings,
   // like before anyone has played the deck (cardRanks in engine.js).
-  // ---- Summer (event: 'summer', Dec 23): seven Players of their own that join the Sci-fi deck for the Summer Tournament and in June.
+  // ---- Summer (event: 'summer', Dec 23): six Players of their own that join the Sci-fi deck for the Summer Tournament and in June.
   // They use rules other Players already have. Their ids start with sb_ like the rest of the deck: the database tells a Sci-fi game by that.
   const SUMMER = [
     { id: 'sb_lifeguard', icon: '🛟⛱', name: 'Lifeguard Droid', cls: 'magic', hp: 90, retreat: 1, paper: 45.6, event: 'summer', benchArmor: 10,
@@ -283,9 +283,6 @@
       ability: "Up at Dawn: can't be put to sleep", attacks: [
       { name: 'Hang Loose', dmg: 20, total: 8, min: 4, effect: 'smokebomb', swapSay: 'paddles out', text: 'Then you may swap with one of your Bench Players for free' },
       { name: 'Total Wipeout', dmg: 60, total: 20, min: 11, effect: 'benchsplash', text: 'Also 10 to each opposing Bench Player' } ] },
-    { id: 'sb_seagull', icon: '🐦⛱', name: 'Seagull Gang', cls: 'cunning', hp: 80, retreat: 0, paper: 43.2, event: 'summer', attacks: [
-      { name: 'Snatch a Fry', dmg: 20, total: 8, min: 4, effect: 'pickpocket', rest: true, text: "Take a random playing card from your opponent's hand (never an Activity card). Can't be used again on your next turn" },
-      { name: 'Dive Bomb', dmg: 40, total: 15, min: 8, target: 'any', text: 'Can hit any opposing Player, Bench included' } ] },
   ];
   const SPACE = [
     // ---- Tech (♦) ----
@@ -458,7 +455,7 @@
   // A window with `yearly` comes back every year: from and to are month and day (601 is June 1).
   const SEASON = { xmas: { from: 20261216, to: 20261225, tz: 'America/Chicago', dates: 'December 16 through 25' },
     summer: { yearly: true, from: 601, to: 630, tz: 'America/Chicago', dates: 'June' } };
-  // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, 20 of them in
+  // The summer deck (Ruston, Dec 23): the Sci-fi deck in June, and in the Summer Tournament. The same 36 Players, 21 of them in
   // their summer clothes, plus the four in `only` (event: 'summer'). A game dealt from it has st.space and st.summer, and each of
   // its Players carries x: 2. The Activity cards keep their Sci-fi names. Names, icons and attack names are Claude's picks.
   const summer = {
@@ -475,6 +472,7 @@
       sb_kaiju:            { name: 'Sandcastle Kaiju', icon: '🦖⛱', attacks: ['Kick Sand', 'High Tide Roar'] },
       sb_battle_mech:      { name: 'Lawn Monster', icon: '🦿⛱', attacks: ['Mulch', 'Clippings Barrage'] },
       sb_time_traveller:   { name: 'Road Tripper', icon: '⏱️⛱', ability: 'Rearview Mirror', attacks: ['Fast Lane', 'Turn the Van Around'] },
+      sb_space_pirates:    { name: 'Seagull Gang', icon: '🏴‍☠️⛱', attacks: ['Snatch a Fry', 'Dive Bomb'] },
       sb_kill_bot:         { name: 'Grill Bot', icon: '💀🤖⛱', ability: 'Fireproof Apron', attacks: ['Preheat', 'Well Done'] },
       sb_crime_boss:       { name: 'Lemonade Racket', icon: '💰⛱', ability: 'Unlicensed Stand', attacks: ['Pay for the Refill', 'Squeeze Play'] },
       sb_genius_mechanic:  { name: 'The AC Guy', icon: '🧑‍🔧⛱', ability: 'Between 8 and 5', attacks: ['Fresh Freon', 'Service Fee'] },
@@ -486,7 +484,7 @@
       sb_space_parasite:   { name: 'Pool Parasite', icon: '🦠⛱', ability: 'Under the Filter', attacks: ['Cling to a Swimmer', 'Come Up for Air'] },
     },
     activities: {},
-    only: ['sb_lifeguard', 'sb_sun', 'sb_mosquito', 'sb_ice_cream', 'sb_shark', 'sb_surfer', 'sb_seagull'],
+    only: ['sb_lifeguard', 'sb_sun', 'sb_mosquito', 'sb_ice_cream', 'sb_shark', 'sb_surfer'],
   };
   const xmas = {
     name: 'Christmas',
