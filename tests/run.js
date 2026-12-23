@@ -200,6 +200,9 @@ function rules() {
     let n = 0; while (st.phase === 'draft' && n++ < 20) { const p = whoMoves(st); ok(p === st.draft.turn && !E.apply(st, p, AI.next(st, p), rng), 'old drafts', 'a turn by turn draft got stuck'); }
     ok(st.phase === 'setup' && n === size * 2 && st.players.every(P => Object.keys(P.chars).length === size), 'old drafts', 'a turn by turn draft did not finish');
   }
+  { // a Bench power still counts after that Player has been in the Arena (the poker table once switched it off)
+    const id = E.DATA.PLAYERS.find(d => d.retreatAura).id, P = { bench: ['x'], chars: { x: { iid: 'x', cid: id, up: true, status: {}, energy: [] } } };
+    ok(E.benchSum(P, 'retreatAura') > 0, 'Bench powers', 'a Player who has been in the Arena lost their Bench power'); }
   { const st = E.newGame(['A', 'B'], seeded(3), { teams: 'pick' }); ok(st.phase === 'setup' && st.teams === 'random' && st.size === 5, 'Pick 5', 'a new Pick 5 game is not dealt as Classic'); }
   // Wild Hearts: an attached heart is the Player's own suit, for its pips, its discards and a suited run. In Classic it is not
   for (const teams of ['wild', 'random']) {
