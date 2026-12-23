@@ -269,10 +269,11 @@ begin
       'fz', least(greatest(coalesce((x->>'fz')::int, 0), 0), 99),     -- coin flips lost, Loaded Coin aside (Against the Odds)
       'cb', coalesce((x->>'cb')::boolean, false),                     -- down to one Player while the other side had 3 or more (Comeback Kid)
       'ff', coalesce((x->>'ff')::boolean, false),                     -- character matchups: Barbarian knocked out the Undead Barbarian (Family Feud)
-      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave knocked out the Pirate Gang (Davy Jones)
+      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave or the Kraken knocked out the Pirate Gang (Davy Jones)
       'di', coalesce((x->>'di')::boolean, false),                     -- Demi God knocked out Zeus (Daddy Issues)
       'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
       'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)
+      'df', coalesce((x->>'df')::boolean, false),                     -- two Rage Draughts in one turn (Double Fisting)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
     if s->>'deck' = 'space' and jsonb_typeof(x->'b') = 'array' then  -- the Space Bar's badges earned in this game (section 35)
       seats := jsonb_set(seats, array[k::text, 'b'], (select coalesce(jsonb_agg(distinct t order by t), '[]'::jsonb) from jsonb_array_elements_text(x->'b') t where t = any (public.space_badges())));
@@ -449,6 +450,7 @@ begin
   if (w->>'mar')::boolean then perform public.badge_give(m.winner, 'martyr', p_game); end if;
   if (w->>'hd')::boolean then perform public.badge_give(m.winner, 'hoarder', p_game); end if;
   if m.turns >= 60 then perform public.badge_give(m.winner, 'marathon', p_game); end if;
+  if coalesce((w->>'df')::boolean, false) then perform public.badge_give(m.winner, 'double_fisting', p_game); end if;
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
   if w->>'fl' = 'D' then perform public.badge_give(m.winner, 'flush_magic', p_game); end if;
   if w->>'fl' = 'S' then perform public.badge_give(m.winner, 'flush_cunning', p_game); end if;
@@ -1235,6 +1237,20 @@ begin
   -- finished beers are kept a day, then cleared away
   delete from public.beers where created_at < now() - interval '1 day';
   return jsonb_build_object('coins', public.coin_balance(me), 'beer', bid);
+end $$;
+
+create or replace function public.games_regular_win() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  champ uuid; beaten uuid;
+begin
+  if new.winner is null or new.guest is null or coalesce((new.state->>'forfeit')::boolean, false) then return null; end if;
+  champ := case new.winner when 0 then new.host else new.guest end;
+  beaten := case new.winner when 0 then new.guest else new.host end;
+  if public.is_regular(champ) or not public.is_regular(beaten) then return null; end if;
+  insert into public.regular_wins (user_id, regular, game_id) values (champ, beaten, new.id) on conflict do nothing;
+  return null;
+exception when others then return null;                -- a badge problem must never stop a game saving
 end $$;
 
 -- every email due at p_now that has not been sent

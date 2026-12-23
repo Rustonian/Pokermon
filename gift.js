@@ -1,8 +1,10 @@
 // The Christmas gift (Dec 25, 2026): a wrapped box you hold to unwrap, and what flies out of it.
-// This file only knows how to show a gift. What is in it, who gets it and when are in app.js (showDeckGift).
+// This file only knows how to show a gift. What is in it, who gets it and when are in app.js (showDeckGift, showTrophyGift).
 //
 // MOTLEY_GIFT.show({ title, sub, cards, won, text, buttons, play, onOpen, onLater })
-//   cards    HTML of the cards that fan out, left to right (5 looks best)
+//   cards    HTML of the cards that fan out, left to right (5 looks best), or
+//   prize    HTML of one big thing that rises out of the box instead
+//   look     '' for red paper around a spaceship crate, 'pine' for green paper around a warm wooden one
 //   won/text the heading and the line under the cards once it is open
 //   buttons  [[label, class, fn]]; each one closes the gift, then runs fn
 //   play     plays one of the game's sounds by name (sound.js)
@@ -14,22 +16,24 @@
   const KEEP = [0.34, 0.68];            // bow and ribbon off, half the paper off: progress never slips below these again
   // the layers, in the order they come off: [class, at what progress]
   const LAYERS = [['bow', 0.2], ['rv', 0.3], ['rh', 0.34], ['p1', 0.46], ['p2', 0.58], ['p3', 0.68], ['p4', 0.78], ['p5', 0.87], ['p6', 0.94]];
-  const BOX = `<svg viewBox="0 0 240 250" aria-hidden="true">
+  const LOOKS = { '': { paper: ['#d3303a', '#96101d'], crate: ['#3b347e', '#171436'], edge: '#7f74e8', glow: '#8ff5ff' },
+    pine: { paper: ['#2c8a56', '#0f4a2c'], crate: ['#8a5a2f', '#4a2c14'], edge: '#d79a5a', glow: '#ffd97a' } };
+  const boxSvg = L => `<svg viewBox="0 0 240 250" aria-hidden="true">
     <defs>
-      <linearGradient id="gwPaper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d3303a"/><stop offset="1" stop-color="#96101d"/></linearGradient>
+      <linearGradient id="gwPaper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L.paper[0]}"/><stop offset="1" stop-color="${L.paper[1]}"/></linearGradient>
       <linearGradient id="gwGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#d79a2b"/></linearGradient>
-      <linearGradient id="gwHull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b347e"/><stop offset="1" stop-color="#171436"/></linearGradient>
+      <linearGradient id="gwHull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L.crate[0]}"/><stop offset="1" stop-color="${L.crate[1]}"/></linearGradient>
       <pattern id="gwDots" width="38" height="38" patternUnits="userSpaceOnUse"><g fill="#ffd97a" font-size="13" font-family="serif" opacity=".6"><text x="3" y="14">♦</text><text x="22" y="14">♣</text><text x="3" y="33">♠</text><text x="22" y="33">♥</text></g></pattern>
     </defs>
     <ellipse cx="120" cy="234" rx="96" ry="10" fill="#0006"/>
     <g class="gw-body">
-      <rect x="32" y="104" width="176" height="126" rx="8" fill="url(#gwHull)" stroke="#7f74e8" stroke-width="2"/>
-      <path class="gw-seam" d="M32 146H208M32 190H208M86 104V230M154 104V230" fill="none" stroke="#8ff5ff" stroke-width="3"/>
-      <circle class="gw-seam" cx="120" cy="168" r="17" fill="none" stroke="#8ff5ff" stroke-width="4"/>
+      <rect x="32" y="104" width="176" height="126" rx="8" fill="url(#gwHull)" stroke="${L.edge}" stroke-width="2"/>
+      <path class="gw-seam" d="M32 146H208M32 190H208M86 104V230M154 104V230" fill="none" stroke="${L.glow}" stroke-width="3"/>
+      <circle class="gw-seam" cx="120" cy="168" r="17" fill="none" stroke="${L.glow}" stroke-width="4"/>
     </g>
     <g class="gw-lid">
-      <rect x="22" y="74" width="196" height="36" rx="8" fill="url(#gwHull)" stroke="#7f74e8" stroke-width="2"/>
-      <path class="gw-seam" d="M40 92H200" stroke="#8ff5ff" stroke-width="3"/>
+      <rect x="22" y="74" width="196" height="36" rx="8" fill="url(#gwHull)" stroke="${L.edge}" stroke-width="2"/>
+      <path class="gw-seam" d="M40 92H200" stroke="${L.glow}" stroke-width="3"/>
     </g>
     ${[['p1', '30,102 124,102 112,122 126,140 108,158 118,170 30,170'], ['p2', '210,102 122,102 110,122 124,140 106,158 116,170 210,170'],
       ['p3', '30,168 120,168 132,186 114,204 128,218 120,232 30,232'], ['p4', '210,168 118,168 130,186 112,204 126,218 118,232 210,232'],
@@ -53,13 +57,13 @@
     let p = 0, floor = 0, held = false, done = false, last = 0, beat = 0, off = 0;
     el = document.createElement('div');
     const me = el;
-    el.className = 'gw'; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', o.title);
+    el.className = 'gw' + (o.look ? ' ' + o.look : ''); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', o.title);
     el.innerHTML = `<div class="gw-fx" aria-hidden="true"><div class="gw-sky"></div><div class="gw-rays"></div><div class="gw-bits"></div></div>
       <button type="button" class="gw-x">Open it later</button>
       <div class="gw-head"><h2>${o.title}</h2><p>${o.sub}</p></div>
-      <button type="button" class="gw-box" aria-label="Hold to unwrap">${BOX}</button>
+      <button type="button" class="gw-box" aria-label="Hold to unwrap">${boxSvg(LOOKS[o.look || ''])}</button>
       <div class="gw-hint"><span>Hold to unwrap</span><div class="gw-bar"><i></i></div></div>
-      <div class="gw-out"><div class="gw-cards" aria-hidden="true">${o.cards.map((c, i) => `<div class="gw-c" style="--i:${i - (o.cards.length - 1) / 2};--n:${i}">${c}</div>`).join('')}</div>
+      <div class="gw-out">${o.prize ? `<div class="gw-prize" aria-hidden="true">${o.prize}</div>` : `<div class="gw-cards" aria-hidden="true">${o.cards.map((c, i) => `<div class="gw-c" style="--i:${i - (o.cards.length - 1) / 2};--n:${i}">${c}</div>`).join('')}</div>`}
         <h2 tabindex="-1">${o.won}</h2><p>${o.text}</p>${o.buttons.map((b, i) => `<button type="button" class="btn ${b[1]}" data-b="${i}">${b[0]}</button>`).join('')}</div>`;
     document.body.appendChild(el); document.documentElement.classList.add('gifting');
     const box = el.querySelector('.gw-box'), svg = box.querySelector('svg'), hint = el.querySelector('.gw-hint span');

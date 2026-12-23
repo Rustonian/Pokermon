@@ -149,6 +149,21 @@
     return { type: 'attach', cardId: card.id, iid: tgt.iid };
   }
 
+  // The draw trade: worth it when fresh cards should beat the ones it costs. Only one card is played a turn, so the best
+  // cards in hand count most and the fifth or sixth hardly at all. A card nobody has seen is worth about 9.
+  const SOON = [1, 0.75, 0.55, 0.4, 0.3, 0.2, 0.12, 0.08, 0.05];
+  function trade(st, p) {
+    const P = st.players[p], T = st.t;
+    if (T.heartDraw || P.hand.length < 2 || !P.arena) return null;
+    const mine = alive(P), hurt = mine.some(c => c.dmg >= 30), need = mine.filter(wanted);
+    const worth = c => cardValue(c) + (need.some(x => fits(c, x)) ? 3 : 0) + (isHeart(c) && hurt ? 3 : 0);
+    const sum = vs => vs.sort((a, b) => b - a).reduce((n, v, i) => n + v * (SOON[i] || 0), 0);
+    const now = sum(P.hand.map(worth));
+    const gain = t => sum(P.hand.filter(c => !t.cards.includes(c)).map(worth).concat(Array(t.draw).fill(9))) - now;
+    const best = maxBy(E.trades(P.hand), gain);
+    return best && gain(best) > 0 ? { type: 'heartDraw', cardIds: best.cards.map(c => c.id) } : null;
+  }
+
   // Mage's Teleport: a free rescue when the Arena Player is nearly out and no knockout is on offer
   function teleportIn(st, p, atk) {
     const P = st.players[p], me = P.arena && P.chars[P.arena];
@@ -269,6 +284,7 @@
     if (st.t.drawn === false) return { type: 'draw' };
     const play = cardPlay(st, p);
     if (play) return play;
+    const swap = trade(st, p); if (swap) return swap;
     const share = partners(st, p); if (share) return share;
     const atk = bestAttack(st, p);
     return activity(st, p, atk) || teleportIn(st, p, atk) || shakeOff(st, p, atk) || (atk && atk.action) || { type: 'endTurn' };

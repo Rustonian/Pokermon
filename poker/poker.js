@@ -56,7 +56,6 @@
     T.dealer = after(T, T.dealer, on);
     let n = 0; T.deck = []; T.discard = []; T.actDeck = []; T.actDiscard = [];
     for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) T.deck.push({ id: 'c' + (n++), r, s });
-    T.deck.push({ id: 'c' + (n++), r: 'JK', s: 'J' }, { id: 'c' + (n++), r: 'JK', s: 'J' });
     E.shuffle(T.deck, rng); n = 0;
     for (const a of E.DATA.ACTIVITIES) for (let i = 0; i < a.copies; i++) T.actDeck.push({ id: 'a' + (n++), k: a.id });
     E.shuffle(T.actDeck, rng);

@@ -257,8 +257,7 @@ revoke delete, truncate on public.profiles from anon, authenticated;
 
 -- 6. Playtest feedback ---------------------------------------------------------
 -- The "Send feedback" link writes here. Anyone can add a note (signed in or not);
--- nobody can read, change or delete notes from the game. Read them in the Supabase
--- Table Editor.
+-- nobody can change or delete notes from the game, and only admins can read them there (section 42).
 create table if not exists public.feedback (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
@@ -582,9 +581,8 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   underdog           win a ranked game against a player 10 or more places above you on the leaderboard (as it stood before the game)
 --   grandmaster        be #1 on the leaderboard after a ranked game
 --   family_feud, davy_jones, daddy_issues, bullseye, black_death   character matchups (win or lose): Barbarian knocks out
---                      the Undead Barbarian; Siren's Drowning Wave knocks out the Pirate Gang; Demi God knocks out Zeus; Elf's
+--                      the Undead Barbarian; Siren's Drowning Wave or the Kraken knocks out the Pirate Gang; Demi God knocks out Zeus; Elf's
 --                      Moonlit Arrow knocks out a Cyclops on the Bench; Street Rat's Plague knocks out the Jolly King (the hit or its infection)
---   cleared_the_bar    beat every Tavern Regular (friendlies, so not from award_badges: see regular_wins in section 21)
 --   martyr             win a game in which one of your attacks knocked out an opposing Player and your own attacker with it
 --   tiny_but_mighty    Tiny Punch knocks out a Player of 100 HP or more (win or lose)
 --   lucky_dog          win more than 5 coin flips in one game; Loaded Coin flips don't count (win or lose). The 5 is LUCKY_DOG in engine.js
@@ -596,6 +594,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   punching_bag       lose to the same player 5 times (needs no game summary; forfeits count)
 --   bench_warmer       win with at least 3 Players still on your Bench that never stood in the Arena
 --   marathon           win a game of 60 turns or more
+--   double_fisting     win a game in which you used 2 Rage Draughts in one turn (took the place of cleared_the_bar, Dec 22, 2026)
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
 --   veteran_1/2/3      10 / 50 / 250 ranked games
 --   collector          win with every Player in the roster
@@ -664,10 +663,11 @@ begin
       'fz', least(greatest(coalesce((x->>'fz')::int, 0), 0), 99),     -- coin flips lost, Loaded Coin aside (Against the Odds)
       'cb', coalesce((x->>'cb')::boolean, false),                     -- down to one Player while the other side had 3 or more (Comeback Kid)
       'ff', coalesce((x->>'ff')::boolean, false),                     -- character matchups: Barbarian knocked out the Undead Barbarian (Family Feud)
-      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave knocked out the Pirate Gang (Davy Jones)
+      'dj', coalesce((x->>'dj')::boolean, false),                     -- Siren's Drowning Wave or the Kraken knocked out the Pirate Gang (Davy Jones)
       'di', coalesce((x->>'di')::boolean, false),                     -- Demi God knocked out Zeus (Daddy Issues)
       'be', coalesce((x->>'be')::boolean, false),                     -- Elf's Moonlit Arrow knocked out a Bench Cyclops (Bullseye)
       'bd', coalesce((x->>'bd')::boolean, false),                     -- Street Rat's Plague knocked out the Jolly King, on the hit or by its infection (Black Death)
+      'df', coalesce((x->>'df')::boolean, false),                     -- two Rage Draughts in one turn (Double Fisting)
       'ms', case when x->>'ms' is not null then least(greatest((x->>'ms')::bigint, 0), 31536000000) end));  -- time on the player's clock; null before clocks existed
     if s->>'deck' = 'space' and jsonb_typeof(x->'b') = 'array' then  -- the Space Bar's badges earned in this game (section 35)
       seats := jsonb_set(seats, array[k::text, 'b'], (select coalesce(jsonb_agg(distinct t order by t), '[]'::jsonb) from jsonb_array_elements_text(x->'b') t where t = any (public.space_badges())));
@@ -864,6 +864,7 @@ begin
   if (w->>'mar')::boolean then perform public.badge_give(m.winner, 'martyr', p_game); end if;
   if (w->>'hd')::boolean then perform public.badge_give(m.winner, 'hoarder', p_game); end if;
   if m.turns >= 60 then perform public.badge_give(m.winner, 'marathon', p_game); end if;
+  if coalesce((w->>'df')::boolean, false) then perform public.badge_give(m.winner, 'double_fisting', p_game); end if;
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
   if w->>'fl' = 'D' then perform public.badge_give(m.winner, 'flush_magic', p_game); end if;
   if w->>'fl' = 'S' then perform public.badge_give(m.winner, 'flush_cunning', p_game); end if;
@@ -2977,7 +2978,9 @@ end $$;
 revoke all on function public.regular_friend_accept(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.regular_friend_accept(uuid, uuid) to service_role;
 
--- 21. Cleared the Bar badge -------------------------------------------------------
+-- 21. Wins over the Tavern Regulars ----------------------------------------------
+-- These counted toward the Cleared the Bar badge until Dec 22, 2026 (Double Fisting took its place). The wins are still
+-- kept, but nothing in the game shows them.
 -- Beat every Tavern Regular at least once. Games against a Regular are friendlies (no report_match), so a finished
 -- game is read straight off public.games. A rematch reuses the game's row, so each win is kept here. A forfeit doesn't
 -- count either way: a Regular bows out of a game left waiting 48 hours, and that is not beating it.
@@ -2994,16 +2997,13 @@ revoke all on public.regular_wins from anon, authenticated;
 create or replace function public.games_regular_win() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  champ uuid; beaten uuid; total int; n int;
+  champ uuid; beaten uuid;
 begin
   if new.winner is null or new.guest is null or coalesce((new.state->>'forfeit')::boolean, false) then return null; end if;
   champ := case new.winner when 0 then new.host else new.guest end;
   beaten := case new.winner when 0 then new.guest else new.host end;
   if public.is_regular(champ) or not public.is_regular(beaten) then return null; end if;
   insert into public.regular_wins (user_id, regular, game_id) values (champ, beaten, new.id) on conflict do nothing;
-  select count(*) into total from public.regulars;
-  select count(*) into n from public.regular_wins w join public.regulars r on r.id = w.regular where w.user_id = champ;
-  if total > 0 and n >= total then perform public.badge_give(champ, 'cleared_the_bar', new.id); end if;
   return null;
 exception when others then return null;                -- a badge problem must never stop a game saving
 end $$;
@@ -4643,3 +4643,122 @@ begin
 end $$;
 revoke all on function public.game_seen(uuid, bigint) from public, anon;
 grant execute on function public.game_seen(uuid, bigint) to authenticated;
+
+
+-- 42. Feedback: the first game's three questions, and the admin's view of it all (Dec 22, 2026) ------------------------
+-- After a finished game the page asks three quick things (stars, how easy it was to learn, a note): a new player after
+-- their first one, and everyone from before this went live after their next one.
+-- One row per account, written the moment it is asked, so nobody is ever asked twice, on any device, even if they skip.
+--   survey_start()  'first' or 'later' if this player should be asked now (and marks them asked), otherwise null
+--   survey_send()   their answers; all empty means they skipped
+-- Admins (chat_admins) read those answers and the notes in `feedback` (section 6) through admin_feedback().
+-- Both tables are closed to everyone: these functions are the only way in.
+create table if not exists public.surveys (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  asked_at timestamptz not null default now(),
+  done_at timestamptz,
+  status text not null default 'asked' check (status in ('asked', 'skipped', 'answered')),
+  stars smallint check (stars between 1 and 5),
+  learn text check (learn in ('easy', 'ok', 'hard')),
+  note text check (char_length(note) <= 2000),
+  game jsonb,
+  read_at timestamptz
+);
+alter table public.surveys enable row level security;
+revoke all on public.surveys from anon, authenticated;
+alter table public.feedback add column if not exists read_at timestamptz;
+
+create or replace function public.survey_start()
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); n int; got int;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then return null; end if;
+  if exists (select 1 from public.surveys where user_id = me) then return null; end if;
+  -- the game that just ended may be saved already or not, so one finished game still counts as the first.
+  -- games against the computer are not saved, so they are not counted here. It only picks the pop-up's title
+  select count(*) into n from (
+    select m.game_id from public.matches m where me in (m.winner, m.loser)
+    union select x.gid from public.game_log x where me in (x.host, x.guest)) g;
+  insert into public.surveys (user_id) values (me) on conflict do nothing;
+  get diagnostics got = row_count;
+  return case when got = 0 then null when n > 1 then 'later' else 'first' end;
+end $$;
+revoke all on function public.survey_start() from public, anon;
+grant execute on function public.survey_start() to authenticated;
+
+create or replace function public.survey_send(p_stars int, p_learn text, p_note text, p_game jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare t text := nullif(left(btrim(coalesce(p_note, '')), 2000), ''); empty boolean;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  empty := p_stars is null and p_learn is null and t is null;
+  update public.surveys set status = case when empty then 'skipped' else 'answered' end, done_at = now(),
+      stars = p_stars, learn = p_learn, note = t,
+      game = case when jsonb_typeof(p_game) = 'object' and length(p_game::text) <= 1000 then p_game end
+    where user_id = auth.uid() and (status = 'asked' or (status = 'skipped' and not empty));
+end $$;
+revoke all on function public.survey_send(int, text, text, jsonb) from public, anon;
+grant execute on function public.survey_send(int, text, text, jsonb) to authenticated;
+
+-- p_limit notes at a time, newest first (p_before is the id to page from), and with the first page the
+-- first-game answers: the newest 200, and totals over all of them. unread counts both kinds.
+create or replace function public.admin_feedback(p_limit int default 50, p_before bigint default null)
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare lim int := least(greatest(coalesce(p_limit, 50), 1), 200); res jsonb;
+begin
+  if auth.uid() is null or not exists (select 1 from public.chat_admins where user_id = auth.uid()) then
+    raise exception 'Only an admin can do that.';
+  end if;
+  with page as (
+    select f.id, f.created_at as at, f.name, p.username, f.message, f.context, f.read_at is not null as read
+    from public.feedback f left join public.profiles p on p.id = f.user_id
+    where p_before is null or f.id < p_before
+    order by f.id desc limit lim + 1
+  )
+  select jsonb_build_object(
+    'rows', coalesce((select jsonb_agg(to_jsonb(q) order by q.id desc) from (select * from page order by id desc limit lim) q), '[]'::jsonb),
+    'more', (select count(*) from page) > lim,
+    'total', (select count(*) from public.feedback),
+    'unread', (select count(*) from public.feedback where read_at is null)
+            + (select count(*) from public.surveys where status = 'answered' and read_at is null)) into res;
+  if p_before is null then
+    res := res || jsonb_build_object('first', (select jsonb_build_object(
+      'asked', count(*),
+      'answered', count(*) filter (where s.status = 'answered'),
+      'avg', round(avg(s.stars), 1),
+      'rated', count(s.stars),
+      'stars', jsonb_build_array(count(*) filter (where s.stars = 1), count(*) filter (where s.stars = 2),
+        count(*) filter (where s.stars = 3), count(*) filter (where s.stars = 4), count(*) filter (where s.stars = 5)),
+      'learn', jsonb_build_object('easy', count(*) filter (where s.learn = 'easy'), 'ok', count(*) filter (where s.learn = 'ok'),
+        'hard', count(*) filter (where s.learn = 'hard')),
+      'rows', coalesce((select jsonb_agg(to_jsonb(q) order by q.at desc) from (
+        select a.user_id as id, a.done_at as at, p.username, a.stars, a.learn, a.note, a.game, a.read_at is not null as read
+        from public.surveys a join public.profiles p on p.id = a.user_id
+        where a.status = 'answered' order by a.done_at desc limit 200) q), '[]'::jsonb))
+      from public.surveys s));
+  end if;
+  return res;
+end $$;
+revoke all on function public.admin_feedback(int, bigint) from public, anon;
+grant execute on function public.admin_feedback(int, bigint) to authenticated;
+
+-- marks what the admin has seen as read, on every device: notes up to p_upto, answers up to p_first
+create or replace function public.admin_feedback_read(p_upto bigint, p_first timestamptz default null)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is null or not exists (select 1 from public.chat_admins where user_id = auth.uid()) then
+    raise exception 'Only an admin can do that.';
+  end if;
+  update public.feedback set read_at = now() where read_at is null and id <= p_upto;
+  update public.surveys set read_at = now() where read_at is null and status = 'answered' and done_at <= p_first;
+end $$;
+revoke all on function public.admin_feedback_read(bigint, timestamptz) from public, anon;
+grant execute on function public.admin_feedback_read(bigint, timestamptz) to authenticated;

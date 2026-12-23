@@ -23,7 +23,7 @@
     { id: 'full_house', icon: '🏠', name: 'Full House', how: 'Attach three of a kind and a pair to one Player' },
     { id: 'to_the_moon', icon: '🌕', name: 'Straight to the Moon', how: 'Attach a run of 4 cards to one Player, like 5, 6, 7, 8' },
     { id: 'flush_gordon', icon: '🚽', name: 'Flush Gordon', how: 'Attach 5 cards of one suit to one Player' },
-    { id: 'clowns', icon: '🤡', name: 'Clowns in Space', how: 'Attach both Jokers to one Player' },
+    { id: 'clowns', icon: '🤡', name: 'Clowns in Space', how: 'Attach both one-eyed Jacks, J♠ and J♥, to one Player' },
     { id: 'dead_mans_hand', icon: '⚰️', name: "Dead Man's Hand", how: 'Your Space Cowboy is knocked out holding an Ace and an 8' },
     { id: 'high_roller', icon: '🎰', name: 'High Roller', how: "Hit with the Space Cowboy's Long Shot while he holds a straight flush" },
     { id: 'fours', icon: 'four', name: 'May the Fours Be With You', how: 'Attach three 4s to one Player' },

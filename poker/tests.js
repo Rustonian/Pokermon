@@ -13,7 +13,7 @@ function sound(T, coins) { // nothing is ever lost, doubled or out of range
     if (T.phase === 'play' && s.in && !s.folded && !s.out) { ok(s.P.arena && !s.P.chars[s.P.arena].hid, 'Arena Player face down'); ok(K.standing(s.P).length + s.P.ko.length === 2, 'team count'); } }
   for (const x of T.pending) cs.push(...(x.type === 'crystal' ? x.cards : []));
   cs.push(...T.deck, ...T.discard); as.push(...T.actDeck, ...T.actDiscard);
-  ok(cs.length === 54 && new Set(cs.map(c => c.id)).size === 54, `playing cards: ${cs.length}, ${new Set(cs.map(c => c.id)).size} different`);
+  ok(cs.length === 52 && !cs.some(c => c.r === 'JK') && new Set(cs.map(c => c.id)).size === 52, `playing cards: ${cs.length}, ${new Set(cs.map(c => c.id)).size} different`);
   ok(as.length === sum(E.DATA.ACTIVITIES.map(a => a.copies)) && new Set(as.map(c => c.id)).size === as.length, 'Activity cards: ' + as.length);
 }
 function hidden(T) { for (let p = 0; p < 4; p++) { if (!T.seats[p]) continue; const v = K.viewFor(T, p); v.seats.forEach((s, i) => { if (!s || !s.P || i === p) return; ok(!s.P.hand.length && !s.P.acts.length && !s.P.traps, 'hand leaked'); if (T.phase !== 'done') for (const c of Object.values(s.P.chars)) ok(!c.hid || c.cid === null, 'bench leaked'); }); if (T.phase !== 'done') { const names = T.seats.flatMap((s, i) => s && s.P && i !== p ? Object.values(s.P.chars).filter(c => c.hid).map(c => E.BY_ID[c.cid].name) : []); const cur = v.log.slice(v.log.map(l => l.m.startsWith('===')).lastIndexOf(true)); for (const l of cur) for (const nm of names) if (l.m.replace(/Undead Barbarian/g, nm === 'Undead Barbarian' ? '$&' : '').includes(nm + ' ') && !/revealed/.test(l.m)) { throw new Error('log names a face-down Player: ' + l.m + ' / ' + nm); } } } }
@@ -76,5 +76,15 @@ function rules() {
   act(2, { type: 'stand' }); ok(T.phase === 'done' && T.result.win === 0 && !T.seats[2], 'getting up is a fold, and the last one in takes the pot');
   act(2, { type: 'sit', name: 'New', coins: 20 }); act(0, { type: 'deal' }); ok(T.hand === 2 && T.bet.need.length === 3, 'a newcomer is dealt into the next hand');
   for (const i of [0, 1, 2]) act(i, { type: 'bet', stay: true }); for (const i of [0, 1, 2]) act(i, { type: 'bet', stay: false }); ok(T.phase === 'done' && T.carry === 3, 'everyone folds: the pot waits'); act(0, { type: 'deal' }); ok(T.pot === 3, 'and starts the next hand');
+  // the draw trade: a poker hand from your hand for new cards, once a turn, nothing wild
+  for (const [want, n] of [['5S 5D', 1], ['5S 6D 7C', 1], ['2H 9H KH', 1], ['5S 5D 5C', 2], ['5S 6S 7S', 2], ['5S 5D 5C 5H', 3], ['2S 9S KH', 0], ['5S 6D', 0]]) {
+    set([['barbarian', 'elf'], ['minotaur', 'cyclops'], ['demi_god', 'orc']]); const P = T.seats[0].P;
+    T.deck.push(...P.hand.splice(0));
+    for (const w of want.split(' ')) for (const pile of [T.deck, ...T.seats.filter(Boolean).flatMap(s => [s.P.hand, ...Object.values(s.P.chars).map(c => c.energy)])]) { const i = pile.findIndex(c => c.r + c.s === w); if (i >= 0) { P.hand.push(pile.splice(i, 1)[0]); break; } }
+    const ids = P.hand.map(c => c.id), deck = T.deck.length, gone = T.discard.length, err = act(0, { type: 'heartDraw', cardIds: ids }), H = T.seats[0].P.hand;
+    if (!n) { ok(!!err && H.length === ids.length, `${want} makes no hand but was taken`); continue; }
+    ok(!err && H.length === n && T.deck.length === deck - n && T.discard.length === gone + ids.length, `trading ${want}: ${err || H.length + ' drawn, not ' + n}`);
+    H.push(T.deck.pop(), T.deck.pop()); ok(!!act(0, { type: 'heartDraw', cardIds: H.slice(-2).map(c => c.id) }), 'a second trade in one turn was allowed');
+  }
   console.log('Single rules: all good.');
 }

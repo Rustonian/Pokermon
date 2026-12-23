@@ -320,7 +320,7 @@
     [/shuffle/, 'shuffle'],
     [/steals|It takes/, 'steal'],
     [/attaches|picks /, 'place'],
-    [/draws|takes a card|takes a playing card|takes an Activity|discards|retreats|the Arena|vanishes/, 'slide'],
+    [/draws|takes a card|takes a playing card|takes an Activity|discards|trades in|retreats|the Arena|vanishes/, 'slide'],
   ];
   function cueFor(line) {
     for (const [re, name] of RULES) if (re.test(line)) return name;

@@ -620,7 +620,7 @@
   }
   // phones: the two groups share the width so every overlapped card shows an equally wide strip (the last card of each shows whole)
   function hgrpFlex(list) { return `${Math.max(list.length, 2) - 1} 1 56px`; }
-  // Sort (Dec 15): groups the hand by suit, low to high, Jokers last. Suits alternate color so the groups stand apart.
+  // Sort (Dec 15): groups the hand by suit, low to high (Jokers, in games dealt before Dec 22, last). Suits alternate color so the groups stand apart.
   // It only sets the order once: cards drawn later still join at the right, and you can still drag cards around.
   const SUIT_ORDER = 'DCHSJ';
   function bySuit(list) { return [...list].sort((a, b) => SUIT_ORDER.indexOf(a.s) - SUIT_ORDER.indexOf(b.s) || E.cardValue(a) - E.cardValue(b)); }
@@ -774,8 +774,10 @@
   }
   async function doHeartDraw() {
     const P = app.view.players[app.view.me];
-    const ids = await chooseMulti('Discard 3 of a suit to draw 1', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })),
-      s => ({ ok: E.drawSetOk(s.map(id => P.hand.find(c => c.id === id))), note: `${s.length}/3 chosen` }), 'All 3 must be the same suit. Hearts are wild, so 2♠ and a ♥ works.');
+    const ids = await chooseMulti('Trade in a poker hand', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })), s => {
+      const t = E.tradeOf(s.map(id => P.hand.find(c => c.id === id)));
+      return { ok: !!t, note: t ? `<b>${t.name}: draw ${t.draw} card${t.draw === 1 ? '' : 's'}</b>` : s.length ? 'Not a poker hand yet' : 'Tap the cards to trade in' };
+    }, '<b>Draw 1:</b> pair, straight or flush<br><b>Draw 2:</b> three of a kind or straight flush<br><b>Draw 3:</b> four of a kind<br>Straights and flushes are 3 cards. What you trade in is discarded.');
     if (ids) act({ type: 'heartDraw', cardIds: ids });
   }
   async function confirmEnd() {
@@ -1345,7 +1347,7 @@
       <button class="btn" ${on(openTable)}>Open a table</button><button class="btn ghost" ${on(rules)}>How it works</button></div><p class="muted">A test table against the computer. The coins are practice coins, not your real ones.</p></div>`;
     $('#pname').oninput = e => { S.name = e.target.value.trim() || 'Player'; save(); };
   }
-  function rules() { openSheet(`<h3>How it works</h3><ul><li><b>1 coin</b> to see your two Players.</li><li><b>1 more</b> to see your hand: 4 playing cards and 2 Activity cards.</li><li><b>1 more</b> to stay in after the first knockout.</li><li><b>2 more</b> to stay in once somebody has lost both Players.</li><li>Everyone bets at the same time. The last one in takes the pot.</li></ul>
+  function rules() { openSheet(`<h3>How it works</h3><ul><li><b>1 coin</b> to see your two Players.</li><li><b>1 more</b> to see your hand: 4 playing cards and 2 Activity cards.</li><li><b>1 more</b> to stay in after the first knockout.</li><li><b>2 more</b> to stay in once somebody has lost both Players.</li><li>Everyone bets at the same time. The last one in takes the pot.</li><li><b>Poker hands hit harder:</b> a pair or a run of 3 attached to your Player adds 20 to its attack (before the split), three of a kind or a suited run 30, four of a kind 40.</li><li><b>Trade in a hand:</b> once a turn, tap Draw to swap a poker hand you are holding for new cards. A pair, straight or flush draws 1, three of a kind or a straight flush draws 2, four of a kind draws 3.</li></ul>
     <ul><li>Attacks hit everyone. The damage is split evenly, rounded up to the next 5.</li><li>Anything else an attack does hits everyone in full.</li><li>Steals pull a card from every opponent, face down. The thief takes one and the rest are discarded.</li><li>You have ${TURN} seconds. Miss a turn and it just ends. Miss a bet and you fold.</li><li>Benched Players stay face down until they enter the Arena.</li></ul><p>Everything else is a normal duel.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); }
   function menu() {
     if (NET) return openSheet(`<h3>Table</h3>${S.T ? chairsHtml() : ''}<button class="opt" ${son(here() || N.queued ? getUp : sitDown)}>${here() ? 'Get up from the table' : N.queued ? 'Give up your place in line' : 'Sit down'}</button><button class="opt" ${son(leave)}>${here() ? 'Get up and go back to the Tavern' : 'Back to the Tavern'}</button><button class="opt" ${son(showTally)}>Tonight's tally</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="btn ghost" ${son(closeSheet)}>Close</button>`);

@@ -111,17 +111,49 @@
   // Everyone who joined before the day was over unwraps it the next time they open the game, whenever that is. Anyone later simply has the deck.
   const deckGiftKey = () => 'pkm-gift-space-' + ACCT.user.id;
   const deckGiftDue = () => !!window.MOTLEY_GIFT && hasDeck() && !app.deckGiftLater && !store.get(deckGiftKey()) && joinedAt() < DECK_DAY + 864e5;
-  // test: an admin looking at it early. It isn't marked as opened then.
+  // A second gift for the Christmas Tournament's top three: their gold, silver or bronze tree, to unwrap right after the deck.
+  // The database hands the trophy over the moment the tournament ends; this is only the unwrapping. trophyGift.y: the player's
+  // Christmas trophy, null for none, undefined until it has been looked up (gifts wait for that, so the first can announce the second).
+  const trophyGift = { uid: null, y: undefined, busy: false };
+  const trophyGiftKey = () => 'pkm-gift-xmas-trophy-2026-' + ACCT.user.id;
+  const trophyGiftOpen = () => !!window.MOTLEY_GIFT && signedIn() && deckOut() && !store.get(trophyGiftKey()); // still to be looked up or unwrapped
+  const trophyGiftDue = () => trophyGiftOpen() && !app.deckGiftLater && trophyGift.uid === ACCT.uid() && !!trophyGift.y;
+  function findTrophyGift() {
+    const me = ACCT.uid(); if (trophyGift.busy) return;
+    trophyGift.busy = true;
+    const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 5000)); // never hold the deck back for long
+    Promise.race([ACCT.playerProfile(me), slow]).then(p => {
+      const y = p && (p.trophies || []).find(x => x.kind === 'xmas' && String(x.at || '').startsWith('2026'));
+      if (p && !y && ACCT.uid() === me) store.set(trophyGiftKey(), 1); // the tournament was over before this build went out: nothing to come
+      return y || null;
+    }).catch(() => null).then(y => { trophyGift.busy = false; trophyGift.uid = me; trophyGift.y = y; maybeNews(); });
+  }
+  const trophyGiftUnknown = () => trophyGiftOpen() && !(trophyGift.uid === ACCT.uid() && trophyGift.y !== undefined);
+  // test: an admin looking at the gifts early. Nothing is marked as opened then, and the second one shows a champion's.
+  function showTrophyGift(test) {
+    const y = test ? { kind: 'xmas', place: 1 } : trophyGift.y, metal = PLACE[y.place - 1], next = () => { if (!test) maybeNews(); };
+    window.MOTLEY_GIFT.show({
+      look: 'pine', title: 'One more, for a victor', sub: 'Thou hast earned this one in the Christmas Tournament.',
+      prize: trophyIcon(y.kind, y.place), won: ['Christmas Champion!', 'Runner-up!', 'Third place!'][y.place - 1],
+      text: `The ${metal.toLowerCase()} Christmas tree of the 2026 Christmas Tournament. It stands in your Trophy Cabinet for all to see.`,
+      buttons: [['See my Trophy Cabinet', '', () => { you.tab = 'stats'; navGo('you'); next(); }], ['Huzzah!', 'alt', next]],
+      play: (n, o) => SFX.play(n, o),
+      onOpen: () => { if (!test) store.set(trophyGiftKey(), 1); },
+      onLater: () => { if (!test) app.deckGiftLater = true; next(); },
+    });
+  }
   function showDeckGift(test) {
-    const next = () => { if (!test) maybeNews(); };
+    const next = () => { if (test) showTrophyGift(true); else maybeNews(); }, two = test || trophyGiftDue();
+    const cards = [`See all ${E.SPACE.length} cards`, 'alt', () => showSpaceCards(() => { closeSheet(); next(); })];
     window.MOTLEY_GIFT.show({
       title: 'A Christmas gift for thee', sub: 'From Motley52, to all our motley crew.',
       cards: ['sb_space_cowboy', 'sb_kill_bot', 'sb_kaiju', 'sb_mothership', 'sb_emperor'].map(id => demoCard(id)),
       won: 'The Space Bar deck is yours!', text: `${E.SPACE.length} sci-fi Players, free for everyone. Deal it when you challenge someone or throw down a gauntlet.`,
-      buttons: [['Try it against the computer', '', spaceVsCpu], [`See all ${E.SPACE.length} cards`, 'alt', () => showSpaceCards(() => { closeSheet(); next(); })], ['Huzzah!', 'alt', next]],
+      // a victor goes on to the second gift first; the deck's own page has the computer game
+      buttons: two ? [['There is another gift for thee', '', next], cards] : [['Try it against the computer', '', spaceVsCpu], cards, ['Huzzah!', 'alt', next]],
       play: (n, o) => SFX.play(n, o),
       onOpen: () => { if (!test) store.set(deckGiftKey(), 1); },
-      onLater: () => { if (!test) app.deckGiftLater = true; next(); }, // still wrapped: it is back the next time the game opens
+      onLater: () => { if (!test) app.deckGiftLater = true; if (!test) next(); }, // still wrapped: it is back the next time the game opens
     });
   }
   function showSpaceCards(back) {
@@ -384,6 +416,7 @@
       ${cloud.list && !any ? `<div class="gempty"><p>No games yet.</p><button class="link" ${on(showQuick)}>New? Learn to play</button></div>` : ''}
       ${dk ? '</div>' : `${installBtn()}${pushBtn()}`}
       <button class="btn alt teachbtn" ${on(showQuick)}>📜 Teach me to play</button>
+      <button class="btn alt fbbtn" ${on(showFeedback)}>💬 Send feedback</button>
       ${arcadeOk() ? `<button class="btn arcbtn" ${on(() => goArcade())}>🕹️ Visit the Arcade</button>` : ''}
     </div>`;
     withNav();
@@ -852,7 +885,7 @@
         <div><b>15</b><span>Attacks unlock with <b>pips</b>: every playing card you attach adds its value. <i>Needs 15 (8♦)</i> means 15 pips in total, at least 8 of them diamonds. Fireball is ready. Black Magic Beam is at 15 of 22 pips.</span></div>
         <div><b>+${E.CLASS_BONUS}</b><span>♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hit the class you beat for +${E.CLASS_BONUS} damage.</span></div>
       </div>
-      <p class="muted">Card values: 2 to 10 as printed, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit.</p>` },
+      <p class="muted">Card values: 2 to 10 as printed, Jack 11, Queen 12, King 13, Ace 14.</p>` },
     { t: 'Your turn', h: () => `
       <div class="tdemo trow"><div class="cards">${[pcd('9', 'D'), pcd('K', 'S'), pcd('4', 'C'), pcd('7', 'H')].map(c => cardFace(c, c.r === '9' ? 'sel' : '')).join('')}</div><span class="tarrow">➜</span>${demoCard('wizard', { size: 'small' })}</div>
       <div class="qs"><b>1</b><span>Tap <b>Draw</b> to draw a card.</span></div>
@@ -870,7 +903,7 @@
     { t: 'Extra plays', h: () => `
       <div class="tpts">
         <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
-        <div><b>🂠</b><span><b>Draw</b>: discard 3 cards of the same suit to draw a new card. Hearts are wild, so ${chip(pcd('7', 'S'))} ${chip(pcd('4', 'S'))} ${chip(pcd('9', 'H'))} counts. Once per turn. The Draw button lights up when you can.</span></div>
+        <div><b>🂠</b><span><b>Draw</b>: trade in a poker hand from your hand for new cards. A pair like ${chip(pcd('7', 'S'))} ${chip(pcd('7', 'H'))}, a straight or a flush (3 cards each) draws 1. Three of a kind or a straight flush draws 2, four of a kind draws 3. Once per turn. The Draw button lights up when you can.</span></div>
         <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
       </div>
       <p class="muted">Retreat and Draw don't end your turn. Only attacking or End turn does.</p>` },
@@ -2510,8 +2543,9 @@
           <button class="btn" ${on(() => switchGame(other.id))}>${isChal(other) ? (chalIn(other) ? 'Answer the challenge' : 'See your challenge') : 'Go to that game'}</button>`
           : app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
         ${rankNote(v)}
-        <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button></div>` + html;
-      maybeReport(v);
+        <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button>
+        <button class="link" ${on(showFeedback)}>Send feedback</button></div>` + html;
+      maybeReport(v); firstGame(v);
     }
     const keep = deskKeep(), gm = $('#app > .gmain'), gtop = gm ? gm.scrollTop : 0;
     if (desk()) html = `${navHtml(true)}<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
@@ -2910,7 +2944,7 @@
   }
   // phones: the two groups share the width so every overlapped card shows an equally wide strip (the last card of each shows whole)
   function hgrpFlex(list) { return `${Math.max(list.length, 2) - 1} 1 56px`; }
-  // Sort (Dec 15): groups the hand by suit, low to high, Jokers last. Suits alternate color so the groups stand apart.
+  // Sort (Dec 15): groups the hand by suit, low to high (Jokers, in games dealt before Dec 22, last). Suits alternate color so the groups stand apart.
   // It only sets the order once: cards drawn later still join at the right, and you can still drag cards around.
   const SUIT_ORDER = 'DCHSJ';
   function bySuit(list) { return [...list].sort((a, b) => SUIT_ORDER.indexOf(a.s) - SUIT_ORDER.indexOf(b.s) || E.cardValue(a) - E.cardValue(b)); }
@@ -3171,10 +3205,13 @@
     act({ type: 'retreat', to, cardIds: ids });
   }
 
+  // the draw trade: a poker hand from your hand for new cards (TRADES and tradeOf in engine.js)
   async function doHeartDraw() {
     const P = app.view.players[app.view.me];
-    const ids = await chooseMulti('Discard 3 of a suit to draw 1', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })),
-      s => ({ ok: E.drawSetOk(s.map(id => P.hand.find(c => c.id === id))), note: `${s.length}/3 chosen` }), 'All 3 must be the same suit. Hearts are wild, so 2♠ and a ♥ works.');
+    const ids = await chooseMulti('Trade in a poker hand', P.hand.map(c => ({ label: E.cardLabel(c), value: c.id })), s => {
+      const t = E.tradeOf(s.map(id => P.hand.find(c => c.id === id)));
+      return { ok: !!t, note: t ? `<b>${t.name}: draw ${t.draw} card${t.draw === 1 ? '' : 's'}</b>` : s.length ? 'Not a poker hand yet' : 'Tap the cards to trade in' };
+    }, '<b>Draw 1:</b> pair, straight or flush<br><b>Draw 2:</b> three of a kind or straight flush<br><b>Draw 3:</b> four of a kind<br>Straights and flushes are 3 cards. What you trade in is discarded.');
     if (ids) act({ type: 'heartDraw', cardIds: ids });
   }
   // only ask "are you sure" when ending would skip something worth doing
@@ -5209,7 +5246,7 @@
       ${barBeers()}
       ${switchHtml()}
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
-      <div class="barlinks"><button class="link" ${son(showRules)}>Rules</button><span>·</span><button class="link" ${son(showSettings)}>⚙️ Settings</button><span>·</span>
+      <div class="barlinks"><button class="link" ${son(showRules)}>Rules</button><span>·</span><button class="link" ${son(showSettings)}>⚙️ Settings</button><span>·</span><button class="link" ${son(showFeedback)}>Feedback</button><span>·</span>
         ${saved || app.mode === 'cpu' ? (live ? `<button class="link forfeit" ${son(forfeitGame)}>Forfeit</button>` : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>`)
           : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}</div>
       ${saved ? '<p class="muted barfoot">This game is saved. The Games tab below takes you to your other games; this one waits for you.</p>' : app.mode === 'cpu' && live ? '<p class="muted barfoot">This game is kept on this device. The Games tab takes you out of it and you can pick it up later; Forfeit ends it.</p>' : ''}`);
@@ -5219,13 +5256,14 @@
     return `<p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 3</b> is a shorter game: you both choose your own 3 Players at the same time, then see each other's teams. You start with 2 Activity cards instead of 3. If you both choose the same Player, the challenger's wears a second color. <b>Hearts are wild</b> is Classic with one change: a heart attached to a Player counts as that Player's own suit, for its attacks and for a suited run. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
-      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only (in a Hearts are wild game they count as the class suit too). Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14, Joker 10 of any suit. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
+      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only (in a Hearts are wild game they count as the class suit too). Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
-      <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Four of a kind +${E.pokerOf('quads')}, suited run (3 in a row, one suit) +${E.pokerOf('sflush')}, three of a kind +${E.pokerOf('trips')}, run of 3 (3 in a row, any suits) +${E.pokerOf('run')}, pair +${E.pokerOf('pair')}. Only the best hand counts. Ace is high or low, a Joker is a 10 of any suit, and a plain flush earns nothing extra. A Player with a hand shows 🃏 on its card.</p>
+      <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Four of a kind +${E.pokerOf('quads')}, suited run (3 in a row, one suit) +${E.pokerOf('sflush')}, three of a kind +${E.pokerOf('trips')}, run of 3 (3 in a row, any suits) +${E.pokerOf('run')}, pair +${E.pokerOf('pair')}. Only the best hand counts. Ace is high or low, and a plain flush earns nothing extra. A Player with a hand shows 🃏 on its card.</p>
+      <p><b>Trading in a hand:</b> once per turn, tap Draw to discard a poker hand from the cards you are holding and draw new ones. A pair, a straight (3 in a row) or a flush (3 of one suit) draws 1 card. Three of a kind or a straight flush draws 2. Four of a kind draws 3. Nothing is wild here, hearts included.</p>
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       ${spaceRulesHtml()}
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
-      <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully). Or discard 3 cards of the same suit to draw a card (once per turn). Hearts are wild here, so 2♠ and a ♥ counts.</p>
+      <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully).</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
       <h3 class="rulesub">✨ Effects</h3>${effectRulesHtml()}
@@ -5305,7 +5343,7 @@
   }
   function spaceRulesHtml() {
     return `<p><b>🛸 The Space Bar deck</b> has ${E.SPACE.length} Players. It uses the same rules and playing cards as the Classic Tavern deck. The Activity cards do the same things under names of their own, and so do the classes: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
-      <p><b>Poker hands:</b> some attacks do more for what is attached to that Player. A <b>run</b> is 3 in a row (Ace high or low), a <b>flush</b> is 3 of one suit, a <b>straight flush</b> is both with the same cards, and <b>face cards</b> are J, Q and K. A Joker is a 10 of any suit.</p>`;
+      <p><b>Poker hands:</b> some attacks do more for what is attached to that Player. A <b>run</b> is 3 in a row (Ace high or low), a <b>flush</b> is 3 of one suit, a <b>straight flush</b> is both with the same cards, and <b>face cards</b> are J, Q and K.</p>`;
   }
   // Classic or Space Bar, above the character list (not in a game: there it is that game's own deck)
   function deckTabs(reg, again) {
@@ -5602,10 +5640,10 @@
     { id: 'eternal_flame', icon: '🔥⬛', name: 'Eternal Flame', how: 'Win 10 ranked games in a row' },
     { id: 'underdog', icon: '🐕', name: 'Underdog', how: 'Win a ranked game against a player 10 or more spots above you on the leaderboard' },
     { id: 'grandmaster', icon: '👑', name: 'Grandmaster', how: 'Reach #1 on the leaderboard' },
-    { id: 'cleared_the_bar', icon: '🍻', name: 'Cleared the Bar', how: 'Beat every Tavern Regular at least once (forfeits don\'t count)' },
+    { id: 'double_fisting', icon: art('badge-double-fisting', 'Two mugs of ale'), name: 'Double Fisting', how: 'Win a game where you used 2 Rage Draughts in one turn' },
     { id: 'family_feud', icon: '🪓', name: 'Family Feud', how: 'Knock out the Undead Barbarian with your Barbarian' },
     { id: 'black_death', icon: '☠️', name: 'Black Death', how: "Knock out the Jolly King with Street Rat's Plague, on the hit or by its infection" },
-    { id: 'davy_jones', icon: '🌊', name: 'Davy Jones', how: "Sink the Pirate Gang with Siren's Drowning Wave" },
+    { id: 'davy_jones', icon: '🌊', name: 'Davy Jones', how: "Sink the Pirate Gang with your Kraken or Siren's Drowning Wave" },
     { id: 'daddy_issues', icon: '🌩️', name: 'Daddy Issues', how: 'Knock out Zeus with your Demi God' },
     { id: 'bullseye', icon: '🏹', name: 'Bullseye', how: "Knock out a Cyclops on the Bench with the Elf's Moonlit Arrow" },
     { id: 'martyr', icon: '🕊️', name: 'Martyr', how: 'Win a game where your attacker knocked out a Player and itself in one attack' },
@@ -6016,7 +6054,7 @@
       <button class="opt ${you.tab === 'friends' ? 'on' : ''}" ${on(() => { you.tab = 'friends'; frLoad(true); render(); })}>Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button></div>`;
     const body = you.tab === 'friends' ? frListHtml() : !p ? '<p class="muted">Loading your profile…</p>'
       : you.tab === 'badges' ? badgeCase(p, on)
-      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gift preview · Admin</button>` : ''}`;
+      : `${pstatsHtml(p)}${cabinetHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}`;
     const dk = desk();
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
       <div class="yhead">${crestOf(prof, 64, 'Your crest')}<div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
@@ -6042,7 +6080,7 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gift preview · Admin</button>` : ''}
+        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Space Bar test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); showDeckGift(true); })}>🎁 Christmas gifts preview · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
@@ -6442,6 +6480,138 @@
     openSheet(`<h3>🛡️ All games</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     admLoad(false);
   }
+  // ---------- after a game: three quick questions ----------
+  // Asked once per account: a new player after their first finished game, everyone else after their next one
+  // (survey_start in the database decides, schema section 42).
+  // Everything can be skipped. It waits for the result to sink in, and never covers another sheet.
+  const LEARN = [['easy', 'Easy'], ['ok', 'Took a minute'], ['hard', 'Confusing']];
+  const firstKey = () => 'pkm-first-' + ACCT.user.id;
+  function firstGame(v) {
+    if (!signedIn() || !['cpu', 'cloud', 'host', 'guest'].includes(app.mode) || app.firstTm || store.get(firstKey())) return;
+    const who = ACCT.uid(), won = v.winner === v.me;
+    const game = { kind: app.mode === 'cpu' ? 'the computer' : 'a player', mode: modeName(v.teams), won, turns: v.turnNo || 0, screen: window.innerWidth + 'x' + window.innerHeight, ua: navigator.userAgent.slice(0, 200) };
+    let ok = false, asking = false, tries = 0;
+    const stop = () => { clearInterval(app.firstTm); app.firstTm = null; };
+    app.firstTm = setInterval(() => {
+      if (ACCT.uid() !== who || ++tries > 400) return stop();
+      // not in the middle of a new game, a coin flip or another pop-up
+      if (asking || document.visibilityState === 'hidden' || sheetOpen() || app.coin || app.box || (app.mode && !(app.view && app.view.phase === 'over'))) return;
+      if (ok) { stop(); return showSurvey(game); }
+      asking = true;
+      ACCT.surveyStart().then(yes => { asking = false; store.set(firstKey(), 1); if (yes) { ok = true; game.first = yes === 'first'; } else stop(); }, stop); // not reachable: the next finished game tries again
+    }, 1500);
+  }
+  function showSurvey(game) {
+    let stars = 0, learn = '', done = false;
+    const paint = () => {
+      document.querySelectorAll('#sheet .svstar').forEach((b, i) => { b.classList.toggle('on', i < stars); b.setAttribute('aria-pressed', i + 1 === stars); });
+      document.querySelectorAll('#sheet .svlearn button').forEach(b => { b.classList.toggle('on', b.dataset.k === learn); b.setAttribute('aria-pressed', b.dataset.k === learn); });
+    };
+    const skip = () => { if (done) return; done = true; ACCT.surveySend(0, '', '', game).catch(() => { }); };
+    const send = e => submitForm(e.target.closest('button'), async () => {
+      const note = $('#svnote').value.trim();
+      if (!stars && !learn && !note) throw new Error('Answer any one of these, or tap Skip.');
+      await ACCT.surveySend(stars, learn, note, game);
+      done = true; closeSheet(); toast('Thank you! That helps a lot.');
+    });
+    openSheet(`<div class="survey"><h3>${game.first ? 'How was your first game?' : 'How are you liking Motley52?'}</h3><p>Three quick questions. Answer any you like, or skip.</p>
+      <p class="step">Rate Motley52</p>
+      <div class="svstars">${[1, 2, 3, 4, 5].map(n => `<button class="svstar" aria-label="${n} star${n > 1 ? 's' : ''}" ${son(() => { stars = n; paint(); })}>★</button>`).join('')}</div>
+      <p class="step">How was it to learn?</p>
+      <div class="svlearn">${LEARN.map(l => `<button data-k="${l[0]}" ${son(() => { learn = l[0]; paint(); })}>${l[1]}</button>`).join('')}</div>
+      <p class="step">What would make it better?</p>
+      <textarea id="svnote" maxlength="2000" rows="3" placeholder="Anything confusing, missing, or that you loved"></textarea>
+      <div id="ferr" class="ferr"></div>
+      <button class="btn" ${son(send)}>Send</button>
+      <button class="btn ghost" ${son(() => { skip(); closeSheet(); })}>Skip</button></div>`, skip);
+  }
+  // ---------- admin: feedback ----------
+  // Two tabs, for admins only (admin_feedback, schema section 42): what players answered after a game, with
+  // totals, and the notes from "Send feedback", newest first. While the sheet
+  // is open it looks for new notes every 20 seconds. The red count on the button is the notes no admin has opened yet;
+  // it is kept in the database, so reading them on the phone clears it on the computer too.
+  const fbk = { uid: null, d: null, unread: 0, at: 0, tok: -1, busy: false, tab: 'first' };
+  function fbkDot() { fbkPeek(); return `<i class="frdot fbkdot" ${fbk.unread ? '' : 'hidden'}>${fbk.unread > 99 ? '99+' : fbk.unread}</i>`; }
+  function fbkShow(n) { fbk.unread = n; document.querySelectorAll('.fbkdot').forEach(el => { el.hidden = !n; el.textContent = n > 99 ? '99+' : n; }); }
+  // the count for the button: at most every 20 seconds, and only while the button is on the screen
+  function fbkPeek() {
+    const me = ACCT.uid(); if (fbk.uid !== me) { fbk.uid = me; fbk.unread = 0; fbk.at = 0; fbk.d = null; }
+    if (!me || Date.now() - fbk.at < 19000) return; fbk.at = Date.now();
+    ACCT.adminFeedback(1).then(d => { if (ACCT.uid() === me && !fbkOpen()) fbkShow(d.unread || 0); }, () => { });
+  }
+  function fbkOpen() { return sheetOpen() && fbk.tok === sheetTok; }
+  setInterval(() => { if (document.visibilityState === 'hidden') return; if (fbkOpen()) fbkLoad(true); else if (document.querySelector('.fbkdot')) fbkPeek(); }, 20000);
+  function fbkDevice(ua) {
+    const has = r => r.test(ua);
+    const os = has(/iPhone/) ? 'iPhone' : has(/iPad/) ? 'iPad' : has(/Android/) ? 'Android' : has(/Windows/) ? 'Windows' : has(/CrOS/) ? 'Chromebook' : has(/Mac OS X/) ? 'Mac' : has(/Linux/) ? 'Linux' : '';
+    const br = has(/Edg/) ? 'Edge' : has(/Firefox|FxiOS/) ? 'Firefox' : has(/SamsungBrowser/) ? 'Samsung' : has(/Chrome|CriOS/) ? 'Chrome' : has(/Safari/) ? 'Safari' : '';
+    return [os, br].filter(Boolean).join(' ');
+  }
+  function fbkRow(r) {
+    const c = r.context && typeof r.context === 'object' ? r.context : {}, t = k => c[k] ? String(c[k]).slice(0, 120) : '';
+    const who = r.username || r.name || 'No name';
+    const bits = [r.username ? '' : 'not signed in', t('where'), fbkDevice(String(c.ua || '')), t('screen'), t('skin')].filter(Boolean);
+    return `<div class="admrow fbkrow${r.read ? '' : ' new'}"><div class="admtop"><span><b>${esc(who)}</b>${r.read ? '' : ' <i class="fbknew">New</i>'}</span><small>${admWhen(r.at)}</small></div>
+      <div class="fbkmsg">${esc(r.message)}</div><div class="admsub">${esc(bits.join(' · '))}</div></div>`;
+  }
+  const fbkStars = n => n ? `<span class="fbkst" aria-label="${n} out of 5">${'★'.repeat(n)}<u>${'★'.repeat(5 - n)}</u></span>` : '<span class="muted">no rating</span>';
+  function fbkFirstRow(r) {
+    const g = r.game && typeof r.game === 'object' ? r.game : {}, l = LEARN.find(x => x[0] === r.learn);
+    const bits = [g.first ? 'first game' : '', l ? 'Learning: ' + l[1].toLowerCase() : '', g.kind ? `${g.won ? 'beat' : 'lost to'} ${String(g.kind).slice(0, 40)}` : '', g.mode ? String(g.mode).slice(0, 40) : '', +g.turns ? +g.turns + ' turns' : '', fbkDevice(String(g.ua || ''))].filter(Boolean);
+    return `<div class="admrow fbkrow${r.read ? '' : ' new'}"><div class="admtop"><span><b>${esc(r.username)}</b> ${fbkStars(r.stars)}${r.read ? '' : ' <i class="fbknew">New</i>'}</span><small>${admWhen(r.at)}</small></div>
+      ${r.note ? `<div class="fbkmsg">${esc(r.note)}</div>` : ''}<div class="admsub">${esc(bits.join(' · '))}</div></div>`;
+  }
+  function fbkBars(list) { // [label, count]
+    const all = list.reduce((s, x) => s + x[1], 0);
+    return `<div class="fbkbars">${list.map(x => `<span>${x[0]}</span><i><u style="width:${all ? Math.round(100 * x[1] / all) : 0}%"></u></i><b>${num(x[1])}</b>`).join('')}</div>`;
+  }
+  function fbkFirst(s) {
+    if (!s || !s.asked) return '<p>Nobody has been asked yet. Each player sees three quick questions once, after a finished game.</p>';
+    return `<div class="pstats"><div><b>${s.avg != null ? (+s.avg).toFixed(1) : '–'}</b><small>average stars</small></div><div><b>${num(s.answered)}</b><small>answered</small></div><div><b>${num(s.asked)}</b><small>asked</small></div></div>
+      ${s.rated ? `<p class="step">Rating</p>${fbkBars([5, 4, 3, 2, 1].map(n => [n + ' ★', s.stars[n - 1]]))}` : ''}
+      ${LEARN.some(l => s.learn[l[0]]) ? `<p class="step">How was it to learn?</p>${fbkBars(LEARN.map(l => [l[1], s.learn[l[0]]]))}` : ''}
+      ${s.rows.length ? `<p class="step">Answers</p>${s.rows.map(fbkFirstRow).join('')}` : '<p>No answers yet.</p>'}`;
+  }
+  function fbkDraw(keep) {
+    const d = fbk.d, s = d.first || {}, first = fbk.tab === 'first', top = keep ? $('#sheet .sheet-panel').scrollTop : 0;
+    const tab = (id, label, fresh) => `<button class="${fbk.tab === id ? 'on' : ''}" ${son(() => { fbk.tab = id; fbkDraw(false); })}>${label}${fresh ? `<i class="frdot">${fresh}</i>` : ''}</button>`;
+    openSheet(`<h3>💬 Feedback</h3><p>Only admins see this. New ones show up here by themselves.</p>
+      <div class="admchips">${tab('first', `Ratings · ${num(s.answered || 0)}`, (s.rows || []).filter(r => !r.read).length)}${tab('notes', `Notes · ${num(d.total)}`, d.rows.filter(r => !r.read).length)}</div>
+      ${first ? fbkFirst(s) : `${d.rows.length ? d.rows.map(fbkRow).join('') : '<p>No notes yet.</p>'}
+      ${d.more ? `<button class="btn alt" ${son(fbkMore)}>Show older notes</button>` : ''}`}
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    fbk.tok = sheetTok;
+    if (keep) $('#sheet .sheet-panel').scrollTop = top;
+  }
+  // opening the sheet counts as reading both tabs; the New marks stay until it is opened again
+  function fbkSaw(d) {
+    if (!d.unread) return fbkShow(0);
+    const f = (d.first && d.first.rows) || [];
+    ACCT.adminFeedbackRead(d.rows.length ? d.rows[0].id : 0, f.length ? f[0].at : null).then(() => { fbk.at = Date.now(); fbkShow(0); }, () => { });
+  }
+  function fbkLoad(again) {
+    if (fbk.busy) return; fbk.busy = true;
+    const tok = sheetTok;
+    ACCT.adminFeedback(50).then(d => { fbk.busy = false; if (tok !== sheetTok || !sheetOpen()) return;
+      if (!again) { fbk.d = d; fbk.tab = d.rows.some(r => !r.read) && !d.first.rows.some(r => !r.read) ? 'notes' : 'first'; fbkDraw(false); return fbkSaw(d); }
+      const old = fbk.d, have = new Set(old.rows.map(r => r.id)), add = d.rows.filter(r => !have.has(r.id));
+      if (!add.length && d.first.asked === old.first.asked && d.first.answered === old.first.answered) return;
+      const fresh = new Set(old.first.rows.filter(r => !r.read).map(r => r.id));
+      d.first.rows.forEach(r => { if (fresh.has(r.id)) r.read = false; });
+      old.rows = add.concat(old.rows); old.total = d.total; old.first = d.first; fbkDraw(true); fbkSaw(d); },
+      e => { fbk.busy = false; if (again || tok !== sheetTok || !sheetOpen()) return; openSheet(`<h3>💬 Feedback</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
+  }
+  function fbkMore() {
+    const d = fbk.d; if (fbk.busy || !d.rows.length) return; fbk.busy = true;
+    const tok = sheetTok;
+    ACCT.adminFeedback(50, d.rows[d.rows.length - 1].id).then(x => { fbk.busy = false; if (tok !== sheetTok || !sheetOpen()) return;
+      d.rows = d.rows.concat(x.rows); d.more = x.more; fbkDraw(true); }, e => { fbk.busy = false; toast(e.message); });
+  }
+  function showAdminFeedback() {
+    fbk.busy = false;
+    openSheet(`<h3>💬 Feedback</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    fbkLoad(false);
+  }
   // ---------- what's new ----------
   // Shown to each signed-in account on the home screen after an update, until they press a button in it.
   // For the next update: change NEWS_ID and rewrite the lists. An empty list hides its section. Names, icons, classes and HP come from data.js.
@@ -6450,6 +6620,7 @@
   const NEWS = { // Ruston's order (Dec 20): poker hands, leaderboards, the Space Bar deck; card changes last
     top: [
       [null, `<b>Poker hands power up your attacks.</b> When the cards attached to a Player make a poker hand, its damaging attacks hit harder:<ul class="earn"><li>Pair: +20</li><li>Run of 3: +20</li><li>Three of a kind: +30</li><li>Suited run of 3: +30</li><li>Four of a kind: +40</li></ul>Only your best hand counts. Look for 🃏 on the card. It works in both decks.`, '🃏'],
+      [null, `<b>Trade in poker hands to draw.</b> Once per turn, the Draw button swaps a hand you are holding for new cards:<ul class="earn"><li>Pair, straight or flush: draw 1</li><li>Three of a kind or straight flush: draw 2</li><li>Four of a kind: draw 3</li></ul>Hearts are no longer wild for this, and the Jokers are out of the deck.`, '🂠'],
       [null, "<b>Two leaderboards now.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1, so everyone gets a fresh start. The year's top three win gold, silver and bronze trophies, and from January each month's top player wins one too.", '🏆'],
     ],
     deck: [
@@ -6535,7 +6706,9 @@
       if (app.mode || app.wantGame || app.afterAuth || sheetOpen()) return;
       if (window.MOTLEY_GIFT && MOTLEY_GIFT.isOpen()) return;
       if (giftDue()) return claimGift(); // then the news, if there is any
+      if (trophyGiftUnknown()) return findTrophyGift(); // comes back here when it knows
       if (deckGiftDue()) return showDeckGift(); // the same
+      if (trophyGiftDue()) return showTrophyGift();
       if (app.page) return;
       if (!deckOut() || store.get(newsKey()) === NEWS_ID || app.newsShut) return; // the news tells of the Space Bar, so it waits for the gift
       if (joinedAfterNews()) return store.set(newsKey(), NEWS_ID); // joined after this news went out: nothing new to them
