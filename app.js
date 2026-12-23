@@ -5522,7 +5522,8 @@
     if (!ACCT.enabled || crank.busy || Date.now() - crank.at < 55e3) return;
     crank.busy = true;
     ACCT.cardRankings().then(rows => { crank.data = E.cardRanks(rows); crank.at = Date.now(); },
-      () => { crank.at = Date.now() - 45e3; }) // try again in 15 seconds
+      // asked before the accounts were ready (the page opened from its own link): the next draw asks again. Otherwise in 10 seconds
+      () => { crank.at = ACCT.ready ? Date.now() - 45e3 : 0; setTimeout(() => { if ($('.rlist')) loadCardRanks(); }, 10.2e3); })
       .then(() => { crank.busy = false; paintRanks(); });
   }
   function paintRanks() {

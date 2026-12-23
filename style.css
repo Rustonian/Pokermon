@@ -2280,6 +2280,7 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 html:not(.desk) .rsecs .opt { flex-direction: column; justify-content: flex-start; gap: 5px; padding: 10px 4px; font-size: 14px; } html:not(.desk) .rsecs .opt i { font-size: 20px; }
 .utabs { display: flex; justify-content: center; gap: 8px; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
 .utabs button { min-height: 44px; margin: 0 0 -1px; padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--dim); font: 700 14px/1.2 Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
+html:not(.desk) .utabs { gap: 0; } html:not(.desk) .utabs button { padding: 8px 10px; font-size: 13.5px; white-space: nowrap; }
 .utabs button.on { border-bottom-color: var(--gold); color: var(--gold); }
 /* which deck: the icons from the You page's Decks shelf, the open one framed in gold */
 .dkpicks { display: flex; justify-content: center; gap: 10px; margin: 0 0 14px; }
@@ -2289,7 +2290,7 @@ html:not(.desk) .rsecs .opt { flex-direction: column; justify-content: flex-star
 .dkpick.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text); }
 /* Class or Rank, level with the first heading, at the top right of the cards */
 .rgroups { position: relative; }
-.rgroups > .rhead:first-of-type { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; min-height: 36px; margin-top: 14px; padding-right: 200px; }
+.rgroups > .rhead:first-of-type { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; min-height: 36px; margin-top: 14px; column-gap: 6px; padding-right: 200px; } .rgroups > .rhead:first-of-type small { margin-left: 0; }
 .libsort { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); }
 .libsort div { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); }
 .libsort button { min-height: 32px; padding: 4px 13px; border: 0; border-radius: 99px; background: none; color: var(--dim); font: 800 13px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
