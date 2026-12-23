@@ -6146,7 +6146,7 @@
   // with new ids that start with the date.
   const NEWS = [
     { id: '2026-12-25-poker', ico: '📜', title: 'Rule Updates!', line: 'Poker hands are here. Tap to read', show: () => showPokerNews() },
-    { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'Balanced Players, no more Jokers and more', show: () => showNews() },
+    { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'Poker hands, balanced Players and more', show: () => showNews() },
   ];
   function newsDue() {
     if (!giftsOk()) return [];
@@ -6169,6 +6169,7 @@
   function showNews() {
     const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
+      ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed under Ranks, in Rules.'],
       ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
       ['🚫', '<b>No more Jokers.</b> New games are dealt from a plain deck of 52.'],
       ['🏆', "<b>Two leaderboards.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1. The year's top three win trophies, and from January each month's top player wins one too."],
