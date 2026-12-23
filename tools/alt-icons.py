@@ -99,7 +99,7 @@ LOOK = {
   # The summer deck (tools/make-summer.py)
   'su-emperor': [('dark', 355, .7, 1.9), ((330, 30), '+0', 1, 1)],     # Emperor on Vacation: a red coat
   'su-dark-lord': [((325, 40), 275, .9, 1)],                           # Sunburned Lord: purple
-  'su-sand-worm': [((20, 60), 130, .9, 1)],                            # Beach Worm: green
+  'su-sand-worm': [((340, 14), 215, 1, 1)],                           # Giant Beach Worm: a blue towel and hat band
   'su-tourists': [((70, 200), 275, .8, 1)],                            # Little Green Tourists: purple
   'su-bartender': [((0, 65), 300, .8, 1)],                             # Poolside Bartender: a purple drink
   'su-sidekick': [((190, 225), 300, .8, .97)],                         # Yeti: pink
@@ -113,7 +113,7 @@ LOOK = {
   'su-comet': [('all', '+120', 1, 1)],                                 # Fireworks Show: other colors
   'su-shark': [((330, 20), 130, 1, 1), ('grey', 215, .55, .95)],       # Laser Shark: blue, a green laser
   'su-surfer': [((150, 200), 280, .9, 1), ((330, 350), 205, 1, 1)],     # Surfer Bro: a purple board
-  'su-grill-bot': [((330, 30), '+0', 1, 1), ('dark', '+0', 1, 1), ((180, 260), 28, .9, .85)],  # Grill Bot: copper
+  'su-grill-bot': [((345, 12), 205, 1, 1.05), ((180, 260), 28, .8, .9)],  # Grill Bot: blue eyes, a copper skull
   'su-lemonade': [((40, 62), 335, .9, 1.05)],                          # Lemonade Racket: pink lemonade
   'su-ac-guy': [((180, 260), 135, .75, .85)],                          # The AC Guy: green
   'su-campfire': [((14, 32), 140, .7, .95)],                           # Campfire Mentor: a green cloak

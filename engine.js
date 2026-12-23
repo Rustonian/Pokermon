@@ -47,6 +47,8 @@
   const SAB = {}, XDEF = dress(REGULAR, XS, XAB), SDEF = dress(SPACE, SS, SAB);
   for (const p of SPACE) if (p.bond && SAB[p.bond.name]) (SDEF[p.id] = SDEF[p.id] || Object.assign({}, p)).bond = Object.assign({}, p.bond, { name: SAB[p.bond.name] });
   for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
+  // every name that changes in the summer deck, old to new: for a power named on another Player's attack (Overclock, Final Lesson)
+  const SWORD = Object.assign({}, SAB); for (const id in SS.players) BY_ID[id].attacks.forEach((a, n) => { const x = (SS.players[id].attacks || [])[n]; if (x) SWORD[a.name] = x; });
   // the summer pool: the 36 as they look in June, and the ones that only come out then
   const SUMMER = SPACE.map(p => SDEF[p.id] || p).concat(SS.only.map(id => BY_ID[id]));
   const spacey = d => !!d && (d.event === 'space' || d.event === 'summer'); // a Player of the Sci-fi deck, the summer ones included
@@ -260,9 +262,9 @@
     if (d.benchCls) { const k = onBench(P, d.benchCls.cls) * d.benchCls.n; if (k) out.push({ n: k, why: d.ability.split(':')[0] }); }
     const b = bonded(P, me); if (b) out.push({ n: b.dmg, why: b.name });
     if (me.status.rally) out.push({ n: d.rally || 30, why: 'Rallying Cry' });
-    if (me.status.overclock) out.push({ n: me.status.overclock, why: 'Overclock' });
+    if (me.status.overclock) out.push({ n: me.status.overclock, why: me.x === 2 && SWORD.Overclock || 'Overclock' });
     if (me.status.train === 2) out.push({ n: 10, why: (d.attacks.find(a => a.effect === 'train') || { name: 'Training' }).name });
-    if (T && T.lesson) out.push({ n: T.lesson, why: 'Final Lesson' });
+    if (T && T.lesson) out.push({ n: T.lesson, why: me.x === 2 && SWORD['Final Lesson'] || 'Final Lesson' });
     return out;
   }
   // Three Omens: three of a kind makes every coin heads, so nothing is flipped
@@ -1795,7 +1797,7 @@
   }
 
   const api = { SPACE_KO, immune, edgeOver, lastOne, healMult, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, share, startTurn, turnSweep, selfEffects, damage, draw, drawAct, shuffle, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, XDEF, SDEF, SUMMER, spacey, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
+    TEAM_SIZE, REGULAR, XDEF, SDEF, SUMMER, SWORD, spacey, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);
