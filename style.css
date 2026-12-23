@@ -2211,3 +2211,11 @@ html.gifting, html.gifting body { overflow: hidden; }
 .lbpi { flex: none; width: 92px; display: flex; justify-content: center; } .lbpi .emo { width: 50px; height: 50px; }
 .lbpi .emo + .emo { width: 36px; height: 36px; margin-left: -9px; align-self: flex-end; }
 .lbpt { min-width: 0; } .lbpt b { display: block; font-size: 15px; } .lbpt span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; } .lbpt small { display: block; margin-top: 2px; font-size: 12px; color: var(--dim); }
+
+/* game settings (Dec 23): a name, what the picked choice does, and the choices side by side */
+.setpick { padding: 12px 14px; }
+.setpick + .setpick { border-top: 1px solid #fff2; }
+.segs { display: flex; gap: 6px; margin-top: 8px; }
+.segs button { flex: 1; min-height: 40px; padding: 6px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 800 13px Inter, sans-serif; cursor: pointer; }
+.segs button.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, var(--panel)); }
+.whatdid { display: block; margin: 12px auto 0; }
