@@ -2241,7 +2241,6 @@ html:not(.desk) .chatlist .cgif { max-width: 100%; object-fit: cover; }
 .lbpzs { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0003; text-align: left; }
 .lbpzs h4 { margin: 0; padding: 9px 12px 7px; font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--gold); }
 .lbpz { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.lbpz.on { background: #ffffff14; box-shadow: inset 3px 0 0 var(--gold); }
 .lbpz:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 .lbpi { flex: none; width: 92px; display: flex; justify-content: center; } .lbpi .emo { width: 50px; height: 50px; }
 .lbpi .emo + .emo { width: 36px; height: 36px; margin-left: -9px; align-self: flex-end; }
@@ -2312,3 +2311,11 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 /* the You page without tabs (Dec 23): the crest is a button, and Friends opens a view of its own */
 .ycrest { flex: none; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; border-radius: 12px; touch-action: manipulation; } .ycrest:active { transform: scale(.95); }
 .youtab .yfriends { margin-top: 10px; } .frback { display: block; padding: 10px 0; text-align: left; } .frttl { margin: 2px 0 12px; text-align: left; font-family: var(--display); font-size: 24px; }
+
+/* the Ranks page in two sections, and the character list's sort (Dec 23) */
+.rsecs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.rsecs .opt { margin: 0; padding: 13px 6px; text-align: center; font: 800 17px var(--display); }
+.subtabs.rinfo { margin-top: 0; } .subtabs.lbscope .opt { white-space: nowrap; }
+.lbpzs .lbpz { cursor: default; }
+.libsort { display: flex; align-items: center; gap: 8px; margin: -2px 0 12px; font-size: 13px; color: var(--dim); }
+.libsort .opt { flex: 1; margin: 0; padding: 8px 6px; text-align: center; font-weight: 800; font-size: 13px; }

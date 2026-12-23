@@ -5326,7 +5326,8 @@
   // every Player in the game, grouped by class
   // space: list the Sci-fi deck. Left out, it is the deck of the game being played, else the one picked on the page (app.libDeck).
   function libSpace() { return app.mode && app.view ? !!app.view.space : app.libDeck === 'space'; }
-  function rosterHtml(ranks, space) {
+  // sort: 'rank' lists them best first instead of by class
+  function rosterHtml(ranks, space, sort) {
     if (space == null) space = libSpace();
     ranks = ranks && ACCT.enabled;
     const row = d => `<div class="atkd rost ${d.cls}"><div class="h"><span class="rname"><span class="rico">${d.icon}</span>${esc(d.name)}</span><span class="rright">${ranks && rankable(d.id) ? `<span class="rrank" data-c="${d.id}">${rankTag(d.id)}</span>` : ''}<span class="rhp">${d.hp} HP</span></span></div>
@@ -5335,12 +5336,19 @@
       ${d.attacks.map(a => `<div class="ratk"><div class="atop"><span><b>${esc(a.name)}</b>${affIcon(a)}</span><strong class="admg">${dmgText(a)}</strong></div>
         <div class="aneed">Needs ${costText(a, d.cls)}${a.text ? ' · ' + esc(a.text) : ''}</div></div>`).join('')}</div>`;
     const xm = holiday() && !space, deck = space ? E.SPACE : xm ? E.poolFor({ xmas: true }) : E.REGULAR; // the deck being dealt right now
-    const groups = ['magic', 'brute', 'cunning'].map(c => {
+    const byRank = ranks && sort === 'rank';
+    if (byRank) loadCardRanks();
+    const place = p => { const r = crank.data && rankable(p.id) && crank.data.byId[p.id]; return r ? r.rank : 0; };
+    const groups = byRank ? (() => {
+      const on = deck.filter(place).sort((a, b) => place(a) - place(b)), off = deck.filter(p => !place(p)); // no number: the Christmas-only Players
+      return [`<h4 class="rhead">Best to worst <small>by how often their team wins ranked games</small></h4>`, on.length ? on.map(row).join('') : `<p class="muted">${crank.data ? 'No ranked games with this deck yet.' : 'Loading the rankings…'}</p>`,
+        off.length && crank.data ? `<h4 class="rhead">Not ranked (${off.length})</h4>${off.map(row).join('')}` : ''];
+    })() : ['magic', 'brute', 'cunning'].map(c => {
       const list = deck.filter(p => p.cls === c);
       return `<h4 class="rhead">${suitSym(c)} ${clsIn(c, space)} (${list.length}) <small>${CL(c).beats ? 'beats ' + clsIn(CL(c).beats, space) : ''}</small></h4>${list.map(row).join('')}`;
     });
     const free = deck.filter(p => p.cls === 'royal');
-    if (free.length) groups.push(`<h4 class="rhead">♥ ${clsIn('royal', space)} (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
+    if (free.length && !byRank) groups.push(`<h4 class="rhead">♥ ${clsIn('royal', space)} (${free.length}) <small>no class bonus, no weakness</small></h4>${free.map(row).join('')}`);
     // In the Christmas season this lists the Christmas deck; the rest of the year, the Classic one.
     if (ranks) loadCardRanks();
     if (space) return `${spaceRulesHtml()}${groups.join('')}`;
@@ -5362,6 +5370,8 @@
       .then(() => { crank.busy = false; paintRanks(); });
   }
   function paintRanks() {
+    const l = $('.rlist'); // sorted by rank: the order can have changed too
+    if (l && app.libSort === 'rank') { const h = rosterHtml(true, null, 'rank'); if (h !== l.innerHTML) l.innerHTML = h; return; }
     document.querySelectorAll('.rrank[data-c]').forEach(el => { el.innerHTML = rankTag(el.dataset.c); });
   }
   // every card shows its place, as "#4"
@@ -5371,7 +5381,7 @@
   }
   const rankIds = new Set(E.REGULAR.concat(E.SPACE).map(p => p.id));
   function rankable(id) { return rankIds.has(id); }
-  setInterval(() => { if (document.visibilityState !== 'hidden' && document.querySelector('.rrank[data-c]')) loadCardRanks(); }, 60e3);
+  setInterval(() => { if (document.visibilityState !== 'hidden' && document.querySelector('.rrank[data-c], .rlist')) loadCardRanks(); }, 60e3);
   function activitiesHtml() {
     const total = D.ACTIVITIES.reduce((n, a) => n + a.copies, 0);
     return `<p>${D.ACTIVITIES.length} different Activity cards, ${total} in the pile. You start with 3 and draw one more each time one of your Players is knocked out. Play as many as you like on your turn.</p>
@@ -5389,11 +5399,17 @@
     return `<div class="themes decktabs">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern')}${b('space', '🛸 Sci-fi deck')}</div>`;
   }
   const libTab = t => t === 'activities' ? 'activities' : 'characters';
-  function libraryBody(tab, ranks) { return tab === 'activities' ? activitiesHtml() : rosterHtml(ranks); }
+  // above the list: which deck, then how the characters are sorted (Ruston, Dec 23). Never during a game: no rankings there
+  function libTools(tab, reg, again) {
+    if (app.mode) return '';
+    const by = app.libSort === 'rank' ? 'rank' : 'class', b = (k, l) => `<button class="opt ${by === k ? 'on' : ''}" aria-pressed="${by === k}" ${reg(() => { app.libSort = k; again(); })}>${l}</button>`;
+    return deckTabs(reg, again) + (tab === 'activities' || !ACCT.enabled ? '' : `<div class="libsort"><span>Sort by</span>${b('class', 'Class')}${b('rank', 'Rank')}</div>`);
+  }
+  function libraryBody(tab, ranks) { return tab === 'activities' ? activitiesHtml() : `<div class="${ranks ? 'rlist' : ''}">${rosterHtml(ranks, null, ranks ? app.libSort : '')}</div>`; }
   function libraryHtml(tab, reg, setTab, ranks) {
     return `<div class="themes libtabs"><button class="opt ${tab === 'characters' ? 'on' : ''}" ${reg(() => setTab('characters'))}>Characters</button>
       <button class="opt ${tab === 'activities' ? 'on' : ''}" ${reg(() => setTab('activities'))}>Activity cards</button></div>
-      ${deckTabs(reg, () => setTab(libTab(tab)))}${libraryBody(tab, ranks)}`;
+      ${libTools(tab, reg, () => setTab(libTab(tab)))}${libraryBody(tab, ranks)}`;
   }
   function showRoster(tab) {
     tab = libTab(tab);
@@ -5439,15 +5455,16 @@
         <button class="btn" ${on(() => setLibrary(null))}>Play Motley52</button></div>`;
       return;
     }
-    const page = app.page; app.ranksTab = page;
-    const sub = [['ranks', 'Players'], ['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']];
+    // two sections (Ruston, Dec 23): the leaderboard, and everything there is to know about the game
+    const page = app.page, info = page !== 'ranks'; app.ranksTab = page; if (info) app.infoTab = page;
     let body;
-    if (page === 'ranks') { lbLoad(); body = findBar() + (lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`); }
+    if (!info) { lbLoad(); body = lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false) : `${findBar()}<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`; }
     else if (page === 'rules') body = `<div class="rulespage">${rulesHtml()}<button class="btn alt" ${on(showQuick)}>Walk me through it</button></div>`;
-    else body = deckTabs(on, render) + libraryBody(page, true);
+    else body = libTools(page, on, render) + libraryBody(page, true);
+    const sec = (k, icon, l, go) => `<button class="opt ${info === k ? 'on' : ''}" aria-pressed="${info === k}" ${on(go)}>${icon} ${l}</button>`;
     $('#app').innerHTML = `<div class="lobby library ranks">
-      <h2 class="ptitle">${page === 'ranks' ? `${trophyIco()}Leaderboard` : page === 'rules' ? 'How to play' : 'Every card in the game'}</h2>
-      <div class="subtabs">${sub.map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${on(() => setLibrary(k))}>${l}</button>`).join('')}</div>
+      <div class="rsecs">${sec(false, '🏆', 'Leaderboard', () => setLibrary('ranks'))}${sec(true, '📜', 'Game Info', () => { if (!info) setLibrary(app.infoTab || 'characters'); })}</div>
+      ${info ? `<div class="subtabs two three rinfo">${[['characters', 'Characters'], ['activities', 'Activities'], ['rules', 'Rules']].map(([k, l]) => `<button class="opt ${page === k ? 'on' : ''}" ${on(() => setLibrary(k))}>${l}</button>`).join('')}</div>` : ''}
       <div class="detail">${body}</div></div>`;
     withNav();
   }
@@ -6368,23 +6385,21 @@
   function lbToggle(d, reg, sheet) {
     if (!d.month) return '';
     const sc = lbScope(), set = lbSet(d, sheet);
-    return `<div class="subtabs two lbscope" role="tablist" aria-label="Which leaderboard">${[['month', 'This month'], ['year', 'This year']].map(([k, l]) =>
+    return `<div class="subtabs two lbscope" role="tablist" aria-label="Which leaderboard">${[['month', `${MONTHS[boardNow().m - 1]} Leaderboard`], ['year', `${boardNow().y} Leaderboard`]].map(([k, l]) =>
       `<button class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => set(k))}>${l}</button>`).join('')}</div>`;
   }
-  // What both boards are being played for, always on show above them (Ruston, Dec 23): this month's star sign trophy and the
-  // year's animal in gold, silver and bronze, how each is won and how long is left. The row of the board on show is lit; tap
-  // the other to switch. Before the first monthly trophy (January 2027) the month's row shows the one that is coming.
-  function lbPrizes(scope, reg, set) {
+  // What the board on show is being played for (Ruston, Dec 23: only that board's trophy): the month's star sign, or the year's animal
+  function lbPrize(scope) {
     const { y, m, d } = boardNow(), a = yearAnimal(y), soon = y * 12 + m < MONTH_TROPHIES_FROM, k = MONTH_SIGNS[soon ? 0 : m - 1];
     const left = end => { const n = Math.round((end - Date.UTC(y, m - 1, d)) / 864e5); return n === 1 ? 'last day' : `${n} days left`; };
-    const row = (key, icons, title, how, when) => `<button class="lbpz ${scope === key ? 'on' : ''}" ${reg(() => set(key))}><span class="lbpi">${icons}</span><span class="lbpt"><b>${title}</b><span>${how}</span><small>${when}</small></span></button>`;
-    return `<div class="lbpzs"><h4>🏆 Trophies up for grabs</h4>${row('month', trophyIcon(k, 1), soon ? 'January: Capricorn' : `${MONTHS[m - 1]}: ${TROPHIES[k].name}`,
-      soon ? 'The first monthly trophy. January\'s top player wins it.' : 'The top player this month wins it.', soon ? 'Starts January 1. A new sign every month' : `${left(Date.UTC(y, m, 1))} · a new sign every month`)}
-      ${row('year', [1, 2, 3].map(n => trophyIcon(a, n)).join(''), `${y}: Year of the ${cap(a)}`, 'The top three this year win gold, silver and bronze.', `${left(Date.UTC(y + 1, 0, 1))} · a new animal every year`)}</div>`;
+    const card = (head, icons, title, how, when) => `<div class="lbpzs"><h4>🏆 ${head}</h4><div class="lbpz"><span class="lbpi">${icons}</span><span class="lbpt"><b>${title}</b><span>${how}</span><small>${when}</small></span></div></div>`;
+    if (scope === 'year') return card('Trophies up for grabs', [1, 2, 3].map(n => trophyIcon(a, n)).join(''), `${y}: Year of the ${cap(a)}`, 'The top three this year win gold, silver and bronze.', `${left(Date.UTC(y + 1, 0, 1))} · a new animal every year`);
+    return soon ? card('Monthly trophies start in January', trophyIcon(k, 1), 'January: Capricorn', "The first monthly trophy. January's top player wins it.", `No trophy for ${MONTHS[m - 1]}. A new sign every month from January`)
+      : card('Trophy up for grabs', trophyIcon(k, 1), `${MONTHS[m - 1]}: ${TROPHIES[k].name}`, 'The top player this month wins it.', `${left(Date.UTC(y, m, 1))} · a new sign every month`);
   }
   function lbBody(d, reg, sheet) {
     const me = ACCT.uid(), scope = d.month ? lbScope() : 'year', rows = (scope === 'month' ? d.month : d.year) || [];
-    const top = d.month ? lbPrizes(scope, reg, lbSet(d, sheet)) + lbToggle(d, reg, sheet) : '';
+    const top = (d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '') + (sheet ? '' : findBar());
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, on a row of their own under the name, never past its column, so the record
@@ -6745,11 +6760,11 @@
   function showNews() {
     const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
-      ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed under Ranks, in Rules.'],
+      ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed under Ranks, in Game Info.'],
       ['🪙', '<b>The poker room is open.</b> Motley Poker is a new way to play for 2 to 4 players: two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most. Tap Open a Poker Table in the Tavern.'],
       ['🛸', `<b>The Sci-fi deck.</b> ${E.SPACE.length} new Players, and a Space Bar theme to match. Play ${spaceGoal()} ranked games and both are yours. If you have already played ${spaceGoal()}, your presents are waiting on the Games tab. See how close you are on your You page, under Decks.`],
       ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
-      ['🏆', "<b>Two leaderboards.</b> Ranks now has This month and This year. The year's top three win trophies, and from January each month's top player wins one too."],
+      ['🏆', "<b>Two leaderboards.</b> Ranks now has one for the month and one for the year. The year's top three win trophies, and from January each month's top player wins one too."],
     ].map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the Sci-fi deck</button>
