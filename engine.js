@@ -86,17 +86,25 @@
   function cardValue(c) { return c.r === 'A' ? 14 : c.r === 'K' ? 13 : c.r === 'Q' ? 12 : c.r === 'J' ? 11 : c.r === 'JK' ? 10 : parseInt(c.r, 10); }
   function cardLabel(c) { return c.r === 'JK' ? 'Joker' : c.r + SUIT_SYM[c.s]; }
   function isHeart(c) { return c.s === 'H' || c.s === 'J'; }
-  // The 3-card draw: discard 3 cards of one suit to draw 1. Hearts (and Jokers) are wild, so 2♠ + 1♥ works,
-  // and so do 3 hearts. `drawSetOk` checks a chosen set, `hasDrawSet` checks whether a hand holds one.
-  function drawSetOk(cs) {
-    if (!Array.isArray(cs) || cs.length !== 3 || cs.some(c => !c) || new Set(cs.map(c => c.id)).size !== 3) return false;
-    return new Set(cs.filter(c => !isHeart(c)).map(c => c.s)).size <= 1;
+  // The draw trade: once per turn, discard a poker hand from your hand to draw (Ruston, Dec 22). Nothing is wild: hearts
+  // are a suit like any other here, in every game mode. `tradeOf` names the hand a chosen set of cards makes (null when
+  // it makes none, and every card has to be part of it), `hasDrawSet` checks whether a hand holds one, `trades` lists them all.
+  const TRADES = { quads: [4, 3, 'four of a kind', 'Four of a kind'], sflush: [3, 2, 'a straight flush', 'Straight flush'], trips: [3, 2, 'three of a kind', 'Three of a kind'],
+    flush: [3, 1, 'a flush', 'Flush'], run: [3, 1, 'a straight', 'Straight'], pair: [2, 1, 'a pair', 'Pair'] };
+  function tradeOf(cs) {
+    if (!Array.isArray(cs) || cs.length < 2 || cs.length > 4 || cs.some(c => !c || c.r === 'JK') || new Set(cs.map(c => c.id)).size !== cs.length) return null;
+    const rank = cs.every(c => c.r === cs[0].r), suit = cs.every(c => c.s === cs[0].s), n = cs.length;
+    const k = rank ? { 2: 'pair', 3: 'trips', 4: 'quads' }[n] : n !== 3 ? null : inRow(cs) ? (suit ? 'sflush' : 'run') : suit ? 'flush' : null;
+    return k ? { key: k, draw: TRADES[k][1], why: TRADES[k][2], name: TRADES[k][3] } : null;
   }
-  function hasDrawSet(hand) {
-    const wild = hand.filter(isHeart).length, n = {};
-    for (const c of hand) if (!isHeart(c)) n[c.s] = (n[c.s] || 0) + 1;
-    return wild >= 3 || Object.values(n).some(k => k + wild >= 3);
+  function trades(hand) {
+    const out = [], n = hand.length, go = (from, cs) => {
+      const t = tradeOf(cs); if (t) out.push(Object.assign({ cards: cs }, t));
+      if (cs.length < 4) for (let i = from; i < n; i++) go(i + 1, cs.concat(hand[i]));
+    };
+    go(0, []); return out;
   }
+  function hasDrawSet(hand) { return trades(hand).length > 0; }
   function healAmount(c, dbl) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10 * (dbl ? 2 : 1); }
   function shuffle(arr, rng) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
@@ -115,7 +123,7 @@
   function shortName(inst) { const d = def(inst); return (inst.twin ? d.icon + ' ' : '') + (d.short || d.name); }
   // White Wizard's Pure Heart: while player p's White Wizard stands in their Arena, a heart p discards to
   // heal any of their Players heals double. The opponent gets nothing from it, and nothing else about
-  // hearts changes (energy value, the 3-card draw).
+  // hearts changes (energy value, the draw trade).
   function heartsDouble(st, p) {
     const P = st && st.players && st.players[p], c = P && P.arena && P.chars && P.chars[P.arena];
     return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble;
@@ -311,7 +319,7 @@
     let n = 0;
     const deck = [];
     for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) deck.push({ id: 'c' + (n++), r, s });
-    deck.push({ id: 'c' + (n++), r: 'JK', s: 'J' }, { id: 'c' + (n++), r: 'JK', s: 'J' });
+    // 52 cards, no Jokers since Dec 22. The rules still read a Joker (r: 'JK') because a game dealt before that keeps its two.
     shuffle(deck, rng);
     const actDeck = [];
     let an = 0;
@@ -641,7 +649,7 @@
       const cs = i ? P.chars[i].energy : []; if (cs.length < 2) continue;
       const n = {}, v = new Set(); for (const c of cs) { const r = c.r === 'JK' ? '10' : c.r; n[r] = (n[r] || 0) + 1; v.add(cardValue(c)); if (c.r === 'A') v.add(1); }
       const many = Object.values(n).sort((a, b) => b - a);
-      if (cs.filter(c => c.r === 'JK').length >= 2) spark(st, p, 'clowns');
+      if (['S', 'H'].every(s => cs.some(c => c.r === 'J' && c.s === s))) spark(st, p, 'clowns'); // was both Jokers, until they left the deck
       if (n.J && n.Q && n.K) spark(st, p, 'royal');
       if (many[0] >= 3 && many[1] >= 2) spark(st, p, 'full_house');
       if ((n['4'] || 0) >= 3) spark(st, p, 'fours');
@@ -931,12 +939,13 @@
       }
       case 'heartDraw': {
         if (T.heartDraw) return 'You can only do this once per turn.';
-        const need = 'Choose 3 cards of the same suit. Hearts are wild.';
+        const need = 'Choose a poker hand to trade in: a pair, a straight, a flush, three or four of a kind.';
         if (!Array.isArray(a.cardIds)) return need;
         const cs = a.cardIds.map(id => P.hand.find(x => x.id === id));
-        if (!drawSetOk(cs)) return need;
-        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true; draw(st, p, 1);
-        log(st, `${P.name} discards ${cs.map(cardLabel).join(', ')} to draw a card.`);
+        const tr = tradeOf(cs); if (!tr) return need;
+        takeFromHand(P, a.cardIds); st.discard.push(...cs); T.heartDraw = true;
+        log(st, `${P.name} trades in ${tr.why} (${cs.map(cardLabel).join(', ')}) to draw ${tr.draw === 1 ? 'a card' : tr.draw + ' cards'}.`);
+        draw(st, p, tr.draw);
         return null;
       }
       case 'retreat': {
@@ -1734,7 +1743,7 @@
     return { byId, decks };
   }
 
-  const api = { SPACE_KO, POKER, pokerOf, pokerHand, setPoker, immune, edgeOver, lastOne, healMult, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, drawSetOk, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount, leastDiscard,
+  const api = { SPACE_KO, POKER, pokerOf, pokerHand, setPoker, immune, edgeOver, lastOne, healMult, handOf, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, TRADES, tradeOf, trades, hasDrawSet, healAmount, heartsDouble, energyTotals, canPay, payable, payCount, leastDiscard,
     TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

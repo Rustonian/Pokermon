@@ -1,6 +1,6 @@
 // Motley52 card data. Edit this file to change the roster.
 // Attack cost: `total` energy attached, at least `min` of it in the Player's class suit.
-// Hearts count toward total only. Jokers count as 10 of any suit (including the class suit).
+// Hearts count toward total only. (Jokers left the deck on Dec 22; in a game dealt before then one counts as 10 of any suit, the class suit included.)
 // Anything that is paid by discarding is counted in whole cards, never points: `retreat` is the number of
 // attached cards to discard, and an attack with `discard: n` discards n attached cards after it resolves
 // (`discardClass: true` means they must be class-suit cards). `selfDmg: n` is recoil. `boost` with `boostDiscard: n`
