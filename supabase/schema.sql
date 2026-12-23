@@ -583,7 +583,6 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   family_feud, davy_jones, daddy_issues, bullseye, black_death   character matchups (win or lose): Barbarian knocks out
 --                      the Undead Barbarian; Siren's Drowning Wave or the Kraken knocks out the Pirate Gang; Demi God knocks out Zeus; Elf's
 --                      Moonlit Arrow knocks out a Cyclops on the Bench; Street Rat's Plague knocks out the Jolly King (the hit or its infection)
---   cleared_the_bar    beat every Tavern Regular (friendlies, so not from award_badges: see regular_wins in section 21)
 --   martyr             win a game in which one of your attacks knocked out an opposing Player and your own attacker with it
 --   tiny_but_mighty    Tiny Punch knocks out a Player of 100 HP or more (win or lose)
 --   lucky_dog          win more than 5 coin flips in one game; Loaded Coin flips don't count (win or lose). The 5 is LUCKY_DOG in engine.js
@@ -594,8 +593,8 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   nemesis            beat the same player 5 times (needs no game summary; forfeits count)
 --   punching_bag       lose to the same player 5 times (needs no game summary; forfeits count)
 --   bench_warmer       win with at least 3 Players still on your Bench that never stood in the Arena
---   double_fisting     win a game in which you used 2 Rage Draughts in one turn (took the place of marathon, Dec 22, 2026; nobody can earn
---                      that one any more, and the rows of the players who did are kept but not shown)
+--   marathon           win a game of 60 turns or more
+--   double_fisting     win a game in which you used 2 Rage Draughts in one turn (took the place of cleared_the_bar, Dec 22, 2026)
 --   headhunter_1/2/3   10 / 100 / 1,000 knockouts
 --   veteran_1/2/3      10 / 50 / 250 ranked games
 --   collector          win with every Player in the roster
@@ -864,6 +863,7 @@ begin
   if (w->>'warm')::int >= 3 then perform public.badge_give(m.winner, 'bench_warmer', p_game); end if;
   if (w->>'mar')::boolean then perform public.badge_give(m.winner, 'martyr', p_game); end if;
   if (w->>'hd')::boolean then perform public.badge_give(m.winner, 'hoarder', p_game); end if;
+  if m.turns >= 60 then perform public.badge_give(m.winner, 'marathon', p_game); end if;
   if coalesce((w->>'df')::boolean, false) then perform public.badge_give(m.winner, 'double_fisting', p_game); end if;
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
   if w->>'fl' = 'D' then perform public.badge_give(m.winner, 'flush_magic', p_game); end if;
@@ -2978,7 +2978,9 @@ end $$;
 revoke all on function public.regular_friend_accept(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.regular_friend_accept(uuid, uuid) to service_role;
 
--- 21. Cleared the Bar badge -------------------------------------------------------
+-- 21. Wins over the Tavern Regulars ----------------------------------------------
+-- These counted toward the Cleared the Bar badge until Dec 22, 2026 (Double Fisting took its place). The wins are still
+-- kept, but nothing in the game shows them.
 -- Beat every Tavern Regular at least once. Games against a Regular are friendlies (no report_match), so a finished
 -- game is read straight off public.games. A rematch reuses the game's row, so each win is kept here. A forfeit doesn't
 -- count either way: a Regular bows out of a game left waiting 48 hours, and that is not beating it.
@@ -2995,16 +2997,13 @@ revoke all on public.regular_wins from anon, authenticated;
 create or replace function public.games_regular_win() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  champ uuid; beaten uuid; total int; n int;
+  champ uuid; beaten uuid;
 begin
   if new.winner is null or new.guest is null or coalesce((new.state->>'forfeit')::boolean, false) then return null; end if;
   champ := case new.winner when 0 then new.host else new.guest end;
   beaten := case new.winner when 0 then new.guest else new.host end;
   if public.is_regular(champ) or not public.is_regular(beaten) then return null; end if;
   insert into public.regular_wins (user_id, regular, game_id) values (champ, beaten, new.id) on conflict do nothing;
-  select count(*) into total from public.regulars;
-  select count(*) into n from public.regular_wins w join public.regulars r on r.id = w.regular where w.user_id = champ;
-  if total > 0 and n >= total then perform public.badge_give(champ, 'cleared_the_bar', new.id); end if;
   return null;
 exception when others then return null;                -- a badge problem must never stop a game saving
 end $$;

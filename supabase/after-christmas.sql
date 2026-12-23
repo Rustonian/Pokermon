@@ -449,6 +449,7 @@ begin
   if (w->>'warm')::int >= 3 then perform public.badge_give(m.winner, 'bench_warmer', p_game); end if;
   if (w->>'mar')::boolean then perform public.badge_give(m.winner, 'martyr', p_game); end if;
   if (w->>'hd')::boolean then perform public.badge_give(m.winner, 'hoarder', p_game); end if;
+  if m.turns >= 60 then perform public.badge_give(m.winner, 'marathon', p_game); end if;
   if coalesce((w->>'df')::boolean, false) then perform public.badge_give(m.winner, 'double_fisting', p_game); end if;
   if w->'team' ? 'village_idiot' then perform public.badge_give(m.winner, 'dumb_luck', p_game); end if;
   if w->>'fl' = 'D' then perform public.badge_give(m.winner, 'flush_magic', p_game); end if;
@@ -1236,6 +1237,20 @@ begin
   -- finished beers are kept a day, then cleared away
   delete from public.beers where created_at < now() - interval '1 day';
   return jsonb_build_object('coins', public.coin_balance(me), 'beer', bid);
+end $$;
+
+create or replace function public.games_regular_win() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  champ uuid; beaten uuid;
+begin
+  if new.winner is null or new.guest is null or coalesce((new.state->>'forfeit')::boolean, false) then return null; end if;
+  champ := case new.winner when 0 then new.host else new.guest end;
+  beaten := case new.winner when 0 then new.guest else new.host end;
+  if public.is_regular(champ) or not public.is_regular(beaten) then return null; end if;
+  insert into public.regular_wins (user_id, regular, game_id) values (champ, beaten, new.id) on conflict do nothing;
+  return null;
+exception when others then return null;                -- a badge problem must never stop a game saving
 end $$;
 
 -- every email due at p_now that has not been sent
