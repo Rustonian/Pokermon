@@ -65,7 +65,7 @@
   function curTeams() { const t = store.get('pkm-teams'); return TEAMS.some(x => x[0] === t) ? t : 'random'; }
   function teamSize(v) { return v && v.size || 5; }
   function teamsPicker(reg, after) {
-    return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div>`;
+    return `<div class="themes">${TEAMS.map(t => `<button class="opt ${curTeams() === t[0] ? 'on' : ''}" ${reg(() => { store.set('pkm-teams', t[0]); after(); })}>${t[1]}</button>`).join('')}</div><p class="muted">${TEAMS.find(t => t[0] === curTeams())[2]}</p>`;
   }
   // ---------- Christmas ----------
   // The Christmas deck (SKINS and SEASON in data.js): the regular deck, with a few Players under Christmas names and
