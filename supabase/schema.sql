@@ -1821,13 +1821,14 @@ revoke all on function public.chat_filter(text) from public, anon, authenticated
 
 -- keep the newest 500 messages and the newest 200 of everything else (drink orders, high scores), counted apart:
 -- until Dec 16 they shared one 500, and the Regulars' drinks pushed what people had said out of the Tavern.
--- Drink orders are erased for good once they're 15 minutes old. The app hides them at 10; the 5 spare minutes keep the
--- two halves of a round together until both are off the screen.
+-- Drink orders are erased for good once they're 15 minutes old. Every line fades from the app at 5 (Dec 23); the
+-- spare minutes keep the two halves of a round together until both are off the screen.
 create or replace function public.tavern_prune() returns void
 language sql security definer set search_path = public
 as $$
   delete from public.tavern where id in (
-    select id from (select id, kind = 'say' as said, row_number() over (partition by kind = 'say' order by id desc) as n from public.tavern) x
+    select id from (select id, kind = 'say' as said, row_number() over (partition by kind = 'say' order by id desc) as n from public.tavern
+      where data->>'pin' is distinct from 'true') x   -- a pinned message stays until it is unpinned (section 53)
     where n > case when said then 500 else 200 end)
     or (kind = 'beer' and created_at < now() - interval '15 minutes');
 $$;
@@ -4399,3 +4400,18 @@ select public.space_unlock(p.id) from public.profiles p;
 insert into public.keepsakes (tourney, user_id, kind)
   select e.tourney, e.user_id, 'coal' from public.tourney_entries e join public.tourneys t on t.id = e.tourney where t.slug = 'xmas-2026'
 on conflict do nothing;
+
+-- 53. Pinned Tavern messages (Ruston, Dec 23, 2026) ---------------------------------------------------------------------
+-- Tavern talk fades from the screen after a few minutes (app.js, "talk fades"). An admin can pin a message so it stays on top:
+-- data.pin is true. On the Tavern Keeper's word, which is pinned by itself while it is her latest, data.pin = false takes it down.
+create or replace function public.tavern_pin(p_id bigint, p_on boolean)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.chat_admins where user_id = auth.uid()) then raise exception 'Only an admin can do that.'; end if;
+  update public.tavern set data = coalesce(data, '{}'::jsonb) || jsonb_build_object('pin', coalesce(p_on, false)) where id = p_id and kind in ('say', 'keeper');
+  if not found then raise exception 'That message is gone.'; end if;
+end $$;
+revoke all on function public.tavern_pin(bigint, boolean) from public, anon;
+grant execute on function public.tavern_pin(bigint, boolean) to authenticated;
