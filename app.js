@@ -35,7 +35,7 @@
   const SPACE_FELTS = [['nebula', 'Nebula felt', '#4338a8'], ['space', 'Space sky', '#0b0a24']];
   // The Space Bar deck is free and comes with the game (Ruston, Dec 21, 2026), from Christmas Day, when it is everyone's gift
   // (showDeckGift). Before that moment nothing about it shows, even if this build is already live.
-  const DECK_DAY = Date.parse('2026-12-25T00:00:00-06:00');
+  const DECK_DAY = Date.parse('2026-12-01T00:00:00-06:00');
   const deckOut = () => Date.now() >= DECK_DAY;
   const allFelts = () => (deckOut() ? felts().concat(SPACE_FELTS) : felts());
   // People who were on the old dark Terminal skin start on Colorblind cards, the closest thing to it.
@@ -110,7 +110,7 @@
   // ---------- the Christmas gift (gift.js): the Space Bar deck, once, from Christmas Day on ----------
   // Everyone who joined before the day was over unwraps it the next time they open the game, whenever that is. Anyone later simply has the deck.
   const deckGiftKey = () => 'pkm-gift-space-' + ACCT.user.id;
-  const deckGiftDue = () => !!window.MOTLEY_GIFT && hasDeck() && !app.deckGiftLater && !store.get(deckGiftKey()) && joinedAt() < DECK_DAY + 864e5;
+  const deckGiftDue = () => !!window.MOTLEY_GIFT && hasDeck() && !app.deckGiftLater && !store.get(deckGiftKey()) && joinedAt() > 0;
   // A second gift for the Christmas Tournament's top three: their gold, silver or bronze tree, to unwrap right after the deck.
   // The database hands the trophy over the moment the tournament ends; this is only the unwrapping. trophyGift.y: the player's
   // Christmas trophy, null for none, undefined until it has been looked up (gifts wait for that, so the first can announce the second).
