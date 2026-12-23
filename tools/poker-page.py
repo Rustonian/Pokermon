@@ -26,7 +26,7 @@ DUEL = {
     'prompts': fn('renderPrompt') + const('const isSay = ') + const('const ACT_LINES = ') + const('const isActPlay = ') + fn('logLine'),
     'moves': part('  function pcEl(owner, iid)', h + 'pick your team ----------') + fn('flyIn') + fn('pickArena'),
     'hand': sub(part(h + 'playing cards ----------', h + 'attack / retreat / end ----------'), ('function actTargets(', 'function duelTargets('), ('function playActOn(', 'function duelPlayOn(')),
-    'tomatoes': fn('tomLayer') + const('const calm = ') + sub(fn('tomFly'), ("side === 'opp'", "side !== 'mine'"), ("'emoji/1f345.svg'", "iconSrc('1f345')")) + part('  const SPLAT_SVG = ', '  function tomSplat(') + fn('tomSplat') + fn('tomTick'),
+    'tomatoes': fn('tomLayer') + const('const calm = ') + sub(fn('tomFly'), ("side === 'opp'", "side !== 'mine'"), ("'emoji/1f345.webp'", "iconSrc('1f345')")) + part('  const SPLAT_SVG = ', '  function tomSplat(') + fn('tomSplat') + fn('tomTick'),
     'turn': fn('doRetreat') + fn('doHeartDraw') + fn('confirmEnd'),
 }
 src = read('poker/table.src.js')

@@ -669,6 +669,12 @@ console.log(`  Version numbers agree: ${v}`);
       ok(fs.existsSync(one) && fs.readFileSync(one).equals(pic), 'icons', `emoji/${code}.webp is not the picture in icons.pack: run python3 tools/icon-pack.py`);
     }
     const alts = [...new Set(Object.values(map))].filter(c => c.endsWith('-alt')); // second colors load one by one, outside the pack
+    // our own artwork is shown as the picture made from its SVG, never as the SVG itself: iPhones draw the shading pixelated
+    ok(!/emoji\/[^`'"\s]*\.svg[?`'"]/.test(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8')), 'icons', 'app.js shows an SVG from emoji/ directly: use its .webp (tools/art-png.py)');
+    for (const d of ['', 'beer']) for (const f of fs.readdirSync(path.join(ROOT, 'emoji', d))) if (f.endsWith('.svg') && f !== 'trophy-sign-options.svg' && (d || /^(trophy|badge|deck)-|^(coin-stack|sa-missile)\./.test(f))) {
+      ok(fs.existsSync(path.join(ROOT, 'emoji', d, f.replace('.svg', '.webp'))), 'icons', `emoji/${d ? d + '/' : ''}${f} has no picture: run python3 tools/art-png.py`);
+      if (f.startsWith('trophy-')) ok(fs.existsSync(path.join(ROOT, 'emoji', f.replace('.svg', '-big.webp'))), 'icons', `emoji/${f} has no big picture: run python3 tools/art-png.py`);
+    }
     for (const c of alts) ok(fs.existsSync(path.join(ROOT, 'emoji', c + '.webp')), 'icons', `emoji/${c}.webp is missing: run python3 tools/icon-pack.py`);
     const want = [...new Set(Object.values(map))].filter(c => !alts.includes(c)).sort().join(), fp = h.digest('hex').slice(0, 10);
     const asked = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var PACK = '([0-9a-f]+)'/) || [])[1];
