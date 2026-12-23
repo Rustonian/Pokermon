@@ -123,7 +123,7 @@ def medal(sign, color):
             '</svg>')
 
 
-# '26, drawn as lines so it looks the same everywhere, on the coal's front face
+# '26, drawn as lines so it looks the same everywhere
 TWENTY_SIX = 'M12.9 9.1l-.35 1.3M14.3 10.3q.1-1.5 1.5-1.5q1.45 0 1.45 1.35q0 .9-.95 1.75l-2 1.95h3.1M21.2 9q-2.3.5-2.45 3.15M18.75 12.3a1.4 1.5 0 1 0 2.8 0a1.4 1.5 0 1 0-2.8 0'
 
 
@@ -132,13 +132,12 @@ def coal():
     SOURCES['coal'] = '1faa8'
     svg = build('coal', 'coal')
     del METALS['coal'], SOURCES['coal']
-    # the plinth keeps its brass plate
-    svg = re.sub(r'(rx="\.6" fill=")#33333d', r'\1#e0b84a', svg)
-    svg = re.sub(r'(rx="\.4" fill=")#a9aebd', r'\1#fff0b0', svg)
     svg = re.sub(r'fill="#08080b"( d="M9\.6 23\.6)', r'fill="#4a3a18"\1', svg)
     svg = svg.replace('translate(4.6 -.4)', 'translate(4.6 .75)')  # down onto the stand
-    line = '<path d="%s" transform="translate(-.9 2.05) rotate(-3 17 11.5)" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"/>'
-    return svg.replace('</svg>', line % (TWENTY_SIX, '#120d04', '1.55') + line % (TWENTY_SIX, '#ffcf4d', '.85') + '</svg>')
+    # a brass plate, bigger than the other trophies' so the number has room, with '26 engraved in black
+    svg = re.sub(r'<rect x="11\.5"[^>]*rx="\.6"[^>]*/>', '<rect x="10.4" y="26.35" width="11.2" height="4.3" rx=".7" fill="#e0b84a"/>', svg)
+    svg = re.sub(r'<rect x="11\.5"[^>]*rx="\.4"[^>]*/>', '<rect x="10.4" y="26.35" width="11.2" height=".7" rx=".35" fill="#fff0b0"/>', svg)
+    return svg.replace('</svg>', '<path d="%s" transform="translate(16 28.8) scale(.54) translate(-17.2 -11.45)" fill="none" stroke="#1a1205" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>' % TWENTY_SIX)
 
 
 open(os.path.join(ROOT, 'trophy-coal.svg'), 'w', encoding='utf8').write(coal())
