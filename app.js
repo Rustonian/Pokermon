@@ -127,11 +127,10 @@
   const SB = window.MOTLEY_SPACE; // its badges and drinks (space.js)
   const deckWrapped = () => giftsDue().some(g => g.deck); // still in its gift: open that first
   const hasDeck = () => signedIn() && deckOut() && ownedNow().includes('deck:space') && !deckWrapped();
-  // Your default deck, tapped on the Decks shelf of your You page and kept on your account (Ruston, Dec 22), is the one already chosen on the challenge,
-  // gauntlet and practice sheets. Another deck picked on a sheet is for that game only: closeSheet forgets it.
+  // Classic is always the one already chosen on the challenge, gauntlet and practice sheets (Ruston, Dec 23: no default deck to pick yet).
+  // Another deck picked on a sheet is for that game only: closeSheet forgets it.
   let deckOnce = null;
-  function favDeck() { return hasDeck() && ACCT.profile && ACCT.profile.fav_deck === 'space' ? 'space' : 'classic'; }
-  function curDeck() { return hasDeck() ? deckOnce || favDeck() : 'classic'; }
+  function curDeck() { return hasDeck() && deckOnce || 'classic'; }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Sci-fi deck' : '';
   // "Classic · 🛸 Sci-fi deck": how a game, challenge or gauntlet is set up
   function gameName(g) { return modeName(g.teams) + deckTag(g); }
@@ -228,8 +227,7 @@
     if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
     const tl = e.target.closest('#tip [data-lib]'); // "See the cards" under a deck
     if (tl) { const k = tl.dataset.lib; hideTip(); showDeckCards(k); return; }
-    const pk = e.target.closest('.yshelf .pick'); // a trophy or a deck on your own shelf: picked, and its tip says so
-    if (pk) { shelfTap(pk); return; }
+    if (e.target.closest('.yshelf [data-locked]')) { lockedDeck(); return; } // a locked deck on your own shelf: how to earn it
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
@@ -5417,8 +5415,8 @@
   const lbScope = () => store.get('pkm-lbscope') === 'year' ? 'year' : 'month';
   // both boards, each row with that player's trophies (`trophies`) for the icons beside their name: { year, month }
   function lbFetch() {
-    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}, ACCT.lbPicks().catch(() => ({}))])
-      .then(([y, m, t, k]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [], picks: k[r.id] || null })); return { year: add(y || []), month: add(m) }; });
+    return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}])
+      .then(([y, m, t]) => { const add = rows => rows && rows.map(r => Object.assign({}, r, { trophies: (t && t[r.id]) || [] })); return { year: add(y || []), month: add(m) }; });
   }
   function lbLoad(force) {
     if (!ACCT.enabled || lb.busy || (!force && Date.now() - lb.at < 30000)) return;
@@ -6024,37 +6022,18 @@
       const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
       return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}" data-lib="${d.key}">${art('deck-' + d.key, d.name)}</span>`; }).join('')}</div>`;
   }
-  // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Everything on them is tapped:
-  // trophies: up to three go beside your name on the leaderboard (profiles.lb_trophies; nothing picked yet means the first three);
-  // decks: the one your challenges start on; themes: the look of your table.
-  const TRO_MAX = 3, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
-  const troShown = (list, picks) => (picks ? list.filter(y => picks.includes(troKey(y))) : list).slice(0, TRO_MAX);
+  // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Trophies and decks are only shown, nothing on them is picked
+  // (Ruston, Dec 23): every trophy is on the leaderboard too, and challenges start on Classic. A locked deck, tapped, says how to
+  // earn it. Themes are the one thing chosen here.
   function myShelf(p) {
-    const ts = (p && p.trophies) || [], shown = troShown(ts.filter(y => !y.thanks), ACCT.profile.lb_trophies).map(troKey), cur = favDeck();
-    // the lump of coal stands in the cabinet only
-    const tile = y => { if (y.thanks) return trophyTile(y, true); const k = troKey(y); return trophyTile(y, true).replace('class="tro"', `class="tro pick${shown.includes(k) ? ' on' : ''}" data-pick="${esc(k)}"`); };
-    const deck = (k, name, tip) => { const lock = k === 'space' && !hasDeck(); return `<span class="tro pick${cur === k ? ' on' : ''}${lock ? ' lock' : ''}" role="button" tabindex="0" aria-label="${name}" data-tip="${name}: ${tip}" data-deck="${k}" data-lib="${k}">${art('deck-' + k, name)}${lock ? `<i class="lk">${deckWrapped() ? '🎁' : '🔒'}</i>` : ''}<small>${name}</small></span>`; };
-    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div><p class="muted shnote">Tap up to ${TRO_MAX} to show beside your name on the leaderboard.</p>`
+    const ts = (p && p.trophies) || [];
+    const deck = (k, name, tip) => { const lock = k === 'space' && !hasDeck(), t = `${name}: ${tip}`; return `<span class="tro dk${lock ? ' lock' : ''}" role="${lock ? 'button' : 'img'}" tabindex="0" aria-label="${t}" data-tip="${t}" ${lock ? 'data-locked' : `data-lib="${k}"`}>${art('deck-' + k, name)}${lock ? `<i class="lk">${deckWrapped() ? '🎁' : '🔒'}</i>` : ''}<small>${name}</small></span>`; };
+    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, true)).join('')}</div>`
         : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
-      <p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${deckOut() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`) : ''}</div><p class="muted shnote">Tap the deck you want your challenges to start on.</p>
+      <p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${deckOut() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`) : ''}</div>
       <p class="step">Theme</p>${feltPicker(on, () => { closeSheet(); render(); })}`;
   }
-  function shelfTap(el) {
-    const flash = extra => { const t = el.dataset.tip; el.dataset.tip = `${t}. ${extra}`; showTip(el, true); el.dataset.tip = t; };
-    if (el.dataset.deck) {
-      const k = el.dataset.deck;
-      if (k === 'space' && !hasDeck()) return deckWrapped() ? toast('That one is still wrapped. Open your gift on the Games tab.') : showDeck();
-      const was = favDeck(), mark = d => document.querySelectorAll('.yshelf [data-deck]').forEach(x => x.classList.toggle('on', x.dataset.deck === d));
-      mark(k); flash('This is your default deck');
-      if (k !== was) ACCT.setFavDeck(k).then(() => SFX.play('place'), e => { mark(was); toast(e.message); });
-      return;
-    }
-    const all = [...document.querySelectorAll('.yshelf [data-pick]')], on1 = el.classList.contains('on');
-    if (!on1 && all.filter(x => x.classList.contains('on')).length >= TRO_MAX) return toast(`Three at most. Tap one to take it off first.`);
-    el.classList.toggle('on', !on1); flash(on1 ? 'Off the leaderboard' : 'Shown on the leaderboard');
-    const keys = [...new Set(all.filter(x => x.classList.contains('on')).map(x => x.dataset.pick))];
-    ACCT.setLbTrophies(keys).then(() => { lb.at = 0; }, e => { el.classList.toggle('on', on1); toast(e.message); });
-  }
+  function lockedDeck() { deckWrapped() ? toast('That one is still wrapped. Open your gift on the Games tab.') : showDeck(); }
   function badgeTile(b, p) {
     const has = p.badges || {};
     if (b.tiers) {
@@ -6377,7 +6356,7 @@
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, small, after their name: tap or hover one to read how it was won
-    const lbTro = r => troShown(r.trophies || [], r.picks).length ? ` <span class="lbtros">${troShown(r.trophies, r.picks).map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
+    const lbTro = r => (r.trophies || []).length ? ` <span class="lbtros">${r.trophies.map(y => trophyTile(y, r.id === me)).join('')}</span>` : '';
     return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</td><td>${r.wins}</td><td>${r.losses}</td>
@@ -6735,12 +6714,8 @@
       ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed under Ranks, in Rules.'],
       ['🪙', '<b>The poker room is open.</b> Motley Poker is a new way to play for 2 to 4 players: two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most. Tap Open a Poker Table in the Tavern.'],
       ['🛸', `<b>The Sci-fi deck.</b> ${E.SPACE.length} new Players, and a Space Bar theme to match. Play ${spaceGoal()} ranked games and both are yours. If you have already played ${spaceGoal()}, your presents are waiting on the Games tab. See how close you are on your You page, under Decks.`],
-      ['🎲', '<b>New game modes.</b> In Pick 3, you both choose your 3 Players at the same time, and you can both have the same one. In Wild Hearts, a heart attached to a Player counts as its suit. Pick 5 is retired.'],
       ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
-      ['🚫', '<b>No more Jokers.</b> New games are dealt from a plain deck of 52.'],
-      ['🏆', "<b>Two leaderboards.</b> Ranks has This month and This year. The month clears on the 1st and the year on January 1. The year's top three win trophies, and from January each month's top player wins one too."],
-      ['🛡️', '<b>Your You page.</b> Tap up to three trophies to show on the leaderboard, the deck your challenges start on, and your theme. The felts are now green, red, blue and black.'],
-      ['⚙️', '<b>Play it your way.</b> Settings can now sort your hand for you, ask before you attach a card, turn off the turn recap, and keep the Classic Activity cards in Sci-fi games.'],
+      ['🏆', "<b>Two leaderboards.</b> Ranks now has This month and This year. The year's top three win trophies, and from January each month's top player wins one too."],
     ].map(line).join('')}
       <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
       <button class="btn alt" ${son(() => { done(); showDeck(); })}>🛸 See the Sci-fi deck</button>
