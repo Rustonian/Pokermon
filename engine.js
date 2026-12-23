@@ -1642,7 +1642,7 @@
       const theirs = O.ko.length - koWas[1], mine = P.ko.length - koWas[0];
       if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
       if ((atk.base || atk.name) === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true;
-      if (atk.name === 'Meltdown' && theirs + mine >= 2) spark(st, p, 'core_breach');
+      if ((atk.base || atk.name) === 'Meltdown' && theirs + mine >= 2) spark(st, p, 'core_breach');
       // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
     }
     delete st.by; delete st.atk; delete st.pulled;

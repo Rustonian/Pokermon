@@ -108,7 +108,6 @@ LOOK = {
   'su-lab-rat': [((325, 25), '+0', 1, 1), ((30, 60), '+0', 1, 1), ('all', 205, .6, .82)],  # Boardwalk Rat: blue
   'su-parasite': [((90, 180), 280, .8, 1)],                            # Pool Parasite: purple
   'su-seagull': [('grey', 25, .45, .8), ((180, 260), 25, .6, .8)],     # Seagull Gang: brown
-  'su-dad': [((175, 215), 110, .8, .95)],                              # Vacation Dad: a green shirt
   'su-black-hole': [((70, 160), 32, .9, 1.1)],                         # Swimming Hole: an autumn bank
   'su-comet': [('all', '+120', 1, 1)],                                 # Fireworks Show: other colors
   'su-shark': [((330, 20), 130, 1, 1), ('grey', 215, .55, .95)],       # Laser Shark: blue, a green laser
@@ -117,6 +116,11 @@ LOOK = {
   'su-lemonade': [((40, 62), 335, .9, 1.05)],                          # Lemonade Racket: pink lemonade
   'su-ac-guy': [((180, 260), 135, .75, .85)],                          # The AC Guy: green
   'su-campfire': [((14, 32), 140, .7, .95)],                           # Campfire Mentor: a green cloak
+  'su-zapper': [((70, 170), 315, 1, 1.1), ((240, 300), 190, .9, 1)],   # Bug Zapper: neon pink in a teal glow
+  'su-forecast': [((14, 60), 200, .7, .97)],                           # The Forecast: blue paper
+  'su-kaiju': [((70, 200), 280, 1, 1.25)],                             # Sandcastle Kaiju: purple
+  'su-mower': [((345, 14), 215, 1, 1)],                                # Lawn Monster: blue
+  'su-van': [((14, 34), 150, .9, 1)],                                  # Road Tripper: a green stripe
   'su-truck': [((280, 360), 165, .9, .95)],                            # Ice Cream Truck: mint
   'su-mosquito': [('all', 150, .9, 1)],                                # Mosquito Swarm: green
   'su-lifeguard': [((325, 20), 215, 1, 1)],                            # Lifeguard Droid: blue
