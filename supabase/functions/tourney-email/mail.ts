@@ -18,7 +18,7 @@ function summerParts(d: Due, site: string): Parts {
   if (d.kind === 'open') return {
     subject: 'The Summer Tournament is open', pic: 'sun', alt: 'A smiling sun', head: `Summer is here, ${me}`,
     lines: [`The Summer Tournament begins ${dayName(String(x.day1), 1)}. One match a day with the Sci-fi deck in its summer clothes, and thou needst not own the deck to play.`,
-      `There is room for ${x.spots || 32}, and the list comes down at midnight the night before. A gold, silver or bronze sun awaits the top three.`],
+      `There is room for ${x.spots || 128}, and the list comes down at midnight the night before. A gold, silver or bronze sun awaits the top three.`],
     button: 'Sign me up', link: page };
   if (d.kind === 'start' && foe) return {
     subject: `The bracket is drawn. Thy first foe: ${foe}`, pic: 'sun', alt: 'A smiling sun', head: `Hark, ${me}! The Summer Tournament begins`, foe,
@@ -70,7 +70,7 @@ function parts(d: Due, site: string): Parts {
   if (d.kind === 'open') return {
     subject: 'The Christmas Tournament is open', pic: 'tree', alt: 'A Christmas tree', head: `Christmas is coming, ${me}`,
     lines: [`The Christmas Tournament begins ${dayName(String(x.day1), 1)}. One match a day, with the deck in its Christmas clothes.`,
-      `There is room for ${x.spots || 32}, and the list comes down at midnight the night before. A gold, silver or bronze Christmas tree awaits the top three.`],
+      `There is room for ${x.spots || 128}, and the list comes down at midnight the night before. A gold, silver or bronze Christmas tree awaits the top three.`],
     button: 'Sign me up', link: page };
   if (d.kind === 'start' && foe) return {
     subject: `The bracket is drawn. Thy first foe: ${foe}`, pic: 'tree', alt: 'A Christmas tree', head: `Hark, ${me}! The Christmas Tournament begins`, foe,

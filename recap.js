@@ -129,15 +129,18 @@
     const champ = d.champion ? who(d.champion) : '';
     return {
       head: `Day ${d.day}` + (d.rounds && d.rounds.length ? ' · ' + d.rounds.map(r => roundName(r, d.size)).join(' and ') : ''),
-      intro: INTRO[(hash(d.slug || '') + d.day) % INTRO.length], matches, stats,
-      gone: gone.length ? `Out of the tournament: ${list(gone)}.` : '',
-      next: champ ? [] : (d.next || []).map(m => `${who(m.a)} against ${who(m.b)}`),
+      intro: INTRO[(hash(d.slug || '') + d.day) % INTRO.length], matches: some(matches, n => `And ${n} more matches. They are all on the tournament page.`), stats,
+      gone: gone.length ? `Out of the tournament: ${list(some(gone, n => `${n} others`))}.` : '',
+      next: champ ? [] : some((d.next || []).map(m => `${who(m.a)} against ${who(m.b)}`), n => `and ${n} more matches`),
       // the hour matches end is different from tomorrow on (Dec 16: midnight became 10 PM)
       notice: !champ && d.close && d.close_next && d.close !== d.close_next
         ? `Hear this, all of you: from tomorrow, tournament matches end at ${d.close_next} Central, not ${d.close}. Finish your duel by then, or it is decided for you.` : '',
       crown: champ ? `And that is the tournament. All hail ${champ}, champion of the ${d.name || 'tournament'}. Mugs up!` : '',
     };
   }
+  // a big bracket's day can have 64 matches: past MANY lines she reads out the first ten and says how many more there are
+  const MANY = 16;
+  function some(a, more) { return a.length <= MANY ? a : a.slice(0, 10).concat(more(a.length - 10)); }
   function list(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
   function roundName(r, size) {
     const k = Math.round(Math.log2(size || 16)), n = +r.slice(1);

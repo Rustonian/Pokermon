@@ -944,7 +944,7 @@ create table if not exists public.tourneys (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique,
   name text not null,
-  size int not null check (size in (4, 8, 16, 32)),
+  size int not null check (size in (4, 8, 16, 32, 64, 128)),
   status text not null default 'open' check (status in ('open', 'live', 'done')),
   match_hours int not null default 72 check (match_hours between 1 and 720),
   badge text,                                   -- no longer used: tournaments give trophies, not a badge
@@ -984,12 +984,14 @@ create index if not exists games_tourney on public.games (tourney) where tourney
 alter table public.tourneys add column if not exists trophy text;
 -- deck: what its matches are dealt from: 'classic' (the Christmas deck, for the Christmas Tournament) or 'space' (the summer deck). annual: which
 -- yearly tournament it is, a key of tourney_calendar (section 53); null for any other. fit: size is the most it can hold, and the bracket is
--- sized to the entries when it starts, 16 places or 32. status 'off': called off, too few had joined.
+-- sized to the entries when it starts: 16, 32, 64 or 128 places. status 'off': called off, too few had joined.
 alter table public.tourneys add column if not exists deck text not null default 'classic';
 alter table public.tourneys drop constraint if exists tourneys_deck_check;
 alter table public.tourneys add constraint tourneys_deck_check check (deck in ('classic', 'space'));
 alter table public.tourneys add column if not exists annual text;
 alter table public.tourneys add column if not exists fit boolean not null default false;
+alter table public.tourneys drop constraint if exists tourneys_size_check;
+alter table public.tourneys add constraint tourneys_size_check check (size in (4, 8, 16, 32, 64, 128));
 alter table public.tourneys drop constraint if exists tourneys_status_check;
 alter table public.tourneys add constraint tourneys_status_check check (status in ('open', 'live', 'done', 'off'));
 -- the daily schedule (see the top of this section)
@@ -1388,7 +1390,7 @@ begin
   end if;
   if n < 2 or (n < t.size and not p_force) then return; end if;
   if t.fit then
-    t.size := case when n <= 16 then 16 else 32 end;
+    t.size := case when n <= 16 then 16 when n <= 32 then 32 when n <= 64 then 64 else 128 end;
     update public.tourneys set size = t.size, fit = false where id = p_t;
   end if;
   -- seeds follow the leaderboard (most wins, then fewest losses); players with no ranked games come after, in random order
@@ -2581,10 +2583,10 @@ as $$
   }'::jsonb
 $$;
 grant execute on function public.cocoa_names() to anon, authenticated;
--- the same days as SEASON in data.js (December 8 through 25, every year, Central time)
+-- the same days as SEASON in data.js (December 5 through 25, every year, Central time)
 create or replace function public.cocoa_time(p_at timestamptz default now()) returns boolean
 language sql stable set search_path = public
-as $$ select to_char(p_at at time zone 'America/Chicago', 'MMDD') between '1208' and '1225' $$;
+as $$ select to_char(p_at at time zone 'America/Chicago', 'MMDD') between '1205' and '1225' $$;
 grant execute on function public.cocoa_time(timestamptz) to anon, authenticated;
 
 create table if not exists public.beers (
@@ -4453,10 +4455,10 @@ on conflict do nothing;
 --   10 AM the day before it starts      she makes the last call, with how many are in
 -- The rest was already automatic (sections 10, 27 and 31): the bracket at midnight, the matches, deadlines, recaps, trophies, coins and emails.
 -- Fewer than 4 entries at the start: it is called off, and she says so.
--- It starts on the nth Sunday of the month: 16 players take 8 days, so the final is on a Sunday too, with the Monday for a deciding game.
--- 17 to 32 players take 10 days, or 11. To skip a year or stop one: update public.tourney_calendar set live = false where key = 'summer';
--- Christmas works the same way in December: it starts between the 8th and the 14th, so even 32 players are done by the 24th. The Christmas deck
--- is dealt everywhere from the 8th through the 25th (SEASON in data.js, and cocoa_time). 2026's was made by hand (section 10).
+-- It starts `early` days before the nth Sunday of the month: 3, so a Thursday (Ruston, Dec 23: room for 128, and 3 days sooner).
+-- 16 players take 8 days, 32 take 10, 64 take 12 and 128 take 14, and one more if the final needs its deciding game. To skip a year or stop one: update public.tourney_calendar set live = false where key = 'summer';
+-- Christmas works the same way in December: it starts between the 5th and the 11th, so 128 players are done by the 24th, or by the 25th if it
+-- started on the 11th and the final needs its deciding game. The Christmas deck is dealt everywhere from the 5th through the 25th (SEASON in data.js, and cocoa_time). 2026's was made by hand (section 10).
 create table if not exists public.tourney_calendar (
   key text primary key check (key ~ '^[a-z]+$'),
   name text not null,
@@ -4464,7 +4466,8 @@ create table if not exists public.tourney_calendar (
   deck text not null default 'classic' check (deck in ('classic', 'space')),
   month int not null check (month between 1 and 12),
   sunday int not null check (sunday between 1 and 4),
-  spots int not null default 32 check (spots in (16, 32)),
+  early int not null default 3 check (early between 0 and 6),
+  spots int not null default 128 check (spots in (16, 32, 64, 128)),
   close_hour int not null default 22 check (close_hour between 9 and 24),
   prizes jsonb not null default '{}'::jsonb,
   tz text not null default 'America/Chicago',
@@ -4511,7 +4514,7 @@ declare
 begin
   for c in select * from public.tourney_calendar where live loop
     y := extract(year from p_now at time zone c.tz)::int;
-    d := public.nth_sunday(y, c.month, c.sunday);
+    d := public.nth_sunday(y, c.month, c.sunday) - c.early;
     continue when p_now < ((make_date(y, c.month, 1)::timestamp + interval '8 hours') at time zone c.tz) or p_now >= (d::timestamp at time zone c.tz);
     insert into public.tourneys (slug, name, size, fit, trophy, deck, annual, daily, tz, open_hour, close_hour, start_day, prizes)
     values (c.key || '-' || y, c.name, c.spots, true, c.trophy, c.deck, c.key, true, c.tz, 8, c.close_hour, d, c.prizes)
