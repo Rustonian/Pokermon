@@ -259,15 +259,25 @@
     const g = giftsDue()[0]; if (!g) return render();
     if (g.thanks) showThanksGift(g); else showTrophyGift(g);
   }
+  // The Christmas Tournament's row goes once this player has looked at the final bracket (Ruston, Dec 23). Kept with the gifts,
+  // so it holds on every device; before those have loaded it waits in this device's copy, which loadGifts() saves.
+  const bracketKey = t => 'bracket:' + (t.slug || t.id);
+  const bracketSeen = t => signedIn() && [gifts.uid === ACCT.uid() && gifts.seen, store.get(giftStore())].some(s => s && s[bracketKey(t)] != null);
+  function sawBracket(t) {
+    if (!signedIn() || t.status !== 'done' || bracketSeen(t)) return;
+    if (giftsOk()) giftSeen(bracketKey(t), 1); else store.set(giftStore(), Object.assign({}, store.get(giftStore()), { [bracketKey(t)]: 1 }));
+  }
   const giftDone = () => { if (!app.mode) render(); };
   // the button that goes on to the next gift, when there is one. It is counted after this one is out of the way.
   const nextGift = left => left > 0 ? [[left === 1 ? 'There is another gift for thee' : `There are ${left} more gifts for thee`, '', openGift]] : [];
   function showThanksGift(y) {
+    const victor = gifts.ts.some(t => t.kind === 'xmas' && !t.thanks && t.at.slice(0, 4) === y.at.slice(0, 4)); // the top three get coal as well, and then their tree
     const more = nextGift(giftsDue().length - 1);
     window.MOTLEY_GIFT.show({
-      look: 'pine', title: 'Thank you for playing!', sub: `A little something for everyone who fought in the ${esc(y.name || 'tournament')}.`,
+      look: 'pine', title: 'Thank you for playing!', sub: 'A gift for everyone who fought in our Christmas Tournament.',
       prize: trophyIcon(y.kind, y.place), won: 'A lump of coal!',
-      text: "Thou wert on the naughty list, it seems. But only those who played in the 2026 tournament will ever have one. It stands in your Trophy Cabinet for all to see.",
+      text: victor ? "Truly, thank you for playing. The tournament would not have been the same without thee. Everyone gets coal this year, even the victors."
+        : "Truly, thank you for playing. The tournament would not have been the same without thee. As for thy performance... better luck next year!",
       buttons: more.concat([['See my Trophy Cabinet', more.length ? 'alt' : '', () => { you.tab = 'stats'; navGo('you'); }], ['Huzzah!', 'alt', giftDone]]),
       play: (n, o) => SFX.play(n, o),
       onOpen: () => { giftSeen(trophyKey(y), y.place); },
@@ -295,7 +305,7 @@
   const giftSvg = `<svg class="ngift" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="21" width="34" height="23" rx="3" fill="#2c8a56"/><rect x="4" y="14" width="40" height="9" rx="2.5" fill="#37a267"/>
     <path d="M21 14h6v30h-6z" fill="#f6c945"/><path d="M24 14C15 14 9 10 12 5.5c3-4 10 1 12 8.5 2-7.5 9-12.5 12-8.5 3 4.5-3 8.5-12 8.5z" fill="none" stroke="#f6c945" stroke-width="3.2" stroke-linejoin="round"/></svg>`;
   const nrow = (cls, tile, title, sub, tag, go) => `<button class="nrow ${cls}" ${on(go)}><span class="xtile">${tile}</span><span class="xtxt"><strong>${title}</strong><small>${sub}</small>${tag ? `<em>${tag}</em>` : ''}</span></button>`;
-  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join();
+  const noticeKey = () => giftsDue().map(giftId).join() + '|' + newsDue().map(n => n.id).join() + '|' + (tour.data && bracketSeen(tour.data) ? 1 : 0);
   function noticeBox() {
     loadGifts();
     const n = giftsDue().length, rows = [];
@@ -1621,6 +1631,7 @@
     loadTourney();
     const t = tour.data; if (!t) return '';
     if (t.status === 'done' && t.ended_at && Date.now() - Date.parse(t.ended_at) > 3 * 864e5) return ''; // three days after it ends, the row goes
+    if (t.status === 'done' && bracketSeen(t)) return ''; // or as soon as the final bracket has been looked at
     const me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me);
     const live = tourMine(t).find(m => m.game && !m.w);
     let tile, sub, tag;
@@ -1770,6 +1781,7 @@
     const t = tour.data, me = ACCT.uid();
     const back = signedIn() ? '' : `<button class="link back" ${on(() => setPage(null))}>← Back to home</button>`;
     if (!t) { $('#app').innerHTML = `<div class="lobby library tourney">${back}<h1 class="logo">Motley52</h1><div class="tag">Christmas Tournament</div><p class="muted">${ACCT.enabled ? 'Loading the tournament…' : 'The tournament needs accounts, which are not set up here.'}</p></div>`; withNav(); return; }
+    sawBracket(t);
     const inIt = !!me && t.entries.some(e => e.id === me), days = Math.round(t.match_hours / 24);
     const rules = `<div class="box trules"><p><b>${t.size} players, double elimination.</b> Lose once and you drop to the losers bracket. Lose twice and you are out.</p>
       <p><b>Every match is a Classic game with a Christmas touch</b>: ${E.DATA.SKINS.xmas.only.map(id => E.BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1')} join the deck, and ${Object.keys(E.DATA.SKINS.xmas.players).length} of the regular Players show up in their Christmas clothes. Your 5 Players are dealt at random.</p>
@@ -5464,7 +5476,7 @@
   const yearAnimal = y => YEAR_ANIMALS[(((y - 2020) % 12) + 12) % 12];
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   // this year and month, Central time (the boards clear at midnight Central)
-  function boardNow() { const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number); return { y, m }; }
+  function boardNow() { const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).split('-').map(Number); return { y, m, d }; }
   const MONTH_TROPHIES_FROM = 2027 * 12 + 1; // January 2027: the first month with a trophy
   function trophyIcon(kind, place) {
     const k = TROPHIES[kind], m = PLACE[place - 1];
@@ -5781,26 +5793,27 @@
   }
   // the leaderboard table: in a sheet (sheet = true, reg = son) or on the Ranks tab (reg = on)
   // The month and year boards (Dec 18): a toggle between them, and what the top of the board is playing for
+  const lbSet = (d, sheet) => v => { store.set('pkm-lbscope', v); sheet ? showLeaderboard(d) : render(); };
   function lbToggle(d, reg, sheet) {
     if (!d.month) return '';
-    const sc = lbScope(), set = v => { store.set('pkm-lbscope', v); sheet ? showLeaderboard(d) : render(); };
+    const sc = lbScope(), set = lbSet(d, sheet);
     return `<div class="subtabs two lbscope" role="tablist" aria-label="Which leaderboard">${[['month', 'This month'], ['year', 'This year']].map(([k, l]) =>
       `<button class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => set(k))}>${l}</button>`).join('')}</div>`;
   }
-  function lbPrize(scope) {
-    const { y, m } = boardNow(), ico = (k, p) => `<span class="lbprz">${trophyIcon(k, p)}</span>`;
-    if (scope === 'month') {
-      const name = `${MONTHS[m - 1]} ${y}`, next = MONTHS[m % 12] + ' 1';
-      if (y * 12 + m < MONTH_TROPHIES_FROM) return `<p class="lbprize"><b>${name}.</b> Clears on ${next}. Monthly trophies start in January: the top player of each month wins its star sign trophy.</p>`;
-      const k = MONTH_SIGNS[m - 1];
-      return `<p class="lbprize">${ico(k, 1)}<span><b>${name}.</b> The top player wins the ${TROPHIES[k].name} trophy. Clears on ${next}.</span></p>`;
-    }
-    const a = yearAnimal(y);
-    return `<p class="lbprize">${[1, 2, 3].map(p => ico(a, p)).join('')}<span><b>${y}, Year of the ${cap(a)}.</b> The top three win gold, silver and bronze ${cap(a)} trophies. Clears on January 1.</span></p>`;
+  // What both boards are being played for, always on show above them (Ruston, Dec 23): this month's star sign trophy and the
+  // year's animal in gold, silver and bronze, how each is won and how long is left. The row of the board on show is lit; tap
+  // the other to switch. Before the first monthly trophy (January 2027) the month's row shows the one that is coming.
+  function lbPrizes(scope, reg, set) {
+    const { y, m, d } = boardNow(), a = yearAnimal(y), soon = y * 12 + m < MONTH_TROPHIES_FROM, k = MONTH_SIGNS[soon ? 0 : m - 1];
+    const left = end => { const n = Math.round((end - Date.UTC(y, m - 1, d)) / 864e5); return n === 1 ? 'last day' : `${n} days left`; };
+    const row = (key, icons, title, how, when) => `<button class="lbpz ${scope === key ? 'on' : ''}" ${reg(() => set(key))}><span class="lbpi">${icons}</span><span class="lbpt"><b>${title}</b><span>${how}</span><small>${when}</small></span></button>`;
+    return `<div class="lbpzs"><h4>🏆 Trophies up for grabs</h4>${row('month', trophyIcon(k, 1), soon ? 'January: Capricorn' : `${MONTHS[m - 1]}: ${TROPHIES[k].name}`,
+      soon ? 'The first monthly trophy. January\'s top player wins it.' : 'The top player this month wins it.', soon ? 'Starts January 1. A new sign every month' : `${left(Date.UTC(y, m, 1))} · a new sign every month`)}
+      ${row('year', [1, 2, 3].map(n => trophyIcon(a, n)).join(''), `${y}: Year of the ${cap(a)}`, 'The top three this year win gold, silver and bronze.', `${left(Date.UTC(y + 1, 0, 1))} · a new animal every year`)}</div>`;
   }
   function lbBody(d, reg, sheet) {
     const me = ACCT.uid(), scope = d.month ? lbScope() : 'year', rows = (scope === 'month' ? d.month : d.year) || [];
-    const top = d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '';
+    const top = d.month ? lbPrizes(scope, reg, lbSet(d, sheet)) + lbToggle(d, reg, sheet) : '';
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
     // the player's trophies, small, after their name: tap or hover one to read how it was won
