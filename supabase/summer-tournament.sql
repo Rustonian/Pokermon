@@ -1,5 +1,5 @@
--- Database update for the two yearly tournaments, summer and Christmas (section 53 of schema.sql). Run it after keepsakes-public (build 338), before the site goes out.
--- Made by: python3 tools/schema-diff.py origin/sci-fi-deck
+-- Database update for the two yearly tournaments, summer and Christmas (section 53 of schema.sql). Run it on top of build 340 (tavern-fade), before the site goes out.
+-- Made by: python3 tools/schema-diff.py origin/tavern-fade
 
 -- every save must move the version up by exactly one. An open challenge (section 8) can only
 -- turn into a game, and only the challenged player can make that happen.
