@@ -71,7 +71,7 @@ function invariants(st, where) {
     for (const c of Object.values(P.chars)) cards.push(...c.energy);
   }
   for (const pd of st.pending) if (pd.type === 'crystal') cards.push(...pd.cards);
-  ok(cards.length === 54 && new Set(cards.map(c => c.id)).size === 54, where, `playing cards: ${cards.length} found, ${new Set(cards.map(c => c.id)).size} different (should be 54)`);
+  ok(cards.length === 52 && !cards.some(c => c.r === 'JK') && new Set(cards.map(c => c.id)).size === 52, where, `playing cards: ${cards.length} found, ${new Set(cards.map(c => c.id)).size} different (should be 52, no Jokers)`);
   ok(acts.length === ACT_TOTAL && new Set(acts.map(c => c.id)).size === ACT_TOTAL, where, `Activity cards: ${acts.length} found (should be ${ACT_TOTAL})`);
   st.players.forEach((P, p) => {
     const spots = [P.arena, ...P.bench, ...P.ko].filter(Boolean);
@@ -114,7 +114,8 @@ function randomMove(st, p, rng) {
     () => ({ type: 'attach', iid: pick(mine), cardId: card() }),
     () => ({ type: 'attach', iid: pick(mine), cardId: 'c999' }),
     () => ({ type: 'heal', iid: pick(mine), cardId: card() }),
-    () => ({ type: 'heartDraw', cardIds: [card(), card(), card()] }),
+    () => ({ type: 'heartDraw', cardIds: [card(), card(), card(), card()].slice(0, 2 + Math.floor(rng() * 3)) }),
+    () => { const t = pick(E.trades(P.hand)); return { type: 'heartDraw', cardIds: t ? t.cards.map(c => c.id) : [card()] }; },
     () => ({ type: 'retreat', to: pick(P.bench), cardIds: P.arena ? P.chars[P.arena].energy.slice(0, Math.floor(rng() * 3)).map(c => c.id) : [] }),
     () => ({ type: 'teleportIn', iid: pick(mine) }),
     () => ({ type: 'attack', idx: Math.floor(rng() * 3), mimicIdx: Math.floor(rng() * 2), target: pick(theirs) }),
@@ -1063,6 +1064,32 @@ rules();
   { const g = set('rookie_cadet', 'emperor', { on: 'KD', rng: () => 0.1 }); g.hit(0); ok(g.A.status.train === 2, T, 'Training did not start'); g.foe({ type: 'draw' }); g.foe({ type: 'endTurn' }); g.act({ type: 'draw' }); const was = g.F.dmg; g.hit(1); ok(g.F.dmg - was === 70 && !g.A.status.train, T, `Training and Lucky Shot did ${g.F.dmg - was}, not 70`); }
   { const g = set('cantina_owner', 'emperor', { on: 'KH KD' }); does('Bar Fight, one heart', g, 1, 40); ok(g.A.dmg === 0 && g.fb.every(c => c.dmg === 20) && g.b.every(c => !c.dmg), T, 'Bar Fight splash'); }
   { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_cantina_owner'; ok(E.retreatCost(g.P, g.A) === 2, T, 'On the House'); }
+  // ----- the draw trade: a poker hand from your hand for new cards, once per turn, nothing wild -----
+  { const P = 'draw trade', of = t => { const x = E.tradeOf(K(t)); return x ? x.key + x.draw : null; };
+    for (const [t, want] of [['5S 5D', 'pair1'], ['5S 6D 7C', 'run1'], ['QS KD AC', 'run1'], ['AS 2D 3C', 'run1'], ['KS AD 2C', null], ['2S 9S KS', 'flush1'], ['2H 9H KH', 'flush1'], ['5S 5D 5C', 'trips2'], ['5S 6S 7S', 'sflush2'],
+      ['5S 5D 5C 5H', 'quads3'], ['2S 9S KH', null], ['5S 6S 7H', 'run1'], ['5S 6D', null], ['5H 9S', null], ['5S 5D 9C', null], ['5S 5D 9C 9D', null], ['4S 5S 6S 7S', null], ['5S', null], ['JK 5D', null], ['5S 6S JK', null], ['10S 10D JK', null], ['', null]])
+      ok(of(t) === want, P, `${t || 'no cards'} reads as ${of(t)}, not ${want}`);
+    { const c = K('5S')[0]; ok(!E.tradeOf([c, c]) && !E.tradeOf([c, undefined]) && !E.tradeOf(null), P, 'the same card twice, or a missing card, makes a hand'); }
+    ok(!E.hasDrawSet(K('2S 4D 9H KC')) && !E.hasDrawSet(K('2H 4H 9S KS')) && E.hasDrawSet(K('2S 4D 9H 4C')), P, 'hasDrawSet() is wrong');
+    for (const [t, n] of [['5S 5D', 1], ['5S 6S 7S', 2], ['5S 5D 5C 5H', 3]]) for (const teams of [undefined, 'wild']) {
+      const st = E.newGame(['A', 'B'], seeded(9), { teams }); st.phase = 'play'; st.turn = 0; st.turnNo = 3; st.players.forEach(X => { X.arena = X.bench.shift(); });
+      st.t = { drawn: true, playUsed: false, extraAttach: 0, heartDraw: false, notes: [] };
+      const A = st.players[0], hand = K(t), rest = K('2C 9D'), was = st.discard.length, deck = st.deck.length; A.hand = hand.concat(rest);
+      ok(!!E.apply(st, 0, { type: 'heartDraw', cardIds: rest.map(c => c.id) }, seeded(1)) && !st.t.heartDraw && A.hand.length === hand.length + 2, P, 'cards that make no hand were taken');
+      const err = E.apply(st, 0, { type: 'heartDraw', cardIds: hand.map(c => c.id) }, seeded(1));
+      ok(!err && A.hand.length === 2 + n && st.deck.length === deck - n && st.discard.length === was + hand.length, P, `${t}: ${err || A.hand.length - 2 + ' drawn, not ' + n}`);
+      A.hand.push(...K('8S 8D')); ok(!!E.apply(st, 0, { type: 'heartDraw', cardIds: A.hand.slice(-2).map(c => c.id) }, seeded(1)), P, 'a second trade in one turn was allowed');
+    }
+  }
+  // a game dealt before the Jokers left (54 cards) still plays to the end, and a Joker is never part of a trade
+  for (let s = 1; s <= 40; s++) {
+    const rng = seeded(7000 + s); Math.random = rng; const st = E.newGame(['A', 'B'], rng, { space: s % 2 === 0 });
+    st.deck.unshift({ id: 'c52', r: 'JK', s: 'J' }, { id: 'c53', r: 'JK', s: 'J' }); for (let i = st.deck.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [st.deck[i], st.deck[j]] = [st.deck[j], st.deck[i]]; }
+    let bad = null;
+    for (let i = 0; i < 4000 && st.phase !== 'over' && !bad; i++) { const p = whoMoves(st), a = AI.next(st, p); if (a.type === 'heartDraw' && a.cardIds.some(id => id === 'c52' || id === 'c53')) bad = 'a Joker was traded in'; else bad = E.apply(st, p, a, rng); }
+    ok(!bad && st.phase === 'over', 'old 54-card game ' + s, bad || 'did not finish');
+  }
+  Math.random = realRandom;
   // ----- the poker hand rule, every deck: the best hand attached adds to an attack that does damage. Pair 20, run of 3 20, three of a kind 30, suited run 30, four of a kind 40 -----
   E.setPoker(true);
   { const P = 'poker hand rule';
