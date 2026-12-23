@@ -2292,3 +2292,5 @@ html[data-theme="felt"][data-felt="space"]:has(.lobby.tavern), [data-theme="felt
 html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
 .decktabs .opt small, .bdecks .opt small { display: block; font-weight: 600; }
 .tros.decksh .tro { font-size: 58px; }
+.favrow.favdeck { margin-top: 6px; } .favdeck > img.emo { flex: none; width: 34px; height: 34px; vertical-align: 0; }
+.favdecks .opt img.emo { display: block; width: 72px; height: 72px; margin: 2px auto 8px; }

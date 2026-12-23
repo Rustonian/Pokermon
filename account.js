@@ -298,6 +298,13 @@
     if (error) fail(/fav_beer/i.test(error.message || '') ? 'Favorites are not open yet. Try again later.' : error);
     loadSeq++; A.profile = data; changed();
   };
+  // the player's favorite deck (section 1 of schema.sql): the one their challenges start on
+  A.setFavDeck = async deck => {
+    if (!A.uid()) fail('Sign in first.');
+    const { data, error } = await sb.from('profiles').update({ fav_deck: deck }).eq('id', A.user.id).select().single();
+    if (error) fail(/fav_deck/i.test(error.message || '') ? 'Favorite decks are not open yet. Try again later.' : error);
+    loadSeq++; A.profile = data; changed();
+  };
   // Notifications (push.js, section 12 of schema.sql, supabase/functions/turn-push).
   // the public half of the key this game signs its notifications with; asked for once per device
   A.pushKey = async () => {
