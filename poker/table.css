@@ -1,0 +1,48 @@
+/* Motley Poker: only what the duel screen (../style.css) doesn't have */
+.topbar .who { display: block; } .topbar .who b { display: block; } .who small { display: block; font-size: 12px; font-weight: 700; }
+.vs .potn { display: block; font: 900 24px/1 var(--display); color: var(--gold); }
+.vs { min-width: 46px; }
+.foes { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 5px; }
+.foes .foe { position: relative; border-radius: 10px; padding: 5px 3px; background: #0000002e; border: 2px solid transparent; }
+.foe.on { border-color: var(--gold); }
+.foe .fn { display: block; font-weight: 800; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
+.foe .fs { display: flex; justify-content: space-between; font-size: 10.5px; letter-spacing: -.2px; color: var(--dim); padding: 0 3px 4px; white-space: nowrap; }
+.foe .fc { display: flex; gap: 3px; justify-content: center; align-items: flex-start; }
+.foe .pc.small { width: 66px; min-width: 0; } .foe .fc > .pc.small + .pc.small { width: 44px; } .foe .fc > .pc.small + .pc.small .nm { font-size: 8px; letter-spacing: -.3px; } .foe .fc > .pc.small + .pc.small .hptxt { font-size: 9px; }
+.foe .pc.small .nm { min-height: 22px; display: grid; place-content: center; }
+.foe .pc.small .en.mini { flex-wrap: wrap; }
+.gone .fc, .gone .arena-row { opacity: .32; }
+.stamp { position: absolute; left: 0; right: 0; top: 55%; text-align: center; font: 900 18px var(--display); color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; pointer-events: none; z-index: 3; }
+[data-theme="felt"] .pc.fdown { --cc: #0000; cursor: default; background: repeating-linear-gradient(45deg, #3b2f7a, #3b2f7a 5px, #2c2360 5px, #2c2360 10px); border-color: #f3efe6; display: flex; flex-direction: column; justify-content: flex-end; }
+.foe .fc > .pc.small.fdown { width: 44px; min-height: 66px; } .foe .fc.two > .pc.small.fdown { width: 48px; }
+.side { position: relative; }
+.clock { height: 6px; border-radius: 3px; background: #0000005c; overflow: hidden; margin: 0 0 7px; } .clock i { display: block; height: 100%; width: 100%; background: var(--gold); } .clock.hot i { background: var(--red); }
+.turnbox .clock { margin: 14px 0 0; }
+.turnbox .two { display: flex; gap: 8px; margin: 12px 0 4px; text-align: left; } .turnbox .two .pc.big { flex: 1 1 0; width: auto; min-width: 0; padding: 9px 6px 8px; margin: 0; font: 400 15px/1.35 var(--font); color: var(--card-fg); -webkit-background-clip: border-box; background-clip: border-box; }
+.turnbox { max-height: 94dvh; overflow-y: auto; padding: 18px 14px; } .turnbox > .big { font-size: 28px; }
+.evbox { max-height: 80dvh; overflow-y: auto; }
+.prompt .row { margin-top: 8px; } .prompt .btn { margin-top: 0; }
+.benchnote { font-size: 10px; color: var(--dim); width: 100%; }
+.seg { display: flex; gap: 6px; margin: 8px 0 14px; } .seg .btn { margin: 0; }
+.lobby ul { padding-left: 20px; margin: 6px 0; } .lobby li, .sheet-panel li { margin: 5px 0; } .sheet-panel ul { padding-left: 20px; font-size: 14px; }
+.coinfly { position: fixed; inset: 0; z-index: 18; pointer-events: none; overflow: hidden; } .flycoin { position: absolute; left: 0; top: 0; width: 30px; height: 30px; font-size: 30px; line-height: 30px; filter: drop-shadow(0 3px 3px #0008); will-change: transform; } .flycoin img { display: block; width: 30px !important; height: 30px !important; vertical-align: 0 !important; }
+.potn, [data-wallet] { display: inline-block; } .vs .potn { display: block; }
+
+/* the reveal, table talk, the short strip, aiming a tomato, the tally */
+[data-seat] { position: relative; } .topbar .who { cursor: pointer; }
+.call { position: absolute; left: 50%; top: 50%; z-index: 6; padding: 5px 14px; border-radius: 10px; font: 900 19px/1.1 var(--display); background: var(--gold); color: var(--on-gold); border: 2px solid #fff2c4; box-shadow: 0 5px 14px #000a; transform: translate(-50%, -50%) rotate(-5deg); pointer-events: none; } .call.no { background: #2b2b33; color: #e6e2ea; border-color: #8a8794; } .call.new { animation: callflip .32s ease-out; }
+@keyframes callflip { from { transform: translate(-50%, -50%) rotateY(90deg) scale(1.5); } to { transform: translate(-50%, -50%) rotate(-5deg); } }
+.bub { position: absolute; left: 2px; right: 2px; top: 38px; z-index: 7; background: #fbf8f1; color: #1e1e1e; border-radius: 12px; padding: 7px 9px; font: 600 12px/1.25 var(--font); box-shadow: 0 4px 12px #0009; overflow-wrap: anywhere; pointer-events: none; animation: pop .18s ease-out; } .bub::before { content: ''; position: absolute; top: -7px; left: 16px; border: 7px solid transparent; border-top: 0; border-bottom-color: #fbf8f1; } .bub.me { top: 56px; right: auto; width: max-content; max-width: 62vw; z-index: 12; }
+.logstrip.strip { display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--gold); background: #00000066; color: var(--text); min-height: 74px; cursor: pointer; animation: pop .16s ease-out; } .strip .si { font-size: 34px; flex: none; } .strip small { display: block; font-size: 11px; color: var(--dim); } .strip b { font-size: 15px; } .strip > div > b { display: block; color: var(--gold); line-height: 1.15; } .strip em { font-style: normal; font-size: 13px; }
+.aim { outline: 3px dashed #ff6b4a; outline-offset: -1px; cursor: crosshair; } .foe.gone.aim { outline: none; } .tombtn.aiming { border-color: #ff6b4a !important; box-shadow: 0 0 10px #ff6b4a; }
+.tally { margin: 10px 0 4px; } .tally th:nth-child(n+2), .tally td:nth-child(n+2) { text-align: right; width: 78px; } .lb.tally td:first-child { width: auto; color: inherit; text-align: left; font-weight: 700; } .lb.tally th { text-transform: none; letter-spacing: 0; } .tally .up { color: #8dffb5; } .tally .dn { color: #ff9c9c; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; } .quick .btn { width: auto; margin: 0; padding: 9px 12px; font-size: 13px; }
+.side.mine.gone .bench { opacity: .6; }
+.topbar .call { left: auto; right: -4px; transform: translate(0, -50%) rotate(-5deg); } .topbar .call.new { animation: pop .3s ease-out; }
+
+/* online */
+.chairs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0; } .chair { border: 1.5px solid var(--gold); border-radius: 10px; padding: 10px 6px; font-weight: 700; font-size: 14px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chair.none { border: 1.5px dashed var(--line, #ffffff44); color: var(--dim); font-weight: 400; } .chair.me { background: #ffffff14; }
+[data-count] { font-weight: 800; color: var(--gold); } .board.bare .side.opp, .board.bare .deckpile { display: none; }
+body.sending .actions, body.sending .hand, body.sending .prompt .btn, body.sending #overlay .btn { pointer-events: none; } body.sending .actions button { opacity: .7; }
+.foes.four { grid-template-columns: 1fr 1fr; }
+.cpanel .quick { flex: none; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0 8px; scrollbar-width: none; } .cpanel .quick .btn { flex: none; white-space: nowrap; }

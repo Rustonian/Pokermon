@@ -40,7 +40,7 @@ Deno.serve(async req => {
   if (!/^[0-9a-f-]{36}$/i.test(game)) return json({ error: 'which game?' }, 400);
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const { data: row } = await admin.from('games').select('id, host, guest, host_name, guest_name, status').eq('id', game).maybeSingle();
+  const { data: row } = await admin.from('games').select('id, host, guest, host_name, guest_name, status, space:state->space').eq('id', game).maybeSingle();
   if (!row || (row.host !== me && row.guest !== me) || !row.guest) return json({ error: 'not your game' }, 403);
   if (row.status !== 'active') return json({ sent: false, why: 'over' });
   const seat = row.host === me ? 0 : 1;
@@ -62,7 +62,10 @@ Deno.serve(async req => {
   const { data: got, error: claimErr } = await claim;
   if (claimErr || !got || !got.length) return json({ sent: false, why: 'limit' });
 
-  const payload = JSON.stringify({ k: 'tomato', t: `${myName} hurled a tomato at thee! 🍅`, b: 'Splat. Thy Arena Player is dripping. Return fire?', g: row.id, f: myName });
+  // a game dealt from the Space Bar deck fires homing missiles instead (still k: 'tomato', so every installed service worker knows it)
+  const payload = JSON.stringify(row.space === true
+    ? { k: 'tomato', m: 1, t: `${myName} fired a homing missile at you! 🚀`, b: 'Direct hit. Your Arena Player is smoking. Return fire?', g: row.id, f: myName }
+    : { k: 'tomato', t: `${myName} hurled a tomato at thee! 🍅`, b: 'Splat. Thy Arena Player is dripping. Return fire?', g: row.id, f: myName });
   const options = {
     TTL: 3600, urgency: 'normal', // a tomato more than an hour old isn't funny any more
     vapidDetails: { subject: Deno.env.get('PUSH_CONTACT') || 'mailto:duel@motley52.com', publicKey: keys.pub, privateKey: keys.priv },

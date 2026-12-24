@@ -202,3 +202,13 @@ is section 27 of `schema.sql` (`tourney_mail_due`, `tourney_mails`). Only 8 AM t
   deployed ones, the Regulars stop moving in games (everything else carries on) until the redeploy.
 - **Pause them:** `select cron.unschedule('tavern-keeper');` (run section 19 again to restart).
 - **Retire one:** delete its row from `regulars` and its line from `regulars.ts`; its account can stay.
+
+## Motley Poker tables (section 38, function poker-table)
+
+Open to everyone once these are done (Ruston, Dec 21). In this order:
+1. Run `motley-poker.sql` (what section 38 adds on top of `poker-balance.sql`, so run that one first; made by `tools/schema-diff.py`).
+2. The screens (`/poker/` and the Tavern row) come with the site files. `node tools/sync-poker.js` after the rules are pushed, then deploy `poker-table` with JWT verification off. No secrets to set: the
+   minute knock uses the same Vault secret `keeper_key` as tavern-keeper.
+3. Merge the branch: the screens show as soon as the site updates. To close it again to all but testers: `update public.features set open = false where name = 'motley_poker';`
+- Redeploy it whenever data.js, engine.js, ai.js or poker/poker.js changes.
+- Tests: `sh tools/poker-server-test.sh` (needs deno) and `supabase/functions/poker-table/dbtest.ts` (needs a scratch Postgres).

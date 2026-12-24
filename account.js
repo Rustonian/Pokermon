@@ -157,9 +157,18 @@
     if (error) fail(error);
     return data; // 'recorded' | 'repeat' (saved, not the first game they started that day) | 'pending' | 'disputed' | 'unranked'
   };
-  A.leaderboard = async () => {
-    const { data, error } = await sb.from('leaderboard').select() // every column: crest is there once the database has it
-      .order('wins', { ascending: false }).order('losses', { ascending: true }).order('username', { ascending: true }).limit(100);
+  // this year's board ('year', the leaderboard view) or this month's ('month', leaderboard_month). Ties: fewer losses, then
+  // whoever reached their win total first (reached), then the name. Before the database has the monthly boards (Dec 18),
+  // the month fails and the year falls back to the old order.
+  A.leaderboard = async scope => {
+    const q = full => {
+      let r = sb.from(scope === 'month' ? 'leaderboard_month' : 'leaderboard').select() // every column: crest is there once the database has it
+        .order('wins', { ascending: false }).order('losses', { ascending: true });
+      if (full) r = r.order('reached', { ascending: true, nullsFirst: false });
+      return r.order('username', { ascending: true }).limit(100);
+    };
+    let { data, error } = await q(true);
+    if (error && scope !== 'month') ({ data, error } = await q(false));
     if (error) fail(error);
     return data || [];
   };
@@ -170,10 +179,14 @@
   const ARC_TROPHY = { trebuchet: ['zombie', 'Trebuchet of the Dead'], pizza: ['beer', 'Pizza Tavern'], labyrinth: ['minotaur', 'Magic Labyrinth'] };
   A.boardTrophies = async () => {
     const out = {}, add = (id, y) => (out[id] = out[id] || []).push(y);
-    const [t, a] = await Promise.all([
+    const [t, a, b, k] = await Promise.all([
       sb.from('trophies').select('user_id, kind, place, earned_at, tourneys(name)').order('earned_at', { ascending: false }).order('place', { ascending: true }),
-      A.uid && A.uid() ? sb.rpc('arcade_state') : Promise.resolve({ data: null })]);
+      A.uid && A.uid() ? sb.rpc('arcade_state') : Promise.resolve({ data: null }),
+      sb.from('board_trophies').select('user_id, kind, place, period, earned_at').order('period', { ascending: false }).order('place', { ascending: true }),
+      sb.from('keepsakes').select('user_id, kind, earned_at, tourneys(name)').order('earned_at', { ascending: false })]);
+    if (!b.error) for (const y of b.data || []) add(y.user_id, { kind: y.kind, place: y.place, board: y.period, at: y.earned_at }); // the leaderboard's (Dec 18)
     if (!t.error) for (const y of t.data || []) add(y.user_id, { kind: y.kind, place: y.place, name: y.tourneys && y.tourneys.name, at: y.earned_at });
+    if (!k.error) for (const y of k.data || []) add(y.user_id, { kind: y.kind, place: 1, thanks: true, name: y.tourneys && y.tourneys.name, at: y.earned_at }); // the lump of coal
     const top = !a.error && a.data && a.data.top;
     if (top) {
       const held = [];
@@ -191,6 +204,11 @@
     if (error) fail(error);
     return data || null;
   };
+  // what this account has unwrapped and read, { key: place } (gifts_seen, section 50 of schema.sql)
+  // shop items this player was given (not bought): each one is a gift to unwrap (showFeltGift)
+  A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item, got_at').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => ({ item: r.item, at: r.got_at })); };
+  A.giftsSeen = async () => { const { data, error } = await sb.from('gifts_seen').select('gift, place').eq('user_id', A.uid()); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.gift, r.place])); };
+  A.giftSeen = async (gift, place) => { const { error } = await sb.from('gifts_seen').upsert({ user_id: A.uid(), gift, place }); if (error) fail(error); };
   A.history = async id => {
     const { data, error } = await sb.from('match_list').select('game_id, played_at, turns, winner, loser, winner_name, loser_name')
       .or(`winner.eq.${id},loser.eq.${id}`).order('played_at', { ascending: false }).limit(50);
@@ -209,7 +227,7 @@
   };
 
   // Saved games: a game between two signed-in players lives in the database (see section 7 of schema.sql).
-  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch';
+  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, deck, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch';
   A.gameCreate = async (code, name, teams) => {
     const { data, error } = await sb.from('games').insert({ code, host_name: name, teams }).select().single();
     if (error) { const e = new Error(friendly(error)); e.dup = error.code === '23505'; throw e; }
@@ -267,7 +285,7 @@
   A.gameDelete = async id => { const { error } = await sb.from('games').delete().eq('id', id); if (error) fail(error); };
   // Challenges (section 8 of schema.sql): challenge another player to a game; they accept or decline.
   // Declining or withdrawing a challenge is gameDelete.
-  A.challenge = async (opponentId, teams) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams }); if (error) fail(error); return data; };
+  A.challenge = async (opponentId, teams, deck) => { const { data, error } = await sb.rpc('challenge', { p_opponent: opponentId, p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
   // tell the challenged player by email (supabase/functions/challenge-email). Best effort: a challenge still works without it.
   A.challengeEmail = id => { try { if (sb && id) sb.functions.invoke('challenge-email', { body: { game: id } }).catch(() => { }); } catch (e) { } };
   // the player's own switch for emails from the game (challenges)
@@ -284,6 +302,14 @@
     if (error) fail(/fav_beer/i.test(error.message || '') ? 'Favorites are not open yet. Try again later.' : error);
     loadSeq++; A.profile = data; changed();
   };
+  // the trophies a player shows on the leaderboard once they have more than fit: up to TRO_MAX keys (troKey in app.js); the database allows nine
+  A.setLbTrophies = async keys => {
+    if (!A.uid()) fail('Sign in first.');
+    const { data, error } = await sb.from('profiles').update({ lb_trophies: keys }).eq('id', A.user.id).select().single();
+    if (error) fail(error);
+    loadSeq++; A.profile = data;
+  };
+  A.lbPicks = async () => { const { data, error } = await sb.from('profiles').select('id, lb_trophies').not('lb_trophies', 'is', null); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.id, r.lb_trophies])); };
   // Notifications (push.js, section 12 of schema.sql, supabase/functions/turn-push).
   // the public half of the key this game signs its notifications with; asked for once per device
   A.pushKey = async () => {
@@ -314,6 +340,13 @@
   A.tourneyWatch = async (slug, match) => { const { data, error } = await sb.rpc('tourney_watch', { p_slug: slug, p_match: match }); if (error) fail(/tourney_watch/i.test(error.message || '') ? 'Watching matches is not open yet. Try again later.' : error); return data || null; };
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
   A.tourneyLeave = async slug => { const { error } = await sb.rpc('tourney_leave', { p_slug: slug }); if (error) fail(error); };
+  // Motley Poker (section 38 of schema.sql, a hidden feature): the open tables, and opening one. The table itself is the page /poker/
+  A.pokerList = async () => { const { data, error } = await sb.rpc('poker_list'); if (error) fail(error); return data || []; };
+  A.pokerOpen = async (size, regulars) => {
+    const { data, error } = await sb.functions.invoke('poker-table', { body: { act: 'open', size, regulars } });
+    if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (e) { } throw new Error(m || "Can't reach the server. Check your connection."); }
+    return data;
+  };
   A.tourneySweep = async () => { const { data, error } = await sb.rpc('tourney_sweep'); if (error) fail(error); return data || 0; };
 
   // Playtest feedback: anyone can send a note, signed in or not. Only admins can read them (A.adminFeedback).
@@ -348,10 +381,11 @@
   A.tavern = async () => {
     // messages, beer orders, Arcade high scores and the Tavern Keeper's word on the tournament (Dec 16); older win, badge and gauntlet lines are left out.
     // Messages are asked for on their own, so a run of drink orders can't crowd them out
-    const get = (kinds, n) => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').in('kind', kinds).order('id', { ascending: false }).limit(n);
-    const [a, b, c] = await Promise.all([get(['say'], 100), get(['score', 'keeper'], 100), get(['beer'], 60)]); // drink orders: the app shows the last 10 minutes
-    if (a.error || b.error || c.error) fail(a.error || b.error || c.error);
-    return (a.data || []).concat(b.data || [], c.data || []).sort((x, y) => x.id - y.id);
+    const all = () => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').order('id', { ascending: false }), get = (kinds, n) => all().in('kind', kinds).limit(n);
+    const [a, b, c, d] = await Promise.all([get(['say'], 100), get(['score', 'keeper'], 100), get(['beer'], 60), all().eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
+    if (a.error || b.error || c.error || d.error) fail(a.error || b.error || c.error || d.error);
+    const rows = (a.data || []).concat(b.data || [], c.data || []), have = new Set(rows.map(r => r.id));
+    return rows.concat((d.data || []).filter(r => !have.has(r.id))).sort((x, y) => x.id - y.id);
   };
   // messages that @mention me, newer than one this device has seen, for the red bubble on the Tavern tab (newest first,
   // at most 30). With no id: just the newest message of all, to start counting from
@@ -412,6 +446,7 @@
     if (error) fail(error);
   };
   A.tavernMe = async () => { const { data, error } = await sb.rpc('tavern_me'); if (error) fail(error); return data || {}; };
+  A.tavernPin = async (id, on) => { const { error } = await sb.rpc('tavern_pin', { p_id: id, p_on: !!on }); if (error) fail(error); };
   A.tavernDelete = async id => { const { error } = await sb.rpc('tavern_delete', { p_id: id }); if (error) fail(error); };
   // reactions (sections 22 and 23 of schema.sql): like, dislike, heart, draught, laugh and smh on Tavern messages
   A.tavernReacts = async ids => {
@@ -424,7 +459,7 @@
   A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
   // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up, answer yes or no
   A.duels = async () => { const { data, error } = await sb.rpc('duel_board'); if (error) fail(error); return data || []; };
-  A.duelThrow = async teams => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams }); if (error) fail(error); return data; };
+  A.duelThrow = async (teams, deck) => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
   A.duelWithdraw = async id => { const { error } = await sb.rpc('duel_withdraw', { p_id: id }); if (error) fail(error); };
   A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
   A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };
@@ -473,8 +508,8 @@
   A.tavernFeed = (onAdd, onDrop, onReact) => {
     if (!sb) return null;
     const ch = sb.channel('tavern-feed-' + Math.random().toString(36).slice(2, 8))
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern' }, p => onAdd(p.new))
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tavern' }, p => onAdd(p.new)) // an answer: the line, then what it answers
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern' }, p => onAdd(p.new, true))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tavern' }, p => onAdd(p.new)) // an answer: the line, then what it answers. Or a pin going in or out
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'tavern' }, p => onDrop(p.old && p.old.id));
     if (onReact) ch
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tavern_reacts' }, p => onReact(true, p.new))

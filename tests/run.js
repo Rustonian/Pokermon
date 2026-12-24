@@ -37,6 +37,7 @@ function versions() {
   ok(vs.length > 0 && new Set(vs).size === 1, 'versions', 'index.html has mixed ?v= numbers: ' + [...new Set(vs)].join(', '));
   const emo = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var V = '(\d+)'/) || [])[1];
   ok(emo === vs[0], 'versions', `emoji.js V is ${emo}, index.html is ${vs[0]}`);
+  const pok = [...fs.readFileSync(path.join(ROOT, 'poker/index.html'), 'utf8').matchAll(/\?v=(\d+)/g)].map(m => m[1]); ok(pok.length && pok.every(x => x === vs[0]), 'versions', `poker/index.html is ${[...new Set(pok)].join(', ')}, index.html is ${vs[0]}`);
   let vj = null; try { vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8')).v; } catch (e) { }
   ok(String(vj) === vs[0], 'versions', `version.json is ${vj}, index.html is ${vs[0]}`);
   const map = JSON.parse((fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var MAP = (\{.*?\});/) || [0, '{}'])[1]);
@@ -71,7 +72,7 @@ function invariants(st, where) {
     for (const c of Object.values(P.chars)) cards.push(...c.energy);
   }
   for (const pd of st.pending) if (pd.type === 'crystal') cards.push(...pd.cards);
-  ok(cards.length === 54 && new Set(cards.map(c => c.id)).size === 54, where, `playing cards: ${cards.length} found, ${new Set(cards.map(c => c.id)).size} different (should be 54)`);
+  ok(cards.length === 52 && !cards.some(c => c.r === 'JK') && new Set(cards.map(c => c.id)).size === 52, where, `playing cards: ${cards.length} found, ${new Set(cards.map(c => c.id)).size} different (should be 52, no Jokers)`);
   ok(acts.length === ACT_TOTAL && new Set(acts.map(c => c.id)).size === ACT_TOTAL, where, `Activity cards: ${acts.length} found (should be ${ACT_TOTAL})`);
   st.players.forEach((P, p) => {
     const spots = [P.arena, ...P.bench, ...P.ko].filter(Boolean);
@@ -88,6 +89,7 @@ function invariants(st, where) {
     const v = E.viewFor(st, 1 - p), o = v.players[p];
     ok(o.hand.length === 0 && o.acts.length === 0 && !o.traps && v.deck.length === 0 && v.actDeck.length === 0, where, `seat ${1 - p} can see seat ${p}'s cards or the draw pile`);
     ok(Object.values(o.chars).every(c => !c.status.trap), where, `seat ${1 - p} can see a hidden Booby Trap`);
+    ok(!v.peek || v.peek.by === 1 - p, where, `seat ${1 - p} can see what the other player saw when they looked at a hand`);
     ok(v.log.every(l => l[0] !== '\u0001'), where, 'a private log line reached the other player');
   });
   if (st.phase === 'over') { ok(st.winner === 0 || st.winner === 1, where, 'finished game has no winner'); ok(!!st.sum, where, 'finished game has no summary for badges');
@@ -97,7 +99,7 @@ function invariants(st, where) {
 }
 
 function whoMoves(st) {
-  if (st.phase === 'draft') return st.draft.turn;
+  if (st.phase === 'draft') return E.toDraft(st, 0) ? 0 : 1;
   if (st.phase === 'setup') return st.players[0].ready ? 1 : 0;
   const pd = st.pending.find(x => x.type !== 'promote' || !st.players[x.of != null ? x.of : x.player].arena);
   return pd ? pd.player : st.turn;
@@ -113,13 +115,18 @@ function randomMove(st, p, rng) {
     () => ({ type: 'attach', iid: pick(mine), cardId: card() }),
     () => ({ type: 'attach', iid: pick(mine), cardId: 'c999' }),
     () => ({ type: 'heal', iid: pick(mine), cardId: card() }),
-    () => ({ type: 'heartDraw', cardIds: [card(), card(), card()] }),
+    () => ({ type: 'heartDraw', cardIds: [card(), card(), card(), card()].slice(0, 2 + Math.floor(rng() * 3)) }),
+    () => { const t = pick(E.trades(P.hand)); return { type: 'heartDraw', cardIds: t ? t.cards.map(c => c.id) : [card()] }; },
     () => ({ type: 'retreat', to: pick(P.bench), cardIds: P.arena ? P.chars[P.arena].energy.slice(0, Math.floor(rng() * 3)).map(c => c.id) : [] }),
     () => ({ type: 'teleportIn', iid: pick(mine) }),
     () => ({ type: 'attack', idx: Math.floor(rng() * 3), mimicIdx: Math.floor(rng() * 2), target: pick(theirs) }),
+    () => ({ type: 'attack', idx: Math.floor(rng() * 2), target: pick(theirs), target2: pick(O.bench), healIid: pick(mine) }),
+    () => ({ type: 'partners', from: pick(mine), to: pick(mine), cardId: (pick(mine.flatMap(i => P.chars[i].energy)) || { id: 'c999' }).id }),
+    () => ({ type: 'racket', cardId: rng() < 0.5 ? card() : null }),
     () => ({ type: 'activity', actId: act(), iid: pick(rng() < 0.5 ? mine : theirs), to: pick(P.bench), cardId: card(), cardIds: [card(), card()] }),
     () => ({ type: 'promote', iid: pick(rng() < 0.5 ? mine : theirs) }),
     () => ({ type: 'setupPick', iid: pick(mine) }), () => ({ type: 'draftPick', cid: st.draft && pick(st.draft.pool) }),
+    () => ({ type: 'draftTeam', cids: st.draft && [0, 1, 2].map(() => pick(st.draft.pool)).slice(0, rng() < 0.9 ? 3 : 2) }),
     () => ({ type: 'discardDown', cardIds: [card()] }), () => ({ type: 'crystalPick', cardId: card() }), () => ({ type: 'mapPick', cardId: card(), actK: 'potion' }),
   ];
   return pick(all)();
@@ -157,7 +164,8 @@ function playGame(tag, seed, opts, chaos, reload) {
   return st && st.phase === 'over' ? st.turnNo : null;
 }
 
-const MODES = [['Classic', {}], ['Pick 5', { teams: 'pick' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }]];
+const MODES = [['Classic', {}], ['Wild Hearts', { teams: 'wild' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }],
+  ['Space Bar', { space: true }], ['Space Bar Wild Hearts', { space: true, teams: 'wild' }], ['Space Bar Pick 3', { space: true, teams: 'pick3' }]];
 function batch(title, count, chaos, reload) {
   const t0 = Date.now(); let turns = 0, done = 0, seed = 1;
   for (const [name, opts] of MODES) for (let i = 0; i < count; i++) { const t = playGame(`${title} / ${name}`, seed++, opts, chaos, reload); if (t != null) { turns += t; done++; } }
@@ -172,6 +180,45 @@ function rules() {
     while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
     return { st, rng, p: st.turn };
   };
+  // Pick 3: both teams at once and hidden, the same Player on both sides, and the challenger's copy in its second color
+  for (const o of [{}, { space: true }, { xmas: true }]) for (const chal of [0, 1]) {
+    const W = 'rule: Pick 3', rng = seeded(7 + chal), st = E.newGame(['A', 'B'], rng, { teams: 'pick3', ...o }), pool = st.draft.pool.slice(); if (chal) st.chal = 1;
+    const t0 = pool.slice(0, 3), t1 = [pool[0], pool[4], pool[5]], go = (p, cids) => E.apply(st, p, { type: 'draftTeam', cids }, rng);
+    ok(E.drafting(st) === 2, W, 'both players should be choosing at the start');
+    for (const bad of [null, [], pool.slice(0, 2), pool.slice(0, 4), [pool[0], pool[0], pool[1]], [pool[0], pool[1], 'nobody']]) ok(!!go(1, bad), W, 'took a bad team: ' + JSON.stringify(bad));
+    ok(!go(1, t1) && E.drafting(st) === 0 && !!go(1, t0), W, 'seat 1 could not go first, or chose twice');
+    const seen = JSON.stringify(E.viewFor(st, 0)); ok(E.viewFor(st, 0).draft.picks[1] === true && !Object.keys(E.viewFor(st, 0).players[1].chars).length && !seen.includes(JSON.stringify(t1)), W, 'the other team can be seen before yours is in');
+    ok(!go(0, t0) && st.phase === 'setup' && E.drafting(st) === null, W, 'the game did not go on once both teams were in');
+    const c = [0, 1].map(p => st.players[p].chars['p' + p + '_' + pool[0]]);
+    ok(c.every(x => x && x.twin) && !!c[chal].alt && !c[1 - chal].alt, W, "the second color is not on the challenger's copy");
+    ok(E.def(c[chal]).icon !== E.def(c[1 - chal]).icon && E.def(c[chal]).icon.includes('\u{1F501}') && E.def(c[chal]).hp === E.def(c[1 - chal]).hp && E.shortName(c[0]) !== E.shortName(c[1]), W, 'the two copies cannot be told apart, or play differently');
+    ok(st.players.every(P => Object.values(P.chars).filter(x => x.twin || x.alt).length === 1), W, 'a Player only one side has was marked');
+  }
+  // every Player that can be dealt has a second color
+  {
+    const map = JSON.parse(/var MAP = (\{.*?\});/.exec(fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'))[1]), marks = Object.keys(map).filter(k => k.endsWith('\u{1F501}')).sort((a, b) => b.length - a.length);
+    for (const o of [{}, { space: true }, { xmas: true }]) for (const d of E.poolFor(o)) { let t = E.altIcon(d.icon).replace(/\ufe0f/g, ''); for (const k of marks) t = t.split(k).join(''); ok(!t, 'second colors', `${d.name} has no second color: add it to tools/alt-icons.py`); }
+  }
+  // drafts saved before Dec 20 still finish by taking turns, and a new game that asks for Pick 5 is dealt as Classic
+  for (const size of [5, 3]) {
+    const rng = seeded(size), st = E.newGame(['A', 'B'], rng, { teams: 'pick3' }); st.teams = size === 5 ? 'pick' : 'pick3'; st.size = size; st.draft = { pool: st.draft.pool, turn: 1, size };
+    let n = 0; while (st.phase === 'draft' && n++ < 20) { const p = whoMoves(st); ok(p === st.draft.turn && !E.apply(st, p, AI.next(st, p), rng), 'old drafts', 'a turn by turn draft got stuck'); }
+    ok(st.phase === 'setup' && n === size * 2 && st.players.every(P => Object.keys(P.chars).length === size), 'old drafts', 'a turn by turn draft did not finish');
+  }
+  { // a Bench power still counts after that Player has been in the Arena (the poker table once switched it off)
+    const id = E.DATA.PLAYERS.find(d => d.retreatAura).id, P = { bench: ['x'], chars: { x: { iid: 'x', cid: id, up: true, status: {}, energy: [] } } };
+    ok(E.benchSum(P, 'retreatAura') > 0, 'Bench powers', 'a Player who has been in the Arena lost their Bench power'); }
+  { const st = E.newGame(['A', 'B'], seeded(3), { teams: 'pick' }); ok(st.phase === 'setup' && st.teams === 'random' && st.size === 5, 'Pick 5', 'a new Pick 5 game is not dealt as Classic'); }
+  // Wild Hearts: an attached heart is the Player's own suit, for its pips, its discards and a suited run. In Classic it is not
+  for (const teams of ['wild', 'random']) {
+    const W = 'rule: Wild Hearts', wild = teams === 'wild', st = E.newGame(['A', 'B'], seeded(5), { teams }), all = st.players.flatMap(P => Object.values(P.chars));
+    ok(st.teams === teams && all.every(c => !!c.w === wild), W, 'the mode is not on every Player');
+    const c = all[0]; c.cid = 'wizard'; const card = (r, s) => ({ id: r + s, r, s });
+    c.energy = [card('8', 'H'), card('5', 'D'), card('9', 'S')]; let e = E.energyTotals(c);
+    ok(e.total === 22 && e.cls === (wild ? 13 : 5), W, `an 8 of hearts and a 5 of diamonds count as ${e.cls} diamonds`);
+    ok(E.payable(c, { discardClass: true }).length === (wild ? 2 : 1), W, 'hearts pay a class discard wrongly');
+    c.energy = [card('5', 'D'), card('6', 'H'), card('7', 'D')]; ok(E.handOf(c).run && E.handOf(c).sflush === wild, W, 'a heart in a suited run counts wrongly');
+  }
   // one retreat per turn: Retreat, the Mage's Teleport and a Teleport Scroll all share it
   {
     const { st, rng, p } = start(12); const P = st.players[p];
@@ -392,11 +439,11 @@ function badges(start) {
   { const x = pos('elf', 'elf'); E.apply(x.st, 1 - x.p, { type: 'forfeit' }, tails); ok(x.st.sum.seats[x.p].pk === 0 && x.st.sum.seats[1 - x.p].pk === 0, 'badge: Double Kill', 'a game with no knockouts has a kill count in the summary'); }
   // infection, poison and burn knockouts belong to the Player that gave them; the tick happens when the turn passes
   for (const k of ['infect', 'poison', 'burn']) {
-    const x = pos('demi_god', 'elf'); x.foe.status[k] = true; x.foe.status[k === 'infect' ? 'infectBy' : k + 'By'] = x.me.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+    const x = pos('pixie', 'elf'); x.foe.status[k] = true; x.foe.status[k === 'infect' ? 'infectBy' : k + 'By'] = x.me.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails);
     ok(!e && x.O.ko.includes(x.foe.iid) && pkOf(x, x.me) === 1, 'badge: Double Kill', `a ${k} knockout was not credited to the Player that gave it: ${e}`);
   }
-  { const x = pos('demi_god', 'elf'); x.foe.status.infect = true; x.foe.dmg = E.def(x.foe).hp - 10; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+  { const x = pos('pixie', 'elf'); x.foe.status.infect = true; x.foe.dmg = E.def(x.foe).hp - 10; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails);
     ok(x.O.ko.includes(x.foe.iid) && !x.T.pk && x.T.mk === 1, 'badge: Double Kill', 'an infection from before this change was credited to a Player, or lost its Bomb count'); }
   { const x = pos('poison_oak', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Rash') }, tails); ok(x.foe.status.poisonBy === x.me.iid, 'badge: Double Kill', 'Rash did not mark who poisoned the target'); }
   { const x = pos('zombie_barbarian', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Undead Infection') }, tails);
@@ -415,8 +462,8 @@ function badges(start) {
   { const x = pos('pirate_gang', 'minotaur'); x.foe.energy = []; E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Plunder') }, tails); ok(!x.T.sf, 'badge: Sticky Fingers', 'Plunder with nothing to take counted a steal'); }
   // Contagious: knockouts by infection, poison or burn
   for (const k of ['infect', 'poison', 'burn']) {
-    const x = pos('demi_god', 'elf'); x.foe.status[k] = true; x.foe.dmg = E.def(x.foe).hp - 10;
-    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails);
+    const x = pos('pixie', 'elf'); x.foe.status[k] = true; x.foe.dmg = E.def(x.foe).hp - 10;
+    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails);
     ok(x.O.ko.includes(x.foe.iid) && x.T.ct === 1, 'badge: Contagious', `a ${k} knockout was not counted (${x.T.ct})`);
   }
   { const x = pos('minotaur', 'elf', 0, 10); E.apply(x.st, x.p, { type: 'attack', idx: 0 }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.ct, 'badge: Contagious', 'an attack knockout was counted'); }
@@ -441,10 +488,10 @@ function badges(start) {
   // Black Death: Street Rat's The Plague knocks out the Jolly King, with the hit itself or later through its infection
   { const x = pos('street_rat', 'good_king', 0, 20); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when The Plague knocked out the Jolly King: ' + e); }
   { const x = pos('street_rat', 'good_king'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(x.foe.status.infect && !x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', 'earned for only infecting the Jolly King'); }
-  { const x = pos('demi_god', 'good_king'); const rat = x.P.chars[x.P.bench[0]]; rat.cid = 'street_rat'; x.foe.status.infect = 2; x.foe.status.infectBy = rat.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when the plague infection knocked out the Jolly King: ' + e); }
-  { const x = pos('demi_god', 'good_king'); const z = x.P.chars[x.P.bench[0]]; z.cid = 'zombie_barbarian'; x.foe.status.infect = true; x.foe.status.infectBy = z.iid; x.foe.dmg = E.def(x.foe).hp - 10;
-    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Vanity Flex') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', "earned when the Zombie's infection knocked out the Jolly King"); }
+  { const x = pos('pixie', 'good_king'); const rat = x.P.chars[x.P.bench[0]]; rat.cid = 'street_rat'; x.foe.status.infect = 2; x.foe.status.infectBy = rat.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.bd === true, 'badge: Black Death', 'not earned when the plague infection knocked out the Jolly King: ' + e); }
+  { const x = pos('pixie', 'good_king'); const z = x.P.chars[x.P.bench[0]]; z.cid = 'zombie_barbarian'; x.foe.status.infect = true; x.foe.status.infectBy = z.iid; x.foe.dmg = E.def(x.foe).hp - 10;
+    E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Pixie Dust') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', "earned when the Zombie's infection knocked out the Jolly King"); }
   { const x = pos('street_rat', 'elf', 0, 20); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'The Plague') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.bd, 'badge: Black Death', 'earned for knocking out someone other than the Jolly King'); }
   // Lucky Dog: counts flips won, not a Loaded Coin, and needs more than LUCKY_DOG
   { const x = pos('village_idiot', 'minotaur'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Stupid Question') }, heads); ok(x.T.fw === 1, 'badge: Lucky Dog', 'a won flip was not counted (' + x.T.fw + ')'); }
@@ -474,7 +521,7 @@ function badges(start) {
   // ----- heart-scaled attacks, the 5 coin Reindeer Games and Zombie's spreading infection -----
   // the attacker keeps 8 plain energy cards plus exactly n heart cards
   const hearts = (x, n) => { const h = x.me.energy.filter(E.isHeart), o = x.me.energy.filter(c => !E.isHeart(c)); ok(h.length >= n, 'rule: hearts set-up', 'not enough hearts to test with'); x.me.energy = o.slice(0, 8).concat(h.slice(0, n)); return x; };
-  for (const [who, atk, base, per] of [['stressed_mom', 'House Stew', 20, 20]]) for (const n of [0, 1, 2]) {
+  for (const [who, atk, base, per] of [['stressed_mom', 'House Stew', 20, 10]]) for (const n of [0, 1, 2]) {
     const x = hearts(pos(who, 'coal'), n); x.me.dmg = 70;
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, atk) }, tails);
     ok(!e && x.me.dmg === 70 - (base + per * n), 'rule: ' + atk, `${n} hearts healed ${70 - x.me.dmg}, not ${base + per * n}: ${e}`);
@@ -492,8 +539,8 @@ function badges(start) {
   for (const n of [0, 2]) {
     const x = hearts(pos('stressed_mom', 'coal'), n); x.me.energy = x.me.energy.concat(x.st.deck.filter(c => !E.isHeart(c)).slice(0, 4));
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Bar Brawl') }, tails);
-    ok(!e && x.foe.dmg === 20 + 20 * n && x.me.dmg === 20, 'rule: Bar Brawl', `${n} hearts did ${x.foe.dmg} (want ${20 + 20 * n}) and ${x.me.dmg} to herself (want 20): ${e}`);
-    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 20), 'rule: Bar Brawl', 'the Bench damage is no longer a flat 20');
+    ok(!e && x.foe.dmg === 30 + 10 * n && x.me.dmg === 0, 'rule: Bar Brawl', `${n} hearts did ${x.foe.dmg} (want ${30 + 10 * n}) and ${x.me.dmg} to herself (want 0): ${e}`);
+    ok(x.O.bench.every(i => x.O.chars[i].dmg === 20) && x.P.bench.every(i => x.P.chars[i].dmg === 0), 'rule: Bar Brawl', 'the Bench damage is not 20 to theirs and 0 to her own');
   }
   // ----- the 36 Player deck: drain, Thorns, the Bench auras, pairs, charge-up, Last Laugh, Juggle and Undertow -----
   const pass = x => { E.apply(x.st, 1 - x.p, { type: 'draw' }, tails); return E.apply(x.st, 1 - x.p, { type: 'endTurn' }, tails); }; // the other player draws and ends the turn
@@ -509,17 +556,19 @@ function badges(start) {
   { const x = pos('minotaur', 'coal'); x.P.chars[x.P.bench[0]].cid = 'stressed_mom'; ok(E.retreatCost(x.P, x.me) === 1, 'rule: On the House', 'Minotaur\'s retreat does not cost 1 with Tavern Keeper on the Bench');
     const e = E.apply(x.st, x.p, { type: 'retreat', to: x.P.bench[1], cardIds: [x.me.energy[0].id] }, tails); ok(!e && x.P.bench.includes(x.me.iid), 'rule: On the House', 'the cheaper retreat was refused: ' + e); }
   { const x = pos('minotaur', 'coal'); x.me.cid = 'stressed_mom'; x.P.chars[x.P.bench[0]].cid = 'barbarian'; ok(E.retreatCost(x.P, x.me) === 1, 'rule: On the House', 'it worked from the Arena'); }
-  for (const [ranks, want] of [[['K', 'K', 'Q'], 80], [['K', 'K', 'K'], 100], [['K', 'Q', 'A'], 60], [['K', 'K', 'Q', 'Q'], 80]]) {
+  E.setPoker(true); // Righteous Hand is a plain 60 now: the poker hand rule does what its pair bonus did
+  for (const [ranks, want] of [[['K', 'K', 'Q'], 80], [['K', 'K', 'K'], 90], [['K', 'Q', 'A'], 80], [['K', 'K', 'Q', 'Q'], 80], [['K', '9', '4'], 60]]) {
     const x = pos('good_king', 'coal'); const all = x.me.energy.concat(x.st.deck, x.P.hand, x.O.hand); const used = new Set();
     x.me.energy = ranks.map(r => { const c = all.find(c => c.r === r && !used.has(c.id)); used.add(c.id); return c; });
     const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Righteous Hand') }, tails); ok(!e && x.foe.dmg === want, 'rule: pairs', `${ranks.join(' ')} did ${x.foe.dmg}, not ${want}: ${e}`);
   }
+  E.setPoker(false);
   { const x = pos('dragon', 'coal'); const i = idx(x.me, 'Backdraft');
     ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 0, 'rule: charge-up', 'an uncharged Backdraft shows damage');
     let e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 0 && x.me.status.charge === 'Backdraft' && x.st.turn === 1 - x.p, 'rule: charge-up', `the first use did ${x.foe.dmg} or did not charge: ${e}`);
     e = pass(x); E.apply(x.st, x.p, { type: 'draw' }, tails);
-    ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 120, 'rule: charge-up', 'a charged Backdraft does not show 120');
-    e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 120 && !x.me.status.charge, 'rule: charge-up', `the charged attack did ${x.foe.dmg}, not 120: ${e}`); }
+    ok(E.preview(x.st, x.p, x.me.iid, E.def(x.me).attacks[i]).dmg === 110, 'rule: charge-up', 'a charged Backdraft does not show 110');
+    e = E.apply(x.st, x.p, { type: 'attack', idx: i }, tails); ok(!e && x.foe.dmg === 110 && !x.me.status.charge, 'rule: charge-up', `the charged attack did ${x.foe.dmg}, not 110: ${e}`); }
   { const x = pos('dragon', 'coal'); x.me.status.charge = 'Backdraft'; const e = E.apply(x.st, x.p, { type: 'retreat', to: x.P.bench[0], cardIds: x.me.energy.slice(0, 2).map(c => c.id) }, tails); ok(!e && !x.me.status.charge, 'rule: charge-up', 'the charge survived a retreat: ' + e); }
   { const x = pos('barbarian', 'jester', 0, 10); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.me.dmg === 30, 'rule: Last Laugh', `the attacker took ${x.me.dmg}, not 30: ${e}`); }
   { const x = pos('barbarian', 'jester'); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Axe Swing') }, tails); ok(x.me.dmg === 0, 'rule: Last Laugh', 'it went off without a knockout'); }
@@ -619,14 +668,22 @@ console.log(`  Version numbers agree: ${v}`);
       h.update(code + '\0'); h.update(pic);
       ok(fs.existsSync(one) && fs.readFileSync(one).equals(pic), 'icons', `emoji/${code}.webp is not the picture in icons.pack: run python3 tools/icon-pack.py`);
     }
-    const want = [...new Set(Object.values(map))].sort().join(), fp = h.digest('hex').slice(0, 10);
+    const alts = [...new Set(Object.values(map))].filter(c => c.endsWith('-alt')); // second colors load one by one, outside the pack
+    // our own artwork is shown as the picture made from its SVG, never as the SVG itself: iPhones draw the shading pixelated
+    ok(!/emoji\/[^`'"\s]*\.svg[?`'"]/.test(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8')), 'icons', 'app.js shows an SVG from emoji/ directly: use its .webp (tools/art-png.py)');
+    for (const d of ['', 'beer']) for (const f of fs.readdirSync(path.join(ROOT, 'emoji', d))) if (f.endsWith('.svg') && f !== 'trophy-sign-options.svg' && (d || /^(trophy|badge|deck)-|^(coin-stack|arcade-cabinet|sa-missile)\./.test(f))) {
+      ok(fs.existsSync(path.join(ROOT, 'emoji', d, f.replace('.svg', '.webp'))), 'icons', `emoji/${d ? d + '/' : ''}${f} has no picture: run python3 tools/art-png.py`);
+      if (f.startsWith('trophy-')) ok(fs.existsSync(path.join(ROOT, 'emoji', f.replace('.svg', '-big.webp'))), 'icons', `emoji/${f} has no big picture: run python3 tools/art-png.py`);
+    }
+    for (const c of alts) ok(fs.existsSync(path.join(ROOT, 'emoji', c + '.webp')), 'icons', `emoji/${c}.webp is missing: run python3 tools/icon-pack.py`);
+    const want = [...new Set(Object.values(map))].filter(c => !alts.includes(c)).sort().join(), fp = h.digest('hex').slice(0, 10);
     const asked = (fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var PACK = '([0-9a-f]+)'/) || [])[1];
     ok(at === buf.length && head.f.map(f => f[0]).sort().join() === want, 'icons', 'icons.pack does not hold the icons in emoji.js: run python3 tools/icon-pack.py');
     ok(fp === head.h && fp === asked, 'icons', 'the icon fingerprint in emoji.js is not the one of icons.pack: run python3 tools/icon-pack.py');
   }
   const used = new Set();
   for (const d of E.poolFor({ xmas: true }).concat(D.PLAYERS)) used.add(d.icon);
-  for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); }
+  for (const a of D.ACTIVITIES) { used.add(a.icon); used.add(E.act({ xmas: true }, a.id).icon); used.add(E.act({ space: true }, a.id).icon); }
   const keys = Object.keys(map).sort((a, b) => b.length - a.length);
   for (const ic of used) { let t = ic.replace(/️/g, ''); for (const k of keys) t = t.split(k).join(''); ok(!t, 'icons', `the icon ${ic} has no artwork in emoji.js`); }
   console.log(`  Icons: ${n} pictures, all real`);
@@ -672,20 +729,51 @@ console.log(`  Version numbers agree: ${v}`);
     ok(t.stats.length >= 4, W, 'too few stats: ' + all);
   }
 }
-{
-  const K = require(path.join(ROOT, 'ranks.js')), W = 'character rankings', R = (card, games, wins) => ({ card, games, wins });
-  const go = rows => K.cardRanks(E.REGULAR, rows);
-  const a = go([]), b = go([R('goblin', 4, 4), R('orc', 20, 14), R('wizard', 10, 7), R('ghost', 6, 1), R('elf', 12, 2), R('grinch', 9, 9), R('gingerbread', 5, 5), R('nobody', 3, 3)]);
-  for (const r of [a, b, go(null)]) ok(r.list.length === 36 && r.list.every((x, i) => x.rank === i + 1) && Object.keys(r.byId).length === 36, W, 'the deck is not ranked 1 to 36, each number once');
-  const at = id => b.byId[id].rank;
-  ok(at('goblin') === 1 && at('orc') === 2 && at('wizard') === 3 && at('elf') === 36 && at('ghost') === 35, W, `wrong order: ${['goblin', 'orc', 'wizard', 'ghost', 'elf'].map(at)}`);
-  ok(!D.PLAYERS.some(p => p.event && b.byId[p.id]), W, 'a Christmas Player has a place');
-  ok(E.REGULAR.every(p => p.paper > 0), W, 'a Player has nothing to settle a tie with');
-  ok(/where m\.ranked and not coalesce/.test((fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').match(/function public\.card_rankings[\s\S]*?\$\$;/) || [''])[0]), W, 'card_rankings() should count ranked games only');
-}
 { // the hour matches end changes: she says so the night before, and only then
   const R = require(path.join(ROOT, 'recap.js')), n = (close, close_next) => R.tell({ day: 1, size: 16, matches: [], close, close_next }, E).notice;
   ok(/end at 10 PM Central, not midnight/.test(n('midnight', '10 PM')) && !n('10 PM', '10 PM') && !n('10 PM', null), 'tavern keeper', 'the change of hours is announced wrong');
+}
+// the character rankings: each deck ranks its own 36, by win share in ranked games
+{
+  const W = 'character rankings', R = (card, games, wins) => ({ card, games, wins });
+  const full = (r, n) => r.decks[n].length === 36 && r.decks[n].every((x, i) => x.rank === i + 1);
+  const a = E.cardRanks([]), b = E.cardRanks([R('goblin', 4, 4), R('orc', 20, 14), R('wizard', 10, 7), R('ghost', 6, 1), R('elf', 12, 2), R('grinch', 9, 9), R('gingerbread', 5, 5), R('rudolph', 5, 5), R('sb_kaiju', 3, 2), R('sb_emperor', 3, 0), R('nobody', 3, 3)]);
+  for (const r of [a, b, E.cardRanks(null)]) ok(full(r, 'classic') && full(r, 'space') && Object.keys(r.byId).length === 72, W, 'a deck is not ranked 1 to 36, each number once');
+  const at = id => b.byId[id].rank;
+  ok(at('goblin') === 1 && at('orc') === 2 && at('wizard') === 3 && at('elf') === 36 && at('ghost') === 35, W, `wrong order: ${['goblin', 'orc', 'wizard', 'ghost', 'elf'].map(at)}`);
+  ok(at('sb_kaiju') === 1 && at('sb_emperor') === 36, W, 'the Space Bar deck is not ranked on its own');
+  ok(!D.PLAYERS.some(p => /^xmas/.test(p.event || '') && b.byId[p.id]), W, 'a Christmas Player has a place');
+  ok(E.SPACE.every(p => p.paper > 0) && E.REGULAR.every(p => p.paper > 0), W, 'a Player has nothing to settle a tie with');
+  ok(/where m\.ranked and not coalesce/.test((fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8').match(/function public\.card_rankings[\s\S]*?\$\$;/) || [''])[0]), W, 'card_rankings() should count ranked games only');
+}
+// what comes with the Space Bar deck (space.js): the database's lists, the engine's badges and the artwork agree
+{
+  const S = require(path.join(ROOT, 'space.js')), B = require(path.join(ROOT, 'beers.js')), W = 'space bar extras';
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'), eng = fs.readFileSync(path.join(ROOT, 'engine.js'), 'utf8'), app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  let db = {}; try { db = JSON.parse(sql.match(/function public\.space_drinks\(\)[\s\S]*?select '(\{[\s\S]*?\})'::jsonb/)[1].replace(/''/g, "'")); } catch (e) { ok(false, W, 'space_drinks() in schema.sql does not parse'); }
+  ok(S.SPACE_DRINKS.length === 52 && new Set(S.SPACE_DRINKS.map(b => b.suit + b.rank)).size === 52 && Object.keys(db).length === 52, W, 'not 52 drinks, one per card');
+  for (const b of S.SPACE_DRINKS) {
+    ok(db[b.id] === b.name, W, `${b.id}: space.js says ${b.name}, schema.sql says ${db[b.id]}`);
+    ok(!B.BEERS.some(x => x.id === b.id || x.name === b.name), W, `${b.id} is already on the Tavern's menu`);
+    ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', 'beer-' + b.id + '.svg')), W, `the picture of ${b.id} is missing: run python3 tools/make-space-drinks.py`);
+  }
+  const ids = S.SPACE_BADGES.filter(b => !b.tiers && !b.of).map(b => b.id).sort(), list = (sql.match(/function public\.space_badges\(\)[\s\S]*?array\[([\s\S]*?)\]/) || ['', ''])[1].match(/[a-z_]+/g).sort();
+  ok(S.SPACE_BADGES.length === 52 && new Set(S.SPACE_BADGES.map(b => b.id)).size === 52 && new Set(S.SPACE_BADGES.map(b => b.icon)).size === 52, W, 'not 52 different badges');
+  ok(ids.join() === list.join(), W, 'space.js and space_badges() list different badges');
+  for (const id of ids) ok(new RegExp(`(spark\\([^)]*'${id}'|b\\.${id} = true|\\['${id}', '|[DCS]: '${id}')`).test(eng) || new RegExp(`'${id}'`).test(eng), W, `no rule in engine.js gives the badge ${id}`);
+  const map = fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8');
+  for (const b of S.SPACE_BADGES) ok(/^[a-z]+$/.test(b.icon) ? fs.existsSync(path.join(ROOT, 'emoji', `badge-${b.icon}.svg`)) && app.includes(`'badge-${b.icon}'`) : map.includes(`"${b.icon.replace(/\ufe0f/g, '')}":`), W, `no artwork for the badge ${b.id}`);
+  console.log(`  Space Bar extras: ${S.SPACE_BADGES.length} badges and ${S.SPACE_DRINKS.length} drinks, matching the database lists`);
+}
+{ // the leaderboard's month and year ends (Dec 18): she names the top players and the trophy, and nothing comes out broken
+  const R = require(path.join(ROOT, 'recap.js')), u = n => '00000000-0000-4000-8000-00000000000' + n;
+  const T = (n, w, l, place) => ({ id: u(n), name: 'P' + n, wins: w, losses: l, place });
+  const yr = R.tell({ type: 'board', period: '2026', kind: 'horse', top: [T(1, 29, 9, 1), T(2, 15, 14, 2), T(3, 11, 16, 3)], busy: { id: u(1), name: 'P1', n: 38 }, sharp: { id: u(4), name: 'P4', wins: 5, losses: 1 }, games: 70, players: 9,
+    months: [{ period: '2026-11', id: u(2), name: 'P2' }] }, E);
+  const mo = R.tell({ type: 'board', period: '2027-01', kind: 'capricorn', top: [T(6, 2, 0, 1)], busy: null, sharp: null, games: 4, players: 4, months: null }, E);
+  for (const t of [yr, mo]) ok(!/undefined|null|NaN/.test(JSON.stringify(t)) && t.matches.length === 0 && t.stats.length >= 2 && t.crown && t.notice, 'tavern keeper', 'a leaderboard telling came out broken: ' + JSON.stringify(t));
+  ok(/champion of 2026 and takes the gold Horse/.test(yr.crown) && /Silver to \[\[P2/.test(yr.crown) && /Year of the Goat/.test(yr.notice) && yr.head === "2026 · The year's end", 'tavern keeper', 'the year end reads wrong: ' + JSON.stringify(yr));
+  ok(/Capricorn trophy goes to \[\[P6/.test(mo.crown) && /clean for February/.test(mo.notice) && mo.head === "January 2027 · The month's end", 'tavern keeper', 'the month end reads wrong: ' + JSON.stringify(mo));
 }
 // the Tavern Regulars play with the site's rules as of their last deploy (supabase/functions/tavern-keeper/rules.ts)
 {
@@ -699,6 +787,7 @@ console.log(`  Card data: ${D.PLAYERS.length} Players, ${D.ACTIVITIES.length} Ac
 batch('Computer vs computer', N.games, 0, false);
 batch('Computer with made-up moves mixed in', N.chaos, 0.3, false);
 batch('Save and reopen after every move', N.reload, 0.1, true);
+E.setPoker(false); // the single rule checks below each test one rule on its own; the poker hand rule has its own checks at the end
 rules();
 // a Christmas Tournament deal: one Christmas Player each, dealt first, then 4 more with no repeats
 {
@@ -740,7 +829,7 @@ rules();
     const reg = E.newGame(['A', 'B'], seeded(s), {});
     ok(!reg.xmas && reg.players.every(P => Object.values(P.chars).every(c => !c.x && !D.PLAYERS.find(p => p.id === c.cid).event && E.def(c) === E.BY_ID[c.cid])), 'Christmas deck', `seed ${s}: a Classic game was touched by the Christmas deck`);
   }
-  for (const teams of ['pick', 'pick3']) { // a drafted Player is marked too
+  for (const teams of ['wild', 'pick3']) { // a drafted Player is marked too
     const rng = seeded(5); Math.random = rng; const st = E.newGame(['A', 'B'], rng, { teams, xmas: true });
     while (st.phase === 'draft') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
     ok(st.players.every(P => Object.values(P.chars).every(c => c.x === 1)), 'Christmas deck', teams + ': a drafted Player is not marked as Christmas');
@@ -801,7 +890,7 @@ rules();
     const m = cre.exec(t.replace(xre, ' ')); ok(!m && !/undefined|\{(me|them|a|b|n)\}/.test(t), 'Christmas deck', `${where}: a Classic name or a blank in "${t}"`); };
   for (let s = 1; s <= 120 && problems.length < 40; s++) {
     const rng = seeded(9000 + s); Math.random = rng;
-    const st = E.newGame(['Avery', 'Blake'], rng, { xmas: true, teams: s % 4 === 0 ? 'pick' : undefined });
+    const st = E.newGame(['Avery', 'Blake'], rng, { xmas: true, teams: s % 4 === 0 ? 'pick3' : undefined });
     for (let i = 0; i < 4000 && st.phase !== 'over'; i++) {
       const p = whoMoves(st), err = E.apply(st, p, AI.next(st, p), rng);
       if (err) { fail('Christmas deck', `game ${s}: the computer's move was refused: ${err}`); break; }
@@ -813,6 +902,328 @@ rules();
   Math.random = realRandom;
   ok(lines > 2000 && (acts > 50 || !Object.keys(X.activities).length), 'Christmas deck', `the Christmas games said too little to check (${lines} lines, ${acts} Activity lines)`);
   console.log(`  Christmas deck: ${lines.toLocaleString()} different log lines read, none with the Classic name of a Player in Christmas clothes`);
+}
+// ---------- the Space Bar deck: every new rule on a small set-up position ----------
+{
+  const S = E.SPACE, T = 'Space Bar';
+  ok(S.length === 36 && ['magic', 'brute', 'cunning', 'royal'].every(c => S.filter(p => p.cls === c).length === 9), T, 'the deck is not 36 Players, 9 a class');
+  ok(S.reduce((n, p) => n + p.hp, 0) === 3480, T, 'the deck does not total 3,480 HP');
+  ok(S.every(p => p.id.startsWith('sb_') && !E.REGULAR.includes(p)) && !E.poolFor({}).some(p => S.includes(p)) && !E.poolFor({ xmas: true }).some(p => S.includes(p)), T, 'a Space Bar Player is in another deck');
+  ok(S.every(p => /^sb_[a-z_]+$/.test(p.id)), T, 'the database tells a Space Bar game by ids that start with sb_');
+  for (let s = 1; s <= 200; s++) {
+    const st = E.newGame(['A', 'B'], seeded(s), { space: true });
+    ok(st.space && !st.xmas && st.players.every(P => Object.values(P.chars).every(c => E.BY_ID[c.cid].event === 'space')), T, 'a Space Bar game was dealt another deck');
+    const x = E.newGame(['A', 'B'], seeded(s), { space: true, xmas: true });
+    ok(x.xmas && !x.space && x.players.every(P => Object.values(P.chars).every(c => E.BY_ID[c.cid].event !== 'space')), T, 'Christmas did not win over the Space Bar deck');
+  }
+  let uid = 0;
+  const K = t => t.split(' ').filter(Boolean).map(x => x === 'JK' ? { id: 'q' + (++uid), r: 'JK', s: 'J' } : { id: 'q' + (++uid), r: x.slice(0, -1), s: x.slice(-1) });
+  // seat p to move with `me` in the Arena against `foe`. Everyone else is an AI Overlord-sized blank with no ability.
+  const set = (me, foe, o = {}) => {
+    const rng = o.rng || (() => 0.9); // 0.9 is tails, 0.1 is heads
+    const real = seeded(o.seed || 77); Math.random = real;
+    const st = E.newGame(['A', 'B'], real, { space: true });
+    while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), real);
+    const p = st.turn, P = st.players[p], O = st.players[1 - p];
+    E.apply(st, p, { type: 'draw' }, real); st.turnNo = 5;
+    for (const X of [P, O]) { X.acts = []; for (const c of Object.values(X.chars)) { c.cid = 'sb_ai_overlord'; c.status = {}; c.dmg = 0; c.energy = []; } }
+    const A = P.chars[P.arena], F = O.chars[O.arena]; A.cid = 'sb_' + me; F.cid = 'sb_' + foe; A.energy = K(o.on || '');
+    return { st, p, P, O, A, F, b: P.bench.map(i => P.chars[i]), fb: O.bench.map(i => O.chars[i]), hit: (idx, x) => E.apply(st, p, Object.assign({ type: 'attack', idx }, x), rng), act: a => E.apply(st, p, a, rng), foe: a => E.apply(st, 1 - p, a, rng),
+      see: (idx, t) => E.preview(E.viewFor(st, p), p, A.iid, E.def(A).attacks[idx], t).dmg };
+  };
+  // an attack does exactly n, and the number on the card said so before it was used
+  const does = (what, g, idx, n, x, skip) => { const said = skip ? n : g.see(idx, x && x.target), t = x && x.target ? g.O.chars[x.target] : g.F, was = t.dmg, err = g.hit(idx, x);
+    ok(!err && t.dmg - was === n && said === n, T + ': ' + what, `did ${t.dmg - was}, the card said ${said}, it should be ${n}${err ? ' (' + err + ')' : ''}`); };
+  const H = t => E.handOf({ energy: K(t) });
+  ok(H('QS KD AC').run && H('AS 2D 3C').run && !H('KS AD 2C').run && H('9S JK JD').run && !H('9S 10D').run, T, 'runs of 3 are read wrongly');
+  ok(H('2S 5S 9S').flush && H('2S 5S JK').flush && !H('2S 5S 9D').flush && H('9S JK JS').sflush && !H('9S 10D JS').sflush, T, 'flushes are read wrongly');
+  ok(H('5S 5D 9C 9D').pairs === 2 && H('10S JK').pair && H('5S 5D 5C').trips && H('JS QD KC AS').faces === 3, T, 'pairs or face cards are read wrongly');
+  // Tech
+  { const g = set('ai_overlord', 'crime_boss', { on: 'KD' }); does('Firewall', g, 0, 20 + 20, null); ok(g.A.status.shell === 20, T, 'Firewall does not block 20'); }
+  { const g = set('battle_mech', 'kaiju', { on: 'KD' }); does('Stomp on the Kaiju', g, 0, 60); }
+  { const g = set('battle_mech', 'dark_lord', { on: 'KD KD' }); does('Missile Barrage', g, 1, 80); ok(g.A.status.tired && g.fb.every(c => c.dmg === 10), T, 'Missile Barrage missed the Bench or did not wind him'); }
+  { const g = set('nuclear_reactor', 'emperor', { on: 'QD KD AD' }); does('Meltdown 80', g, 1, 80); ok(g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.A.dmg === 30 && g.A.energy.length === 3, T, 'Meltdown: splash, recoil, and no discard now'); }
+  { const g = set('nuclear_reactor', 'emperor', { on: 'KD' }); g.fb[0].cid = 'sb_space_parasite'; ok(g.see(0) === 10, T, 'Radiation Leak: the card does not say 10'); g.hit(0); ok(g.F.status.poison && g.fb[0].dmg === 0 && g.fb.slice(1).every(c => c.dmg === 10) && g.fb.every(c => !c.status.poison), T, 'Radiation Leak: 10 to every opposing Player but the hidden Parasite, poison on the Arena Player only'); }
+  { const g = set('singularity', 'emperor', { on: '9D 10D JD' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Runaway Code with a run (plain 50 now)', g, 1, 50); }
+  { const g = set('mutant_clones', 'emperor', { on: '5D 5C 9D 9C' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Pile On, no Tech on the Bench', g, 1, 20); }
+  { const g = set('mutant_clones', 'emperor', { on: '9D 9C' }); g.b.forEach((c, i) => { c.cid = i < 2 ? 'sb_kill_bot' : 'sb_comet'; }); does('Pile On, two Tech on the Bench', g, 1, 40); }
+  { const g = set('mutant_clones', 'emperor', { on: '9D' }); does('Copy Paste', g, 0, 20, { target2: g.fb[0].iid }, true); ok(g.fb[0].dmg === 20, T, 'Copy Paste: the second hit is not 20'); }
+  { const g = set('emperor', 'mutant_clones', { on: 'KD QD' }); g.A.energy = K('KD QD'); g.hit(1); ok(g.F.dmg === 0 && g.F.revived && g.O.arena === g.F.iid, T, 'Spare Copy did not bring the Clones back at full HP'); }
+  { const g = set('cyborg', 'emperor', { on: 'QS KS' }); does('Arm Cannon on the Bench, any suit', g, 1, 60, { target: g.fb[0].iid }); }
+  { const g = set('liquid_metal', 'emperor', { on: '8D' }); const to = g.b[0].iid; does('Blade Arm', g, 0, 20, { swapTo: to }); ok(g.P.arena === to && g.P.bench.includes(g.A.iid), T, 'Blade Arm did not swap Liquid Metal out'); }
+  { const g = set('loyal_droid', 'emperor', { on: 'KD 2D' }); g.hit(1, { pull: g.fb[1].iid }); ok(g.O.arena === g.fb[1].iid && g.fb[1].dmg === 40, T, 'Tow Cable did not pull a Bench Player in and hit it'); }
+  { const g = set('liquid_metal', 'rebel_princess', { on: 'KD 2C' }); const err = g.hit(1, { mimicIdx: 0, target: g.fb[1].iid }); ok(!err && g.fb[1].dmg === 30, T, 'Copy Protocol could not copy Blaster Shot: ' + err); }
+  // Cosmic
+  { const g = set('kaiju', 'emperor', { on: 'KC KC' }); g.hit(1); ok(g.F.dmg === 0 && g.A.status.charge === 'Atomic Roar', T, 'Atomic Roar did not charge'); }
+  { const g = set('comet', 'emperor', { on: 'KC KC' }); const err = g.hit(1); ok(!err && g.O.ko.includes(g.F.iid) && g.P.ko.includes(g.A.iid) && g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.st.pending.length === 2, T, 'Extinction Event did not take both Arena Players and splash both Benches: ' + err); }
+  { const g = set('comet', 'emperor', { on: 'KC KC' }); g.F.status.mirror = true; g.hit(1); ok(!g.O.ko.length && g.P.ko.includes(g.A.iid), T, 'a Mirror Shield did not save the target from Extinction Event'); }
+  { const g = set('space_parasite', 'kill_bot'); g.hit(0); ok(!g.F.status.infect, T, 'Machine Body: Kill Bot was infected'); }
+  { const g = set('lab_rat', 'emperor'); g.F.energy = K('KD 3S 9C'); does('Gnaw', g, 0, 10); ok(g.F.energy.length === 2 && !g.F.energy.some(c => c.r === '3'), T, 'Gnaw did not discard the lowest card'); }
+  { const g = set('comet', 'emperor', { on: 'KC KC' }); g.O.ko.push(...g.O.bench); g.fb.forEach(c => { c.dmg = 80; }); g.O.bench = []; g.hit(1); ok(g.st.phase === 'over' && g.st.winner === g.p, T, 'Extinction Event on the last Player did not win the game'); }
+  { const g = set('mothership', 'emperor', { on: '9C 9D' }); g.O.hand = K('5S 6S'); const n = g.P.hand.length; does('Abduction Beam (no pair double now)', g, 0, 20); ok(g.O.hand.length === 1 && g.P.hand.length === n + 1 && g.A.status.rest, T, 'Abduction Beam did not steal a card or rest'); }
+  { const g = set('the_brain', 'emperor', { on: 'KC QS JD' }); does('Psychic Crush, three face cards', g, 1, 100); }
+  { const g = set('the_brain', 'emperor', { on: 'KC QS JD' }); g.F.dmg = 100; g.hit(1); ok(g.st.pending[0] && g.st.pending[0].player === g.p && g.st.pending[0].of === 1 - g.p && g.st.pending[0].name === 'All Seeing', T, 'All Seeing does not let you choose the next Player'); const e = g.act({ type: 'promote', iid: g.fb[1].iid }); ok(!e && g.O.arena === g.fb[1].iid, T, 'All Seeing: the choice was refused: ' + e); }
+  { const g = set('cyborg', 'emperor', { on: 'KD QD' }); g.fb[0].cid = 'sb_space_parasite'; const e = g.hit(1, { target: g.fb[0].iid }); ok(!!e && !E.targets(g.O, g.A, E.def(g.A).attacks[1]).includes(g.fb[0].iid), T, 'Hidden Host: the Parasite was hit on the Bench'); }
+  { const g = set('emperor', 'kaiju', { on: 'KD' }); g.fb[0].cid = 'sb_space_parasite'; g.b[0].dmg = 30; g.hit(0); ok(g.fb[0].dmg === 0 && g.fb[1].dmg === 10 && g.F.dmg === 10 && g.b[0].dmg === 20, T, 'Tribute: 10 to all but the hidden Parasite, and 10 healed'); }
+  { const g = set('lab_rat', 'kaiju', { on: 'KS 2S' }); g.fb[0].cid = 'sb_space_parasite'; g.hit(1); ok(!g.fb[0].status.infect && g.fb[1].status.infect === true && g.F.status.infect === true && !g.P.ko.includes(g.A.iid), T, 'Outbreak: a single infection on the whole team but the hidden Parasite, and the Rat survives');
+    ok(g.A.spent && g.A.spent.includes('Outbreak'), T, 'Outbreak is not once per game'); }
+  { const g = set('space_parasite', 'emperor', { on: 'KC 2C' }); g.F.status.infect = true; ok(g.see(1) === 80, T, 'Burst Out: the card does not say 80'); g.hit(1); ok(g.F.dmg === 90, T, 'Burst Out: 80, then 10 from the infection'); }
+  { const g = set('black_hole', 'emperor', { on: '10C KC' }); g.F.energy = K('4S KD 7C'); does('Event Horizon', g, 1, 50); ok(g.F.energy.length === 2 && !g.F.energy.some(c => c.r === 'K'), T, 'Event Horizon did not discard the highest card'); }
+  { const g = set('sand_worm', 'emperor', { on: 'KC KC' }); does('Swallow Whole', g, 1, 60); ok(g.O.arena === g.F.iid && !g.F.status.sunk, T, 'Swallow Whole should not move the target now'); }
+  { const g = set('sand_worm', 'emperor', { on: 'KC KC' }); g.A.dmg = 50; g.F.dmg = 80; g.hit(1); ok(g.O.ko.includes(g.F.iid) && g.A.dmg === 10, T, `Swallow Whole: heals 40 on a knockout, at ${g.A.dmg}`); }
+  { const g = set('sand_worm', 'emperor', { on: 'KC KC' }); g.A.dmg = 50; g.hit(1); ok(g.A.dmg === 50, T, 'Swallow Whole healed without a knockout'); }
+  { const g = set('ancient_fungus', 'emperor', { on: 'KC 2C' }); does('Psilocybin Slam', g, 1, 40); ok(g.F.status.sleep, T, 'Psilocybin Slam did not put the target to sleep'); }
+  { const g = set('prophecy', 'emperor', { on: '6C' }); g.b[0].dmg = 30; g.b[1].dmg = 10; g.A.dmg = 30; g.hit(0); ok(g.b[0].dmg === 10 && g.b[1].dmg === 0 && g.A.dmg === 30, T, 'Foresee should heal 20 on each Bench Player only'); }
+  { const g = set('prophecy', 'emperor', { on: '9C 9D 9S' }); does('Three Omens, three of a kind', g, 1, 90); }
+  { const g = set('prophecy', 'emperor', { on: 'KC 2C' }); g.hit(1); ok(g.F.dmg === 0, T, 'Three Omens hit on three tails'); }
+  // Outlaw
+  { const g = set('space_cowboy', 'emperor', { on: '9S' }); does('Quick Draw', g, 0, 50); ok(g.A.fired, T, 'Quick Draw is not used up'); }
+  { const g = set('space_cowboy', 'emperor', { on: '4S 5D 6S' }); g.A.fired = true; does('Straight Shooter with a run (plain 30 now)', g, 0, 30); }
+  { const g = set('space_cowboy', 'emperor', { on: '5S 6S 7S' }); does('Long Shot, straight flush, first attack: the most he can do', g, 1, 120); }
+  { const g = set('space_cowboy', 'emperor', { on: '5S 6S 7S' }); g.A.fired = true; does('Long Shot with a straight flush', g, 1, 100); }
+  { const g = set('space_cowboy', 'emperor', { on: '5S 6S 8S' }); g.A.fired = true; does('Long Shot without one', g, 1, 50); }
+  { const g = set('space_cowboy', 'lab_rat', { on: '9S', rng: () => 0.1 }); g.hit(0); ok(g.F.dmg === 0 && g.A.fired, T, 'a missed first attack should still use up Quick Draw'); }
+  { const g = set('bounty_hunter', 'emperor', { on: 'KS 4S' }); g.hit(0); ok(g.F.marked === g.A.iid, T, 'Tracking Dart did not mark');
+    const b = set('bounty_hunter', 'emperor', { on: 'KS 4S' }); b.fb[0].marked = b.A.iid; does('Collect on a marked Bench Player', b, 1, 70, { target: b.fb[0].iid });
+    const a = set('bounty_hunter', 'emperor', { on: 'KS 4S' }); a.F.dmg = 10; does('Collect on an unmarked, damaged target', a, 1, 40);
+    const c = set('bounty_hunter', 'emperor', { on: 'KS 4S' }); c.hit(1, { target: c.fb[1].iid }); ok(c.fb[1].dmg === 0 && c.F.dmg === 40, T, 'Collect reached an unmarked Bench Player'); }
+  { const g = set('bounty_hunter', 'space_cowboy', { on: 'KS 4S' }); g.F.dmg = 70; g.hit(1); ok(g.P.acts.length === 1 && g.O.acts.length === 1, T, 'Dead or Alive did not pay an Activity card'); }
+  { const g = set('hacker_kid', 'emperor'); const n = g.P.hand.length, held = g.O.hand.length; g.hit(0); const v = E.viewFor(g.st, g.p), w = E.viewFor(g.st, 1 - g.p); ok(v.peek && v.peek.cards.length === held && !w.peek && g.P.hand.length === n + 1 && g.F.dmg === 10, T, 'Peek: the hand, the draw or the secret is wrong'); }
+  { const g = set('hacker_kid', 'emperor', { on: 'KS 4S' }); g.F.energy = K('4S KD'); g.O.hand = K('2S'); does('Ctrl+Z', g, 1, 50); ok(g.F.energy.length === 1 && g.O.hand.some(c => c.r === 'K'), T, 'Ctrl+Z did not send the last card back'); }
+  { const g = set('time_traveller', 'emperor', { on: '6S' }); const n = g.P.hand.length; does('Fast Forward', g, 0, 20); ok(g.P.hand.length === n + 1, T, 'Fast Forward did not draw'); }
+  { const g = set('time_traveller', 'emperor', { on: 'KS 4S' }); g.b[0].dmg = 50; g.b[0].took = { t: 4, n: 40 }; g.b[1].dmg = 30; g.b[1].took = { t: 2, n: 30 }; const no = g.hit(1, { healIid: g.b[1].iid }); ok(!!no, T, 'Rewind healed a Player that was not hurt last turn'); does('Rewind', g, 1, 40); ok(g.b[0].dmg === 10 && g.b[1].dmg === 30, T, 'Rewind healed the wrong amount'); }
+  { const g = set('emperor', 'kaiju', { on: 'KD' }); g.hit(0); ok(g.F.took && g.F.took.n === 10 && g.F.took.t === 5 && E.rewinds(g.st, 1 - g.p).length === 5, T, 'damage on the other turn is not remembered for Rewind'); }
+  { const g = set('lone_survivor', 'emperor', { on: 'KS' }); does('Scavenged Blaster, team still standing', g, 0, 20); }
+  { const g = set('lone_survivor', 'emperor', { on: 'KS' }); g.P.ko = g.P.bench.slice(); g.P.bench = []; does('Last of Their Kind: double damage', g, 0, 40);
+    g.foe({ type: 'draw' }); const was = g.A.dmg; g.foe({ type: 'attack', idx: 0 }); ok(g.A.dmg - was === 0, T, `Last of Their Kind: took ${g.A.dmg - was} from a 10 damage hit, want 0`); }
+  { const g = set('little_green_men', 'emperor', { on: 'KS 4S' }); g.b[0].cid = 'sb_mothership'; does('Group Hug beside the Mothership', g, 1, 70); }
+  { const g = set('chosen_one', 'little_green_men', { on: 'KS' }); g.fb[0].cid = 'sb_mothership'; does('Command Ship blocks 10', g, 0, 10); }
+  { const g = set('chosen_one', 'little_green_men', { on: 'KS', rng: () => 0.1 }); g.hit(0); ok(g.F.dmg === 0 && g.O.bench.includes(g.F.iid) && g.O.arena !== g.F.iid && g.st.pending.some(x => x.type === 'promote'), T, 'Beam Out on heads: no damage and back to the Bench, owner picks who steps in'); }
+  { const g = set('chosen_one', 'little_green_men', { on: 'KS', rng: () => 0.1 }); g.O.ko = g.O.bench.slice(); g.O.bench = []; g.hit(0); ok(g.F.dmg === 0 && g.O.arena === g.F.iid, T, 'Beam Out with an empty Bench: they stay'); }
+  { const g = set('crime_boss', 'emperor', { on: 'KS' }); g.hit(0); const pd = g.st.pending[0]; ok(g.F.dmg === 20 && pd && pd.type === 'racket' && pd.player === 1 - g.p, T, 'Protection Racket does not ask the opponent');
+    const n = g.O.hand.length, e = g.foe({ type: 'racket', cardId: g.O.hand[0].id }); ok(!e && g.F.dmg === 20 && g.O.hand.length === n - 1 && g.st.turn === 1 - g.p, T, 'paying the Racket: ' + e);
+    const h = set('crime_boss', 'emperor', { on: 'KS' }); h.hit(0); const e2 = h.foe({ type: 'racket', cardId: null }); ok(!e2 && h.F.dmg === 40 && h.st.turn === 1 - h.p, T, 'refusing the Racket: ' + e2);
+    const k = set('crime_boss', 'emperor', { on: 'KS' }); k.O.hand = []; k.hit(0); ok(k.F.dmg === 40 && !k.st.pending.length, T, 'the Racket on an empty hand should just do 40');
+    const m = set('crime_boss', 'emperor', { on: 'KS' }); m.F.dmg = 100; m.hit(0); m.foe({ type: 'racket', cardId: null }); ok(m.O.ko.includes(m.F.iid) && m.st.pending[0] && m.st.pending[0].type === 'promote', T, 'the Racket knockout did not ask for a replacement'); }
+  { const g = set('crime_boss', 'emperor', { on: 'KS AS' }); g.b[0].cid = 'sb_lab_rat'; g.b[1].cid = 'sb_lone_survivor'; does('Henchmen, two Outlaws', g, 1, 80); }
+  { const g = set('crime_boss', 'emperor', { on: '2S 3S 4S' }); const e = g.act({ type: 'retreat', to: g.b[0].iid, cardIds: g.A.energy.map(c => c.id) }); ok(!e && g.A.dmg === 40, T, 'No Way Out did not hurt him: ' + e);
+    const h = set('crime_boss', 'emperor', { on: '2S 3S 4S' }); h.A.dmg = 110; h.act({ type: 'retreat', to: h.b[0].iid, cardIds: h.A.energy.map(c => c.id) }); ok(h.P.ko.includes(h.A.iid) && h.P.arena === h.b[0].iid, T, 'No Way Out should be able to knock him out'); }
+  // every other way out of the Arena costs him 40 as well
+  { const g = set('crime_boss', 'emperor'); g.P.acts = [{ id: 'a99', k: 'teleport' }]; const e = g.act({ type: 'activity', actId: 'a99', to: g.b[0].iid }); ok(!e && g.A.dmg === 40, T, 'No Way Out: a Teleport Scroll let him out free: ' + e); }
+  { const g = set('emperor', 'crime_boss'); g.P.acts = [{ id: 'a99', k: 'banish' }]; const e = g.act({ type: 'activity', actId: 'a99', iid: g.fb[0].iid }); ok(!e && g.F.dmg === 40, T, 'No Way Out: Banish Hex moved him free: ' + e); }
+  { const g = set('black_hole', 'crime_boss', { on: 'KC' }); g.hit(0, { pull: g.fb[0].iid }); ok(g.F.dmg === 40 && g.fb[0].dmg === 40, T, 'No Way Out: Gravity Well moved him free'); }
+  { const g = set('black_hole', 'crime_boss', { on: 'KC' }); g.F.dmg = 110; g.hit(0, { pull: g.fb[0].iid }); ok(g.O.ko.includes(g.F.iid) && g.O.arena === g.fb[0].iid && g.fb[0].dmg === 40 && !g.st.pending.length, T, 'No Way Out: knocked out as he is pulled away'); }
+  { const g = set('sand_worm', 'crime_boss', { on: 'KC KC 5D' }); g.hit(1); ok(g.F.dmg === 60 && !g.st.pending.length, T, 'No Way Out: Swallow Whole leaves him in the Arena now'); }
+  { const g = set('emperor', 'crime_boss', { on: 'KD KD' }); g.F.dmg = 100; g.hit(1); ok(!g.st.log.some(l => /No Way Out/.test(l)), T, 'No Way Out counted a knockout as leaving'); }
+  // its badges: what earns one, and what must not
+  { const got = (g, p) => ((g.st.tally[p == null ? g.p : p] || {}).b || {}), want = (id, g, yes, p) => ok(!!got(g, p)[id] === (yes !== false), T, `badge ${id}: ${yes === false ? 'given when it should not be' : 'not given'}`);
+    const kill = (a, b, idx, on, x, pre) => { const g = set(a, b, { on }); g.F.dmg = E.BY_ID[g.F.cid].hp - 10; if (pre) pre(g); const e = g.hit(idx, x && x(g)); ok(!e, T, `${a} against ${b}: ${e}`); return g; };
+    want('spaghettified', kill('black_hole', 'emperor', 0, 'KC', g => ({ pull: g.fb[0].iid }), g => { g.fb[0].dmg = E.BY_ID[g.fb[0].cid].hp - 10; }));
+    want('spaghettified', kill('black_hole', 'emperor', 0, 'KC'), false);
+    want('work_day', kill('dark_lord', 'chosen_one', 0, 'KD KD KD')); want('rebellion', kill('chosen_one', 'dark_lord', 0, 'KD KD KD')); want('work_day', kill('dark_lord', 'emperor', 0, 'KD KD KD'), false);
+    want('rebel_yell', kill('rebel_princess', 'emperor', 0, 'KD KD KD')); want('turned_off', kill('hacker_kid', 'ai_overlord', 0, 'KS KS KS')); want('city_limits', kill('kaiju', 'battle_mech', 0, 'KC KC KC'));
+    want('not_the_droid', kill('loyal_droid', 'kaiju', 1, 'KD KD KD')); want('red_shirt', kill('emperor', 'rookie_cadet', 0, 'KD KD KD'), true, 1 - set('emperor', 'kaiju').p);
+    { const g = kill('emperor', 'space_cowboy', 0, 'KD KD KD', null, g => { g.F.energy = K('AS 8C'); }); want('dead_mans_hand', g, true, 1 - g.p); }
+    { const g = kill('emperor', 'space_cowboy', 0, 'KD KD KD', null, g => { g.F.energy = K('AS 9C'); }); want('dead_mans_hand', g, false, 1 - g.p); }
+    { const g = set('emperor', 'kaiju', { on: 'JD QS KC' }); g.act({ type: 'endTurn' }); want('royal', g); want('to_the_moon', g, false); want('full_house', g, false); }
+    { const g = set('emperor', 'kaiju', { on: '4D 4S 4C 7H 7D' }); g.act({ type: 'endTurn' }); want('full_house', g); want('fours', g); want('flush_gordon', g, false); }
+    { const g = set('emperor', 'kaiju', { on: 'AD 2S 3C 4H' }); g.act({ type: 'endTurn' }); want('to_the_moon', g); }
+    { const g = set('emperor', 'kaiju', { on: '2D 5D 7D 9D JD' }); g.act({ type: 'endTurn' }); want('flush_gordon', g); want('to_the_moon', g, false); } }
+  { const g = set('space_pirates', 'emperor', { on: 'KD' }); g.F.energy = K('AS 2C'); g.hit(0); ok(g.A.energy.length === 2 && g.A.dmg === 20 && g.F.dmg === 20 && g.A.status.rest, T, 'Boarding Party'); }
+  { const g = set('space_pirates', 'emperor', { on: 'KS 8S 2D' }); g.F.energy = K('AS 2C 3C'); does('Broadside, 3 cards on them', g, 1, 70); }
+  // Crew
+  { const g = set('emperor', 'kaiju', { on: 'KD QD JS' }); does('Death Sentence, three face cards', g, 1, 80); }
+  { const g = set('dark_lord', 'chosen_one', { on: '6H 6D' }); does('Choke Hold on the Chosen One', g, 0, 80); }
+  { const g = set('chosen_one', 'kaiju', { on: 'KD' }); g.b[0].cid = 'sb_prophecy'; does('Destiny', g, 0, 40); ok(g.A.status.shell === 30, T, 'Deflect does not block 30'); }
+  { const g = set('starship_captain', 'chosen_one', { on: 'KD' }); g.fb[0].cid = 'sb_prophecy'; does('Destiny blocks 20', g, 0, 0); }
+  { const g = set('emperor', 'wise_mentor', { on: 'KD KD' }); g.F.dmg = 80; g.hit(1); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.turn === 1 - g.p && g.st.t.lesson === 30, T, 'Final Lesson did not carry to the next turn');
+    g.foe({ type: 'draw' }); g.fb[0].cid = 'sb_chosen_one'; g.fb[0].energy = K('KD'); const was = g.A.dmg; E.apply(g.st, 1 - g.p, { type: 'attack', idx: 0 }, () => 0.9); ok(g.A.dmg - was === 50, T, 'Final Lesson: Deflect 20 + 30'); }
+  { const g = set('emperor', 'kaiju', { on: 'KD' }); g.F.status.infect = true; g.F.dmg = 110; g.F.cid = 'sb_wise_mentor'; g.F.dmg = 70; g.hit(0); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.t.lesson === 30, T, 'Final Lesson should count on the same turn when the infection takes him at its start'); }
+  { const g = set('emperor', 'kaiju', { on: 'KD KD' }); g.fb[0].cid = 'sb_rebel_princess'; g.F.dmg = 120; g.hit(0); ok(g.fb[0].status.rally, T, 'Rallying Cry did not start');
+    const h = set('rebel_princess', 'emperor', { on: '5D 6D 7D' }); h.A.status.rally = true; does('Hold the Line with a flush and Rallying Cry', h, 1, 110); ok(!h.A.status.rally, T, 'Rallying Cry is not used up'); }
+  { const g = set('emperor', 'kaiju'); g.b[0].cid = 'sb_fuzzy_sidekick'; g.b[0].energy = K('KD QD'); const c = g.b[0].energy[0].id; const no = g.act({ type: 'partners', from: g.b[0].iid, to: g.O.arena, cardId: c }), e = g.act({ type: 'partners', from: g.b[0].iid, to: g.A.iid, cardId: c }), two = g.act({ type: 'partners', from: g.A.iid, to: g.b[0].iid, cardId: c });
+    ok(!!no && !e && !!two && g.A.energy.length === 1 && !g.st.t.playUsed, T, `Partners: ${no} / ${e} / ${two}`); }
+  // Dec 17 changes: immunities, edges, Reconstitute, heals that double, Overclock, Monkey Wrench, Crimson Blade's heart flush
+  { const g = set('ancient_fungus', 'sand_worm', { on: 'KC' }); g.hit(0); ok(!g.F.status.poison && g.F.dmg === 10, T, 'Evolved Immunity: the Sand Worm was poisoned'); }
+  { const g = set('nuclear_reactor', 'nuclear_reactor', { on: 'KD' }); g.hit(0); ok(!g.F.status.poison, T, 'Lead Shielding: the Reactor was poisoned'); }
+  { const g = set('comet', 'comet', { on: 'KC' }); g.hit(0); ok(!g.F.status.burn, T, 'Heat Shield: the Comet was burned'); }
+  { const g = set('hacker_kid', 'ai_overlord', { on: 'KS 2S' }); does('Quantum Encryption: 20 more to the AI Overlord', g, 1, 70);
+    g.foe({ type: 'draw' }); g.F.energy = K('KD'); const was = g.A.dmg; g.foe({ type: 'attack', idx: 0 }); ok(g.A.dmg - was === 20 + E.CLASS_BONUS - 20, T, `Quantum Encryption: took ${g.A.dmg - was} from Firewall, want ${E.CLASS_BONUS}`); }
+  { const g = set('genius_mechanic', 'kill_bot', { on: 'KD QD' }); does('Under the Hood: 20 more to Tech', g, 1, 70); }
+  { const g = set('genius_mechanic', 'emperor', { on: 'KD' }); const e = g.hit(0, { ally: g.b[0].iid }); ok(!e && g.b[0].status.overclock === 30, T, 'Overclock did not boost the chosen Player: ' + e);
+    ok(E.powerBonus(g.P, g.b[0], null).some(x => x.why === 'Overclock' && x.n === 30), T, 'Overclock is not added to its next attack'); }
+  { const g = set('genius_mechanic', 'emperor', { on: 'KD QD 5S 5H' }); g.b[1].dmg = 60; g.hit(1, { ally: g.b[1].iid }); ok(g.b[1].dmg === 20, T, `Monkey Wrench with a pair healed ${60 - g.b[1].dmg}, want 40`); }
+  { const g = set('loyal_droid', 'emperor', { on: '4D 5D 6C' }); g.A.dmg = 70; g.hit(0); ok(g.A.dmg === 10, T, `Patch Up with a run healed ${70 - g.A.dmg}, want 60`); }
+  { const g = set('cantina_owner', 'emperor', { on: '3D 2H' }); g.A.dmg = 70; g.b[0].dmg = 70; g.hit(0); ok(g.A.dmg === 40 && g.b[0].dmg === 40 && g.A.status.rest, T, `House Special: healed ${70 - g.A.dmg} and ${70 - g.b[0].dmg}, want 30 each (20 plus 10 for a heart), and a rest`); }
+  { const g = set('dark_lord', 'emperor', { on: 'KH QD 2H' }); g.A.dmg = 50; does('Crimson Blade', g, 1, 80); ok(g.A.dmg === 30 && g.A.energy.length === 2, T, `Crimson Blade: heals 20, no recoil, discards 1 (at ${g.A.dmg})`); }
+  { const g = set('wise_mentor', 'emperor', { on: 'KH QD', rng: () => 0.1 }); does('Mind Trick', g, 1, 40); ok(g.F.status.dazzle, T, 'Mind Trick heads did not stop the target'); }
+  { const g = set('wise_mentor', 'emperor', { on: 'KH 2H' }); g.b[0].dmg = 60; g.hit(0); ok(g.b[0].dmg === 30, T, 'Ancient Wisdom: 30, no heart bonus now'); }
+  { const g = set('emperor', 'liquid_metal', { on: 'KD QD' }); g.hit(1); ok(g.F.dmg === 60 - 20 && !g.F.status.recon && g.F.reconned, T, `Reconstitute: Liquid Metal took 60 and is at ${g.F.dmg} damage at the start of its owner's turn, want 40`); }
+  { const g = set('kill_bot', 'emperor', { on: 'KD QD' }); does('Terminate on an unhurt target', g, 1, 60); }
+  { const g = set('kill_bot', 'emperor', { on: 'KD QD' }); g.F.dmg = 10; does('Terminate on a damaged target', g, 1, 80); ok(g.A.energy.length === 2, T, 'Terminate discarded a card'); }
+  { const g = set('cyborg', 'emperor', { on: 'KD' }); does('Hydraulic Grip', g, 0, 30); ok(g.F.status.noRetreat && g.A.energy.length === 1, T, 'Hydraulic Grip: no lock, or it discarded'); }
+  { const g = set('rookie_cadet', 'emperor', { on: 'KD', rng: () => 0.1 }); g.hit(0); ok(g.A.status.train === 2, T, 'Training did not start'); g.foe({ type: 'draw' }); g.foe({ type: 'endTurn' }); g.act({ type: 'draw' }); const was = g.F.dmg; g.hit(1); ok(g.F.dmg - was === 70 && !g.A.status.train, T, `Training and Lucky Shot did ${g.F.dmg - was}, not 70`); }
+  { const g = set('cantina_owner', 'emperor', { on: 'KH KD' }); does('Bar Fight, one heart', g, 1, 40); ok(g.A.dmg === 0 && g.fb.every(c => c.dmg === 20) && g.b.every(c => !c.dmg), T, 'Bar Fight splash'); }
+  { const g = set('crime_boss', 'emperor'); g.b[0].cid = 'sb_cantina_owner'; ok(E.retreatCost(g.P, g.A) === 2, T, 'On the House'); }
+  // ----- the draw trade: a poker hand from your hand for new cards, once per turn, nothing wild -----
+  { const P = 'draw trade', of = t => { const x = E.tradeOf(K(t)); return x ? x.key + x.draw : null; };
+    for (const [t, want] of [['5S 5D', 'pair1'], ['5S 6D 7C', 'run1'], ['QS KD AC', 'run1'], ['AS 2D 3C', 'run1'], ['KS AD 2C', null], ['2S 9S KS', 'flush1'], ['2H 9H KH', 'flush1'], ['5S 5D 5C', 'trips2'], ['5S 6S 7S', 'sflush2'],
+      ['5S 5D 5C 5H', 'quads3'], ['2S 9S KH', null], ['5S 6S 7H', 'run1'], ['5S 6D', null], ['5H 9S', null], ['5S 5D 9C', null], ['5S 5D 9C 9D', null], ['4S 5S 6S 7S', null], ['5S', null], ['JK 5D', null], ['5S 6S JK', null], ['10S 10D JK', null], ['', null]])
+      ok(of(t) === want, P, `${t || 'no cards'} reads as ${of(t)}, not ${want}`);
+    { const c = K('5S')[0]; ok(!E.tradeOf([c, c]) && !E.tradeOf([c, undefined]) && !E.tradeOf(null), P, 'the same card twice, or a missing card, makes a hand'); }
+    ok(!E.hasDrawSet(K('2S 4D 9H KC')) && !E.hasDrawSet(K('2H 4H 9S KS')) && E.hasDrawSet(K('2S 4D 9H 4C')), P, 'hasDrawSet() is wrong');
+    for (const [t, n] of [['5S 5D', 1], ['5S 6S 7S', 2], ['5S 5D 5C 5H', 3]]) for (const teams of [undefined, 'wild']) {
+      const st = E.newGame(['A', 'B'], seeded(9), { teams }); st.phase = 'play'; st.turn = 0; st.turnNo = 3; st.players.forEach(X => { X.arena = X.bench.shift(); });
+      st.t = { drawn: true, playUsed: false, extraAttach: 0, heartDraw: false, notes: [] };
+      const A = st.players[0], hand = K(t), rest = K('2C 9D'), was = st.discard.length, deck = st.deck.length; A.hand = hand.concat(rest);
+      ok(!!E.apply(st, 0, { type: 'heartDraw', cardIds: rest.map(c => c.id) }, seeded(1)) && !st.t.heartDraw && A.hand.length === hand.length + 2, P, 'cards that make no hand were taken');
+      const err = E.apply(st, 0, { type: 'heartDraw', cardIds: hand.map(c => c.id) }, seeded(1));
+      ok(!err && A.hand.length === 2 + n && st.deck.length === deck - n && st.discard.length === was + hand.length, P, `${t}: ${err || A.hand.length - 2 + ' drawn, not ' + n}`);
+      A.hand.push(...K('8S 8D')); ok(!!E.apply(st, 0, { type: 'heartDraw', cardIds: A.hand.slice(-2).map(c => c.id) }, seeded(1)), P, 'a second trade in one turn was allowed');
+    }
+  }
+  // a game dealt before the Jokers left (54 cards) still plays to the end, and a Joker is never part of a trade
+  for (let s = 1; s <= 40; s++) {
+    const rng = seeded(7000 + s); Math.random = rng; const st = E.newGame(['A', 'B'], rng, { space: s % 2 === 0 });
+    st.deck.unshift({ id: 'c52', r: 'JK', s: 'J' }, { id: 'c53', r: 'JK', s: 'J' }); for (let i = st.deck.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [st.deck[i], st.deck[j]] = [st.deck[j], st.deck[i]]; }
+    let bad = null;
+    for (let i = 0; i < 4000 && st.phase !== 'over' && !bad; i++) { const p = whoMoves(st), a = AI.next(st, p); if (a.type === 'heartDraw' && a.cardIds.some(id => id === 'c52' || id === 'c53')) bad = 'a Joker was traded in'; else bad = E.apply(st, p, a, rng); }
+    ok(!bad && st.phase === 'over', 'old 54-card game ' + s, bad || 'did not finish');
+  }
+  Math.random = realRandom;
+  // ----- the poker hand rule, every deck: the best hand attached adds to an attack that does damage. Pair 20, run of 3 20, three of a kind 30, suited run 30, four of a kind 40 -----
+  E.setPoker(true);
+  { const P = 'poker hand rule';
+    const axe = (on, n, what) => { const g = set('emperor', 'emperor', { on }); g.A.cid = 'barbarian'; does(P + ': ' + what, g, 0, n); };
+    axe('4C 9C', 40, 'no hand');
+    axe('4C 4H 9C', 60, 'a pair');
+    axe('4C 4D 4H 9C', 70, 'three of a kind (only the best hand counts)');
+    axe('7C 8D 9H', 60, 'a run of 3');
+    axe('7C 8C 9C', 70, 'a suited run');
+    axe('8C 9C JK', 70, 'a Joker finishes a suited run (any suit, a 10)');
+    axe('4C 4D 4H 4S 9C', 80, 'four of a kind');
+    axe('4C 4D 4H 4S 5C 6C', 80, 'four of a kind beats a suited run');
+    axe('10C 10D 10H JK', 80, 'a Joker makes four of a kind with three 10s');
+    axe('2C 7C 9C', 40, 'a flush earns nothing');
+    axe('AC 2D 3H', 60, 'Ace low run');
+    axe('QC KD AC', 60, 'Ace high run');
+    axe('10C JK 5C', 60, 'a Joker pairs with a 10');
+    axe('4C 4H 7C 7D', 60, 'two pairs count once');
+    { const g = set('emperor', 'emperor', { on: '4C 4H 9D' }); g.A.cid = 'pixie'; g.A.dmg = 30; g.hit(0); ok(g.F.dmg === 0, P, 'a heal with no damage got the bonus'); }
+    { const g = set('emperor', 'emperor', { on: '4C 4H 9C' }); g.A.cid = 'barbarian'; ok(E.pokerHand(g.A).name === 'Pair' && E.pokerHand(g.F) === null, P, 'pokerHand() names the wrong hand'); }
+    // Hammer Punch: 40, plus 20 for each attached card he discards, at least 1. Zeus's Thunderbolt discards 1
+    for (const k of [1, 2, 3]) { const g = set('emperor', 'emperor', { on: '9C 8C 6C 2D 4H' }); g.A.cid = 'demi_god'; g.F.dmg = 0; const said = g.see(1); const e = g.act({ type: 'attack', idx: 1, extra: k });
+      ok(!e && g.F.dmg === 40 + 20 * k && g.A.energy.length === 5 - k && said === 60, P, `Hammer Punch discarding ${k}: did ${g.F.dmg}, ${g.A.energy.length} cards left, card said ${said}: ${e}`); }
+    { const g = set('emperor', 'emperor', { on: '9C 8C 6C' }); g.A.cid = 'demi_god'; ok(!!g.act({ type: 'attack', idx: 1, extra: 4 }), P, 'Hammer Punch let him discard more cards than he has');
+      ok(!!g.act({ type: 'attack', idx: 1, extra: 0 }) && g.A.energy.length === 3 && g.F.dmg === 0, P, 'Hammer Punch let him keep all his cards'); }
+    { const g = set('emperor', 'emperor', { on: 'KD QS 9H 2C' }); g.A.cid = 'lightning_goddess'; const e = g.hit(1); ok(!e && g.A.energy.length === 3, P, `Thunderbolt did not discard 1 card: ${g.A.energy.length} left: ${e}`); }
+    // Acid Vomit no longer hurts the Zombie; House Stew heals the whole team and rests
+    { const g = set('emperor', 'emperor', { on: 'KC QD 9S 2H' }); g.A.cid = 'zombie_barbarian'; g.F.energy = K('5D 9S'); const e = g.hit(1);
+      ok(!e && g.F.energy.length === 2 && g.A.dmg === 0, P, `Acid Vomit: target kept ${g.F.energy.map(c => c.r)}, Zombie took ${g.A.dmg}: ${e}`); }
+    { const g = set('emperor', 'emperor', { on: '5D 9S 2H' }); g.A.cid = 'stressed_mom'; g.A.dmg = 50; g.b[0].dmg = 50; const e = g.hit(0);
+      ok(!e && g.A.dmg === 20 && g.b[0].dmg === 20 && g.A.status.rest && g.A.status.rest.a === 'House Stew', P, `House Stew: she is at ${g.A.dmg} damage, the Bench at ${g.b[0].dmg}, rest ${JSON.stringify(g.A.status.rest)}: ${e}`); }
+  }
+  E.setPoker(false);
+  Math.random = realRandom;
+  // the summary names the deck, and whole games never use a Classic name
+  const words = [...new Set(E.REGULAR.flatMap(p => [p.name, ...p.attacks.map(a => a.name), ...(p.ability ? [p.ability.split(':')[0]] : [])]))];
+  const own = new Set(S.flatMap(p => [p.name, ...p.attacks.map(a => a.name), ...(p.ability ? [p.ability.split(':')[0]] : [])]));
+  const bad = new RegExp('(?:^|[^A-Za-z])(' + words.filter(w => !own.has(w) && w !== 'Teleport').concat(['Magic', 'Brute', 'Cunning', 'Classless']).join('|') + ')(?![A-Za-z])');
+  { const A = D.ACTIVITIES.map(a => [a, E.act({ space: true }, a.id), E.act({ space: true, xmas: true }, a.id), E.act({}, a.id)]);
+    ok(Object.keys(D.SPACE_ACTS).length === 16 && A.every(([a, s, x, c]) => s.name !== a.name && s.icon !== a.icon && s.copies === a.copies && s.id === a.id && (a.id === 'loaded' || s.text === a.text) && x.name === a.name && c === a), T, 'the Activity cards: 16 names of their own here, unchanged in every other deck');
+    ok(new Set(A.map(x => x[1].name)).size === 16 && !A.some(x => own.has(x[1].name)), T, 'an Activity card shares its name with another card'); }
+  const badAct = new RegExp('(?:^|[^A-Za-z])(' + D.ACTIVITIES.map(a => a.name).join('|') + ')(?![A-Za-z])');
+  let lines = 0; const seen = new Set();
+  for (let s = 1; s <= 150 && problems.length < 40; s++) {
+    const rng = seeded(5000 + s); Math.random = rng; const st = E.newGame(['Avery', 'Blake'], rng, { space: true, teams: s % 4 ? undefined : 'pick3' });
+    for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); E.apply(st, p, AI.next(st, p), rng); for (const l of st.log) if (!seen.has(l)) { seen.add(l); lines++; const t = l.replace(/\u0001\d/, ''); ok(!bad.test(t) && !badAct.test(t) && !/undefined|NaN|\[object/.test(t), T, `"${t}"`); } }
+    ok(st.sum && st.sum.deck === 'space' && st.sum.roster.length === 36, T, 'the summary does not name the deck');
+  }
+  Math.random = realRandom;
+  // the result each device reports has to carry the deck, or a Space Bar win hands out Classic badges
+  ok(/function statsFor[\s\S]{0,300}deck: sum\.deck/.test(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8')), T, 'statsFor() in app.js does not send the deck');
+  console.log(`  Space Bar deck: 36 Players, every new rule checked, ${lines.toLocaleString()} different log lines read`);
+}
+// ---------- the poker hands (Dec 25): traded in from the hand, and attached ----------
+{
+  const T = 'poker hands';
+  let uid = 0;
+  const K = t => t.split(' ').filter(Boolean).map(x => x === 'JK' ? { id: 'q' + (++uid), r: 'JK', s: 'J' } : { id: 'q' + (++uid), r: x.slice(0, -1), s: x.slice(-1) });
+  // seat p to move with `me` in the Arena against `foe`. Everyone else is a plain Player with no ability.
+  const set = (me, foe, o = {}) => {
+    const rng = o.rng || (() => 0.9); // 0.9 is tails, 0.1 is heads
+    const real = seeded(o.seed || 77); Math.random = real;
+    const st = E.newGame(['A', 'B'], real, {});
+    while (st.phase !== 'play') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), real);
+    const p = st.turn, P = st.players[p], O = st.players[1 - p];
+    E.apply(st, p, { type: 'draw' }, real); st.turnNo = 5;
+    for (const X of [P, O]) { X.acts = []; for (const c of Object.values(X.chars)) { c.cid = 'goblin'; c.status = {}; c.dmg = 0; c.energy = []; } }
+    const A = P.chars[P.arena], F = O.chars[O.arena]; A.cid = me; F.cid = foe; A.energy = K(o.on || '');
+    return { st, p, P, O, A, F, b: P.bench.map(i => P.chars[i]), fb: O.bench.map(i => O.chars[i]), hit: (idx, x) => E.apply(st, p, Object.assign({ type: 'attack', idx }, x), rng), act: a => E.apply(st, p, a, rng), foe: a => E.apply(st, 1 - p, a, rng),
+      see: (idx, t) => E.preview(E.viewFor(st, p), p, A.iid, E.def(A).attacks[idx], t).dmg };
+  };
+  // an attack does exactly n, and the number on the card said so before it was used
+  const does = (what, g, idx, n, x, skip) => { const said = skip ? n : g.see(idx, x && x.target), t = x && x.target ? g.O.chars[x.target] : g.F, was = t.dmg, err = g.hit(idx, x);
+    ok(!err && t.dmg - was === n && said === n, T + ': ' + what, `did ${t.dmg - was}, the card said ${said}, it should be ${n}${err ? ' (' + err + ')' : ''}`); };
+  // ----- the draw trade: a poker hand from your hand for new cards, once per turn, nothing wild -----
+  { const P = 'draw trade', of = t => { const x = E.tradeOf(K(t)); return x ? x.key + x.draw : null; };
+    for (const [t, want] of [['5S 5D', 'pair1'], ['5S 6D 7C', 'run1'], ['QS KD AC', 'run1'], ['AS 2D 3C', 'run1'], ['KS AD 2C', null], ['2S 9S KS', 'flush1'], ['2H 9H KH', 'flush1'], ['5S 5D 5C', 'trips2'], ['5S 6S 7S', 'sflush2'],
+      ['5S 5D 5C 5H', 'quads3'], ['2S 9S KH', null], ['5S 6S 7H', 'run1'], ['5S 6D', null], ['5H 9S', null], ['5S 5D 9C', null], ['5S 5D 9C 9D', null], ['4S 5S 6S 7S', null], ['5S', null], ['JK 5D', null], ['5S 6S JK', null], ['10S 10D JK', null], ['', null]])
+      ok(of(t) === want, P, `${t || 'no cards'} reads as ${of(t)}, not ${want}`);
+    { const c = K('5S')[0]; ok(!E.tradeOf([c, c]) && !E.tradeOf([c, undefined]) && !E.tradeOf(null), P, 'the same card twice, or a missing card, makes a hand'); }
+    ok(!E.hasDrawSet(K('2S 4D 9H KC')) && !E.hasDrawSet(K('2H 4H 9S KS')) && E.hasDrawSet(K('2S 4D 9H 4C')), P, 'hasDrawSet() is wrong');
+    for (const [t, n] of [['5S 5D', 1], ['5S 6S 7S', 2], ['5S 5D 5C 5H', 3]]) {
+      const st = E.newGame(['A', 'B'], seeded(9), {}); st.phase = 'play'; st.turn = 0; st.turnNo = 3; st.players.forEach(X => { X.arena = X.bench.shift(); });
+      st.t = { drawn: true, playUsed: false, extraAttach: 0, heartDraw: false, notes: [] };
+      const A = st.players[0], hand = K(t), rest = K('2C 9D'), was = st.discard.length, deck = st.deck.length; A.hand = hand.concat(rest);
+      ok(!!E.apply(st, 0, { type: 'heartDraw', cardIds: rest.map(c => c.id) }, seeded(1)) && !st.t.heartDraw && A.hand.length === hand.length + 2, P, 'cards that make no hand were taken');
+      const err = E.apply(st, 0, { type: 'heartDraw', cardIds: hand.map(c => c.id) }, seeded(1));
+      ok(!err && A.hand.length === 2 + n && st.deck.length === deck - n && st.discard.length === was + hand.length, P, `${t}: ${err || A.hand.length - 2 + ' drawn, not ' + n}`);
+      A.hand.push(...K('8S 8D')); ok(!!E.apply(st, 0, { type: 'heartDraw', cardIds: A.hand.slice(-2).map(c => c.id) }, seeded(1)), P, 'a second trade in one turn was allowed');
+    }
+  }
+  // a game dealt before the Jokers left (54 cards) still plays to the end, and a Joker is never part of a trade
+  for (let s = 1; s <= 40; s++) {
+    const rng = seeded(7000 + s); Math.random = rng; const st = E.newGame(['A', 'B'], rng, {});
+    st.deck.unshift({ id: 'c52', r: 'JK', s: 'J' }, { id: 'c53', r: 'JK', s: 'J' }); for (let i = st.deck.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [st.deck[i], st.deck[j]] = [st.deck[j], st.deck[i]]; }
+    let bad = null;
+    for (let i = 0; i < 4000 && st.phase !== 'over' && !bad; i++) { const p = whoMoves(st), a = AI.next(st, p); if (a.type === 'heartDraw' && a.cardIds.some(id => id === 'c52' || id === 'c53')) bad = 'a Joker was traded in'; else bad = E.apply(st, p, a, rng); }
+    ok(!bad && st.phase === 'over', 'old 54-card game ' + s, bad || 'did not finish');
+  }
+  Math.random = realRandom;
+  // ----- the poker hand rule, every deck: the best hand attached adds to an attack that does damage. Pair 20, run of 3 20, three of a kind 30, suited run 30, four of a kind 40 -----
+  E.setPoker(true);
+  { const P = 'poker hand rule';
+    const axe = (on, n, what) => { const g = set('kraken', 'kraken', { on }); g.A.cid = 'barbarian'; does(P + ': ' + what, g, 0, n); };
+    axe('4C 9C', 40, 'no hand');
+    axe('4C 4H 9C', 60, 'a pair');
+    axe('4C 4D 4H 9C', 70, 'three of a kind (only the best hand counts)');
+    axe('7C 8D 9H', 60, 'a run of 3');
+    axe('7C 8C 9C', 70, 'a suited run');
+    axe('8C 9C JK', 70, 'a Joker finishes a suited run (any suit, a 10)');
+    axe('4C 4D 4H 4S 9C', 80, 'four of a kind');
+    axe('4C 4D 4H 4S 5C 6C', 80, 'four of a kind beats a suited run');
+    axe('10C 10D 10H JK', 80, 'a Joker makes four of a kind with three 10s');
+    axe('2C 7C 9C', 40, 'a flush earns nothing');
+    axe('AC 2D 3H', 60, 'Ace low run');
+    axe('QC KD AC', 60, 'Ace high run');
+    axe('10C JK 5C', 60, 'a Joker pairs with a 10');
+    axe('4C 4H 7C 7D', 60, 'two pairs count once');
+    { const g = set('kraken', 'kraken', { on: '4C 4H 9D' }); g.A.cid = 'pixie'; g.A.dmg = 30; g.hit(0); ok(g.F.dmg === 0, P, 'a heal with no damage got the bonus'); }
+    { const g = set('kraken', 'kraken', { on: '4C 4H 9C' }); g.A.cid = 'barbarian'; ok(E.pokerHand(g.A).name === 'Pair' && E.pokerHand(g.F) === null, P, 'pokerHand() names the wrong hand'); }
+    // Hammer Punch: 40, plus 20 for each attached card he discards, at least 1. Zeus's Thunderbolt discards 1
+    for (const k of [1, 2, 3]) { const g = set('kraken', 'kraken', { on: '9C 8C 6C 2D 4H' }); g.A.cid = 'demi_god'; g.F.dmg = 0; const said = g.see(1); const e = g.act({ type: 'attack', idx: 1, extra: k });
+      ok(!e && g.F.dmg === 40 + 20 * k && g.A.energy.length === 5 - k && said === 60, P, `Hammer Punch discarding ${k}: did ${g.F.dmg}, ${g.A.energy.length} cards left, card said ${said}: ${e}`); }
+    { const g = set('kraken', 'kraken', { on: '9C 8C 6C' }); g.A.cid = 'demi_god'; ok(!!g.act({ type: 'attack', idx: 1, extra: 4 }), P, 'Hammer Punch let him discard more cards than he has');
+      ok(!!g.act({ type: 'attack', idx: 1, extra: 0 }) && g.A.energy.length === 3 && g.F.dmg === 0, P, 'Hammer Punch let him keep all his cards'); }
+    { const g = set('kraken', 'kraken', { on: 'KD QS 9H 2C' }); g.A.cid = 'lightning_goddess'; const e = g.hit(1); ok(!e && g.A.energy.length === 3, P, `Thunderbolt did not discard 1 card: ${g.A.energy.length} left: ${e}`); }
+    // Acid Vomit no longer hurts the Zombie; House Stew heals the whole team and rests
+    { const g = set('kraken', 'kraken', { on: 'KC QD 9S 2H' }); g.A.cid = 'zombie_barbarian'; g.F.energy = K('5D 9S'); const e = g.hit(1);
+      ok(!e && g.F.energy.length === 2 && g.A.dmg === 0, P, `Acid Vomit: target kept ${g.F.energy.map(c => c.r)}, Zombie took ${g.A.dmg}: ${e}`); }
+    { const g = set('kraken', 'kraken', { on: '5D 9S 2H' }); g.A.cid = 'stressed_mom'; g.A.dmg = 50; g.b[0].dmg = 50; const e = g.hit(0);
+      ok(!e && g.A.dmg === 20 && g.b[0].dmg === 20 && g.A.status.rest && g.A.status.rest.a === 'House Stew', P, `House Stew: she is at ${g.A.dmg} damage, the Bench at ${g.b[0].dmg}, rest ${JSON.stringify(g.A.status.rest)}: ${e}`); }
+  }
+  E.setPoker(false);
 }
 console.log(`  Single rule checks done`);
 console.log('');

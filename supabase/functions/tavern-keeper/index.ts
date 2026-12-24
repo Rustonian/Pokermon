@@ -127,7 +127,7 @@ async function humansSeen(ids: Set<string>, mins: number) {
 }
 async function activeGames(ids: string[]) {
   const list = ids.join(',');
-  const { data } = await admin.from('games').select('id, host, guest, ver, state, status, waiting_on, updated_at, created_at, teams, chal, host_name, guest_name, tourney')
+  const { data } = await admin.from('games').select('id, host, guest, ver, state, status, waiting_on, updated_at, created_at, teams, deck, chal, host_name, guest_name, tourney')
     .or(`host.in.(${list}),guest.in.(${list})`).in('status', ['active', 'challenge']);
   return (data || []) as Any[];
 }
@@ -262,7 +262,7 @@ async function play(regs: Reg[], games: Any[], only?: string) {
     // nobody has dealt yet (the player's device usually does it on opening): deal
     if (!g.state) {
       if (since < 12000) continue;
-      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday(), gift: false });
+      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday() && g.deck !== 'space', space: g.deck === 'space', gift: false });
       st.meta = { gid: crypto.randomUUID(), uids: [g.host, g.guest], unranked: true, regular: true };
       if (g.chal) st.meta.chal = true;
       if (await save(g, st)) moved++;
