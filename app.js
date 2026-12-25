@@ -3549,7 +3549,7 @@
     if (gif.err) { g.innerHTML = `<p class="muted gifmsg">${esc(gif.err)}</p>`; return; }
     if (gif.busy && !gif.items.length) { g.innerHTML = '<p class="muted gifmsg">Finding GIFs…</p>'; return; }
     if (!gif.items.length) { g.innerHTML = `<p class="muted gifmsg">No GIFs for “${esc(gif.q.trim())}”.</p>`; return; }
-    g.innerHTML = gif.items.map((x, i) => `<button class="gift" type="button" data-gi="${i}" title="${esc(x.t)}" aria-label="${esc(x.t)}"${x.th.w && x.th.h ? ` style="aspect-ratio:${x.th.w}/${x.th.h}"` : ''}><img src="${esc(x.th.url)}" alt="" loading="lazy" decoding="async"></button>`).join('');
+    g.innerHTML = '<div class="gifcols">' + gif.items.map((x, i) => `<button class="gift" type="button" data-gi="${i}" title="${esc(x.t)}" aria-label="${esc(x.t)}"${x.th.w && x.th.h ? ` style="aspect-ratio:${x.th.w}/${x.th.h}"` : ''}><img src="${esc(x.th.url)}" alt="" loading="lazy" decoding="async"></button>`).join('') + '</div>';
   }
   function gifSend(i) {
     const x = gif.items[i]; if (!x) return;
