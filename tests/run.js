@@ -43,6 +43,9 @@ function versions() {
   const map = JSON.parse((fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8').match(/var MAP = (\{.*?\});/) || [0, '{}'])[1]);
   for (const k of Object.keys(map)) ok(fs.existsSync(path.join(ROOT, 'emoji', map[k] + '.svg')), 'emoji', `${k} points at emoji/${map[k]}.svg, which is missing`);
   for (const m of html.matchAll(/src="([a-z]+\.js)\?v=/g)) ok(fs.existsSync(path.join(ROOT, m[1])), 'versions', m[1] + ' is in index.html but not in the repo');
+  // a merge once dropped the GIF picker's whole block of styles, and the button seemed dead (Dec 23 to 24)
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  for (const c of ['gifpick', 'gifgrid', 'gifhead', 'gifbtn', 'cgif']) ok(css.includes('.' + c), 'styles', `style.css has lost .${c}`);
   return vs[0];
 }
 
