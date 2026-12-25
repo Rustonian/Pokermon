@@ -335,8 +335,8 @@
       ability: 'Dead or Alive: when he knocks out the Space Cowboy, you draw an Activity card', attacks: [
       { name: 'Tracking Dart', dmg: 20, total: 8, min: 4, effect: 'mark', text: 'Marks the target: for the rest of the game the Bounty Hunter can attack it, on the Bench or in the Arena' },
       { name: 'Collect', dmg: 40, total: 16, min: 9, markBonus: 30, text: 'Does 30 more to a Player he has marked' } ] },
-    { id: 'sb_hacker_kid', icon: '💻', name: 'Hacker Kid', cls: 'cunning', hp: 60, retreat: 0, paper: 46.6, event: 'space', edge: { vs: 'sb_ai_overlord', more: 20, less: 20 },
-      ability: 'Quantum Encryption: does 20 more to the AI Overlord and takes 20 less from it', attacks: [
+    { id: 'sb_hacker_kid', icon: '💻', name: 'Hacker Kid', cls: 'cunning', hp: 60, retreat: 0, paper: 46.6, event: 'space', edge: { cls: 'magic', more: 20, less: 20 },
+      ability: 'Quantum Encryption: does 20 more to Tech Players and takes 20 less from them', attacks: [
       { name: 'Peek', dmg: 10, total: 0, min: 0, effect: 'tarot', peek: true, text: 'Look at your opponent\'s hand, then draw a card' },
       { name: 'Ctrl+Z', dmg: 50, total: 14, min: 8, effect: 'undo', text: 'The last card attached to the target goes back to its owner\'s hand' } ] },
     { id: 'sb_time_traveller', icon: '⏱️', name: 'Time Traveller', cls: 'cunning', hp: 80, retreat: 1, paper: 51.5, event: 'space', benchArmor: 10,

@@ -1049,6 +1049,10 @@ rules();
   { const g = set('comet', 'comet', { on: 'KC' }); g.hit(0); ok(!g.F.status.burn, T, 'Heat Shield: the Comet was burned'); }
   { const g = set('hacker_kid', 'ai_overlord', { on: 'KS 2S' }); does('Quantum Encryption: 20 more to the AI Overlord', g, 1, 70);
     g.foe({ type: 'draw' }); g.F.energy = K('KD'); const was = g.A.dmg; g.foe({ type: 'attack', idx: 0 }); ok(g.A.dmg - was === 20 + E.CLASS_BONUS - 20, T, `Quantum Encryption: took ${g.A.dmg - was} from Firewall, want ${E.CLASS_BONUS}`); }
+  { const g = set('hacker_kid', 'kill_bot', { on: 'KS 2S' }); does('Quantum Encryption: 20 more to any Tech Player', g, 1, 70);
+    g.foe({ type: 'draw' }); g.F.energy = K('KD'); const was = g.A.dmg; g.foe({ type: 'attack', idx: 0 }); ok(g.A.dmg - was === 30, T, `Quantum Encryption: took ${g.A.dmg - was} from Lock On, want its plain 30`); }
+  { const g = set('hacker_kid', 'emperor', { on: 'KS 2S' }); does('Quantum Encryption: nothing extra to Crew', g, 1, 50); }
+  { const g = set('hacker_kid', 'kaiju', { on: 'KS 2S' }); does('Quantum Encryption: only the class bonus on Cosmic', g, 1, 50 + E.CLASS_BONUS); }
   { const g = set('genius_mechanic', 'kill_bot', { on: 'KD QD' }); does('Under the Hood: 20 more to Tech', g, 1, 70); }
   { const g = set('genius_mechanic', 'emperor', { on: 'KD' }); const e = g.hit(0, { ally: g.b[0].iid }); ok(!e && g.b[0].status.overclock === 30, T, 'Overclock did not boost the chosen Player: ' + e);
     ok(E.powerBonus(g.P, g.b[0], null).some(x => x.why === 'Overclock' && x.n === 30), T, 'Overclock is not added to its next attack'); }
