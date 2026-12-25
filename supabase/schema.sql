@@ -1854,7 +1854,7 @@ revoke all on function public.chat_filter(text) from public, anon, authenticated
 
 -- keep the newest 500 messages and the newest 200 of everything else (drink orders, high scores), counted apart:
 -- until Dec 16 they shared one 500, and the Regulars' drinks pushed what people had said out of the Tavern.
--- Drink orders are erased for good once they're 15 minutes old. Every line fades from the app at 5 (Dec 23); the
+-- Drink orders are erased for good once they're 15 minutes old. The app drops them at 10; the
 -- spare minutes keep the two halves of a round together until both are off the screen.
 create or replace function public.tavern_prune() returns void
 language sql security definer set search_path = public
@@ -4537,8 +4537,7 @@ do $$ begin
 end $$;
 
 -- 53. Pinned Tavern messages (Ruston, Dec 23, 2026) ---------------------------------------------------------------------
--- Tavern talk fades from the screen after a few minutes (app.js, "talk fades"). An admin can pin a message so it stays on top:
--- data.pin is true. On the Tavern Keeper's word, which is pinned by itself while it is her latest, data.pin = false takes it down.
+-- An admin can pin a message so it stays on top of the Tavern's chat: data.pin is true.
 create or replace function public.tavern_pin(p_id bigint, p_on boolean)
 returns void
 language plpgsql security definer set search_path = public
