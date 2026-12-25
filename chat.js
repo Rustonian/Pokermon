@@ -164,7 +164,7 @@
     [...box.children].forEach(n => { if (n._src == null) n._src = n.outerHTML; const k = keyOf(n); if (old.has(k)) n.remove(); else old.set(k, n); });
     next.forEach(n => { n._src = n.outerHTML; });
     const keys = new Set(next.map(keyOf)), edge = box.getBoundingClientRect().top;
-    const hold = [...box.children].find(n => n.getAttribute('data-k') && keys.has(n.getAttribute('data-k')) && n.getBoundingClientRect().bottom > edge), was = hold && hold.getBoundingClientRect().top;
+    const hold = [...box.children].find(n => n.getAttribute('data-k') && keys.has(n.getAttribute('data-k')) && !n.classList.contains('tstick') && n.getBoundingClientRect().bottom > edge), was = hold && hold.getBoundingClientRect().top;
     const hk = hold && hold.getAttribute('data-k');
     old.forEach((n, k) => { if (!keys.has(k)) { n.remove(); old.delete(k); } });
     let at = box.firstElementChild; const now = new Map();

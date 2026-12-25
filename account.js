@@ -385,7 +385,7 @@
     // messages, beer orders, Arcade high scores and the Tavern Keeper's word on the tournament (Dec 16); older win, badge and gauntlet lines are left out.
     // Messages are asked for on their own, so a run of drink orders can't crowd them out
     const all = () => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').order('id', { ascending: false }), get = (kinds, n) => all().in('kind', kinds).limit(n);
-    const [a, b, c, d] = await Promise.all([get(['say'], 100), get(['score', 'keeper'], 100), get(['beer'], 60), all().eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
+    const [a, b, c, d] = await Promise.all([get(['say'], 200), get(['score', 'keeper'], 100), get(['beer'], 60), all().eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
     if (a.error || b.error || c.error || d.error) fail(a.error || b.error || c.error || d.error);
     const rows = (a.data || []).concat(b.data || [], c.data || []), have = new Set(rows.map(r => r.id));
     return rows.concat((d.data || []).filter(r => !have.has(r.id))).sort((x, y) => x.id - y.id);
