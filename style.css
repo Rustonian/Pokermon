@@ -2311,12 +2311,10 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .tavtop .tavback { padding: 8px 10px; white-space: nowrap; }
 .tavroom .duelbox { max-height: 38%; }
 
-/* Tavern talk fades (Dec 23): --glow is set every 5 seconds by tavGlowPaint. Pinned lines carry a small mark on top */
-.tavern .tfade { opacity: var(--glow, 1); }
-.tavern .tfade.rxpick { opacity: 1; }
+/* A pinned Tavern message carries a small mark, and the newest one stays in sight while the chat scrolls (Dec 24) */
+.tavern .tavlist > .tmsg.tstick.tstick { position: sticky; max-width: none; align-self: stretch; top: -8px; z-index: 3; flex: none; margin-left: -8px; margin-right: -8px; padding: 8px; background: var(--tv-2a150af2, #2a150a); border-bottom: 1px solid var(--tv-f0a24a40, #f0a24a40); }
 .tavern .tpin { display: inline-block; margin: 0 0 4px; padding: 2px 9px; border: 1px solid var(--gold); border-radius: 99px; background: none; color: var(--gold); font: 700 11px/1.5 inherit; font-family: inherit; }
 .tavern .tpin i { margin-left: 7px; padding-left: 7px; border-left: 1px solid currentColor; font-style: normal; font-weight: 500; }
-html:not(.desk) .tavern .tev.tfade { opacity: calc(var(--glow, 1) * .88); }
 
 /* Tavern threads (Dec 23): the replies under a message, and the open thread in the chat's place */
 .tavern .tthr { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 34px; margin: 5px 0 3px; padding: 4px 11px 4px 8px; border: 1px solid var(--tv-f0a24a40, #f0a24a40); border-radius: 99px; background: #0000002e; color: var(--gold); font: 600 13px/1.2 Inter, sans-serif; cursor: pointer; }
