@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); npm=sys.argv[1]+'/node_modules/'; S=144
 art=json.load(open(npm+'@iconify-json/fluent-emoji/icons.json'))['icons']
 names={e['emoji'].replace('\ufe0f',''):e['label'] for e in json.load(open(npm+'emojibase-data/en/data.json')) if e.get('emoji')}
-ODD={'phoenix':'phoenix-bird','pinata':'piata','red-triangle-pointed-up':'red-triangle'}  # called something else in the artwork
+ODD={'phoenix':'phoenix-bird','black-bird':'blackbird','pinata':'piata','red-triangle-pointed-up':'red-triangle'}  # called something else in the artwork
 def slug(l):
     n=re.sub('[^a-z0-9]+','-',l.lower().replace('ñ','n').replace('’','').replace('blond ','blonde ')).strip('-')
     for a in (n,ODD.get(n),'person-'+n,re.sub('^deaf-(man|woman|person)$',r'\1-deaf',n),{'merman':'man-merpeople'}.get(n)):

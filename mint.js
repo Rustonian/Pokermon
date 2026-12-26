@@ -16,7 +16,15 @@
   const ART = 140;                                  // letters in the note about the icon ("add horns"), which only the admins see
   // The day of the wording a player says yes to before minting (section "Cards you mint" in terms.html), and the line beside the box. Change both together.
   const AGREE = ['2026-12-26', 'I made this up myself, and Motley52 may use, change, print and sell this card, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
-  const COIN = 10;                                  // coins to mint a card
+  const COIN = 20, LUCK = 10;                       // coins to mint a card of your own, and a random one (Ruston, Dec 26)
+  // What a random card can be about, and the icon groups it mostly comes from. The game rolls its numbers (roll), the AI names it and thinks up a small
+  // change to its icon (supabase/functions/card-random). A theme more: here, in random_take() in schema.sql and in ABOUT in card-random/write.ts.
+  const THEMES = {
+    fantasy: ['🧙', 'Fantasy', 'Wizards, beasts and cursed teapots', ['Fantasy folk', 'Beasts', 'Weapons and tools', 'Treasures and toys', 'Plants', 'Food and drink']],
+    scifi: ['🚀', 'Sci-fi', 'Robots, aliens and rocket snacks', ['Jobs', 'Music and machines', 'Rides', 'Beasts', 'Sky and weather', 'Weapons and tools', 'Food and drink']],
+    abstract: ['🌀', 'Abstract', 'Shapes, moods and odd ideas', ['Symbols', 'Faces', 'Hands and hearts', 'Sky and weather', 'Places', 'Treasures and toys', 'Clothes']],
+  };
+  const LUCK_AGREE = ['random 2026-12-26', 'The game makes this card up for me, and there is no swapping it. Motley52 may use, change, print and sell it, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
   const FREE = 24, STEP = 2, EXTRA = [5, 10, 20, 40]; // points every card gets; each step up is STEP more points for that many more coins (Ruston, Dec 21)
 
   // key: [suggested name, points, what it does, engine fields]
@@ -164,11 +172,12 @@
   // hair and accent only count on an icon that has them
   const colorsOf = d => { const p = partsOf(d.icon); return { tint: d.tint || 0, hair: p.includes('h') ? d.hair || 0 : 0, accent: p.includes('a') ? d.accent || 0 : 0 }; };
   const marks = d => { const c = colorsOf(d); return [c.tint, c.hair && c.hair + 16, c.accent && c.accent + 32].filter(Boolean).map(n => String.fromCodePoint(0xE0100 + n)).join(''); };
-  function iconOf(d) { return !iconOk(d.icon) ? '' : d.icon + marks(d); }
-  // The card a draft makes. set: { cls, costs: [[total, min], [total, min]], id }, the admin's part; until then the class asked for, and free attacks.
+  // pic: the four invisible marks of a picture the icon maker finished (card_requests.pic), which has the colors in it already
+  function iconOf(d, pic) { return !iconOk(d.icon) ? '' : d.icon + (pic || marks(d)); }
+  // The card a draft makes. set: { cls, costs: [[total, min], [total, min]], id, pic }, the admin's part; until then the class asked for, and free attacks.
   function build(d, set) {
     set = set || {};
-    const cls = set.cls || d.wish || 'royal', out = { id: set.id || 'm1r1', icon: iconOf(d) || '❔', name: tidy(d.name) || 'Your card', cls, hp: d.hp, retreat: d.retreat };
+    const cls = set.cls || d.wish || 'royal', out = { id: set.id || 'm1r1', icon: iconOf(d, set.pic) || '❔', name: tidy(d.name) || 'Your card', cls, hp: d.hp, retreat: d.retreat };
     if (d.power) {
       const p = POWERS[d.power], nm = tidy(d.powerName) || p[0];
       Object.assign(out, p[3]); if (p[3].immune) out.immune = p[3].immune.slice();
@@ -186,8 +195,26 @@
   }
   // only the fields a draft has, tidied: what is sent to the database
   function pack(d) { return { name: tidy(d.name), icon: d.icon, ...colorsOf(d), art: tidy(d.art).slice(0, ART) || null, hp: d.hp, retreat: d.retreat, power: d.power || null, powerName: d.power ? tidy(d.powerName) : null, wish: d.wish || null, attacks: d.attacks.map(a => ({ name: tidy(a.name), dmg: a.dmg, effect: a.effect || null, drawback: a.drawback || null })) }; }
+  // The numbers of a random card: a sound draft without a name or a look, as strong as a card without extra power may be, or a little less.
+  function roll(rng) {
+    rng = rng || Math.random;
+    const pick = l => l[Math.floor(rng() * l.length)], has = n => rng() < n, keys = Object.keys;
+    for (;;) {
+      const d = blank(); d.hp = 10 * (6 + Math.floor(rng() * 7)); d.retreat = pick([0, 1, 1, 1, 2, 2, 3]); d.power = has(.75) ? pick(keys(POWERS)) : null;
+      d.attacks.forEach((a, i) => { a.effect = has(i ? .45 : .6) ? pick(keys(EFFECTS)) : null; a.dmg = a.effect && EFFECTS[a.effect][4] ? 0 : i ? pick([40, 50, 60, 60, 70, 80, 90]) : pick([10, 20, 20, 30, 30, 40]);
+        const w = has(i ? .3 : .08) ? pick(keys(DRAWBACKS)) : null; a.drawback = fits(a.effect, w, a.dmg) ? w : null; });
+      const p = points(d), [a, b] = d.attacks;
+      if (p >= FREE - 3 && p <= FREE && sound(d) && (!a.effect || a.effect !== b.effect) && (a.dmg || b.dmg) && d.attacks.every(x => attackPoints(x) >= 1)) return d;
+    }
+  }
+  // icons for a random card of a theme: n different ones, most from its own groups and the last from anywhere
+  function dealIcons(theme, n, rng) {
+    rng = rng || Math.random; const own = THEMES[theme][3].flatMap(g => ICONS[g]), all = Object.values(ICONS).flat(), out = [];
+    while (out.length < n) { const l = out.length < n - 1 ? own : all, x = l[Math.floor(rng() * l.length)]; if (!out.includes(x)) out.push(x); }
+    return out;
+  }
   // the numbers alone, the way mint_parts() in schema.sql has them
-  function parts() { const p = (o, f) => Object.fromEntries(Object.keys(o).map(k => [k, f(o[k])])); return { powers: p(POWERS, x => x[1]), effects: p(EFFECTS, x => x[1]), drawbacks: p(DRAWBACKS, x => x[1]), nodmg: Object.keys(EFFECTS).filter(k => EFFECTS[k][4]), retreat: RETREAT, free: FREE, step: STEP, coin: COIN, extra: EXTRA }; }
+  function parts() { const p = (o, f) => Object.fromEntries(Object.keys(o).map(k => [k, f(o[k])])); return { powers: p(POWERS, x => x[1]), effects: p(EFFECTS, x => x[1]), drawbacks: p(DRAWBACKS, x => x[1]), nodmg: Object.keys(EFFECTS).filter(k => EFFECTS[k][4]), retreat: RETREAT, free: FREE, step: STEP, coin: COIN, luck: LUCK, extra: EXTRA }; }
 
   // ---------- the admin's side: what class and costs to give a card (app.js, showReview) ----------
   // Pips by an attack's points. Read off the 72 cards in data.js: the middle of what they ask for an attack of that strength.
@@ -237,7 +264,7 @@
     return st.phase !== 'over' || st.winner == null ? null : st.winner === p ? 1 : 0;
   }
 
-  const api = { AGREE, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
+  const api = { AGREE, LUCK, LUCK_AGREE, THEMES, roll, dealIcons, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOTLEY_MINT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

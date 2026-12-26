@@ -13,6 +13,8 @@ let r = await readCard(card('Leo'), 'k', 'm', says(answer({ flag: false, why: []
 ok(r.state === 'clean', 'a clean card'); ok(sent.model === 'm' && sent.output_config.format.type === 'json_schema' && !JSON.stringify(sent.messages).includes('"dmg"'), 'what is sent');
 r = await readCard(card('X'), 'k', 'm', says(answer({ flag: true, why: ['brand', 'nonsense'], note: 'y'.repeat(999) })));
 ok(r.state === 'flag' && r.why.join() === 'brand' && r.note.length === 300, 'a flagged card');
+r = await readCard(card('X', 'A', 'B', { art: 'add horns' }), 'k', 'm', says(answer({ flag: true, why: ['brand'], note: 'x', icon_ok: true }))); ok(r.icon, 'a harmless note on a flagged card');
+r = await readCard(card('X'), 'k', 'm', says(answer({ flag: false, why: [], note: '', icon_ok: true }))); ok(!r.icon, 'no note, no picture');
 ok((await readCard(card('X'), 'k', 'm', says({ stop_reason: 'refusal', content: [] }))).state === 'flag', 'a refusal is a flag');
 ok((await readCard(card('X'), 'k', 'm', says(answer({}, 'max_tokens')))).state === 'error', 'cut off');
 ok((await readCard(card('X'), 'k', 'm', says({ error: { message: 'bad key' } }, 401))).note.includes('bad key'), 'a bad key');

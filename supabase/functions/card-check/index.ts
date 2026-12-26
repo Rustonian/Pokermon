@@ -2,12 +2,17 @@
 // It never approves a card or turns one down. Called by the game right after a card is sent in, and when an admin opens "Cards to approve".
 // It takes the waiting cards nobody has read in their present form (card_check_take, section 54 of schema.sql), so calling it again costs nothing.
 //
-// Answers { read: how many, off: true when there is no key }.
-// Secret to set: ANTHROPIC_API_KEY. Without it the function says { off: true } and every card simply waits unread.
+// Then the icon maker: a card with a note about its icon ("give the lion horns") gets the change drawn before an admin sees it (card_pic_take).
+//
+// Answers { read: how many, drawn: how many pictures it tried, off: true when there is no key, noart: true when there is none for the pictures }.
+// Secrets to set: ANTHROPIC_API_KEY. Without it the function says { off: true } and every card simply waits unread.
+//   OPENAI_API_KEY draws the pictures. Without it the cards keep the icon they have.
 // Optional: CARD_CHECK_MODEL (default "claude-haiku-5-5").
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase. Keep JWT verification on.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { readCard } from './read.ts';
+import { makeIcon } from '../_mint/icon.ts';
+import type { Look } from '../_mint/pic.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -32,8 +37,22 @@ Deno.serve(async req => {
   await Promise.all((cards || []).map(async (c: { id: number; sends: number; draft: Record<string, unknown> }) => {
     const r = await readCard(c.draft, key, Deno.env.get('CARD_CHECK_MODEL') || 'claude-haiku-5-5');
     if (r.state === 'error') console.error('card', c.id, r.note);
-    const done = await admin.rpc('card_check_done', { p_id: c.id, p_sends: c.sends, p_state: r.state, p_why: r.why, p_note: r.note });
+    const done = await admin.rpc('card_check_done', { p_id: c.id, p_sends: c.sends, p_state: r.state, p_why: r.why, p_note: r.note, p_icon: r.icon });
     if (done.error) console.error('card_check_done', done.error.message);
   }));
-  return json({ read: (cards || []).length });
+  // the pictures, two at a time: a function may only compute for so long. The page asks again while there are more.
+  const openai = Deno.env.get('OPENAI_API_KEY'), read = (cards || []).length;
+  if (!openai) return json({ read, noart: true });
+  const pics = await admin.rpc('card_pic_take', { p_max: 2 });
+  if (pics.error) { console.error('card_pic_take', pics.error.message); return json({ read }); }
+  const work = Promise.all((pics.data || []).map(async (c: { id: number; sends: number; draft: Look; note: string }) => {
+    const m = await makeIcon(admin, c.draft, c.note, { openai, claude: key });
+    if ('error' in m) console.error('picture', c.id, m.error);
+    const done = await admin.rpc('card_pic_done', { p_id: c.id, p_sends: c.sends, p_pic: 'error' in m ? { state: 'error', error: m.error } : { state: 'done', ...m } });
+    if (done.error) console.error('card_pic_done', done.error.message);
+  }));
+  // deno-lint-ignore no-explicit-any
+  (globalThis as any).EdgeRuntime?.waitUntil(work); // goes on when the player closes the game
+  await work;
+  return json({ read, drawn: (pics.data || []).length });
 });
