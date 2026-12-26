@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#1f6b48">
+<title>Icon test · Tarpit</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1f6b48;color:#fff;font:400 16px/1.45 Inter,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 14px 60px}
+main{max-width:640px;margin:auto}h1{font:900 26px/1.15 Cinzel,serif;color:#f2c14e;margin:8px 0}p{margin:8px 0}a{color:#f2c14e}
+button{font:800 15px Inter,sans-serif;min-height:44px;border:0;border-radius:10px;padding:10px 16px;background:#f2c14e;color:#1a1200;cursor:pointer}button:disabled{opacity:.45}
+button.alt{background:#174f36;color:#fff}.box button.alt{background:#2a8259}button.on{outline:3px solid #f2c14e}
+.box{background:#174f36;border-radius:14px;padding:14px;margin:14px 0}.bar{position:sticky;top:0;z-index:2;background:#1f6b48;padding:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pic{background:#f7f0dc;border-radius:12px;aspect-ratio:1;display:grid;place-items:center;color:#5d5545;font-size:14px;text-align:center;padding:8%;position:relative}.pic img{width:100%;display:block}
+.small{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:14px}.small img{width:48px;height:48px;background:#f7f0dc;border-radius:8px;padding:3px}.small img.dk{background:#1a1a1a}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row button{flex:1 1 auto}textarea{width:100%;font:16px Inter,sans-serif;border:0;border-radius:10px;padding:10px;margin-top:10px;background:#fff;color:#111}
+b.n{color:#f2c14e}.no{color:#ffd0c4}.verdict{font-size:14px;margin:6px 0}
+</style></head><body><main>
+<a href="../">Back to the Tarpit</a>
+<h1>Can AI fix up the icons?</h1>
+<p>Twenty requests a player might write. OpenAI draws each change, Claude looks it over, and you say whether you would put it on a card.</p>
+<div id="msg" class="box" role="status">Loading</div>
+<div class="bar" id="bar" hidden><button id="all"></button><span id="tally"></span></div>
+<div id="list"></div>
+</main>
+<script src="../config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async () => {
+  const $ = s => document.querySelector(s), msg = t => { $('#msg').textContent = t; $('#msg').hidden = !t; };
+  const el = (t, o = {}, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
+  const wait = ms => new Promise(r => setTimeout(r, ms)), cfg = window.POKERMON_CONFIG;
+  const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  const call = async body => { // answers { error } instead of throwing
+    const { data: { session } } = await sb.auth.getSession(); if (!session) return { error: 'Sign in on the Tarpit first.' };
+    try { const r = await fetch(cfg.supabaseUrl + '/functions/v1/icon-test', { method: 'POST', headers: { 'content-type': 'application/json', apikey: cfg.supabaseKey, authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(body) }); return await r.json(); }
+    catch (e) { return { error: 'No answer. Check your connection.' }; } };
+  const cases = await (await fetch('cases.json')).json();
+  const got = await call({ do: 'list' });
+  if (got.error) return msg(got.error + ' Open the Tarpit at this same address, sign in as Ruswood, then come back.');
+  const rows = {}, busy = {}, fail = {}, pics = {}; let running = false;
+  const old = r => r.state === 'busy' && Date.now() - Date.parse(r.made) > 180000;
+  for (const r of got.rows) if (!old(r)) rows[r.n] = r; // the newest of each
+
+  msg(!got.openai ? 'Waiting for the OpenAI key. Add OPENAI_API_KEY in Supabase, motley52-tarpit, Edge Functions, Secrets, then reload this page.' : !got.claude ? 'No Claude key yet, so pictures come without Claude\'s opinion. Everything else works.' : '');
+  const src = n => 'before/' + String(n).padStart(2, '0') + '.webp';
+  const load = async r => { if (pics[r.id]) return pics[r.id]; const p = await call({ do: 'pic', id: r.id }); return p.pic ? (pics[r.id] = 'data:image/webp;base64,' + p.pic) : ''; };
+  function top() {
+    const done = cases.filter((c, i) => rows[i + 1]?.state === 'done').length, good = Object.values(rows).filter(r => r.good === true).length, not = Object.values(rows).filter(r => r.good === false).length;
+    $('#bar').hidden = false; $('#all').disabled = !got.openai || running || done === 20;
+    $('#all').textContent = running ? 'Making them' : done === 20 ? 'All 20 are made' : done ? `Make the other ${20 - done}` : 'Make all 20, about $1';
+    $('#tally').textContent = `${done} made, ${good} good, ${not} not good`;
+  }
+  function draw(n) {
+    const c = cases[n - 1], r = rows[n], box = $('#c' + n), typed = box.querySelector('textarea')?.value, on = busy[n] || r?.state === 'busy';
+    const after = el('div', { className: 'pic' }, on ? 'Drawing. This can take a minute.' : r ? 'Loading' : 'Not made yet');
+    const small = el('div', { className: 'small' }, 'In a game:');
+    const kids = [el('div', {}, el('b', { className: 'n', textContent: n + '. ' }), '“' + (r?.note || c.note) + '”'), el('div', { className: 'pair', style: 'margin-top:10px' }, el('div', { className: 'pic' }, el('img', { src: src(n), alt: 'Before' })), after)];
+    if (r?.state === 'done' && !on) {
+      load(r).then(u => { if (rows[n] !== r) return; if (!u) return after.replaceChildren('The picture did not load. Reload the page.'); after.replaceChildren(el('img', { src: u, alt: 'After: ' + r.note })); small.append(el('img', { src: u, alt: '' }), el('img', { src: u, alt: '', className: 'dk' })); });
+      kids.push(small); const v = r.verdict;
+      if (v) kids.push(el('div', { className: 'verdict' + (v.error || !(v.done && v.style && v.clean) ? ' no' : '') }, v.error ? v.error : 'Claude: ' + (v.done && v.style && v.clean ? 'looks right. ' : [!v.done && 'change is missing', !v.style && 'no longer matches', !v.clean && 'not appropriate'].filter(Boolean).join(', ') + '. ') + v.note));
+      const rate = (good, t) => el('button', { className: 'alt' + (r.good === good ? ' on' : ''), textContent: t, ariaPressed: String(r.good === good), onclick: async () => { const was = r.good; r.good = was === good ? null : good; draw(n); top(); const a = await call({ do: 'rate', id: r.id, good: r.good }); if (a.error) { r.good = was; fail[n] = a.error; draw(n); top(); } } });
+      kids.push(el('div', { className: 'row' }, rate(true, 'Good enough for a card'), rate(false, 'Not good')));
+    }
+    if (fail[n]) kids.push(el('div', { className: 'verdict no', role: 'alert' }, fail[n]));
+    if (!on && got.openai) { const t = el('textarea', { rows: 2, maxLength: 140, value: typed ?? r?.note ?? c.note, ariaLabel: 'What to change' }); kids.push(t, el('div', { className: 'row' }, el('button', { className: 'alt', textContent: r ? 'Try again with these words' : 'Make just this one', onclick: () => t.value.trim() && make(n, t.value.trim()) }))); }
+    box.replaceChildren(...kids);
+  }
+  async function make(n, note) {
+    if (busy[n]) return; busy[n] = true; delete fail[n]; draw(n);
+    let a; for (let i = 0; i < 6; i++) { a = await call({ do: 'make', n, note }); if (!a.wait) break; await wait(20000); } // OpenAI allows only so many a minute
+    delete busy[n]; if (a.row) { rows[n] = a.row; } else fail[n] = a.error || 'It did not work.';
+    draw(n); top(); return !!a.row;
+  }
+  $('#all').onclick = async () => {
+    running = true; top(); const todo = cases.map((c, i) => i + 1).filter(n => rows[n]?.state !== 'done'); let bad = 0;
+    await Promise.all([0, 1].map(async () => { while (todo.length && bad < 3) { const n = todo.shift(); bad = await make(n, cases[n - 1].note) ? 0 : bad + 1; } }));
+    running = false; top(); if (bad >= 3) { msg('Stopped after three failures in a row: ' + (Object.values(fail)[0] || '')); $('#msg').scrollIntoView(); }
+  };
+  cases.forEach((c, i) => { $('#list').append(el('div', { className: 'box', id: 'c' + (i + 1) })); draw(i + 1); }); top();
+  while (Object.values(rows).some(r => r.state === 'busy')) { await wait(8000); const l = await call({ do: 'list' }); if (!l.error) for (const r of l.rows) if (rows[r.n]?.id === r.id && rows[r.n].state === 'busy') { if (r.state === 'done') rows[r.n] = r; else if (old(r)) delete rows[r.n]; draw(r.n); top(); } }
+})();
+</script></body></html>
