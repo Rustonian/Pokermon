@@ -207,6 +207,11 @@
   // minting (section 54): your own cards, sending one in (or changing one that waits), and taking one back
   A.myCards = async () => { const { data, error } = await sb.rpc('my_cards'); if (error) fail(error); return data || []; };
   A.cardSubmit = async (draft, price, id, agreed) => { const { data, error } = await sb.rpc('card_submit', { p_draft: draft, p_price: price, p_id: id || null, p_agreed: agreed || null }); if (error) fail(error); return data; };
+  // a random card: { roll } once the coins are taken, then my_roll says how it is going: { id, theme, state: making | done | failed, request, secs }
+  A.randomCard = async (theme, price, terms) => { const { data, error } = await sb.functions.invoke('card-random', { body: { theme, price, terms } }); if (error || !data) throw new Error('The mint did not answer. Look in the Mint again in a moment.'); if (data.error) throw new Error(data.error); return data; };
+  A.myRoll = async () => { const { data, error } = await sb.rpc('my_roll'); if (error) fail(error); return data; };
+  // an admin has the icon maker try a card's icon again, in their own words
+  A.cardPicAgain = async (id, sends, note) => { const { error } = await sb.rpc('card_pic_again', { p_id: id, p_sends: sends, p_note: note }); if (error) fail(error); };
   A.cardWithdraw = async id => { const { data, error } = await sb.rpc('card_withdraw', { p_id: id }); if (error) fail(error); return data; };
   // the minted cards in the deck, newest first, 30 at a time: { cards: [{ id, def, at, maker, by, crest }], total }
   A.mintFeed = async before => { const { data, error } = await sb.rpc('mint_feed', { p_before: before || null }); if (error) fail(error); return data; };
