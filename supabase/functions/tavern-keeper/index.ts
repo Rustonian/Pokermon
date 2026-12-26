@@ -262,7 +262,13 @@ async function play(regs: Reg[], games: Any[], only?: string) {
     // nobody has dealt yet (the player's device usually does it on opening): deal
     if (!g.state) {
       if (since < 12000) continue;
-      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday() && g.deck !== 'space', space: g.deck === 'space', summer: g.deck === 'space' && E.season() === 'summer', gift: false });
+      let cards: Any[] = [], own: string[] = [];
+      if (g.deck === 'motley') { // the Motley Deck: every minted card there is right now, and the players' own for Pick 3 (section 54)
+        const { data, error } = await admin.rpc('motley_cards'), o = await admin.rpc('motley_own', { p_users: [g.host, g.guest] });
+        if (error || o.error) { console.error('motley cards', (error || o.error)!.message); continue; }
+        cards = data || []; own = o.data || [];
+      }
+      const st = E.newGame([g.host_name, g.guest_name], Math.random, { teams: g.teams, xmas: holiday() && g.deck !== 'space' && g.deck !== 'motley', space: g.deck === 'space', summer: g.deck === 'space' && E.season() === 'summer', motley: g.deck === 'motley', cards, own, gift: false });
       st.meta = { gid: crypto.randomUUID(), uids: [g.host, g.guest], unranked: true, regular: true };
       if (g.chal) st.meta.chal = true;
       if (await save(g, st)) moved++;

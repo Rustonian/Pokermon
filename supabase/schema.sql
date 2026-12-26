@@ -94,7 +94,7 @@ create table if not exists public.matches (
   check (winner <> loser)
 );
 alter table public.matches add column if not exists stats jsonb;
-alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
+alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- section 34
 create index if not exists matches_winner on public.matches (winner);
 create index if not exists matches_loser on public.matches (loser);
 alter table public.matches enable row level security;
@@ -188,7 +188,7 @@ begin
           case when mine.won then mine.opponent else me end,
           greatest(mine.turns, theirs.turns),
           case when mine.stats = theirs.stats then mine.stats end,
-          case when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end,
+          case when 'motley' in (mine.stats->>'deck', theirs.stats->>'deck') then 'motley' when 'space' in (mine.stats->>'deck', theirs.stats->>'deck') then 'space' else 'classic' end,
           t0, t1, public.pair_day_free(me, mine.opponent, t0, t1))
   on conflict (game_id) do nothing;
   get diagnostics added = row_count;
@@ -314,7 +314,7 @@ alter table public.games add column if not exists chal boolean not null default 
 -- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
 alter table public.games drop constraint if exists games_teams_check;
 alter table public.games add constraint games_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
-alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- which deck it is dealt from (section 34). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
+alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- which deck it is dealt from (section 34). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
 create unique index if not exists games_open_code on public.games (code) where status = 'waiting';
 create index if not exists games_host on public.games (host);
 create index if not exists games_guest on public.games (guest);
@@ -379,6 +379,16 @@ begin
         raise exception 'This tournament match ended at %. Reload to see the result.',
           (select public.tourney_hour(m.due_at, t.tz) from public.tourney_matches m join public.tourneys t on t.id = m.tourney where m.tourney = old.tourney and m.id = old.tmatch);
       end if;
+    end if;
+  end if;
+  -- the Motley Deck (section 54): dealt only by a copy of the game that knows it, and every minted card in the game has to be
+  -- the one in the database, word for word. An old copy would swap the minted Players for Classic ones, so a side's Players can't change either.
+  if new.state is not null then
+    if new.deck = 'motley' and (new.state->>'motley') is distinct from 'true' and (new.state->>'xmas') is distinct from 'true' then
+      raise exception 'Reload the page to play the Motley Deck.';
+    end if;
+    if (new.state->>'motley') = 'true' and (new.deck <> 'motley' or not public.motley_state_ok(new.state, old.state)) then
+      raise exception 'Reload the page to play this game.';
     end if;
   end if;
   -- the Space Bar deck (section 34): a game is dealt from it only when its challenger picked it, and only by a copy of the
@@ -682,7 +692,7 @@ begin
     'mode', case when s->>'mode' in ('random', 'pick', 'pick3', 'wild') then s->>'mode' else 'random' end,
     'forfeit', coalesce((s->>'forfeit')::boolean, false),
     'roster', (select coalesce(jsonb_agg(left(t, 40) order by t), '[]'::jsonb) from jsonb_array_elements_text(s->'roster') t),
-    'p', seats) || case when s->>'deck' = 'space' then '{"deck": "space"}'::jsonb else '{}'::jsonb end;  -- section 34
+    'p', seats) || case when s->>'deck' in ('space', 'motley') then jsonb_build_object('deck', s->>'deck') else '{}'::jsonb end;  -- sections 34 and 54
 exception when others then
   return null;
 end $$;
@@ -2036,7 +2046,7 @@ create table if not exists public.duels (
 -- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
 alter table public.duels drop constraint if exists duels_teams_check;
 alter table public.duels add constraint duels_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
-alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space')); -- section 34
+alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- section 34
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
 alter table public.duels enable row level security;
@@ -2324,13 +2334,16 @@ language sql stable security definer set search_path = public
 as $$ select count(*)::int from public.matches m where m.ranked and p_user in (m.winner, m.loser) $$;
 revoke all on function public.ranked_games(uuid) from public, anon, authenticated;
 create or replace function public.space_goal() returns int language sql immutable as $$ select 25 $$;
+-- ranked games it takes to open the Mint (Ruston, Dec 23: 25, or maybe more). Section 54
+create or replace function public.mint_goal() returns int language sql immutable set search_path = public as $$ select 25 $$;
+revoke all on function public.mint_goal() from public, anon, authenticated;
 create or replace function public.my_wallet() returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select case when auth.uid() is null then null else jsonb_build_object(
     'coins', public.coin_balance(auth.uid()),
     'owned', to_jsonb(public.crest_owned(auth.uid())),
-    'ranked', public.ranked_games(auth.uid()), 'space_goal', public.space_goal(),  -- how close the Sci-fi deck is (section 51)
+    'ranked', public.ranked_games(auth.uid()), 'space_goal', public.space_goal(), 'mint_goal', public.mint_goal(),  -- how close the Sci-fi deck is (section 51)
     'features', (select jsonb_object_agg(f.name, public.feature_ok(auth.uid(), f.name)) from public.features f),  -- hidden features this player may use
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'price', price, 'badge', badge) order by sort, id) from public.shop_items), '[]'::jsonb),
     'log', coalesce((select jsonb_agg(jsonb_build_object('amount', amount, 'reason', reason, 'ref', ref, 'at', created_at) order by created_at desc)
@@ -2698,7 +2711,7 @@ as $$
   from public.matches m
   cross join lateral jsonb_each(case when jsonb_typeof(m.stats->'p') = 'object' then m.stats->'p' else '{}'::jsonb end) s
   cross join lateral jsonb_array_elements_text(case when jsonb_typeof(s.value->'team') = 'array' then s.value->'team' else '[]'::jsonb end) c(card)
-  where m.ranked and not coalesce((m.stats->>'forfeit')::boolean, false)
+  where m.ranked and m.deck <> 'motley' and not coalesce((m.stats->>'forfeit')::boolean, false)  -- a Motley Deck game (section 54) mixes the decks, so it ranks nobody
   group by c.card
 $$;
 revoke all on function public.card_rankings() from public;
@@ -3840,7 +3853,8 @@ create or replace function public.deck_check(p_user uuid, p_deck text) returns v
 language plpgsql stable security definer set search_path = public
 as $$
 begin
-  if p_deck is null or p_deck not in ('classic', 'space') then raise exception 'Pick a deck.'; end if;
+  if p_deck is null or p_deck not in ('classic', 'space', 'motley') then raise exception 'Pick a deck.'; end if;
+  if p_deck = 'motley' and not public.feature_ok(p_user, 'card_minting') then raise exception 'The Motley Deck is not open yet.'; end if;  -- section 54
   if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
     raise exception 'You don''t own the Sci-fi deck yet.';
   end if;
@@ -4550,3 +4564,460 @@ begin
 end $$;
 revoke all on function public.tavern_pin(bigint, boolean) from public, anon;
 grant execute on function public.tavern_pin(bigint, boolean) to authenticated;
+
+-- 54. Minted cards and the Motley Deck (Dec 22, 2026; new rules Dec 26) ----------------------------------------------
+-- A HIDDEN feature: only testers can use it until  update public.features set open = true where name = 'card_minting';
+-- A minted card is a Player a player made. minted_cards is the card (who made it, which version is in play, whether it is live);
+-- minted_versions is what each version says. A version never changes, and none is ever deleted: a game under way keeps the version it
+-- was dealt (its own copy, in state.cards), and games_touch (section 7) checks that copy against the row here.
+--   Put a card in the deck, or a new version of one:  select public.card_publish(maker, card, definition);   (card: null for a new one)
+--   Take a card out of the deck:  update public.minted_cards set live = false where id = 12;   (games already dealt play on)
+-- The approval page does both (card_approve and card_live below); nobody can call card_publish from a browser. The definition is the same shape as a Player in
+-- data.js, without the id. cleanCard in engine.js is the full check on what a card may say; the one here keeps markup and nonsense out.
+-- The Motley Deck: every Classic and live minted card (no Sci-fi: that deck is earned). Everyone has it once minting is open. A game counts
+-- on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays out of the card rankings
+-- (section 18), which are each deck's own. Cards are dealt at random; in Pick 3 both players' own cards can be picked too (motley_own).
+-- The Mint itself opens to a player at mint_goal() ranked games.
+insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 54)') on conflict (name) do nothing;
+create table if not exists public.minted_cards (
+  id bigint generated always as identity primary key,
+  maker uuid references public.profiles (id) on delete set null,   -- the card outlives the account
+  rev int not null default 1,
+  live boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists minted_cards_maker on public.minted_cards (maker);
+create table if not exists public.minted_versions (
+  cid text primary key check (cid ~ '^m[1-9][0-9]{0,8}r[1-9][0-9]{0,3}$'),
+  card bigint not null references public.minted_cards (id),
+  def jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table public.minted_cards enable row level security;
+alter table public.minted_versions enable row level security;   -- no policies: read and written through the functions below
+revoke all on public.minted_cards, public.minted_versions from anon, authenticated;
+
+create or replace function public.card_def_ok(d jsonb) returns boolean
+language plpgsql immutable set search_path = public
+as $$
+declare a jsonb;
+begin
+  if jsonb_typeof(d) is distinct from 'object' or length(d::text) > 3000 or d::text ~ '[<>]' then return false; end if;
+  if coalesce(d->>'cls', '') not in ('magic', 'brute', 'cunning', 'royal') or length(coalesce(d->>'name', '')) not between 1 and 24
+    or length(coalesce(d->>'icon', '')) not between 1 and 24 then return false; end if;
+  if (d->>'hp')::int not between 30 and 200 or (d->>'hp')::int % 10 <> 0 or (d->>'retreat')::int not between 0 and 3 then return false; end if;
+  if jsonb_typeof(d->'attacks') is distinct from 'array' or jsonb_array_length(d->'attacks') not between 1 and 2 then return false; end if;
+  for a in select jsonb_array_elements(d->'attacks') loop
+    if length(coalesce(a->>'name', '')) not between 1 and 24 or (a->>'dmg')::int not between 0 and 150 or (a->>'dmg')::int % 10 <> 0
+      or (a->>'total')::int not between 0 and 40 or (a->>'min')::int not between 0 and (a->>'total')::int
+      or (d->>'cls' = 'royal' and (a->>'min')::int <> 0) then return false; end if;
+    if (a->>'dmg') is null or (a->>'total') is null or (a->>'min') is null then return false; end if;
+  end loop;
+  return (d->>'hp') is not null and (d->>'retreat') is not null;
+exception when others then return false;
+end $$;
+revoke all on function public.card_def_ok(jsonb) from public, anon, authenticated;
+
+create or replace function public.card_publish(p_maker uuid, p_card bigint, p_def jsonb) returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  c public.minted_cards;
+  d jsonb := p_def - 'id' - 'event' - 'by';
+  nm text;
+  k text;
+begin
+  if not public.card_def_ok(d) then raise exception 'That card is not right: check its class, HP, retreat and attack costs.'; end if;
+  if p_card is null then
+    if not exists (select 1 from public.profiles where id = p_maker) then raise exception 'No such player.'; end if;
+    insert into public.minted_cards (maker) values (p_maker) returning * into c;
+  else
+    update public.minted_cards set rev = rev + 1, updated_at = now() where id = p_card returning * into c;
+    if not found then raise exception 'No such card.'; end if;
+  end if;
+  select username into nm from public.profiles where id = c.maker;
+  k := 'm' || c.id || 'r' || c.rev;
+  insert into public.minted_versions (cid, card, def) values (k, c.id, d || jsonb_build_object('id', k) || case when nm is null then '{}'::jsonb else jsonb_build_object('by', nm) end);
+  return k;
+end $$;
+revoke all on function public.card_publish(uuid, bigint, jsonb) from public, anon, authenticated;
+
+-- every live minted card, oldest first: what a Motley Deck game is dealt from besides the two decks in data.js
+create or replace function public.motley_cards() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(v.def order by c.id), '[]'::jsonb)
+  from public.minted_cards c join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev
+  where c.live
+$$;
+revoke all on function public.motley_cards() from public, anon;
+grant execute on function public.motley_cards() to authenticated, service_role;
+
+-- the live cards these players minted, newest first, 30 each at most: what Pick 3 adds to the draw
+create or replace function public.motley_own(p_users uuid[]) returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg('m' || x.id || 'r' || x.rev order by x.id desc), '[]'::jsonb)
+  from (select c.id, c.rev, row_number() over (partition by c.maker order by c.id desc) n from public.minted_cards c where c.live and c.maker = any (p_users[1:4])) x where x.n <= 30
+$$;
+revoke all on function public.motley_own(uuid[]) from public, anon;
+grant execute on function public.motley_own(uuid[]) to authenticated, service_role;
+
+-- a saved Motley Deck game: its draw, its minted cards and its Players agree with each other and with minted_versions, and in one and
+-- the same game (state.meta.gid) nobody's Players change once they are on the table
+create or replace function public.motley_state_ok(p_new jsonb, p_old jsonb) returns boolean
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if jsonb_typeof(p_new->'pool') is distinct from 'array' or jsonb_array_length(p_new->'pool') > 100 or jsonb_typeof(p_new->'cards') is distinct from 'object' then return false; end if;
+  -- every minted card it carries is ours, unchanged
+  if exists (select 1 from jsonb_each(p_new->'cards') c left join public.minted_versions v on v.cid = c.key
+             where v.cid is null or (c.value - 'event') is distinct from v.def) then return false; end if;
+  -- it carries every minted card in its draw, and every Player came from the draw
+  if exists (select 1 from jsonb_array_elements_text(p_new->'pool') p(id) where p.id ~ '^m[0-9]' and not (p_new->'cards') ? p.id) then return false; end if;
+  if exists (select 1 from jsonb_array_elements(p_new->'players') pl, jsonb_each(pl->'chars') c where not (p_new->'pool') ? (c.value->>'cid')) then return false; end if;
+  if p_old is not null and p_old->>'phase' <> 'draft' and p_old->'meta'->>'gid' = p_new->'meta'->>'gid' and (
+      p_old->'pool' is distinct from p_new->'pool'
+      or (select jsonb_agg(c.value->>'cid' order by c.key) from jsonb_array_elements(p_old->'players') pl, jsonb_each(pl->'chars') c)
+         is distinct from (select jsonb_agg(c.value->>'cid' order by c.key) from jsonb_array_elements(p_new->'players') pl, jsonb_each(pl->'chars') c)) then return false; end if;
+  return true;
+end $$;
+revoke all on function public.motley_state_ok(jsonb, jsonb) from public, anon;
+grant execute on function public.motley_state_ok(jsonb, jsonb) to authenticated, service_role;   -- games_touch runs as the player who saves
+-- the deck column takes the new deck (the checks in sections 3, 7 and 15 only apply to a fresh database)
+alter table public.matches drop constraint if exists matches_deck_check;
+alter table public.matches add constraint matches_deck_check check (deck in ('classic', 'space', 'motley'));
+alter table public.games drop constraint if exists games_deck_check;
+alter table public.games add constraint games_deck_check check (deck in ('classic', 'space', 'motley'));
+alter table public.duels drop constraint if exists duels_deck_check;
+alter table public.duels add constraint duels_deck_check check (deck in ('classic', 'space', 'motley'));
+
+-- Minting a card: the builder (step 2, Dec 22). A player sends a draft (mint.js says what it may hold: numbers and picks from lists, the
+-- names they typed, no rule text, class or attack costs), pays when they send it, and it waits for an admin. The coins are taken at once
+-- and come back in full if the card is withdrawn or turned down. One of a kind: no two cards in the deck or waiting share a name.
+-- card_requests is one row per card a player sent, whatever became of it:
+--   pending   waiting for the admin; the player may still change it (a dearer card costs the difference, a cheaper one gives it back) or withdraw it
+--   returned  the admin sent it back with a note; the player changes it and sends it again, or withdraws it
+--   approved  in the deck (card points at minted_cards)
+--   rejected, withdrawn   over, coins returned
+alter table public.coins drop constraint if exists coins_reason_check;
+alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade', 'refund', 'stake', 'pot', 'mint', 'mintback'));
+create table if not exists public.card_requests (
+  id bigint generated always as identity primary key,
+  maker uuid not null references public.profiles (id) on delete cascade,
+  draft jsonb not null,
+  points numeric not null,
+  paid int not null,
+  status text not null default 'pending' check (status in ('pending', 'returned', 'approved', 'rejected', 'withdrawn')),
+  note text,                                    -- what the admin said
+  card bigint references public.minted_cards (id),
+  sends int not null default 1,                 -- how often it was sent, so every coin line has a name of its own
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- agreed_at, agreed_terms: when the player said their card may be changed, printed and sold, and which wording they said yes to (MT.AGREE in mint.js).
+alter table public.card_requests add column if not exists agreed_at timestamptz;
+alter table public.card_requests add column if not exists agreed_terms text;
+-- ai: what the AI made of the words on the card (the function card-check): { sends, state: checking | clean | flag | error, why: [kinds], note, at }.
+-- It only sorts the cards for the admins. It never approves one or turns one down.
+alter table public.card_requests add column if not exists ai jsonb;
+create index if not exists card_requests_maker on public.card_requests (maker);
+create unique index if not exists card_requests_name on public.card_requests (lower(draft->>'name')) where status in ('pending', 'returned', 'approved');
+alter table public.card_requests enable row level security;
+revoke all on public.card_requests from anon, authenticated;
+
+-- What each part costs in power, and what the coins buy. The same numbers as mint.js, which tests/run.js checks: change both.
+create or replace function public.mint_parts() returns jsonb
+language sql immutable set search_path = public
+as $$ select '{"powers":{"regrow":2,"armor":3,"dodge":5,"revive":3,"clone":6,"lives":4,"recon":3,"immune":2,"thorns":2,"laugh":2,"dread":2,"bully":3,"quick":1,"avenge":2,"foresight":1,"hearts":2,"teleport":2,"hidden":2,"slippery":1,"drums":3,"medic":2,"shelter":2,"comic":2,"door":1,"lesson":2,"share":2},"effects":{"burn":2,"poison":3,"infect":3,"sleep":3,"dazzle":2,"curse":2,"hold":1,"lure":2,"drag":2,"snipe":2,"splash":2,"wave":4,"twin":2,"ambush":1,"stab":2,"grudge":2,"heavy":2,"hoard":3,"heart":2,"royal":2,"drain":2,"devour":2,"guard":3,"slip":1,"draw":2,"peek":3,"snatch":3,"pocket":3,"snip":2,"smash":4,"coins":5,"fate":4,"mend":3,"bandage":4,"feast":6,"mimic":5,"possess":4},"drawbacks":{"hurt1":1,"hurt2":2,"hurt3":3,"toss1":1,"toss2":2,"rest":1,"tired":3,"bench":2,"windup":4,"once":4,"boom":5},"nodmg":["coins","fate","mend","bandage","feast","mimic","possess"],"retreat":[3,2,1,0],"free":24,"step":2,"coin":10,"extra":[5,10,20,40]}'::jsonb $$;
+revoke all on function public.mint_parts() from public, anon, authenticated;
+
+-- the power a draft adds up to, or null when it isn't one the builder could have made
+create or replace function public.mint_points(d jsonb) returns numeric
+language plpgsql immutable set search_path = public
+as $$
+declare
+  p jsonb := public.mint_parts();
+  a jsonb;
+  n numeric := 0;
+  x numeric;
+  dmg int;
+  e text;
+  w text;
+begin
+  if jsonb_typeof(d) is distinct from 'object' or length(d::text) > 1500 then return null; end if;
+  if exists (select 1 from jsonb_object_keys(d) k where k not in ('name', 'icon', 'tint', 'hair', 'accent', 'art', 'hp', 'retreat', 'power', 'powerName', 'wish', 'attacks')) then return null; end if;
+  if coalesce((d->>'hp')::int not between 40 and 150 or (d->>'hp')::int % 10 <> 0, true) or coalesce((d->>'retreat')::int not between 0 and 3, true)
+    or coalesce((d->>'tint')::int not between 0 and 12, true) or coalesce((d->>'hair')::int, 0) not between 0 and 12 or coalesce((d->>'accent')::int, 0) not between 0 and 12 or coalesce(length(d->>'icon') not between 1 and 12, true) then return null; end if;
+  if length(d->>'art') > 140 or jsonb_typeof(d->'art') not in ('string', 'null') then return null; end if;   -- a note for the admins about the icon ("add horns")
+  if d->>'wish' is not null and d->>'wish' not in ('magic', 'brute', 'cunning', 'royal') then return null; end if;
+  if not public.mint_name_ok(d->>'name') then return null; end if;
+  n := (d->>'hp')::int / 10 + (p->'retreat'->>((d->>'retreat')::int))::int;
+  if d->>'power' is not null then
+    if p->'powers'->(d->>'power') is null or not public.mint_name_ok(d->>'powerName') then return null; end if;
+    n := n + (p->'powers'->>(d->>'power'))::int;
+  end if;
+  if jsonb_typeof(d->'attacks') is distinct from 'array' or jsonb_array_length(d->'attacks') <> 2 then return null; end if;
+  for a in select jsonb_array_elements(d->'attacks') loop
+    if exists (select 1 from jsonb_object_keys(a) k where k not in ('name', 'dmg', 'effect', 'drawback')) then return null; end if;
+    dmg := (a->>'dmg')::int; e := a->>'effect'; w := a->>'drawback';
+    if coalesce(dmg not between 0 and 120 or dmg % 10 <> 0, true) or not public.mint_name_ok(a->>'name') then return null; end if;
+    if (e is not null and p->'effects'->e is null) or (w is not null and p->'drawbacks'->w is null) then return null; end if;
+    if (dmg = 0) <> (e is not null and p->'nodmg' ? e) then return null; end if;   -- an attack does damage, or has one of the effects that take its place
+    -- pairs that don't go together
+    if w is not null and (e in ('mimic', 'possess') or (w = 'windup' and dmg = 0) or (e = 'stab' and w in ('toss1', 'toss2')) or (e in ('snatch', 'pocket') and w in ('rest', 'tired'))) then return null; end if;
+    x := dmg / 10 + coalesce((p->'effects'->>e)::int, 0) - coalesce((p->'drawbacks'->>w)::int, 0);
+    n := n + greatest(x, 0);
+  end loop;
+  if lower(d->'attacks'->0->>'name') = lower(d->'attacks'->1->>'name') then return null; end if;
+  return n;
+exception when others then return null;
+end $$;
+revoke all on function public.mint_points(jsonb) from public, anon, authenticated;
+
+create or replace function public.mint_name_ok(s text) returns boolean
+language sql immutable set search_path = public
+as $$ select coalesce(length(s) between 1 and 24 and s ~ '^[[:alnum:]][[:alnum:] ''’!?.,-]*$' and s = btrim(s), false) $$;
+revoke all on function public.mint_name_ok(text) from public, anon, authenticated;
+
+-- coins for that much power, or null when no card may have so much
+create or replace function public.mint_price(p_points numeric) returns int
+language sql immutable set search_path = public
+as $$
+  select case when p_points is null or s.n > jsonb_array_length(m.p->'extra') then null
+    else (m.p->>'coin')::int + coalesce((select sum(v::int) from jsonb_array_elements_text(m.p->'extra') with ordinality t(v, i) where i <= s.n), 0)::int end
+  from (select public.mint_parts() p) m,
+    lateral (select greatest(0, ceil((p_points - (m.p->>'free')::int) / (m.p->>'step')::int))::int n) s
+$$;
+revoke all on function public.mint_price(numeric) from public, anon, authenticated;
+
+-- a player's own cards, newest first; for the ones in the deck, the card as it plays
+create or replace function public.my_cards() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'draft', r.draft, 'status', r.status, 'note', r.note, 'paid', r.paid, 'at', r.updated_at, 'agreed', r.agreed_at is not null,
+      'live', c.live, 'def', v.def) order by r.id desc), '[]'::jsonb)
+  from public.card_requests r left join public.minted_cards c on c.id = r.card left join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev
+  where r.maker = auth.uid() and r.status <> 'withdrawn'
+$$;
+revoke all on function public.my_cards() from public, anon;
+grant execute on function public.my_cards() to authenticated;
+
+-- send a card in. p_id: one of yours that is waiting or came back, to change it. p_price: what the screen said it costs, so nobody pays more than they saw.
+create or replace function public.card_submit(p_draft jsonb, p_price int, p_id bigint default null, p_agreed text default null) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  pts numeric := public.mint_points(p_draft);
+  cost int := public.mint_price(pts);
+  r public.card_requests;
+  diff int;
+begin
+  if me is null then raise exception 'Sign in to mint a card.'; end if;
+  if not exists (select 1 from public.profiles where id = me) then raise exception 'Pick a username first.'; end if;
+  if not public.feature_ok(me, 'card_minting') then raise exception 'Minting is not open yet.'; end if;
+  if p_id is null and public.ranked_games(me) < public.mint_goal() then raise exception 'Play % ranked games to open the Mint. You have played %.', public.mint_goal(), public.ranked_games(me); end if;
+  if cost is null then raise exception 'That card is not right. Reload the page and try again.'; end if;
+  if cost is distinct from p_price then raise exception 'The price has changed. Reload the page and look again.'; end if;
+  if exists (select 1 from (values (p_draft->>'name'), (p_draft->>'powerName'), (p_draft->'attacks'->0->>'name'), (p_draft->'attacks'->1->>'name'), (p_draft->>'art')) t(s) where s is not null and public.chat_filter(s) <> s) then
+    raise exception 'Mind thy tongue: something you wrote won''t do.';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));   -- the same lock as every other purchase
+  if p_id is not null then
+    select * into r from public.card_requests where id = p_id and maker = me for update;
+    if not found then raise exception 'That card is not yours.'; end if;
+    if r.status not in ('pending', 'returned') then raise exception 'That card can''t be changed any more.'; end if;
+  elsif (select count(*) from public.card_requests where maker = me and status in ('pending', 'returned')) >= 3 then
+    raise exception 'You have 3 cards waiting already. Let one through first.';
+  end if;
+  if exists (select 1 from public.minted_cards c join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev where lower(v.def->>'name') = lower(p_draft->>'name'))
+    or exists (select 1 from public.card_requests q where lower(q.draft->>'name') = lower(p_draft->>'name') and q.status in ('pending', 'returned', 'approved') and q.id is distinct from p_id) then
+    raise exception 'There is already a card named %. Yours has to be one of a kind.', p_draft->>'name';
+  end if;
+  if r.agreed_at is null and coalesce(p_agreed, '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Tick the box about printing first.'; end if;
+  diff := cost - coalesce(r.paid, 0);
+  if diff > 0 and public.coin_balance(me) < diff then raise exception 'Not enough coins. That takes % and you have %.', diff, public.coin_balance(me); end if;
+  if p_id is null then
+    insert into public.card_requests (maker, draft, points, paid, agreed_at, agreed_terms) values (me, p_draft, pts, cost, now(), p_agreed) returning * into r;
+  else
+    update public.card_requests set draft = p_draft, points = pts, paid = cost, status = 'pending', sends = sends + 1, ai = null, updated_at = now(),
+      agreed_at = coalesce(agreed_at, now()), agreed_terms = coalesce(agreed_terms, p_agreed) where id = p_id returning * into r;
+  end if;
+  if diff <> 0 then
+    insert into public.coins (user_id, amount, reason, ref) values (me, -diff, case when diff > 0 then 'mint' else 'mintback' end, r.id || ':' || r.sends);
+  end if;
+  return jsonb_build_object('id', r.id, 'paid', r.paid, 'coins', public.coin_balance(me));
+exception when unique_violation then
+  raise exception 'There is already a card named %. Yours has to be one of a kind.', p_draft->>'name';
+end $$;
+revoke all on function public.card_submit(jsonb, int, bigint, text) from public, anon;
+grant execute on function public.card_submit(jsonb, int, bigint, text) to authenticated;
+
+-- take a waiting card back, coins and all
+create or replace function public.card_withdraw(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  r public.card_requests;
+begin
+  update public.card_requests set status = 'withdrawn', updated_at = now() where id = p_id and maker = me and status in ('pending', 'returned') returning * into r;
+  if not found then raise exception 'That card is not waiting any more.'; end if;
+  perform public.coin_give(me, r.paid, 'mintback', r.id || ':back');
+  return jsonb_build_object('coins', public.coin_balance(me));
+end $$;
+revoke all on function public.card_withdraw(bigint) from public, anon;
+grant execute on function public.card_withdraw(bigint) to authenticated;
+
+-- Looking a card over (step 3, Dec 22): the admins in chat_admins (section 13) approve a waiting card, send it back with a word, or turn it
+-- down. Approving sets its class and what each attack costs, and puts it in the Motley Deck. Afterwards they can change those again (a new
+-- version, for new games only) or take the card out of the deck and put it back. Every function here refuses anyone else.
+-- seen: whether the player knows what became of their card (the red dot on their You tab).
+alter table public.card_requests add column if not exists seen boolean not null default true;
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public
+as $$ select auth.uid() is not null and exists (select 1 from public.chat_admins where user_id = auth.uid()) $$;
+revoke all on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+-- the red dots: cards waiting for an admin (null for everyone else), and news about your own
+create or replace function public.mint_dots() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'review', case when public.is_admin() then (select count(*) from public.card_requests where status = 'pending') end,
+    'news', (select count(*) from public.card_requests where maker = auth.uid() and not seen))
+$$;
+revoke all on function public.mint_dots() from public, anon;
+grant execute on function public.mint_dots() to authenticated;
+create or replace function public.mint_seen() returns void
+language sql security definer set search_path = public
+as $$ update public.card_requests set seen = true where maker = auth.uid() and not seen $$;
+revoke all on function public.mint_seen() from public, anon;
+grant execute on function public.mint_seen() to authenticated;
+
+-- everything the approval page shows: what waits (oldest first), what was decided lately, and every live minted card
+create or replace function public.mint_queue() returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare w jsonb; d jsonb;
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'draft', r.draft, 'points', r.points, 'paid', r.paid, 'sends', r.sends, 'note', r.note, 'at', r.updated_at, 'by', p.username, 'maker', r.maker, 'ai', r.ai, 'agreed', r.agreed_at,
+      'others', (select count(*) from public.card_requests x where x.maker = r.maker and x.status = 'approved')) order by r.updated_at), '[]'::jsonb)
+    into w from public.card_requests r join public.profiles p on p.id = r.maker where r.status = 'pending';
+  select coalesce(jsonb_agg(x.j order by x.at desc), '[]'::jsonb) into d from (
+    select r.updated_at as at, jsonb_build_object('id', r.id, 'draft', r.draft, 'points', r.points, 'paid', r.paid, 'sends', r.sends, 'status', r.status, 'note', r.note, 'at', r.updated_at, 'by', p.username, 'maker', r.maker,
+      'card', r.card, 'live', c.live, 'def', v.def) as j
+    from public.card_requests r join public.profiles p on p.id = r.maker left join public.minted_cards c on c.id = r.card left join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev
+    where r.status in ('approved', 'returned', 'rejected') order by r.updated_at desc limit 200) x;
+  return jsonb_build_object('waiting', w, 'decided', d, 'cards', public.motley_cards());
+end $$;
+revoke all on function public.mint_queue() from public, anon;
+grant execute on function public.mint_queue() to authenticated;
+
+-- does the finished card say what the player sent? Only its class and costs are the admin's to set.
+create or replace function public.card_matches(d jsonb, f jsonb) returns boolean
+language sql immutable set search_path = public
+as $$
+  select coalesce(f->>'name' = d->>'name' and starts_with(f->>'icon', d->>'icon') and (f->>'hp')::int = (d->>'hp')::int and (f->>'retreat')::int = (d->>'retreat')::int
+    and (f->>'ability' is not null) = (d->>'power' is not null) and (d->>'power' is null or starts_with(f->>'ability', (d->>'powerName') || ': '))
+    and jsonb_array_length(f->'attacks') = 2
+    and (select bool_and(f->'attacks'->i->>'name' = d->'attacks'->i->>'name' and (f->'attacks'->i->>'dmg')::int = (d->'attacks'->i->>'dmg')::int) from generate_series(0, 1) i), false)
+$$;
+revoke all on function public.card_matches(jsonb, jsonb) from public, anon, authenticated;
+
+-- Approve a waiting card, or (when it is in the deck already) give it a new class and costs. p_def: the finished card, made by mint.js.
+-- p_sends: which sending of it the admin was looking at, so a card the player changed meanwhile isn't approved unseen.
+create or replace function public.card_approve(p_id bigint, p_sends int, p_def jsonb) returns text
+language plpgsql security definer set search_path = public
+as $$
+declare r public.card_requests; k text;
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  select * into r from public.card_requests where id = p_id for update;
+  if not found or r.status not in ('pending', 'approved') then raise exception 'That card is not waiting any more.'; end if;
+  if r.sends is distinct from p_sends then raise exception 'The player has changed that card. Look at it again.'; end if;
+  if r.agreed_at is null then raise exception 'This player has not agreed to the printing terms. Send it back so they can.'; end if;
+  if not public.card_matches(r.draft, p_def) then raise exception 'That is not the card the player sent. Reload the page and look again.'; end if;
+  k := public.card_publish(r.maker, r.card, p_def);
+  update public.card_requests set status = 'approved', note = case when r.status = 'approved' then r.note end, card = (substring(k from '^m([0-9]+)r'))::bigint, updated_at = now(),
+    seen = (r.status = 'approved' and r.seen) where id = p_id;
+  return k;
+end $$;
+revoke all on function public.card_approve(bigint, int, jsonb) from public, anon;
+grant execute on function public.card_approve(bigint, int, jsonb) to authenticated;
+
+-- say no to a waiting card. p_back: true sends it back to be changed (the coins stay in), false turns it down (the coins go back).
+create or replace function public.card_decline(p_id bigint, p_sends int, p_back boolean, p_note text default null) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare r public.card_requests; n text := nullif(left(btrim(regexp_replace(coalesce(p_note, ''), '\s+', ' ', 'g')), 300), '');
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  select * into r from public.card_requests where id = p_id for update;
+  if not found or r.status <> 'pending' then raise exception 'That card is not waiting any more.'; end if;
+  if r.sends is distinct from p_sends then raise exception 'The player has changed that card. Look at it again.'; end if;
+  if p_back and n is null then raise exception 'Say what should change, so they know what to do.'; end if;
+  update public.card_requests set status = case when p_back then 'returned' else 'rejected' end, note = n, updated_at = now(), seen = false where id = p_id;
+  if not p_back then perform public.coin_give(r.maker, r.paid, 'mintback', r.id || ':no'); end if;
+end $$;
+revoke all on function public.card_decline(bigint, int, boolean, text) from public, anon;
+grant execute on function public.card_decline(bigint, int, boolean, text) to authenticated;
+
+-- take a card out of the Motley Deck, or put it back. Games already dealt play on.
+create or replace function public.card_live(p_id bigint, p_live boolean) returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  update public.minted_cards c set live = p_live, updated_at = now() from public.card_requests r where r.id = p_id and r.status = 'approved' and c.id = r.card;
+  if not found then raise exception 'That card is not in the deck.'; end if;
+end $$;
+revoke all on function public.card_live(bigint, boolean) from public, anon;
+grant execute on function public.card_live(bigint, boolean) to authenticated;
+
+-- The feed of minted cards on the Characters page (Dec 22): the ones in the deck, newest first, 30 at a time, with who made each and when it
+-- was minted (the day it was approved: a later change of class or costs doesn't move it up). p_before: the last card already shown.
+create or replace function public.mint_feed(p_before bigint default null) returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare j jsonb; n int;
+begin
+  if not public.feature_ok(auth.uid(), 'card_minting') then raise exception 'Minting is not open yet.'; end if;
+  select coalesce(jsonb_agg(x.j order by x.id desc), '[]'::jsonb) into j from (
+    select c.id, jsonb_build_object('id', c.id, 'def', v.def, 'at', c.created_at, 'maker', c.maker, 'by', coalesce(p.username, v.def->>'by'), 'crest', p.crest) as j
+    from public.minted_cards c join public.minted_versions v on v.cid = 'm' || c.id || 'r' || c.rev left join public.profiles p on p.id = c.maker
+    where c.live and (p_before is null or c.id < p_before) order by c.id desc limit 30) x;
+  select count(*) into n from public.minted_cards where live;
+  return jsonb_build_object('cards', j, 'total', n);
+end $$;
+revoke all on function public.mint_feed(bigint) from public, anon;
+grant execute on function public.mint_feed(bigint) to authenticated;
+
+-- The AI check (Dec 26): the function card-check asks for the waiting cards nobody has looked at in their present form, and writes back what it
+-- thinks. A check that died is tried again after two minutes, one that failed after ten.
+create or replace function public.card_check_take(p_max int default 5) returns jsonb
+language sql security definer set search_path = public
+as $$
+  with t as (
+    select id from public.card_requests
+    where status = 'pending' and (ai is null or (ai->>'sends')::int is distinct from sends
+      or (ai->>'state' = 'checking' and (ai->>'at')::timestamptz < now() - interval '2 minutes')
+      or (ai->>'state' = 'error' and (ai->>'at')::timestamptz < now() - interval '10 minutes'))
+    order by updated_at limit least(greatest(p_max, 1), 10) for update skip locked),
+  u as (update public.card_requests r set ai = jsonb_build_object('state', 'checking', 'sends', r.sends, 'at', now()) from t where r.id = t.id returning r.id, r.sends, r.draft)
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'sends', sends, 'draft', draft)), '[]'::jsonb) from u
+$$;
+revoke all on function public.card_check_take(int) from public, anon, authenticated;
+grant execute on function public.card_check_take(int) to service_role;
+create or replace function public.card_check_done(p_id bigint, p_sends int, p_state text, p_why text[], p_note text) returns void
+language sql security definer set search_path = public
+as $$
+  update public.card_requests set ai = jsonb_build_object('state', p_state, 'sends', p_sends, 'why', to_jsonb(coalesce(p_why, '{}'::text[])), 'note', left(p_note, 300), 'at', now())
+  where id = p_id and sends = p_sends and status = 'pending' and p_state in ('clean', 'flag', 'error')
+$$;
+revoke all on function public.card_check_done(bigint, int, text, text[], text) from public, anon, authenticated;
+grant execute on function public.card_check_done(bigint, int, text, text[], text) to service_role;

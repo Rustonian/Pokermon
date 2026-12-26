@@ -198,6 +198,25 @@
   };
   // every Player card's ranked record (games and team wins), for the rankings on the character list
   A.cardRankings = async () => { const { data, error } = await sb.rpc('card_rankings'); if (error) fail(error); return data || []; };
+  // every minted card in the Motley Deck, as the engine wants them (section 54 of schema.sql)
+  A.motleyCards = async () => { const { data, error } = await sb.rpc('motley_cards'); if (error) fail(error); return data || []; };
+  // the ids of the live cards these players minted, for Pick 3
+  A.motleyOwn = async ids => { const { data, error } = await sb.rpc('motley_own', { p_users: ids }); if (error) fail(error); return data || []; };
+  // asks the AI to read the waiting cards it has not read yet: { read, off }. It only sorts them for the admins, so nobody waits for it.
+  A.cardCheck = async () => { const { data, error } = await sb.functions.invoke('card-check', { body: {} }); if (error) throw new Error('The AI check did not answer.'); return data || {}; };
+  // minting (section 54): your own cards, sending one in (or changing one that waits), and taking one back
+  A.myCards = async () => { const { data, error } = await sb.rpc('my_cards'); if (error) fail(error); return data || []; };
+  A.cardSubmit = async (draft, price, id, agreed) => { const { data, error } = await sb.rpc('card_submit', { p_draft: draft, p_price: price, p_id: id || null, p_agreed: agreed || null }); if (error) fail(error); return data; };
+  A.cardWithdraw = async id => { const { data, error } = await sb.rpc('card_withdraw', { p_id: id }); if (error) fail(error); return data; };
+  // the minted cards in the deck, newest first, 30 at a time: { cards: [{ id, def, at, maker, by, crest }], total }
+  A.mintFeed = async before => { const { data, error } = await sb.rpc('mint_feed', { p_before: before || null }); if (error) fail(error); return data; };
+  // the red dots of the mint, and the admins' side of it: what waits, approve (or change a card in the deck), send back or turn down, in or out of the deck
+  A.mintDots = async () => { const { data, error } = await sb.rpc('mint_dots'); if (error) fail(error); return data || {}; };
+  A.mintSeen = () => Promise.resolve(sb.rpc('mint_seen')).catch(() => { });
+  A.mintQueue = async () => { const { data, error } = await sb.rpc('mint_queue'); if (error) fail(error); return data; };
+  A.cardApprove = async (id, sends, def) => { const { data, error } = await sb.rpc('card_approve', { p_id: id, p_sends: sends, p_def: def }); if (error) fail(error); return data; };
+  A.cardDecline = async (id, sends, back, note) => { const { error } = await sb.rpc('card_decline', { p_id: id, p_sends: sends, p_back: back, p_note: note || null }); if (error) fail(error); };
+  A.cardLive = async (id, live) => { const { error } = await sb.rpc('card_live', { p_id: id, p_live: live }); if (error) fail(error); };
   // one player's profile card: record, rank, streak, knockouts, badges, and the viewer's record against them
   A.playerProfile = async id => {
     const { data, error } = await sb.rpc('player_profile', { p_user: id });

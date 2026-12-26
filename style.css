@@ -2397,3 +2397,74 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .tavern .tthead b { color: var(--dim); font-size: 13px; font-weight: 600; }
 .tavern .tthsep { display: flex; align-items: center; gap: 10px; flex: none; margin: 10px 2px 4px; color: var(--dim); font-size: 12px; }
 .tavern .tthsep::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+
+
+/* ---------- the mint (making a card) ---------- */
+.mint .minttop { position: sticky; top: -16px; z-index: 3; display: flex; gap: 12px; align-items: center; margin: -4px -4px 0; padding: 8px 4px 10px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+.mint .pc.big { width: 150px; min-height: 0; padding: 8px; text-align: left; }
+.mint .pc.none { --cc: #9a9a9a; }
+.mint .pc .atk { padding: 3px 6px; }
+.mintshow { display: flex; justify-content: center; margin: 10px 0; }
+.mintpow { flex: 1; min-width: 0; }
+.mintpow small { display: block; color: var(--dim); font-size: 12px; }
+.mintpow > b { display: block; font-size: 30px; line-height: 1.1; }
+.mintpow > b i { font-style: normal; font-size: 14px; color: var(--dim); }
+.mintpow > b.over { color: #ff8a7a; }
+.mintpow > strong { display: block; margin-top: 6px; font-size: 18px; color: var(--gold); }
+.mbar { position: relative; height: 10px; margin: 6px 0; border-radius: 5px; background: #00000050; }
+.mbar i { display: block; height: 100%; border-radius: 5px; background: #58b368; transition: width .2s; }
+.mbar i.paid { background: var(--gold); } .mbar i.over { background: #ff6b5a; }
+.mbar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .7; }
+.mint .mtabs { grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 10px 0 8px; }
+.mint .tin { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: 600 16px Inter, sans-serif; }
+.micons { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; margin-top: 6px; max-height: 312px; overflow-y: auto; overscroll-behavior: auto; }
+.micons .crb { min-height: 50px; font-size: 28px; line-height: 1; }
+.micons > p { grid-column: 1 / -1; }
+.mgroups { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 4px; scrollbar-width: none; }
+.mgroups .opt { flex: none; width: auto; margin: 0; white-space: nowrap; min-height: 44px; }
+.mint .mtints { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; }
+.mint .mtints .fsw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--gold); border-color: var(--panel); }
+.mint .mintpc .ic { font-size: 44px; line-height: 1.1; }
+.mtints .fsw { width: 100%; height: auto; aspect-ratio: 1; display: grid; place-items: center; background: var(--panel); font-size: 22px; line-height: 1; }
+.mstep { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
+.mstep > b { flex: 1; }
+.mstep strong { min-width: 48px; text-align: center; font-size: 22px; }
+.mstep button { width: 48px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 800 22px Inter, sans-serif; touch-action: manipulation; }
+.mstep button:disabled { opacity: .35; }
+.mopt { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.mopt > span { flex: 1; min-width: 0; }
+.mopt small { font-weight: 500; }
+.mpt { flex: none; min-width: 34px; padding: 3px 8px; border-radius: 999px; background: #00000040; color: var(--gold); font-style: normal; font-weight: 800; text-align: center; }
+.mpt.back { color: #8fe0a0; }
+.mwish { flex-wrap: wrap; }
+.mwish .opt { flex: 1 1 30%; width: auto; }
+.matk { margin-top: 12px; }
+.matk p.step { margin-top: 0; }
+/* approving cards */
+.mint .favrow .frdot { position: static; flex: none; }
+.mtot { width: 100%; margin: 8px 0; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mtot th { font-size: 11px; font-weight: 700; color: var(--dim); text-align: right; }
+.mtot td { padding: 5px 6px; text-align: right; border-top: 1px solid var(--line); }
+.mtot td:first-child { text-align: left; font-weight: 700; }
+.mtot tr.on td { color: var(--gold); font-weight: 800; }
+.mintpow > b.mby { font-size: 20px; overflow-wrap: anywhere; }
+.mwin { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); }
+.mwin b { font-size: 32px; }
+.mwin small { display: block; color: var(--dim); font-size: 12px; }
+.mwin.ok b { color: #8fe0a0; } .mwin.hi b, .mwin.lo b { color: #ffb86b; }
+.mrev .mgo { margin-top: 18px; }
+.mchips .opt { padding: 8px 12px; font-size: 13px; }
+.mrev .mwish .opt { flex: 1 1 45%; }
+/* the feed of minted cards */
+.mfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.mfby { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; border: 0; background: none; color: var(--text); font: 500 13px Inter, sans-serif; text-align: left; overflow-wrap: anywhere; }
+.mfoot small { flex: none; color: var(--dim); font-size: 12px; }
+.mfeed > .btn { margin-bottom: 12px; }
+.magree { align-items: flex-start; text-align: left; font-weight: 500; font-size: 14px; line-height: 1.4; }
+.magree i { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--gold); color: #2a1a05; font: 900 16px/21px Inter, sans-serif; text-align: center; } .magree.on i { background: var(--gold); }
+.aibox.flag { border-color: #ff8a7a; } .aibox.flag b { color: #ff8a7a; } .aibox.clean b { color: #8fe0a0; }
+/* rows and tabs in the Mint (the rest of the game no longer uses them) */
+.deckrow .deckico { flex: none !important; font-size: 28px; line-height: 1; width: 30px; text-align: center; }
+.subtabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 12px; }
+.subtabs.three { grid-template-columns: 1fr 1fr 1fr; }
+.subtabs .opt { position: relative; margin: 0; padding: 9px 2px; text-align: center; font-weight: 800; font-size: 13px; }

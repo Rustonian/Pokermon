@@ -235,7 +235,7 @@
     if (!mayActNow(v) || v.phase !== 'play' || !P.arena || v.t.retreated) return [];
     return P.bench.filter(i => E.def(P.chars[i]).benchTeleport);
   }
-  function tpName(v, iid) { return v.space ? E.def(v.players[v.me].chars[iid]).ability.split(':')[0] : xs('Teleport'); }
+  function tpName(v, iid) { const d = E.def(v.players[v.me].chars[iid]); return v.space || d.event ? d.ability.split(':')[0] : xs('Teleport'); }
   // Fuzzy Sidekick's Partners: every card that can move right now, as [{ from, card }] (his own cards, and everyone else's to him)
   function sharable(v) {
     const P = v.players[v.me], f = mayActNow(v) && !v.t.partners ? E.partner(P) : null;
@@ -363,7 +363,8 @@
       const btn = d => `<button class="opt dpick ${d.cls} ${team.includes(d.id) ? 'on' : ''}" ${on(() => showDraft(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${team.includes(d.id) ? 'On your team' : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
       const chips = (done ? dr.picks[me] : team).map(id => { const d = E.defOf(v, id); return `<button class="dchip ${d.cls}" ${on(() => showDraft(id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
       if (done) return `<div class="prompt draft"><h4>Your team is in. Waiting for ${esc(O.name)}…</h4><div class="dteam">${chips}</div><div class="muted">You'll see each other's teams when you're both done.</div></div>`;
-      const all = E.poolFor(v), groups = ['magic', 'brute', 'cunning', 'royal'].map(c => [`${suitSym(c)} ${clsIn(c, v.space)}`, all.filter(d => d.cls === c)]);
+      const mineToo = v.motley ? new Set((motley.mine || []).map(E.cardId)) : null, isOwn = d => !!mineToo && mineToo.has(E.cardId(d.id)); if (v.motley) loadMine();
+      const all = E.poolFor(v), groups = [['⚒️ Cards you minted', all.filter(isOwn)]].concat(['magic', 'brute', 'cunning', 'royal'].map(c => [`${suitSym(c)} ${clsIn(c, v.space)}`, all.filter(d => d.cls === c && !isOwn(d))]));
       return `<div class="prompt draft"><h4>Choose your ${dr.size} Players</h4>
         <div class="muted">You and ${esc(O.name)} pick at the same time, and you can both have the same Player. Tap one to see its stats.</div>
         <div class="dlabel">Your team (${team.length}/${dr.size})</div><div class="dteam">${chips || '<span class="muted">No picks yet</span>'}</div>
