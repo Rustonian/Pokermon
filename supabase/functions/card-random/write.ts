@@ -82,7 +82,7 @@ Attack 2: ${does(d.attacks[1])}.
 
 Attack${d.power ? ' and power' : ''} names: 1 to 24 letters, plain words, the thing this trope always does or always says (Goth Baddie: Fatal Kiss, Boot Stomp. Village Idiot: Stupid Question, Faceplant. A detective one day from retirement: One Last Case). Common sayings are fine, never a famous line from one film, show or song. Different from each other, and they should fit what the attack does if they can. No puns.
 
-twist: what an artist adds to or changes on the icon so it is this character, in under 100 letters, as an instruction. Take the one or two things this trope always wears or carries, the piece of costume that gives it away, such as "give the teeth vampire fangs" or "add a black eye patch and a scar". One or two small things. The icon stays plainly what it is: no new scene, background, second character, words or letters. Never put a face on something that has none.
+twist: what an artist adds to or changes on the icon so it is this character, in under 100 letters, as an instruction. Take the one or two things this trope always wears or carries, the piece of costume that gives it away, such as "give the teeth vampire fangs" or "add a black eye patch and a scar". One or two small things. The icon stays plainly what it is: no new scene, background, second character, words or letters. Never put a face on something that has none. Never the look of one famous character somebody owns: an evil computer, but not with one red eye.
 
 Colors: 0 keeps a part as it is, usually best. 1 red, 2 orange, 3 yellow, 4 green, 5 teal, 6 blue, 7 purple, 8 pink, 9 brown, 10 black, 11 gray, 12 white.` }, go);
     if ('error' in two) { last = two.error; if (stop(last)) break; continue; }
