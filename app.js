@@ -6252,13 +6252,33 @@
       })}>${busy ? 'One moment…' : short > 0 && shop.w ? `You need ${coinTxt(short)} more` : `Mint it for ${coinTxt(MT.LUCK)}`}</button>
       <button class="btn ghost" ${busy ? 'disabled' : son(() => showMint())}>Back</button></div>`);
   }
-  const luckSays = s => s < 6 ? 'Dealing the icons…' : s < 16 ? 'Thinking up a name…' : s < 45 ? 'Painting the icon…' : s < 90 ? 'Looking it over…' : 'Almost there. This one is taking its time…';
+  // What the player reads meanwhile (Ruston, Dec 27): the machine elves make the card. One line of each step, picked by the order's number, so that it
+  // stays the same when the sheet is opened again and differs from card to card. A nod for those who know: never name a substance here, kids play.
+  const ELVES = [
+    ['Knocking on the wall behind the Mint', 'Ringing the tiny bell for the machine elves', 'Sliding 10 coins under the door that isn\'t there', 'Asking the machine elves nicely'],
+    ['The machine elves are here. All of them. At once', 'The machine elves say welcome back. You have never been here', 'The machine elves were already here', 'The machine elves are cheering. Nobody knows why'],
+    ['Unfolding the workshop into its extra corners', 'Taking the lid off the room', 'Turning the workshop inside out, for the light', 'Winding up the geometry'],
+    ['Singing your card into a shape', 'Juggling fourteen characters that don\'t exist yet', 'Everybody is showing everybody something. Please look at one at a time', 'Bouncing ideas off the ceiling. The ceiling has notes'],
+    ['Arguing about the name in a language made of colors', 'Voting on a name. It was unanimous. It was also Tuesday', 'Whispering the name to a teapot, to see if it laughs', 'Spelling the name backwards to check for leaks'],
+    ['Pouring in the hit points. Some spilled', 'Teaching it two attacks and one bad habit', 'Tightening the attacks with a very small wrench', 'Asking it who hurt it. Writing that down as a power'],
+    ['Painting it with a brush that is also an elf', 'Mixing a color you haven\'t met', 'Dressing it up. It has opinions', 'Gluing on the details. Do not touch the glue'],
+    ['Holding it up to the light. The light holds it back', 'Checking that it\'s real. Define real', 'Showing it to the oldest elf. He nodded, or he\'s asleep', 'Shaking it to see if anything falls out'],
+    ['Folding the room back up. Mind your fingers', 'The elves are waving goodbye. Act natural', 'Remember what you saw. You won\'t', 'Putting it in your pocket from the inside'],
+  ];
+  const ELVES_LATE = ['One elf went back for his hat', 'Time is a circle in here. Almost done', 'They want to show you one more thing', 'The elves are reading the instructions. Finally', 'Still here. So are they'];
+  const elfStep = 4.5; // seconds a line stays: the nine of them take about as long as a card
+  function elfLines(id, s) {
+    const n = Math.floor(s / elfStep), say = k => k < ELVES.length ? ELVES[k][(id * 7 + k * (1 + id % 3)) % ELVES[k].length] : ELVES_LATE[(id + k) % ELVES_LATE.length];
+    return [Math.max(0, n - 3), n - 2, n - 1, n].filter((k, i, l) => k >= 0 && l.indexOf(k) === i).map(k => [say(k), k === n]);
+  }
+  const elfHtml = on => elfLines(on.id, Math.max(0, Date.now() - on.at) / 1e3).map(([t, now]) => `<li class="${now ? 'now' : ''}"><i aria-hidden="true">${now ? '' : '✓'}</i><span>${esc(t)}${now && !/[.?!]$/.test(t) ? '…' : ''}</span></li>`).join('');
   function showLuckWait() {
     if (!luck.on) return showMint();
     sheetH = [];
-    openSheet(`<div class="mint mwait"><h3>Your card is being made</h3><div class="mback" aria-hidden="true"><i>${MT.THEMES[luck.on.theme][0]}</i></div><p id="mluck" role="status">${luckSays((Date.now() - luck.on.at) / 1e3)}</p>
-      <p class="muted">It takes about half a minute. You can close this and play on. Your card will be in the Mint.</p><button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
-    luck.tok = sheetTok;
+    openSheet(`<div class="mint mwait"><h3>The machine elves are on it</h3><div class="mback" aria-hidden="true"><i>${MT.THEMES[luck.on.theme][0]}</i></div><div class="melves" aria-hidden="true"><i>🧝</i><i>🧝</i><i>🧝</i></div><ul id="mluck" class="msteps" aria-hidden="true">${elfHtml(luck.on)}</ul>
+      <p class="muted" role="status">It takes about 40 seconds. You can close this and play on. Your card will be in the Mint.</p><button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+    const on = luck.on, tok = luck.tok = sheetTok; let was = $('#mluck').innerHTML;
+    const tick = setInterval(() => { const el = luck.on === on && sheetOpen() && sheetTok === tok && $('#mluck'); if (!el) return clearInterval(tick); const h = elfHtml(on); if (h !== was) { was = h; el.innerHTML = h; } }, 500);
   }
   function luckWatch(id, secs, theme) {
     if (luck.on && luck.on.id === id) return;
@@ -6266,7 +6286,6 @@
     const over = (say, show) => { const seen = here(); luck.on = null; loadWallet(true).catch(() => { }); if (seen) show(); else toast(say); };
     (async function ask() {
       if (luck.on !== on) return; if (ACCT.uid() !== me) { luck.on = null; return; }
-      const el = here() && $('#mluck'); if (el) el.textContent = luckSays((Date.now() - on.at) / 1e3);
       const x = await ACCT.myRoll().catch(() => null);
       if (luck.on !== on) return;
       if (x && x.id === id && x.state === 'failed') return over('Your random card did not work out. Your coins are back.', () => { sheetH = []; openSheet(`<div class="mint"><h3>That one didn't work out</h3><p>Your ${coinTxt(MT.LUCK)} are back in your wallet.</p><button class="btn" ${son(() => showMint())}>Back to the Mint</button></div>`); });
