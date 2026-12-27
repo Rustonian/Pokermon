@@ -39,7 +39,7 @@ The game runs without accounts until `config.js` has a Supabase URL and key.
   They pick a game mode and send it.
 - The challenged player sees it under "Your games" with **Accept** and **Decline**. Accepting
   turns it into an ordinary saved game. Declining removes it. The challenger can withdraw it.
-- Limits (section 8 of `schema.sql`): one open challenge between any two players, 5 open
+- Limits (section 8 of `schema.sql`): one open challenge between any two players, 20 open
   challenges per challenger, and a challenge expires after 7 days.
 - There is no notification yet. The challenged player sees it the next time they open the game.
 
