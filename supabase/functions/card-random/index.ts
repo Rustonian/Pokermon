@@ -17,7 +17,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 export async function make(db: Any, MT: Any, roll: number, theme: string, keys: { openai: string; claude: string }) {
   try {
-    const old = (await db.rpc('random_names')).data || [];
+    const decks = Object.values((globalThis as Any).POKERMON_DATA?.PLAYERS || {}).map((c: Any) => c.name), old = [...new Set([...((await db.rpc('random_names')).data || []), ...decks])] as string[]; // no second Goblin
     const w = await writeCard(MT, theme, keys.claude, old, async d => { const r = await db.rpc('random_wrong', { d }); if (r.error) throw new Error(r.error.message); return r.data; });
     if ('error' in w) throw new Error(w.error);
     // two tries at the picture. One that isn't fit to show is never used: the card then keeps the plain icon.

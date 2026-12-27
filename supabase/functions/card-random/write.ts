@@ -49,6 +49,7 @@ const plain = (s: string) => s.replace(/\ufe0f|[\u{1F3FB}-\u{1F3FF}]/gu, '');
 // MT: mint.js. Gives { draft, note } or { error }. wrong: what the database has against a draft (random_wrong), or null.
 export async function writeCard(MT: Any, theme: string, key: string, old: string[], wrong: (d: Any) => Promise<string | null>, go: typeof fetch = fetch, tries = 4): Promise<{ draft: Any; note: string; gold: number } | { error: string }> {
   let last = ''; const pool = new Map<string, Any>(MT.charIcons().map((x: Any) => [plain(x.i), x])), list = [...pool.keys()].join(' ');
+  const bare = new Set(['Everyday folk', 'Hands and hearts'].flatMap(g => MT.ICONS[g]).filter((x: Any) => MT.hasSkin(x.i)).map((x: Any) => x.i));
   let best: { draft: Any; note: string; gold: number } | null = null;
   const stop = (e: string) => / 40[013]:/.test(e); // a bad key or no credit won't get better
   for (let t = 0; t < tries; t++) {
@@ -61,7 +62,7 @@ Every idea must be: ${kind}.
 
 Give 14 ideas, all different from each other. Not the first ones anybody would think of, but every one instantly known. Names of 1 to 24 letters, only letters, numbers, spaces and ' ! ? . , -.
 
-Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). The icon shows the character itself: a person gets a face or a person, an animal that animal, a thing that thing. Never an object that stands for its owner, such as an apple for a stepmother. Leave out an idea that has no fitting icon.
+Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). The icon shows the character itself: a person gets a face or a person, an animal that animal, a thing that thing. Never an object that stands for its owner, such as an apple for a stepmother. A plain yellow smiley only when nothing else fits. Leave out an idea that has no fitting icon.
 ${list}${old.length ? `\n\nTaken: ${old.join(', ')}. Nothing close to these.` : ''}` }, go);
     if ('error' in one) { last = one.error; if (stop(last)) break; continue; }
     const fine = (s: string) => MT.tidy(String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/\u2014|\u2013/g, '-'));
@@ -85,6 +86,7 @@ twist: what an artist adds to or changes on the icon so it is this character, in
 Colors: 0 keeps a part as it is, usually best. 1 red, 2 orange, 3 yellow, 4 green, 5 teal, 6 blue, 7 purple, 8 pink, 9 brown, 10 black, 11 gray, 12 white.` }, go);
     if ('error' in two) { last = two.error; if (stop(last)) break; continue; }
     const a = two.ok, it = ideas[a.pick - 1]; if (!it) { last = 'It picked nothing.'; continue; }
+    if (bare.has(it.pic.i)) a.main_color = 0; // on a bare face or hand the color would go on the skin: a purple grandma
     Object.assign(d, { icon: MT.skinned(it.pic.i, MT.hasSkin(it.pic.i) && !a.main_color ? Math.floor(Math.random() * 6) : 0), tint: a.main_color, hair: a.hair_color, accent: a.accent_color, art: fine(a.twist), name: it.name, powerName: d.power ? fine(a.power) : '' });
     d.attacks[0].name = fine(a.attack1); d.attacks[1].name = fine(a.attack2);
     const miss = !d.art || d.art.length > MT.ART ? ['look', 'The twist is missing or too long.'] : MT.missing(d); if (miss) { last = miss[1]; continue; }
