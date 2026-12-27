@@ -1347,7 +1347,8 @@ rules();
     const d = M.blank(); d.art = '  add   horns ' + 'x'.repeat(200); ok(M.pack(d).art.startsWith('add horns x') && M.pack(d).art.length === M.ART && M.pack(M.blank()).art === null, T, 'the note about the icon is not tidied'); }
   ok(M.price(24) === 20 && M.price(26) === 25 && M.price(28) === 35 && M.price(30) === 55 && M.price(32) === 95 && M.price(33) === null && M.price(24.5) === 25 && M.LUCK === 10, T, 'the prices are not 20, 25, 35, 55 and 95, and 10 for a random card');
   // random cards: numbers a player could have picked, never more than a card without extra power, icons of the theme, and the same themes everywhere
-  { const rng = seeded(77); for (let i = 0; i < 3000; i++) { const d = M.roll(rng), p = M.points(d); ok(M.sound(d) && p <= M.FREE && p >= M.FREE - 3 && M.price(p) === M.COIN, T, 'a random card is not sound: ' + JSON.stringify(d)); }
+  { const rng = seeded(77); let pw = 0, fx = 0; for (let i = 0; i < 3000; i++) { const d = M.roll(rng), p = M.points(d); if (d.power) pw++; if (d.attacks.some(x => x.effect)) fx++; else ok(!d.attacks.some(x => x.drawback), T, 'a plain random card has a drawback'); ok(M.sound(d) && p <= M.FREE && p >= M.FREE - 3 && M.price(p) === M.COIN, T, 'a random card is not sound: ' + JSON.stringify(d)); }
+    ok(pw > 240 && pw < 360 && fx > 1380 && fx < 1620, T, `1 in 10 random cards should have a power and half an effect: ${pw} and ${fx} of 3000`);
     const wr = fs.readFileSync(path.join(ROOT, 'supabase', 'functions', 'card-random', 'write.ts'), 'utf8');
 for (const k of keys(M.THEMES)) ok(sql.includes(`'${k}'`) && (wr.match(new RegExp(`^  ${k}: `, 'gm')) || []).length === 3, T, `the theme ${k} is not known everywhere`); ok(M.charIcons().length > 600 && M.charIcons().every(x => M.iconOk(x.i)), T, 'the icons for random cards'); }
   // the icon maker's pictures: four marks after the icon, short enough for the engine on any icon, also as the challenger's
