@@ -9,14 +9,21 @@ export type Any = any;
 
 const ABOUT: Record<string, string> = {
   everyday: 'Everyday: the people, pets, machines and things everybody has met, put up with or grown up with. No magic, no space.',
-  fantasy: 'Fantasy and horror: the monsters, villains, townsfolk and cursed things of fairy tales, taverns, legends and scary movies.',
-  scifi: 'Sci-fi: the crews, robots, aliens, mutants, machines and disasters of space movies, monster movies and bad futures.',
+  fantasy: 'Fantasy and horror: the monsters, villains, townsfolk and cursed things of fairy tales, taverns, legends and scary movies. It has to belong in that world: a monster, a villain, a haunted thing, somebody from the village or the castle. Never a modern person or an ordinary animal in a costume.',
+  scifi: 'Sci-fi: the crews, robots, aliens, mutants, machines and disasters of space movies, monster movies and bad futures. It has to belong in that world, not in an ordinary house or office of today.',
 };
 // where to look for a character: a few are dealt for every card, so that cards keep differing
 const CORNERS: Record<string, string[]> = {
   everyday: ['family reunions', 'high school', 'the office', 'the gym', 'the DMV', 'a dive bar', 'the neighborhood', 'a road trip', 'the mall', 'a wedding', 'reality TV', 'the internet', 'a trailer park', 'a diner at 3 am', 'the golf course', 'a yard sale', 'a small town', 'the beach', 'a rock concert', 'a kids birthday party', 'the 80s', 'the 90s', 'a gas station', 'dating', 'pets', 'junk in the garage', 'cars and trucks', 'the kitchen', 'summer camp', 'a cruise ship', 'the airport', 'college', 'a poker night', 'Texas', 'a bad apartment', 'the hospital', 'old technology', 'the backyard', 'bugs and pests', 'a talent show', 'the principal\'s office', 'a car dealership', 'the county fair', 'wrestling', 'the emo and goth kids', 'skaters and punks', 'grandparents', 'babysitting', 'the farm', 'a fast food job'],
   fantasy: ['haunted houses', 'slasher movies', 'vampires', 'witches', 'a swamp', 'a graveyard', 'the king\'s court', 'a dungeon', 'a cheap tavern', 'the dark forest', 'knights', 'cursed objects', 'fairy tale villains', 'mythical beasts', 'the underworld', 'sea monsters', 'pirates', 'a traveling carnival', 'thieves and assassins', 'ghosts', 'giants and trolls', 'a mad alchemist\'s cellar', 'a village with a secret', 'an army of the dead', 'wild animals gone wrong', 'black magic', 'gods and demigods', 'the plague years', 'a wizard school dropout', 'mountain monsters', 'creepy children', 'toys in the attic', 'old legends from the desert', 'a torture chamber', 'fortune tellers', 'a dragon\'s cave', 'werewolves', 'the blacksmith and the market', 'demons', 'a masked ball'],
   scifi: ['a mining colony', 'a space prison', 'alien invasions', 'killer robots', 'household robots', 'a secret lab', 'mutants', 'the wasteland after the end', 'a smugglers\' port', 'space marines', 'giant monsters', 'cyberpunk streets', 'artificial intelligence', 'time travel', 'clones', 'a ship lost in space', 'space pirates', 'alien animals', 'a desert planet', 'an ice planet', 'conspiracy theories', 'Area 51', 'a space casino', 'bounty hunters', 'evil corporations', 'superheroes and villains', 'parasites', 'a crashed ship', 'an android factory', 'space truckers', 'virtual reality', 'dying stars', 'the galactic empire', 'rebels', 'mad scientists', 'nuclear accidents', 'old space age technology', 'space tourists', 'drones and satellites', 'monsters under the ice'],
+};
+
+// what the card should be this time: left alone, the AI makes everybody somebody's dad
+const KINDS: Record<string, string[]> = {
+  everyday: ['a person, but nobody\'s parent or grandparent', 'a person, but nobody\'s parent or grandparent', 'a person who works somewhere', 'somebody in the family', 'an animal or a pest', 'a thing, a machine or a car', 'a thing, a machine or a car'],
+  fantasy: ['a monster', 'a monster', 'a villain or an outlaw', 'somebody from the village, the castle or the tavern', 'a beast', 'a cursed or haunted thing', 'something dead that won\'t stay dead'],
+  scifi: ['a robot or a machine', 'an alien or a mutant', 'one of a ship\'s crew', 'a villain or an outlaw', 'a survivor or a crackpot', 'a ship, a gadget or a disaster', 'a creature'],
 };
 
 export const BRAND = `You make up characters for Motley52, a card battle game friends and family play, 13 and up. Its deck is a motley crew: every character is a type everybody knows on sight, played straight.
@@ -50,7 +57,9 @@ export async function writeCard(MT: Any, theme: string, key: string, old: string
 
 Look around in: ${some(CORNERS[theme], 3).join('; ')}.
 
-Give 14 ideas, all different kinds of character: people, animals, machines, things. Not the first ones anybody would think of, but every one instantly known. Names of 1 to 24 letters, only letters, numbers, spaces and ' ! ? . , -.
+Every idea must be: ${some(KINDS[theme], 1)[0]}.
+
+Give 14 ideas, all different from each other. Not the first ones anybody would think of, but every one instantly known. Names of 1 to 24 letters, only letters, numbers, spaces and ' ! ? . , -.
 
 Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). Leave out an idea that has no fitting icon.
 ${list}${old.length ? `\n\nTaken: ${old.join(', ')}. Nothing close to these.` : ''}` }, go);
