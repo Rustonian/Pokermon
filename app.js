@@ -1576,7 +1576,7 @@
   function myMove(g) { return g.status === 'active' && !tooSoon(g) && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
   function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
   // challenges: a saved game that has not started yet, waiting for the challenged player (the guest) to answer
-  const CHAL_DAYS = 7, CHAL_MAX = 5;
+  const CHAL_DAYS = 7, CHAL_MAX = 20;
   function isChal(g) { return g.status === 'challenge'; }
   function chalLeft(g) { return CHAL_DAYS * 864e5 - (Date.now() - new Date(g.created_at).getTime()); }
   function chalOpen(g) { return isChal(g) && chalLeft(g) > 0; }

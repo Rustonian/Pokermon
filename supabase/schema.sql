@@ -465,7 +465,7 @@ grant execute on function public.game_open(text) to anon, authenticated;
 -- `games` with status 'challenge': the challenger is the host, the challenged player is the guest.
 -- The challenged player accepts (it becomes an ordinary saved game) or declines (the row is
 -- deleted). The challenger can withdraw it the same way. Limits: one open challenge between any
--- two players, 5 open challenges per challenger, and a challenge expires after 7 days. A challenge
+-- two players, 20 open challenges per challenger, and a challenge expires after 7 days. A challenge
 -- cannot be sent or accepted while the two players have a game in progress (games_pair_busy, section 7).
 alter table public.games drop constraint if exists games_status_check;
 alter table public.games add constraint games_status_check check (status in ('waiting', 'active', 'over', 'challenge'));
@@ -507,8 +507,8 @@ begin
   if public.games_pair_busy(me, p_opponent) then
     raise exception 'You and % already have a game going. Finish it before you start another.', them;
   end if;
-  if (select count(*) from public.games where status = 'challenge' and host = me) >= 5 then
-    raise exception 'You have 5 open challenges. Wait for an answer or withdraw one first.';
+  if (select count(*) from public.games where status = 'challenge' and host = me) >= 20 then
+    raise exception 'You have 20 open challenges. Wait for an answer or withdraw one first.';
   end if;
 
   begin
