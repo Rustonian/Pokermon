@@ -33,7 +33,7 @@ Why they work: ask ten people to draw it and you get ten times the same drawing,
 
 What is wrong: Snorelock the Unhatched, Archmage Dozecap, Admiral Hissalot, Sneaky Gloop the Scoop, Pawnpous the Great. Puns, invented first names, titles, "the Something", cute nonsense, food or objects turned into people, two ideas glued together.
 Also wrong: a clever or unusual take on a trope. The trope itself is the point.
-Also too weak: a bare job or a bare thing with no attitude (Royal Guard, Office Printer, Chef), or an adjective that was picked at random (Sleepy Pilot).
+Also too weak: a bare creature, job or thing (Unicorn, Vampire Count, Evil Queen, Royal Guard, Office Printer). A trope is somebody with a habit, a bad attitude or a problem: Broke Vampire, Drama Queen, Yelling Coach, Masked Wrestler, Expendable Crewman, or an adjective that was picked at random (Sleepy Pilot).
 
 Fine for everyone, on sight. Never: slurs, sexual jokes, body shaming, religion, politics, nations or ethnic groups, disabilities, real people, characters or titles from films, shows, books, songs or games, brands, drugs, drunkenness, guns, suicide, self-harm, real crimes. Never use a trademarked word. A type from the movies is fine (Possessed Doll), somebody's own character is not.`;
 
@@ -64,7 +64,7 @@ Every idea must be: ${kind}.
 Go through the stock characters of those stories. Give 14, all different from each other: the ones that turn up in every single one of them, the obvious ones first. Names of 1 to 24 letters, only letters, numbers, spaces and ' ! ? . , -.
 
 Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). The icon shows the character itself: a person gets a face or a person, an animal that animal, a thing that thing. Never an object that stands for its owner, such as an apple for a stepmother. Leave out an idea that has no fitting icon.
-${list}${old.length ? `\n\nTaken: ${old.join(', ')}. Nothing close to these.` : ''}` }, go);
+${list}${old.length ? `\n\nTaken: ${old.join(', ')}. Nothing close to these: a second cat lady or vampire has to be a different trope altogether.` : ''}` }, go);
     if ('error' in one) { last = one.error; if (stop(last)) break; continue; }
     const fine = (s: string) => MT.tidy(String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/\u2014|\u2013/g, '-'));
     const ideas = (one.ok.ideas || []).map(x => ({ name: fine(x.name), pic: pool.get(plain(String(x.icon || '').trim())) })).filter(x => x.pic && x.name && x.name.length <= 24 && !taken.has(x.name.toLowerCase()) && !/ the /i.test(x.name) && (/family|parent/.test(kind) && !/nobody/.test(kind) || !/\b(gran|dad|mom|nana)/i.test(x.name))).slice(0, 14);
