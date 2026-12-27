@@ -17,12 +17,12 @@
   // The day of the wording a player says yes to before minting (section "Cards you mint" in terms.html), and the line beside the box. Change both together.
   const AGREE = ['2026-12-26', 'I made this up myself, and Motley52 may use, change, print and sell this card, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
   const COIN = 20, LUCK = 10;                       // coins to mint a card of your own, and a random one (Ruston, Dec 26)
-  // What a random card can be about, and the icon groups it mostly comes from. The game rolls its numbers (roll), the AI names it and thinks up a small
-  // change to its icon (supabase/functions/card-random). A theme more: here, in random_take() in schema.sql and in ABOUT in card-random/write.ts.
+  // What a random card can be about (Ruston, Dec 26 and 27). The game rolls its numbers (roll), the AI thinks up the character and a small change to its icon
+  // (supabase/functions/card-random). A theme more: here, in random_take() in schema.sql, and in ABOUT and CORNERS in card-random/write.ts.
   const THEMES = {
-    fantasy: ['🧙', 'Fantasy', 'Wizards, beasts and cursed teapots', ['Fantasy folk', 'Beasts', 'Weapons and tools', 'Treasures and toys', 'Plants', 'Food and drink']],
-    scifi: ['🚀', 'Sci-fi', 'Robots, aliens and rocket snacks', ['Jobs', 'Music and machines', 'Rides', 'Beasts', 'Sky and weather', 'Weapons and tools', 'Food and drink']],
-    abstract: ['🌀', 'Abstract', 'Shapes, moods and odd ideas', ['Symbols', 'Faces', 'Hands and hearts', 'Sky and weather', 'Places', 'Treasures and toys', 'Clothes']],
+    everyday: ['🚐', 'Everyday', 'Weird uncles, bad bosses and old dogs'],
+    fantasy: ['🧙', 'Fantasy', 'Swamp witches, cursed things and scary movies'],
+    scifi: ['🚀', 'Sci-fi', 'Killer robots, aliens and space crews'],
   };
   const LUCK_AGREE = ['random 2026-12-26', 'The game makes this card up for me, and there is no swapping it. Motley52 may use, change, print and sell it, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
   const FREE = 24, STEP = 2, EXTRA = [5, 10, 20, 40]; // points every card gets; each step up is STEP more points for that many more coins (Ruston, Dec 21)
@@ -207,12 +207,8 @@
       if (p >= FREE - 3 && p <= FREE && sound(d) && (!a.effect || a.effect !== b.effect) && (a.dmg || b.dmg) && d.attacks.every(x => attackPoints(x) >= 1)) return d;
     }
   }
-  // icons for a random card of a theme: n different ones, most from its own groups and the last from anywhere
-  function dealIcons(theme, n, rng) {
-    rng = rng || Math.random; const own = THEMES[theme][3].flatMap(g => ICONS[g]), all = Object.values(ICONS).flat(), out = [];
-    while (out.length < n) { const l = out.length < n - 1 ? own : all, x = l[Math.floor(rng() * l.length)]; if (!out.includes(x)) out.push(x); }
-    return out;
-  }
+  // the icons a random card may start from: no signs, no people caught in the middle of something, and of a job only the man and the woman
+  function charIcons() { return Object.keys(ICONS).filter(g => g !== 'Symbols' && g !== 'On the move').flatMap(g => ICONS[g]).filter(x => !x.i.startsWith('🧑\u200d')); }
   // the numbers alone, the way mint_parts() in schema.sql has them
   function parts() { const p = (o, f) => Object.fromEntries(Object.keys(o).map(k => [k, f(o[k])])); return { powers: p(POWERS, x => x[1]), effects: p(EFFECTS, x => x[1]), drawbacks: p(DRAWBACKS, x => x[1]), nodmg: Object.keys(EFFECTS).filter(k => EFFECTS[k][4]), retreat: RETREAT, free: FREE, step: STEP, coin: COIN, luck: LUCK, extra: EXTRA }; }
 
@@ -264,7 +260,7 @@
     return st.phase !== 'over' || st.winner == null ? null : st.winner === p ? 1 : 0;
   }
 
-  const api = { AGREE, LUCK, LUCK_AGREE, THEMES, roll, dealIcons, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
+  const api = { AGREE, LUCK, LUCK_AGREE, THEMES, roll, charIcons, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOTLEY_MINT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

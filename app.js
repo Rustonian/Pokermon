@@ -1600,7 +1600,7 @@
   function myMove(g) { return g.status === 'active' && !tooSoon(g) && (g.waiting_on === gameSeat(g) || g.waiting_on === 2); }
   function myTurnCount() { return signedIn() && cloud.list ? cloud.list.filter(g => myMove(g) || chalIn(g)).length : 0; }
   // challenges: a saved game that has not started yet, waiting for the challenged player (the guest) to answer
-  const CHAL_DAYS = 7, CHAL_MAX = 5;
+  const CHAL_DAYS = 7, CHAL_MAX = 20;
   function isChal(g) { return g.status === 'challenge'; }
   function chalLeft(g) { return CHAL_DAYS * 864e5 - (Date.now() - new Date(g.created_at).getTime()); }
   function chalOpen(g) { return isChal(g) && chalLeft(g) > 0; }
@@ -6278,7 +6278,7 @@
     sheetH = []; SFX.play('good');
     openSheet(`<div class="mint"><h3>${esc(r.draft.name)}!</h3><div class="mintshow mreveal">${mintCard(r.draft, r.def, r.marks)}</div>${mintWords(r.draft, r.def)}
       <p class="muted">Yours, and there is only one. It joins the Motley Deck once it's approved.</p>
-      <button class="btn" ${son(() => showLuck(r.theme))}>Another one</button><button class="btn ghost" ${son(() => showMint())}>Back to the Mint</button></div>`);
+      <button class="btn" ${son(() => MT.THEMES[r.theme] ? showLuck(r.theme) : showMint())}>Another one</button><button class="btn ghost" ${son(() => showMint())}>Back to the Mint</button></div>`);
   }
   // one of your cards that was sent
   function showMinted(r) {
@@ -6523,7 +6523,7 @@
       const pan = $('#sheet .sheet-panel'), at = sheetOpen() && pan && $('#sheet .mrev') ? pan.scrollTop : 0;
       sheetH = [];
       const back = son(() => { stop(); showReview(true); }), def = made('m1r1');
-      const head = `<div class="mint mrev"><div class="minttop">${mintCard(d, closed || !sound ? (r.def || null) : def)}<div class="mintpow"><small>Made by</small><b class="mby">${esc(r.by)}</b><small>${ago(r.at)} · paid ${coinTxt(r.paid)}</small><small>Power ${r.points} of ${MT.MAX}${+r.points > MT.FREE ? ' · paid for extra' : ''}</small><small>${r.theme ? `🎲 Random · ${MT.THEMES[r.theme][1]}` : `Asked for ${d.wish ? `${suitSym(d.wish)} ${CL(d.wish).name}` : 'any class'}`}</small></div></div>${saying ? '' : closed && d.art ? `<div class="box"><b>Asked for the icon</b><p>${esc(d.art)}</p></div>` : iconBox()}`;
+      const head = `<div class="mint mrev"><div class="minttop">${mintCard(d, closed || !sound ? (r.def || null) : def)}<div class="mintpow"><small>Made by</small><b class="mby">${esc(r.by)}</b><small>${ago(r.at)} · paid ${coinTxt(r.paid)}</small><small>Power ${r.points} of ${MT.MAX}${+r.points > MT.FREE ? ' · paid for extra' : ''}</small><small>${r.theme ? `🎲 Random · ${(MT.THEMES[r.theme] || ['', 'old theme'])[1]}` : `Asked for ${d.wish ? `${suitSym(d.wish)} ${CL(d.wish).name}` : 'any class'}`}</small></div></div>${saying ? '' : closed && d.art ? `<div class="box"><b>Asked for the icon</b><p>${esc(d.art)}</p></div>` : iconBox()}`;
       if (closed) openSheet(`${head}${mintWords(d)}<p><b>${r.status === 'returned' ? 'Sent back' : 'Turned down, coins returned'}.</b></p>${r.note ? `<div class="box"><b>You said</b><p>${esc(r.note)}</p></div>` : ''}<button class="btn ghost" ${back}>Back</button></div>`);
       else if (saying) openSheet(`${head}<h3>${saying === 'back' ? 'Send it back' : 'Turn it down'}</h3><p>${saying === 'back' ? `${esc(r.by)} can change it and send it again. Their coins stay in.` : `${esc(r.by)} gets ${coinTxt(r.paid)} back.`}</p>
           <p class="step">${saying === 'back' ? 'What should change?' : 'Say why, if you like'}</p><textarea id="mnote" rows="3" maxlength="300" placeholder="They will read this">${esc(note)}</textarea>

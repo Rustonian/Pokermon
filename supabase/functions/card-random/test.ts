@@ -6,19 +6,23 @@ import { codeOf, small } from '../_mint/pic.ts';
 let n = 0, bad = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { bad++; console.log('FAILED: ' + m); } };
 const MT = (globalThis as Any).MOTLEY_MINT, dir = Deno.args[0], get = (f: string) => Deno.readFile(`${dir}/${f}`);
 const say = (o: unknown) => new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(o) }] }));
-let k = 0, flags = 0, asked: Any = null, pics = 0;
+let k = 0, flags = 0, asked: Any = null, pics = 0, picks = 0;
 const ai = (over: Any = {}) => (async (u: string, o: Any) => {
   if (u.includes('openai')) { pics++; if (over.broke) return new Response(JSON.stringify({ error: { message: 'You have no credits remaining.', code: 'x' } }), { status: 429 }); return new Response(JSON.stringify({ data: [{ b64_json: btoa(String.fromCharCode(...await get('1f981-mint.webp'))) }] })); }
   const b = JSON.parse(o.body), props = b.output_config.format.schema.properties;
   if (props.flag) return say({ flag: flags-- > 0, why: ['brand'], note: 'no', icon_ok: true });
   if (props.clean) return say({ done: true, clean: true, note: 'fine' });
-  asked = b; k++; return say({ icon: 1 + k % 7, main_color: k % 13, hair_color: 0, accent_color: 0, twist: 'add tiny horns', name: 'Sir Test ' + k, ...(props.power ? { power: 'It\u2019s \u2014 Alive' } : {}), attack1: 'Bonk', attack2: 'Big Bonk', ...over });
+  asked = b;
+  if (props.ideas) { k++; return say({ ideas: [{ name: 'The One the Two', icon: '🦁' }, { name: 'Old One', icon: '🐺' }, { name: 'No Icon', icon: '☢' }, { name: 'Bad Test ' + k, icon: '🫦' }, { name: 'Old Test ' + k, icon: '👵' }, { name: 'Mini Test ' + k, icon: '🚐' }] }); }
+  picks = props.pick.enum.length;
+  return say({ pick: 1 + k % 3, gold: over.gold ?? 5, main_color: k % 13, hair_color: 0, accent_color: 0, twist: 'add tiny horns', ...(props.power ? { power: 'It\u2019s \u2014 Alive' } : {}), attack1: 'Bonk', attack2: 'Big Bonk', ...over });
 }) as Any;
 for (const theme of Object.keys(MT.THEMES)) for (let i = 0; i < 60; i++) {
   const w = await writeCard(MT, theme, 'k', ['Old One'], () => Promise.resolve(null), ai()) as Any;
-  ok(w.draft && MT.sound(w.draft) && !MT.missing(w.draft) && MT.price(MT.points(w.draft)) === MT.COIN && w.note === 'add tiny horns', 'a card: ' + JSON.stringify(w));
+  ok(w.draft && MT.sound(w.draft) && !MT.missing(w.draft) && MT.price(MT.points(w.draft)) === MT.COIN && w.note === 'add tiny horns' && picks === 3, 'a card: ' + JSON.stringify(w));
 }
-ok(JSON.stringify(asked).includes('Old One') && JSON.stringify(asked).includes('Abstract:'), 'what the AI is told');
+ok(JSON.stringify(asked).includes('Mini Test') && JSON.stringify(asked).includes('Goth Baddie') && !JSON.stringify(asked).includes('The One the Two'), 'what the AI is told');
+k = 0; await writeCard(MT, 'everyday', 'k', [], () => Promise.resolve(null), ai({ gold: 2 })); ok(k === 2, 'a forgettable card gets one more try');
 flags = 2; let w = await writeCard(MT, 'scifi', 'k', [], () => Promise.resolve(null), ai()) as Any; ok(w.draft && flags === -1, 'two flagged cards are thrown away');
 flags = 99; w = await writeCard(MT, 'scifi', 'k', [], () => Promise.resolve(null), ai()) as Any; ok(w.error && w.error.startsWith('Flagged'), 'only flagged cards: none at all'); flags = 0;
 w = await writeCard(MT, 'scifi', 'k', [], () => Promise.resolve(null), ai({ attack2: 'Bonk' })) as Any; ok(w.error, 'two attacks with one name');
