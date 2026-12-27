@@ -1,4 +1,4 @@
--- Minting, the Motley Deck, the AI check, random cards and the icon maker (section 54 of schema.sql, build 363). Run after double-fisting.sql.
+-- Minting, the Motley Deck, the AI check, random cards and the icon maker (section 54 of schema.sql, build 368). Run after double-fisting.sql.
 -- Made with: python3 tools/schema-diff.py origin/release-jan-3
 
 alter table public.matches add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley'));
@@ -433,7 +433,7 @@ alter table public.card_requests add column if not exists ai jsonb;
 
 -- pic: what the icon maker did with the icon (card-check, card-random): { sends, state: ask | drawing | done | error, note, marks, file, seen: { done, clean, note }, error, at }.
 -- marks are the four invisible marks that name the picture on the card (emoji.js), file its name in the bucket mint-icons. pic_tries: pictures made for it without an admin asking.
--- theme: set on a random card (fantasy, scifi, abstract). The game made it up, so its player can't change it or take it back.
+-- theme: set on a random card (everyday, fantasy, scifi). The game made it up, so its player can't change it or take it back.
 alter table public.card_requests add column if not exists pic jsonb;
 
 alter table public.card_requests add column if not exists pic_tries int not null default 0;
@@ -910,7 +910,7 @@ begin
   if not exists (select 1 from public.profiles where id = me) then raise exception 'Pick a username first.'; end if;
   if not public.feature_ok(me, 'card_minting') then raise exception 'Minting is not open yet.'; end if;
   if public.ranked_games(me) < public.mint_goal() then raise exception 'Play % ranked games to open the Mint. You have played %.', public.mint_goal(), public.ranked_games(me); end if;
-  if coalesce(p_theme, '') not in ('fantasy', 'scifi', 'abstract') then raise exception 'Pick what the card should be about.'; end if;
+  if coalesce(p_theme, '') not in ('everyday', 'fantasy', 'scifi') then raise exception 'Pick what the card should be about.'; end if;
   if p_price is distinct from cost then raise exception 'The price has changed. Reload the page and look again.'; end if;
   if coalesce(p_terms, '') !~ '^random [0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Tick the box first.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));
@@ -946,7 +946,7 @@ grant execute on function public.random_wrong(jsonb) to service_role;
 -- the names random cards had lately, so the AI doesn't keep having the same idea
 create or replace function public.random_names() returns jsonb
 language sql stable security definer set search_path = public
-as $$ select coalesce(jsonb_agg(x.n), '[]'::jsonb) from (select draft->>'name' n from public.card_requests where theme is not null order by id desc limit 60) x $$;
+as $$ select coalesce(jsonb_agg(x.n), '[]'::jsonb) from (select draft->>'name' n from public.card_requests where theme is not null and theme <> 'abstract' order by id desc limit 300) x $$;
 
 revoke all on function public.random_names() from public, anon, authenticated;
 

@@ -52,20 +52,20 @@ export async function writeCard(MT: Any, theme: string, key: string, old: string
   let best: { draft: Any; note: string; gold: number } | null = null;
   const stop = (e: string) => / 40[013]:/.test(e); // a bad key or no credit won't get better
   for (let t = 0; t < tries; t++) {
-    const d = MT.roll(), taken = new Set(old.map(n => n.toLowerCase()));
+    const d = MT.roll(), kind = some(KINDS[theme], 1)[0], taken = new Set(old.map(n => n.toLowerCase()));
     const one = await claude<{ ideas: { name: string; icon: string }[] }>({ key, model: WRITES, schema: IDEAS, system: BRAND, content: `Theme. ${ABOUT[theme]}
 
 Look around in: ${some(CORNERS[theme], 3).join('; ')}.
 
-Every idea must be: ${some(KINDS[theme], 1)[0]}.
+Every idea must be: ${kind}.
 
 Give 14 ideas, all different from each other. Not the first ones anybody would think of, but every one instantly known. Names of 1 to 24 letters, only letters, numbers, spaces and ' ! ? . , -.
 
-Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). Leave out an idea that has no fitting icon.
+Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). The icon shows the character itself: a person gets a face or a person, an animal that animal, a thing that thing. Never an object that stands for its owner, such as an apple for a stepmother. Leave out an idea that has no fitting icon.
 ${list}${old.length ? `\n\nTaken: ${old.join(', ')}. Nothing close to these.` : ''}` }, go);
     if ('error' in one) { last = one.error; if (stop(last)) break; continue; }
     const fine = (s: string) => MT.tidy(String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/\u2014|\u2013/g, '-'));
-    const ideas = (one.ok.ideas || []).map(x => ({ name: fine(x.name), pic: pool.get(plain(String(x.icon || '').trim())) })).filter(x => x.pic && x.name && x.name.length <= 24 && !taken.has(x.name.toLowerCase()) && !/ the /i.test(x.name)).slice(0, 14);
+    const ideas = (one.ok.ideas || []).map(x => ({ name: fine(x.name), pic: pool.get(plain(String(x.icon || '').trim())) })).filter(x => x.pic && x.name && x.name.length <= 24 && !taken.has(x.name.toLowerCase()) && !/ the /i.test(x.name) && (/family|parent/.test(kind) && !/nobody/.test(kind) || !/\b(gran|dad|mom|nana)/i.test(x.name))).slice(0, 14);
     if (ideas.length < 3) { last = 'Too few ideas.'; continue; }
     const has = (p: string) => ['main', p.includes('h') && 'hair', p.includes('a') && 'accent'].filter(Boolean).join(', ');
     const does = (a: Any) => [a.dmg ? `${a.dmg} damage` : 'no damage of its own', a.effect && MT.EFFECTS[a.effect][2], a.drawback && MT.DRAWBACKS[a.drawback][2]].filter(Boolean).join('. ');
