@@ -8,15 +8,15 @@ export const WRITES = 'claude-sonnet-5-6', READS = 'claude-haiku-5-5';
 export type Any = any;
 
 const ABOUT: Record<string, string> = {
-  everyday: 'Everyday: the people, pets, machines and things everybody has met, put up with or grown up with. No magic, no space.',
-  fantasy: 'Fantasy and horror: the monsters, villains, townsfolk and cursed things of fairy tales, taverns, legends and scary movies. It has to belong in that world: a monster, a villain, a haunted thing, somebody from the village or the castle. Never a modern person or an ordinary animal in a costume.',
-  scifi: 'Sci-fi: the crews, robots, aliens, mutants, machines and disasters of space movies, monster movies and bad futures. It has to belong in that world, not in an ordinary house or office of today.',
+  everyday: 'Everyday: the stock characters of real life, and of the comedies, dramas, teen movies and reality shows about it. People, pets, cars and machines everybody has met or watched a hundred times. No magic, no space.',
+  fantasy: 'Fantasy and horror: the stock characters of fairy tales, sword and sorcery, pirate stories, ghost stories and scary movies. It has to belong in one of those worlds. Never an ordinary animal in a costume.',
+  scifi: 'Sci-fi: the stock characters of space adventures, alien movies, monster movies, robot uprisings, superhero stories and bad futures. It has to belong in one of those worlds.',
 };
-// where to look for a character: a few are dealt for every card, so that cards keep differing
+// the kinds of story whose stock characters to go through: a few are dealt for every card, so that cards keep differing
 const CORNERS: Record<string, string[]> = {
-  everyday: ['family reunions', 'high school', 'the office', 'the gym', 'the DMV', 'a dive bar', 'the neighborhood', 'a road trip', 'the mall', 'a wedding', 'reality TV', 'the internet', 'a trailer park', 'a diner at 3 am', 'the golf course', 'a yard sale', 'a small town', 'the beach', 'a rock concert', 'a kids birthday party', 'the 80s', 'the 90s', 'a gas station', 'dating', 'pets', 'junk in the garage', 'cars and trucks', 'the kitchen', 'summer camp', 'a cruise ship', 'the airport', 'college', 'a poker night', 'Texas', 'a bad apartment', 'the hospital', 'old technology', 'the backyard', 'bugs and pests', 'a talent show', 'the principal\'s office', 'a car dealership', 'the county fair', 'wrestling', 'the emo and goth kids', 'skaters and punks', 'grandparents', 'babysitting', 'the farm', 'a fast food job'],
-  fantasy: ['haunted houses', 'slasher movies', 'vampires', 'witches', 'a swamp', 'a graveyard', 'the king\'s court', 'a dungeon', 'a cheap tavern', 'the dark forest', 'knights', 'cursed objects', 'fairy tale villains', 'mythical beasts', 'the underworld', 'sea monsters', 'pirates', 'a traveling carnival', 'thieves and assassins', 'ghosts', 'giants and trolls', 'a mad alchemist\'s cellar', 'a village with a secret', 'an army of the dead', 'wild animals gone wrong', 'black magic', 'gods and demigods', 'the plague years', 'a wizard school dropout', 'mountain monsters', 'creepy children', 'toys in the attic', 'old legends from the desert', 'a torture chamber', 'fortune tellers', 'a dragon\'s cave', 'werewolves', 'the blacksmith and the market', 'demons', 'a masked ball'],
-  scifi: ['a mining colony', 'a space prison', 'alien invasions', 'killer robots', 'household robots', 'a secret lab', 'mutants', 'the wasteland after the end', 'a smugglers\' port', 'space marines', 'giant monsters', 'cyberpunk streets', 'artificial intelligence', 'time travel', 'clones', 'a ship lost in space', 'space pirates', 'alien animals', 'a desert planet', 'an ice planet', 'conspiracy theories', 'Area 51', 'a space casino', 'bounty hunters', 'evil corporations', 'superheroes and villains', 'parasites', 'a crashed ship', 'an android factory', 'space truckers', 'virtual reality', 'dying stars', 'the galactic empire', 'rebels', 'mad scientists', 'nuclear accidents', 'old space age technology', 'space tourists', 'drones and satellites', 'monsters under the ice'],
+  everyday: ['high school movies', 'the high school cafeteria', '80s teen movies', '90s sitcoms', 'family sitcoms', 'office comedies', 'romantic comedies', 'wedding comedies', 'reality TV villains', 'dating shows', 'cooking shows', 'court shows', 'talent shows', 'daytime soap operas', 'true crime shows', 'hospital dramas', 'buddy cop movies', 'heist movies', 'mob movies', 'spy movies', 'courtroom dramas', 'underdog sports movies', 'boxing movies', 'pro wrestling', 'road trip movies', 'summer camp movies', 'college comedies', 'small town dramas', 'westerns and rodeos', 'car chase movies', 'trucker movies', 'rock band movies', 'dance movies', 'holiday family movies', 'vacation gone wrong movies', 'babysitter movies', 'dog movies', 'action movie heroes and henchmen', 'late night infomercials', 'local news', 'internet people', 'the family at Thanksgiving', 'the regulars at a dive bar', 'the people at every gym', 'the neighbors on every street', 'the coworkers in every office', 'the teachers in every school', 'the kids on every playground', 'the cars everybody has ridden in', 'the pets everybody has had'],
+  fantasy: ['slasher movies', 'haunted house movies', 'teenagers in a cabin', 'zombie movies', 'vampire movies', 'werewolf movies', 'gothic horror', 'creepy child movies', 'evil doll and cursed object movies', 'creature features', 'campfire ghost stories', 'exorcist movies without the religion', 'carnival horror', 'old black and white monster movies', 'witch stories', 'classic fairy tales', 'fairy tale villains', 'princess stories', 'dragon stories', 'knights of the round table stories', 'sword and sorcery', 'the party of adventurers at the inn', 'the dungeon and what lives in it', 'the tavern and its regulars', 'the evil overlord and his staff', 'the king\'s court and its schemers', 'pirate movies', 'sea monster stories', 'Greek myths', 'Norse myths', 'mummy movies', 'genie and lamp stories', 'outlaws of the forest', 'thieves guild stories', 'wizard school stories', 'the enchanted forest', 'the village with a secret', 'swamp and bog stories', 'mad doctor stories', 'ghost ship stories'],
+  scifi: ['the crew of every spaceship', 'alien invasion movies', 'alien in the vents movies', 'body snatcher movies', 'robot uprising movies', 'lovable robot movies', 'android who wants to be human stories', 'evil computer movies', 'space operas', 'space smugglers and their ships', 'the galactic empire and its officers', 'rebels against the empire', 'bounty hunter stories', 'space marine movies', 'space westerns', 'giant monster movies', 'nuclear mutant movies', '50s flying saucer movies', 'mad scientist movies', 'the lab where it all went wrong', 'time travel movies', 'clone stories', 'superhero comics', 'supervillains and their henchmen', 'superhero sidekicks', 'cyberpunk movies', 'hacker movies', 'wasteland movies', 'survivors of the apocalypse', 'asteroid disaster movies', 'doomsday preppers', 'UFO believers and government agents', 'evil corporation movies', 'space prison movies', 'space miners and truckers', 'alien planets and their beasts', 'virtual reality movies', 'shrinking and growing ray movies', 'killer animal movies', 'secret government experiments'],
 };
 
 // what the card should be this time: left alone, the AI makes everybody somebody's dad
@@ -26,12 +26,13 @@ const KINDS: Record<string, string[]> = {
   scifi: ['a robot or a machine', 'an alien or a mutant', 'one of a ship\'s crew', 'a villain or an outlaw', 'a survivor or a crackpot', 'a ship, a gadget or a disaster', 'a creature'],
 };
 
-export const BRAND = `You make up characters for Motley52, a card battle game friends and family play, 13 and up. Its deck is a motley crew: every character is a type everybody knows on sight, played straight.
+export const BRAND = `You make up characters for Motley52, a card battle game friends and family play, 13 and up. Its deck is a motley crew: every character is a trope, the stock character everybody has seen a hundred times, played straight.
 
 What a great one looks like: Goth Baddie. Old Dog. Weird Uncle. Bad Boss. Mini Van. Possessed Doll. Swamp Witch. Cursed Werewolf. Asteroid Miner. Village Idiot. Crime Boss. Street Rat. Feral Cats. Hacker Kid. Surfer Bro.
-Why they work: one to three plain words people really say. You picture one exact person or thing, you have a feeling about it (you dated her, you're related to him, you'd cross the street), and it is a little funny that this thing is in a fight at all. The name has attitude, but it never tells the joke.
+Why they work: ask ten people to draw it and you get ten times the same drawing, with the same outfit. Go hard on the cliche: the more worn out the trope, the better the card. The name is one to three plain words, the name people really use for that type. You picture one exact person or thing, you have a feeling about it (you dated her, you're related to him, you'd cross the street), and it is a little funny that this thing is in a fight at all. The name has attitude, but it never tells the joke.
 
 What is wrong: Snorelock the Unhatched, Archmage Dozecap, Admiral Hissalot, Sneaky Gloop the Scoop, Pawnpous the Great. Puns, invented first names, titles, "the Something", cute nonsense, food or objects turned into people, two ideas glued together.
+Also wrong: a clever or unusual take on a trope. The trope itself is the point.
 Also too weak: a bare job or a bare thing with no attitude (Royal Guard, Office Printer, Chef), or an adjective that was picked at random (Sleepy Pilot).
 
 Fine for everyone, on sight. Never: slurs, sexual jokes, body shaming, religion, politics, nations or ethnic groups, disabilities, real people, characters or titles from films, shows, books, songs or games, brands, drugs, drunkenness, guns, suicide, self-harm, real crimes. Never use a trademarked word. A type from the movies is fine (Possessed Doll), somebody's own character is not.`;
@@ -40,7 +41,7 @@ const IDEAS = { type: 'object', additionalProperties: false, required: ['ideas']
 const color = { type: 'integer', enum: Array.from({ length: 13 }, (_, i) => i) };
 const shape = (d: Any, n: number) => ({ type: 'object', additionalProperties: false, required: ['pick', 'gold', 'main_color', 'hair_color', 'accent_color', 'twist', ...(d.power ? ['power'] : []), 'attack1', 'attack2'], properties: {
   pick: { type: 'integer', enum: Array.from({ length: n }, (_, i) => i + 1), description: 'The number of the best idea' },
-  gold: { type: 'integer', enum: [1, 2, 3, 4, 5], description: 'How well it would sit beside Goth Baddie and Weird Uncle. 5: just as good. 3: fine but forgettable. 1: off brand' },
+  gold: { type: 'integer', enum: [1, 2, 3, 4, 5], description: 'How big a trope it is, beside Goth Baddie and Weird Uncle. 5: everybody can see the outfit and hear the voice. 3: a real type, but no cliche. 1: off brand' },
   main_color: color, hair_color: color, accent_color: color, twist: { type: 'string' }, ...(d.power ? { power: { type: 'string', description: 'The name of its power' } } : {}), attack1: { type: 'string' }, attack2: { type: 'string' } } });
 
 const some = <T>(l: T[], n: number) => { const a = l.slice(), out: T[] = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]); return out; };
@@ -48,7 +49,7 @@ const plain = (s: string) => s.replace(/\ufe0f|[\u{1F3FB}-\u{1F3FF}]/gu, '');
 
 // MT: mint.js. Gives { draft, note } or { error }. wrong: what the database has against a draft (random_wrong), or null.
 export async function writeCard(MT: Any, theme: string, key: string, old: string[], wrong: (d: Any) => Promise<string | null>, go: typeof fetch = fetch, tries = 4): Promise<{ draft: Any; note: string; gold: number } | { error: string }> {
-  let last = ''; const pool = new Map<string, Any>(MT.charIcons().map((x: Any) => [plain(x.i), x])), list = [...pool.keys()].join(' ');
+  let last = ''; const pool = new Map<string, Any>(MT.charIcons().filter((x: Any) => !MT.ICONS.Faces.includes(x)).map((x: Any) => [plain(x.i), x])), list = [...pool.keys()].join(' ');
   const bare = new Set(['Everyday folk', 'Hands and hearts'].flatMap(g => MT.ICONS[g]).filter((x: Any) => MT.hasSkin(x.i)).map((x: Any) => x.i));
   let best: { draft: Any; note: string; gold: number } | null = null;
   const stop = (e: string) => / 40[013]:/.test(e); // a bad key or no credit won't get better
@@ -60,9 +61,9 @@ Look around in: ${some(CORNERS[theme], 3).join('; ')}.
 
 Every idea must be: ${kind}.
 
-Give 14 ideas, all different from each other. Not the first ones anybody would think of, but every one instantly known. Names of 1 to 24 letters, only letters, numbers, spaces and ' ! ? . , -.
+Go through the stock characters of those stories. Give 14, all different from each other: the ones that turn up in every single one of them, the obvious ones first. Names of 1 to 24 letters, only letters, numbers, spaces and ' ! ? . , -.
 
-Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). The icon shows the character itself: a person gets a face or a person, an animal that animal, a thing that thing. Never an object that stands for its owner, such as an apple for a stepmother. A plain yellow smiley only when nothing else fits. Leave out an idea that has no fitting icon.
+Each needs an icon from this list that shows it well once an artist adds one or two things to it (lips with fangs for Goth Baddie). The icon shows the character itself: a person gets a face or a person, an animal that animal, a thing that thing. Never an object that stands for its owner, such as an apple for a stepmother. Leave out an idea that has no fitting icon.
 ${list}${old.length ? `\n\nTaken: ${old.join(', ')}. Nothing close to these.` : ''}` }, go);
     if ('error' in one) { last = one.error; if (stop(last)) break; continue; }
     const fine = (s: string) => MT.tidy(String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/\u2014|\u2013/g, '-'));
@@ -70,7 +71,7 @@ ${list}${old.length ? `\n\nTaken: ${old.join(', ')}. Nothing close to these.` : 
     if (ideas.length < 3) { last = 'Too few ideas.'; continue; }
     const has = (p: string) => ['main', p.includes('h') && 'hair', p.includes('a') && 'accent'].filter(Boolean).join(', ');
     const does = (a: Any) => [a.dmg ? `${a.dmg} damage` : 'no damage of its own', a.effect && MT.EFFECTS[a.effect][2], a.drawback && MT.DRAWBACKS[a.drawback][2]].filter(Boolean).join('. ');
-    const two = await claude<Any>({ key, model: WRITES, schema: shape(d, ideas.length), system: BRAND, content: `You are the editor with the taste. Pick the one idea that would get a laugh of recognition around the table, and finish its card. Theme: ${theme}.
+    const two = await claude<Any>({ key, model: WRITES, schema: shape(d, ideas.length), system: BRAND, content: `You are the editor with the taste. Pick the biggest trope of them, the one everybody at the table knows before they have read the attacks, and finish its card. Theme: ${theme}.
 
 ${ideas.map((x, i) => `${i + 1}. ${x.name} ${x.pic.i} (colors it can have: ${has(x.pic.p)})`).join('\n')}
 
@@ -79,9 +80,9 @@ ${d.power ? `Its power: ${MT.POWERS[d.power][2]}.` : 'It has no power.'}
 Attack 1: ${does(d.attacks[0])}.
 Attack 2: ${does(d.attacks[1])}.
 
-Attack${d.power ? ' and power' : ''} names: 1 to 24 letters, plain words, what this character would really do or say (Goth Baddie: Fatal Kiss, Boot Stomp. Village Idiot: Stupid Question, Faceplant). Different from each other, and they should fit what the attack does if they can. No puns.
+Attack${d.power ? ' and power' : ''} names: 1 to 24 letters, plain words, the thing this trope always does or always says (Goth Baddie: Fatal Kiss, Boot Stomp. Village Idiot: Stupid Question, Faceplant. A detective one day from retirement: One Last Case). Common sayings are fine, never a famous line from one film, show or song. Different from each other, and they should fit what the attack does if they can. No puns.
 
-twist: what an artist adds to or changes on the icon so it is this character, in under 100 letters, as an instruction, such as "give the teeth vampire fangs" or "add a black eye patch and a scar". One or two small things. The icon stays plainly what it is: no new scene, background, second character, words or letters. Never put a face on something that has none.
+twist: what an artist adds to or changes on the icon so it is this character, in under 100 letters, as an instruction. Take the one or two things this trope always wears or carries, the piece of costume that gives it away, such as "give the teeth vampire fangs" or "add a black eye patch and a scar". One or two small things. The icon stays plainly what it is: no new scene, background, second character, words or letters. Never put a face on something that has none.
 
 Colors: 0 keeps a part as it is, usually best. 1 red, 2 orange, 3 yellow, 4 green, 5 teal, 6 blue, 7 purple, 8 pink, 9 brown, 10 black, 11 gray, 12 white.` }, go);
     if ('error' in two) { last = two.error; if (stop(last)) break; continue; }
@@ -94,7 +95,7 @@ Colors: 0 keeps a part as it is, usually best. 1 red, 2 orange, 3 yellow, 4 gree
     const seen = await readCard(draft, key, READS, go);
     if (seen.state !== 'clean' || !seen.icon) { last = seen.state === 'error' ? seen.note : `Flagged: ${draft.name}. ${seen.note}`; old = [...old, draft.name]; continue; }
     const card = { draft, note: draft.art, gold: Number(a.gold) || 3 };
-    if (card.gold >= 4 || t >= 1 && best) return best && best.gold > card.gold ? best : card; // a forgettable one gets one more try, and the better of the two wins
+    if (card.gold >= 5 || t >= 1 && best) return best && best.gold > card.gold ? best : card; // a forgettable one gets one more try, and the better of the two wins
     if (!best || card.gold > best.gold) best = card;
   }
   return best || { error: last || 'Nothing came of it.' };
