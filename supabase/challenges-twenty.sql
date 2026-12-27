@@ -1,4 +1,4 @@
--- Database update: a player can have 10 challenges open at a time (was 5). Run it before the site goes out; it only replaces one function.
+-- Database update: a player can have 20 challenges open at a time (was 5). Run it before the site goes out; it only replaces one function.
 -- Made by: python3 tools/schema-diff.py origin/release-jan-3
 -- before decks (section 34)
 create or replace function public.challenge(p_opponent uuid, p_teams text default 'random', p_deck text default 'classic')
@@ -32,8 +32,8 @@ begin
   if public.games_pair_busy(me, p_opponent) then
     raise exception 'You and % already have a game going. Finish it before you start another.', them;
   end if;
-  if (select count(*) from public.games where status = 'challenge' and host = me) >= 10 then
-    raise exception 'You have 10 open challenges. Wait for an answer or withdraw one first.';
+  if (select count(*) from public.games where status = 'challenge' and host = me) >= 20 then
+    raise exception 'You have 20 open challenges. Wait for an answer or withdraw one first.';
   end if;
 
   begin
