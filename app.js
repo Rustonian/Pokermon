@@ -5957,7 +5957,7 @@
     const was = JSON.stringify(pat.look); pat.look = l || null; pat.at = Date.now(); pat.uid = ACCT.uid();
     if (was === JSON.stringify(pat.look)) return;
     tavernDraw(); tavernCount(); duelPaint();
-    if (!sheetOpen() && (app.mode ? app.view : app.page !== 'tavern')) render();
+    if (app.mode ? app.view && !sheetOpen() : app.page === 'you' || (app.page !== 'tavern' && !sheetOpen())) render();
   }
   function patLoad(force) {
     if (!ACCT.enabled || !ACCT.ready || !ACCT.patrons || pat.busy || (!force && pat.uid === ACCT.uid() && Date.now() - pat.at < 5 * 60000)) return;
@@ -6026,7 +6026,7 @@
     const plan = (y, a, b) => `<button class="opt ${pat.year === y ? 'on' : ''}" aria-pressed="${pat.year === y}" ${son(() => { pat.year = y; const p = $('#sheet .sheet-panel'), t = p.scrollTop; showPatron(back); p.scrollTop = t; })}><b>${a}</b><small>${b}</small></button>`;
     openSheet(`<div class="patsheet">${sealImg(84)}<h3>Patron of the Tavern</h3><p>${me ? 'Welcome back. Take up the seal again.' : 'Keep the fire lit and the ale flowing.'}</p>
       <div class="patperks">${patPerks()}</div>
-      ${l.founders < 52 && !(me && me.founder) ? `<p class="patfound">🃏 ${num(52 - l.founders)} of the founding 52 places left. Each founder claims one playing card, for good.</p>` : ''}
+      ${l.founders < 52 && !(me && me.founder) ? `<p class="patfound">${patCardHtml('AS')}<span>${num(52 - l.founders)} of the founding 52 places left. Each founder claims one playing card, for good.</span></p>` : ''}
       <div class="patplans">${plan(false, '$3 a month', 'Cancel any time')}${plan(true, '$30 a year', 'Two months free')}</div>
       ${l.test ? `<button class="btn" ${go(true)}>Become a patron · test, no charge</button>` : '<button class="btn" disabled>Sign-up opens soon</button>'}
       <p class="muted">Renews each ${pat.year ? 'year' : 'month'} until you cancel. You must be 18 to buy. Younger players, ask a parent.</p>
