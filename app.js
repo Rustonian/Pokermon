@@ -7009,7 +7009,7 @@
     const dk = desk(), shelf = `<div class="yshelf">${myShelf(p)}</div>`;
     if (friends && !dk) { $('#app').innerHTML = `<div class="lobby youtab">${frView()}</div>`; return withNav(); }
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
-      <div class="yhead"><button class="ycrest" aria-label="Customize your crest" ${on(() => showCrest())}>${crestOf(prof, 64, 'Your crest')}</button><div class="yname"><h2>${esc(prof.username)}${sealOf(me, 26)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
+      <div class="yhead"><button class="ycrest" aria-label="Customize your crest" ${on(() => showCrest())}>${crestOf(prof, 64, 'Your crest')}</button><div class="yname"><h2>${esc(prof.username)}${sealOf(me, 22)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
         ${dk ? '' : `<button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button>
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
