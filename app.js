@@ -664,7 +664,7 @@
   // It sits at the end of #app and sticks to the bottom of the screen (in the Tavern it is the last row of the room).
   // Game Info (everything about how the game works) is a page of its own, opened from the Games tab, so Games stays lit there
   const INFO_PAGES = ['learn', 'rules', 'characters', 'activities'];
-  function tabOf(page) { return !page || page === 'tourney' || INFO_PAGES.includes(page) ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
+  function tabOf(page) { return !page || page === 'tourney' || INFO_PAGES.includes(page) ? 'games' : page === 'tavern' || page === 'mint' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
   // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
   function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
@@ -1906,12 +1906,12 @@
   }
   // every page has its own address, so a link (or the back button) lands on it
   function pageQuery(page) {
-    return page === 'tourney' ? '?tourney=1' : page === 'tavern' ? '?tavern=1' : page === 'you' ? '?you=1' : page === 'ranks' ? '?ranks=1'
+    return page === 'tourney' ? '?tourney=1' : page === 'tavern' ? '?tavern=1' : page === 'mint' ? '?mint=1' : page === 'you' ? '?you=1' : page === 'ranks' ? '?ranks=1'
       : page === 'learn' ? '?info=1' : page === 'rules' ? '?info=rules' : page === 'characters' || page === 'activities' ? '?cards=' + page : '';
   }
   function pageFromUrl() {
     const q = params();
-    return q.get('tourney') ? 'tourney' : q.get('tavern') ? 'tavern' : q.get('you') ? 'you' : q.get('ranks') ? (q.get('ranks') === 'rules' ? 'rules' : 'ranks') // ?ranks=rules: where the rules were until Dec 23
+    return q.get('tourney') ? 'tourney' : q.get('tavern') ? 'tavern' : q.get('mint') ? 'mint' : q.get('you') ? 'you' : q.get('ranks') ? (q.get('ranks') === 'rules' ? 'rules' : 'ranks') // ?ranks=rules: where the rules were until Dec 23
       : q.get('info') ? (q.get('info') === 'rules' ? 'rules' : 'learn') : q.get('cards') ? libTab(q.get('cards')) : null;
   }
   function openTourney() { closeSheet(); tour.at = 0; setPage('tourney', true); }
@@ -2408,8 +2408,8 @@
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
     clearTimeout(app.autoTm);
     if ((app.mode ? !tav.sheet && !miniTavOn() : app.page !== 'tavern') && tav.feed) tavernStop();
-    if (window.Music) Music.here((!app.mode && app.page === 'tavern' && signedIn()) || (desk() && !!app.mode)); // the Tavern's music plays in the room itself, and beside the board on a computer where its fiddle button is (Dec 9)
-    if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page === 'you' ? renderYou() : app.page ? renderLibrary() : renderLobby(); }
+    if (window.Music) Music.here((!app.mode && (app.page === 'tavern' || app.page === 'mint') && signedIn()) || (desk() && !!app.mode)); // the Tavern's music plays in the room itself, and beside the board on a computer where its fiddle button is (Dec 9)
+    if (!app.mode) { renderOverlay(null); return app.page === 'tourney' ? renderTourney() : app.page === 'tavern' ? renderTavern() : app.page === 'mint' ? renderMint() : app.page === 'you' ? renderYou() : app.page ? renderLibrary() : renderLobby(); }
     const v = app.view;
     const statusHtml = app.status ? `<div class="status">${esc(app.status)}</div>` : '';
     if (!v) {
@@ -4269,7 +4269,7 @@
     tavernDraw(true);
     const el = box && box.querySelector(`[data-id="${head}"]`); if (el) el.scrollIntoView({ block: 'nearest' });
   }
-  const tavShown = r => r.kind === 'say' || r.kind === 'score' || (r.kind === 'keeper' && !!window.MOTLEY_RECAP) || (r.kind === 'beer' && ((r.data && r.data.house) || r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
+  const tavShown = r => r.kind === 'say' || r.kind === 'score' || (r.kind === 'mint' && mintOk() && !!(r.data && r.data.def && E.cleanCard(r.data.def))) || (r.kind === 'keeper' && !!window.MOTLEY_RECAP) || (r.kind === 'beer' && ((r.data && r.data.house) || r.user_id === ACCT.uid() || (r.data && r.data.for === ACCT.uid()) || frConnected(r.user_id)));
   // a round (Dec 9): the same draught bought for someone, then for yourself, within 2 minutes, shows as one line.
   // Display only: the two pours stay two rows in the database. Paired before the friends filter, so whoever
   // could see either half sees the round.
@@ -4297,6 +4297,18 @@
     const did = d.place !== 1 ? `took ${d.place === 2 ? 'second' : 'third'} place on ${at} with ${pts}`
       : d.was === 1 ? `beat their own high score on ${at}: ${pts}` : `set the high score on ${at}: ${pts}${over}`;
     return `${trophyIcon(m.trophy, d.place)} ${nm} ${did}`;
+  }
+  // a card somebody minted (Ruston, Dec 28): card_publish in schema.sql posts it when the card joins the deck. Tap it to see the whole card.
+  // Several in a row: only the newest is shown large
+  function tavMinted(r, next, nm) {
+    const c = r.data.def, small = next && next.kind === 'mint';
+    return small ? `<div class="tmint small" data-id="${r.id}"><button type="button" data-minted><i>${c.icon}</i><b>${esc(c.name)}</b></button><span>minted by ${nm}</span></div>`
+      : `<div class="tmint" data-id="${r.id}"><button type="button" class="tmpic" data-minted aria-label="See ${esc(c.name)}"><i>${c.icon}</i></button><div><small>⚒️ Fresh from the Mint</small><button type="button" class="tmname" data-minted>${esc(c.name)}</button><span>minted by ${nm}</span><small>${c.attacks.map(a => esc(a.name)).join(' · ')}</small></div></div>`;
+  }
+  function showTavMinted(r) {
+    const c = r.data.def, back = tav.sheet && app.mode;
+    openSheet(`<div class="mint"><h3>${esc(c.name)}</h3><div class="mintshow">${mintCard(null, c)}</div>${mintWords(null, c)}<p class="muted">Minted by <b>${esc(r.name || c.by || 'a player')}</b>, ${ago(r.created_at)}. It's in the Motley Deck.</p>
+      ${app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Mint a card of your own</button>`}<button class="btn ghost" ${son(back ? tavBack : closeSheet)}>${back ? barTxt('Back to the Tavern') : 'Close'}</button></div>`);
   }
   // The Tavern Keeper's nightly word on the tournament (Dec 16): the database posts the day's facts when its matches end and
   // recap.js writes what she says. She is the house, not an account, so her name opens nothing; the players' names do.
@@ -4350,6 +4362,7 @@
       if (d.round) return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '🎄' : cheers()} ${nm} bought a round of <span class="tbadge">${esc(b ? b.name : pour('draught'))}</span> with ${to}</div>`;
       return `<div class="tev tbeer" data-id="${r.id}">${drinkIco(d.beer)} ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.tab ? ' on the tab' : ''}${d.two ? ' · now double fisting' : ''}</div>`;
     }
+    if (r.kind === 'mint') return tavMinted(r, next, nm);
     if (r.kind === 'score') return `<div class="tev tscore" data-id="${r.id}">${tavScore(r.data || {}, nm)}</div>`;
     const mine = r.user_id === ACCT.uid(), cont = tavJoins(prev, r), it = r.pend;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}${tav.stick === r.id ? ' tstick' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
@@ -4404,6 +4417,7 @@
     if (e.target.closest('[data-copy]')) { const r = (tav.list || []).find(x => x.id === lid); if (r) copyText(r.body || ''); tav.pick = null; tavernDraw(); return; }
     if (e.target.closest('[data-unpin]')) { if (lid != null) tavPin(lid, false); return; }
     if (e.target.closest('[data-pin]')) { if (lid != null) tavPin(lid, true); return; }
+    if (e.target.closest('[data-minted]')) { const r = (tav.list || []).find(x => x.id === lid); if (r) showTavMinted(r); return; }
     const arc = e.target.closest('[data-arc]'); if (arc) { closeSheet(); goArcade(arc.dataset.arc); return; }
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
@@ -4662,10 +4676,11 @@
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Close'}</button>`);
   }
   function tavInfo() {
-    const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders and new Arcade high scores show here.</p>
+    const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders, new Arcade high scores${mintOk() ? ' and new cards' : ''} show here.</p>
       <p>The latest 200 messages stay up. Reply to a message and it becomes a thread: tap its replies to open it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
       <p>To find a duel, tap <b>Find a Match</b> under Play on the Games tab. It throws down thy gauntlet here for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p><b>Buy the Tavern a round</b> from the menu: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
+      ${mintOk() ? '<p><b>Mint a Card</b> goes to the Mint, in the back room: 🪙 10 for a card nobody else has. When one joins the Motley Deck it shows in the chat. Tap it to see it.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <p><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
@@ -5323,9 +5338,11 @@
   }
   setInterval(gauntTick, 1000);
   // the Tavern's buttons (Ruston, Dec 23): the poker table on top, and under it, side by side and just as tall, a draught and the Arcade
+  // Four of them go two by two, so that the Mint (Ruston, Dec 28) takes no room from the chat: the poker button is a small one then
   function tavActs(reg) {
-    const b = (cls, pic, l, go) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}</span></button>`;
-    return `<div class="tavacts">${pokerRow(reg)}${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', `<img class="pcoins" src="emoji/arcade-cabinet.webp?v=${VER}" alt="">`, 'Visit the Arcade', tavArcade) : ''}</div>`;
+    const b = (cls, pic, l, go, sub) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}${sub ? `<small>${sub}</small>` : ''}</span></button>`, img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`;
+    const mint = mintOk(), four = mint && arcadeOk() && pokerOn(), l = prm.list || [], mine = l.find(t => t.mine), open = l.filter(t => chairsLeft(t) > 0).length;
+    return `<div class="tavacts">${four ? b('poker', img('coin-stack'), mine ? 'Back to your table' : 'Play Poker', () => mine ? goPoker(mine.id) : showPoker(), !mine && open ? `${open} open table${open === 1 ? '' : 's'}` : '') : pokerRow(reg)}${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', img('arcade-cabinet'), 'Visit the Arcade', tavArcade) : ''}${mint ? b('mintb', '<i class="tavico" aria-hidden="true">⚒️</i>', 'Mint a Card', () => showMint(), luck.on ? 'Yours is being made' : '') : ''}</div>`;
   }
   // the strip above the Tavern chat: the buttons, my gauntlet while it is down, then everyone else's. A gauntlet is thrown from
   // the Games tab, Find a Match (the Tavern's own button for it came out Dec 23)
@@ -5812,10 +5829,10 @@
     return `<span class="rkd ${c ? '' : 'off'}" role="img" aria-label="${tip}" data-tip="${tip}">🏆</span>`;
   }
   // coins for a game (section 16): ranked win 2, ranked loss 1, unranked win 1; a forfeit pays only a ranked winner (1)
-  function gameCoins(v, ranked) {
+  const gameCoins = (v, ranked) => { const n = gameCoinN(v, ranked); return n ? ` 🪙 +${n} coin${n === 1 ? '' : 's'}.` : ''; };
+  function gameCoinN(v, ranked) {
     const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || ''), won = v.winner === v.me;
-    const n = gaveUp ? (won && ranked ? 1 : 0) : ranked ? (won ? 2 : 1) : (won ? 1 : 0);
-    return n ? ` 🪙 +${n} coin${n === 1 ? '' : 's'}.` : '';
+    return gaveUp ? (won && ranked ? 1 : 0) : ranked ? (won ? 2 : 1) : (won ? 1 : 0);
   }
   function rankNote(v) {
     const r = rankInfo(v);
@@ -5837,7 +5854,10 @@
     }[rep.status] || '';
     const retry = rep.status === 'error' ? `<button class="btn alt" ${on(() => { delete app.reports[r.gid]; render(); })}>Try saving again</button>` : '';
     const won = (rep.badges || []).map(b => `<p class="newbdg">New badge: ${badgeLabel(b)}</p>`).join('');
-    return `<p class="muted">${txt}</p>${won}${retry}${lb}`;
+    // the game that brought the 10th coin, or that opened the Mint: say so, once
+    const w = rep.purse, can = rep.status === 'recorded' && w && mintOk() && !mintLeft() && w.coins >= MT.LUCK && (w.coins - gameCoinN(v, true) < MT.LUCK || w.ranked === w.mint_goal);
+    const mint = can ? `<p class="newbdg">⚒️ You can mint a card</p><button class="btn" ${on(() => { leave(); showMint(); })}>Go to the Mint · ${coinTxt(MT.LUCK)}</button>` : '';
+    return `<p class="muted">${txt}</p>${won}${mint}${retry}${lb}`;
   }
 
   function loadRecord() {
@@ -6186,10 +6206,10 @@
   // the Mint opens at so many ranked games (mint_goal in the database)
   const mintGoal = () => { const w = walletMine(); return (w && w.mint_goal) || 25; };
   const mintLeft = () => { const w = walletMine(); return w && w.ranked != null ? Math.max(0, mintGoal() - w.ranked) : 0; };
+  // the You page keeps your cards; making one happens in the Mint, off the Tavern
   function mintRow() {
     if (!mintOk()) return '';
-    const left = mintLeft();
-    return `<button class="favrow deckrow" ${on(() => showMint())}><span class="deckico">${left ? '🔒' : '⚒️'}</span><span><small>The Mint</small><b>Mint a card</b></span>${mdot.uid === ACCT.uid() && mdot.news ? reddot(mdot.news) : `<em>${left ? `${num(mintGoal() - left)} of ${mintGoal()}` : coinTxt(MT.LUCK)}</em>`}</button>`;
+    return `<button class="favrow deckrow" ${on(() => showMyCards())}><span class="deckico">🃏</span><span><small>Made in the Mint</small><b>My cards</b></span>${mdot.uid === ACCT.uid() && mdot.news ? reddot(mdot.news) : '<em>›</em>'}</button>`;
   }
   const mintDraft = () => { const d = store.get('pkm-mint'); return d && d.d && MT.sound(d.d) ? d : null; };
   // the card as it will look on the table. Nothing says what an attack costs until it is approved.
@@ -6206,35 +6226,76 @@
     const x = def || MT.build(d);
     return `${x.ability ? `<p class="abline"><b>Ability.</b> ${esc(x.ability)}</p>` : ''}${x.attacks.map(a => `<p><b>${esc(a.name)}</b> ${dmgText(a)}${a.text ? ' · ' + esc(a.text) : ''}</p>`).join('')}`;
   }
-  // your cards, and the way into the builder
+  // ---------- the Mint: a room of its own, off the Tavern (Ruston, Dec 28) ----------
+  // mroom: your cards, asked for when you walk in. In a game the same things show on a sheet, so nobody leaves the table by accident.
+  const mroom = { uid: null, at: 0, list: null, err: '', busy: null };
+  const mintSheet = () => sheetOpen() && !!$('#sheet .mhome');
+  function mintLoad(force) {
+    const me = ACCT.uid(); if (!me) return Promise.resolve();
+    if (mroom.uid !== me) Object.assign(mroom, { uid: me, at: 0, list: null, err: '', busy: null });
+    if (mroom.busy && !force) return mroom.busy;
+    if (!force && Date.now() - mroom.at < 3e4) return Promise.resolve();
+    mroom.at = Date.now();
+    if (mdot.news) { mdot.news = 0; ACCT.mintSeen(); navPaint(); }
+    if (!luck.on) ACCT.myRoll().then(x => { if (x && x.state === 'making' && ACCT.uid() === me) { luckWatch(x.id, x.secs, x.theme); mintPaint(); } }, () => { });
+    const p = mroom.busy = Promise.all([ACCT.myCards(), loadWallet(true).catch(() => null)]).then(([l]) => { if (mroom.uid === me) { mroom.list = l; mroom.err = ''; } }, e => { mroom.err = e.message; })
+      .then(() => { if (mroom.busy === p) mroom.busy = null; mintPaint(); });
+    return p;
+  }
+  // draws the room again, or the sheet that stands in for it
+  function mintPaint() {
+    if (mintSheet()) return drawMintSheet();
+    if (!app.mode && app.page === 'mint') { const y = window.scrollY; render(); window.scrollTo(0, y); }
+  }
+  function drawMintSheet() {
+    const p = $('#sheet .sheet-panel'), y = mintSheet() && p ? p.scrollTop : 0; sheetH = [];
+    openSheet(`<div class="mint mhome"><h3>⚒️ The Mint</h3>${mintRoom(son)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`); elfTick(); if (y) $('#sheet .sheet-panel').scrollTop = y;
+  }
   function showMint() {
     if (!mintOk()) return;
-    let list = null, err = '';
-    const draw = () => {
-      if (mintLeft() && !(list && list.length)) { // not open to this player yet
-        const n = mintGoal() - mintLeft(); sheetH = [];
-        return openSheet(`<div class="mint"><h3>🔒 The Mint</h3><p>Make a card of your own: its name, its look, its power and its attacks. Once it's approved it joins the Motley Deck with your name on it.</p>
-          <p><b>Play ${mintGoal()} ranked games to open the Mint.</b></p><div class="deckprog"><i style="width:${n / mintGoal() * 100}%"></i></div><p class="spcount"><b>${n}</b> of ${mintGoal()} ranked games played</p>
-          <button class="btn" ${son(closeSheet)}>Close</button></div>`);
-      }
-      const local = mintDraft(), waiting = (list || []).filter(r => !r.theme && (r.status === 'pending' || r.status === 'returned')).length;
-      sheetH = [];
-      openSheet(`<div class="mint"><h3>⚒️ The Mint</h3>
-        <p>Every card is one of a kind. Once it's approved it joins the Motley Deck, with your name on it.</p>
-        ${shop.w ? `<div class="purse slim"><b><span class="wbag">💰</span>${coinTxt(shop.w.coins)}</b><small>in your wallet</small></div>` : ''}
-        ${mintLeft() ? '' : `<div class="box mluck"><b>🎲 Random card · ${coinTxt(MT.LUCK)}</b><p>Pick a theme. The mint makes up the rest and you see it right away.</p>
-          ${luck.on ? `<button class="btn" ${son(() => showLuckWait())}>Your card is being made…</button>` : `<div class="themes three">${Object.keys(MT.THEMES).map(k => `<button class="opt" ${son(() => showLuck(k))}><i>${MT.THEMES[k][0]}</i>${MT.THEMES[k][1]}</button>`).join('')}</div>`}</div>
-        <p class="step">Make your own · ${coinTxt(MT.COIN)}</p>`}
-        ${local && !local.id ? `<button class="btn" ${son(() => showMintEdit(local.d, null))}>Finish ${esc(MT.tidy(local.d.name) || 'your card')}</button><button class="btn ghost" ${son(async () => { if (await choose('Start over?', [{ label: 'Yes, clear this card', value: 1 }])) { store.del('pkm-mint'); showMintEdit(MT.blank(), null); } else showMint(); })}>Start a new one</button>`
-          : mintLeft() ? '' : `<button class="btn" ${waiting >= 3 ? 'disabled' : ''} ${son(() => showMintEdit(MT.blank(), null))}>${waiting >= 3 ? '3 cards waiting already' : 'Make a card'}</button>`}
-        ${err ? `<p class="status">${esc(err)}</p>` : list == null ? '<p class="muted">Fetching your cards…</p>' : list.length ? `<p class="step">Your cards</p>${list.map(r => `<button class="favrow deckrow" ${son(() => showMinted(r))}><span class="deckico">${r.def ? r.def.icon : MT.iconOf(r.draft, r.marks)}</span><span><small>${r.theme ? '🎲 ' : ''}${MSTATUS[r.status][0]}</small><b>${esc(r.draft.name)}</b></span><em>›</em></button>`).join('')}` : ''}
-        <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
-    };
-    draw();
-    const tok = sheetTok;
-    if (mdot.news) { mdot.news = 0; ACCT.mintSeen(); navPaint(); }
-    if (!luck.on) ACCT.myRoll().then(x => { if (x && x.state === 'making') { luckWatch(x.id, x.secs, x.theme); if (sheetOpen() && sheetTok === tok) draw(); } }, () => { });
-    Promise.all([ACCT.myCards(), loadWallet(true).catch(() => null)]).then(([l]) => { list = l; }, e => { err = e.message; }).then(() => { if (sheetOpen() && sheetTok === tok) draw(); });
+    mroom.at = 0;
+    if (app.mode) { drawMintSheet(); mintLoad(); return; }
+    closeSheet(); if (app.page === 'mint') mintLoad(true).catch(() => { }); else setPage('mint', true);
+    if (app.page === 'mint') { render(); window.scrollTo(0, 0); }
+  }
+  function renderMint() {
+    handlers = [];
+    if (ACCT.ready && !signedIn()) { app.page = 'tavern'; return renderTavern(); }
+    if (!mintOk()) { // straight from a link: the wallet says who may come in
+      const known = signedIn() && shop.w && shop.uid === ACCT.uid();
+      if (known) return goTab('tavern');
+      $('#app').innerHTML = '<div class="lobby library mintroom"><p class="muted">One moment…</p></div>'; withNav();
+      if (signedIn()) loadWallet().then(() => { if (app.page === 'mint' && !app.mode) render(); }, () => { if (app.page === 'mint' && !app.mode) goTab('tavern'); });
+      return;
+    }
+    $('#app').innerHTML = `<div class="lobby library mintroom"><div class="mtop"><button class="tavhome" ${on(() => goTab('tavern'))}>← ${barTxt('Tavern')}</button><h1 class="tavttl">The Mint</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}>🪙 <span class="gcoinn">${num(shop.w.coins)}</span></button></div>
+      <div class="mint">${mintRoom(on)}</div></div>`;
+    withNav(); elfTick(); mintLoad();
+  }
+  const cardRow = (r, reg, back) => `<button class="favrow deckrow" ${reg(() => showMinted(r, back))}><span class="deckico">${r.def ? r.def.icon : MT.iconOf(r.draft, r.marks)}</span><span><small>${r.theme ? '🎲 ' : ''}${MSTATUS[r.status][0]}</small><b>${esc(r.draft.name)}</b></span><em>›</em></button>`;
+  // what is in the room. The elves are always in, and busy when a card of yours is being made
+  function mintRoom(reg) {
+    const list = mroom.uid === ACCT.uid() ? mroom.list : null, local = mintDraft(), left = mintLeft(), have = walletMine() ? walletMine().coins : 0;
+    const waiting = (list || []).filter(r => !r.theme && (r.status === 'pending' || r.status === 'returned')).length, short = MT.LUCK - have;
+    const elves = `<div class="melves" aria-hidden="true"><i>🧝</i><i>🧝</i><i>🧝</i></div>`;
+    if (left) { const n = mintGoal() - left; return `<div class="mshop">${elves}<b class="msay">🔒 Not yet, traveler</b><p>Make a card nobody else has, with your name on it. It joins the Motley Deck for everyone to play.</p>
+      <p><b>Play ${mintGoal()} ranked games to open the Mint.</b></p><div class="deckprog"><i style="width:${n / mintGoal() * 100}%"></i></div><p class="spcount"><b>${n}</b> of ${mintGoal()} ranked games played</p></div>${list && list.length ? `<p class="step">Your cards</p>${list.map(r => cardRow(r, reg)).join('')}` : ''}`; }
+    return `<div class="mshop ${luck.on ? 'busy' : ''}">${elves}${luck.on ? `<b class="msay" id="melfsay">${elfNow()}</b><button class="btn" ${reg(() => showLuckWait())}>Watch the elves work</button>`
+        : `<b class="msay">What shall we make?</b><p>Every card is one of a kind, with your name on it. Each one is ${coinTxt(MT.LUCK)}.${short > 0 ? ` You need ${coinTxt(short)} more: play a ranked game to earn some.` : ''}</p>`}</div>
+      <div class="box mluck"><b>🎲 Let the elves decide</b><p>Pick a theme. They make up the rest, you see it right away, and it goes straight into the Motley Deck.</p>
+        ${luck.on ? '<p class="muted">One card at a time. Yours is on the bench.</p>' : `<div class="themes three">${Object.keys(MT.THEMES).map(k => `<button class="opt" ${reg(() => showLuck(k))}><i>${MT.THEMES[k][0]}</i>${MT.THEMES[k][1]}</button>`).join('')}</div>`}</div>
+      <div class="box mluck"><b>✍️ Make your own</b><p>You choose the name, the look, the power and the attacks. Extra power costs more coins. It joins the deck once it's approved.</p>
+        ${local && !local.id ? `<button class="btn" ${reg(() => showMintEdit(local.d, null))}>Finish ${esc(MT.tidy(local.d.name) || 'your card')}</button><button class="btn ghost" ${reg(async () => { if (await choose('Start over?', [{ label: 'Yes, clear this card', value: 1 }])) { store.del('pkm-mint'); showMintEdit(MT.blank(), null); } })}>Start a new one</button>`
+          : `<button class="btn" ${waiting >= 3 ? 'disabled' : ''} ${reg(() => showMintEdit(MT.blank(), null))}>${waiting >= 3 ? '3 cards waiting already' : 'Make a card'}</button>`}</div>
+      ${mroom.err ? `<p class="status">${esc(mroom.err)}</p>` : list == null ? '<p class="muted">Fetching your cards…</p>' : list.length ? `<p class="step">Your cards · ${list.length}</p>${list.slice(0, 5).map(r => cardRow(r, reg)).join('')}${list.length > 5 ? `<button class="btn alt" ${reg(() => showMyCards())}>See all ${list.length}</button>` : ''}` : ''}
+      ${app.mode ? '' : `<button class="btn alt" ${reg(() => { app.libDeck = 'minted'; setLibrary('characters', true); })}>🎭 Every card players have made</button>`}`;
+  }
+  // every card you made, from the You page
+  function showMyCards() {
+    const draw = () => { const l = mroom.uid === ACCT.uid() ? mroom.list : null; sheetH = [];
+      openSheet(`<div class="mint mmine"><h3>🃏 My cards</h3>${mroom.err ? `<p class="status">${esc(mroom.err)}</p>` : l == null ? '<p class="muted">Fetching your cards…</p>' : l.length ? l.map(r => cardRow(r, son, showMyCards)).join('') : `<p>You haven't made a card yet. The Mint is in the back room of ${barTxt('the Tavern')}.</p>`}
+        ${app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Go to the Mint</button>`}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`); };
+    draw(); const tok = sheetTok; mintLoad(true).then(() => { if (sheetOpen() && sheetTok === tok && $('#sheet .mmine')) { draw(); if (!app.mode && app.page === 'you') loadMintDots(true); } });
   }
   // ---------- a random card ----------
   // The function card-random makes it up, which takes about half a minute and goes on when the game is closed. luck.on: the order being made.
@@ -6247,7 +6308,7 @@
       ${err ? `<p class="status" role="alert">${esc(err)}</p>` : ''}
       <button class="btn" ${busy || !agreed || !shop.w || short > 0 ? 'disabled' : son(async () => {
         showLuck(theme, true, '', true);
-        try { const x = await ACCT.randomCard(theme, MT.LUCK, MT.LUCK_AGREE[0]); loadWallet(true).catch(() => { }); luckWatch(x.roll, 0, theme); showLuckWait(); }
+        try { const x = await ACCT.randomCard(theme, MT.LUCK, MT.LUCK_AGREE[0]); luckWatch(x.roll, 0, theme); mintPaint(); showLuckWait(); loadWallet(true).then(() => { if (!mintSheet()) mintPaint(); }, () => { }); }
         catch (e) { showLuck(theme, true, e.message); }
       })}>${busy ? 'One moment…' : short > 0 && shop.w ? `You need ${coinTxt(short)} more` : `Mint it for ${coinTxt(MT.LUCK)}`}</button>
       <button class="btn ghost" ${busy ? 'disabled' : son(() => showMint())}>Back</button></div>`);
@@ -6272,35 +6333,43 @@
     return [Math.max(0, n - 3), n - 2, n - 1, n].filter((k, i, l) => k >= 0 && l.indexOf(k) === i).map(k => [say(k), k === n]);
   }
   const elfHtml = on => elfLines(on.id, Math.max(0, Date.now() - on.at) / 1e3).map(([t, now]) => `<li class="${now ? 'now' : ''}"><i aria-hidden="true">${now ? '' : '✓'}</i><span>${esc(t)}${now && !/[.?!]$/.test(t) ? '…' : ''}</span></li>`).join('');
+  // the line they are on, in the room itself
+  const elfNow = () => { const l = elfLines(luck.on.id, Math.max(0, Date.now() - luck.on.at) / 1e3).pop(); return esc(l[0]) + (/[.?!]$/.test(l[0]) ? '' : '…'); };
+  let elfTm = null;
+  function elfTick() {
+    clearInterval(elfTm); if (!luck.on) return;
+    elfTm = setInterval(() => { const el = luck.on && $('#melfsay'); if (!el) return clearInterval(elfTm); const h = elfNow(); if (el.innerHTML !== h && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }, 500);
+  }
   function showLuckWait() {
     if (!luck.on) return showMint();
     sheetH = [];
     openSheet(`<div class="mint mwait"><h3>The machine elves are on it</h3><div class="mback" aria-hidden="true"><i>${MT.THEMES[luck.on.theme][0]}</i></div><div class="melves" aria-hidden="true"><i>🧝</i><i>🧝</i><i>🧝</i></div><ul id="mluck" class="msteps" aria-hidden="true">${elfHtml(luck.on)}</ul>
-      <p class="muted" role="status">It takes about 40 seconds. You can close this and play on. Your card will be in the Mint.</p><button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+      <p class="muted" role="status">It takes about 40 seconds. You can close this and play on.</p><button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
     const on = luck.on, tok = luck.tok = sheetTok; let was = $('#mluck').innerHTML;
     const tick = setInterval(() => { const el = luck.on === on && sheetOpen() && sheetTok === tok && $('#mluck'); if (!el) return clearInterval(tick); const h = elfHtml(on); if (h !== was) { was = h; el.innerHTML = h; } }, 500);
   }
   function luckWatch(id, secs, theme) {
     if (luck.on && luck.on.id === id) return;
     const me = ACCT.uid(), on = luck.on = { id, theme, at: Date.now() - (secs || 0) * 1e3 }, here = () => luck.on === on && sheetOpen() && sheetTok === luck.tok;
-    const over = (say, show) => { const seen = here(); luck.on = null; loadWallet(true).catch(() => { }); if (seen) show(); else toast(say); };
+    const over = (say, show) => { const seen = here() || (!sheetOpen() && !app.mode && app.page === 'mint'); luck.on = null; motley.at = 0; mfeed.at = 0; mintLoad(true); mintPaint(); if (seen) show(); else toast(say); };
     (async function ask() {
       if (luck.on !== on) return; if (ACCT.uid() !== me) { luck.on = null; return; }
       const x = await ACCT.myRoll().catch(() => null);
       if (luck.on !== on) return;
       if (x && x.id === id && x.state === 'failed') return over('Your random card did not work out. Your coins are back.', () => { sheetH = []; openSheet(`<div class="mint"><h3>That one didn't work out</h3><p>Your ${coinTxt(MT.LUCK)} are back in your wallet.</p><button class="btn" ${son(() => showMint())}>Back to the Mint</button></div>`); });
-      if (x && x.id === id && x.state === 'done') { const c = (await ACCT.myCards().catch(() => [])).find(r => r.id === x.request); if (c) return luck.on === on && over(`${c.draft.name} is ready! It's in the Mint.`, () => showLucky(c)); }
+      if (x && x.id === id && x.state === 'done') { const c = (await ACCT.myCards().catch(() => [])).find(r => r.id === x.request); if (c) return luck.on === on && over(`${c.draft.name} is ready! It's in the Motley Deck.`, () => showLucky(c)); }
       setTimeout(ask, 3000);
     })();
   }
   function showLucky(r) {
     sheetH = []; SFX.play('good');
     openSheet(`<div class="mint"><h3>${esc(r.draft.name)}!</h3><div class="mintshow mreveal">${mintCard(r.draft, r.def, r.marks)}</div>${mintWords(r.draft, r.def)}
-      <p class="muted">Yours, and there is only one. It joins the Motley Deck once it's approved.</p>
-      <button class="btn" ${son(() => MT.THEMES[r.theme] ? showLuck(r.theme) : showMint())}>Another one</button><button class="btn ghost" ${son(() => showMint())}>Back to the Mint</button></div>`);
+      <p class="muted">Yours, and there is only one. ${r.status === 'approved' ? `It's in the Motley Deck now, and ${barTxt('the Tavern')} has heard.` : "It joins the Motley Deck once it's approved."}</p>
+      <button class="btn" ${son(() => MT.THEMES[r.theme] ? showLuck(r.theme) : showMint())}>Another one</button>${r.status === 'approved' && !app.mode ? `<button class="btn alt" ${son(() => goTab('tavern'))}>${barTxt('See it in the Tavern')}</button>` : ''}<button class="btn ghost" ${son(() => showMint())}>Back to the Mint</button></div>`);
   }
   // one of your cards that was sent
-  function showMinted(r) {
+  function showMinted(r, back) {
+    back = back || (app.mode || app.page !== 'mint' ? () => showMint() : closeSheet);
     const open = !r.theme && (r.status === 'pending' || r.status === 'returned');
     sheetH = [];
     openSheet(`<div class="mint"><h3>${esc(r.draft.name)}</h3><div class="mintshow">${mintCard(r.draft, r.def, r.marks)}</div>${mintWords(r.draft, r.def)}${r.draft.art && !r.theme ? `<div class="box"><b>Your note about the icon</b><p>${esc(r.draft.art)}</p></div>` : ''}
@@ -6308,9 +6377,9 @@
       ${r.note ? `<div class="box"><b>A word from the mint</b><p>${esc(r.note)}</p></div>` : ''}
       ${open ? `<button class="btn" ${son(() => { const l = mintDraft(); showMintEdit(l && l.id === r.id ? l.d : r.draft, r); })}>Change it</button>
         <button class="btn ghost" ${son(async () => {
-          if (!await choose(`Take back ${r.draft.name}?`, [{ label: 'Yes, take it back', sub: `Your ${coinTxt(r.paid)} come back`, value: 1 }])) return showMinted(r);
+          if (!await choose(`Take back ${r.draft.name}?`, [{ label: 'Yes, take it back', sub: `Your ${coinTxt(r.paid)} come back`, value: 1 }])) return showMinted(r, back);
           try { await ACCT.cardWithdraw(r.id); toast('Taken back. Your coins are in your wallet.'); loadWallet(true).catch(() => { }); } catch (e) { toast(e.message); } showMint(); })}>Take it back</button>` : ''}
-      <button class="btn ghost" ${son(() => showMint())}>Back</button></div>`);
+      <button class="btn ghost" ${son(back)}>Back</button></div>`);
   }
   // the builder: the card and its power on top, one page of choices at a time under it. `was`: the sent card being changed.
   const MPAGES = [['look', 'Look'], ['stats', 'Body'], ['power', 'Power'], ['attacks', 'Attacks'], ['mint', 'Mint']];
@@ -6420,6 +6489,7 @@
     ACCT.mintDots().then(d => {
       if (ACCT.uid() !== me) return;
       const was = mdot.review + '/' + mdot.news; mdot.review = d.review == null ? null : +d.review; mdot.news = +d.news || 0;
+      if (mdot.news && mroom.at) mroom.at = 1;
       if (was !== mdot.review + '/' + mdot.news) { navPaint(); if (!app.mode && app.page === 'you' && !sheetOpen()) render(); }
     }, () => { mdot.at = Date.now() + 9 * 6e4; }); // the database may not have it yet: ask again in 10 minutes
   }
@@ -6581,6 +6651,7 @@
   // after a ranked result is saved: did this game earn me anything?
   function newBadges(gid, rep) {
     const me = ACCT.uid(); if (!me) return;
+    loadWallet(true).then(w => { rep.purse = w && { coins: w.coins, ranked: w.ranked, mint_goal: w.mint_goal }; if (app.mode && mintOk()) render(); }, () => { });
     ACCT.playerProfile(me).then(p => {
       if (!p || ACCT.uid() !== me) return;
       rep.badges = Object.keys(p.badges || {}).filter(b => p.badges[b].game === gid);

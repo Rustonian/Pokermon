@@ -1,6 +1,6 @@
 // deno run -A supabase/functions/card-random/test.ts <folder with the originals and the .wasm files>        with stand-ins for both AIs, the database and the store
 import '../../../data.js'; import '../../../engine.js'; import '../../../mint-icons.js'; import '../../../mint.js';
-import { type Any, writeCard } from './write.ts';
+import { type Any, deal, writeCard } from './write.ts';
 import { makeIcon } from '../_mint/icon.ts';
 import { codeOf, small } from '../_mint/pic.ts';
 let n = 0, bad = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { bad++; console.log('FAILED: ' + m); } };
@@ -34,4 +34,7 @@ ok((await makeIcon(db, { icon: '🦁' }, 'x', { openai: 'k', claude: 'k' }, ai({
 ok(codeOf('👩🏿‍🚀').file === '1f469-200d-1f680-mint-5', 'a skin tone');
 if (Deno.args[1]) { let miss = 0; const have = new Set([...Deno.readDirSync(dir)].map(f => f.name)); for (const i of MT.iconList()) for (const t of MT.hasSkin(i) ? [0, 1, 2, 3, 4, 5] : [0]) { const c = codeOf(MT.skinned(i, t)); if (!have.has(c.file + '.webp') || !have.has(c.base + '-parts.webp')) { miss++; console.log('no original for', i, t); } } ok(!miss, 'an original for every icon'); }
 await small(await get('1f981-mint.webp'), get);
+{ const E = (globalThis as Any).POKERMON, minted: Any[] = [], mk = m.marks as string; // straight into the deck: classes stay even, the card is the one made up
+  for (let i = 0; i < 200; i++) { const d = { ...MT.roll(), name: 'Card ' + i, icon: '🦁', powerName: 'Pow' }; d.attacks[0].name = 'A'; d.attacks[1].name = 'B'; const c = deal(MT, E, d, i % 2 ? mk : null, minted); ok(c && c.name === d.name && c.hp === d.hp && c.icon.endsWith(mk) === !!(i % 2) && c.attacks.every((a: Any) => a.total >= a.min), 'dealt ' + JSON.stringify(c)); if (c) minted.push(c); }
+  const t = Object.values(MT.totals(minted)).map((x: Any) => x.n); ok(Math.max(...t) - Math.min(...t) <= 1, 'classes ' + t); }
 console.log(bad ? `${bad} of ${n} FAILED` : `card-random: ${n} checks, all good`); if (bad) Deno.exit(1);

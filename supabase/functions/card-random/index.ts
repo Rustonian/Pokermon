@@ -1,5 +1,5 @@
 // Mints a random card (Ruston, Dec 26): the player picks a theme and pays 10 coins, this makes the card up. See write.ts and ../_mint.
-// random_take (section 54 of schema.sql) checks the player and takes the coins, random_done files the finished card, random_fail pays back.
+// random_take (section 54 of schema.sql) checks the player and takes the coins, random_done puts the finished card in the Motley Deck, random_fail pays back.
 // It answers as soon as the coins are taken and goes on by itself, so the player may close the game. The page asks my_roll() how it is going.
 //
 // Post { theme, price, terms }. Answers { roll } or { error }.
@@ -10,7 +10,7 @@ import '../../../engine.js';
 import '../../../mint-icons.js';
 import '../../../mint.js';
 import { makeIcon } from '../_mint/icon.ts';
-import { type Any, writeCard } from './write.ts';
+import { type Any, deal, writeCard } from './write.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -30,7 +30,9 @@ export async function make(db: Any, MT: Any, roll: number, theme: string, keys: 
       pic = { state: 'done', note: w.note, ...m };
     }
     if (!pic) console.error('roll', roll, 'plain icon:', kept);
-    const r = await db.rpc('random_done', { p_roll: roll, p_draft: w.draft, p_pic: pic || { state: 'error', note: w.note, error: kept } });
+    const deck = await db.rpc('motley_cards'); if (deck.error) throw new Error(deck.error.message);
+    const def = deal(MT, (globalThis as Any).POKERMON, w.draft, pic && pic.marks, deck.data || []); if (!def) console.error('roll', roll, 'the game would not take it, an admin has to look');
+    const r = await db.rpc('random_done', { p_roll: roll, p_draft: w.draft, p_pic: pic || { state: 'error', note: w.note, error: kept }, p_def: def });
     if (r.error || r.data) throw new Error(r.error ? r.error.message : r.data);
   } catch (e) {
     const m = String((e as Error).message || e).slice(0, 300); console.error('roll', roll, m);

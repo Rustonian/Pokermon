@@ -100,3 +100,10 @@ Colors: 0 keeps a part as it is, usually best. 1 red, 2 orange, 3 yellow, 4 gree
   }
   return best || { error: last || 'Nothing came of it.' };
 }
+
+// The card as it goes into the Motley Deck: the class the deck is short of and the costs mint.js suggests, as the approval page has them before an
+// admin touches anything. minted: the live minted cards. Null when the game would not take it: the card then waits for an admin.
+export function deal(MT: Any, E: Any, draft: Any, marks: string | null, minted: Any[]) {
+  const cls = MT.suggestClass(draft, MT.totals(minted)), def = MT.build(draft, { cls, costs: MT.suggestCosts(draft, cls), id: 'm1r1', pic: marks });
+  return E.cleanCard(def) ? def : null;
+}

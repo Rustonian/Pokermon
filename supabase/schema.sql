@@ -2063,7 +2063,7 @@ end $$;
 
 -- the Tavern used to post a line when a gauntlet went down (kind 'duel'); old lines of that kind may still be there.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper')); -- beer: section 17, score: section 26
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper', 'mint')); -- beer: section 17, score: section 26
 
 -- gauntlets past 15 minutes come down; finished duels are kept an hour so both devices hear the answer
 create or replace function public.duel_sweep() returns void
@@ -2639,7 +2639,7 @@ alter table public.coins add constraint coins_reason_check check (reason in ('wi
 
 -- the Tavern posts beer orders. Its old line kinds stay allowed so old lines keep their place.
 alter table public.tavern drop constraint if exists tavern_kind_check;
-alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper')); -- score: section 26
+alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper', 'mint')); -- score: section 26
 
 -- buy a beer for p_for (yourself or anyone); returns the buyer's coins left
 create or replace function public.buy_beer(p_for uuid, p_beer text) returns jsonb
@@ -4638,7 +4638,17 @@ begin
   end if;
   select username into nm from public.profiles where id = c.maker;
   k := 'm' || c.id || 'r' || c.rev;
-  insert into public.minted_versions (cid, card, def) values (k, c.id, d || jsonb_build_object('id', k) || case when nm is null then '{}'::jsonb else jsonb_build_object('by', nm) end);
+  d := d || jsonb_build_object('id', k) || case when nm is null then '{}'::jsonb else jsonb_build_object('by', nm) end;
+  insert into public.minted_versions (cid, card, def) values (k, c.id, d);
+  -- a new card shows in the Tavern (kind 'mint'); a change to one shows on its line there. Never a reason to lose the card
+  begin
+    if p_card is null then
+      insert into public.tavern (kind, user_id, name, data) values ('mint', c.maker, nm, jsonb_build_object('card', c.id, 'def', d));
+    else
+      update public.tavern set data = data || jsonb_build_object('def', d) where kind = 'mint' and (data->>'card')::bigint = c.id;
+    end if;
+  exception when others then null;
+  end;
   return k;
 end $$;
 revoke all on function public.card_publish(uuid, bigint, jsonb) from public, anon, authenticated;
@@ -4997,6 +5007,7 @@ begin
   if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
   update public.minted_cards c set live = p_live, updated_at = now() from public.card_requests r where r.id = p_id and r.status = 'approved' and c.id = r.card;
   if not found then raise exception 'That card is not in the deck.'; end if;
+  if not p_live then delete from public.tavern t using public.card_requests r where r.id = p_id and t.kind = 'mint' and (t.data->>'card')::bigint = r.card; end if; -- its line in the Tavern goes too
 end $$;
 revoke all on function public.card_live(bigint, boolean) from public, anon;
 grant execute on function public.card_live(bigint, boolean) to authenticated;
@@ -5108,7 +5119,7 @@ revoke all on function public.card_pic_again(bigint, int, text) from public, ano
 grant execute on function public.card_pic_again(bigint, int, text) to authenticated;
 
 -- A random card (Dec 26): 10 coins, a theme, and the function card-random makes it up. card_rolls is one such order. The coins go when it is
--- ordered and come back by themselves if nothing came of it. The finished card waits in card_requests like any other.
+-- ordered and come back by themselves if nothing came of it. The finished card goes straight into the Motley Deck.
 create table if not exists public.card_rolls (
   id bigint generated always as identity primary key,
   maker uuid not null references public.profiles (id) on delete cascade,
@@ -5179,24 +5190,33 @@ as $$ select coalesce(jsonb_agg(x.n), '[]'::jsonb) from (select draft->>'name' n
 revoke all on function public.random_names() from public, anon, authenticated;
 grant execute on function public.random_names() to service_role;
 
-create or replace function public.random_done(p_roll bigint, p_draft jsonb, p_pic jsonb) returns text
+-- Files the finished card. p_def: the card as it plays, with its class and costs (the function works them out with mint.js, as the approval page does).
+-- With it the card goes straight into the Motley Deck, nobody has to approve it (Ruston, Dec 28); without it the card waits like any other.
+drop function if exists public.random_done(bigint, jsonb, jsonb);
+create or replace function public.random_done(p_roll bigint, p_draft jsonb, p_pic jsonb, p_def jsonb default null) returns text
 language plpgsql security definer set search_path = public
 as $$
-declare o public.card_rolls; x bigint; bad text := public.random_wrong(p_draft);
+declare o public.card_rolls; x bigint; k text; bad text := public.random_wrong(p_draft);
 begin
   if bad is not null then return bad; end if;
   select * into o from public.card_rolls where id = p_roll and state = 'making' for update;
   if not found then return 'That order is closed.'; end if;
+  if p_def is not null and not (public.card_matches(p_draft, p_def) and (p_def->>'icon' !~ ('[' || chr(917808) || '-' || chr(917999) || ']') or coalesce(p_pic->>'state' = 'done' and p_def->>'icon' = (p_draft->>'icon') || (p_pic->>'marks'), false))) then
+    return 'The finished card is not the card that was made up.'; end if;
   insert into public.card_requests (maker, draft, points, paid, agreed_at, agreed_terms, theme, ai, pic, pic_tries)
     values (o.maker, p_draft, public.mint_points(p_draft), (public.mint_parts()->>'luck')::int, o.created_at, o.terms, o.theme,
       jsonb_build_object('state', 'clean', 'sends', 1, 'why', '[]'::jsonb, 'note', '', 'icon', true, 'at', now()),
       case when p_pic is not null then p_pic || jsonb_build_object('sends', 1, 'at', now()) end, 1) returning id into x;
+  if p_def is not null then
+    k := public.card_publish(o.maker, null, p_def);
+    update public.card_requests set status = 'approved', card = (substring(k from '^m([0-9]+)r'))::bigint, seen = false where id = x;
+  end if;
   update public.card_rolls set state = 'done', request = x where id = o.id;
   return null;
 exception when unique_violation then return 'There is already a card with that name.';
 end $$;
-revoke all on function public.random_done(bigint, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function public.random_done(bigint, jsonb, jsonb) to service_role;
+revoke all on function public.random_done(bigint, jsonb, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.random_done(bigint, jsonb, jsonb, jsonb) to service_role;
 
 -- your newest order, or null. One that never came back is closed here and paid back.
 create or replace function public.my_roll() returns jsonb
