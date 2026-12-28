@@ -6189,7 +6189,7 @@
   function mintRow() {
     if (!mintOk()) return '';
     const left = mintLeft();
-    return `<button class="favrow deckrow" ${on(() => showMint())}><span class="deckico">${left ? '🔒' : '⚒️'}</span><span><small>The Mint</small><b>Mint a card</b></span>${mdot.uid === ACCT.uid() && mdot.news ? reddot(mdot.news) : `<em>${left ? `${num(mintGoal() - left)} of ${mintGoal()}` : `from ${coinTxt(MT.LUCK)}`}</em>`}</button>`;
+    return `<button class="favrow deckrow" ${on(() => showMint())}><span class="deckico">${left ? '🔒' : '⚒️'}</span><span><small>The Mint</small><b>Mint a card</b></span>${mdot.uid === ACCT.uid() && mdot.news ? reddot(mdot.news) : `<em>${left ? `${num(mintGoal() - left)} of ${mintGoal()}` : coinTxt(MT.LUCK)}</em>`}</button>`;
   }
   const mintDraft = () => { const d = store.get('pkm-mint'); return d && d.d && MT.sound(d.d) ? d : null; };
   // the card as it will look on the table. Nothing says what an attack costs until it is approved.
@@ -6224,7 +6224,7 @@
         ${shop.w ? `<div class="purse slim"><b><span class="wbag">💰</span>${coinTxt(shop.w.coins)}</b><small>in your wallet</small></div>` : ''}
         ${mintLeft() ? '' : `<div class="box mluck"><b>🎲 Random card · ${coinTxt(MT.LUCK)}</b><p>Pick a theme. The mint makes up the rest and you see it right away.</p>
           ${luck.on ? `<button class="btn" ${son(() => showLuckWait())}>Your card is being made…</button>` : `<div class="themes three">${Object.keys(MT.THEMES).map(k => `<button class="opt" ${son(() => showLuck(k))}><i>${MT.THEMES[k][0]}</i>${MT.THEMES[k][1]}</button>`).join('')}</div>`}</div>
-        <p class="step">Make your own · from ${coinTxt(MT.COIN)}</p>`}
+        <p class="step">Make your own · ${coinTxt(MT.COIN)}</p>`}
         ${local && !local.id ? `<button class="btn" ${son(() => showMintEdit(local.d, null))}>Finish ${esc(MT.tidy(local.d.name) || 'your card')}</button><button class="btn ghost" ${son(async () => { if (await choose('Start over?', [{ label: 'Yes, clear this card', value: 1 }])) { store.del('pkm-mint'); showMintEdit(MT.blank(), null); } else showMint(); })}>Start a new one</button>`
           : mintLeft() ? '' : `<button class="btn" ${waiting >= 3 ? 'disabled' : ''} ${son(() => showMintEdit(MT.blank(), null))}>${waiting >= 3 ? '3 cards waiting already' : 'Make a card'}</button>`}
         ${err ? `<p class="status">${esc(err)}</p>` : list == null ? '<p class="muted">Fetching your cards…</p>' : list.length ? `<p class="step">Your cards</p>${list.map(r => `<button class="favrow deckrow" ${son(() => showMinted(r))}><span class="deckico">${r.def ? r.def.icon : MT.iconOf(r.draft, r.marks)}</span><span><small>${r.theme ? '🎲 ' : ''}${MSTATUS[r.status][0]}</small><b>${esc(r.draft.name)}</b></span><em>›</em></button>`).join('')}` : ''}

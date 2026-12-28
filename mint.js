@@ -16,7 +16,7 @@
   const ART = 140;                                  // letters in the note about the icon ("add horns"), which only the admins see
   // The day of the wording a player says yes to before minting (section "Cards you mint" in terms.html), and the line beside the box. Change both together.
   const AGREE = ['2026-12-26', 'I made this up myself, and Motley52 may use, change, print and sell this card, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
-  const COIN = 20, LUCK = 10;                       // coins to mint a card of your own, and a random one (Ruston, Dec 26)
+  const COIN = 10, LUCK = 10;                       // coins to mint a card of your own, and a random one (Ruston, Dec 27)
   // What a random card can be about (Ruston, Dec 26 and 27). The game rolls its numbers (roll), the AI thinks up the character and a small change to its icon
   // (supabase/functions/card-random). A theme more: here, in random_take() in schema.sql, and in ABOUT and CORNERS in card-random/write.ts.
   const THEMES = {
