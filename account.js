@@ -451,6 +451,13 @@
   const roundErr = e => fail(/could not find the function|schema cache/i.test(e.message || '') ? 'The bar is not ready for rounds yet. Try again later.' : e);
   A.roundLook = async () => { const { data, error } = await sb.rpc('round_look'); if (error) roundErr(error); return data || {}; };
   A.buyHouse = async (beer, max, tab) => { const { data, error } = await sb.rpc('buy_round', { p_beer: beer, p_max: max, p_tab: tab || 0 }); if (error) roundErr(error); return data || {}; };
+  // patrons (section 55): who they are and the wall (null while closed), claiming a founder's card, my name on the wall, the free round.
+  // patronTest is only on the Tarpit: it makes me a patron, or ends it, with no payment
+  A.patrons = async () => { if (!sb) return null; const { data, error } = await sb.rpc('patron_look'); if (error) fail(error); return data || null; };
+  A.patronCard = async card => { const { data, error } = await sb.rpc('patron_card', { p_card: card }); if (error) fail(error); return data; };
+  A.patronShown = async on => { const { data, error } = await sb.rpc('patron_shown', { p_on: !!on }); if (error) fail(error); return data; };
+  A.patronRound = async beer => { const { data, error } = await sb.rpc('patron_round', { p_beer: beer }); if (error) roundErr(error); return data || {}; };
+  A.patronTest = async on => { const { data, error } = await sb.rpc('patron_test', { p_on: !!on }); if (error) fail(error); return data; };
   A.closeTab = async () => { const { error } = await sb.rpc('close_tab'); if (error) roundErr(error); };
   A.tavernSay = async (text, re) => { const { data, error } = await (re ? sb.rpc('tavern_reply', { p_text: text, p_re: re }) : sb.rpc('tavern_say', { p_text: text })); if (error) fail(error); return data; };
   // admins only (chat_admins): every game on the site, in progress and finished (schema section 24)
