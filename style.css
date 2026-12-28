@@ -2513,7 +2513,7 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 /* the four patron felts: richer cloth, and a gold trim round the table (.pseal and the frame: tools/patron-art.py) */
 :root {
   --herring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='12'%3E%3Cpath d='M0 0L8 6V9L0 3ZM16 0L8 6V9L16 3ZM0 6L8 12V15L0 9ZM16 6L8 12V15L16 9ZM0 -6L8 0V3L0 -3ZM16 -6L8 0V3L16 -3Z' fill='%235f7a5e' fill-opacity='.42'/%3E%3C/svg%3E");
-  --spades: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xmlns:x='http://www.w3.org/1999/xlink' width='76' height='104' fill='%23fff' fill-opacity='.085'%3E%3Cdefs%3E%3Cg id='a'%3E%3Cpath d='M38 6C46 16 58 20 58 34C58 44 50 48 44 44C48 54 44 62 38 70C32 62 28 54 32 44C26 48 18 44 18 34C18 20 30 16 38 6Z'/%3E%3Cpath d='M38 74C44 80 50 80 54 76C52 86 44 88 38 98C32 88 24 86 22 76C26 80 32 80 38 74Z'/%3E%3C/g%3E%3C/defs%3E%3Cuse x:href='%23a'/%3E%3Cuse x:href='%23a' x='-38' y='-52'/%3E%3Cuse x:href='%23a' x='38' y='-52'/%3E%3Cuse x:href='%23a' x='-38' y='52'/%3E%3Cuse x:href='%23a' x='38' y='52'/%3E%3C/svg%3E");
+  --spades: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xmlns:x='http://www.w3.org/1999/xlink' width='76' height='104' fill='%23fff' fill-opacity='.06'%3E%3Cdefs%3E%3Cg id='a'%3E%3Cpath d='M38 6C46 16 58 20 58 34C58 44 50 48 44 44C48 54 44 62 38 70C32 62 28 54 32 44C26 48 18 44 18 34C18 20 30 16 38 6Z'/%3E%3Cpath d='M38 74C44 80 50 80 54 76C52 86 44 88 38 98C32 88 24 86 22 76C26 80 32 80 38 74Z'/%3E%3C/g%3E%3C/defs%3E%3Cuse x:href='%23a'/%3E%3Cuse x:href='%23a' x='-38' y='-52'/%3E%3Cuse x:href='%23a' x='38' y='-52'/%3E%3Cuse x:href='%23a' x='-38' y='52'/%3E%3Cuse x:href='%23a' x='38' y='52'/%3E%3C/svg%3E");
 }
 [data-theme="felt"][data-felt="sage"] { --bg: #a3bb9f; --bg2: #8ea88b; }
 html[data-theme="felt"][data-felt="sage"] { background: radial-gradient(130% 70% at 50% 0%, #ffffff33, transparent 60%), radial-gradient(120% 100% at 50% 45%, transparent 55%, #1c342059), var(--herring), var(--fuzz), var(--bg); background-attachment: scroll, scroll, scroll, scroll, scroll; }
@@ -2555,3 +2555,6 @@ html:has(.lobby.tavern) body::before { display: none; } /* the Tavern has a look
 .patplate.open { background: none; border: 2px dashed #b98a4e; box-shadow: none; color: #f3dfbd; padding: 5px; }
 .patnames { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .patnames button { min-height: 40px; padding: 7px 12px; border-radius: 6px; background: #57391b; border: 1px solid #a57a42; color: #fff; font: 600 14px Inter, sans-serif; }
 .patshow { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; margin-top: 8px; font-weight: 600; } .patshow input { width: 22px; height: 22px; accent-color: #f2c14e; }
+/* gold lettering is lost on the pale sage: darker there */
+[data-felt="sage"] .coinpill, [data-felt="sage"] .coinpill span, html[data-felt="sage"]:not(:has(.lobby.tavern)) .tabbar .tab.on, [data-felt="sage"] .stchip, [data-felt="sage"] .purse b { color: #5e3a04; }
+[data-felt="sage"] .stchip { border-color: #8a5a0a; }
