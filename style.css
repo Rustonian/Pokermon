@@ -2457,3 +2457,4 @@ html:has(.lobby.tavern) body::before { display: none; } /* the Tavern has a look
 /* gold lettering is lost on the pale sage: darker there */
 [data-felt="sage"] .coinpill, [data-felt="sage"] .coinpill span, html[data-felt="sage"]:not(:has(.lobby.tavern)) .tabbar .tab.on, [data-felt="sage"] .stchip, [data-felt="sage"] .purse b { color: #5e3a04; }
 [data-felt="sage"] .stchip { border-color: #8a5a0a; }
+[data-felt="sage"] .btn.alt, [data-felt="sage"] .patperks { background: #ffffff52; border-color: #2f4a3380; }
