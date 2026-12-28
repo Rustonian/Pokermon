@@ -16,7 +16,7 @@
   const ART = 140;                                  // letters in the note about the icon ("add horns"), which only the admins see
   // The day of the wording a player says yes to before minting (section "Cards you mint" in terms.html), and the line beside the box. Change both together.
   const AGREE = ['2026-12-26', 'I made this up myself, and Motley52 may use, change, print and sell this card, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
-  const COIN = 20, LUCK = 10;                       // coins to mint a card of your own, and a random one (Ruston, Dec 26)
+  const COIN = 10, LUCK = 10;                       // coins to mint a card of your own, and a random one (Ruston, Dec 27)
   // What a random card can be about (Ruston, Dec 26 and 27). The game rolls its numbers (roll), the AI thinks up the character and a small change to its icon
   // (supabase/functions/card-random). A theme more: here, in random_take() in schema.sql, and in ABOUT and CORNERS in card-random/write.ts.
   const THEMES = {
@@ -196,13 +196,16 @@
   // only the fields a draft has, tidied: what is sent to the database
   function pack(d) { return { name: tidy(d.name), icon: d.icon, ...colorsOf(d), art: tidy(d.art).slice(0, ART) || null, hp: d.hp, retreat: d.retreat, power: d.power || null, powerName: d.power ? tidy(d.powerName) : null, wish: d.wish || null, attacks: d.attacks.map(a => ({ name: tidy(a.name), dmg: a.dmg, effect: a.effect || null, drawback: a.drawback || null })) }; }
   // The numbers of a random card: a sound draft without a name or a look, as strong as a card without extra power may be, or a little less.
+  // Ruston, Dec 27: about 1 in 10 has a power, and about half have an attack that does something besides damage. The rest are plain HP and damage.
+  // Those two are settled first, so that throwing away unfit numbers doesn't shift them.
   function roll(rng) {
     rng = rng || Math.random;
     const pick = l => l[Math.floor(rng() * l.length)], has = n => rng() < n, keys = Object.keys;
+    const power = has(.1), does = has(.5) ? (has(.2) ? [1, 1] : has(.5) ? [1, 0] : [0, 1]) : [0, 0];
     for (;;) {
-      const d = blank(); d.hp = 10 * (6 + Math.floor(rng() * 7)); d.retreat = pick([0, 1, 1, 1, 2, 2, 3]); d.power = has(.75) ? pick(keys(POWERS)) : null;
-      d.attacks.forEach((a, i) => { a.effect = has(i ? .45 : .6) ? pick(keys(EFFECTS)) : null; a.dmg = a.effect && EFFECTS[a.effect][4] ? 0 : i ? pick([40, 50, 60, 60, 70, 80, 90]) : pick([10, 20, 20, 30, 30, 40]);
-        const w = has(i ? .3 : .08) ? pick(keys(DRAWBACKS)) : null; a.drawback = fits(a.effect, w, a.dmg) ? w : null; });
+      const d = blank(); d.hp = 10 * (6 + Math.floor(rng() * 7)); d.retreat = pick([0, 1, 1, 1, 2, 2, 3]); d.power = power ? pick(keys(POWERS)) : null;
+      d.attacks.forEach((a, i) => { a.effect = does[i] ? pick(keys(EFFECTS)) : null; a.dmg = a.effect && EFFECTS[a.effect][4] ? 0 : i ? pick([40, 50, 60, 60, 70, 80, 90]) : pick([10, 20, 20, 30, 30, 40]);
+        const w = (does[0] || does[1]) && has(i ? .3 : .08) ? pick(keys(DRAWBACKS)) : null; a.drawback = fits(a.effect, w, a.dmg) ? w : null; });
       const p = points(d), [a, b] = d.attacks;
       if (p >= FREE - 3 && p <= FREE && sound(d) && (!a.effect || a.effect !== b.effect) && (a.dmg || b.dmg) && d.attacks.every(x => attackPoints(x) >= 1)) return d;
     }
