@@ -216,6 +216,9 @@
   // the minted cards in the deck, newest first, 30 at a time: { cards: [{ id, def, at, maker, by, crest }], total }
   A.mintFeed = async before => { const { data, error } = await sb.rpc('mint_feed', { p_before: before || null }); if (error) fail(error); return data; };
   // the red dots of the mint, and the admins' side of it: what waits, approve (or change a card in the deck), send back or turn down, in or out of the deck
+  A.mintState = async () => { const { data, error } = await sb.rpc('mint_state'); if (error) fail(error); return data; };
+  A.mintBudget = async () => { const { data, error } = await sb.rpc('mint_budget'); if (error) fail(error); return data; };
+  A.mintBudgetSet = async (usd, days) => { const { error } = await sb.rpc('mint_budget_set', { p_usd: usd, p_days: days }); if (error) fail(error); };
   A.mintDots = async () => { const { data, error } = await sb.rpc('mint_dots'); if (error) fail(error); return data || {}; };
   A.mintSeen = () => Promise.resolve(sb.rpc('mint_seen')).catch(() => { });
   A.mintQueue = async () => { const { data, error } = await sb.rpc('mint_queue'); if (error) fail(error); return data; };

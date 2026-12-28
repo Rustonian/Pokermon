@@ -2496,3 +2496,5 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .mshop .msay { display: block; min-height: 1.35em; font-size: 19px; line-height: 1.35; } .mshop.busy .msay { min-height: 2.7em; } .mshop p { margin: 6px 0; } .mshop .btn { margin-bottom: 0; }
 .mintroom { --panel: var(--tv-1a0e08e6, #1a0e08e6); --bg2: var(--tv-33200f, #33200f); } .mintroom .box { background: var(--panel); } .mintroom .box.mluck { margin-top: 12px; } .mintroom .box.mluck > b { font-size: 17px; } .mintroom .favrow { margin-bottom: 8px; }
 .desk .mintroom .mint { max-width: 640px; margin: 0 auto; } .desk .mintroom .mtop { max-width: 640px; margin-left: auto; margin-right: auto; }
+.mshop.nap { background: linear-gradient(180deg, #2a2340, #14101f); border-color: var(--line); } .mshop.nap .melves i { animation: none; filter: brightness(.55) saturate(.5); transform: rotate(82deg); } .mshut { margin: 8px 0 0; font-weight: 700; }
+.mbud label.step { display: block; margin-top: 14px; }

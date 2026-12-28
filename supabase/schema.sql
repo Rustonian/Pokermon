@@ -5085,7 +5085,12 @@ begin
           and (pic is null or (pic->>'sends')::int <> sends or (pic->>'state' = 'error' and (pic->>'at')::timestamptz < now() - interval '10 minutes'))))
     order by (pic->>'state' = 'ask') desc nulls last, updated_at limit least(greatest(p_max, 1), 4) for update skip locked) x;
   if ids is null then return '[]'::jsonb; end if;
+  -- the month's money goes for these pictures before it goes for random cards (mint_purse)
+  perform pg_advisory_xact_lock(hashtextextended('mint_purse', 0));
+  ids := ids[1:least(cardinality(ids), greatest(0, floor((public.mint_purse()->>'left')::numeric / 0.06))::int)];
+  if cardinality(ids) = 0 then return '[]'::jsonb; end if;
   ids := ids[1:public.mint_pic_room(cardinality(ids))];
+  insert into public.mint_spend (what, ref, usd, booked) select 'card', x, 0.06, true from unnest(ids) x;
   with u as (update public.card_requests r set pic_tries = pic_tries + 1,
       pic = jsonb_build_object('state', 'drawing', 'sends', r.sends, 'note', case when (r.pic->>'sends')::int = r.sends then coalesce(r.pic->>'note', r.draft->>'art') else r.draft->>'art' end, 'at', now())
     where r.id = any (ids) returning r.id, r.sends, r.draft, r.pic)
@@ -5134,6 +5139,146 @@ create index if not exists card_rolls_maker on public.card_rolls (maker, id);
 alter table public.card_rolls enable row level security;
 revoke all on public.card_rolls from anon, authenticated;
 
+-- ---------- what the Mint may cost (Ruston, Dec 28): a hard limit a month, in dollars, in daily shares ----------
+-- Every card is entered with what its AI calls really cost. The month runs in Central time. Each day adds one day's share of the limit; what a day leaves
+-- over is there the next day. A random card needs room in the share, a card of a player's own only in the month: it goes first.
+-- An order is booked at RESERVE dollars when it starts and put right when it is done, so that ten orders at once can't run past the limit.
+create table if not exists public.mint_settings (
+  id boolean primary key default true check (id),
+  month_usd numeric not null default 20 check (month_usd between 0 and 1000),
+  days int not null default 7 check (days between 0 and 90)       -- one random card a player per so many days. 0: no limit
+);
+insert into public.mint_settings (id) values (true) on conflict (id) do nothing;
+alter table public.mint_settings enable row level security;
+revoke all on public.mint_settings from anon, authenticated;
+create table if not exists public.mint_spend (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  what text not null check (what in ('random', 'card')),          -- ref is an order in card_rolls, or a card in card_requests
+  ref bigint not null,
+  usd numeric(10,5) not null check (usd >= 0),
+  booked boolean not null default false                           -- a guess, until mint_spent puts it right
+);
+create index if not exists mint_spend_at on public.mint_spend (at);
+create index if not exists mint_spend_ref on public.mint_spend (what, ref);
+alter table public.mint_spend enable row level security;
+revoke all on public.mint_spend from anon, authenticated;
+
+-- the state of the purse. room: what today still has for random cards. left: what the month has. wakes: when there is room again, if there is none now
+create or replace function public.mint_purse(p_now timestamptz default now()) returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  tz constant text := 'America/Chicago'; need constant numeric := 0.10;
+  lim numeric; m timestamp := date_trunc('month', p_now at time zone tz); nxt timestamp := m + interval '1 month';
+  dim int := extract(day from nxt - m)::int; d int := extract(day from p_now at time zone tz)::int; used numeric; day int; why text; wakes timestamptz;
+begin
+  select month_usd into lim from public.mint_settings;
+  select coalesce(sum(usd), 0) into used from public.mint_spend where at >= m at time zone tz and at < nxt at time zone tz;
+  if exists (select 1 from public.card_rolls where state = 'failed' and created_at > p_now - interval '10 minutes' and error ~* 'credit|quota|billing|spend_limit|spend limit') then why := 'credit';
+  elsif (select count(*) from public.mint_pics where at > p_now - interval '1 day') >= 200 then why := 'day'; wakes := (date_trunc('day', p_now at time zone tz) + interval '1 day') at time zone tz;
+  elsif lim * d / dim - used < need then
+    day := case when lim > 0 then ceil((used + need) * dim / lim)::int else dim + 1 end;
+    why := case when day > dim then 'month' else 'day' end;
+    wakes := (case when day > dim then nxt else m + (day - 1) * interval '1 day' end) at time zone tz;
+  end if;
+  return jsonb_build_object('limit', lim, 'used', used, 'left', lim - used, 'room', lim * d / dim - used, 'need', need, 'why', why, 'wakes', wakes, 'awake', why is null);
+end $$;
+revoke all on function public.mint_purse(timestamptz) from public, anon, authenticated;
+grant execute on function public.mint_purse(timestamptz) to service_role;
+
+-- what an order or a card cost, from the functions. Puts the booking right, or adds to the list
+create or replace function public.mint_spent(p_what text, p_ref bigint, p_usd numeric) returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  update public.mint_spend set usd = greatest(p_usd, 0), booked = false where id = (select id from public.mint_spend where what = p_what and ref = p_ref and booked order by id limit 1);
+  if not found and p_usd > 0 then insert into public.mint_spend (what, ref, usd) values (p_what, p_ref, p_usd); end if;
+end $$;
+revoke all on function public.mint_spent(text, bigint, numeric) from public, anon, authenticated;
+grant execute on function public.mint_spent(text, bigint, numeric) to service_role;
+
+-- when this player may order the next random card, or null for now
+create or replace function public.random_next(p_user uuid) returns timestamptz
+language sql stable security definer set search_path = public
+as $$
+  select case when x.t > now() then x.t end from (
+    select max(r.created_at) + s.days * interval '1 day' as t from public.card_rolls r, public.mint_settings s where r.maker = p_user and r.state = 'done' and s.days > 0 group by s.days) x
+$$;
+revoke all on function public.random_next(uuid) from public, anon, authenticated;
+
+-- what a player sees of it: no amounts
+create or replace function public.mint_state() returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object('awake', p->'awake', 'why', p->'why', 'wakes', p->'wakes', 'next', public.random_next(auth.uid()), 'days', (select days from public.mint_settings)) from public.mint_purse() p where auth.uid() is not null
+$$;
+revoke all on function public.mint_state() from public, anon;
+grant execute on function public.mint_state() to authenticated;
+
+-- the admins' page
+create or replace function public.mint_budget() returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare p jsonb := public.mint_purse(); m timestamptz := date_trunc('month', now() at time zone 'America/Chicago') at time zone 'America/Chicago';
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  return p || (select jsonb_build_object('days', days) from public.mint_settings)
+    || (select jsonb_build_object('random', count(distinct ref) filter (where what = 'random' and not booked and usd > 0), 'randomusd', coalesce(sum(usd) filter (where what = 'random' and not booked), 0),
+          'own', count(distinct ref) filter (where what = 'card' and not booked), 'ownusd', coalesce(sum(usd) filter (where what = 'card' and not booked), 0)) from public.mint_spend where at >= m)
+    || jsonb_build_object('ideas', (select count(*) from public.mint_ideas i where public.idea_free(i)),
+         'trouble', (select error from public.card_rolls where state = 'failed' and created_at > now() - interval '1 day' order by id desc limit 1));
+end $$;
+revoke all on function public.mint_budget() from public, anon;
+grant execute on function public.mint_budget() to authenticated;
+
+create or replace function public.mint_budget_set(p_usd numeric, p_days int) returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_admin() then raise exception 'Only an admin can do that.'; end if;
+  if p_usd is null or p_usd not between 0 and 1000 then raise exception 'The limit is a number from 0 to 1000 dollars.'; end if;
+  if p_days is null or p_days not between 0 and 90 then raise exception 'The wait is a number of days from 0 to 90.'; end if;
+  update public.mint_settings set month_usd = p_usd, days = p_days where id;
+end $$;
+revoke all on function public.mint_budget_set(numeric, int) from public, anon;
+grant execute on function public.mint_budget_set(numeric, int) to authenticated;
+
+-- ---------- the idea bank (Ruston, Dec 28: "I like re-using good cards for later") ----------
+-- Claude thinks of 14 characters for a random card and one is used. The other great ones wait here for the next players' cards.
+create table if not exists public.mint_ideas (
+  id bigint generated always as identity primary key,
+  theme text not null,
+  name text not null check (length(name) between 1 and 24),
+  icon text not null check (length(icon) between 1 and 40),
+  off boolean not null default false,                             -- the check would not have it, or it turned out forgettable
+  created_at timestamptz not null default now()
+);
+create unique index if not exists mint_ideas_name on public.mint_ideas (lower(name));
+alter table public.mint_ideas enable row level security;
+revoke all on public.mint_ideas from anon, authenticated;
+-- not thrown out, and no card has the name
+create or replace function public.idea_free(i public.mint_ideas) returns boolean
+language sql stable security definer set search_path = public
+as $$ select not i.off and not exists (select 1 from public.card_requests q where lower(q.draft->>'name') = lower(i.name)) and not exists (select 1 from public.minted_versions v where lower(v.def->>'name') = lower(i.name)) $$;
+revoke all on function public.idea_free(public.mint_ideas) from public, anon, authenticated;
+create or replace function public.mint_ideas_take(p_theme text, p_n int) returns jsonb
+language sql stable security definer set search_path = public
+as $$ select coalesce(jsonb_agg(jsonb_build_object('name', x.name, 'icon', x.icon)), '[]'::jsonb) from (select i.name, i.icon from public.mint_ideas i where i.theme = p_theme and public.idea_free(i) order by random() limit least(p_n, 20)) x $$;
+revoke all on function public.mint_ideas_take(text, int) from public, anon, authenticated;
+grant execute on function public.mint_ideas_take(text, int) to service_role;
+create or replace function public.mint_ideas_keep(p_theme text, p_ideas jsonb) returns void
+language sql security definer set search_path = public
+as $$ insert into public.mint_ideas (theme, name, icon) select p_theme, x->>'name', x->>'icon' from jsonb_array_elements(p_ideas) x where length(x->>'name') between 1 and 24 and public.chat_filter(x->>'name') = x->>'name' on conflict do nothing $$;
+revoke all on function public.mint_ideas_keep(text, jsonb) from public, anon, authenticated;
+grant execute on function public.mint_ideas_keep(text, jsonb) to service_role;
+create or replace function public.mint_idea_off(p_name text) returns void
+language sql security definer set search_path = public
+as $$ update public.mint_ideas set off = true where lower(name) = lower(p_name) $$;
+revoke all on function public.mint_idea_off(text) from public, anon, authenticated;
+grant execute on function public.mint_idea_off(text) to service_role;
+
+
 create or replace function public.random_fail(p_roll bigint, p_error text) returns void
 language plpgsql security definer set search_path = public
 as $$
@@ -5148,7 +5293,7 @@ grant execute on function public.random_fail(bigint, text) to service_role;
 create or replace function public.random_take(p_theme text, p_price int, p_terms text) returns bigint
 language plpgsql security definer set search_path = public
 as $$
-declare me uuid := auth.uid(); cost int := (public.mint_parts()->>'luck')::int; x bigint;
+declare me uuid := auth.uid(); cost int := (public.mint_parts()->>'luck')::int; x bigint; purse jsonb;
 begin
   if me is null then raise exception 'Sign in to mint a card.'; end if;
   if not exists (select 1 from public.profiles where id = me) then raise exception 'Pick a username first.'; end if;
@@ -5160,10 +5305,13 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));
   perform public.random_fail(id, 'It never came back.') from public.card_rolls where maker = me and state = 'making' and created_at < now() - interval '4 minutes';
   if exists (select 1 from public.card_rolls where maker = me and state = 'making') then raise exception 'One card at a time. Yours is still being made.'; end if;
-  if (select count(*) from public.mint_pics where at > now() - interval '1 day') >= 200 then raise exception 'The mint is all out of paint for today. Try again tomorrow.'; end if;
+  if public.random_next(me) is not null then raise exception 'One random card every % days. Your next one: %.', (select days from public.mint_settings), to_char(public.random_next(me) at time zone 'America/Chicago', 'FMDay, FMMonth FMDD'); end if;
+  perform pg_advisory_xact_lock(hashtextextended('mint_purse', 0)); purse := public.mint_purse();
+  if not (purse->>'awake')::boolean then raise exception '%', case purse->>'why' when 'month' then 'The elves are asleep until next month.' when 'day' then 'The elves are asleep. They made all they can for today.' else 'The elves are asleep. Try again later.' end; end if;
   if public.coin_balance(me) < cost then raise exception 'Not enough coins. A random card takes % and you have %.', cost, public.coin_balance(me); end if;
   insert into public.card_rolls (maker, theme, terms) values (me, p_theme, p_terms) returning id into x;
   insert into public.coins (user_id, amount, reason, ref) values (me, -cost, 'mint', 'roll' || x);
+  insert into public.mint_spend (what, ref, usd, booked) values ('random', x, (purse->>'need')::numeric, true);
   return x;
 end $$;
 revoke all on function public.random_take(text, int, text) from public, anon;
