@@ -4,7 +4,7 @@ import decode, { init as decInit } from 'npm:@jsquash/webp@1.5.0/decode.js';
 import encode, { init as encInit } from 'npm:@jsquash/webp@1.5.0/encode.js';
 
 // The large originals (tools/mint-art.py), the pictures of their parts and the two .wasm files, on the branch mint-art, at a fixed commit.
-export const ART = ['https://raw.githubusercontent.com/Rustonian/pokermon/6ef8858ac376a42a03f16b5500a0cead366ecae7/', 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@6ef8858ac376a42a03f16b5500a0cead366ecae7/'];
+export const ART = ['https://raw.githubusercontent.com/Rustonian/pokermon/6df23d46168d6031915eacca51f4e2de10d139b9/', 'https://cdn.jsdelivr.net/gh/Rustonian/pokermon@6df23d46168d6031915eacca51f4e2de10d139b9/'];
 export type Img = { data: Uint8ClampedArray; width: number; height: number };
 export type Look = { icon: string; tint?: number; hair?: number; accent?: number };
 export type Load = (name: string) => Promise<Uint8Array>;

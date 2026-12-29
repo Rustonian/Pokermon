@@ -1332,8 +1332,17 @@ rules();
   const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'), at = (sql.match(/function public\.mint_parts\(\)[\s\S]*?select '(.*?)'::jsonb/) || [])[1];
   ok(at === JSON.stringify(M.parts()), T, 'mint_parts() in schema.sql has other numbers than mint.js');
   const emo = fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'), map = JSON.parse(emo.match(/var MAP = (\{.*?\});/)[1]);
+  for (const i of M.BOTH) map[i + ' '] = map[i], map[i] = Array.from(i).map(c => c.codePointAt(0).toString(16)).join('-') + '-mint';   // the Mint's own picture of an icon the game has too
   ok(M.iconList().every(i => /-mint$/.test(map[i] || '')) && new Set(M.iconList()).size === M.iconList().length, T, 'an icon in the builder has no picture, or is there twice');
-  ok(!E.REGULAR.concat(E.SPACE).some(d => M.iconList().includes(d.icon.replace(/\ufe0f/g, ''))), T, 'the builder offers the icon of a Classic or Space Bar Player');
+  // the icons our own Players have: offered, but never as they are
+  { const both = JSON.parse(/var BOTH = (\[.*?\]);/.exec(emo)[1]), LOOK = '\u{E0110}'; ok(both.join() === [...M.BOTH].join() && both.every(i => map[i + ' '] && !/-mint$/.test(map[i + ' ']) && M.iconList().includes(i)), T, 'BOTH in emoji.js and mint.js are not the icons the Mint shares with the game');
+    for (const w of ['👻', '💀', '🧟', '🧙', '🐉', '👽', '👾', '🦖', '👹', '👺', '🤴']) ok(M.OWNERS.has(w) && M.iconList().includes(w), T, `${w} is not offered, or not known as one of ours`);
+    ok(E.REGULAR.concat(E.SPACE).every(c => { const i = c.icon.replace(/\ufe0f/g, ''); return !M.iconList().includes(i) || M.copyOf({ icon: i }) === c.name || M.OWNERS.get(i) !== c.name; }), T, 'an icon of ours may be used as it is');
+    const g = Object.assign(M.blank(), { name: 'Boo', icon: '👻' }); g.attacks[0].name = 'A'; g.attacks[1].name = 'B';
+    ok(/belongs to Ghost/.test((M.missing(g) || [])[1]) && M.copyOf(Object.assign({}, g, { tint: 12 })) === 'Ghost' && !M.missing(Object.assign({}, g, { tint: 7 })), T, 'a ghost must be changed, and white is no change');
+    ok(!M.missing(Object.assign({}, g, { art: 'a top hat' })) && M.copyOf(Object.assign({}, g, { art: 'a top hat' })) === 'Ghost' && M.copyOf(Object.assign({}, g, { icon: M.skinned('🧙', 3) })) === 'Dark Wizard' && M.copyOf(Object.assign({}, g, { icon: '🍄', tint: 6 })) === 'Ancient Fungus', T, 'a note counts only until it is drawn, a skin tone never');
+    ok(M.iconOf(g) === '👻' + LOOK && M.iconOf(Object.assign({}, g, { tint: 7 })) === '👻\u{E0107}', T, 'the mark for the plain picture');
+    for (const i of M.OWNERS.keys()) if (M.iconList().includes(i)) { const d = M.recolor(Object.assign({}, g, { icon: i })); ok(M.sound(d) && !M.copyOf(d), T, `${i} has no color that sets it apart`); } }
   // colors: the same 12 in mint.js and emoji.js, every icon has its picture of the parts, and only parts it has are colored
   { const hex = JSON.parse(/var PAINT = (\[.*?\]);/.exec(emo)[1].replace(/'/g, '"')); ok(hex.length === 12 && hex.join() === M.COLORS.map(c => c[1]).join(), T, 'mint.js and emoji.js have different colors');
     ok(M.iconList().every(i => fs.existsSync(path.join(ROOT, 'emoji', map[i] + '-parts.webp'))), T, 'an icon has no picture of its parts: run tools/mint-parts.py');

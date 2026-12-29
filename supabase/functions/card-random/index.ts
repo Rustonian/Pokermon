@@ -34,7 +34,7 @@ export async function make(db: Any, MT: Any, roll: number, theme: string, keys: 
       if ('error' in m.seen || !m.seen.clean || !m.seen.done) { kept = 'error' in m.seen ? m.seen.error : m.seen.note; continue; }
       pic = { state: 'done', note: w.note, ...m };
     }
-    if (!pic) console.error('roll', roll, 'plain icon:', kept);
+    if (!pic) { console.error('roll', roll, 'plain icon:', kept); if (MT.copyOf(w.draft)) w.draft = MT.recolor(w.draft); } // never one of our own Players as it is
     const deck = await db.rpc('motley_cards'); if (deck.error) throw new Error(deck.error.message);
     const def = deal(MT, (globalThis as Any).POKERMON, w.draft, pic && pic.marks, deck.data || []); if (!def) console.error('roll', roll, 'the game would not take it, an admin has to look');
     const r = await db.rpc('random_done', { p_roll: roll, p_draft: w.draft, p_pic: pic || { state: 'error', note: w.note, error: kept }, p_def: def });

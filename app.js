@@ -6407,10 +6407,10 @@
     const input = (id, val, ph, put) => { inputs.push([id, put]); return `<input id="${id}" class="tin" maxlength="24" value="${esc(val || '')}" placeholder="${esc(ph)}" autocomplete="off" enterkeyhint="done">`; };
     let inputs = [];
     // as it is, then the 12 colors. what: tint, hair or accent
-    const colorRow = (name, what) => `<p class="step">${name}</p><div class="felts mtints">${[['As it is'], ...MT.COLORS].map(([n, c], i) => `<button class="fsw ${(d[what] || 0) === i ? 'on' : ''}" aria-label="${name}: ${n}" title="${n}" aria-pressed="${(d[what] || 0) === i}" ${c ? `style="background:${c}"` : ''} ${set(() => { d[what] = i; })}>${i ? '' : MT.skinned(d.icon, MT.skinOf(d.icon))}</button>`).join('')}</div>`;
+    const colorRow = (name, what) => `<p class="step">${name}</p><div class="felts mtints">${[['As it is'], ...MT.COLORS].map(([n, c], i) => `<button class="fsw ${(d[what] || 0) === i ? 'on' : ''}" aria-label="${name}: ${n}" title="${n}" aria-pressed="${(d[what] || 0) === i}" ${c ? `style="background:${c}"` : ''} ${set(() => { d[what] = i; })}>${i ? '' : MT.iconOf({ icon: d.icon })}</button>`).join('')}</div>`;
     // one group of icons, or what the search found
     const iconGrid = () => { const l = find.trim() ? MT.findIcons(find) : MT.ICONS[group], now = MT.skinned(d.icon, 0);
-      return l.map(x => `<button class="crb ${now === x.i ? 'on' : ''}" aria-label="${esc(x.w.split(' ').slice(0, 3).join(' '))}" aria-pressed="${now === x.i}" ${set(() => { d.icon = MT.skinned(x.i, skin); })}>${MT.skinned(x.i, skin)}</button>`).join('') || '<p class="muted">No icon like that. Try another word.</p>'; };
+      return l.map(x => `<button class="crb ${now === x.i ? 'on' : ''}" aria-label="${esc(x.w.split(' ').slice(0, 3).join(' '))}" aria-pressed="${now === x.i}" ${set(() => { d.icon = MT.skinned(x.i, skin); })}>${MT.iconOf({ icon: MT.skinned(x.i, skin) })}</button>`).join('') || '<p class="muted">No icon like that. Try another word.</p>'; };
     function head() {
       const n = MT.points(d), cost = MT.price(n), k = MT.steps(n), room = MT.FREE + MT.STEP * (k || 0);
       return `<div class="minttop">${mintCard(d)}<div class="mintpow"><small>Power</small><b class="${cost == null ? 'over' : ''}">${n}<i> of ${cost == null ? MT.MAX : room}</i></b>
@@ -6421,10 +6421,11 @@
     function body() {
       if (page === 'look') return `<p class="step">Name</p>${input('mname', d.name, 'What is it called?', v => { d.name = v; })}
         <p class="step">Icon</p><input id="mfind" class="tin" type="search" maxlength="24" value="${esc(find)}" placeholder="Search ${num(MT.iconList().length)} icons" aria-label="Search the icons" autocomplete="off" enterkeyhint="search">
-        <div class="mgroups">${Object.keys(MT.ICONS).map(g => `<button class="opt ${g === group ? 'on' : ''}" aria-pressed="${g === group}" ${son(() => { group = g; find = ''; gridAt = 0; draw(); })}>${MT.ICONS[g][0].i} ${g}</button>`).join('')}</div>
+        <div class="mgroups">${Object.keys(MT.ICONS).map(g => `<button class="opt ${g === group ? 'on' : ''}" aria-pressed="${g === group}" ${son(() => { group = g; find = ''; gridAt = 0; draw(); })}>${MT.iconOf({ icon: MT.ICONS[g][0].i })} ${g}</button>`).join('')}</div>
         <div class="micons" id="micons">${iconGrid()}</div>
+        ${MT.copyOf(d) ? `<div class="box"><b>This icon belongs to ${esc(MT.copyOf(d))}</b><p>Give yours another color, or ask below for something to be added.</p></div>` : ''}
         ${d.icon ? `${colorRow('Main color', 'tint')}
-        ${MT.hasSkin(d.icon) ? `<p class="step">Skin</p><div class="felts mtints mskins">${[0, 1, 2, 3, 4, 5].map(n => { const now = MT.skinOf(d.icon) === n && !(d.tint && MT.partsOf(d.icon).includes('f')); return `<button class="fsw ${now ? 'on' : ''}" aria-label="${['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'][n]}" aria-pressed="${now}" ${set(() => { skin = n; d.icon = MT.skinned(d.icon, n); if (MT.partsOf(d.icon).includes('f')) d.tint = 0; })}>${MT.skinned(d.icon, n)}</button>`; }).join('')}</div>` : ''}
+        ${MT.hasSkin(d.icon) ? `<p class="step">Skin</p><div class="felts mtints mskins">${[0, 1, 2, 3, 4, 5].map(n => { const now = MT.skinOf(d.icon) === n && !(d.tint && MT.partsOf(d.icon).includes('f')); return `<button class="fsw ${now ? 'on' : ''}" aria-label="${['Yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'][n]}" aria-pressed="${now}" ${set(() => { skin = n; d.icon = MT.skinned(d.icon, n); if (MT.partsOf(d.icon).includes('f')) d.tint = 0; })}>${MT.iconOf({ icon: MT.skinned(d.icon, n) })}</button>`; }).join('')}</div>` : ''}
         ${MT.partsOf(d.icon).includes('h') ? colorRow('Hair color', 'hair') : ''}${MT.partsOf(d.icon).includes('a') ? colorRow('Accent color', 'accent') : ''}` : ''}
         <p class="step">Want something added to the icon?</p><textarea id="mart" class="tin" rows="2" maxlength="${MT.ART}" placeholder="Give the lion horns and an eyepatch">${esc(d.art || '')}</textarea>
         <p class="muted">The mint's AI draws it on before your card is looked over. Small things work best: horns, a hat, fangs.</p>`;
@@ -6638,7 +6639,7 @@
     function draw() {
       const pan = $('#sheet .sheet-panel'), at = sheetOpen() && pan && $('#sheet .mrev') ? pan.scrollTop : 0;
       sheetH = [];
-      const back = son(() => { stop(); showReview(true); }), def = made('m1r1');
+      const back = son(() => { stop(); showReview(true); }), def = made('m1r1'), twin = !closed && !own && MT.copyOf(d);
       const head = `<div class="mint mrev"><div class="minttop">${mintCard(d, closed || !sound ? (r.def || null) : def)}<div class="mintpow"><small>Made by</small><b class="mby">${esc(r.by)}</b><small>${ago(r.at)} · paid ${coinTxt(r.paid)}</small><small>Power ${r.points} of ${MT.MAX}${+r.points > MT.FREE ? ' · paid for extra' : ''}</small><small>${r.theme ? `🎲 Random · ${(MT.THEMES[r.theme] || ['', 'old theme'])[1]}` : `Asked for ${d.wish ? `${suitSym(d.wish)} ${CL(d.wish).name}` : 'any class'}`}</small></div></div>${saying ? '' : closed && d.art ? `<div class="box"><b>Asked for the icon</b><p>${esc(d.art)}</p></div>` : iconBox()}`;
       if (closed) openSheet(`${head}${mintWords(d)}<p><b>${r.status === 'returned' ? 'Sent back' : 'Turned down, coins returned'}.</b></p>${r.note ? `<div class="box"><b>You said</b><p>${esc(r.note)}</p></div>` : ''}<button class="btn ghost" ${back}>Back</button></div>`);
       else if (saying) openSheet(`${head}<h3>${saying === 'back' ? 'Send it back' : 'Turn it down'}</h3><p>${saying === 'back' ? `${esc(r.by)} can change it and send it again. Their coins stay in.` : `${esc(r.by)} gets ${coinTxt(r.paid)} back.`}</p>
@@ -6654,7 +6655,8 @@
           <p class="step">What each attack costs</p>${costRow(0)}${costRow(1)}
           <p class="step">Test games</p><div id="mtest">${testHtml()}</div>${test && test.on ? '' : `<button class="btn alt" ${sound ? son(() => trial(400)) : 'disabled'}>${test ? 'Test it again' : 'Play 400 test games'}</button>`}
           ${err ? `<p class="status">${esc(err)}</p>` : ''}
-          <button class="btn mgo" ${busy || !sound ? 'disabled' : son(() => answer(() => { const x = made('m1r1'); if (!E.cleanCard(x)) throw new Error('The game would not take this card. Send it back.'); return ACCT.cardApprove(r.id, r.sends, x); }, inDeck ? `${d.name} is changed, for new games.` : `${d.name} is in the Motley Deck!`))}>${busy ? 'Saving…' : inDeck ? 'Save the changes' : 'Approve it'}</button>
+          ${twin ? `<p class="status">This icon belongs to ${esc(twin)}. Have the change drawn and pick Changed, or send it back.</p>` : ''}
+          <button class="btn mgo" ${busy || !sound || twin ? 'disabled' : son(() => answer(() => { const x = made('m1r1'); if (!E.cleanCard(x)) throw new Error('The game would not take this card. Send it back.'); return ACCT.cardApprove(r.id, r.sends, x); }, inDeck ? `${d.name} is changed, for new games.` : `${d.name} is in the Motley Deck!`))}>${busy ? 'Saving…' : inDeck ? 'Save the changes' : 'Approve it'}</button>
           ${inDeck ? `<p class="muted">Changes count in new games. Games already going keep the card they were dealt.</p><button class="btn alt" ${son(() => answer(() => ACCT.cardLive(r.id, !r.live), r.live ? `${d.name} is out of the deck.` : `${d.name} is back in the deck.`))}>${r.live ? 'Take it out of the deck' : 'Put it back in the deck'}</button>`
             : `<div class="${r.theme ? '' : 'row2'}">${r.theme ? '' : `<button class="btn alt" ${son(() => { stop(); test = test && test.on ? null : test; saying = 'back'; draw(); })}>Send it back</button>`}<button class="btn alt" ${son(() => { stop(); test = test && test.on ? null : test; saying = 'no'; draw(); })}>Turn it down</button></div>`}
           <button class="btn ghost" ${back}>Back to the list</button></div>`);
