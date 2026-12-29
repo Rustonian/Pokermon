@@ -2558,3 +2558,21 @@ html:has(.lobby.tavern) body::before { display: none; } /* the Tavern has a look
 [data-felt="sage"] .coinpill, [data-felt="sage"] .coinpill span, html[data-felt="sage"]:not(:has(.lobby.tavern)) .tabbar .tab.on, [data-felt="sage"] .stchip, [data-felt="sage"] .purse b { color: #5e3a04; }
 [data-felt="sage"] .stchip { border-color: #8a5a0a; }
 [data-felt="sage"] .btn.alt, [data-felt="sage"] .patperks { background: #ffffff52; border-color: #2f4a3380; }
+
+/* ---------- making a card, one step at a time (Dec 29) ---------- */
+.sheet-panel .mstepn { margin: 0 0 6px; font-weight: 700; color: var(--gold); }
+.mdots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 16px; } .mdots i { height: 6px; border-radius: 3px; background: var(--line); } .mdots i.done { background: var(--gold); opacity: .55; } .mdots i.on { background: var(--gold); }
+.mmake h3, .mfix h3 { font-size: 24px; margin-bottom: 8px; }
+.mint label.step { display: block; margin: 16px 0 0; color: var(--dim); font-size: 13px; font-weight: 800; }
+.sheet-panel .mmake > p, .sheet-panel .mfix > p, .sheet-panel .mmade > p { font-size: 14px; line-height: 1.45; }
+.mint textarea.tin { display: block; margin-top: 8px; line-height: 1.45; resize: vertical; }
+.sheet-panel .mcount { margin: 4px 2px 0; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mideas ul, .mnext { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; color: var(--dim); }
+.mlook { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); } .mlook > div { flex: 1; min-width: 0; } .mlook small { color: var(--dim); font-size: 12px; } .sheet-panel .mlook p { margin: 2px 0 0; font-size: 15px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; } .sheet-panel .mlook p.muted { color: var(--dim); } .mlook .link { flex: none; min-height: 44px; }
+.mback b { padding: 0 8px; font: 800 18px/1.2 var(--display); color: var(--gold); overflow-wrap: anywhere; background: var(--bg2); }
+.mint .subtabs.two { grid-template-columns: 1fr 1fr; } .mint .mtabs.four { grid-template-columns: repeat(4, 1fr); }
+.mshop .link { display: inline-block; min-height: 44px; margin-top: 4px; color: #ffe0a8; } .mready { border-color: var(--gold); }
+.mbrief p { margin: 8px 0 0; overflow-wrap: anywhere; } .mbrief small { display: block; color: var(--dim); font-size: 12px; }
+.mmake .tin, .mfix .tin { background: #00000040; }
+.mmade .mintshow .pc.big { width: 210px; } .mmade .mintpc .ic { font-size: 72px; } .mmade .pc .nm { font-size: 17px; }
+.mwait .mback { background: repeating-linear-gradient(45deg, #2a1436 0 10px, #45235e 10px 20px); } .mwait .mback b { background: #2a1436; }
