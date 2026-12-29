@@ -1562,7 +1562,7 @@
       if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `${AN(st, me, 'Blood Feud')}: +${myDef.feud.n}.`); }
       const eg = edgeOver(me, target); if (eg) { dmg += eg.more; log(st, `${AN(st, me, 'Edge')}: +${eg.more}.`); }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${clsName(myDef)} beats ${clsName(def(target))}).`); }
-      if (lastOne(P, me)) { dmg *= myDef.lastStand.mult; log(st, `${AN(st, me, 'Last Stand')}: double damage!`); }
+      if (lastOne(P, me)) { dmg += myDef.lastStand.more; log(st, `${AN(st, me, 'Last Stand')}: +${myDef.lastStand.more}.`); }
       }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, `${act(st, 'mirror').name} blocks all damage!`); }
@@ -1772,7 +1772,7 @@
       const eg = edgeOver(me, target); if (eg) add(eg.more, AN(st, me, 'Edge'));
       if (target === foe && CLASSES[def(me).cls].beats === def(target).cls) add(CLASS_BONUS, 'class bonus');
     }
-    if (lastOne(P, me)) { d *= def(me).lastStand.mult; out.notes.push('×2 ' + AN(st, me, 'Last Stand')); }
+    if (lastOne(P, me)) add(def(me).lastStand.more, AN(st, me, 'Last Stand'));
     }
     if (target) out.target = target.iid;
     if (me.status.curse) add(-Math.min(20, d), 'Cursed');
