@@ -2452,7 +2452,6 @@ html:has(.lobby.tavern) body::before { display: none; } /* the Tavern has a look
 .patgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .patplate { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px; border: 0; border-radius: 6px; background: linear-gradient(160deg, #f6dd94, #d0a03c 60%, #b98826); color: #2b1a05; box-shadow: 0 2px 4px #0009; text-align: left; font: 400 13px/1.3 Inter, sans-serif; opacity: 1; } .patplate > span:last-child { min-width: 0; } .patplate b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .patplate small { color: #3d2808; font-size: 12.5px; }
 .patplate.open { background: none; border: 2px dashed #b98a4e; box-shadow: none; color: #f3dfbd; padding: 5px; }
-.patnames { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .patnames button { min-height: 40px; padding: 7px 12px; border-radius: 6px; background: #57391b; border: 1px solid #a57a42; color: #fff; font: 600 14px Inter, sans-serif; }
 .patshow { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; margin-top: 8px; font-weight: 600; } .patshow input { width: 22px; height: 22px; accent-color: #f2c14e; }
 /* gold lettering is lost on the pale sage: darker there */
 [data-felt="sage"] .coinpill, [data-felt="sage"] .coinpill span, html[data-felt="sage"]:not(:has(.lobby.tavern)) .tabbar .tab.on, [data-felt="sage"] .stchip, [data-felt="sage"] .purse b { color: #5e3a04; }
