@@ -374,8 +374,8 @@
       ability: 'Scurry: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
       { name: 'Gnaw', dmg: 10, total: 0, min: 0, foeDiscardLow: true, text: 'Then discards the lowest card attached to the target' },
       { name: 'Outbreak', dmg: 20, total: 14, min: 8, effect: 'plague', single: true, once: true, text: 'Infects the whole opposing team: 10 damage every turn until each is knocked out. Any heal cures it. Once per game' } ] },
-    { id: 'sb_lone_survivor', icon: '👤🟦', name: 'Lone Survivor', cls: 'cunning', hp: 80, retreat: 1, paper: 49.9, event: 'space', lastStand: { mult: 2, armor: 20 },
-      ability: 'Last of Their Kind: when she is your last Player standing, her attacks do double damage and she takes 20 less', attacks: [
+    { id: 'sb_lone_survivor', icon: '👤🟦', name: 'Lone Survivor', cls: 'cunning', hp: 80, retreat: 1, paper: 49.9, event: 'space', lastStand: { more: 20, armor: 20 },
+      ability: 'Last of Their Kind: when she is your last Player standing, her attacks do 20 more damage and she takes 20 less', attacks: [
       { name: 'Scavenged Blaster', dmg: 20, total: 6, min: 3, target: 'any', text: 'Can hit any opposing Player, Bench included' },
       { name: 'Nothing Left to Lose', dmg: 50, total: 15, min: 8 } ] },
     { id: 'sb_little_green_men', icon: '👽', name: 'Little Green Men', cls: 'cunning', hp: 70, retreat: 1, paper: 53.9, event: 'space', as: 'ghost', beamOut: true, bond: { with: 'sb_mothership', dmg: 10, armor: 10, name: 'Command Ship' },

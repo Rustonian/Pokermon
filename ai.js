@@ -35,7 +35,7 @@
     if (atk.perHeart) d += atk.perHeart * me.energy.filter(isHeart).length;
     if (def(me).feud && target.cid === def(me).feud.vs) d += def(me).feud.n; // Undead Barbarian's Blood Feud
     { const e = E.edgeOver(me, target); if (e) d += e.more; const t = E.edgeOver(target, me); if (t) d -= t.less; } // Quantum Encryption, Under the Hood
-    if (E.lastOne(own, me)) d *= def(me).lastStand.mult; // Last of Their Kind
+    if (E.lastOne(own, me)) d += def(me).lastStand.more; // Last of Their Kind
     if (E.lastOne(st.players[target.owner], target)) d -= def(target).lastStand.armor;
     if (inArena && CLASSES[def(me).cls].beats === def(target).cls) d += E.CLASS_BONUS;
     if (me.status.curse) d -= 20;

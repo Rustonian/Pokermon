@@ -1052,8 +1052,9 @@ rules();
   { const g = set('time_traveller', 'emperor', { on: 'KS 4S' }); g.b[0].dmg = 50; g.b[0].took = { t: 4, n: 40 }; g.b[1].dmg = 30; g.b[1].took = { t: 2, n: 30 }; const no = g.hit(1, { healIid: g.b[1].iid }); ok(!!no, T, 'Rewind healed a Player that was not hurt last turn'); does('Rewind', g, 1, 40); ok(g.b[0].dmg === 10 && g.b[1].dmg === 30, T, 'Rewind healed the wrong amount'); }
   { const g = set('emperor', 'kaiju', { on: 'KD' }); g.hit(0); ok(g.F.took && g.F.took.n === 10 && g.F.took.t === 5 && E.rewinds(g.st, 1 - g.p).length === 5, T, 'damage on the other turn is not remembered for Rewind'); }
   { const g = set('lone_survivor', 'emperor', { on: 'KS' }); does('Scavenged Blaster, team still standing', g, 0, 20); }
-  { const g = set('lone_survivor', 'emperor', { on: 'KS' }); g.P.ko = g.P.bench.slice(); g.P.bench = []; does('Last of Their Kind: double damage', g, 0, 40);
+  { const g = set('lone_survivor', 'emperor', { on: 'KS' }); g.P.ko = g.P.bench.slice(); g.P.bench = []; does('Last of Their Kind: 20 more', g, 0, 40);
     g.foe({ type: 'draw' }); const was = g.A.dmg; g.foe({ type: 'attack', idx: 0 }); ok(g.A.dmg - was === 0, T, `Last of Their Kind: took ${g.A.dmg - was} from a 10 damage hit, want 0`); }
+  { const g = set('lone_survivor', 'emperor', { on: 'KS 5S' }); g.P.ko = g.P.bench.slice(); g.P.bench = []; does('Last of Their Kind: Nothing Left to Lose, 20 more', g, 1, 70); }
   { const g = set('little_green_men', 'emperor', { on: 'KS 4S' }); g.b[0].cid = 'sb_mothership'; does('Group Hug beside the Mothership', g, 1, 70); }
   { const g = set('chosen_one', 'little_green_men', { on: 'KS' }); g.fb[0].cid = 'sb_mothership'; does('Command Ship blocks 10', g, 0, 10); }
   { const g = set('chosen_one', 'little_green_men', { on: 'KS', rng: () => 0.1 }); g.hit(0); ok(g.F.dmg === 0 && g.O.bench.includes(g.F.iid) && g.O.arena !== g.F.iid && g.st.pending.some(x => x.type === 'promote'), T, 'Beam Out on heads: no damage and back to the Bench, owner picks who steps in'); }
