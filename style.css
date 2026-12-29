@@ -2343,7 +2343,7 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 
 /* the You page without tabs (Dec 23): the crest is a button, and Friends opens a view of its own */
 .ycrest { flex: none; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; border-radius: 12px; touch-action: manipulation; } .ycrest:active { transform: scale(.95); }
-.ytabs { margin: 14px 0 4px; } .ytabs .opt { min-height: 44px; font-size: 14px; } .ytabs .frdot { position: absolute; top: -7px; right: -3px; }
+.subtabs.ytabs { margin: 14px 0 4px; } .ytabs .opt { min-height: 44px; font-size: 14px; } .ytabs .frdot { position: absolute; top: -7px; right: -3px; }
 .crsave { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; } .crsave .btn { margin-top: 10px; padding-left: 8px; padding-right: 8px; } .crsave svg { vertical-align: -6px; margin-right: 4px; }
 .desk .yright .crpick { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 
