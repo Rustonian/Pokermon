@@ -137,13 +137,15 @@
   const hasDeck = () => signedIn() && deckOut() && ownedNow().includes('deck:space') && !deckWrapped();
   // Classic is always the one already chosen on the challenge, gauntlet and practice sheets (Ruston, Dec 23: no default deck to pick yet).
   // Another deck picked on a sheet is for that game only: closeSheet forgets it.
+  // The Motley Deck is yours once a card you minted is approved (Ruston, Dec 29; motley_ok in the database). Both players play it, unlocked or not
+  const hasMotley = () => { const w = walletMine(); return mintOk() && !!w && w.motley !== false; };
   let deckOnce = null;
-  function curDeck() { return deckOnce === 'motley' ? (mintOk() ? 'motley' : 'classic') : hasDeck() && deckOnce || 'classic'; }
+  function curDeck() { return deckOnce === 'motley' ? (hasMotley() ? 'motley' : 'classic') : hasDeck() && deckOnce || 'classic'; }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Sci-fi deck' : g && g.deck === 'motley' ? ' · 🎭 Motley Deck' : '';
   // ---------- the Motley Deck ----------
   // Classic and every card players minted (no Sci-fi: that deck is earned). The minted ones are in the database, so they are fetched
   // before a game is dealt from it. The game then carries its own copies (st.cards), and nothing is fetched while it is played.
-  // Everyone's once minting opens (the feature card_minting); until then only testers can deal it.
+  // You can deal it once a card of yours is in it (hasMotley); hidden until minting opens (the feature card_minting).
   const motley = { cards: null, at: 0 };
   const motleyFresh = () => !!motley.cards && Date.now() - motley.at < 5 * 6e4;
   async function loadMotley() { if (!motleyFresh()) { motley.cards = E.addCards(await ACCT.motleyCards()); motley.at = Date.now(); } return motley.cards; }
@@ -160,7 +162,7 @@
     if (!signedIn() || !deckOut()) return '';
     const cur = curDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { deckOnce = k; again(); })}>${l}<small>${sub}</small></button>`;
     return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${hasDeck() ? b('space', '🛸 Sci-fi deck', 'Space Players')
-      : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : `Play ${spaceGoal()} ranked games`}</small></button>`}${mintOk() ? b('motley', '🎭 Motley Deck', 'Classic + minted') : ''}</div>`;
+      : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : `Play ${spaceGoal()} ranked games`}</small></button>`}${!mintOk() ? '' : hasMotley() ? b('motley', '🎭 Motley Deck', 'Classic + minted') : `<button class="opt" ${son(() => showMotley(again))}>🔒 Motley Deck<small>Mint a card</small></button>`}</div>`;
   }
   // the Sci-fi deck: what it is, how to play it, and how close you are to earning it
   function showDeck(back) {
@@ -183,11 +185,12 @@
     if (k === 'motley') return showMotley();
     openSheet(`<div class="detail"><h3>${holiday() ? '🎄 The Christmas deck' : 'The Classic Tavern deck'}</h3>${rosterHtml(false, false)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
-  function showMotley() { // what the Motley Deck is, from the shelf on the You page
-    openSheet(`<div class="deckshow"><h3>🎭 The Motley Deck</h3><p>Every Classic Player, and every card that players have minted. It grows each time somebody mints one.</p>
-      <p>Each game deals from 36 of them, picked at random. In Pick 3 you can also choose any card you minted yourself.</p><p>Deal it when you challenge someone or throw down a gauntlet.</p>
-      <button class="btn" ${son(() => { closeSheet(); app.libDeck = 'minted'; setLibrary('characters'); })}>See the minted cards</button>
-      <button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>Practice against the computer</button><button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+  function showMotley(back) { // what the Motley Deck is, from the shelf on the You page or a deck picker
+    back = typeof back === 'function' ? back : null; const own = hasMotley();
+    openSheet(`<div class="deckshow"><h3>${own ? '🎭' : '🔒'} The Motley Deck</h3>${own ? '' : '<p><b>Mint a card to unlock it.</b> It is yours once your card is approved.</p>'}<p>Every Classic Player, and every card that players have minted. It grows each time somebody mints one.</p>
+      <p>Each game deals from 36 of them, picked at random. In Pick 3 you can also choose any card you minted yourself.</p><p>${own ? 'Deal it when you challenge someone or throw down a gauntlet.' : 'You can still play it before that: anyone who has it can challenge you with it.'}</p>
+      ${own ? `<button class="btn" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>Practice against the computer</button>` : app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Go to the Mint</button>`}
+      <button class="btn alt" ${son(() => { closeSheet(); app.libDeck = 'minted'; setLibrary('characters'); })}>See the minted cards</button><button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
   }
   function showSpaceCards(back) {
     openSheet(`<div class="detail"><h3>🛸 The Sci-fi deck</h3>${rosterHtml(false, true)}<button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
@@ -7039,7 +7042,7 @@
       const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
       return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}" data-lib="${d.key}">${art('deck-' + d.key, d.name)}</span>`; }).join('')}</div>`;
   }
-  // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Decks are only shown, once there are two, and challenges start
+  // ---- your own shelves, at the top of the You page (Ruston, Dec 22). Decks are only shown, and challenges start
   // on Classic. Trophies are only shown too, and all of them are on the leaderboard, until there are more than
   // its row holds (TRO_MAX). From then on each is a button: the ones pushed in are the ones the leaderboard shows (Ruston, Dec 23).
   // Kept in profiles.lb_trophies; nothing picked yet means the newest.
@@ -7064,13 +7067,21 @@
     clearTimeout(troTm); // saved once the tapping stops, so quick taps can't overtake each other
     troTm = setTimeout(() => { if (ACCT.uid() === me) ACCT.setLbTrophies(keys).then(() => { lb.at = 0; }, e => toast(e.message)); }, 500);
   }
+  // your decks: the ones you own, and the ones still to unlock with how to do it (Ruston, Dec 29; before that only owned ones showed). The cards you made sit under them
+  function shelfDecks() {
+    const deck = (k, name, tip) => { const t = `${name}: ${tip}`; return `<span class="tro dk" role="img" tabindex="0" aria-label="${t}" data-tip="${t}" data-lib="${k}">${art('deck-' + k, name)}<small>${name}</small></span>`; };
+    const shut = (k, name, how, go, ico) => `<button class="tro dk shut" aria-label="${name}, ${ico === '🎁' ? 'still wrapped' : 'locked'}. ${how}" ${on(go)}><span class="dkpic">${art('deck-' + k, name)}<i>${ico || '🔒'}</i></span><small>${name}</small><em>${how}</em></button>`;
+    const w = walletMine(), goal = spaceGoal(), n = w && w.ranked != null ? Math.min(w.ranked, goal) : null;
+    return `<p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${!deckOut() ? '' : hasDeck() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`)
+        : deckWrapped() ? shut('space', 'Sci-fi deck', 'Open your gift on the Games tab', () => showDeck(), '🎁') : shut('space', 'Sci-fi deck', `Play ${goal} ranked games${n == null ? '' : `<br>${n} of ${goal}`}`, () => showDeck())}${!mintOk() ? '' : hasMotley() ? deck('motley', 'Motley Deck', 'Classic and every minted card')
+        : shut('motley', 'Motley Deck', 'Mint a card to unlock it', () => showMotley())}</div>${mintRow()}`;
+  }
   function myShelf(p) {
     const ts = (p && p.trophies) || [], many = ts.length > TRO_MAX, shown = many ? troShown(ts, ACCT.profile.lb_trophies) : [];
     const tile = y => many ? trophyTile(y, true).replace('class="tro" role="img"', `class="tro push${shown.includes(y) ? ' on' : ''}" role="button" aria-pressed="${shown.includes(y)}" data-pick="${esc(troKey(y))}"`) : trophyTile(y, true);
-    const deck = (k, name, tip) => { const t = `${name}: ${tip}`; return `<span class="tro dk" role="img" tabindex="0" aria-label="${t}" data-tip="${t}" data-lib="${k}">${art('deck-' + k, name)}<small>${name}</small></span>`; };
     return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${troNote(shown.length)}</p>` : ''}`
         : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
-      ${hasDeck() || mintOk() ? `<p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${hasDeck() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`) : ''}${mintOk() ? deck('motley', 'Motley Deck', 'Classic and every minted card') : ''}</div>` : '' /* no shelf until a second deck is owned (Ruston, Dec 23) */}`;
+      ${shelfDecks()}`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
@@ -7158,7 +7169,7 @@
       <div class="row2 ybtns"><button class="btn" ${on(() => showCrest())}>🛡️ Customize</button></div>
       ${pat.look ? `<button class="btn alt patbtn" ${on(() => amPatron() || patRoom() ? showPatron() : showWall())}>${sealImg(24)} ${amPatron() || !patRoom() ? 'The Founding 52' : 'Join the Founding 52'}</button>` : ''}
       <button class="btn alt yfriends" ${on(() => { you.tab = 'friends'; frLoad(true); render(); window.scrollTo(0, 0); })}>🤝 Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button>
-      ${mintRow()}${reviewRow()}
+      ${reviewRow()}
       ${dk ? '' : shelf}
       ${dk ? `<button class="btn alt ysets" ${on(showSettings)}>⚙️ Settings</button></aside><div class="yright">${friends ? '' : shelf}` : ''}${friends ? frView() : `<div class="ybody">${body}</div>`}${dk ? '</div></div>' : ''}</div>`;
     withNav();

@@ -2358,13 +2358,20 @@ create or replace function public.space_goal() returns int language sql immutabl
 -- ranked games it takes to open the Mint (Ruston, Dec 23: 25, or maybe more). Section 54
 create or replace function public.mint_goal() returns int language sql immutable set search_path = public as $$ select 25 $$;
 revoke all on function public.mint_goal() from public, anon, authenticated;
+-- the Motley Deck is unlocked by minting: a card of theirs has been approved at least once (Ruston, Dec 29). minted_cards is in section 54
+create or replace function public.motley_ok(p_user uuid) returns boolean
+language plpgsql stable security definer set search_path = public
+as $$ begin return exists (select 1 from public.minted_cards where maker = p_user); end $$;
+
+revoke all on function public.motley_ok(uuid) from public, anon, authenticated;
+
 create or replace function public.my_wallet() returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select case when auth.uid() is null then null else jsonb_build_object(
     'coins', public.coin_balance(auth.uid()),
     'owned', to_jsonb(public.crest_owned(auth.uid())),
-    'ranked', public.ranked_games(auth.uid()), 'space_goal', public.space_goal(), 'mint_goal', public.mint_goal(),  -- how close the Sci-fi deck is (section 51)
+    'ranked', public.ranked_games(auth.uid()), 'space_goal', public.space_goal(), 'mint_goal', public.mint_goal(), 'motley', public.motley_ok(auth.uid()),  -- how close the Sci-fi deck is (section 51)
     'features', (select jsonb_object_agg(f.name, public.feature_ok(auth.uid(), f.name)) from public.features f),  -- hidden features this player may use
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'price', price, 'badge', badge) order by sort, id) from public.shop_items), '[]'::jsonb),
     'log', coalesce((select jsonb_agg(jsonb_build_object('amount', amount, 'reason', reason, 'ref', ref, 'at', created_at) order by created_at desc)
@@ -3879,6 +3886,7 @@ as $$
 begin
   if p_deck is null or p_deck not in ('classic', 'space', 'motley') then raise exception 'Pick a deck.'; end if;
   if p_deck = 'motley' and not public.feature_ok(p_user, 'card_minting') then raise exception 'The Motley Deck is not open yet.'; end if;  -- section 54
+  if p_deck = 'motley' and not public.motley_ok(p_user) then raise exception 'Mint a card to unlock the Motley Deck.'; end if;
   if p_deck = 'space' and not 'deck:space' = any (public.crest_owned(p_user)) then
     raise exception 'You don''t own the Sci-fi deck yet.';
   end if;
