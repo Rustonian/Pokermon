@@ -1097,6 +1097,12 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 .bmenu .bmhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .bmenu .bmhead h3 { margin: 0; }
 .bmenu .bmsub { margin: 6px 0 10px; color: var(--dim); font-size: 14px; }
+.bmwhy { margin: 8px 0 12px; font-size: 14px; }
+.bmwhy p { margin: 0; }
+.bmwhy p b { color: var(--gold); }
+.bmclock { display: flex; justify-content: space-evenly; margin: 8px 0 6px; text-align: center; }
+.bmclock small { display: block; margin-top: 2px; font-size: 12px; color: var(--dim); }
+.bmwhy .bmtis { text-align: center; font-style: italic; color: var(--dim); }
 .bmusual { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--gold);
   background: var(--tv-0d0906aa, #0d0906aa); color: var(--text); text-align: left; font: inherit; cursor: pointer; touch-action: manipulation; }
 .bmusual small { display: block; font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: .6px; font-weight: 800; }
