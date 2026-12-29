@@ -419,7 +419,7 @@ html[data-theme="felt"] { min-height: 100%; background:
 .lb { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 10px; }
 .lb th { text-align: left; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; padding: 6px 4px; }
 .lb td { padding: 9px 4px; border-top: 1px solid var(--line); }
-.lb td:first-child { color: var(--dim); width: 28px; }
+.lb td:first-child { color: var(--dim); width: 22px; }
 .lb td:nth-child(2) { font-weight: 800; }
 .lb tr.me td { color: var(--gold); }
 .hrow { display: flex; align-items: baseline; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -500,7 +500,7 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 /* Challenges: the button on the leaderboard and the Accept / Decline row under Your games */
 .lb td.act { text-align: right; white-space: nowrap; width: 1%; }
 .lb td.act .muted { font-size: 12px; font-weight: 400; }
-.chalb { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-size: 12px; font-weight: 800; }
+.chalb { display: inline-grid; place-items: center; width: 34px; height: 30px; padding: 0; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-size: 14px; font-weight: 800; } .chalb.ans { background: var(--gold); } .chalb.sent { border-color: transparent; opacity: .7; }
 .games .opt.chal .pair { display: flex; gap: 8px; margin-top: 10px; }
 .games .opt.chal .pair .btn { margin-top: 0; padding: 10px; font-size: 14px; }
 
@@ -534,10 +534,11 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .who[data-tap] { cursor: pointer; }
 .pname { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
-.lb tr.lbtrow td { padding: 0 4px 9px; border-top: 0; } .lb tr:has(+ .lbtrow) td { padding-bottom: 5px; }
-.lbtros { display: flex; gap: 2px; width: 0; min-width: 100%; } /* takes the column's width, never widens it: on a narrow phone they shrink to fit */
-.lbtros .tro { flex: 0 1 24px; min-width: 0; line-height: 1; border-radius: 4px; } .lbtros .tro img.emo { width: 100%; height: auto; aspect-ratio: 1; }
-html:not(.desk) .lb th:nth-child(2) { width: 99%; } .lb th { white-space: nowrap; }
+.lbwho { display: flex; align-items: center; gap: 5px; width: 0; min-width: 100%; } /* takes the column's width, never widens it: a long name is cut short */
+.lbwho .crest { flex: none; margin-right: 1px !important; } .lbwho .pname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lbwho .sti2 { flex: none; }
+.lbtros { display: flex; flex: none; gap: 2px; margin-left: auto; } .lbtros .tro { width: 23px; line-height: 1; border-radius: 4px; } .lbtros .tro img.emo { width: 100%; height: auto; aspect-ratio: 1; }
+.desk .lbtros .tro { width: 30px; } .desk .lbtros { gap: 5px; } .desk .lb td { padding-left: 9px; padding-right: 9px; }
+.lb th:nth-child(2) { width: 99%; } .lb th { white-space: nowrap; }
 .who b { display: flex; align-items: baseline; gap: 5px; }
 .who .wn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the name box: name; rank and bragging icons get their own line underneath */
