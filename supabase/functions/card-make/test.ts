@@ -1,7 +1,7 @@
 // deno run -A supabase/functions/card-make/test.ts        with stand-ins for the AI and the database
 // ANTHROPIC_API_KEY=... deno run -A supabase/functions/card-make/test.ts        asks the real one to make a few cards, without pictures
 import '../../../data.js'; import '../../../engine.js'; import '../../../mint-icons.js'; import '../../../mint.js';
-import { type Any, type Job, sameLook, shape, writeCard } from './write.ts';
+import { type Any, type Job, quoted, sameLook, shape, writeCard } from './write.ts';
 let n = 0, bad = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { bad++; console.log('FAILED: ' + m); } };
 const MT = (globalThis as Any).MOTLEY_MINT, say = (o: unknown, stop = 'end_turn') => new Response(JSON.stringify({ stop_reason: stop, content: [{ type: 'text', text: JSON.stringify(o) }] }));
 const job = (b: Any = {}, x: Any = {}): Job => ({ brief: { name: 'Goth Baddie', about: 'Moody girl', attack1: '', attack2: 'Fatal Kiss', ideas: 'high HP, small attacks', ...b }, extra: 0, tweak: null, said: null, was: null, ...x });
@@ -21,6 +21,13 @@ w = await run(job(), () => card({ icon: 'x' }), none, () => Promise.resolve(fals
 const was = { draft: MT.pack({ ...MT.blank(), name: 'Goth Baddie', icon: '🫦', tint: 10, art: 'fangs', attacks: [{ name: 'A', dmg: 20 }, { name: 'B', dmg: 60 }] }) };
 w = await run(job({ name: 'Goth Boss' }, { tweak: 'call the kiss Kiss of Doom', said: 'Tone it down', was }), () => card({ attack2: { name: 'Kiss of Doom', damage: 50, effect: 'none', drawback: 'none' } })); const s2 = JSON.stringify(asked.messages); ok(w.draft.name === 'Goth Boss' && w.draft.attacks[1].name === 'Kiss of Doom' && s2.includes('Tone it down') && s2.includes('Kiss of Doom') && s2.includes('You made this card'), 'a change');
 ok(sameLook(was.draft, { ...was.draft, hp: 60 }) && !sameLook(was.draft, { ...was.draft, art: 'x' }), 'the same look'); ok(shape(MT).properties.icon && JSON.stringify(shape(MT)).length < 9000, 'the shape');
+{ // abilities: about 1 in 4, by the dice, unless the player asks for one
+  const pow = (o: Any = {}) => () => card({ power: 'regrow', power_name: 'Grows Back', power_asked: '', ...o }), go = async (j: Job, f: Any, r = Math.random) => (await writeCard(MT, j, 'k', none, ai(f), undefined, 3, r) as Any).draft;
+  let got = 0; const N = 2000; for (let i = 0; i < N; i++) { const d = await go(job(), pow()); if (d.power) got++; if (MT.points(d) !== 24) ok(false, 'points without the power'); } ok(got > N * .21 && got < N * .29, `abilities on ${got} of ${N}`); console.log(`abilities: ${got} of ${N} cards`);
+  const never = () => .99; ok(!(await go(job(), pow(), never)).power && !(await go(job(), pow({ power_asked: 'heals every single turn' }), never)).power, 'a made-up quote');
+  ok((await go(job({ ideas: 'High HP. He heals a bit, every turn!' }), pow({ power_asked: 'he heals a bit every turn' }), never)).power === 'regrow', 'asked for'); ok(!quoted('he', 'he heals') && !quoted('', 'x') && quoted('comes back', null, 'she comes back'), 'quotes');
+  const old = (power: Any) => ({ draft: MT.pack({ ...MT.blank(), name: 'Goth Baddie', icon: '🫦', tint: 10, power, powerName: power && 'Pow', attacks: [{ name: 'A', dmg: 20 }, { name: 'B', dmg: 60 }] }) });
+  ok(!(await go(job({}, { tweak: 'longer fangs', was: old(null) }), pow(), () => 0)).power && (await go(job({}, { tweak: 'longer fangs', was: old('dread') }), pow(), never)).power && (await go(job({}, { tweak: 'make her come back to life', was: old(null) }), pow({ power_asked: 'come back to life' }), never)).power, 'a change adds none unasked'); }
 { // the whole order, with a stand-in database: pictures are made elsewhere, so a card without a change to its icon
   Deno.env.set('X', '1'); const { make } = await import('./index.ts'); const calls: Any[] = []; let job2: Any = job(), done: Any = null; const real = globalThis.fetch;
   const db = { rpc: (f: string, a: Any) => { calls.push([f, a]); return Promise.resolve({ data: f === 'order_job' ? job2 : f === 'order_done' ? done : f === 'mint_purse' ? { left: 5 } : null, error: null }); } };
