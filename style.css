@@ -2576,3 +2576,6 @@ html:has(.lobby.tavern) body::before { display: none; } /* the Tavern has a look
 .mmake .tin, .mfix .tin { background: #00000040; }
 .mmade .mintshow .pc.big { width: 210px; } .mmade .mintpc .ic { font-size: 72px; } .mmade .pc .nm { font-size: 17px; }
 .mwait .mback { background: repeating-linear-gradient(45deg, #2a1436 0 10px, #45235e 10px 20px); } .mwait .mback b { background: #2a1436; }
+/* the Patrons' Wall beside the fiddle, on phones (Dec 29) */
+.tavtop.solo:has(.tavpat) { grid-template-columns: 94px 1fr 94px; gap: 6px; } .tavtop.solo .tavtopr { gap: 6px; }
+.tavmus.tavpat { opacity: 1; } .tavmus.tavpat.hidden { display: none; }

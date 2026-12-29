@@ -4707,7 +4707,7 @@
     const bar = side
       ? `<div class="tavicons">${fiddle || ''}</div>`
       : `<div class="tavbar"><button class="tavhere" ${reg(showHere)}><span class="live"></span><span class="tavcount">${hereText(hereCount())}</span></button>
-        <button class="tavflt on tavcoins" aria-label="Your wallet" ${reg(showCrestFromTavern)}><span class="wbag">💰</span>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${fiddle || ''}</div>`;
+        <button class="tavflt on tavcoins" aria-label="Your wallet" ${reg(showCrestFromTavern)}><span class="wbag">💰</span>🪙 <span class="tavcoinn">${coins}</span></button><button class="tavflt on tavinfo" aria-label="How the Tavern works" ${reg(tavInfo)}>ⓘ</button>${patBtn(reg)}${fiddle || ''}</div>`;
     const duels = `<div id="duelbox" class="duelbox">${duelBoxHtml(reg)}</div>`;
     // phones (Dec 9): no who's-here, wallet or info pills; (Dec 23) the three buttons, the open duels, then the chat
     return `${side ? `<div class="tavright">${duels}${bar}<button class="link tavhow" ${reg(tavInfo)}>ⓘ ${barTxt('How the Tavern works')}</button></div>` : duels}
@@ -4739,7 +4739,7 @@
     if (tav.sig === sig && $('.tavroom') && $('#tavin') && document.activeElement === $('#tavin')) { tavernCount(); duelPaint(true); tavernDraw(); return; }
     tav.sig = sig;
     handlers = [];
-    const top = n => signedIn() ? `<div class="tavtop solo"><button class="tavhome tavback" ${on(() => goTab('games'))}>← Games</button><div class="tavmidt"><h1 class="tavttl">${barTxt('The Tavern')}</h1><button class="tavhn" aria-label="Who's online" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${tavMusicBtn()}</span></div>`
+    const top = n => signedIn() ? `<div class="tavtop solo"><button class="tavhome tavback" ${on(() => goTab('games'))}>← Games</button><div class="tavmidt"><h1 class="tavttl">${barTxt('The Tavern')}</h1><button class="tavhn" aria-label="Who's online" ${on(showHere)}><i></i><span class="tavcount">${hereText(hereCount())}</span></button></div><span class="tavtopr">${patBtn(on)}${tavMusicBtn()}</span></div>`
       : `<div class="tavtop"><button class="tavhome" ${on(() => setPage(null))}>← Home</button><h1 class="tavttl">${barTxt('The Tavern')}</h1>${n || '<span></span>'}</div>`;
     if (!signedIn()) {
       $('#app').innerHTML = `<div class="lobby library tavern tavroom">${top()}
@@ -5373,7 +5373,7 @@
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
         <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(gameName(d))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
     }
-    return tavActs(reg) + patRow(reg) + h + own;
+    return tavActs(reg) + (desk() && !tav.sheet ? patRow(reg) : '') + h + own;
   }
   // ---------- the poker room (Dec 21, 2026): Motley Poker tables ----------
   // Shown to players the feature 'motley_poker' is open to (featOk): everyone, unless it is closed in the database. A row in the Tavern opens the
@@ -6038,7 +6038,7 @@
   function patHeard(l) {
     const was = JSON.stringify(pat.look); pat.look = l || null; pat.at = Date.now(); pat.uid = ACCT.uid();
     if (was === JSON.stringify(pat.look)) return;
-    tavernDraw(); tavernCount(); duelPaint();
+    tavernDraw(); tavernCount(); duelPaint(); document.querySelectorAll('.tavpat').forEach(b => b.classList.toggle('hidden', !pat.look));
     if (app.mode ? app.view && !sheetOpen() : app.page === 'you' || (app.page !== 'tavern' && !sheetOpen())) render();
   }
   function patLoad(force) {
@@ -6076,7 +6076,9 @@
       ${signedIn() && (amPatron() || patRoom()) ? `<button class="btn alt" ${son(() => showPatron())}>${amPatron() ? 'Your place' : 'Join the Founding 52'}</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
-  // the line in the Tavern that leads to the wall
+  // Leads to the wall: on a phone the seal beside the fiddle (Ruston, Dec 29: more room for the chat), on a computer a line under the buttons.
+  // Drawn before the patrons are known, and shown once they are (patHeard)
+  function patBtn(reg) { return ACCT.patrons ? `<button class="tavmus tavarc tavpat ${pat.look ? '' : 'hidden'}" aria-label="The Patrons' Wall" title="The Patrons' Wall" ${reg(() => showWall())}>${sealImg(38)}</button>` : ''; }
   function patRow(reg) { return pat.look ? `<button class="patrow" ${reg(() => showWall())}>${sealImg(20)} The Patrons' Wall</button>` : ''; }
   // what a patron gets, each with a little picture of the real thing
   function patPerks() {
