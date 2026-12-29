@@ -5855,7 +5855,7 @@
     const retry = rep.status === 'error' ? `<button class="btn alt" ${on(() => { delete app.reports[r.gid]; render(); })}>Try saving again</button>` : '';
     const won = (rep.badges || []).map(b => `<p class="newbdg">New badge: ${badgeLabel(b)}</p>`).join('');
     // the game that brought the 10th coin, or that opened the Mint: say so, once
-    const w = rep.purse, can = rep.status === 'recorded' && w && mintOk() && !mintLeft() && w.coins >= MT.COIN && (w.coins - gameCoinN(v, true) < MT.COIN || w.ranked === w.mint_goal);
+    const w = rep.purse, can = rep.status === 'recorded' && w && mintOk() && !mintLeft() && !mintNext() && w.coins >= MT.COIN && (w.coins - gameCoinN(v, true) < MT.COIN || w.ranked === w.mint_goal);
     const mint = can ? `<p class="newbdg">⚒️ You can mint a card</p><button class="btn" ${on(() => { leave(); showMint(); })}>Go to the Mint · ${coinTxt(MT.COIN)}</button>` : '';
     return `<p class="muted">${txt}</p>${won}${mint}${retry}${lb}`;
   }
@@ -6282,6 +6282,9 @@
     const s = mroom.uid === ACCT.uid() ? mroom.state : null; if (!s || s.awake || (s.wakes && new Date(s.wakes) <= Date.now())) return null;
     return s.why === 'credit' || !s.wakes ? 'The elves are taking a nap. Try again later.' : `The elves are asleep. They made all they can for ${s.why === 'month' ? 'this month' : 'today'}. Back ${dayTxt(s.wakes)}.`;
   }
+  // the day this player may have the next one made, or '' for now: one a week (Ruston, Dec 29)
+  const mintNext = () => { const s = mroom.uid === ACCT.uid() ? mroom.state : null; return s && s.next && new Date(s.next) > Date.now() ? dayTxt(s.next) : ''; };
+  const mintEvery = () => { const n = mroom.state ? mroom.state.days : 0; return !n ? '' : n === 7 ? ', one a week' : n === 1 ? ', one a day' : `, one every ${n} days`; };
   const myMade = () => mroom.uid === ACCT.uid() ? mroom.orders.filter(o => o.state === 'ready') : [];
   // a finished card that waits for you to look at it
   const madeRow = (o, reg) => { const v = o.versions[o.versions.length - 1]; return `<button class="favrow deckrow mready" ${reg(() => showMade(o))}><span class="deckico">${MT.iconOf(v.draft, v.marks)}</span><span><small>Ready for you to look at</small><b>${esc(v.draft.name)}</b></span>${reddot(1)}</button>`; };
@@ -6292,12 +6295,12 @@
     const them = `<div class="melves" aria-hidden="true"><i>🧝</i><i>🧝</i><i>🧝</i></div>`;
     if (left) { const n = mintGoal() - left; return `<div class="mshop">${them}<b class="msay">🔒 Not yet, traveler</b><p>Make a card nobody else has, with your name on it. It joins the Motley Deck for everyone to play.</p>
       <p><b>Play ${mintGoal()} ranked games to open the Mint.</b></p><div class="deckprog"><i style="width:${n / mintGoal() * 100}%"></i></div><p class="spcount"><b>${n}</b> of ${mintGoal()} ranked games played</p></div>${list && list.length ? `<p class="step">Your cards</p>${list.map(r => cardRow(r, reg)).join('')}` : ''}`; }
-    const nap = elves.on ? null : mintShut();
+    const nap = elves.on ? null : mintShut(), next = mintNext();
     const start = waiting >= 3 ? '<p class="mshut">You have 3 cards waiting already. Let one through first.</p>'
-      : `<button class="btn" ${reg(() => showMake(local))}>${local ? `Finish ${esc(MT.tidy(local.name) || 'your card')}` : 'Make a card'}</button>${local ? `<button class="link" ${reg(async () => { if (await choose('Start over?', [{ label: 'Yes, clear what I wrote', value: 1 }])) { store.del('pkm-make'); showMake(null); } })}>Start over</button>` : ''}`;
+      : `<button class="btn" ${reg(() => showMake(local))}>${local ? `Finish ${esc(MT.tidy(local.name) || 'your card')}` : next ? 'Write the next one' : 'Make a card'}</button>${local ? `<button class="link" ${reg(async () => { if (await choose('Start over?', [{ label: 'Yes, clear what I wrote', value: 1 }])) { store.del('pkm-make'); showMake(null); } })}>Start over</button>` : ''}`;
     return `<div class="mshop ${elves.on ? 'busy' : nap ? 'nap' : ''}">${them}${elves.on ? `<b class="msay" id="melfsay">${elfNow()}</b><button class="btn" ${reg(() => showElves())}>Watch the elves work</button>`
-        : `<b class="msay">${nap ? `💤 ${nap}` : 'Who shall we make?'}</b><p>${nap ? 'You can write your card now and have it made when they wake up.' : `Think up a character. The elves build the card. Yours will be one of a kind.`}</p>${start}
-          ${short > 0 ? `<p>A card is ${coinTxt(MT.COIN)}. You need ${coinTxt(short)} more: play a ranked game to earn some.</p>` : `<p>From ${coinTxt(MT.COIN)} a card.</p>`}`}</div>
+        : `<b class="msay">${nap ? `💤 ${nap}` : next ? `Next card ${next}` : 'Who shall we make?'}</b><p>${next ? `You've had your card for now. You can write the next one already, and it will be saved.` : nap ? 'You can write your card now and have it made when they wake up.' : `Think up a character. The elves build the card. Yours will be one of a kind.`}</p>${start}
+          ${short > 0 ? `<p>A card is ${coinTxt(MT.COIN)}. You need ${coinTxt(short)} more: play a ranked game to earn some.</p>` : `<p>From ${coinTxt(MT.COIN)} a card${mintEvery()}.</p>`}`}</div>
       ${made.length ? `<p class="step">Ready</p>${made.map(o => madeRow(o, reg)).join('')}` : ''}
       ${mroom.err ? `<p class="status">${esc(mroom.err)}</p>` : list == null ? '<p class="muted">Fetching your cards…</p>' : list.length ? `<p class="step">Your cards · ${list.length}</p>${list.slice(0, 5).map(r => cardRow(r, reg)).join('')}${list.length > 5 ? `<button class="btn alt" ${reg(() => showMyCards())}>See all ${list.length}</button>` : ''}` : ''}
       ${app.mode ? '' : `<button class="btn alt" ${reg(() => { app.libDeck = 'minted'; setLibrary('characters', true); })}>🎭 Every card players have made</button>`}`;
@@ -6331,12 +6334,12 @@
         <div class="box mideas"><b>For example</b><ul><li>Really high HP with small attacks</li><li>The icon should be black lips with fangs</li><li>The second attack puts people to sleep</li><li>Fast, so it can leave the Arena easily</li></ul></div>`;
       if (d.step === 3) return `<p>A stronger card costs more coins, and its attacks need more pips. You have ${coinTxt(shop.w ? shop.w.coins : 0)}.</p>${MSTRONG.map(([l, sub], n) => `<button type="button" class="opt mopt ${d.extra === n ? 'on' : ''}" aria-pressed="${d.extra === n}" ${son(() => { d.extra = n; save(); draw(); })}><span>${l}<small>${sub}</small></span><i class="mpt">${coinTxt(extraPrice(n))}</i></button>`).join('')}`;
       const row = (n, label, val, none) => `<div class="mlook"><div><small>${label}</small><p class="${val ? '' : 'muted'}">${esc(val || none)}</p></div><button class="link" aria-label="Change: ${label}" ${son(() => go(n))}>Change</button></div>`, t = k => MT.tidy(d[k]);
-      const cost = extraPrice(d.extra), have = shop.w ? shop.w.coins : 0, short = cost - have, nap = mintShut();
+      const cost = extraPrice(d.extra), have = shop.w ? shop.w.coins : 0, short = cost - have, nap = mintShut(), next = mintNext();
       return `${row(0, 'Name', t('name'), '')}${row(0, 'Who it is', t('about'), 'Left to the elves')}${row(1, 'Attacks', t('attack1') || t('attack2') ? `${t('attack1') || '(elves pick)'} and ${t('attack2') || '(elves pick)'}` : '', 'Left to the elves')}${row(2, 'Ideas', t('ideas'), 'Left to the elves')}${row(3, 'Power', `${MSTRONG[d.extra][0]}, ${cost} coins`, '')}
         <div class="box"><b>What happens next</b><ol class="mnext"><li>The elves build your card. It takes about a minute.</li><li>You see it, and can ask for one change.</li><li>You send it in. Once it's approved, it's in the Motley Deck.</li></ol></div>
         <button type="button" class="opt mopt magree ${agreed ? 'on' : ''}" role="checkbox" aria-checked="${agreed}" ${son(() => { agreed = !agreed; err = ''; draw(); })}><i>${agreed ? '✓' : ''}</i><span>${esc(MT.AGREE[1])}</span></button><p class="muted"><a class="link" href="terms.html#cards" target="_blank" rel="noopener">Read the full terms</a></p>
-        <p>You pay ${coinTxt(cost)} and have ${coinTxt(have)}. If the card can't be made or gets turned down, every coin comes back.</p>${nap ? `<p class="mshut">💤 ${nap} What you wrote is saved.</p>` : ''}${err ? `<p class="status" id="mkerr" role="alert">${esc(err)}</p>` : ''}
-        <button class="btn" ${busy || nap || !shop.w || short > 0 || !agreed || elves.on ? 'disabled' : son(order)}>${busy ? 'One moment…' : shop.w && short > 0 ? `You need ${coinTxt(short)} more` : elves.on ? 'The elves are busy with your last one' : `Make it for ${coinTxt(cost)}`}</button>`;
+        <p>You pay ${coinTxt(cost)} and have ${coinTxt(have)}. If the card can't be made or gets turned down, every coin comes back.</p>${next ? `<p class="mshut">⏳ You've had your card for now${mintEvery()}. You can make this one ${next}. What you wrote is saved.</p>` : nap ? `<p class="mshut">💤 ${nap} What you wrote is saved.</p>` : ''}${err ? `<p class="status" id="mkerr" role="alert">${esc(err)}</p>` : ''}
+        <button class="btn" ${busy || nap || next || !shop.w || short > 0 || !agreed || elves.on ? 'disabled' : son(order)}>${busy ? 'One moment…' : shop.w && short > 0 ? `You need ${coinTxt(short)} more` : elves.on ? 'The elves are busy with your last one' : `Make it for ${coinTxt(cost)}`}</button>`;
     }
     async function order() {
       if (busy) return; const at = [0, 1].find(n => wrong(n)); if (at != null) { d.step = at; err = wrong(at); return draw(true); }
@@ -6619,7 +6622,7 @@
       })(0).catch(e => { rev.ai = e.message; }).then(() => { if (here()) draw(); });
     }).catch(() => { });
   }
-  // what the AI calls cost this month, and the limit. Admins only (mint_budget)
+  // what the AI calls cost this month, the limit, and how often a player gets a card. Admins only (mint_budget)
   function showMintBudget(err, said) {
     const usd = n => '$' + Number(n || 0).toFixed(2), cents = (n, k) => k ? `about ${(n / k * 100).toFixed(1)}¢ each` : 'none yet';
     let b = null; const draw = () => { sheetH = [];
@@ -6629,8 +6632,9 @@
         <p>${b.awake ? `The elves are awake. There is ${usd(b.room)} for new cards today, and what's left over is there tomorrow.` : b.why === 'credit' ? 'The elves are asleep: an AI account is out of credit.' : `The elves are asleep until ${esc(new Date(b.wakes).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}.`}</p>
         ${b.trouble ? `<div class="box"><b>Last trouble</b><p>${esc(b.trouble)}</p></div>` : ''}
         <label class="step" for="mbusd">Limit a month, in dollars</label><input id="mbusd" class="tin" type="number" inputmode="decimal" min="0" max="1000" step="1" value="${Number(b.limit)}">
-        <button class="btn" ${son(async () => { const u = parseFloat($('#mbusd').value);
-          try { await ACCT.mintBudgetSet(isNaN(u) ? null : u, b.days); mroom.at = 0; showMintBudget('', 'Saved.'); } catch (e) { showMintBudget(e.message); } })}>Save</button>`}
+        <label class="step" for="mbday">Days between cards for each player (0: no wait)</label><input id="mbday" class="tin" type="number" inputmode="numeric" min="0" max="90" step="1" value="${b.days}">
+        <button class="btn" ${son(async () => { const u = parseFloat($('#mbusd').value), d = parseInt($('#mbday').value, 10);
+          try { await ACCT.mintBudgetSet(isNaN(u) ? null : u, isNaN(d) ? null : d); mroom.at = 0; showMintBudget('', 'Saved.'); } catch (e) { showMintBudget(e.message); } })}>Save</button>`}
         <button class="btn ghost" ${son(() => showReview(true))}>Back</button></div>`); };
     draw(); const tok = sheetTok; ACCT.mintBudget().then(x => { b = x; }, e => { err = e.message; }).then(() => { if (sheetOpen() && sheetTok === tok) draw(); });
   }

@@ -5153,7 +5153,7 @@ revoke all on public.card_rolls from anon, authenticated;
 create table if not exists public.mint_settings (
   id boolean primary key default true check (id),
   month_usd numeric not null default 20 check (month_usd between 0 and 1000),
-  days int not null default 7 check (days between 0 and 90)       -- one random card a player per so many days. 0: no limit
+  days int not null default 7 check (days between 0 and 90)       -- one card a player per so many days (Ruston, Dec 28 for random cards, Dec 29 for their own). 0: no limit
 );
 insert into public.mint_settings (id) values (true) on conflict (id) do nothing;
 -- Random cards are off (Ruston, Dec 29: only custom cards, at least for now). Everything they need is still here; the button for them is in app.js of commit d4f58f9.
@@ -5219,11 +5219,21 @@ as $$
 $$;
 revoke all on function public.random_next(uuid) from public, anon, authenticated;
 
+-- When this player may have the next card of their own made, or null for now. Counts from when the last one was ordered; one that could not be made doesn't count, and
+-- the change to a card is always free of it.
+create or replace function public.order_next(p_user uuid) returns timestamptz
+language sql stable security definer set search_path = public
+as $$
+  select case when x.t > now() then x.t end from (
+    select max(o.created_at) + s.days * interval '1 day' as t from public.card_orders o, public.mint_settings s where o.maker = p_user and o.state <> 'failed' and s.days > 0 group by s.days) x
+$$;
+revoke all on function public.order_next(uuid) from public, anon, authenticated;
+
 -- what a player sees of it: no amounts
 create or replace function public.mint_state() returns jsonb
 language sql stable security definer set search_path = public
 as $$
-  select jsonb_build_object('awake', p->'awake', 'why', p->'why', 'wakes', p->'wakes', 'next', public.random_next(auth.uid()), 'days', (select days from public.mint_settings)) from public.mint_purse() p where auth.uid() is not null
+  select jsonb_build_object('awake', p->'awake', 'why', p->'why', 'wakes', p->'wakes', 'next', public.order_next(auth.uid()), 'days', (select days from public.mint_settings)) from public.mint_purse() p where auth.uid() is not null
 $$;
 revoke all on function public.mint_state() from public, anon;
 grant execute on function public.mint_state() to authenticated;
@@ -5458,6 +5468,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));   -- the same lock as every other purchase
   perform public.orders_tidy(me);
   if exists (select 1 from public.card_orders where maker = me and state = 'making') then raise exception 'One card at a time. Yours is still being made.'; end if;
+  if public.order_next(me) is not null then raise exception 'One card every % days. You can make your next one %.', (select days from public.mint_settings), to_char(public.order_next(me) at time zone 'America/Chicago', 'FMDay, FMMonth FMDD'); end if;
   if (select count(*) from public.card_requests where maker = me and theme is null and status in ('pending', 'returned')) + (select count(*) from public.card_orders where maker = me and state = 'ready') >= 3 then
     raise exception 'You have 3 cards waiting already. Let one through first.'; end if;
   if public.mint_name_taken(b->>'name', null, null) then raise exception 'There is already a card named %. Yours has to be one of a kind.', b->>'name'; end if;
