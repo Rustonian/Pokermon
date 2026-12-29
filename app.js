@@ -5008,6 +5008,12 @@
   // o: { uid, name, fav (picking a favorite), pick (a beer to start on) }
   const bm = { o: null, pick: null, suit: 'C' };
   function beerBar(uid, name) { beerMenu({ uid, name }); } // the old way in
+  // what a draught is for, at the top of the menu (Dec 29): just for fun, and gone in 30 minutes. The mugs are the drink on the menu.
+  function beerWhy(id) {
+    return `<div class="bmwhy"><p><b>All cheer, no damage.</b> ${pour('A draught')} is just for fun and never changes the game.</p>
+      <div class="bmclock">${[[1, 'Poured'], [.5, '15 min'], [0, '30 min']].map(([l, t]) => `<span>${mugHtml(id, l, 40)}<small>${t}</small></span>`).join('')}</div>
+      <p class="bmtis">’Tis but a short-lived festivity.</p></div>`;
+  }
   function beerMenu(o) {
     if (!signedIn()) return;
     o = Object.assign({ uid: ACCT.uid(), name: ACCT.profile.username }, o);
@@ -5023,14 +5029,15 @@
     const sym = s => E.SUIT_SYM[s];
     const head = o.house ? houseHead(o.house) : o.fav ? bar === 'space' ? 'Pick your favorite. It shows on your profile and sits first on the menu.' : 'Pick thy favorite. It shows on your profile and sits first on the menu.'
       : o.round ? `A round for you and ${esc(o.name)}: the same pour for both. 🪙 2, and the game log says who bought it.`
-      : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : `Pick your pour. 🪙 1 a ${bar === 'space' ? 'glass' : 'mug'}.`)
+      : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : '')
       : `A round for ${esc(o.name)}. 🪙 1, and ${barTxt('the Tavern')} sees who bought it.`;
     const usualRow = !o.fav && usual && barOf(usual) === bar ? `<button class="bmusual" ${son(() => bmPick(usual, true))}>${mugHtml(usual, 1, 34)}<span><small>${me ? 'Your usual' : 'Their usual'}</small><b>${esc(beerName(usual))}</b></span></button>` : '';
     const tile = b => `<button class="btile${b.id === bm.pick ? ' on' : ''}" data-b="${b.id}" data-suit="${b.suit}" ${son(() => bmPick(b.id))}>
         <span class="brank s${b.suit}">${b.rank}${sym(b.suit)}</span>${b.id === usual ? '<span class="bfav">★</span>' : ''}${mugHtml(b.id, 1, 40)}<span class="btn2">${esc(b.name)}</span></button>`;
     openSheet(`<div class="bmenu${bar === 'space' ? ' bmspace' : ''}">
       <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Space Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
-      <p class="bmsub">${head}</p>
+      ${o.fav ? '' : beerWhy(their || 'ipa')}
+      ${head ? `<p class="bmsub">${head}</p>` : ''}
       ${me && !o.fav && !o.round && !o.house ? houseBtn() : ''}
       <div id="bmusual">${usualRow}</div>
       <div class="bmtabs">${SECT.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
