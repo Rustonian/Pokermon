@@ -5399,7 +5399,7 @@
     // a card being made or finished. The words for it are on the page behind the tile, and read out here.
     if (!desk()) {
       const tile = (cls, pic, say, go, news) => `<button class="tavact ${cls}" aria-label="${esc(say + (news ? '. ' + news : ''))}" ${reg(go)}><span class="tpic">${pic}${news ? '<i class="tnew"></i>' : ''}</span><b>${say}</b></button>`, done = mint ? myMade().length : 0;
-      const row = [tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), pour('Buy a Draught'), () => beerMenu()),
+      const row = [tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), cosmic() || cocoaTime() ? 'Buy a Drink' : 'Buy a Draught', () => beerMenu()),
         arcadeOk() && tile('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade),
         mint && tile('mintb', hammer, 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : done || mdot.news ? 'There is news about your card' : '')].filter(Boolean);
       return `<div class="tavacts tiles" style="--n:${row.length}">${row.join('')}</div>`;
