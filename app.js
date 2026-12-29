@@ -1924,7 +1924,7 @@
   }
   function setPage(page, push) {
     const n = $('#nm'); if (n) app.name = n.value;
-    app.page = page; you.tab = 'stats';
+    app.page = page; you.tab = 'stats'; lb.scope = 'month';
     history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + pageQuery(page));
     render(); window.scrollTo(0, 0);
   }
@@ -5705,9 +5705,9 @@
   function openInfo(tab) { setLibrary(tab || app.infoTab || 'learn', true); }
   // The Ranks tab: the player leaderboard and nothing else, this year's or this month's (Ruston, Dec 23).
   // rows: this year's board (also what Find a player reads); month: this month's, null until the database has it (Dec 18)
-  const lb = { rows: null, month: null, at: 0, err: '', busy: false };
-  // which board shows, remembered on this device: 'month' or 'year'
-  const lbScope = () => store.get('pkm-lbscope') === 'year' ? 'year' : 'month';
+  const lb = { rows: null, month: null, at: 0, err: '', busy: false, scope: 'month' };
+  // which board shows, 'month' or 'year'. Ranks always opens on the month (Ruston, Dec 29); the year is for that visit only (setPage)
+  const lbScope = () => lb.scope === 'year' ? 'year' : 'month';
   // both boards, each row with that player's trophies (`trophies`) for the icons beside their name: { year, month }
   function lbFetch() {
     return Promise.all([ACCT.leaderboard('year'), ACCT.leaderboard('month').catch(() => null), ACCT.boardTrophies ? ACCT.boardTrophies().catch(() => ({})) : {}, ACCT.lbPicks ? ACCT.lbPicks().catch(() => ({})) : {}])
@@ -7230,11 +7230,11 @@
   }
   // the leaderboard table: in a sheet (sheet = true, reg = son) or on the Ranks tab (reg = on)
   // The month and year boards (Dec 18): a toggle between them, and what the top of the board is playing for
-  const lbSet = (d, sheet) => v => { store.set('pkm-lbscope', v); sheet ? showLeaderboard(d) : render(); };
+  const lbSet = (d, sheet) => v => { lb.scope = v; sheet ? showLeaderboard(d) : render(); };
   function lbToggle(d, reg, sheet) {
     if (!d.month) return '';
     const sc = lbScope(), set = lbSet(d, sheet);
-    return `<div class="rsecs" role="tablist" aria-label="Which leaderboard">${[['year', boardNow().y], ['month', MONTHS[boardNow().m - 1]]].map(([k, l]) =>
+    return `<div class="rsecs" role="tablist" aria-label="Which leaderboard">${[['month', MONTHS[boardNow().m - 1]], ['year', boardNow().y]].map(([k, l]) =>
       `<button type="button" class="opt ${sc === k ? 'on' : ''}" role="tab" aria-selected="${sc === k}" ${reg(() => { if (sc !== k) set(k); })}>${l}</button>`).join('')}</div>`;
   }
   // The trophy the board on show is being played for, and one short line, nothing more (Ruston, Dec 23)
