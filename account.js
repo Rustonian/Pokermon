@@ -204,12 +204,15 @@
   A.motleyOwn = async ids => { const { data, error } = await sb.rpc('motley_own', { p_users: ids }); if (error) fail(error); return data || []; };
   // asks the AI to read the waiting cards it has not read yet: { read, off }. It only sorts them for the admins, so nobody waits for it.
   A.cardCheck = async () => { const { data, error } = await sb.functions.invoke('card-check', { body: {} }); if (error) throw new Error('The AI check did not answer.'); return data || {}; };
-  // minting (section 54): your own cards, sending one in (or changing one that waits), and taking one back
+  // minting (section 54): your own cards, and giving one up that was sent back
   A.myCards = async () => { const { data, error } = await sb.rpc('my_cards'); if (error) fail(error); return data || []; };
-  A.cardSubmit = async (draft, price, id, agreed) => { const { data, error } = await sb.rpc('card_submit', { p_draft: draft, p_price: price, p_id: id || null, p_agreed: agreed || null }); if (error) fail(error); return data; };
-  // a random card: { roll } once the coins are taken, then my_roll says how it is going: { id, theme, state: making | done | failed, request, secs }
-  A.randomCard = async (theme, price, terms) => { const { data, error } = await sb.functions.invoke('card-random', { body: { theme, price, terms } }); if (error || !data) throw new Error('The mint did not answer. Look in the Mint again in a moment.'); if (data.error) throw new Error(data.error); return data; };
-  A.myRoll = async () => { const { data, error } = await sb.rpc('my_roll'); if (error) fail(error); return data; };
+  // Has a card made: { brief, extra, price, terms }, or a change to one: { order, text, name }. Answers { order } once the coins are taken; my_orders says how it is going:
+  // [{ id, brief, state: making | ready | sent | failed, versions: [{ draft, marks, say }], left, request, broke, secs }]. card_send hands the version picked to the admins.
+  A.cardMake = async body => { const { data, error } = await sb.functions.invoke('card-make', { body }); if (error || !data) throw new Error('The mint did not answer. Look in the Mint again in a moment.'); if (data.error) throw new Error(data.error); return data; };
+  A.myOrders = async () => { const { data, error } = await sb.rpc('my_orders'); if (error) fail(error); return data || []; };
+  A.cardSend = async (order, pick) => { const { data, error } = await sb.rpc('card_send', { p_order: order, p_pick: pick }); if (error) fail(error); return data; };
+  // an admin changes a waiting card before approving it
+  A.cardEdit = async (id, sends, draft) => { const { error } = await sb.rpc('card_edit', { p_id: id, p_sends: sends, p_draft: draft }); if (error) fail(error); };
   // an admin has the icon maker try a card's icon again, in their own words
   A.cardPicAgain = async (id, sends, note) => { const { error } = await sb.rpc('card_pic_again', { p_id: id, p_sends: sends, p_note: note }); if (error) fail(error); };
   A.cardWithdraw = async id => { const { data, error } = await sb.rpc('card_withdraw', { p_id: id }); if (error) fail(error); return data; };
