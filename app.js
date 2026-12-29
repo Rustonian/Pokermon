@@ -6421,8 +6421,8 @@
   const MT = window.MOTLEY_MINT, MINTING = 'card_minting';
   const mintOk = () => !!MT && featOk(MINTING);
   const MSTATUS = { pending: ['Waiting', 'Waiting to be approved.'], returned: ['Sent back', 'Say what to change and send it again.'], approved: ['In the deck', 'In the Motley Deck.'], rejected: ['Turned down', 'Your coins came back.'] };
-  // the Mint opens at so many ranked games (mint_goal in the database)
-  const mintGoal = () => { const w = walletMine(); return (w && w.mint_goal) || 25; };
+  // ranked games it takes to open the Mint (mint_goal in the database): none since Dec 29, it is open to everyone
+  const mintGoal = () => { const w = walletMine(); return (w && w.mint_goal) || 0; };
   const mintLeft = () => { const w = walletMine(); return w && w.ranked != null ? Math.max(0, mintGoal() - w.ranked) : 0; };
   // the You page keeps your cards; making one happens in the Mint, off the Tavern
   function mintRow() {
@@ -7741,11 +7741,11 @@
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // Each piece of news is a notice of its own in the notice box, one at a time, in this order, until its Got it is pressed
-  // (Ruston, Dec 22 and 23): the rule updates (poker hands) stand alone and come first. For the next update: replace the list,
+  // (Ruston, Dec 22 and 23): the newest first, then the rule updates (poker hands) alone. For the next update: replace the list,
   // with new ids that start with the date.
   const NEWS = [
-    { id: '2026-12-25-poker', ico: '📜', title: 'Rule Updates!', line: 'Poker hands are here. Tap to read', show: () => showPokerNews() },
-    { id: '2026-12-25-update', ico: '📣', title: "What's new in Motley52", line: 'The poker room, leaderboards and more', show: () => showNews() },
+    { id: '2026-12-29-mint', ico: '📣', title: "What's new in Motley52", line: 'A video, and a card of your own', show: () => showNews() },
+    { id: '2026-12-25-poker', ico: '📜', title: 'Rule Updates!', line: 'Poker hands are here. Tap to read', show: () => showPokerNews() }, // for whoever hasn't read it yet
   ];
   function newsDue() {
     if (!giftsOk()) return [];
@@ -7763,19 +7763,19 @@
       <p class="muted">Only the best hand on that Player counts. A Player holding one shows 🃏 on its card.</p>
       <h4 class="rhead">2. Trade them in for new cards</h4><p>Once per turn, tap <b>Draw</b> to swap a poker hand you are holding for new cards.</p>
       ${row('8♣ 8♥', 'Pair', draw(1))}${row('5♣ 6♦ 7♠', 'Straight', draw(1))}${row('2♦ 8♦ K♦', 'Flush', draw(1))}${row('9♣ 9♦ 9♠', 'Three of a kind', draw(2))}${row('5♠ 6♠ 7♠', 'Straight flush', draw(2))}${row('J♣ J♦ J♥ J♠', 'Four of a kind', draw(3))}
-      <button class="btn" ${son(() => { newsRead(NEWS[0].id); closeSheet(); })}>Got it</button></div>`); // tapped away, not acknowledged: it stays in the notice box
+      <button class="btn" ${son(() => { newsRead(NEWS[1].id); closeSheet(); })}>Got it</button></div>`); // tapped away, not acknowledged: it stays in the notice box
   }
-  // the Sci-fi deck is left out on purpose: being dealt one is the surprise (Ruston, Dec 23)
+  // Only these two, in this order (Ruston, Dec 29): the video, then the Mint. The Mint's part waits until minting is open to this player.
   function showNews() {
-    const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
+    const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[0].id), mint = mintOk();
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
-      ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed in Game Info, on the Games tab.'],
-      ['🪙', '<b>The poker room is open.</b> Motley Poker is a new way to play for 2 to 4 players: two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most. Tap Play on the Games tab, then Open a Poker Table.'],
-      ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
-      ['🏆', "<b>Two leaderboards.</b> Ranks now has one for the month and one for the year. The year's top three win trophies, and from January each month's top player wins one too."],
-    ].map(line).join('')}
-      <button class="btn" ${son(() => { done(); closeSheet(); })}>Got it</button>
-      <button class="link one" ${son(() => { done(); closeSheet(); openLibrary('characters'); })}>See every character</button></div>`);
+      ['🎬', '<b>Teach me to play is now a video!</b> The whole game in about three minutes. Popcorn optional.'],
+      mint && ['⚒️', `<b>The Mint is open, and everyone's invited!</b> Dream up a character, any character, and our elves will forge it into a card with your name on it. From ${coinTxt(MT.COIN)}.`],
+      mint && ['🎭', '<b>Mint your first card and the Motley Deck is yours:</b> every Motley card ever created, all in one gloriously unhinged deck.'],
+    ].filter(Boolean).map(line).join('')}
+      ${mint ? `<button class="btn" ${son(() => { done(); closeSheet(); showMint(); })}>⚒️ Take me to the Mint</button>` : ''}
+      <button class="btn alt" ${son(() => { done(); closeSheet(); showTeach(); })}>🎬 Watch the video</button>
+      <button class="link one" ${son(() => { done(); closeSheet(); })}>Got it</button></div>`);
   }
   // ---------- welcome (brand new accounts) ----------
   // A brand new account gets the walkthrough instead of the news, with a welcome card in front: none of the news is news
