@@ -1514,7 +1514,7 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .tray .hand .cards:not(.grid) > .slot:hover { transform: translateY(-4px) rotate(0deg); z-index: 40 !important; }
 .desk .tray .hand .cards:not(.grid) > .slot .card { box-shadow: -3px 2px 6px #0009; }
 /* the small Tavern on the right */
-.desk .dside.dtav { gap: 8px; background: radial-gradient(90% 40% at 50% 0%, var(--tv-f0a24a33, #ead9bd12), transparent 70%), var(--tv-0d0906d9, #33261c); border-color: var(--tv-f0a24a40, #ead9bd1f);
+.desk .dside.dtav { gap: 8px; background: radial-gradient(90% 40% at 50% 0%, var(--tv-f0a24a33, #ead9bd12), transparent 70%), var(--tv-1a0e08e6, #241912f2); border-color: var(--tv-f0a24a40, #ead9bd1f);
   --text: var(--tv-f8ecd6, #f8ecd6); --dim: var(--tv-d9bf98, #b39d82); --line: var(--tv-8a623866, #ead9bd24); color: var(--text); }
 .desk .dtavhead { display: flex; align-items: center; gap: 8px; }
 .desk .dtavhead .dhead { color: var(--tv-f6d79a, #ead9bd); font-size: 12px; }
@@ -1568,7 +1568,8 @@ html.desk[data-theme="felt"] .dbox { background: #00000042; }
 .desk .dtb { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 14px;
   border-radius: 12px; background: #00000059; border: 1px solid var(--tv-f0a24a66, #ead9bd2b); color: var(--tv-f8ecd6, #f8ecd6); font: 800 15px var(--font); cursor: pointer; }
 .desk .dtb:hover { border-color: var(--gold); background: var(--tv-f0a24a1f, #ead9bd12); }
-.desk .dtb.dtbeer { background: linear-gradient(#f0c24a, #d9a12e); border-color: var(--tv-f6d79a, #ead9bd); color: #3b2304; }
+[data-felt="space"].desk .dtb.dtbeer { background: linear-gradient(#f0c24a, #d9a12e); border-color: var(--tv-f6d79a, #ead9bd); color: #3b2304; }
+html:not([data-felt="space"]).desk .dtb { background: #33261c; }
 .desk .dtb.dtbeer:hover { filter: brightness(1.06); }
 .desk .dtb .barmug { font-size: 26px; }
 .desk .dtb .dti { font-size: 22px; line-height: 1; }
