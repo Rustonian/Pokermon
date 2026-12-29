@@ -2584,3 +2584,4 @@ html:has(.lobby.tavern) body::before { display: none; } /* the Tavern has a look
 .tavern .tiles .tavact, .tavern .tiles .tavact:last-child, .tavern .tiles .tavact.mintb:last-child:nth-child(odd) { grid-column: auto; flex-direction: column; gap: 3px; min-height: 62px; padding: 6px 2px 5px; font-size: 13px; text-align: center; }
 .tavern .tiles .tpic { position: relative; display: grid; place-items: center; height: 31px; } .tavern .tiles .tavact .pcoins { width: 32px; height: 32px; } .tavern .tiles .tavico { font-size: 25px; }
 .tavern .tiles .tnew { position: absolute; top: -2px; right: -9px; width: 11px; height: 11px; border-radius: 50%; background: #ffd24a; border: 2px solid #1a0e08; box-shadow: 0 0 6px #ffd24acc; }
+.tavtop.solo .tavhn { white-space: nowrap; } @media (max-width: 375px) { .tavtop.solo .tavhn { font-size: 11px; padding-left: 0; padding-right: 0; gap: 4px; letter-spacing: -.1px; } }
