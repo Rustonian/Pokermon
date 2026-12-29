@@ -58,13 +58,16 @@
   }
   // ---------- sheets (bottom panels) ----------
   function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
+  // a video in the sheet (Teach me to play) has to be stopped by hand: hiding or replacing it leaves the sound going
+  function hushVideo() { const v = $('#sheet video'); if (v) v.pause(); }
   function openSheet(html, onClose) {
+    hushVideo();
     const s = $('#sheet'); s.classList.remove('hidden'); sheetTok++; app.menuOpen = false;
     const p = s.querySelector('.sheet-panel'); p.innerHTML = html; p.ontouchstart = p.ontouchend = null;
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
     clearTimeout(app.autoTm);
   }
-  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; setTimeout(() => { if ($('#sheet').classList.contains('hidden')) deckOnce = null; }, 0); scheduleAutoEnd(); }
+  function closeSheet() { hushVideo(); $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; setTimeout(() => { if ($('#sheet').classList.contains('hidden')) deckOnce = null; }, 0); scheduleAutoEnd(); }
   // choose one: items = [{label, sub, disabled, value}]
   function choose(title, items, sub) {
     return new Promise(res => {
