@@ -2514,7 +2514,6 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .pseal.rlname { margin-left: 4px; cursor: pointer; }
 .wst .pseal.rlname { margin-left: 0; vertical-align: -3px; } .desk .who .wst .pseal.rlname { vertical-align: -7px; }
 .desk .thead .pseal.rlname, .desk .hrow .pseal.rlname { vertical-align: -4px; }
-.patbtn .pseal { margin: -4px 4px -2px 0; }
 /* the line under the Tavern's buttons */
 .tavern .patrow { order: -1; flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 4px 10px; border: 0; background: none; color: #f3dfbd; font: 700 13.5px Inter, sans-serif; }
 .tpatron { display: flex; align-items: center; gap: 9px; text-align: left; }
