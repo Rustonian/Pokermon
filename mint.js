@@ -6,9 +6,11 @@
 // The same numbers are in mint_parts() in supabase/schema.sql, where the price is worked out for real: tests/run.js compares them.
 (function (root) {
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.POKERMON;
-  // Icons only minted cards use, by group: [{ i: icon, w: words to search, p: what can be colored (mint-icons.js) }]. Colors are invisible marks after the icon (emoji.js).
+  // The icons a minted card can have, by group: [{ i: icon, w: words to search, p: what can be colored (mint-icons.js) }]. Colors are invisible marks after the icon (emoji.js).
   const LIST = (typeof module !== 'undefined' && module.exports) ? require('./mint-icons.js') : root.MOTLEY_MINT_ICONS;
   const ICONS = Object.fromEntries(Object.entries(LIST).map(([g, l]) => [g, l.split('|').map(x => { const [, i, p, w] = /^(.*?)~([a-z]*) (.*)$/u.exec(x); return { i, p, w }; })]));
+  // Icons the rest of the game shows too. The Mint has pictures of its own for them (BOTH in emoji.js is the same list): without a color or a picture, LOOK after the icon asks for that one.
+  const BOTH = new Set(["👻","💀","☠","🧟","👹","👺","😈","👿","🐉","🧙","🧙‍♂","🧙‍♀","🧚","🧚‍♀","🧝","🧜‍♀","👽","👾","🤴","🤡","👼","☃","🎅","🤶","💂","🧑‍🔧","🧑‍🚀","🤪","🤠","🥸","🥶","🥴","🦖","🐙","🐸","🐢","🦎","🐀","🐭","🐗","🐂","🐈‍⬛","🐶","🐕","🐇","🦌","🐿","🐑","🐫","🦧","🐣","🐌","🐛","🐜","💪","🧠","👁","👀","🦴","🦾","🦿","🔥","⚡","🌋","🌀","🌊","☄","🌩","🌠","🌕","⚔","🗡","🪓","🏹","🛡","🔱","💣","👑","🔮","💎","💰","🏆","🎭","🃏","🏴‍☠","🔔","📜","🪞","⏳","🧸","🪦","⚰","🎯","🕳","🎩","🕶","🪖","💻","📡","⏱","⚛","🧪","🚀","🛸","🚗","🏰","🌺","🌿","🍄","🎄","🪵","🦠"]), LOOK = '\u{E0110}';
   const SKINS = ['🏻', '🏼', '🏽', '🏾', '🏿'], SKIN = /[\u{1F3FB}-\u{1F3FF}]/u;
   // The 12 colors, for the main color, the hair and the accent. 0 is as it is. The same list as PAINT in emoji.js.
   const COLORS = [['Red', '#e0282e'], ['Orange', '#f5821f'], ['Yellow', '#f9c62b'], ['Green', '#3fae49'], ['Teal', '#16a5a0'], ['Blue', '#2f7fe6'], ['Purple', '#8347d6'], ['Pink', '#f060a8'], ['Brown', '#8a5230'], ['Black', '#2b2830'], ['Gray', '#8f9099'], ['White', '#f3f1f6']];
@@ -137,6 +139,8 @@
   function missing(d) {
     if (!sound(d)) return ['stats', 'Something on this card is not allowed.'];
     if (!d.icon || !iconOk(d.icon)) return ['look', 'Pick an icon.'];
+    const who = copyOf(d, true);
+    if (who) return ['look', `That icon belongs to ${who}. Give yours another color, or ask for something to be added.`];
     const nm = tidy(d.name);
     if (!nm) return ['look', 'Give your card a name.'];
     if (!NAME.test(nm)) return ['look', 'A name can have letters, numbers, spaces and simple punctuation, up to 24.'];
@@ -151,6 +155,19 @@
     if (price(points(d)) == null) return ['stats', `That is more power than any card may have (${points(d)} of ${MAX}).`];
     return null;
   }
+  // Our own Players' icons may be used, but not as they are (Ruston, Dec 28): a purple ghost or a skull in a top hat, never a second Ghost. icon -> whose it is
+  const OWNERS = new Map();
+  for (const c of E.poolFor({ xmas: true }).concat(E.SUMMER || [], E.SPACE, E.REGULAR)) OWNERS.set(c.icon.replace(/\ufe0f/g, ''), c.name); // the everyday name last, so it is the one that is said
+  // colors that change nothing to speak of, such as white on the ghost: t the main color, h the hair, a the accent (tools/mint-close.py)
+  const CLOSE = {"🧙‍♀":"t1.6.12 a1.2.3.4.5.6.7.8.9.11.12","🧙":"t1.6.12","🧚":"t2.7 h1.2.3.4.5.6.7.8.9.10.11.12 a11","👻":"t12 a8","💂":"t1.8","🐢":"t4.5.11","🌋":"a1.2","👁":"a9","🐗":"t9.11","🐂":"t9","🐸":"a3","💪":"t3","🏴‍☠":"t10 a12","🔔":"t3","🎭":"t6 a3","🎩":"a1.8.9","🗡":"t2","🦎":"t4.5","🃏":"t12 a1.2.3.4.5.6.7.8.9.11.12","👺":"t1 a3.12","⚡":"t2","🧙‍♂":"t1.6.10.12 a1.2.12","🧟":"t5.11 a10","🐭":"a8","🤪":"t3 a8","🎅":"t12 a1.2.8","🐉":"t4.5 a2.3","👹":"a3.12","👿":"t4.7 a3.12","🎄":"t4 a1.7.8.9.11","🧚‍♀":"t1.2.6.7.11 h1.2.3.4.5.6.7.8.9.10.11.12 a11","👾":"t7","🌀":"t7","🦾":"t11","🛸":"t11 a3","🍄":"t6.8 a3.12","🎯":"t1.8 a5.6.11","🧑‍🚀":"a9.10.11","🦿":"t11","⚛":"t7.10 a12","🦖":"t4","☄":"t8 a12","🧠":"t8","🦠":"t4","🕳":"t10 a5.11","🐛":"t5","📜":"t3","💰":"t2","😈":"t1.7.9.10 a10.12","🦧":"t2 a9","🧑‍🔧":"t6","🧜‍♀":"t4.5 h2.3","🧝":"t9 h1.2.3.8.11 a2.4.5.11","🪓":"t1 a1.2.3.4.5.6.7.8.9.11.12","🐀":"t9.12 a1.8.11","💀":"t12 a9.10","🤴":"t2.3.10 a6.10","🐙":"t8 a2.3"};
+  // the name of the Player whose icon this is, as it is, or null. A skin tone alone is no change. noted: count the note, whose change is still to be drawn
+  function copyOf(d, noted) {
+    const who = OWNERS.get(plain(d.icon)); if (!who || (noted && tidy(d.art))) return null;
+    const c = colorsOf(d), near = (q, n) => (CLOSE[plain(d.icon)] || '').split(' ').some(x => x[0] === q && x.slice(1).split('.').includes(String(n)));
+    return [['t', c.tint], ['h', c.hair], ['a', c.accent]].some(([q, n]) => n && !near(q, n)) ? null : who;
+  }
+  // the same card in a color that sets it apart: for a random card whose picture didn't work out
+  function recolor(d, rng) { const l = COLORS.map((_, i) => i + 1).filter(n => !copyOf(Object.assign({}, d, { tint: n }))); return Object.assign({}, d, { tint: l[Math.floor((rng || Math.random)() * l.length)] }); }
   let icons = null;
   function iconList() { return icons || (icons = Object.values(ICONS).flatMap(l => l.map(x => x.i))); }
   let known = null;
@@ -173,7 +190,7 @@
   const colorsOf = d => { const p = partsOf(d.icon); return { tint: d.tint || 0, hair: p.includes('h') ? d.hair || 0 : 0, accent: p.includes('a') ? d.accent || 0 : 0 }; };
   const marks = d => { const c = colorsOf(d); return [c.tint, c.hair && c.hair + 16, c.accent && c.accent + 32].filter(Boolean).map(n => String.fromCodePoint(0xE0100 + n)).join(''); };
   // pic: the four invisible marks of a picture the icon maker finished (card_requests.pic), which has the colors in it already
-  function iconOf(d, pic) { return !iconOk(d.icon) ? '' : d.icon + (pic || marks(d)); }
+  function iconOf(d, pic) { return !iconOk(d.icon) ? '' : d.icon + (pic || marks(d) || (BOTH.has(plain(d.icon)) ? LOOK : '')); }
   // The card a draft makes. set: { cls, costs: [[total, min], [total, min]], id, pic }, the admin's part; until then the class asked for, and free attacks.
   function build(d, set) {
     set = set || {};
@@ -263,7 +280,7 @@
     return st.phase !== 'over' || st.winner == null ? null : st.winner === p ? 1 : 0;
   }
 
-  const api = { AGREE, LUCK, LUCK_AGREE, THEMES, roll, charIcons, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, findIcons, SKINS, ART, build, pack, parts, tidy };
+  const api = { AGREE, LUCK, LUCK_AGREE, THEMES, roll, charIcons, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, BOTH, OWNERS, copyOf, recolor, findIcons, SKINS, ART, build, pack, parts, tidy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOTLEY_MINT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

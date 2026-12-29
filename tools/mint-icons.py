@@ -10,7 +10,7 @@ names={e['emoji'].replace('\ufe0f',''):e['label'] for e in json.load(open(npm+'e
 ODD={'phoenix':'phoenix-bird','black-bird':'blackbird','pinata':'piata','red-triangle-pointed-up':'red-triangle'}  # called something else in the artwork
 def slug(l):
     n=re.sub('[^a-z0-9]+','-',l.lower().replace('ñ','n').replace('’','').replace('blond ','blonde ')).strip('-')
-    for a in (n,ODD.get(n),'person-'+n,re.sub('^deaf-(man|woman|person)$',r'\1-deaf',n),{'merman':'man-merpeople'}.get(n)):
+    for a in (n,ODD.get(n),'person-'+n,re.sub('^deaf-(man|woman|person)$',r'\1-deaf',n),{'merman':'man-merpeople','mermaid':'woman-merpeople','merperson':'person-merpeople'}.get(n)):
         if a in art: return a
 todo=[]
 for icon,plus in re.findall(r'(?:"|\|)([^\x00-\x7e][^ ~|"]*|[0-9]\u20e3)~([a-z]*) ',open(root+'/mint-icons.js',encoding='utf8').read()):
@@ -19,9 +19,9 @@ for icon,plus in re.findall(r'(?:"|\|)([^\x00-\x7e][^ ~|"]*|[0-9]\u20e3)~([a-z]*
         f=f'{root}/emoji/{code}'+(f'-{t}' if t else '')+'.webp'
         if not os.path.exists(f): todo.append((f,art[n+tone]['body']))
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':S,'height':S})
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); pg=b.new_page(viewport={'width':S,'height':S})
     for f,body in todo:
-        pg.set_content(f'<body style="margin:0;background:transparent"><svg style="display:block" xmlns="http://www.w3.org/2000/svg" width="{S}" height="{S}" viewBox="0 0 32 32">{body}</svg></body>')
+        pg.set_content(f'<body style="margin:0;background:transparent"><svg style="display:block" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{S}" height="{S}" viewBox="0 0 32 32">{body}</svg></body>')
         Image.open(io.BytesIO(pg.screenshot(omit_background=True))).convert('RGBA').save(f,'WEBP',quality=84,method=4)
     b.close()
 print(len(todo),'drawn')
