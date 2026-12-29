@@ -700,6 +700,9 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tour .tnav { display: flex; justify-content: space-between; }
 .tour .tnav .link { margin-top: 10px; }
 .tour p.thint { text-align: center; font-size: 11px; margin: -4px 0 8px; opacity: .75; }
+.sheet-panel:has(.teachvid) { max-height: 96dvh; }
+.teach { text-align: center; } .teach .teachvid { display: block; height: min(calc(96dvh - 172px), 800px); width: auto; max-width: 100%; aspect-ratio: 9 / 16; object-fit: contain; margin: 8px auto 0; border-radius: 14px; background: #1f6b48; }
+.teach .tnav { display: flex; justify-content: space-between; } .teach .tnav .link { margin-top: 10px; }
 .tour .godspeed { margin-top: 16px; text-align: center; font-style: italic; opacity: .8; }
 .tour.sl { animation: tourInL .22s ease-out; }
 .tour.sr { animation: tourInR .22s ease-out; }
