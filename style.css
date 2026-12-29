@@ -834,7 +834,7 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)), .sheet-panel:has(> .tsheet) {
 .tavern .drow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: linear-gradient(90deg, var(--tv-5e121944, #3d2b1d88), var(--panel)); border: 1px solid var(--tv-9b2230, #7a5230); }
 .tavern .drow.mine { background: var(--panel); border: 1px dashed var(--gold); }
 .tavern .drow .dtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.25; }
-.tavern .drow .dtxt .tname { color: var(--gold); }
+.tavern .drow .dtxt .tname { color: var(--tv-name, #dcc4a0); }
 .tavern .drow .dtxt small { font-size: 11px; color: var(--dim); margin-top: 2px; }
 .tavern .drow .dact { flex: none; display: flex; align-items: center; gap: 6px; }
 .tavern .dwait { font-size: 12px; color: var(--dim); }
@@ -1967,13 +1967,13 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)) .beach { display: none; } /* the T
 .tavhn i { width: 7px; height: 7px; border-radius: 50%; background: #5fd068; }
 html:not(.desk) .tavtop.solo { padding-bottom: 6px; }
 html:not(.desk) .tavtop.solo .tavttl { font-size: 20px; line-height: 1.1; }
-html:not(.desk) .tavern .tavlist { border: 0; border-radius: 14px; padding: 8px; background: var(--tv-0d090699, #2c2018); box-shadow: none; }
+html:not(.desk) .tavern .tavlist { border: 1px solid var(--tv-f0a24a40, #ead9bd1f); border-radius: 14px; padding: 8px; background: var(--tv-0d0906eb, #17100bf2); box-shadow: none; }
 html:not(.desk) .tavern .tmsg { padding: 4px 0; max-width: 88%; align-self: flex-start; }
 html:not(.desk) .tavern .tmsg.cont { padding-top: 0; }
 html:not(.desk) .tavern .tmsg .thead { margin: 0 0 3px 2px; font-size: 13px; }
 html:not(.desk) .tavern .tmsg .ttext { display: inline-block; padding: 8px 12px; border-radius: 5px 17px 17px 17px; background: var(--tv-3a2717, #33271e); font-size: 16px; text-align: left; }
 html:not(.desk) .tavern .tmsg.cont .ttext { border-radius: 17px; }
-html:not(.desk) .tavern .tmsg.atme .ttext { box-shadow: inset 3px 0 0 var(--gold); }
+html:not(.desk) .tavern .tmsg.atme.atme .ttext { box-shadow: inset 3px 0 0 var(--gold); border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 html:not(.desk) .tavern .tmsg.mine { align-self: flex-end; }
 html:not(.desk) .tavern .tmsg.mine .tcrest, html:not(.desk) .tavern .tmsg.mine .thead > :not(.ttime) { display: none; }
 html:not(.desk) .tavern .tmsg.mine .thead { justify-content: flex-end; margin: 0 4px 3px 0; }
