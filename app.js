@@ -5342,6 +5342,16 @@
   function tavActs(reg) {
     const b = (cls, pic, l, go, sub) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}${sub ? `<small>${sub}</small>` : ''}</span></button>`, img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`;
     const mint = mintOk(), four = mint && arcadeOk() && pokerOn(), l = prm.list || [], mine = l.find(t => t.mine), open = l.filter(t => chairsLeft(t) > 0).length;
+    // Phones: one row of small tiles, an icon over one word, so the chat gets the room (Ruston, Dec 29). A gold dot says there is something to see: an open
+    // table or your chair at one, a card being made or finished. The words for it are on the page behind the tile, and read out here.
+    if (!desk()) {
+      const tile = (cls, pic, word, say, go, news) => `<button class="tavact ${cls}" aria-label="${esc(say + (news ? '. ' + news : ''))}" ${reg(go)}><span class="tpic">${pic}${news ? '<i class="tnew"></i>' : ''}</span><b>${word}</b></button>`, done = mint ? myMade().length : 0;
+      const row = [pokerOn() && tile('poker', img('coin-stack'), 'Poker', mine ? 'Back to your poker table' : 'Play Poker', () => mine ? goPoker(mine.id) : showPoker(), mine ? 'You have a chair' : open ? `${open} open table${open === 1 ? '' : 's'}` : ''),
+        tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), cosmic() || cocoaTime() ? 'Drinks' : 'Draughts', pour('Buy a Draught'), () => beerMenu()),
+        arcadeOk() && tile('arcade', img('arcade-cabinet'), 'Arcade', 'Visit the Arcade', tavArcade),
+        mint && tile('mintb', '<i class="tavico" aria-hidden="true">⚒️</i>', 'Mint', 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : done || mdot.news ? 'There is news about your card' : '')].filter(Boolean);
+      return `<div class="tavacts tiles" style="--n:${row.length}">${row.join('')}</div>`;
+    }
     return `<div class="tavacts">${four ? b('poker', img('coin-stack'), mine ? 'Back to your table' : 'Play Poker', () => mine ? goPoker(mine.id) : showPoker(), !mine && open ? `${open} open table${open === 1 ? '' : 's'}` : '') : pokerRow(reg)}${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', img('arcade-cabinet'), 'Visit the Arcade', tavArcade) : ''}${mint ? b('mintb', '<i class="tavico" aria-hidden="true">⚒️</i>', 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : '') : ''}</div>`;
   }
   // the strip above the Tavern chat: the buttons, my gauntlet while it is down, then everyone else's. A gauntlet is thrown from
@@ -5417,7 +5427,7 @@
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
   function duelSig() {
     const me = ACCT.uid();
-    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams, d.deck]), pokerOn() && (prm.list || []).map(t => [t.id, t.mine, chairsLeft(t)])]);
+    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams, d.deck]), pokerOn() && (prm.list || []).map(t => [t.id, t.mine, chairsLeft(t)]), mintOk() && [!!elves.on, myMade().length, mdot.news]]);
   }
   function duelPaint(force) {
     const box = $('#duelbox'), sig = duelSig();
@@ -6406,7 +6416,7 @@
   function elfWatch(o) {
     if (elves.on && elves.on.id === o.id) return;
     const me = ACCT.uid(), on = elves.on = { id: o.id, name: (o.brief && o.brief.name) || 'Your card', at: Date.now() - (o.secs || 0) * 1e3 }, here = () => elves.on === on && sheetOpen() && sheetTok === elves.tok;
-    const over = (say, show) => { const seen = here() || (!sheetOpen() && !app.mode && app.page === 'mint'); elves.on = null; mintLoad(true); mintPaint(); if (seen) show(); else toast(say); };
+    const over = (say, show) => { const seen = here() || (!sheetOpen() && !app.mode && app.page === 'mint'); elves.on = null; mintLoad(true).then(duelPaint); mintPaint(); duelPaint(); if (seen) show(); else toast(say); };
     (async function ask() {
       if (elves.on !== on) return; if (ACCT.uid() !== me) { elves.on = null; return; }
       const l = await ACCT.myOrders().catch(() => null), x = l && l.find(y => y.id === on.id);

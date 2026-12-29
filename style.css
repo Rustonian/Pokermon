@@ -2516,3 +2516,8 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .mmake .tin, .mfix .tin { background: #00000040; }
 .mmade .mintshow .pc.big { width: 210px; } .mmade .mintpc .ic { font-size: 72px; } .mmade .pc .nm { font-size: 17px; }
 .mwait .mback { background: repeating-linear-gradient(45deg, #2a1436 0 10px, #45235e 10px 20px); } .mwait .mback b { background: #2a1436; }
+/* the Tavern's buttons on a phone: one row of tiles (Dec 29) */
+.tavern .tavacts.tiles { grid-template-columns: repeat(var(--n), 1fr); }
+.tavern .tiles .tavact, .tavern .tiles .tavact:last-child, .tavern .tiles .tavact.mintb:last-child:nth-child(odd) { grid-column: auto; flex-direction: column; gap: 3px; min-height: 62px; padding: 6px 2px 5px; font-size: 13px; text-align: center; }
+.tavern .tiles .tpic { position: relative; display: grid; place-items: center; height: 31px; } .tavern .tiles .tavact .pcoins { width: 32px; height: 32px; } .tavern .tiles .tavico { font-size: 25px; }
+.tavern .tiles .tnew { position: absolute; top: -2px; right: -9px; width: 11px; height: 11px; border-radius: 50%; background: #ffd24a; border: 2px solid #1a0e08; box-shadow: 0 0 6px #ffd24acc; }
