@@ -5,7 +5,7 @@ create table if not exists public.patrons (
   since timestamptz not null default now(),
   until timestamptz,                            -- a patron until then; null: no end date
   how text not null check (how in ('gift', 'paid', 'test')),
-  founder boolean not null default false,       -- one of the first 52, for good
+  founder boolean not null default false,       -- one of the Founding 52, for good: everyone in this table
   card text unique check (card is null or card ~ '^(10|[2-9AJQK])[SHDC]$'),  -- the founder's playing card, for good
   shown boolean not null default true,          -- their name on the Patrons' Wall
   round_at timestamptz                          -- when they last poured their free round
@@ -108,7 +108,8 @@ end $$;
 --   a wax seal beside the name (patron_look)            every crest paint, shape and pattern (crest_owned)
 --   four felts, shop items not sold (crest_owned)       their own deck back in challenges they start (deckPile in app.js)
 --   a free round once a calendar month, Central time    a place on the Patrons' Wall
---   the first 52 are founders for good, and each claims one playing card, for good
+--   offered to 52 players only, the Founding 52 (Ruston, Dec 29). Each claims one playing card, for good. A place stays theirs when
+--   they stop paying and is never sold again. The payment function must check for a place BEFORE it charges anyone
 -- A saved crest stays after the patronage ends, until the player changes it. Pieces bought with coins are theirs either way.
 -- PAYMENTS ARE NOT BUILT. Nothing in the game can make someone a patron: patron_set() is for the payment function to come and the
 -- SQL editor: select public.patron_set((select id from public.profiles where username = 'NAME'), 'gift', null);
@@ -122,9 +123,11 @@ create or replace function public.patron_set(p_user uuid, p_how text, p_until ti
 language plpgsql security definer set search_path = public
 as $$
 begin
-  perform pg_advisory_xact_lock(hashtextextended('patrons', 0));   -- so there are never 53 founders
-  insert into public.patrons (user_id, how, until, founder)
-    values (p_user, p_how, p_until, (select count(*) from public.patrons where founder) < 52)
+  perform pg_advisory_xact_lock(hashtextextended('patrons', 0));   -- so there are never 53
+  if not exists (select 1 from public.patrons where user_id = p_user) and (select count(*) from public.patrons) >= 52 then
+    raise exception 'All 52 places are taken.';
+  end if;
+  insert into public.patrons (user_id, how, until, founder) values (p_user, p_how, p_until, true)
   on conflict (user_id) do update set how = excluded.how, until = excluded.until;
 end $$;
 
@@ -161,7 +164,7 @@ begin
   if not public.feature_ok(auth.uid(), 'patrons') then raise exception 'The Patrons'' Wall is not open yet.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('patrons', 0));
   select * into p from public.patrons where user_id = auth.uid();
-  if not found or not p.founder then raise exception 'Only the founding 52 claim a card.'; end if;
+  if not found or not p.founder then raise exception 'Only the Founding 52 claim a card.'; end if;
   if p.card is not null then raise exception 'You already have a card, for good.'; end if;
   if p_card is null or p_card !~ '^(10|[2-9AJQK])[SHDC]$' then raise exception 'There is no such card.'; end if;
   if exists (select 1 from public.patrons where card = p_card) then raise exception 'Someone just claimed that card. Pick another.'; end if;
