@@ -10,8 +10,11 @@ root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src=open(root+'/emoji.js',encoding='utf8').read()
 codes=sorted(set(json.loads(re.search(r'var MAP = (\{.*?\});',src).group(1)).values()))
 # the second colors (tools/alt-icons.py) stay out of the pack: few games need one, so a device fetches just the ones it shows
-alts=[c for c in codes if c.endswith('-alt')]; codes=[c for c in codes if c not in alts]
-for c in alts: Image.open(f'{root}/emoji/{c}.png').convert('RGBA').save(f'{root}/emoji/{c}.webp','WEBP',quality=90,method=6)
+# and so do the minting library's icons (-mint, listed in mint.js): there are many, and a game shows a few at most
+alts=[c for c in codes if c.endswith(('-alt','-mint'))]; codes=[c for c in codes if c not in alts]
+for c in alts:
+  if os.path.exists(f'{root}/emoji/{c}.png'): # most of the mint's icons are only a .webp (tools/mint-icons.py)
+    Image.open(f'{root}/emoji/{c}.png').convert('RGBA').save(f'{root}/emoji/{c}.webp','WEBP',quality=90,method=6)
 pics=[]
 for c in codes:
     o=io.BytesIO(); Image.open(f'{root}/emoji/{c}.png').convert('RGBA').save(o,'WEBP',quality=90,method=6)
