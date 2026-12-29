@@ -1406,6 +1406,8 @@ for (const k of keys(M.THEMES)) ok(sql.includes(`'${k}'`) && (wr.match(new RegEx
   Math.random = realRandom;
   console.log(`  The mint: ${keys(M.POWERS).length} powers, ${keys(M.EFFECTS).length} effects, ${keys(M.DRAWBACKS).length} drawbacks and ${M.iconList().length} icons, ${games} games with cards from the builder finished`);
 }
+// every script in the main folder is loaded by index.html: a merge once dropped mint.js from it, and the Mint was gone without an error
+{ const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'); for (const f of fs.readdirSync(ROOT).filter(f => /\.js$/.test(f) && f !== 'sw.js')) ok(page.includes(`src="${f}?v=`), 'index.html', `${f} is not loaded`); }
 console.log(`  Single rule checks done`);
 console.log('');
 if (problems.length) { console.log(`FAILED: ${problems.length}${problems.length >= 40 ? '+' : ''} problem(s) in ${checks.toLocaleString()} checks`); for (const p of problems) console.log('  - ' + p); process.exit(1); }
