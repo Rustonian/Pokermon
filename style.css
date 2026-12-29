@@ -2304,7 +2304,12 @@ html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
 .yshelf { margin: 6px 0 18px; text-align: left; } .yshelf .step { text-align: left; } .yshelf .tros { gap: 8px; margin: 8px 0 4px; }
 .tro.dk { position: relative; padding: 7px; border-radius: 14px; border: 2px solid transparent; background: #0002; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tro.dk small { display: block; margin-top: 6px; font: 700 12px Inter, sans-serif; text-align: center; color: var(--text); }
-.yshelf .decksh .tro { min-width: 104px; } .yshelf .decksh img.emo { margin: 0 auto; }
+.yshelf .decksh { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 420px; } .yshelf .decksh .tro { min-width: 0; }
+.dkshut { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; min-width: 0; font-family: inherit; font-size: 58px; line-height: 1; border-radius: 14px; background: #0002; cursor: pointer; touch-action: manipulation; border: 2px dashed #ffffff40; padding: 7px 4px; color: var(--text); text-align: center; } .dkshut .dkpic { position: relative; display: block; } .dkshut img.emo { filter: grayscale(1); opacity: .45; }
+.dkshut .dkpic i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 26px; } .dkshut .dkpic i img.emo { filter: none; opacity: 1; }
+.dkshut small { display: block; margin-top: 6px; font: 700 12px Inter, sans-serif; }
+.dkshut em { display: block; margin-top: 3px; font: 500 11px/1.3 Inter, sans-serif; color: var(--dim); }
+ .yshelf .decksh img.emo { margin: 0 auto; }
 .pkrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #ffffff1a; }
 .pkrow .pkc { flex: none; width: 122px; display: flex; gap: 3px; } .pkrow b { flex: 1; font-size: 14px; } .pkrow em { flex: none; font: 900 17px Inter, sans-serif; color: var(--gold); }
 .mc { width: 28px; height: 36px; border-radius: 5px; background: #fbf8f1; color: #1e1e1e; border: 1px solid #d8d2c4; font: 800 12.5px/34px Inter, sans-serif; text-align: center; } .mc.r { color: #c4242e; }
@@ -2510,7 +2515,6 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .pseal.rlname { margin-left: 4px; cursor: pointer; }
 .wst .pseal.rlname { margin-left: 0; vertical-align: -3px; } .desk .who .wst .pseal.rlname { vertical-align: -7px; }
 .desk .thead .pseal.rlname, .desk .hrow .pseal.rlname { vertical-align: -4px; }
-.patbtn .pseal { margin: -4px 4px -2px 0; }
 /* the line under the Tavern's buttons */
 .tavern .patrow { order: -1; flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 4px 10px; border: 0; background: none; color: #f3dfbd; font: 700 13.5px Inter, sans-serif; }
 .tpatron { display: flex; align-items: center; gap: 9px; text-align: left; }
