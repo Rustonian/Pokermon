@@ -205,8 +205,8 @@ alter table public.tavern drop constraint if exists tavern_kind_check;
 
 alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper', 'mint'));
 
--- ranked games it takes to open the Mint (Ruston, Dec 23: 25, or maybe more). Section 54
-create or replace function public.mint_goal() returns int language sql immutable set search_path = public as $$ select 25 $$;
+-- ranked games it takes to open the Mint: none, it is open to everyone (Ruston, Dec 29; it was 25). Section 54
+create or replace function public.mint_goal() returns int language sql immutable set search_path = public as $$ select 0 $$;
 
 revoke all on function public.mint_goal() from public, anon, authenticated;
 
@@ -275,7 +275,7 @@ end $$;
 -- The Motley Deck: every Classic and live minted card (no Sci-fi: that deck is earned). Everyone has it once minting is open. A game counts
 -- on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays out of the card rankings
 -- (section 18), which are each deck's own. Cards are dealt at random; in Pick 3 both players' own cards can be picked too (motley_own).
--- The Mint itself opens to a player at mint_goal() ranked games.
+-- The Mint itself opens to a player at mint_goal() ranked games: 0, so to everyone.
 insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 54)') on conflict (name) do nothing;
 
 create table if not exists public.minted_cards (

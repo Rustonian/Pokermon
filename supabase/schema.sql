@@ -2334,8 +2334,8 @@ language sql stable security definer set search_path = public
 as $$ select count(*)::int from public.matches m where m.ranked and p_user in (m.winner, m.loser) $$;
 revoke all on function public.ranked_games(uuid) from public, anon, authenticated;
 create or replace function public.space_goal() returns int language sql immutable as $$ select 25 $$;
--- ranked games it takes to open the Mint (Ruston, Dec 23: 25, or maybe more). Section 54
-create or replace function public.mint_goal() returns int language sql immutable set search_path = public as $$ select 25 $$;
+-- ranked games it takes to open the Mint: none, it is open to everyone (Ruston, Dec 29; it was 25). Section 54
+create or replace function public.mint_goal() returns int language sql immutable set search_path = public as $$ select 0 $$;
 revoke all on function public.mint_goal() from public, anon, authenticated;
 -- the Motley Deck is unlocked by minting: a card of theirs has been approved at least once (Ruston, Dec 29). minted_cards is in section 54
 create or replace function public.motley_ok(p_user uuid) returns boolean
@@ -4585,7 +4585,7 @@ grant execute on function public.tavern_pin(bigint, boolean) to authenticated;
 -- The Motley Deck: every Classic and live minted card (no Sci-fi: that deck is earned). Everyone has it once minting is open. A game counts
 -- on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays out of the card rankings
 -- (section 18), which are each deck's own. Cards are dealt at random; in Pick 3 both players' own cards can be picked too (motley_own).
--- The Mint itself opens to a player at mint_goal() ranked games.
+-- The Mint itself opens to a player at mint_goal() ranked games: 0, so to everyone.
 insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 54)') on conflict (name) do nothing;
 create table if not exists public.minted_cards (
   id bigint generated always as identity primary key,
