@@ -4702,7 +4702,7 @@
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <p><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
-      ${pat.look ? `<p>${sealImg(22)} <b>A wax seal</b> beside a name marks a Patron of the Tavern: a player who helps keep the game running. Tap one to see more.</p>` : ''}
+      ${pat.look ? `<p>${sealImg(22)} <b>A wax seal with a 52</b> beside a name marks one of the Founding 52: the 52 players who help keep the game running. Tap one to see more.</p>` : ''}
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
     const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (in Settings). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
     openSheet(cosmic() ? barTxt(pour(html)).replace('<p>Type <b>@', why + '<p>Type <b>@') : html);
@@ -6042,8 +6042,8 @@
   function profIcons(p) { return statuses(p).map(s => s[0]).join(' '); }
   // ---------- patrons (Dec 28, section 55 of schema.sql) ----------
   // Players who support the game: a wax seal beside the name, every crest piece, four felts, a deck back of their own, a free round a
-  // month and a place on the Patrons' Wall. Looks and thanks only: never coins, cards or an edge. The first 52 are founders, and
-  // each claims one playing card for good. Nothing of it shows until the feature 'patrons' is open to this player (pat.look is null).
+  // month and a place on the Patrons' Wall. Looks and thanks only: never coins, cards or an edge. Offered to 52 players only, the Founding 52
+  // (Ruston, Dec 29), and each claims one playing card for good. A place stays theirs if they stop, and is never sold again. Nothing of it shows until the feature 'patrons' is open to this player (pat.look is null).
   // Payments are not built: the button works only where the database has the pretend switch (look.test, the Tarpit).
   const PAT_ROUND = 20, pat = { look: null, at: 0, busy: false, uid: null, year: false };
   function patHeard(l) {
@@ -6061,9 +6061,11 @@
   setInterval(() => { if (document.visibilityState !== 'hidden') patLoad(); }, 60000);
   const isPatron = id => !!(id && pat.look && pat.look.seals && pat.look.seals[id]);
   const amPatron = () => !!(signedIn() && pat.look && pat.look.me && pat.look.me.on);
-  const sealImg = h => `<img class="pseal" src="icons/patron/seal.webp?v=${VER}" style="width:${h}px;height:${h}px" alt="">`;
+  // the wax seal: a pressed 52, a little smaller than the size asked for (Ruston, Dec 29). Small ones have their own picture with bigger digits
+  const sealSrc = h => { const z = Math.round(h * .88); return `src="icons/patron/seal${z <= 30 ? '-s' : ''}.webp?v=${VER}" style="width:${z}px;height:${z}px"`; };
+  const sealImg = h => `<img class="pseal" ${sealSrc(h)} alt="">`;
   // beside a name, like the crown and the flame. A picture, not a button: it sits inside other buttons in some lists
-  function sealOf(id, h) { return isPatron(id) ? `<img class="pseal rlname" data-seal="${esc(id)}" src="icons/patron/seal.webp?v=${VER}" style="width:${h}px;height:${h}px" alt="Patron" title="Patron of the Tavern">` : ''; }
+  function sealOf(id, h) { return isPatron(id) ? `<img class="pseal rlname" data-seal="${esc(id)}" ${sealSrc(h)} alt="Founding 52" title="One of the Founding 52">` : ''; }
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('[data-seal]'); if (!t) return;
     e.preventDefault(); e.stopPropagation(); patTip(t.dataset.seal);
@@ -6072,15 +6074,17 @@
   const patRow1 = id => ((pat.look && pat.look.wall) || []).find(w => w.id === id);
   // a founder's card, small: "A♠"
   const patCardHtml = c => { const s = c ? c.slice(-1) : ''; return `<span class="pcard${s === 'H' || s === 'D' ? ' r' : ''}${c ? '' : ' none'}">${c ? `${c.slice(0, -1)}<i>${E.SUIT_SYM[s]}</i>` : '?'}</span>`; };
+  // is there a place for me: one of the 52 is open, or I already hold one
+  const patRoom = () => !!(pat.look && (pat.look.founders < 52 || pat.look.me));
   // tapping a seal
   function patTip(id) {
     if (!isPatron(id)) return;
     const w = patRow1(id), me = id === ACCT.uid();
-    openSheet(`<div class="patsheet">${sealImg(84)}<h3>${me ? 'You are a Patron' : 'Patron of the Tavern'}</h3>
-      <p>${w && w.name && !me ? `<b>${esc(w.name)}</b><br>` : ''}Patron since ${patSince(pat.look.seals[id])}</p>
-      ${w && w.founder ? `<p class="patfound">${patCardHtml(w.card)} One of the founding 52</p>` : ''}
+    openSheet(`<div class="patsheet">${sealImg(84)}<h3>${me ? 'You are one of the Founding 52' : 'One of the Founding 52'}</h3>
+      <p>${w && w.name && !me ? `<b>${esc(w.name)}</b><br>` : ''}Since ${patSince(pat.look.seals[id])}</p>
+      ${w && w.card ? `<p class="patfound">${patCardHtml(w.card)} ${me ? 'Your' : 'Their'} card, for good</p>` : ''}
       <button class="btn" ${son(() => showWall())}>See the Patrons' Wall</button>
-      ${signedIn() ? `<button class="btn alt" ${son(() => showPatron())}>${amPatron() ? 'Your patronage' : 'Become a Patron'}</button>` : ''}
+      ${signedIn() && (amPatron() || patRoom()) ? `<button class="btn alt" ${son(() => showPatron())}>${amPatron() ? 'Your place' : 'Join the Founding 52'}</button>` : ''}
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
   // the line in the Tavern that leads to the wall
@@ -6103,12 +6107,12 @@
     sheetH = [];
     const go = on => son(async e => {
       const b = e && e.target.closest('button'); if (b) b.disabled = true;
-      try { patHeard(await ACCT.patronTest(on)); await loadWallet(true).catch(() => { }); SFX.play('good'); toast(on ? 'Welcome, patron!' : 'Your test patronage has ended.'); showPatron(back); $('#sheet .sheet-panel').scrollTop = 0; }
+      try { patHeard(await ACCT.patronTest(on)); await loadWallet(true).catch(() => { }); SFX.play('good'); toast(on ? 'Welcome to the Founding 52!' : 'Your test has ended. Your place is still yours.'); showPatron(back); $('#sheet .sheet-panel').scrollTop = 0; }
       catch (err) { if (b) b.disabled = false; toast(err.message); }
     });
     if (amPatron()) {
-      openSheet(`<div class="patsheet">${sealImg(84)}<h3>Patron of the Tavern</h3><p>Since ${patSince(me.since)}${me.until ? `, until ${new Date(me.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. Thank you for keeping the fire lit.</p>
-        ${me.founder ? (me.card ? `<p class="patfound">${patCardHtml(me.card)} Your card, for good. One of the founding 52.</p>` : `<button class="btn" ${son(() => patClaim(() => showPatron(back)))}>🃏 Claim your founder's card</button><p class="muted">You are one of the founding 52. Each founder claims one playing card, for good.</p>`) : ''}
+      openSheet(`<div class="patsheet">${sealImg(84)}<h3>The Founding 52</h3><p>You have been one of them since ${patSince(me.since)}${me.until ? `, until ${new Date(me.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. Thank you for keeping the fire lit.</p>
+        ${me.founder ? (me.card ? `<p class="patfound">${patCardHtml(me.card)} Your card, for good.</p>` : `<button class="btn" ${son(() => patClaim(() => showPatron(back)))}>🃏 Claim your founder's card</button><p class="muted">Each of the 52 claims one playing card, for good.</p>`) : ''}
         <button class="btn${me.founder && !me.card ? ' alt' : ''}" ${me.round ? son(() => beerMenu({ house: { free: true, tab: PAT_ROUND }, back: () => showPatron(back) })) : 'disabled'}>${me.round ? 'Pour your free round' : 'Your next free round is ready on the 1st'}</button>
         <button class="btn alt" ${son(() => showCrest())}>🛡️ Crest and felts</button>
         <button class="btn alt" ${son(() => showWall(() => showPatron(back)))}>See the Patrons' Wall</button>
@@ -6116,12 +6120,18 @@
         <button class="btn ghost" ${son(out)}>${back ? 'Back' : 'Close'}</button></div>`, back);
       return;
     }
+    if (!patRoom()) {
+      openSheet(`<div class="patsheet">${sealImg(84)}<h3>The Founding 52</h3><p>All 52 places are taken. There won't be more.</p>
+        <button class="btn" ${son(() => showWall(back))}>See the Patrons' Wall</button>
+        <button class="btn ghost" ${son(out)}>${back ? 'Back' : 'Close'}</button></div>`, back);
+      return;
+    }
     const plan = (y, a, b) => `<button class="opt ${pat.year === y ? 'on' : ''}" aria-pressed="${pat.year === y}" ${son(() => { pat.year = y; const p = $('#sheet .sheet-panel'), t = p.scrollTop; showPatron(back); p.scrollTop = t; })}><b>${a}</b><small>${b}</small></button>`;
-    openSheet(`<div class="patsheet">${sealImg(84)}<h3>Patron of the Tavern</h3><p>${me ? 'Welcome back. Take up the seal again.' : 'Keep the fire lit and the ale flowing.'}</p>
+    openSheet(`<div class="patsheet">${sealImg(84)}<h3>The Founding 52</h3><p>${me ? 'Welcome back. Your place is still yours.' : 'Only 52 players, ever. Keep the fire lit and the ale flowing.'}</p>
       <div class="patperks">${patPerks()}</div>
-      ${l.founders < 52 && !(me && me.founder) ? `<p class="patfound">${patCardHtml('AS')}<span>${num(52 - l.founders)} of the founding 52 places left. Each founder claims one playing card, for good.</span></p>` : ''}
+      ${!me ? `<p class="patfound">${patCardHtml('AS')}<span>${num(52 - l.founders)} of 52 places left. One for each card in the deck, and you claim yours for good.</span></p>` : ''}
       <div class="patplans">${plan(false, '$3 a month', 'Cancel any time')}${plan(true, '$30 a year', 'Two months free')}</div>
-      ${l.test ? `<button class="btn" ${go(true)}>Become a patron · test, no charge</button>` : '<button class="btn" disabled>Sign-up opens soon</button>'}
+      ${l.test ? `<button class="btn" ${go(true)}>Join the Founding 52 · test, no charge</button>` : '<button class="btn" disabled>Sign-up opens soon</button>'}
       <p class="muted">Renews each ${pat.year ? 'year' : 'month'} until you cancel. You must be 18 to buy. Younger players, ask a parent.</p>
       <p><b>No coins, no stronger cards, no edge. Ever.</b></p>
       <button class="btn ghost" ${son(out)}>${back ? 'Back' : 'Not now'}</button></div>`, back);
@@ -6142,20 +6152,19 @@
       catch (e) { toast(e.message); try { patHeard(await ACCT.patrons()); } catch (x) { } patClaim(back); }
     }
   }
-  // the Patrons' Wall: the founding 52 on brass, then everyone who is a patron now
+  // the Patrons' Wall: the Founding 52 on brass
   function showWall(back) {
     const l = pat.look; if (!l) return;
-    const out = back || (tav.sheet && app.mode ? tavBack : closeSheet), all = l.wall || [], f = all.filter(w => w.founder), rest = all.filter(w => !w.founder), left = 52 - f.length;
+    const out = back || (tav.sheet && app.mode ? tavBack : closeSheet), all = l.wall || [], f = all.filter(w => w.founder), left = 52 - f.length;
     const nm = w => w.name ? esc(w.name) : 'A quiet patron', tap = w => w.id ? son(() => showProfile(w.id)) : 'disabled';
     const mon = at => new Date(at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
     openSheet(`<div class="patsheet wall">${sealImg(56)}<h3>The Patrons' Wall</h3><p>They keep this Tavern standing.</p>
-      <div class="patwood"><div class="patwh"><b>The founding 52</b><small>${num(f.length)} of 52 places taken</small></div>
+      <div class="patwood"><div class="patwh"><b>The Founding 52</b><small>${num(f.length)} of 52 places taken</small></div>
         <div class="patgrid">${f.map(w => `<button class="patplate" ${tap(w)}>${patCardHtml(w.card)}<span><b>${nm(w)}</b><small>${mon(w.since)}</small></span></button>`).join('')}
           ${left > 0 ? `<div class="patplate open">${patCardHtml(null)}<span>${num(left)} place${left === 1 ? '' : 's'}<br>still open</span></div>` : ''}</div>
-        <p>Each founder claims one card in the deck, for good.</p></div>
-      ${rest.length ? `<p class="step">Patrons</p><div class="patnames">${rest.map(w => `<button ${tap(w)}>${nm(w)}</button>`).join('')}</div>` : ''}
+        <p>One place for each card in the deck, for good.</p></div>
       ${l.me && (l.me.on || l.me.founder) ? `<label class="patshow"><input type="checkbox" ${l.me.shown ? 'checked' : ''}> Show my name on the wall</label>` : ''}
-      ${signedIn() && !amPatron() ? `<button class="btn" ${son(() => showPatron(() => showWall(back)))}>Become a Patron</button>` : ''}
+      ${signedIn() && !amPatron() && patRoom() ? `<button class="btn" ${son(() => showPatron(() => showWall(back)))}>Join the Founding 52</button>` : ''}
       <button class="btn ghost" ${son(out)}>${back ? 'Back' : 'Close'}</button></div>`, back);
     const box = $('#sheet .patshow input');
     if (box) box.onchange = async () => { box.disabled = true; try { patHeard(await ACCT.patronShown(box.checked)); } catch (e) { toast(e.message); } const p = $('#sheet .sheet-panel'), t = p.scrollTop; showWall(back); p.scrollTop = t; };
@@ -6173,7 +6182,7 @@
   // someone walks into the Tavern while a patron's round is pouring
   function patTreat(r) {
     const n = beerName(r.beer), who = esc(r.from);
-    openSheet(`<div class="patsheet">${mugHtml(r.beer, 1, 76)}<h3>This one is on ${who}</h3><p>${aBeer(n) === 'an' ? 'An' : 'A'} ${esc(n)}, compliments of a Patron of the Tavern.</p>
+    openSheet(`<div class="patsheet">${mugHtml(r.beer, 1, 76)}<h3>This one is on ${who}</h3><p>${aBeer(n) === 'an' ? 'An' : 'A'} ${esc(n)}, compliments of one of the Founding 52.</p>
       <button class="btn" ${son(closeSheet)}>Cheers!</button>${r.by ? `<button class="btn ghost" ${son(() => showProfile(r.by))}>See their profile</button>` : ''}</div>`);
   }
   // ---------- crests ----------
@@ -7027,7 +7036,7 @@
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       <div class="row2 ybtns"><button class="btn" ${on(() => showCrest())}>🛡️ Customize</button></div>
-      ${pat.look ? `<button class="btn alt patbtn" ${on(() => showPatron())}>${sealImg(24)} ${amPatron() ? 'Your patronage' : 'Become a Patron'}</button>` : ''}
+      ${pat.look ? `<button class="btn alt patbtn" ${on(() => amPatron() || patRoom() ? showPatron() : showWall())}>${sealImg(24)} ${amPatron() || !patRoom() ? 'The Founding 52' : 'Join the Founding 52'}</button>` : ''}
       <button class="btn alt yfriends" ${on(() => { you.tab = 'friends'; frLoad(true); render(); window.scrollTo(0, 0); })}>🤝 Friends${nIn ? `<i class="frdot">${nIn > 9 ? '9+' : nIn}</i>` : ''}</button>
       ${mintRow()}${reviewRow()}
       ${dk ? '' : shelf}
