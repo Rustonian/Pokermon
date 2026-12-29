@@ -764,7 +764,8 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 html:has(:is(.lobby.tavern, .lobby.mintroom)), .sheet-panel:has(> .tsheet) {
   --text: var(--tv-f8ecd6, #f8ecd6); --dim: var(--tv-d9bf98, #b39d82); --line: var(--tv-8a623866, #ead9bd24); --glow: var(--tv-f0a24a, #d9a441);
   background:
-    radial-gradient(75% 40% at 50% 22%, #c9772a22, transparent 72%),
+    radial-gradient(85% 34% at 50% 13%, #f0a04a8c, #c9772a4d 42%, transparent 75%),
+    radial-gradient(90% 26% at 50% 92%, #c9772a57, transparent 72%),
     radial-gradient(130% 100% at 50% 40%, transparent 55%, #0000006b),
     var(--planks), #241912;
   background-attachment: fixed; color: var(--text); }
@@ -772,7 +773,7 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)), .sheet-panel:has(> .tsheet) {
 .lobby.tavern .logo { text-shadow: 0 0 18px var(--tv-f0a24a99, #0000), 0 2px 0 #0008; }
 .lobby.tavern .tavlist, .tavern.tsheet .tavlist {
   background: var(--tv-0d0906eb, #17100bf2); border: 1px solid var(--tv-f0a24a59, #ead9bd21); border-radius: 16px;
-  box-shadow: 0 0 28px var(--tv-f0a24a4d, #0000); }
+  box-shadow: 0 0 28px var(--tv-f0a24a4d, #e0903a33); }
 .lobby.tavern .tavhere, .tavern.tsheet .tavhere { background: var(--tv-0d0906d9, #33261c); border-color: var(--tv-f0a24a59, #ead9bd21); box-shadow: 0 0 14px var(--tv-f0a24a33, #ead9bd12); }
 .lobby.tavern .tmsg.mine .tname, .tavern.tsheet .tmsg.mine .tname { color: var(--tv-fff4e0, #fff4e0); }
 .lobby.tavern .tev, .tavern.tsheet .tev { border-color: var(--tv-f0a24a2e, #ead9bd17); }
@@ -874,7 +875,7 @@ html:has(.tavroom), html:has(.tavroom) body { height: 100%; overflow: hidden; }
 #app:has(.tavroom) { position: fixed; left: 0; right: 0; top: var(--tavy, 0px); height: var(--tavh, 100dvh); display: flex; flex-direction: column; padding-top: 0; padding-bottom: 0; }
 .lobby.tavroom { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 0; }
 .tavtop { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 0 8px; }
-.tavhome { justify-self: start; min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--tv-f0a24a59, #ead9bd21); background: var(--tv-0d0906d9, #33261c); color: var(--text); font: 700 14px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
+.tavhome { justify-self: start; min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--tv-f0a24a59, #ead9bd21); background: var(--tv-0d0906eb, #17100bf2); color: var(--text); font: 700 14px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
 .tavttl { margin: 0; font: 900 22px var(--display); color: var(--tv-f6d79a, #ead9bd); text-shadow: 0 0 16px var(--tv-f0a24a99, #0000), 0 2px 0 #0008; white-space: nowrap; }
 .tavroom .tavbar { flex: none; margin-bottom: 8px; }
 .tavern .tavflt.tavcoins { color: var(--gold); text-decoration: none; opacity: 1; }
@@ -977,7 +978,7 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .tavtop.solo { grid-template-columns: 44px 1fr 44px; text-align: center; }
 /* the fiddle: Tavern music on or off. Faded when off, warm glow when on */
 .tavmus { justify-self: end; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%;
-  border: 1px solid var(--tv-f0a24a40, #ead9bd1f); background: var(--tv-0d0906d9, #33261c); cursor: pointer; touch-action: manipulation; font-size: 22px; line-height: 1; }
+  border: 1px solid var(--tv-f0a24a40, #ead9bd1f); background: var(--tv-0d0906eb, #17100bf2); cursor: pointer; touch-action: manipulation; font-size: 22px; line-height: 1; }
 .tavmus .emo { width: 28px; height: 28px; vertical-align: 0; }
 .tavmus:not(.on) { opacity: .65; }
 .tavmus:not(.on) .emo { filter: grayscale(.7); }
@@ -1974,7 +1975,7 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)) .beach { display: none; } /* the T
 .tavhn i { width: 7px; height: 7px; border-radius: 50%; background: #5fd068; }
 html:not(.desk) .tavtop.solo { padding-bottom: 6px; }
 html:not(.desk) .tavtop.solo .tavttl { font-size: 20px; line-height: 1.1; }
-html:not(.desk) .tavern .tavlist { border: 1px solid var(--tv-f0a24a40, #ead9bd1f); border-radius: 14px; padding: 8px; background: var(--tv-0d0906eb, #17100bf2); box-shadow: none; }
+html:not(.desk) .tavern .tavlist { border: 1px solid var(--tv-f0a24a40, #ead9bd1f); border-radius: 14px; padding: 8px; background: var(--tv-0d0906eb, #17100bf2); box-shadow: 0 0 22px var(--tv-f0a24a4d, #e0903a33); }
 html:not(.desk) .tavern .tmsg { padding: 4px 0; max-width: 88%; align-self: flex-start; }
 html:not(.desk) .tavern .tmsg.cont { padding-top: 0; }
 html:not(.desk) .tavern .tmsg .thead { margin: 0 0 3px 2px; font-size: 13px; }
@@ -2379,7 +2380,7 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 
 /* the Tavern's three buttons (Dec 29): a draught, the Arcade and the Mint, every one the same height */
 .tavern .tavacts { order: -2; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6px; }
-.tavern .tavact { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 6px 8px; border-radius: 14px; border: 1px solid var(--tv-f0a24a59, #ead9bd21); background: var(--tv-0d0906d9, #33261c); color: var(--tv-f6d79a, #ead9bd); font: 800 14px/1.15 Inter, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
+.tavern .tavact { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 6px 8px; border-radius: 14px; border: 1px solid var(--tv-f0a24a59, #ead9bd21); background: var(--tv-0d0906eb, #17100bf2); color: var(--tv-f6d79a, #ead9bd); font: 800 14px/1.15 Inter, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
 .tavern .tavact:only-child { grid-column: 1 / -1; }
 .tavern .tavact small { display: block; font: 500 11px/1.2 Inter, sans-serif; opacity: .85; } .tavern .tavico { flex: none; font-style: normal; font-size: 28px; line-height: 1; }
 .tavern .tavact.mintb:last-child:nth-child(odd) { grid-column: 1 / -1; }
