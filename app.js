@@ -307,13 +307,16 @@
 
   // ---------- sheets (bottom panels) ----------
   function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
+  // a video in the sheet (Teach me to play) has to be stopped by hand: hiding or replacing it leaves the sound going
+  function hushVideo() { const v = $('#sheet video'); if (v) v.pause(); }
   function openSheet(html, onClose) {
+    hushVideo();
     const s = $('#sheet'); s.classList.remove('hidden'); sheetTok++; app.menuOpen = false;
     const p = s.querySelector('.sheet-panel'); p.innerHTML = html; p.ontouchstart = p.ontouchend = null;
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
     clearTimeout(app.autoTm);
   }
-  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; setTimeout(() => { if ($('#sheet').classList.contains('hidden')) deckOnce = null; }, 0); scheduleAutoEnd(); }
+  function closeSheet() { hushVideo(); $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; setTimeout(() => { if ($('#sheet').classList.contains('hidden')) deckOnce = null; }, 0); scheduleAutoEnd(); }
   // choose one: items = [{label, sub, disabled, value}]
   function choose(title, items, sub) {
     return new Promise(res => {
@@ -367,7 +370,7 @@
       <p class="pitch">Build a team of fantasy fighters, power their attacks with traditional playing cards, and knock out your opponent's team before they get yours.</p>
       <div class="suits"><span class="sS">♠</span><span class="r sH">♥</span><span class="sC">♣</span><span class="r sD">♦</span></div>
       <div class="home">
-        ${join ? '' : `<button class="link learn" ${on(showQuick)}>New? Learn to play</button>`}
+        ${join ? '' : `<button class="link learn" ${on(showTeach)}>New? Learn to play</button>`}
         <button class="btn" ${on(() => join ? showInvite() : needAcct(() => showPlay(), 'play'))}>${join ? 'Answer the challenge' : 'Play'}${mine ? `<small>${mine} game${mine === 1 ? ' is' : 's are'} waiting on you</small>` : res.length ? '<small>you have a game in progress</small>' : ''}</button>
         ${join ? '' : tavernBtn()}
       </div>
@@ -655,9 +658,9 @@
       ${gSection('Gone quiet', G.quiet, '<span class="gnote">nobody joined</span>')}
       ${G.done.length ? `<div class="gsec done"><h4>Finished<span class="gcount">${G.done.length}</span>${finExtra}</h4>${fin.map(gameRow).join('')}
         ${G.done.length > FIN_SHOW ? `<button class="glink more" ${on(() => { app.finAll = !app.finAll; render(); })}>${app.finAll ? 'Show fewer' : `Show ${G.done.length - FIN_SHOW} more`}</button>` : ''}</div>` : ''}
-      ${cloud.list && !any ? `<div class="gempty"><p>No games yet.</p><button class="link" ${on(showQuick)}>New? Learn to play</button></div>` : ''}
+      ${cloud.list && !any ? `<div class="gempty"><p>No games yet.</p><button class="link" ${on(showTeach)}>New? Learn to play</button></div>` : ''}
       ${dk ? '</div>' : `${installBtn()}${pushBtn()}`}
-      <button class="btn alt teachbtn" ${on(showQuick)}>📜 Teach me to play</button>
+      <button class="btn alt teachbtn" ${on(showTeach)}>📜 Teach me to play</button>
       <button class="btn alt fbbtn" ${on(showFeedback)}>💬 Send feedback</button>
       <button class="btn alt infobtn" ${on(() => openInfo())}>🃏 Game Info</button>
     </div>`;
@@ -906,7 +909,7 @@
         <button class="btn alt" ${son(accept)}>Accept with email</button>`
         : `<button class="btn" ${son(accept)}>Accept the duel</button>`}
       ${needAcct ? '<p class="muted">A free account saves the game, so you can each play your turn whenever you have a minute.</p>' : ''}
-      <button class="btn ghost" ${son(() => { closeSheet(); showQuick(); })}>What is this? Learn to play</button>
+      <button class="btn ghost" ${son(() => { closeSheet(); showTeach(); })}>What is this? Learn to play</button>
       <button class="link one" ${son(closeSheet)}>Not now</button>`);
     app.inviteTok = sheetTok; // the account finishing loading re-draws this sheet (ACCT.onChange)
   }
@@ -1171,6 +1174,19 @@
       <p class="godspeed">Good luck and godspeed.</p>`, go: 'Show me how to play', skip: 'Skip, I know how to play' };
   const tourSteps = () => app.tourHello ? [HELLO].concat(TOUR) : TOUR;
   const canSwipe = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  // Teach me to play: the video (video/), framed in the sheet. "Read it instead" opens the screens below, and so does a video that won't load.
+  // To swap the video: replace the files in video/ and change TEACH_V, so nobody gets the old one from their browser's memory.
+  const TEACH_V = 1;
+  function showTeach() {
+    const end = () => { app.tourHello = false; }, read = () => { end(); showQuick(0); };
+    openSheet(`<div class="teach"><h3>Teach me to play</h3>
+      <video class="teachvid" src="video/teach-me.mp4?v=${TEACH_V}" poster="video/teach-me.jpg?v=${TEACH_V}" controls playsinline preload="metadata" width="720" height="1280"><track kind="captions" srclang="en" label="English" src="video/teach-me.vtt?v=${TEACH_V}"></video>
+      <button class="btn" ${son(() => { end(); closeSheet(); if (!app.mode) showPlay('cpu'); })}>${app.mode ? 'Back to the game' : 'Got it, let’s play'}</button>
+      <div class="tnav"><button class="link" ${son(read)}>Read it instead</button><button class="link" ${son(() => { end(); closeSheet(); })}>Close</button></div></div>`, end);
+    const v = $('#sheet video'), p = v.play();
+    v.onerror = () => { if (v.isConnected && !$('#sheet').classList.contains('hidden')) read(); };
+    if (p && p.catch) p.catch(() => { }); // a browser that won't start it by itself: the play button is there
+  }
   function showQuick(step, dir) {
     const steps = tourSteps();
     step = Math.max(0, Math.min(steps.length - 1, step | 0));
@@ -1178,7 +1194,7 @@
     const end = () => { app.tourHello = false; app.tourTok = null; };
     const finish = () => { end(); closeSheet(); if (!app.mode) showPlay('cpu'); };
     const skip = () => { end(); closeSheet(); };
-    const next = () => showQuick(step + 1, 'l'), back = () => showQuick(step - 1, 'r');
+    const next = () => app.tourHello && step === 0 ? showTeach() : showQuick(step + 1, 'l'), back = () => showQuick(step - 1, 'r');
     openSheet(`<div class="tour ${dir === 'l' ? 'sl' : dir === 'r' ? 'sr' : ''}"><div class="tdots">${steps.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>
       ${step === 0 && canSwipe ? '<p class="thint">Swipe to flip through the cards</p>' : ''}
       <h3>${esc(typeof s.t === 'function' ? s.t() : s.t)}</h3>${s.h()}
@@ -7166,7 +7182,7 @@
       ${SFX.supported ? `<div class="sets">${setRow('Sound', 'Cards, hits, coin flips and chat', !SFX.muted(), () => { SFX.setMuted(!SFX.muted()); showSettings(); })}</div>` : ''}
       ${lookPicker(son, redo)}
       <p class="step">Help</p>
-      <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showQuick(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
+      <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showTeach(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
         ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(() => showSummerCards(true))}>${SUN} Summer deck · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>🎭 Motley Deck test game · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
