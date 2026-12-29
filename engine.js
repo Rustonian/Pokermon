@@ -13,33 +13,103 @@
   // ability name and attack names, with the Classic Players' names swapped in its rule text. Nothing else differs, so
   // every rule reads the same numbers either way. An attack's Classic name stays on it as `base` (badges go by it).
   // A game dealt from the Christmas deck has st.xmas, and each of its Players carries x: 1 (see newChar and def).
-  const XS = SKINS.xmas, XDEF = {}, XAB = {}, XACT = {};
-  {
-    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // The summer deck (SKINS.summer) does the same for the Sci-fi Players: SDEF, st.summer beside st.space, and x: 2.
+  const XS = SKINS.xmas, XAB = {}, XACT = {}, SS = SKINS.summer;
+  const SPACE = PLAYERS.filter(p => p.event === 'space'); // the Space Bar deck: 36 Players of its own; a game dealt from it has st.space
+  function dress(deck, skin, ab) {
+    const out = {}, esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pairs = [];
-    for (const p of REGULAR) { const x = XS.players[p.id]; if (!x) continue;
+    for (const p of deck) { const x = skin.players[p.id]; if (!x) continue;
       pairs.push([p.name, x.name]); if (p.short) pairs.push([p.short, x.short || x.name]); }
     pairs.sort((a, b) => b[0].length - a[0].length);
     const re = new RegExp('\\b(' + pairs.map(n => esc(n[0])).join('|') + ')\\b', 'g'), to = Object.fromEntries(pairs);
     const xtext = t => t && pairs.length ? t.replace(re, m => to[m]) : t;
-    for (const p of REGULAR) {
-      const x = XS.players[p.id]; if (!x) continue;
+    for (const p of deck) {
+      const x = skin.players[p.id]; if (!x) continue;
       const d = Object.assign({}, p, { name: x.name, icon: x.icon, base: p.name });
       if (x.short) d.short = x.short; else delete d.short;
       if (p.ability) {
         const i = p.ability.indexOf(':'), old = p.ability.slice(0, i), nm = x.ability || old;
-        XAB[old] = nm; d.ability = nm + xtext(p.ability.slice(i));
+        ab[old] = nm; d.ability = nm + xtext(p.ability.slice(i));
         if (p.revives) d.reviveName = nm;
         if (p.boostName) d.boostName = nm;
         if (p.lullaby) d.lullaby = nm;
       }
       d.attacks = p.attacks.map((a, n) => Object.assign({}, a, { name: (x.attacks && x.attacks[n]) || a.name, base: a.name }, a.text ? { text: xtext(a.text) } : {}));
-      XDEF[p.id] = d;
+      out[p.id] = d;
     }
-    for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
+    // a Player in its usual clothes whose rules name one that changed (Battle Mech and the Kaiju) needs the new name too
+    if (skin === SS) for (const p of deck) { if (out[p.id]) continue;
+      const t = [p.ability].concat(p.attacks.map(a => a.text)).filter(Boolean).join(' '); re.lastIndex = 0; if (!re.test(t)) continue;
+      out[p.id] = Object.assign({}, p, { attacks: p.attacks.map(a => a.text ? Object.assign({}, a, { text: xtext(a.text) }) : a) }, p.ability ? { ability: xtext(p.ability) } : {}); }
+    return out;
   }
-  const SPACE = PLAYERS.filter(p => p.event === 'space'); // the Space Bar deck: 36 Players of its own; a game dealt from it has st.space
-  function poolFor(st) { if (st && st.space) return SPACE; const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
+  const SAB = {}, XDEF = dress(REGULAR, XS, XAB), SDEF = dress(SPACE, SS, SAB);
+  for (const p of SPACE) if (p.bond && SAB[p.bond.name]) (SDEF[p.id] = SDEF[p.id] || Object.assign({}, p)).bond = Object.assign({}, p.bond, { name: SAB[p.bond.name] });
+  for (const a of ACTIVITIES) if (XS.activities[a.id]) XACT[a.id] = Object.assign({}, a, { name: XS.activities[a.id].name, icon: XS.activities[a.id].icon || a.icon, base: a.name });
+  // every name that changes in the summer deck, old to new: for a power named on another Player's attack (Overclock, Final Lesson)
+  const SWORD = Object.assign({}, SAB); for (const id in SS.players) BY_ID[id].attacks.forEach((a, n) => { const x = (SS.players[id].attacks || [])[n]; if (x) SWORD[a.name] = x; });
+  // the summer pool: the 36 as they look in June, and the ones that only come out then
+  const SUMMER = SPACE.map(p => SDEF[p.id] || p).concat(SS.only.map(id => BY_ID[id]));
+  const spacey = d => !!d && (d.event === 'space' || d.event === 'summer'); // a Player of the Sci-fi deck, the summer ones included
+  const skinOf = st => !st ? 0 : st.xmas ? 1 : st.summer ? 2 : 0; // what its Players carry as `x`
+  function poolFor(st) { if (st && st.motley) return (st.pool || []).map(id => BY_ID[id]).filter(Boolean); if (st && st.space) return st.summer ? SUMMER : SPACE; const x = !!(st && st.xmas); return PLAYERS.filter(p => !p.event || (x && p.event === 'xmas' && XS.only.includes(p.id))).map(p => (x && XDEF[p.id]) || p); }
+
+  // ---------- minted cards and the Motley Deck (Dec 22) ----------
+  // A minted card is a Player a player made. It lives in the database (section 41 of schema.sql), not in data.js, and its id is
+  // m<card>r<version>: m12r1 is card 12 as it was first approved, m12r2 the same card after a change. A version never changes,
+  // so BY_ID can hold it for good. A game carries its own copy of every minted card it may use in st.cards, and migrate() puts
+  // them in BY_ID when the game is opened. So both devices, the Tavern Regulars and an old saved game all read the same card,
+  // whatever has happened to it since. Nothing here goes to the network.
+  // cleanCard() is the gate: it copies only the fields below, each checked, so a made-up card can't bring its own rules or markup.
+  // Fields that point at one other Player (feud, vs, bond, bounty, edge) are left out: that Player may not be in the game.
+  const MINTED = /^m[1-9]\d{0,8}r[1-9]\d{0,3}$/;
+  const EFFECTS = new Set(PLAYERS.filter(p => !p.event || p.event === 'space').flatMap(p => p.attacks.map(a => a.effect)).filter(Boolean));
+  const POWERS = new Set(['reptilian', 'zombie_cat_herd', 'ghost', 'grendel', 'street_rat', 'gypsy']); // `as`: has that Player's built-in power
+  const NAME = /^[\p{L}\p{N}][\p{L}\p{N} '\u2019!?.,-]{0,23}$/u;
+  const num = (lo, hi, step) => v => Number.isInteger(v) && v >= lo && v <= hi && v % (step || 1) === 0, yes = v => v === true;
+  const words = n => v => typeof v === 'string' && v.length > 0 && v.length <= n && !/[<>&"\u0000-\u001f]/.test(v), name = v => typeof v === 'string' && NAME.test(v);
+  const TEN = num(10, 60, 10), FEW = num(1, 5);
+  const CARD_FIELDS = { short: name, ability: words(300), by: words(40), as: v => POWERS.has(v), benchTeleport: yes, revives: yes, reviveFull: yes, reviveName: name, benchMend: TEN, thorns: TEN,
+    armor: TEN, benchBoost: TEN, boostName: name, benchArmor: TEN, lastLaugh: TEN, heartsDouble: yes, koDraw: FEW, retreatAura: FEW, vsHurt: TEN, recon: TEN, hidden: yes, quickDraw: TEN, leaveHurt: TEN,
+    lesson: TEN, rally: TEN, partners: yes, slippery: yes, immune: v => Array.isArray(v) && v.length > 0 && v.every(k => ['poison', 'infect', 'burn', 'sleep'].includes(k)) };
+  const ATTACK_FIELDS = { effect: v => EFFECTS.has(v), text: words(300), target: v => v === 'any', drain: TEN, ownBench: TEN, selfDmg: TEN, discard: FEW, splash: TEN, rest: yes, perDiscard: TEN, minDiscard: FEW, perFoeEnergy: TEN,
+    flipBonus: TEN, boost: TEN, boostDiscard: FEW, coins: FEW, per: TEN, plus: TEN, selfKO: yes, perHeart: TEN, selfHeal: TEN, healAll: TEN, healAllPerHeart: TEN, charge: yes, shell: TEN, recharge: yes, alsoSplash: yes,
+    second: TEN, perFace: TEN, infectedBonus: TEN, foeDiscard: yes, koHeal: TEN, peek: yes, foeDiscardLow: yes, once: yes, perOwnEnergy: TEN, maxDmg: num(10, 200, 10), mend: TEN, healPick: TEN };
+  // the card as the engine may use it, or null when anything about it is off (a field it doesn't know counts as off)
+  function cleanCard(d) {
+    if (!d || typeof d !== 'object' || !MINTED.test(d.id) || !name(d.name) || !words(24)(d.icon) || !Object.prototype.hasOwnProperty.call(CLASSES, d.cls)) return null;
+    if (!num(30, 200, 10)(d.hp) || !num(0, 3)(d.retreat) || !Array.isArray(d.attacks) || d.attacks.length < 1 || d.attacks.length > 2) return null;
+    const out = { id: d.id, icon: d.icon, name: d.name, cls: d.cls, hp: d.hp, retreat: d.retreat, event: 'minted' };
+    const take = (from, to, fields, known) => Object.keys(from).every(k => known.includes(k) || (Object.prototype.hasOwnProperty.call(fields, k) && fields[k](from[k]) && ((to[k] = Array.isArray(from[k]) ? from[k].slice() : from[k]), true)));
+    if (!take(d, out, CARD_FIELDS, ['id', 'icon', 'name', 'cls', 'hp', 'retreat', 'event', 'attacks'])) return null;
+    // a power has to say what it does, as "Name: what it does" (the log reads its name off that)
+    const power = Object.keys(CARD_FIELDS).some(k => k in out && !['short', 'by', 'ability', 'boostName', 'reviveName'].includes(k));
+    if (power !== !!out.ability || (power && !name(out.ability.split(':')[0]))) return null;
+    out.attacks = [];
+    for (const a of d.attacks) {
+      if (!a || typeof a !== 'object' || !name(a.name) || !num(0, 150, 10)(a.dmg) || !num(0, 40)(a.total) || !num(0, a.total)(a.min) || (d.cls === 'royal' && a.min)) return null; // Classless costs are a total only
+      const x = { name: a.name, dmg: a.dmg, total: a.total, min: a.min };
+      if (!take(a, x, ATTACK_FIELDS, ['name', 'dmg', 'total', 'min'])) return null;
+      out.attacks.push(x);
+    }
+    return new Set(out.attacks.map(a => a.name)).size === out.attacks.length ? out : null; // resting and once-a-game go by the attack's name
+  }
+  // Puts minted cards in BY_ID and returns the good ones. The first copy of a version stays: a version never changes.
+  function addCards(list) {
+    const out = [];
+    for (const raw of list || []) { const d = raw && Object.prototype.hasOwnProperty.call(BY_ID, raw.id) && MINTED.test(raw.id) ? BY_ID[raw.id] : cleanCard(raw); if (d) { BY_ID[d.id] = d; out.push(d); } }
+    return out;
+  }
+  // m12r2 and m12r1 are one card to everything that counts cards (results, rankings)
+  function cardId(cid) { return MINTED.test(cid) ? cid.replace(/r\d+$/, '') : cid; }
+  // The Motley Deck is Classic and every minted card (Ruston, Dec 23: no Sci-fi, that one is earned). Each game is dealt from MOTLEY_CLS of
+  // each class drawn from all of them, so a class with more cards than the others doesn't crowd them out. The draw is st.pool.
+  const MOTLEY_CLS = 9;
+  function motleyDraw(minted, rng) {
+    const all = REGULAR.concat(minted);
+    return shuffle(Object.keys(CLASSES).flatMap(k => shuffle(all.filter(d => d.cls === k), rng).slice(0, MOTLEY_CLS)), rng).map(d => d.id);
+  }
   // a Player by its id, as the game `st` names it (the draft pool, lists)
   // the name of the attack that put up a Player's shell (Shell Up; Hard Boiled in the Christmas deck, or a `mend` attack with `guard`)
   function shellName(c) { const a = def(c).attacks.find(x => x.effect === 'shellup' || x.guard); return a ? a.name : 'Shell Up'; }
@@ -51,13 +121,13 @@
     if (!slippery(W.chars[iid])) return true;
     return !!forced && !W.bench.some(i => i !== iid && !sunk(W, i) && !slippery(W.chars[i]));
   }
-  function defOf(st, cid) { return (st && st.xmas && XDEF[cid]) || BY_ID[cid]; }
+  function defOf(st, cid) { return (st && (st.xmas ? XDEF[cid] : st.summer && SDEF[cid])) || BY_ID[cid]; }
   // an ability's name, and an Activity card, as the game `st` names them
   function AB(st, name) { return (st && st.xmas && XAB[name]) || name; }
   // the same for a power that a Space Bar Player shares with a Classic one: that Player's own ability name
-  function AN(st, c, name) { const d = c && def(c); return d && d.event === 'space' && d.ability ? d.ability.split(':')[0] : AB(st, name); }
+  function AN(st, c, name) { const d = c && def(c); return d && (spacey(d) || d.event === 'minted') && d.ability ? d.ability.split(':')[0] : AB(st, name); }
   // a class's name in the deck that Player is from (Magic is Tech at the Space Bar)
-  function clsName(d) { const k = CLASSES[d.cls]; return d.event === 'space' ? k.space : k.name; }
+  function clsName(d) { const k = CLASSES[d.cls]; return spacey(d) ? k.space : k.name; }
   const SACT = Object.fromEntries(ACTIVITIES.map(a => [a.id, Object.assign({}, a, SPACE_ACTS[a.id])])); // the Space Bar's names for them
   function act(st, k) { return (st && (st.xmas ? XACT[k] : st.space && SACT[k])) || ACT_BY_ID[k]; }
   // a Christmas log line for an Activity card: {me} {them} {a} {b} {n}
@@ -65,12 +135,13 @@
     if (v.n === 1) t = t.replace('{n} cards', '1 card');
     return t.replace(/\{(me|them|a|b|n)\}/g, (m, k) => k === 'me' ? P.name : k === 'them' ? O.name : v[k] == null ? '' : v[k]);
   }
-  // Which deck a game started at `now` is dealt from: 'xmas' inside the SEASON window (dates in its time zone), else null.
+  // Which deck a game started at `now` is dealt from: 'xmas' every December 5 to 25, 'summer' every June (SEASON in data.js, dates in its time zone), else null.
   function season(now) {
     for (const k of Object.keys(SEASON)) { const w = SEASON[k];
       let n;
       try { n = +new Intl.DateTimeFormat('en-CA', { timeZone: w.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now == null ? Date.now() : now)).replace(/-/g, ''); }
       catch (e) { const d = new Date(now == null ? Date.now() : now); n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+      if (w.yearly) n %= 10000;
       if (n >= w.from && n <= w.to) return k; }
     return null;
   }
@@ -113,10 +184,13 @@
   // Two of the same Player in one game (Pick 3): the challenger's wears its second color. The icon followed by ALT is that picture (emoji.js, tools/alt-icons.py).
   const ALT = '\u{1F501}', ADEF = new Map();
   function altIcon(ic) { const h = ic.slice(0, ic.length / 2); return ic === h + h ? h + ALT + h + ALT : ic + ALT; } // Twin Poppies: both of them
+  // a minted card has no second picture: its color changes instead (the invisible mark mint.js puts after the icon), to blue or back to plain
+  // its main color becomes pink, or blue if it was pink already (the marks are in emoji.js); hair and accent stay
+  function mintAlt(ic) { const pink = ic.includes('\u{E0108}'); return ic.replace(/[\u{E0101}-\u{E010C}]/gu, '') + (pink ? '\u{E0106}' : '\u{E0108}'); }
   function def(inst) {
-    const d = (inst.x && XDEF[inst.cid]) || BY_ID[inst.cid];
+    const d = (inst.x === 2 ? SDEF[inst.cid] : inst.x && XDEF[inst.cid]) || BY_ID[inst.cid];
     if (!inst.alt || !d) return d;
-    if (!ADEF.has(d)) ADEF.set(d, Object.assign({}, d, { icon: altIcon(d.icon) }));
+    if (!ADEF.has(d)) ADEF.set(d, Object.assign({}, d, { icon: d.event === 'minted' ? mintAlt(d.icon) : altIcon(d.icon) }));
     return ADEF.get(d);
   }
   // the name used in the log and messages. When both sides have that Player, its icon comes first, so you can tell whose it is.
@@ -227,7 +301,7 @@
     if (atk.infectedBonus && target && target.status.infect) add(atk.infectedBonus, 'an infected target');
     if (d.vsHurt && target && target.dmg > 0) add(d.vsHurt, 'a damaged target'); // Kill Bot's Seek and Destroy: every attack on a Player that is already hurt
     if (atk.perBenchCls) { const k = onBench(P, atk.perBenchCls.cls); add(atk.perBenchCls.n * k, `${k} ${CLASSES[atk.perBenchCls.cls].space}${k === 1 ? '' : 's'} on the Bench`); }
-    if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, BY_ID[atk.vs.id].name);
+    if (atk.vs && target && target.cid === atk.vs.id) add(atk.vs.n, def(target).name);
     if (atk.markBonus && target && target.marked === me.iid) add(atk.markBonus, 'a marked target'); // Collect
     return out;
   }
@@ -243,13 +317,13 @@
     const out = [], d = def(me), up = [P.arena, ...P.bench].filter(i => i && i !== me.iid).map(i => P.chars[i]);
     const ph = pokerHand(me); if (ph) out.push({ n: ph.n, why: ph.why });
     if (d.network) { const k = Math.min(d.network.max, d.network.n * up.filter(c => def(c).cls === d.cls).length); if (k) out.push({ n: k, why: 'Network' }); }
-    if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: 'Quick Draw' });
+    if (d.quickDraw && !me.fired) out.push({ n: d.quickDraw, why: d.ability ? d.ability.split(':')[0] : 'Quick Draw' });
     if (d.benchCls) { const k = onBench(P, d.benchCls.cls) * d.benchCls.n; if (k) out.push({ n: k, why: d.ability.split(':')[0] }); }
     const b = bonded(P, me); if (b) out.push({ n: b.dmg, why: b.name });
     if (me.status.rally) out.push({ n: d.rally || 30, why: 'Rallying Cry' });
-    if (me.status.overclock) out.push({ n: me.status.overclock, why: 'Overclock' });
-    if (me.status.train === 2) out.push({ n: 10, why: 'Training' });
-    if (T && T.lesson) out.push({ n: T.lesson, why: 'Final Lesson' });
+    if (me.status.overclock) out.push({ n: me.status.overclock, why: me.x === 2 && SWORD.Overclock || 'Overclock' });
+    if (me.status.train === 2) out.push({ n: 10, why: (d.attacks.find(a => a.effect === 'train') || { name: 'Training' }).name });
+    if (T && T.lesson) out.push({ n: T.lesson, why: me.x === 2 && SWORD['Final Lesson'] || 'Final Lesson' });
     return out;
   }
   // Three Omens: three of a kind makes every coin heads, so nothing is flipped
@@ -289,6 +363,10 @@
   // then, Pick 5 or the old Pick 3, still finish by taking turns (`st.draft.turn`, 'draftPick').
   // opts.xmas deals the game from the Christmas deck (every game started in the SEASON window, see season()); st.xmas records it.
   // opts.space deals it from the Space Bar deck (never together with opts.xmas, which wins); st.space records it.
+  // opts.summer, with opts.space, deals it from the summer deck (June and the Summer Tournament); st.summer records it.
+  // opts.motley deals it from the Motley Deck, with the minted cards given in opts.cards (opts.xmas wins, and it wins over opts.space);
+  // st.motley records it, st.pool is the draw it was dealt from and st.cards its copy of the minted cards among them.
+  // In Pick 3 the draw also holds the minted cards named in opts.own (both players' own), so anyone can bring a card they made.
   // opts.gift, with opts.xmas in Classic, guarantees each player one Christmas Player (Christmas Tournament games only).
   const TEAM_SIZE = 5;
   const DRAFT_SIZES = { pick3: 3 };
@@ -298,11 +376,12 @@
   const MATCHUPS = [
     { k: 'ff', by: 'barbarian', ko: 'undead_barbarian' },                       // Family Feud
     { k: 'dj', by: 'siren', ko: 'pirate_gang', atk: 'Drowning Wave' },         // Davy Jones
+    { k: 'dj', by: 'kraken', ko: 'pirate_gang' },                               // Davy Jones too, with either attack
     { k: 'di', by: 'demi_god', ko: 'lightning_goddess' },                       // Daddy Issues
     { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
   ];
   function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
-  function newChar(p, cid, x, w) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = 1; if (w) c.w = 1; return c; }
+  function newChar(p, cid, x, w) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = +x; if (w) c.w = 1; return c; }
   // Who still has to choose a team: 0, 1, 2 for both (the same numbers as games.waiting_on), or null.
   function drafting(st) {
     const dr = st.phase === 'draft' && st.draft; if (!dr) return null;
@@ -315,7 +394,7 @@
   function draftDone(st) {
     const dr = st.draft, both = dr.picks[0].filter(id => dr.picks[1].includes(id)), chal = st.chal === 1 ? 1 : 0;
     st.players.forEach((P, p) => {
-      for (const cid of dr.picks[p]) { const c = newChar(p, cid, st.xmas); if (both.includes(cid)) { c.twin = 1; if (p === chal) c.alt = 1; } P.chars[c.iid] = c; }
+      for (const cid of dr.picks[p]) { const c = newChar(p, cid, skinOf(st)); if (both.includes(cid)) { c.twin = 1; if (p === chal) c.alt = 1; } P.chars[c.iid] = c; }
       P.bench = Object.keys(P.chars);
       log(st, `${P.name} picks ${Object.values(P.chars).map(shortName).join(', ')}.`);
     });
@@ -333,8 +412,10 @@
     let an = 0;
     for (const a of ACTIVITIES) for (let i = 0; i < a.copies; i++) actDeck.push({ id: 'a' + (an++), k: a.id });
     shuffle(actDeck, rng);
-    const space = !!opts.space && !opts.xmas;
-    const all = poolFor({ xmas: !!opts.xmas, space }).map(p => p.id);
+    const motley = !!opts.motley && !opts.xmas, space = !!opts.space && !opts.xmas && !motley, summer = space && !!opts.summer;
+    const minted = motley ? addCards(opts.cards) : [];
+    const all = motley ? motleyDraw(minted, rng) : poolFor({ xmas: !!opts.xmas, space, summer }).map(p => p.id);
+    if (motley && opts.teams === 'pick3') for (const id of opts.own || []) if (!all.includes(id) && minted.some(d => d.id === id)) all.push(id);
     const pool = shuffle(all.slice(), rng);
     // opts.gift (Christmas Tournament games): each player is dealt one Christmas Player first, then the
     // other 4 come from what is left of the same shuffled pool, exactly as a normal deal would.
@@ -344,13 +425,15 @@
     const players = [0, 1].map(p => {
       const chars = {};
       const ids = pick ? [] : gifts ? [gifts[p]].concat(rest.slice(p * (TEAM_SIZE - 1), (p + 1) * (TEAM_SIZE - 1))) : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
-      for (const cid of ids) { const c = newChar(p, cid, opts.xmas, wild); chars[c.iid] = c; }
+      for (const cid of ids) { const c = newChar(p, cid, skinOf({ xmas: opts.xmas, summer }), wild); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
     const st = { phase: pick ? 'draft' : 'setup', teams: pick || wild ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
     if (opts.xmas) st.xmas = true;
     if (space) st.space = true;
+    if (summer) st.summer = true;
+    if (motley) { st.motley = true; st.pool = all.slice(); st.cards = Object.fromEntries(all.filter(id => MINTED.test(id)).map(id => [id, BY_ID[id]])); }
     const deal = opts.teams === 'pick3' ? { cards: 4, acts: 2 } : { cards: 4, acts: 3 }; // everyone starts with 4 playing cards; Pick 3 gets one less Activity card
     for (const p of [0, 1]) { draw(st, p, deal.cards); for (let i = 0; i < deal.acts; i++) drawAct(st, p); }
     if (pick) {
@@ -454,7 +537,7 @@
     const a = P.arena && P.chars[P.arena];
     for (const iid of [P.arena, ...P.bench]) {
       const c = iid && P.chars[iid];
-      if (abil(c, 'reptilian') && (c.dmg > 0 || c.status.infect)) { const h = heal(st, c, 10); if (h) log(st, `${AB(st, 'Regrow')}: ${shortName(c)} heals ${h}.`); }
+      if (abil(c, 'reptilian') && (c.dmg > 0 || c.status.infect)) { const h = heal(st, c, 10); if (h) log(st, `${AN(st, c, 'Regrow')}: ${shortName(c)} heals ${h}.`); }
       if (c && c.status.recon && !P.ko.includes(iid)) { const h = heal(st, c, c.status.recon); delete c.status.recon; c.reconned = true; log(st, `${AN(st, c, 'Reconstitute')}: ${shortName(c)} heals ${h}.`); }
     }
     const mend = benchSum(P, 'benchMend'); // Elf's Elven Blessing
@@ -534,7 +617,7 @@
     if (!c || amt <= 0) return false;
     const hp = def(c).hp, was = c.dmg;
     c.dmg = Math.min(hp, c.dmg + amt);
-    if (st.space && st.turn !== owner) c.took = { t: st.turnNo, n: (c.took && c.took.t === st.turnNo ? c.took.n : 0) + c.dmg - was }; // for Rewind
+    if ((st.space || st.motley) && st.turn !== owner) c.took = { t: st.turnNo, n: (c.took && c.took.t === st.turnNo ? c.took.n : 0) + c.dmg - was }; // for Rewind
     if (st.hits) st.hits.push({ owner, iid, amt });
     if (c.dmg >= hp) return knockOut(st, owner, iid, rng);
     return false;
@@ -544,8 +627,8 @@
     const P = st.players[owner], c = P.chars[iid], d = def(c);
     delete c.hid;
     if (abil(c, 'zombie_cat_herd')) { // every knockout, not once per game
-      if (flip(st, rng, AB(st, 'Nine Lives'), owner)) { c.dmg = d.hp - 10; log(st, `${AB(st, 'Nine Lives')}! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
-      log(st, `${AB(st, 'Nine Lives')}: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
+      if (flip(st, rng, AN(st, c, 'Nine Lives'), owner)) { c.dmg = d.hp - 10; log(st, `${AN(st, c, 'Nine Lives')}! ${d.name} flips heads and survives with 10 HP.`); flipNote(st, 'Heads: it survives with 10 HP'); return false; }
+      log(st, `${AN(st, c, 'Nine Lives')}: ${d.name} flips tails.`); flipNote(st, 'Tails: it is knocked out');
     }
     if (d.revives && !c.revived) { // once per game: Pixie's Revival, Demi God's Immortality
       c.revived = true; c.dmg = d.reviveFull ? 0 : d.hp - 10; c.status = {}; st.revivedNow = c.iid; log(st, `${d.reviveName || (abil(c, 'pixie') ? 'Revival' : 'Immortality')}! ${d.name} ${d.reviveFull ? 'come right back with full HP' : 'comes right back with 10 HP'}.`); return false;
@@ -588,7 +671,7 @@
     for (let i = 0; i < (d.koActs || 1); i++) if (drawAct(st, owner)) got++; // Presents Underneath: 2 instead of 1
     if (got) log(st, got > 1 ? `${d.koActs ? 'Presents Underneath: ' : ''}${P.name} draws ${got} Activity cards.` : `${P.name} draws an Activity card.`);
     const relief = benchSum(P, 'koDraw'); // Village Idiot's Comic Relief
-    if (relief && draw(st, owner, relief)) log(st, `${AB(st, 'Comic Relief')}: ${P.name} draws a card.`);
+    if (relief && draw(st, owner, relief)) log(st, `${AN(st, benchName(P, 'koDraw'), 'Comic Relief')}: ${P.name} draws a card.`);
     if (killer && !st.dot && def(killer).bounty === c.cid && drawAct(st, 1 - owner)) log(st, `${def(killer).ability.split(':')[0]}! ${pname(st, 1 - owner)} collects the bounty: an Activity card.`);
     if (d.lesson) { if (st.sfx && st.turn === owner) st.t.lesson = d.lesson; else P.lesson = d.lesson; log(st, `${d.ability.split(':')[0]}: ${P.name}'s Arena Player does ${d.lesson} more on ${st.sfx && st.turn === owner ? 'this' : 'their next'} turn.`); }
     for (const i of [P.arena, ...P.bench]) { const r = i && P.chars[i]; if (r && def(r).rally) { r.status.rally = true; log(st, `${def(r).ability.split(':')[0]}: ${shortName(r)}'s next attack does ${def(r).rally} more.`); } }
@@ -794,7 +877,7 @@
   function summary(st) {
     const seats = st.players.map((P, p) => {
       const cs = Object.values(P.chars), up = [P.arena, ...P.bench].filter(Boolean).map(i => P.chars[i]);
-      return { team: cs.map(c => c.cid).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
+      return { team: cs.map(c => cardId(c.cid)).sort(), lost: st.tally ? st.tally[p].ko : P.ko.length, left: up.length,
         hp: up.reduce((n, c) => n + Math.max(0, def(c).hp - c.dmg), 0), pz: !!(st.tally && st.tally[p].pz), ms: st.clock ? Math.round(st.clock.ms[p]) : null,
         flex: (st.tally && st.tally[p].flex) || 0, ok: !!(st.tally && st.tally[p].ok), dar: !!(st.tally && st.tally[p].dar),
         mk: (st.tally && st.tally[p].mk) || 0, pk: st.tally && st.tally[p].pk ? Math.max(0, ...Object.values(st.tally[p].pk)) : 0,
@@ -803,9 +886,11 @@
         warm: P.bench.filter(i => !P.chars[i].up).length,
         hl: (st.tally && st.tally[p].hl) || 0, sf: (st.tally && st.tally[p].sf) || 0, op: !!(st.tally && st.tally[p].op),
         ct: (st.tally && st.tally[p].ct) || 0, fz: (st.tally && st.tally[p].fz) || 0, cb: !!(st.tally && st.tally[p].cb),
-        ff: !!(st.tally && st.tally[p].ff), dj: !!(st.tally && st.tally[p].dj), di: !!(st.tally && st.tally[p].di), be: !!(st.tally && st.tally[p].be), bd: !!(st.tally && st.tally[p].bd) };
+        ff: !!(st.tally && st.tally[p].ff), dj: !!(st.tally && st.tally[p].dj), di: !!(st.tally && st.tally[p].di), be: !!(st.tally && st.tally[p].be), bd: !!(st.tally && st.tally[p].bd),
+        df: !!(st.tally && st.tally[p].df) };
     });
-    const out = { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: (st.space ? SPACE : REGULAR).map(d => d.id).sort(), seats }; // Collector is the regular roster only
+    const out = { v: 1, mode: st.teams || 'random', turns: st.turnNo, forfeit: !!st.forfeit, roster: (st.motley ? poolFor(st) : st.space ? SPACE : REGULAR).map(d => cardId(d.id)).sort(), seats }; // Collector is the regular roster only
+    if (st.motley) out.deck = 'motley'; // no badges of its own, and none of the other decks'
     if (st.space) { out.deck = 'space'; seats.forEach((s, p) => { s.b = spaceBadges(st, p); }); } // its own badges, none of the Classic ones
     return out;
   }
@@ -832,7 +917,7 @@
       const at = dr.pool.indexOf(a.cid);
       if (at < 0) return 'That Player is already taken.';
       dr.pool.splice(at, 1);
-      const c = newChar(p, a.cid, st.xmas); P.chars[c.iid] = c; P.bench.push(c.iid);
+      const c = newChar(p, a.cid, skinOf(st)); P.chars[c.iid] = c; P.bench.push(c.iid);
       log(st, `${pname(st, p)} picks ${shortName(c)}.`);
       if (st.players.every(x => Object.keys(x.chars).length >= dr.size)) {
         st.phase = 'setup'; dr.turn = null;
@@ -950,7 +1035,7 @@
         takeFromHand(P, [c.id]); st.discard.push(c);
         const dbl = heartsDouble(st, p), amt = healAmount(c, dbl);
         const healed = heal(st, tgt, amt);
-        log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}${dbl ? ` (${AB(st, 'Pure Heart')} doubles it)` : ''}.`);
+        log(st, `${P.name} uses ${cardLabel(c)} to heal ${shortName(tgt)} by ${healed}${dbl ? ` (${AN(st, P.chars[P.arena], 'Pure Heart')} doubles it)` : ''}.`);
         return null;
       }
       case 'heartDraw': {
@@ -989,7 +1074,7 @@
         if (sunk(P, a.iid)) return `${shortName(m)} was dragged under and can't come back to the Arena this turn.`;
         moveToBench(arena);
         P.bench = P.bench.filter(x => x !== a.iid); P.bench.push(arena.iid); P.arena = a.iid; T.retreated = true; T.sleepBlocked = false; T.blockWhy = '';
-        log(st, `${shortName(m)} ${def(m).event === 'space' ? 'blinks' : 'teleports'} into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena); noWayOut(st, arena, rng);
+        log(st, `${shortName(m)} ${spacey(def(m)) ? 'blinks' : 'teleports'} into the Arena; ${shortName(arena)} goes to the Bench.`); pestSpread(st, P, arena); noWayOut(st, arena, rng);
         return null;
       }
       case 'partners': { // Fuzzy Sidekick's Partners: one attached card between him and any of your Players, once a turn
@@ -1068,7 +1153,7 @@
     const n = victim && victim.owner !== p && def(victim).thorns;
     if (!n || st.phase !== 'play' || st.players[p].ko.includes(me.iid)) return;
     if (st.tbl) { st.tbl.bounce.push({ n, why: AB(st, 'Thorns') }); return; }
-    log(st, `${AB(st, 'Thorns')}: ${shortName(me)} takes ${n}.`);
+    log(st, `${AN(st, victim, 'Thorns')}: ${shortName(me)} takes ${n}.`);
     const by = st.by; st.by = victim.iid; damage(st, p, me.iid, n, rng); st.by = by;
   }
 
@@ -1143,7 +1228,7 @@
         t.energy = t.energy.filter(x => x !== c); st.discard.push(c);
         xv = { a: cardLabel(c) }; msg = `discards ${cardLabel(c)} from ${shortName(t)}`; break;
       }
-      case 'rage': T.rage += 20; msg = 'powers up: +20 damage this turn'; break;
+      case 'rage': T.rage += 20; if (T.rage >= 40 && st.tally) st.tally[p].df = true; msg = 'powers up: +20 damage this turn'; break; // (df: Double Fisting badge, two in one turn)
       case 'crystal': {
         if (P.hand.length >= HAND_LIMIT) return `Your hand is full (${HAND_LIMIT}).`;
         const cards = [];
@@ -1232,14 +1317,14 @@
     if (atk.healAll) { const n = atk.healAll + (atk.healAllPerHeart || 0) * me.energy.filter(isHeart).length; for (const c of mine) { const h = heal(st, c, n); if (h) log(st, `${shortName(c)} heals ${h}.`); } }
     if (atk.effect === 'rewind' && st.phase === 'play') { const list = rewinds(st, p), x = list.find(y => y.c.iid === a.healIid) || list[0]; if (x) { const n = heal(st, x.c, x.n * healMult(me, atk)); log(st, `${atk.name}: ${shortName(x.c)} heals ${n}${healMult(me, atk) > 1 ? ' (double, for a run of 3)' : ''}.`); if (n >= 50) spark(st, p, 'deja_vu'); } }
     if (atk.effect === 'train') { me.status.train = 1; times(st, p, 'train'); log(st, `${shortName(me)} trains: his attack next turn does 10 more.`); }
-    if (atk.effect === 'mend') { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const x2 = healMult(me, atk); if (x2 > 1) log(st, `${atk.name}: a ${atk.healDouble === 'run' ? 'run of 3' : 'pair'}, so it heals double.`); const h = heal(st, c, ((atk.mend || 30) + (atk.mendPerHeart || 0) * hearts) * x2); log(st, `${shortName(c)} heals ${h}.`); if (atk.guard) { me.status.shell = atk.guard; log(st, `${shortName(me)} is guarded: it takes ${atk.guard} less from attacks on ${O.name}'s next turn.`); } }
+    if (atk.effect === 'mend' && mine.length) { const c = mine.reduce((b, x) => x.dmg > b.dmg ? x : b); const hearts = atk.mendPerHeart ? me.energy.filter(isHeart).length : 0; if (hearts) log(st, `+${atk.mendPerHeart * hearts} healing for ${hearts} heart card${hearts > 1 ? 's' : ''}.`); const x2 = healMult(me, atk); if (x2 > 1) log(st, `${atk.name}: a ${atk.healDouble === 'run' ? 'run of 3' : 'pair'}, so it heals double.`); const h = heal(st, c, ((atk.mend || 30) + (atk.mendPerHeart || 0) * hearts) * x2); log(st, `${shortName(c)} heals ${h}.`); if (atk.guard) { me.status.shell = atk.guard; log(st, `${shortName(me)} is guarded: it takes ${atk.guard} less from attacks on ${O.name}'s next turn.`); } }
     if (atk.selfHeal && !P.ko.includes(me.iid)) { const h = heal(st, me, atk.selfHeal); if (h) log(st, `${atk.name} heals ${shortName(me)} ${h}.`); } // White Light
-    if (atk.effect === 'overclock' || atk.healPick) { // Overclock and Monkey Wrench: one of your Players you choose (the computer's pick when none is named)
+    if ((atk.effect === 'overclock' || atk.healPick) && mine.length) { // Overclock and Monkey Wrench: one of your Players you choose (the computer's pick when none is named)
       const pick = mine.find(c => c.iid === a.ally && !P.ko.includes(c.iid)) || (atk.healPick ? mine.reduce((b, x) => x.dmg > b.dmg ? x : b) : me);
       if (atk.effect === 'overclock') { pick.status.overclock = atk.boostAlly || 30; log(st, `${atk.name}: ${shortName(pick)}'s next attack does ${pick.status.overclock} more.`); }
       if (atk.healPick && !P.ko.includes(pick.iid)) { const x2 = healMult(me, atk), h = heal(st, pick, atk.healPick * x2); log(st, `${atk.name}: ${shortName(pick)} heals ${h}${x2 > 1 ? ' (double, for a pair)' : ''}.`); }
     }
-    if (atk.effect === 'shellup') { me.status.shell = atk.shell || 30; log(st, `${shortName(me)} ${myDef.event === 'space' ? 'braces' : 'shells up'}: it takes ${atk.shell || 30} less from attacks on ${O.name}'s next turn.`); }
+    if (atk.effect === 'shellup') { me.status.shell = atk.shell || 30; log(st, `${shortName(me)} ${spacey(myDef) ? 'braces' : 'shells up'}: it takes ${atk.shell || 30} less from attacks on ${O.name}'s next turn.`); }
     if (atk.effect === 'discard5') {
       const sorted = [...me.energy].sort((x, y) => cardValue(x) - cardValue(y));
       let sum = 0; const gone = [];
@@ -1476,7 +1561,7 @@
       if (myDef.feud && target.cid === myDef.feud.vs) { dmg += myDef.feud.n; log(st, `${AN(st, me, 'Blood Feud')}: +${myDef.feud.n}.`); }
       const eg = edgeOver(me, target); if (eg) { dmg += eg.more; log(st, `${AN(st, me, 'Edge')}: +${eg.more}.`); }
       if (target === foe && CLASSES[myDef.cls].beats === def(target).cls) { dmg += CLASS_BONUS; log(st, `Super effective: +${CLASS_BONUS} (${clsName(myDef)} beats ${clsName(def(target))}).`); }
-      if (lastOne(P, me)) { dmg *= myDef.lastStand.mult; log(st, `${AN(st, me, 'Last Stand')}: double damage!`); }
+      if (lastOne(P, me)) { dmg += myDef.lastStand.more; log(st, `${AN(st, me, 'Last Stand')}: +${myDef.lastStand.more}.`); }
       }
       if (me.status.curse) { dmg = Math.max(0, dmg - 20); log(st, 'Cursed: -20.'); }
       if (target.status.mirror && O.arena === target.iid) { dmg = 0; log(st, `${act(st, 'mirror').name} blocks all damage!`); }
@@ -1488,7 +1573,7 @@
     delete me.status.curse; delete me.status.rally; delete me.status.overclock; if (myDef.quickDraw) me.fired = true;
     if (st.space && dmg > 0) {
       if (atk.sflushDouble && handOf(me).sflush) spark(st, p, 'high_roller');
-      if (atk.name === 'Death Sentence' && dmg >= 80) spark(st, p, 'helmets');
+      if ((atk.base || atk.name) === 'Death Sentence' && dmg >= 80) spark(st, p, 'helmets');
     }
     let ko = false;
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
@@ -1593,7 +1678,7 @@
     selfEffects(st, p, me, atk, a, payIds, heartSafe, rng);
     for (const iid of O.ko) { // Jester's Last Laugh: this attack knocked him out, so the attacker pays for it
       const n = !koSeen.includes(iid) && def(O.chars[iid]).lastLaugh;
-      if (n && st.phase === 'play' && !P.ko.includes(me.iid)) { log(st, `${AB(st, 'Last Laugh')}! ${shortName(me)} takes ${n}.`); const by = st.by; st.by = iid; damage(st, p, me.iid, n, rng); st.by = by; }
+      if (n && st.phase === 'play' && !P.ko.includes(me.iid)) { log(st, `${AN(st, O.chars[iid], 'Last Laugh')}! ${shortName(me)} takes ${n}.`); const by = st.by; st.by = iid; damage(st, p, me.iid, n, rng); st.by = by; }
     }
     if (st.phase === 'play' && trapped && !P.ko.includes(me.iid)) {
       log(st, st.xmas && XS.activities.trap ? xline(XS.activities.trap.log, O, P, { a: shortName(me) }) : `${act(st, 'trap').name}! ${shortName(me)} takes 30.`);
@@ -1625,7 +1710,7 @@
       const theirs = O.ko.length - koWas[1], mine = P.ko.length - koWas[0];
       if (theirs > 0 && P.ko.includes(me.iid)) st.tally[p].mar = true; // Martyr badge: the attacker took an opposing Player down and went down with it (still has to win the game)
       if ((atk.base || atk.name) === 'Eruption' && theirs + mine >= 2) st.tally[p].se = true;
-      if (atk.name === 'Meltdown' && theirs + mine >= 2) spark(st, p, 'core_breach');
+      if ((atk.base || atk.name) === 'Meltdown' && theirs + mine >= 2) spark(st, p, 'core_breach');
       // Scorched Earth badge: Eruption knocks out 2 or more Players, either side
     }
     delete st.by; delete st.atk; delete st.pulled;
@@ -1686,7 +1771,7 @@
       const eg = edgeOver(me, target); if (eg) add(eg.more, AN(st, me, 'Edge'));
       if (target === foe && CLASSES[def(me).cls].beats === def(target).cls) add(CLASS_BONUS, 'class bonus');
     }
-    if (lastOne(P, me)) { d *= def(me).lastStand.mult; out.notes.push('×2 ' + AN(st, me, 'Last Stand')); }
+    if (lastOne(P, me)) add(def(me).lastStand.more, AN(st, me, 'Last Stand'));
     }
     if (target) out.target = target.iid;
     if (me.status.curse) add(-Math.min(20, d), 'Cursed');
@@ -1715,6 +1800,7 @@
   const RETIRED_ID = { bad_king: 'cunning' };
   function migrate(st) {
     if (!st || !st.players) return st;
+    if (st.cards) addCards(Object.values(st.cards)); // the game's own copies of its minted cards
     if (!st.tally && st.players.every(P => P.ko)) { // games begun before badges: nobody in them counts as a Bench Warmer
       st.tally = newTally(st);
       for (const P of st.players) for (const c of Object.values(P.chars || {})) c.up = true;
@@ -1779,8 +1865,8 @@
     return { byId, decks };
   }
 
-  const api = { SPACE_KO, immune, edgeOver, lastOne, healMult, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, share, startTurn, turnSweep, selfEffects, damage, draw, drawAct, shuffle, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
-    TEAM_SIZE, REGULAR, XDEF, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
+  const api = { cleanCard, addCards, cardId, MINTED, MOTLEY_CLS, EFFECTS, POWERS, CARD_FIELDS, ATTACK_FIELDS, SPACE_KO, immune, edgeOver, lastOne, healMult, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, share, startTurn, turnSweep, selfEffects, damage, draw, drawAct, shuffle, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+    TEAM_SIZE, REGULAR, XDEF, SDEF, SUMMER, SWORD, spacey, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -96,6 +96,34 @@ LOOK = {
   '1f9a7': [((0, 45), 270, .6, 1)],                                    # Fuzzy Sidekick: purple
   'sb-mechanic': [((180, 260), 135, .75, .85)],                        # Genius Mechanic: green
   '1f9d1-200d-1f680': [('grey', 25, .9, .72), ((190, 340), 25, 1, .72)],  # Rookie Cadet: an orange suit
+  # The summer deck (tools/make-summer.py)
+  'su-emperor': [('dark', 355, .7, 1.9), ((330, 30), '+0', 1, 1)],     # Emperor on Vacation: a red coat
+  'su-dark-lord': [((325, 40), 275, .9, 1)],                           # Sunburned Lord: purple
+  'su-sand-worm': [((340, 14), 215, 1, 1)],                           # Giant Beach Worm: a blue towel and hat band
+  'su-tourists': [((70, 200), 275, .8, 1)],                            # Little Green Tourists: purple
+  'su-bartender': [((0, 65), 300, .8, 1)],                             # Poolside Bartender: a purple drink
+  'su-sidekick': [((190, 225), 300, .8, .97)],                         # Yeti: pink
+  'su-sun': [((0, 65), 345, 1, 1)],                                    # The Sun: pink
+  'su-brain': [((290, 350), 165, .7, .95)],                            # Brain Freeze: mint
+  'su-lab-rat': [((325, 25), '+0', 1, 1), ((30, 60), '+0', 1, 1), ('all', 205, .6, .82)],  # Boardwalk Rat: blue
+  'su-parasite': [((90, 180), 280, .8, 1)],                            # Pool Parasite: purple
+  'su-seagull': [('grey', 25, .45, .8), ((180, 260), 25, .6, .8)],     # Seagull Gang: brown
+  'su-black-hole': [((70, 160), 32, .9, 1.1)],                         # Swimming Hole: an autumn bank
+  'su-comet': [('all', '+120', 1, 1)],                                 # Fireworks Show: other colors
+  'su-shark': [((330, 20), 130, 1, 1), ('grey', 215, .55, .95)],       # Laser Shark: blue, a green laser
+  'su-surfer': [((150, 200), 280, .9, 1), ((330, 350), 205, 1, 1)],     # Surfer Bro: a purple board
+  'su-grill-bot': [((345, 12), 205, 1, 1.05), ((180, 260), 28, .8, .9)],  # Grill Bot: blue eyes, a copper skull
+  'su-lemonade': [((40, 62), 335, .9, 1.05)],                          # Lemonade Racket: pink lemonade
+  'su-ac-guy': [((180, 260), 135, .75, .85)],                          # The AC Guy: green
+  'su-campfire': [((14, 32), 140, .7, .95)],                           # Campfire Mentor: a green cloak
+  'su-zapper': [((70, 170), 315, 1, 1.1), ((240, 300), 190, .9, 1)],   # Bug Zapper: neon pink in a teal glow
+  'su-forecast': [((14, 60), 200, .7, .97)],                           # The Forecast: blue paper
+  'su-kaiju': [((70, 200), 280, 1, 1.25)],                             # Sandcastle Kaiju: purple
+  'su-mower': [((345, 14), 215, 1, 1)],                                # Lawn Monster: blue
+  'su-van': [((14, 34), 150, .9, 1)],                                  # Road Tripper: a green stripe
+  'su-truck': [((280, 360), 165, .9, .95)],                            # Ice Cream Truck: mint
+  'su-mosquito': [('all', 150, .9, 1)],                                # Mosquito Swarm: green
+  'su-lifeguard': [((325, 20), 215, 1, 1)],                            # Lifeguard Droid: blue
   '1f378': [((60, 170), 325, 1, 1)],                                   # Cantina Owner: a pink drink
 }
 def becomes(rgb, rules):

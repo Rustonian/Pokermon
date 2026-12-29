@@ -57,8 +57,26 @@
         : `A new year and a clean board. ${y + 1} is the Year of the ${ANIMALS[(((y + 1 - 2020) % 12) + 12) % 12]}.`,
     };
   }
+  // ---- a yearly tournament (section 53 of schema.sql): it is open, last call, or called off
+  function tellTourney(d) {
+    const sun = d.trophy === 'sun', day = new Date(d.start + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    const p = d.prizes || {}, n = +d.in || 0, stats = [], metal = sun ? 'sun' : 'tree';
+    const out = { head: d.name, intro: '', matches: [], stats, gone: '', next: [], crown: '', notice: '' };
+    if (d.what === 'off') return Object.assign(out, { head: `${d.name} · Called off`, intro: `Only ${n === 1 ? 'one of you' : n ? n + ' of you' : 'my cat'} put a name down, and that is no tournament. We will try again next year.` });
+    stats.push(['Starts', `${day}, 8 AM Central`]);
+    if (d.what === 'call') {
+      stats.push(['In so far', `${n} of ${d.spots}`]);
+      return Object.assign(out, { head: `${d.name} · Last call`, intro: 'Last call, and for once I do not mean the ale. The list comes down at midnight tonight.', notice: 'Not on it yet? Join from the Games tab.' });
+    }
+    stats.push(['Format', `Double elimination, one match a day, room for ${d.spots}`]);
+    if (sun) stats.push(['Deck', 'Sci-fi, in its summer clothes. No need to own it']);
+    else if (d.trophy === 'xmas') stats.push(['Deck', 'Classic, in its Christmas clothes']);
+    stats.push(['Prizes', `Gold, silver and bronze ${metal}s${p[1] ? `, with ${[p[1], p[2], p[3]].filter(Boolean).join(', ')} coins` : ''}`]);
+    return Object.assign(out, { head: `${d.name} · Now open`, intro: sun ? 'Somebody propped the door open and let the summer in. The list is up on the wall, and there is sand on my floor already.' : 'Snow on the roof, holly on the bar, and the list is up on the wall. Who is brave enough to sign it?', crown: 'Join from the Games tab. Mugs up!' });
+  }
   function tell(d, E) {
     if (d && d.type === 'board') return tellBoard(d);
+    if (d && d.type === 'tourney') return tellTourney(d);
     const who = p => (p && p.id ? `[[${p.name}|${p.id}]]` : p ? p.name : 'nobody');
     const mins = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'under a minute' : m === 1 ? 'a minute' : m < 90 ? m + ' minutes' : (Math.round(m / 6) / 10) + ' hours'; };
     const all = (d.matches || []).map(m => read(m, E)), real = all.filter(m => !m.bye);
@@ -111,15 +129,18 @@
     const champ = d.champion ? who(d.champion) : '';
     return {
       head: `Day ${d.day}` + (d.rounds && d.rounds.length ? ' · ' + d.rounds.map(r => roundName(r, d.size)).join(' and ') : ''),
-      intro: INTRO[(hash(d.slug || '') + d.day) % INTRO.length], matches, stats,
-      gone: gone.length ? `Out of the tournament: ${list(gone)}.` : '',
-      next: champ ? [] : (d.next || []).map(m => `${who(m.a)} against ${who(m.b)}`),
+      intro: INTRO[(hash(d.slug || '') + d.day) % INTRO.length], matches: some(matches, n => `And ${n} more matches. They are all on the tournament page.`), stats,
+      gone: gone.length ? `Out of the tournament: ${list(some(gone, n => `${n} others`))}.` : '',
+      next: champ ? [] : some((d.next || []).map(m => `${who(m.a)} against ${who(m.b)}`), n => `and ${n} more matches`),
       // the hour matches end is different from tomorrow on (Dec 16: midnight became 10 PM)
       notice: !champ && d.close && d.close_next && d.close !== d.close_next
         ? `Hear this, all of you: from tomorrow, tournament matches end at ${d.close_next} Central, not ${d.close}. Finish your duel by then, or it is decided for you.` : '',
       crown: champ ? `And that is the tournament. All hail ${champ}, champion of the ${d.name || 'tournament'}. Mugs up!` : '',
     };
   }
+  // a big bracket's day can have 64 matches: past MANY lines she reads out the first ten and says how many more there are
+  const MANY = 16;
+  function some(a, more) { return a.length <= MANY ? a : a.slice(0, 10).concat(more(a.length - 10)); }
   function list(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
   function roundName(r, size) {
     const k = Math.round(Math.log2(size || 16)), n = +r.slice(1);
@@ -133,8 +154,8 @@
     const r = { id: m.id, w: P[s], l: P[1 - s], bye: !m.b || !m.a, early: !!m.early, out: !!m.out, g, seats: [], left: 0 };
     if (r.bye) { r.w = m.a || m.b; r.l = null; }
     if (!g) return r;
-    const nm = (c, short) => { const i = { cid: c, x: g.xmas ? 1 : 0 }; try { return short ? E.shortName(i) : E.def(i).name; } catch (e) { return c; } };
-    const hp = c => { try { return E.def({ cid: c, x: g.xmas ? 1 : 0 }).hp; } catch (e) { return 0; } };
+    const nm = (c, short) => { const i = { cid: c, x: g.xmas ? 1 : g.summer ? 2 : 0 }; try { return short ? E.shortName(i) : E.def(i).name; } catch (e) { return c; } };
+    const hp = c => { try { return E.def({ cid: c, x: g.xmas ? 1 : g.summer ? 2 : 0 }).hp; } catch (e) { return 0; } };
     r.turns = g.turns || 0; r.quit = !!g.quit; r.why = (g.why && g.why.by) || ''; r.at = (g.why && g.why.at) || 'midnight';
     const T = g.tally || [], ms = g.ms || [];
     g.pl.forEach((p, i) => {

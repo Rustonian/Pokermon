@@ -198,6 +198,36 @@
   };
   // every Player card's ranked record (games and team wins), for the rankings on the character list
   A.cardRankings = async () => { const { data, error } = await sb.rpc('card_rankings'); if (error) fail(error); return data || []; };
+  // every minted card in the Motley Deck, as the engine wants them (section 54 of schema.sql)
+  A.motleyCards = async () => { const { data, error } = await sb.rpc('motley_cards'); if (error) fail(error); return data || []; };
+  // the ids of the live cards these players minted, for Pick 3
+  A.motleyOwn = async ids => { const { data, error } = await sb.rpc('motley_own', { p_users: ids }); if (error) fail(error); return data || []; };
+  // asks the AI to read the waiting cards it has not read yet: { read, off }. It only sorts them for the admins, so nobody waits for it.
+  A.cardCheck = async () => { const { data, error } = await sb.functions.invoke('card-check', { body: {} }); if (error) throw new Error('The AI check did not answer.'); return data || {}; };
+  // minting (section 54): your own cards, and giving one up that was sent back
+  A.myCards = async () => { const { data, error } = await sb.rpc('my_cards'); if (error) fail(error); return data || []; };
+  // Has a card made: { brief, extra, price, terms }, or a change to one: { order, text, name }. Answers { order } once the coins are taken; my_orders says how it is going:
+  // [{ id, brief, state: making | ready | sent | failed, versions: [{ draft, marks, say }], left, request, broke, secs }]. card_send hands the version picked to the admins.
+  A.cardMake = async body => { const { data, error } = await sb.functions.invoke('card-make', { body }); if (error || !data) throw new Error('The mint did not answer. Look in the Mint again in a moment.'); if (data.error) throw new Error(data.error); return data; };
+  A.myOrders = async () => { const { data, error } = await sb.rpc('my_orders'); if (error) fail(error); return data || []; };
+  A.cardSend = async (order, pick) => { const { data, error } = await sb.rpc('card_send', { p_order: order, p_pick: pick }); if (error) fail(error); return data; };
+  // an admin changes a waiting card before approving it
+  A.cardEdit = async (id, sends, draft) => { const { error } = await sb.rpc('card_edit', { p_id: id, p_sends: sends, p_draft: draft }); if (error) fail(error); };
+  // an admin has the icon maker try a card's icon again, in their own words
+  A.cardPicAgain = async (id, sends, note) => { const { error } = await sb.rpc('card_pic_again', { p_id: id, p_sends: sends, p_note: note }); if (error) fail(error); };
+  A.cardWithdraw = async id => { const { data, error } = await sb.rpc('card_withdraw', { p_id: id }); if (error) fail(error); return data; };
+  // the minted cards in the deck, newest first, 30 at a time: { cards: [{ id, def, at, maker, by, crest }], total }
+  A.mintFeed = async before => { const { data, error } = await sb.rpc('mint_feed', { p_before: before || null }); if (error) fail(error); return data; };
+  // the red dots of the mint, and the admins' side of it: what waits, approve (or change a card in the deck), send back or turn down, in or out of the deck
+  A.mintState = async () => { const { data, error } = await sb.rpc('mint_state'); if (error) fail(error); return data; };
+  A.mintBudget = async () => { const { data, error } = await sb.rpc('mint_budget'); if (error) fail(error); return data; };
+  A.mintBudgetSet = async (usd, days) => { const { error } = await sb.rpc('mint_budget_set', { p_usd: usd, p_days: days }); if (error) fail(error); };
+  A.mintDots = async () => { const { data, error } = await sb.rpc('mint_dots'); if (error) fail(error); return data || {}; };
+  A.mintSeen = () => Promise.resolve(sb.rpc('mint_seen')).catch(() => { });
+  A.mintQueue = async () => { const { data, error } = await sb.rpc('mint_queue'); if (error) fail(error); return data; };
+  A.cardApprove = async (id, sends, def) => { const { data, error } = await sb.rpc('card_approve', { p_id: id, p_sends: sends, p_def: def }); if (error) fail(error); return data; };
+  A.cardDecline = async (id, sends, back, note) => { const { error } = await sb.rpc('card_decline', { p_id: id, p_sends: sends, p_back: back, p_note: note || null }); if (error) fail(error); };
+  A.cardLive = async (id, live) => { const { error } = await sb.rpc('card_live', { p_id: id, p_live: live }); if (error) fail(error); };
   // one player's profile card: record, rank, streak, knockouts, badges, and the viewer's record against them
   A.playerProfile = async id => {
     const { data, error } = await sb.rpc('player_profile', { p_user: id });
@@ -335,7 +365,7 @@
 
   // Tournaments (section 10 of schema.sql). Anyone can look at the bracket; joining needs an account.
   // The sweep ends matches that ran past their deadline; any visitor's device may call it.
-  A.tourney = async slug => { const { data, error } = await sb.rpc('tourney_state', { p_slug: slug }); if (error) fail(error); return data || null; };
+  A.tourney = async slug => { const { data, error } = await sb.rpc('tourney_state', { p_slug: slug || null }); if (error) fail(error); return data || null; }; // no slug: the current one
   // one match as a watcher sees it: the board and the log, never a hand (section 29 of schema.sql). null: no game yet
   A.tourneyWatch = async (slug, match) => { const { data, error } = await sb.rpc('tourney_watch', { p_slug: slug, p_match: match }); if (error) fail(/tourney_watch/i.test(error.message || '') ? 'Watching matches is not open yet. Try again later.' : error); return data || null; };
   A.tourneyJoin = async slug => { const { data, error } = await sb.rpc('tourney_join', { p_slug: slug }); if (error) fail(error); return data; };
@@ -382,7 +412,7 @@
     // messages, beer orders, Arcade high scores and the Tavern Keeper's word on the tournament (Dec 16); older win, badge and gauntlet lines are left out.
     // Messages are asked for on their own, so a run of drink orders can't crowd them out
     const all = () => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').order('id', { ascending: false }), get = (kinds, n) => all().in('kind', kinds).limit(n);
-    const [a, b, c, d] = await Promise.all([get(['say'], 200), get(['score', 'keeper'], 100), get(['beer'], 60), all().eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
+    const [a, b, c, d] = await Promise.all([get(['say'], 200), get(['score', 'keeper', 'mint'], 100), get(['beer'], 60), all().eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
     if (a.error || b.error || c.error || d.error) fail(a.error || b.error || c.error || d.error);
     const rows = (a.data || []).concat(b.data || [], c.data || []), have = new Set(rows.map(r => r.id));
     return rows.concat((d.data || []).filter(r => !have.has(r.id))).sort((x, y) => x.id - y.id);

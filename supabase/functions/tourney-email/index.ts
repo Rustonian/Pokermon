@@ -23,7 +23,9 @@ Deno.serve(async req => {
   if (error) return json({ error: error.message }, 500);
 
   let sent = 0, failed = 0;
+  const began = Date.now();
   for (const d of (data || []) as Due[]) {
+    if (Date.now() - began > 90e3) break;                      // a big tournament's morning: stop before the time limit, the next run sends the rest
     const id = { tourney: d.tourney, user_id: d.user_id, kind: d.kind, ref: d.ref };
     const { error: taken } = await admin.from('tourney_mails').insert(id);
     if (taken) continue;                                       // another run has it
