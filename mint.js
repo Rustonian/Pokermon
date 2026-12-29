@@ -1,5 +1,6 @@
 // Minting a card: what a player may put on one, what each part costs in power, and what the coins buy.
-// The player picks a name, an icon and color, HP, retreat, up to one power and two attacks. The game writes the rule text from the
+// The player says in their own words what the card should be, one step at a time (app.js, showMake), and an AI puts it together from the lists here
+// (supabase/functions/card-make): an icon and color, HP, retreat, up to one power and two attacks. The game writes the rule text from the
 // lists here, so a card can't say something it doesn't do. The admin sets the class and what each attack costs when they approve it
 // (that is why a draft has no pips on it). The finished card is checked by cleanCard in engine.js like any other minted card.
 // Points: every 10 HP is 1, every 10 damage is 1, a cheap retreat, a power and an effect cost what they say, a drawback gives some back.
@@ -17,7 +18,7 @@
   const HP = { min: 40, max: 150 }, DMG = { max: 120 }, RETREAT = [3, 2, 1, 0]; // RETREAT[n]: points for a retreat of n cards
   const ART = 140;                                  // letters in the note about the icon ("add horns"), which only the admins see
   // The day of the wording a player says yes to before minting (section "Cards you mint" in terms.html), and the line beside the box. Change both together.
-  const AGREE = ['2026-12-26', 'I made this up myself, and Motley52 may use, change, print and sell this card, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
+  const AGREE = ['2026-12-29', 'The character is my own idea, and the mint may finish the card with AI. Motley52 may use, change, print and sell it, alone or in a deck, without paying me. If I am under 18, my parent or guardian says yes too.'];
   const COIN = 10, LUCK = 10;                       // coins to mint a card of your own, and a random one (Ruston, Dec 27)
   // What a random card can be about (Ruston, Dec 26 and 27). The game rolls its numbers (roll), the AI thinks up the character and a small change to its icon
   // (supabase/functions/card-random). A theme more: here, in random_take() in schema.sql, and in ABOUT and CORNERS in card-random/write.ts.
@@ -135,16 +136,19 @@
   }
   const NAME = /^[\p{L}\p{N}][\p{L}\p{N} '\u2019!?.,-]{0,23}$/u, tidy = s => String(s || '').replace(/\s+/g, ' ').trim();
   const taken = new Set(E.REGULAR.concat(E.SPACE).map(p => p.name.toLowerCase()));
+  // what is wrong with a card's name, or null. The database looks for minted cards of that name.
+  function nameWrong(s) {
+    const nm = tidy(s);
+    return !nm ? 'Give your card a name.' : !NAME.test(nm) ? 'A name can have letters, numbers, spaces and simple punctuation, up to 24.' : taken.has(nm.toLowerCase()) ? `There is already a ${nm}. Yours has to be one of a kind.` : null;
+  }
+  const attackWrong = s => { const nm = tidy(s); return nm && !NAME.test(nm) ? "An attack's name can have letters, numbers, spaces and simple punctuation, up to 24." : null; };
   // what still has to be done before the card can be minted, in the builder's order: [page, message], or null
   function missing(d) {
     if (!sound(d)) return ['stats', 'Something on this card is not allowed.'];
     if (!d.icon || !iconOk(d.icon)) return ['look', 'Pick an icon.'];
     const who = copyOf(d, true);
     if (who) return ['look', `That icon belongs to ${who}. Give yours another color, or ask for something to be added.`];
-    const nm = tidy(d.name);
-    if (!nm) return ['look', 'Give your card a name.'];
-    if (!NAME.test(nm)) return ['look', 'A name can have letters, numbers, spaces and simple punctuation, up to 24.'];
-    if (taken.has(nm.toLowerCase())) return ['look', `There is already a ${nm}. Yours has to be one of a kind.`];
+    const bad = nameWrong(d.name); if (bad) return ['look', bad];
     if (d.power && !NAME.test(tidy(d.powerName))) return ['power', 'Give its power a name.'];
     for (let i = 0; i < 2; i++) {
       const a = d.attacks[i];
@@ -227,6 +231,31 @@
       if (p >= FREE - 3 && p <= FREE && sound(d) && (!a.effect || a.effect !== b.effect) && (a.dmg || b.dmg) && d.attacks.every(x => attackPoints(x) >= 1)) return d;
     }
   }
+  // An AI's numbers made right: every pick one that exists, and exactly `want` points in all. lean says where the card's strength is ('hp', 'attacks' or 'even'),
+  // so that "really high HP with small attacks" stays that when something has to go up or down. Changes d. False when it can't be done.
+  function fitTo(d, want, lean) {
+    const ten = (n, lo, hi) => Math.max(lo, Math.min(hi, Math.round((Number(n) || 0) / 10) * 10)), P = () => points(d);
+    d.hp = ten(d.hp, HP.min, HP.max); d.retreat = Math.max(0, Math.min(3, Math.round(Number(d.retreat) || 0))); if (!own(POWERS, d.power)) d.power = null;
+    for (const a of d.attacks) {
+      if (!own(EFFECTS, a.effect)) a.effect = null;
+      const none = a.effect && EFFECTS[a.effect][4]; a.dmg = none ? 0 : ten(a.dmg, 10, DMG.max);
+      if (!own(DRAWBACKS, a.drawback) || !fits(a.effect, a.drawback, a.dmg)) a.drawback = null;
+    }
+    const [a, b] = d.attacks, body = 'hp', hits = () => [a, b].filter(x => x.dmg), size = x => x === body ? d.hp / 10 : attackPoints(x);
+    const move = (x, by) => { // one step of 10 up or down, if that changes the points
+      const o = x === body ? d : x, k = x === body ? 'hp' : 'dmg', lo = x === body ? HP.min : 10, hi = x === body ? HP.max : DMG.max, was = P(), v = o[k];
+      for (let n = v + by; n >= lo && n <= hi; n += by) { o[k] = n; if (P() !== was) return true; }
+      o[k] = v; return false;
+    };
+    for (let i = 0; i < 90 && P() !== want; i++) {
+      const up = P() < want, big = hits().sort((x, y) => size(y) - size(x)), lone = big[0], even = !lone ? [body] : (d.hp / 10 > size(lone) + 2) === up ? [lone, body, ...big] : [body, lone, ...big];
+      // up: the strong part first. Down: the other part first, but no HP under 60 while anything else can give
+      const l = lean === 'hp' ? (up ? [body, ...big] : [...big, body]) : lean === 'attacks' ? (up ? [...big, body] : [...(d.hp > 60 ? [body] : []), ...big, body]) : even;
+      if (l.some(x => move(x, up ? 10 : -10))) continue;
+      if (up && d.retreat > 0) d.retreat--; else if (!up && d.retreat < 3) d.retreat++; else if (!up && a.effect && !EFFECTS[a.effect][4]) a.effect = null; else if (!up && d.power) d.power = null; else if (up && (a.drawback || b.drawback)) (a.drawback ? a : b).drawback = null; else break;
+    }
+    return P() === want && sound(d);
+  }
   // the icons a random card may start from: no signs, no people caught in the middle of something, and of a job only the man and the woman
   function charIcons() { return Object.keys(ICONS).filter(g => g !== 'Symbols' && g !== 'On the move').flatMap(g => ICONS[g]).filter(x => !x.i.startsWith('🧑\u200d')); }
   // the numbers alone, the way mint_parts() in schema.sql has them
@@ -280,7 +309,7 @@
     return st.phase !== 'over' || st.winner == null ? null : st.winner === p ? 1 : 0;
   }
 
-  const api = { AGREE, LUCK, LUCK_AGREE, THEMES, roll, charIcons, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, BOTH, OWNERS, copyOf, recolor, findIcons, SKINS, ART, build, pack, parts, tidy };
+  const api = { AGREE, nameWrong, attackWrong, fitTo, LUCK, LUCK_AGREE, THEMES, roll, charIcons, suitOf, suggestCosts, totals, suggestClass, similar, trial, ICONS, COLORS, HP, DMG, RETREAT, FREE, STEP, EXTRA, COIN, MAX, POWERS, EFFECTS, DRAWBACKS, blank, fits, attackPoints, points, steps, price, sound, missing, iconList, iconOf, iconOk, partsOf, hasSkin, skinned, skinOf, BOTH, OWNERS, copyOf, recolor, findIcons, SKINS, ART, build, pack, parts, tidy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOTLEY_MINT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

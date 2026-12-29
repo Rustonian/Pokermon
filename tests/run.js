@@ -1360,6 +1360,15 @@ rules();
     ok(pw > 240 && pw < 360 && fx > 1380 && fx < 1620, T, `1 in 10 random cards should have a power and half an effect: ${pw} and ${fx} of 3000`);
     const wr = fs.readFileSync(path.join(ROOT, 'supabase', 'functions', 'card-random', 'write.ts'), 'utf8');
 for (const k of keys(M.THEMES)) ok(sql.includes(`'${k}'`) && (wr.match(new RegExp(`^  ${k}: `, 'gm')) || []).length === 3, T, `the theme ${k} is not known everywhere`); ok(M.charIcons().length > 600 && M.charIcons().every(x => M.iconOk(x.i)), T, 'the icons for random cards'); }
+  // cards made from a player's words: whatever numbers the AI comes up with end up at the points paid for, and stay the kind of card that was asked for
+  { const rng = seeded(1229), any = l => l[Math.floor(rng() * l.length)]; let no = 0; const N = 6000;
+    for (let i = 0; i < N; i++) { const d = M.blank(), want = M.FREE + M.STEP * (i % 5); d.hp = any([10, 60, 95, 150, 400]); d.retreat = any([0, 1, 2, 3, 9]); d.power = any([null, null, 'nonsense', ...keys(M.POWERS)]); d.attacks.forEach(a => { a.dmg = any([0, 10, 35, 60, 120, 999]); a.effect = any([null, null, 'nonsense', ...keys(M.EFFECTS)]); a.drawback = any([null, null, null, ...keys(M.DRAWBACKS)]); });
+      if (!M.fitTo(d, want, any(['hp', 'attacks', 'even', undefined]))) no++; else ok(M.sound(d) && M.points(d) === want && M.steps(want) === i % 5, T, 'fitTo made a wrong card: ' + JSON.stringify(d)); }
+    ok(no < N * .02, T, `fitTo gave up on ${no} of ${N}`);
+    const f = (hp, a, b, lean, w) => { const d = M.blank(); d.hp = hp; d.attacks[0].dmg = a; d.attacks[1].dmg = b; M.fitTo(d, w || 24, lean); return d; };
+    let d = f(150, 20, 50, 'hp'); ok(d.hp === 150 && d.attacks[1].dmg <= 60, T, 'high HP with small attacks did not stay that'); d = f(60, 40, 120, 'attacks'); ok(d.hp <= 90 && d.attacks[1].dmg === 120, T, 'a big attack did not stay big'); d = f(120, 40, 120, 'even'); ok(d.hp >= 80 && d.attacks[0].dmg < d.attacks[1].dmg, T, 'an even card is not even');
+    ok(M.nameWrong('Zeus') && M.nameWrong('') && M.nameWrong('<b>') && !M.nameWrong('Goth Baddie') && !M.attackWrong('') && M.attackWrong('x'.repeat(25)), T, 'the check of names');
+    ok(sql.includes('function public.card_order(') && !/random boolean not null default true/.test(sql), T, 'random cards are switched on'); }
   // the icon maker's pictures: four marks after the icon, short enough for the engine on any icon, also as the challenger's
   { const four = '\u{E0130}\u{E01EF}\u{E0155}\u{E0180}', all = M.iconList().map(i => M.iconOf({ icon: M.skinned(i, 5), tint: 6, hair: 3, accent: 2 }, four)); ok(all.every(i => i.endsWith(four) && !/[\u{E0101}-\u{E012C}]/u.test(i) && i.length + 2 <= 24), T, 'an icon with a picture of its own is too long');
     const d = M.build(Object.assign(M.blank(), { icon: '🦁', name: 'Leo' }), { cls: 'brute', costs: [[8, 4], [18, 9]], pic: four, id: 'm900000077r1' }); d.attacks[0].name = 'A'; d.attacks[1].name = 'B'; ok(E.cleanCard(d) && E.cleanCard(d).icon === '🦁' + four, T, 'the engine refuses a card with a picture of its own'); }
