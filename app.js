@@ -266,6 +266,8 @@
     if (s) { if (!s.disabled) { const fn = sheetH[+s.dataset.s]; if (fn) fn(e); } return; }
     const ov = e.target.closest('[data-ov]');
     if (ov) { overlayClick(ov.dataset.ov); return; }
+    const mug = e.target.closest('.who .bmugs[data-bu]'); // a drink beside a name at the top of a game
+    if (mug) { mugSheet(mug.dataset.bu); return; }
     const el = e.target.closest('[data-h]');
     if (el && !el.disabled) { const fn = handlers[+el.dataset.h]; if (fn) fn(e); }
   });
@@ -4679,7 +4681,7 @@
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders, new Arcade high scores${mintOk() ? ' and new cards' : ''} show here.</p>
       <p>The latest 200 messages stay up. Reply to a message and it becomes a thread: tap its replies to open it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
       <p>To find a duel, tap <b>Find a Match</b> under Play on the Games tab. It throws down thy gauntlet here for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
-      <p><b>Buy the Tavern a round</b> from the menu: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
+      <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       ${mintOk() ? '<p><b>Mint a Card</b> goes to the Mint, in the back room: from 🪙 10 you can have a character of your own made into a card. When one joins the Motley Deck it shows in the chat. Tap it to see it.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
@@ -5003,10 +5005,11 @@
 
   // ---------- the beer menu: 52 on tap ----------
   // One menu for every way in: ordering for yourself, buying someone a round, browsing from the Tavern, or
-  // picking your favorite. Four tabs, one per suit, 13 beers each, shown as mugs. Tapping a mug only picks it;
+  // picking your favorite. One long list in four sections, one per suit, 13 beers each. The tabs stay on top and
+  // scroll to a section, and light up as you scroll past one (Dec 29). Tapping a mug only picks it;
   // the button at the bottom pours it (1 coin) or saves it as your favorite, so a stray tap never spends a coin.
   // o: { uid, name, fav (picking a favorite), pick (a beer to start on) }
-  const bm = { o: null, pick: null, suit: 'C' };
+  const bm = { o: null, pick: null, suit: 'S', to: 0 };
   function beerBar(uid, name) { beerMenu({ uid, name }); } // the old way in
   // what a draught is for, at the top of the menu (Dec 29): just for fun, and gone in 30 minutes. The mugs are the drink on the menu.
   function beerWhy(id) {
@@ -5025,28 +5028,25 @@
     const bar = cosmic() ? 'space' : 'tavern';
     const SECT = barSuits(bar), onTap = bar === 'space' ? SB.SPACE_DRINKS : BEERS;
     bm.o = o; bm.bar = bar; bm.pick = [o.pick, usual].find(x => x && barOf(x) === bar) || null;
-    bm.suit = bm.pick ? beerOf(bm.pick).suit : (SECT.find(s => s.suit === bm.suit) ? bm.suit : 'C');
+    bm.suit = SECT[0].suit; // the menu opens at the top, on the first section
     const sym = s => E.SUIT_SYM[s];
     const head = o.house ? houseHead(o.house) : o.fav ? bar === 'space' ? 'Pick your favorite. It shows on your profile and sits first on the menu.' : 'Pick thy favorite. It shows on your profile and sits first on the menu.'
       : o.round ? `A round for you and ${esc(o.name)}: the same pour for both. 🪙 2, and the game log says who bought it.`
       : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : '')
       : `A round for ${esc(o.name)}. 🪙 1, and ${barTxt('the Tavern')} sees who bought it.`;
-    const usualRow = !o.fav && usual && barOf(usual) === bar ? `<button class="bmusual" ${son(() => bmPick(usual, true))}>${mugHtml(usual, 1, 34)}<span><small>${me ? 'Your usual' : 'Their usual'}</small><b>${esc(beerName(usual))}</b></span></button>` : '';
     const tile = b => `<button class="btile${b.id === bm.pick ? ' on' : ''}" data-b="${b.id}" data-suit="${b.suit}" ${son(() => bmPick(b.id))}>
         <span class="brank s${b.suit}">${b.rank}${sym(b.suit)}</span>${b.id === usual ? '<span class="bfav">★</span>' : ''}${mugHtml(b.id, 1, 40)}<span class="btn2">${esc(b.name)}</span></button>`;
     openSheet(`<div class="bmenu${bar === 'space' ? ' bmspace' : ''}">
       <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Space Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
       ${o.fav ? '' : beerWhy(their || 'ipa')}
       ${head ? `<p class="bmsub">${head}</p>` : ''}
-      ${me && !o.fav && !o.round && !o.house ? houseBtn() : ''}
-      <div id="bmusual">${usualRow}</div>
       <div class="bmtabs">${SECT.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
-      <p class="bmcat">${esc(SECT.find(s => s.suit === bm.suit).name)}</p>
-      <div class="bgrid" data-suit="${bm.suit}">${onTap.map(tile).join('')}</div>
+      ${SECT.map(s => `<p class="bmcat" data-suit="${s.suit}">${esc(s.name)}</p><div class="bgrid">${onTap.filter(b => b.suit === s.suit).map(tile).join('')}</div>`).join('')}
       <div class="bmfoot"><div id="bmsel" class="bmsel"></div>
         <div class="bmbtns"><button class="btn ghost" ${son(() => (o.back || tavBack)())}>${o.back ? 'Back' : 'Not now'}</button><button id="bmgo" class="btn" ${son(bmGo)}></button></div>
         <div id="ferr" class="ferr"></div></div></div>`);
     bmFoot();
+    const pan = document.querySelector('#sheet .sheet-panel'); pan.scrollTop = 0; pan.onscroll = bmSpy;
     const mtok = sheetTok;
     if (!o.fav || !shop.w) loadWallet(true).then(w => { document.querySelectorAll('.bmcoins').forEach(el => { el.textContent = num(w.coins); }); }, () => { });
     beerLoad(true);
@@ -5055,10 +5055,9 @@
       const tok = sheetTok; tav.crestAsk.add(o.uid);
       ACCT.crests([o.uid]).then(ps => {
         ps.forEach(p => { tav.crest[p.id] = p; });
-        const f = barSeen(favOf(o.uid)), box = $('#bmusual');
-        if (tok !== sheetTok || !f || !box || barOf(f) !== bar || !canOrder(f)) return;
-        box.innerHTML = `<button class="bmusual" ${son(() => bmPick(f, true))}>${mugHtml(f, 1, 34)}<span><small>Their usual</small><b>${esc(beerName(f))}</b></span></button>`;
-        const t = document.querySelector(`.btile[data-b="${f}"]`); if (t) t.insertAdjacentHTML('afterbegin', '<span class="bfav">★</span>');
+        const f = barSeen(favOf(o.uid));
+        if (tok !== sheetTok || !f || barOf(f) !== bar || !canOrder(f)) return;
+        const t = document.querySelector(`.btile[data-b="${f}"]`); if (t) { t.insertAdjacentHTML('afterbegin', '<span class="bfav">★</span>'); if (!bm.pick) bmPick(f); }
       }, () => { });
     }
   }
@@ -5069,7 +5068,6 @@
     openSheet(`<div class="bmenu cocoa">
       <div class="bmhead"><h3>🎄 Holiday Cheer</h3><span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span></div>
       <p class="bmsub">${head}</p>
-      ${me && !o.round && !o.house ? houseBtn() : ''}
       <div class="bgrid all">${COCOAS.map(b => `<button class="btile${b.id === bm.pick ? ' on' : ''}" data-b="${b.id}" ${son(() => bmPick(b.id))}><span class="brank">${b.rank}</span>${mugHtml(b.id, 1, 38)}<span class="btn2">${esc(b.name)}</span></button>`).join('')}</div>
       <div class="bmfoot"><div id="bmsel" class="bmsel"></div>
         <div class="bmbtns"><button class="btn ghost" ${son(tavBack)}>Not now</button><button id="bmgo" class="btn" ${son(bmGo)}></button></div>
@@ -5078,18 +5076,27 @@
     loadWallet(true).then(w => document.querySelectorAll('.bmcoins').forEach(el => { el.textContent = num(w.coins); }), () => { });
     beerLoad(true);
   }
+  // a tab: scroll to its section
   function bmSuit(s) {
-    bm.suit = s;
-    const g = document.querySelector('.bgrid'); if (g) g.dataset.suit = s;
-    document.querySelectorAll('.bmtab').forEach(t => t.classList.toggle('on', t.dataset.suit === s));
-    const c = document.querySelector('.bmcat'); if (c) c.textContent = barSuits(bm.bar).find(x => x.suit === s).name;
+    const pan = document.querySelector('#sheet .sheet-panel'), c = document.querySelector(`.bmcat[data-suit="${s}"]`), tabs = document.querySelector('.bmtabs');
+    if (!c || !tabs) return;
+    bmTab(s); bm.to = Date.now() + 700; // the tab tapped stays lit while the list scrolls to it
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    pan.scrollTo({ top: pan.scrollTop + c.getBoundingClientRect().top - pan.getBoundingClientRect().top - tabs.offsetHeight, behavior: still ? 'auto' : 'smooth' });
   }
-  function bmPick(id, jump) {
+  function bmTab(s) { bm.suit = s; document.querySelectorAll('.bmtab').forEach(t => t.classList.toggle('on', t.dataset.suit === s)); }
+  // scrolling by hand: light the tab of the section at the top, or the last one at the very end
+  function bmSpy() {
+    const tabs = document.querySelector('.bmtabs'), cats = [...document.querySelectorAll('.bmcat[data-suit]')];
+    if (!tabs || !cats.length || Date.now() < bm.to) return;
+    const pan = document.querySelector('#sheet .sheet-panel'), y = tabs.getBoundingClientRect().bottom + 40;
+    const at = pan.scrollTop + pan.clientHeight >= pan.scrollHeight - 4 && pan.scrollTop > 4 ? cats[cats.length - 1] : cats.filter(c => c.getBoundingClientRect().top <= y).pop() || cats[0];
+    if (at.dataset.suit !== bm.suit) bmTab(at.dataset.suit);
+  }
+  function bmPick(id) {
     bm.pick = id;
-    if (jump) bmSuit(beerOf(id).suit);
     document.querySelectorAll('.btile').forEach(t => t.classList.toggle('on', t.dataset.b === id));
     bmFoot();
-    if (jump) { const t = document.querySelector(`.btile[data-b="${id}"]`); if (t) t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   }
   // the bottom of the menu: the beer picked, its line, and the one button
   function bmFoot() {
@@ -5176,6 +5183,18 @@
       beers.buying = false; if (btn) btn.disabled = false;
       const f = $('#ferr'); if (f) f.textContent = e.message; else toast(e.message);
     });
+  }
+  // a mug tapped at the top of a game (Dec 29): what it is, how long it lasts, and that it is just for fun
+  function mugSheet(uid) {
+    const held = beerHeld(uid), v = app.view, u = v && v.meta && v.meta.uids, me = uid === ACCT.uid();
+    if (!held.length) return showProfile(uid);
+    const k = u ? u.indexOf(uid) : -1, name = me ? ACCT.profile.username : k >= 0 && v.players[k] ? v.players[k].name : 'Someone';
+    openSheet(`<div class="mugsheet"><h3>${me ? 'In your hand' + (held.length > 1 ? 's' : '') : `${esc(name)} is ${held.length > 1 ? 'double fisting' : 'having a drink'}`}</h3>
+      ${held.map(b => { const m = beerMins(b); return `<div class="bmsel">${mugHtml(b.beer, beerLevel(b), 48)}<span><b>${esc(beerName(b.beer))}</b><small>About ${m} minute${m === 1 ? '' : 's'} left</small></span></div>`; }).join('')}
+      <p>Just for fun. It doesn’t change the game.</p>
+      ${held.length < 2 && signedIn() ? `<button class="btn" ${son(() => beerMenu({ uid, name }))}>${me ? 'Pour another' : `Buy ${esc(name)} another`} <small>🪙 1</small></button>` : ''}
+      ${me ? '' : `<button class="btn alt" ${son(() => showProfile(uid))}>See profile</button>`}
+      <button class="btn ghost" ${son(closeSheet)}>Back to the game</button></div>`);
   }
   // Two at once at most: asking for a third gets this, not the menu
   function beerFull(uid, name) {
