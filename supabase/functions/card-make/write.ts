@@ -6,6 +6,11 @@ import { type Read, readCard } from '../card-check/read.ts';
 export const WRITES = 'claude-sonnet-5-6', READS = 'claude-haiku-5-5';
 // deno-lint-ignore no-explicit-any
 export type Any = any;
+// Abilities are special: about 1 card in 4 gets one (Ruston, Dec 29). The dice decide, not the AI, which gave one to nearly everybody. A player who asks for one in so many
+// words gets it: the AI has to quote them (power_asked), and quoted() checks that they wrote it. A change never adds one unasked, or takes one away unasked.
+export const POWERS_IN = 4;
+const bare = (x: string) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const quoted = (q: string, ...wrote: (string | null)[]) => bare(q).split(' ').length >= 2 && wrote.some(w => ` ${bare(w || '')} `.includes(` ${bare(q)} `));
 export type Job = { brief: { name: string; about: string; attack1: string; attack2: string; ideas: string }; extra: number; tweak: string | null; said: string | null; was: { draft: Any; pic?: Any } | null };
 export type Made = { draft: Any; ai: { state: string; why: string[]; note: string; icon: boolean }; say: string };
 
@@ -27,13 +32,14 @@ export function shape(MT: Any) {
   const attack = (what: string) => ({ type: 'object', additionalProperties: false, required: ['name', 'damage', 'effect', 'drawback'], description: what, properties: {
     name: { type: 'string' }, damage: { type: 'integer', description: '10 to 120 in tens. 0 only for an effect that says it does no damage of its own' },
     effect: { type: 'string', enum: ['none', ...Object.keys(MT.EFFECTS)] }, drawback: { type: 'string', enum: ['none', ...Object.keys(MT.DRAWBACKS)] } } });
-  return { type: 'object', additionalProperties: false, required: ['wishes', 'icon', 'skin', 'main_color', 'hair_color', 'accent_color', 'icon_change', 'hp', 'retreat', 'power', 'power_name', 'attack1', 'attack2', 'strength', 'class', 'say'], properties: {
+  return { type: 'object', additionalProperties: false, required: ['wishes', 'icon', 'skin', 'main_color', 'hair_color', 'accent_color', 'icon_change', 'hp', 'retreat', 'power_asked', 'power', 'power_name', 'attack1', 'attack2', 'strength', 'class', 'say'], properties: {
     wishes: { type: 'array', items: { type: 'string' }, description: 'First list every single thing the player asked for, a few words each. Everything after this has to honor the list' },
     icon: { type: 'string', description: 'One icon from the list, exactly as it stands there' },
     skin: { type: 'integer', enum: [0, 1, 2, 3, 4, 5], description: 'Skin tone of a person or hand: 0 yellow, 1 light to 5 dark. 0 for anything else' },
     main_color: color, hair_color: color, accent_color: color,
     icon_change: { type: 'string', description: 'What an artist adds to or changes on the icon, or empty for nothing' },
     hp: { type: 'integer' }, retreat: { type: 'integer', enum: [0, 1, 2, 3] },
+    power_asked: { type: 'string', description: 'The player\'s own words, copied letter for letter, that ask for an ability. Empty when they did not ask for one, which is most of the time' },
     power: { type: 'string', enum: ['none', ...Object.keys(MT.POWERS)] }, power_name: { type: 'string', description: 'What its power is called. Empty without one' },
     attack1: attack('The quick, smaller attack'), attack2: attack('The big one'),
     strength: { type: 'string', enum: ['hp', 'attacks', 'even'], description: 'Where this card is strong. The game uses it to round the numbers' },
@@ -43,7 +49,7 @@ export function shape(MT: Any) {
 const plain = (s: string) => String(s || '').replace(/\ufe0f|[\u{1F3FB}-\u{1F3FF}]/gu, '').trim();
 const cap = (s: string, n: number) => s.length <= n ? s : s.slice(0, n + 1).replace(/\s+\S*$/, '').slice(0, n);
 
-export function ask(MT: Any, job: Job, pool: string[], trouble: string): string {
+export function ask(MT: Any, job: Job, pool: string[], trouble: string, lucky = false): string {
   const L = (o: Any) => Object.keys(o).map(k => `${k} (${o[k][1]}): ${o[k][2]}${o[k][4] && o !== MT.DRAWBACKS ? '. NO DAMAGE of its own' : ''}`).join('\n');
   const b = job.brief, want = MT.FREE + MT.STEP * job.extra, was = job.was && job.was.draft;
   const wrote = { name: b.name, who_it_is: b.about || '(nothing)', first_attack: b.attack1 || '(you name it)', second_attack: b.attack2 || '(you name it)', ideas: b.ideas || '(none: up to you)' };
@@ -58,7 +64,8 @@ Change what that asks for and what has to give way for it. Everything else stays
 ` : ''}
 The card's power. Points: every 10 HP is 1. Every 10 damage is 1. Retreat 0 costs 3, 1 costs 2, 2 costs 1, 3 costs 0. A power and an effect cost the number behind them, a drawback gives its number back. All of it together should come to ${want}.
 HP goes from ${MT.HP.min} (paper) over 90 (normal) to ${MT.HP.max} (a giant). Damage goes up to ${MT.DMG.max}; a quick attack usually does 10 to 40, a big one 50 to 90. Retreat is how many cards it costs to leave the fight: 0 is nimble, 3 is stuck.
-Most cards are best plain. Use a power or an effect when the player describes something like it, or when it is the very thing the character is known for. A drawback only when the player asks for one or it fits the character perfectly.
+An ability (power) is special, and few cards have one. ${was && was.power ? 'This card has one: keep it, unless they want it gone.' : lucky ? 'This card is one of the lucky few: give it the power that says most about the character.' : `This card gets none: power is "none", and its strength goes into HP and attacks. The one exception is a player who asks, in their own words, for something the card does all by itself, outside its attacks ("he heals a bit every turn", "she comes back from the dead"). Then copy those words into power_asked. Who the character is, what they are like, or what an attack should do is not asking for a power.`}
+Most attacks are best plain too. Use an effect when the player describes something like it, or when it is the very thing the character is known for. A drawback only when the player asks for one or it fits the character perfectly.
 
 Powers:
 ${L(MT.POWERS)}
@@ -77,19 +84,20 @@ Colors: 0 keeps a part as it is. 1 red, 2 orange, 3 yellow, 4 green, 5 teal, 6 b
 }
 
 // wrong: what the database has against a draft (order_wrong), or null. more: is there money for another try?
-export async function writeCard(MT: Any, job: Job, key: string, wrong: (d: Any) => Promise<string | null>, go: typeof fetch = fetch, more: () => Promise<boolean> = () => Promise.resolve(true), tries = 3): Promise<Made | { error: string }> {
+export async function writeCard(MT: Any, job: Job, key: string, wrong: (d: Any) => Promise<string | null>, go: typeof fetch = fetch, more: () => Promise<boolean> = () => Promise.resolve(true), tries = 3, rng: () => number = Math.random): Promise<Made | { error: string }> {
   const pool = new Map<string, string>(MT.iconList().map((i: string) => [plain(i), i])), b = job.brief, was = job.was && job.was.draft, want = MT.FREE + MT.STEP * job.extra;
   const fine = (s: string) => MT.tidy(String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/\s*\u2014\s*/g, ', ').replace(/\u2013/g, '-'));
-  let last = '', best: Made | null = null;
+  let last = '', best: Made | null = null; const lucky = !was && rng() < 1 / POWERS_IN;
   for (let t = 0; t < tries; t++) {
     if (t && !await more()) { last = last || 'The money is used up.'; break; }
-    const r = await claude<Any>({ key, model: WRITES, schema: shape(MT), system: SYSTEM, content: ask(MT, job, [...pool.keys()], last), ms: 60000 }, go);
+    const r = await claude<Any>({ key, model: WRITES, schema: shape(MT), system: SYSTEM, content: ask(MT, job, [...pool.keys()], last, lucky), ms: 60000 }, go);
     if ('error' in r) { if (r.refused || / 40[013]:/.test(r.error)) return best || { error: r.error }; last = ''; if (t === tries - 1) return best || { error: r.error }; continue; }
     const a = r.ok, icon = pool.get(plain(a.icon)); if (!icon) { last = 'That icon is not on the list.'; continue; }
     const pick = (v: string) => v && v !== 'none' ? v : null, at = (x: Any, mine: string) => ({ name: mine || fine(x?.name), dmg: x?.damage, effect: pick(x?.effect), drawback: pick(x?.drawback) });
     const d = { ...MT.blank(), name: b.name, icon: MT.skinned(icon, a.skin), tint: a.main_color, hair: a.hair_color, accent: a.accent_color, art: fine(a.icon_change), hp: a.hp, retreat: a.retreat, power: pick(a.power), powerName: '',
       wish: a.class && a.class !== 'any' ? a.class : null, attacks: [at(a.attack1, was ? '' : b.attack1), at(a.attack2, was ? '' : b.attack2)] };
     if (d.art.length > MT.ART) { last = `icon_change is ${d.art.length} letters long.`; continue; }
+    if (d.power && !lucky && !(was && was.power) && !quoted(a.power_asked, b.about, b.ideas, job.tweak, job.said)) d.power = null; // before the numbers are rounded, so its points go to HP and damage
     if (!MT.fitTo(d, want, a.strength)) { last = `The numbers don't come to ${want} points.`; continue; }
     if (d.power) d.powerName = fine(a.power_name) || MT.POWERS[d.power][0];
     const miss = MT.missing(d); if (miss) { last = miss[1]; continue; }
