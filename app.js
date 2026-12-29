@@ -956,9 +956,12 @@
       <button class="opt duelopt" ${son(duelThrowSheet)}><b><img class="gico" src="emoji/beer/gauntlet.webp?v=${VER}" alt=""> Find a Match</b><small>Throw down your gauntlet in the tavern and find a challenger</small></button>
       <button class="opt duelopt" ${son(showPickPlayer)}><b>⚔️ Challenge a friend</b><small>Pick someone by name. They answer from their Games tab.</small></button>
       <button class="opt duelopt" ${son(() => showPlay('host'))}><b>🔗 Invite a friend</b><small>Get a link to text someone who isn't playing yet</small></button>
+      ${pokerOn() ? `<button class="opt duelopt" id="playpok" ${son(pokerFromPlay)}>${pokerOpt()}</button>` : ''}
       <button class="opt duelopt" ${son(() => showPlay('cpu'))}><b>🤖 Practice vs computer</b><small>Try a team or a card on your own</small></button>
       <p class="duelmore"><button class="link" ${son(() => showPlay('join'))}>Join with a room code</button> · <button class="link" ${son(() => showPlay('local'))}>Two players, one device</button></p>
       <button class="btn ghost" ${son(closeSheet)}>Cancel</button>`);
+    const tok = sheetTok; if (pokerOn()) loadPoker(); // opened before the wallet arrived, which says what is open to you: drawn again once it has
+    else if (CR && !shop.w) loadWallet().then(() => { if (sheetTok === tok && pokerOn()) showNewDuel(); }, () => { });
   }
   // ---------- find a player ----------
   // Search every account by name, not only those on the leaderboard or in the Tavern. Before anything is typed it lists
@@ -4756,7 +4759,7 @@
     const i = $('#tavin'); if (i) { CK.wire(i, { key: 'tav', send: tavernPost, keydown: atKey, input: () => { tavTyping(i); atLook(); } }); i.onclick = atLook; i.onfocus = tavFollow; i.onblur = () => { atClose(); setTimeout(tavFollow, 50); }; }
     // tapping a name keeps the keyboard up (chat.js does the same for Send)
     const ap = $('#tavat'); if (ap) { atClose(); ap.onmousedown = e => e.preventDefault(); ap.onclick = e => { const b = e.target.closest('[data-k]'); if (b) atPick(+b.dataset.k); }; }
-    if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { }).then(() => { if (pokerOn()) { duelPaint(); loadPoker(true); } });
+    if (signedIn() && CR) loadWallet().then(w => document.querySelectorAll('.tavcoinn').forEach(el => { el.textContent = num(w.coins); }), () => { }).then(() => duelPaint());
     beerLoad();
   }
   // On the page the room fills the screen: a bar at the top (Home, the name, who's here), the chat in the middle,
@@ -5399,22 +5402,21 @@
     put('.gclock', gauntClock(d)); put('.gsay', gauntSay(d)); put('.gnote', gauntNote(d));
   }
   setInterval(gauntTick, 1000);
-  // the Tavern's buttons (Ruston, Dec 23): the poker table on top, and under it, side by side and just as tall, a draught and the Arcade
-  // Four of them go two by two, so that the Mint (Ruston, Dec 28) takes no room from the chat: the poker button is a small one then
+  // the Tavern's three buttons: a draught, the Arcade and the Mint (Ruston, Dec 29). The poker tables are in the Play menu, on the Games tab.
+  // The Mint leaves the row for anyone it is not open to, and the ones left share the room.
   function tavActs(reg) {
-    const b = (cls, pic, l, go, sub) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}${sub ? `<small>${sub}</small>` : ''}</span></button>`, img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`;
-    const mint = mintOk(), four = mint && arcadeOk() && pokerOn(), l = prm.list || [], mine = l.find(t => t.mine), open = l.filter(t => chairsLeft(t) > 0).length;
-    // Phones: one row of small tiles, an icon over one word, so the chat gets the room (Ruston, Dec 29). A gold dot says there is something to see: an open
-    // table or your chair at one, a card being made or finished. The words for it are on the page behind the tile, and read out here.
+    const img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`, mint = mintOk(), hammer = '<i class="tavico" aria-hidden="true">⚒️</i>';
+    // Phones: one row of small tiles, an icon over its words, so the chat gets the room (Ruston, Dec 29). A gold dot says there is something to see:
+    // a card being made or finished. The words for it are on the page behind the tile, and read out here.
     if (!desk()) {
-      const tile = (cls, pic, word, say, go, news) => `<button class="tavact ${cls}" aria-label="${esc(say + (news ? '. ' + news : ''))}" ${reg(go)}><span class="tpic">${pic}${news ? '<i class="tnew"></i>' : ''}</span><b>${word}</b></button>`, done = mint ? myMade().length : 0;
-      const row = [pokerOn() && tile('poker', img('coin-stack'), 'Poker', mine ? 'Back to your poker table' : 'Play Poker', () => mine ? goPoker(mine.id) : showPoker(), mine ? 'You have a chair' : open ? `${open} open table${open === 1 ? '' : 's'}` : ''),
-        tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), cosmic() || cocoaTime() ? 'Drinks' : 'Draughts', pour('Buy a Draught'), () => beerMenu()),
-        arcadeOk() && tile('arcade', img('arcade-cabinet'), 'Arcade', 'Visit the Arcade', tavArcade),
-        mint && tile('mintb', '<i class="tavico" aria-hidden="true">⚒️</i>', 'Mint', 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : done || mdot.news ? 'There is news about your card' : '')].filter(Boolean);
+      const tile = (cls, pic, say, go, news) => `<button class="tavact ${cls}" aria-label="${esc(say + (news ? '. ' + news : ''))}" ${reg(go)}><span class="tpic">${pic}${news ? '<i class="tnew"></i>' : ''}</span><b>${say}</b></button>`, done = mint ? myMade().length : 0;
+      const row = [tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), cosmic() || cocoaTime() ? 'Buy a Drink' : 'Buy a Draught', () => beerMenu()),
+        arcadeOk() && tile('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade),
+        mint && tile('mintb', hammer, 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : done || mdot.news ? 'There is news about your card' : '')].filter(Boolean);
       return `<div class="tavacts tiles" style="--n:${row.length}">${row.join('')}</div>`;
     }
-    return `<div class="tavacts">${four ? b('poker', img('coin-stack'), mine ? 'Back to your table' : 'Play Poker', () => mine ? goPoker(mine.id) : showPoker(), !mine && open ? `${open} open table${open === 1 ? '' : 's'}` : '') : pokerRow(reg)}${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', img('arcade-cabinet'), 'Visit the Arcade', tavArcade) : ''}${mint ? b('mintb', '<i class="tavico" aria-hidden="true">⚒️</i>', 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : '') : ''}</div>`;
+    const b = (cls, pic, l, go, sub) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    return `<div class="tavacts">${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade) : ''}${mint ? b('mintb', hammer, 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : '') : ''}</div>`;
   }
   // the strip above the Tavern chat: the buttons, my gauntlet while it is down, then everyone else's. A gauntlet is thrown from
   // the Games tab, Find a Match (the Tavern's own button for it came out Dec 23)
@@ -5439,7 +5441,7 @@
     return tavActs(reg) + (desk() && !tav.sheet ? patRow(reg) : '') + h + own;
   }
   // ---------- the poker room (Dec 21, 2026): Motley Poker tables ----------
-  // Shown to players the feature 'motley_poker' is open to (featOk): everyone, unless it is closed in the database. A row in the Tavern opens the
+  // Shown to players the feature 'motley_poker' is open to (featOk): everyone, unless it is closed in the database. The Play menu opens the
   // room: the open tables, who is at them, an empty chair to take or a table to watch, and opening one of your own, where you
   // choose how many chairs it has and whether Tavern Regulars may sit there. The table is its own page, /poker/.
   const POKER = 'motley_poker', prm = { list: null, at: 0, busy: false, size: 4, regs: true, err: '' };
@@ -5447,16 +5449,16 @@
   function loadPoker(force) {
     if (!pokerOn() || prm.busy || (!force && Date.now() - prm.at < 4000)) return;
     prm.busy = true; prm.at = Date.now();
-    ACCT.pokerList().then(l => { prm.list = l; prm.err = ''; }, e => { prm.err = e.message; }).then(() => { prm.busy = false; duelPaint(); const r = $('#pokroom'); if (r) { const h = pokerTables(); if (r.dataset.sig !== prm.sig) { r.innerHTML = h; r.dataset.sig = prm.sig; } } });
+    ACCT.pokerList().then(l => { prm.list = l; prm.err = ''; }, e => { prm.err = e.message; }).then(() => { prm.busy = false; const o = $('#playpok'); if (o) o.innerHTML = pokerOpt(); const r = $('#pokroom'); if (r) { const h = pokerTables(); if (r.dataset.sig !== prm.sig) { r.innerHTML = h; r.dataset.sig = prm.sig; } } });
   }
-  setInterval(() => { if (pokerOn() && document.visibilityState !== 'hidden' && (inRoom() || (app.page === 'tavern' && !app.mode && Date.now() - prm.at > 20000))) loadPoker(); }, 5000);
+  setInterval(() => { if (pokerOn() && document.visibilityState !== 'hidden' && sheetOpen() && (inRoom() || ($('#playpok') && Date.now() - prm.at > 20000))) loadPoker(); }, 5000);
   const chairsLeft = t => t.size - t.seats.filter(s => s.seat != null).length, regIn = t => t.seats.some(s => s.regular);
-  function pokerRow(reg) {
-    if (!pokerOn()) return '';
-    const l = prm.list || [], mine = l.find(t => t.mine), open = l.filter(t => chairsLeft(t) > 0).length;
-    const say = mine ? 'You have a chair. Tap to go back to it' : !l.length ? 'Last one standing takes the pot' : `${l.length} table${l.length === 1 ? '' : 's'}${open ? ` · ${open} with an empty chair` : ''}`;
-    return `<button class="pokbtn ${mine ? 'mine' : ''}" ${reg(() => mine ? goPoker(mine.id) : showPoker())}><img class="pcoins" src="emoji/coin-stack.webp?v=${VER}" alt=""><span>${mine ? 'Back to your poker table' : 'Open a Poker Table'}<small>${say}</small></span></button>`;
+  // the poker tables' place in the Play menu (Ruston, Dec 29; in the Tavern before that). It fills in the tables once the list arrives (loadPoker)
+  function pokerOpt() {
+    const l = prm.list || [], open = l.filter(t => chairsLeft(t) > 0).length, mine = l.some(t => t.mine);
+    return `<b><img class="gico" src="emoji/coin-stack.webp?v=${VER}" alt=""> ${mine ? 'Back to your poker table' : 'Open a Poker Table'}</b><small>${mine ? 'You have a chair' : `Play live with up to 3 other players${open ? `. ${open} table${open === 1 ? ' has' : 's have'} an empty chair` : ''}`}</small>`;
   }
+  function pokerFromPlay() { const mine = (prm.list || []).find(t => t.mine); if (mine) goPoker(mine.id); else showPoker(); }
   function goPoker(id, sit) {
     if (app.mode === 'cloud' && (cloud.saving || cloud.dirty)) toast('Saving your move…');
     try { sessionStorage.setItem('pkm-poker-look', JSON.stringify([curCards(), curFelt()])); } catch (e) { }
@@ -5474,7 +5476,7 @@
   }
   function showPoker() {
     openSheet(`<h3>♠ The poker room</h3><p>Two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most.</p>
-      <div id="pokroom">${pokerTables()}</div><button class="btn" ${son(pokerNew)}>Open a table</button><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+      <div id="pokroom">${pokerTables()}</div><button class="btn" ${son(pokerNew)}>Open a table</button><button class="btn ghost" ${son(showNewDuel)}>Back</button>`);
     const r = $('#pokroom'); r.dataset.sig = prm.sig; r.onclick = e => { const t = e.target.closest('[data-p]'); if (t && pokerH[+t.dataset.p]) { e.stopPropagation(); pokerH[+t.dataset.p](); } }; loadPoker(true);
   }
   function pokerNew() {
@@ -5489,7 +5491,7 @@
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
   function duelSig() {
     const me = ACCT.uid();
-    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams, d.deck]), pokerOn() && (prm.list || []).map(t => [t.id, t.mine, chairsLeft(t)]), mintOk() && [!!elves.on, myMade().length, mdot.news]]);
+    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams, d.deck]), mintOk() && [!!elves.on, myMade().length, mdot.news]]);
   }
   function duelPaint(force) {
     const box = $('#duelbox'), sig = duelSig();
@@ -7767,7 +7769,7 @@
     const line = ([icon, txt]) => `<div class="nline"><span>${icon}</span><div>${txt}</div></div>`, done = () => newsRead(NEWS[1].id);
     openSheet(`<div class="detail news"><h3>What's new in Motley52</h3>${[
       ['🃏', '<b>Poker hands count.</b> Attach one to a Player and its attacks hit harder. Or, once per turn, trade one from your hand for new cards. Every hand is listed in Game Info, on the Games tab.'],
-      ['🪙', '<b>The poker room is open.</b> Motley Poker is a new way to play for 2 to 4 players: two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most. Tap Open a Poker Table in the Tavern.'],
+      ['🪙', '<b>The poker room is open.</b> Motley Poker is a new way to play for 2 to 4 players: two Players each, a pot in the middle, and the last one standing takes it. A hand costs 5 coins at most. Tap Play on the Games tab, then Open a Poker Table.'],
       ['⚖️', '<b>Players are better balanced.</b> Matchups should be closer now. Check your favorites before your next duel.'],
       ['🏆', "<b>Two leaderboards.</b> Ranks now has one for the month and one for the year. The year's top three win trophies, and from January each month's top player wins one too."],
     ].map(line).join('')}
