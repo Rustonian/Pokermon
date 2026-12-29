@@ -1066,8 +1066,6 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .yhead small { color: var(--dim); font-size: 13px; }
 .gear { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); font-size: 18px; cursor: pointer; }
 .youtab .stchips { justify-content: flex-start; margin-top: 12px; }
-.ybtns { margin-top: 12px; }
-.ybtns .btn { margin-top: 0; font-size: 14px; padding: 12px 8px; }
 .ybody { text-align: left; }
 .ybody p.step, .youtab .yshelf p.step { margin: 16px 0 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
 
@@ -1384,7 +1382,6 @@ html.desk #app:has(.tavroom) { max-width: 1280px; margin: 0 auto; padding: 0 28p
 .desk .yleft .yhead { flex-wrap: wrap; }
 .desk .yleft .yhead h2 { font-size: 26px; white-space: nowrap; }
 .desk .yleft .ysets { width: 100%; margin-top: 10px; }
-.desk .yleft .ybtns { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .desk .yright .pstats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .desk .yright .bdgs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .desk .pc.big { padding-top: 8px; }
@@ -2346,7 +2343,9 @@ html:not(.desk) .tavtop { padding-top: calc(26px + env(safe-area-inset-top)); }
 
 /* the You page without tabs (Dec 23): the crest is a button, and Friends opens a view of its own */
 .ycrest { flex: none; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; border-radius: 12px; touch-action: manipulation; } .ycrest:active { transform: scale(.95); }
-.youtab .yfriends { margin-top: 10px; } .frback { display: block; padding: 10px 0; text-align: left; } .frttl { margin: 2px 0 12px; text-align: left; font-family: var(--display); font-size: 24px; }
+.subtabs.ytabs { margin: 14px 0 4px; } .ytabs .opt { min-height: 44px; font-size: 14px; } .ytabs .frdot { position: absolute; top: -7px; right: -3px; }
+.crsave { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; } .crsave .btn { margin-top: 10px; padding-left: 8px; padding-right: 8px; } .crsave svg { vertical-align: -6px; margin-right: 4px; }
+.desk .yright .crpick { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 
 /* the leaderboard's two tabs (Dec 23): the year and the month */
 .rsecs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
