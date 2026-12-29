@@ -2457,3 +2457,6 @@ html:has(.lobby.tavern) body::before { display: none; } /* the Tavern has a look
 [data-felt="sage"] .coinpill, [data-felt="sage"] .coinpill span, html[data-felt="sage"]:not(:has(.lobby.tavern)) .tabbar .tab.on, [data-felt="sage"] .stchip, [data-felt="sage"] .purse b { color: #5e3a04; }
 [data-felt="sage"] .stchip { border-color: #8a5a0a; }
 [data-felt="sage"] .btn.alt, [data-felt="sage"] .patperks { background: #ffffff52; border-color: #2f4a3380; }
+/* the Patrons' Wall beside the fiddle, on phones (Dec 29) */
+.tavtop.solo:has(.tavpat) { grid-template-columns: 94px 1fr 94px; gap: 6px; } .tavtop.solo .tavtopr { gap: 6px; }
+.tavmus.tavpat { opacity: 1; } .tavmus.tavpat.hidden { display: none; }
