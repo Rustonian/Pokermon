@@ -2305,9 +2305,10 @@ html:not(.desk)[data-felt="space"] .tavern .tmsg.mine .ttext { color: #0b0a24; }
 .tro.dk { position: relative; padding: 7px; border-radius: 14px; border: 2px solid transparent; background: #0002; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tro.dk small { display: block; margin-top: 6px; font: 700 12px Inter, sans-serif; text-align: center; color: var(--text); }
 .yshelf .decksh { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 420px; } .yshelf .decksh .tro { min-width: 0; }
-.tro.dk.shut { display: block; border: 2px dashed #ffffff40; padding: 7px 4px; color: var(--text); text-align: center; } .tro.dk.shut .dkpic { position: relative; display: block; } .tro.dk.shut img.emo { filter: grayscale(1); opacity: .45; }
-.tro.dk.shut .dkpic i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 26px; } .tro.dk.shut .dkpic i img.emo { filter: none; opacity: 1; }
-.tro.dk.shut em { display: block; margin-top: 3px; font: 500 11px/1.3 Inter, sans-serif; color: var(--dim); }
+.dkshut { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; min-width: 0; font-family: inherit; font-size: 58px; line-height: 1; border-radius: 14px; background: #0002; cursor: pointer; touch-action: manipulation; border: 2px dashed #ffffff40; padding: 7px 4px; color: var(--text); text-align: center; } .dkshut .dkpic { position: relative; display: block; } .dkshut img.emo { filter: grayscale(1); opacity: .45; }
+.dkshut .dkpic i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 26px; } .dkshut .dkpic i img.emo { filter: none; opacity: 1; }
+.dkshut small { display: block; margin-top: 6px; font: 700 12px Inter, sans-serif; }
+.dkshut em { display: block; margin-top: 3px; font: 500 11px/1.3 Inter, sans-serif; color: var(--dim); }
  .yshelf .decksh img.emo { margin: 0 auto; }
 .pkrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #ffffff1a; }
 .pkrow .pkc { flex: none; width: 122px; display: flex; gap: 3px; } .pkrow b { flex: 1; font-size: 14px; } .pkrow em { flex: none; font: 900 17px Inter, sans-serif; color: var(--gold); }
