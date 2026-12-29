@@ -1097,20 +1097,27 @@ button.favrow { cursor: pointer; touch-action: manipulation; }
 .bmenu .bmhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .bmenu .bmhead h3 { margin: 0; }
 .bmenu .bmsub { margin: 6px 0 10px; color: var(--dim); font-size: 14px; }
+.bmwhy { margin: 8px 0 12px; font-size: 14px; }
+.bmwhy p { margin: 0; }
+.bmwhy p b { color: var(--gold); }
+.bmclock { display: flex; justify-content: space-evenly; margin: 8px 0 6px; text-align: center; }
+.bmclock small { display: block; margin-top: 2px; font-size: 12px; color: var(--dim); }
+.bmwhy .bmtis { text-align: center; font-style: italic; color: var(--dim); }
 .bmusual { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--gold);
   background: var(--tv-0d0906aa, #17100bcc); color: var(--text); text-align: left; font: inherit; cursor: pointer; touch-action: manipulation; }
 .bmusual small { display: block; font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: .6px; font-weight: 800; }
-.bmtabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.bmtabs { position: sticky; top: -17px; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 -16px; padding: 10px 16px 8px; background: var(--tv-170c05, #1b130d); }
+.bmspace .bmtabs { background: #100e30; }
+.bmfoot { z-index: 2; }
+.mugsheet .bmsel { margin: 8px 0; }
+.who .wst .bmugs { padding: 0 8px; margin-right: -8px; }
 .bmtab { padding: 7px 2px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--dim); font: 700 12px Inter, sans-serif; cursor: pointer; touch-action: manipulation; }
 .bmtab b { display: block; font-size: 18px; line-height: 1.1; }
 .bmtab.on { background: var(--tv-0d0906d9, #33261c); color: var(--text); border-color: var(--gold); }
 .bmtab.sD b, .brank.sD, .bmtab.sH b, .brank.sH { color: #e0525e; }
 .bmcat { margin: 10px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--gold); }
 .bgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-bottom: 6px; }
-.bgrid .btile { display: none; }
-.bgrid[data-suit="S"] .btile[data-suit="S"], .bgrid[data-suit="C"] .btile[data-suit="C"],
-.bgrid[data-suit="D"] .btile[data-suit="D"], .bgrid[data-suit="H"] .btile[data-suit="H"] { display: flex; }
-.btile { position: relative; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 12px; border: 1px solid var(--line);
+.btile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 12px; border: 1px solid var(--line);
   background: var(--tv-0d090699, #2c2018); color: var(--text); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font: inherit; }
 .btile.on { border-color: var(--gold); background: #4a3524; box-shadow: 0 0 0 1px var(--gold); }
 .btile .btn2 { font: 700 12px/1.2 Inter, sans-serif; text-align: center; min-height: 29px; }
@@ -1870,7 +1877,6 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)) .beach { display: none; } /* the T
 .desk .dmid > .deckpile.candy i { padding: 6px 10px 7px; border-radius: 10px; }
 
 /* the hot chocolate menu (the Christmas deck's days): all 12 on one screen, three across on a phone, four on a computer */
-.bgrid.all .btile { display: flex; }
 .bmenu.cocoa .bmsub { margin: 2px 0 8px; }
 .bmenu.cocoa .bgrid { gap: 6px; padding-bottom: 2px; }
 .bmenu.cocoa .btile { gap: 1px; padding: 6px 3px 5px; justify-content: center; }
