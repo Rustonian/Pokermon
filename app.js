@@ -1785,11 +1785,12 @@
     const sweep = old && old.status === 'live' && Date.now() - tour.swept > 5 * 60000 ? (tour.swept = Date.now(), ACCT.tourneySweep().catch(() => 0)) : Promise.resolve(0);
     sweep.then(() => ACCT.tourney(key)).then(t => {
       tour.busy[key] = false;
+      let first = false;
       const same = JSON.stringify(Object.assign({}, t, { now: 0 })) === JSON.stringify(Object.assign({}, old, { now: 0 }));
       tour.cache[key] = t; if (t) { tour.cache[t.slug] = t; tour.cache[t.id] = t; }
-      if (key === tour.slug || (t && (t.slug === tour.slug || t.id === tour.slug))) { tour.data = t; tour.got = true; }
+      if (key === tour.slug || (t && (t.slug === tour.slug || t.id === tour.slug))) { tour.data = t; if (!t && !tour.got) first = true; tour.got = true; }
       if (t) tour.skew = new Date(t.now).getTime() - Date.now(); // the deadline runs on the database's clock
-      if (!same && !app.mode && (!app.page || app.page === 'tourney')) render();
+      if ((!same || first) && !app.mode && (!app.page || app.page === 'tourney')) render(); // first: a link to one that is not there
       else if (!same && app.mode && app.state && tourGame(app.state)) render(); // the midnight moon needs the match's day
     }, () => { tour.busy[key] = false; });
   }
@@ -2205,7 +2206,7 @@
       const free = t => t.status === 'open' && t.can && !t.joined && !t.mine;
       const invited = L.filter(t => free(t) && t.invited), open = L.filter(t => free(t) && !t.invited), inIt = L.filter(t => (t.joined || t.mine) && hLive(t));
       const on2 = L.filter(t => t.status === 'live' && !t.joined && !t.mine), done = L.filter(t => !hLive(t));
-      body = `${hosting ? '' : `<button class="btn" ${on(showHostSheet)}>🏰 Host a tournament</button>`}
+      body = `${hosting ? '<p class="muted">You can host again once yours is over.</p>' : `<button class="btn" ${on(showHostSheet)}>🏰 Host a tournament</button>`}
         ${sec('Yours', inIt)}${sec('You are invited', invited)}${sec('Open to everyone', open)}${sec('Being played', on2)}${sec('Finished', done)}
         ${L.length ? '' : '<p class="muted">None right now. Host the first one!</p>'}
         <p class="muted htip">Free to enter. One match a day, 8 AM to 10 PM Central. Tournament games don't count on the leaderboard.</p>`;
