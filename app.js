@@ -63,7 +63,7 @@
     const n = Math.min(w.ranked, goal), left = goal - n;
     return `<div class="deckprog" role="progressbar" aria-label="Ranked games" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${n}"><i style="width:${n / goal * 100}%"></i></div>
       <p class="spcount"><b>${n} of ${goal} ranked games</b><br>${left > 0 ? `${left} more to go. Wins and losses both count.` : 'You made it! Your gift is on its way to the Games tab.'}</p>
-      <p class="muted">A game is ranked when it is the first one you start against that player that day. Tournament matches and games against the computer or the Regulars don't count.</p>`;
+      <p class="muted">A game is ranked when it is the first one you start against that player that day. Tournament matches and games against the computer don't count.</p>`;
   }
   const allFelts = () => (deckOut() ? felts().concat(SPACE_FELTS, PATRON_FELTS) : felts().concat(PATRON_FELTS));
   // People who were on the old dark Terminal skin start on Colorblind cards, the closest thing to it.
@@ -655,6 +655,7 @@
       ${dk ? '' : noticeBox()}
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
       ${gSection('Needs you', G.needs)}
+      <div id="gaunts">${gauntRows()}</div>
       ${gSection('Waiting on them', G.theirs)}
       ${gSection('Coming up', G.soon)}
       ${gSection('Sent', G.sent)}
@@ -677,7 +678,7 @@
   // It sits at the end of #app and sticks to the bottom of the screen (in the Tavern it is the last row of the room).
   // Game Info (everything about how the game works) is a page of its own, opened from the Games tab, so Games stays lit there
   const INFO_PAGES = ['learn', 'rules', 'characters', 'activities'];
-  function tabOf(page) { return !page || page === 'tourney' || INFO_PAGES.includes(page) ? 'games' : page === 'tavern' || page === 'mint' ? 'tavern' : page === 'you' ? 'you' : 'ranks'; }
+  function tabOf(page) { return !page || page === 'tourney' || INFO_PAGES.includes(page) ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' || page === 'mint' ? 'you' : 'ranks'; }
   // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
   function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
@@ -1001,7 +1002,7 @@
     const list = new Map();
     for (const [id, r] of known) if (!low || String(r.username || '').toLowerCase().includes(low)) list.set(id, r);
     if (q && done) for (const r of find.hits || []) if (r.id !== ACCT.uid()) list.set(r.id, Object.assign({}, known.get(r.id), r));
-    let rows = [...list.values()];
+    let rows = [...list.values()].filter(r => !isReg(r.id)); // the Regulars don't take challenges any more
     // names that start with what you typed come first, the exact name on top
     const rank = r => { const n = String(r.username || '').toLowerCase(); return n === low ? 0 : n.startsWith(low) ? 1 : 2; };
     if (low) rows.sort((a, b) => rank(a) - rank(b) || String(a.username).localeCompare(String(b.username)));
@@ -1009,8 +1010,7 @@
       const g = chalWith(r.id), f = frRow(r.id), out = [];
       if (g) out.push(chalIn(g) ? 'challenged you' : 'challenge sent'); else if (busyWith(r.id)) out.push('game going');
       if (f) out.push(f.status === 'friend' ? 'your ' + (KIND[f.kind] || KIND.friend)[1] : f.status === 'in' ? 'wants to join your company' : 'request sent');
-      if (isReg(r.id)) out.push('Tavern Regular');
-      else if (r.wins != null) out.push(`${r.wins}–${r.losses} ranked`);
+      if (r.wins != null) out.push(`${r.wins}–${r.losses} ranked`);
       else if (r.recent) out.push('played recently');
       const t = out.join(' · ') || (find.duel ? 'Tap to challenge' : 'Tap to challenge or befriend');
       return t[0].toUpperCase() + t.slice(1);
@@ -4008,8 +4008,8 @@
   // everyone signed in listens (the home screen shows it), and only players on the Tavern page are counted.
   // Mute is per device. Admins (chat_admins in the database) can take a line down or ban a player.
   const tav = { thread: null, list: null, busy: false, feed: null, room: null, roomFor: null, here: [], me: null, crest: {}, crestAsk: new Set(), sending: false, err: '', rx: [], pick: null };
-  // The Tavern Regulars (section 19 of schema.sql): ten house players run by the tavern-keeper function. They come and
-  // go, order beers, take up gauntlets that have sat for 2 minutes and play whole games, always as friendlies. Their profiles say so.
+  // The Tavern Regulars (section 19 of schema.sql): ten house players who left the Tavern on Dec 29. The tavern-keeper function only plays
+  // out the games they were in. The list is still fetched so those games stay friendlies and the Regulars stay out of searches and lists.
   const regs = { list: [], at: 0, busy: false, uid: null };
   function regLoad(force) {
     if (!signedIn() || !ACCT.regulars || regs.busy || (!force && regs.uid === ACCT.uid() && Date.now() - regs.at < 55000)) return;
@@ -4021,7 +4021,7 @@
   // ---------- friends and foes (section 20 of schema.sql) ----------
   // A request, accepted by the other player, connects you. Each of you labels the other friend or foe: only a label
   // (both work the same) that only you can see. The Tavern shows beer orders from your connections. Lives in the
-  // You tab's Friends section, on profiles, and in the Tavern's name menu. The Regulars accept requests on their own.
+  // You tab's Friends section, on profiles, and in the Tavern's name menu.
   const fr = { list: null, uid: null, busy: false, at: 0 };
   function frLoad(force) {
     if (!signedIn() || !ACCT.friends || fr.busy || (!force && fr.uid === ACCT.uid() && Date.now() - fr.at < 30000)) return;
@@ -4030,12 +4030,12 @@
       fr.busy = false; if (ACCT.uid() !== uid) return;
       const was = JSON.stringify(fr.list); fr.list = Array.isArray(l) ? l : []; fr.uid = uid; fr.at = Date.now();
       if (was === JSON.stringify(fr.list)) return;
-      tavernDraw(); navPaint(); findPaint();
+      tavernDraw(); navPaint(); findPaint(); duelPaint();
       if (!app.mode && app.page === 'you') render();
     }, () => { fr.busy = false; fr.at = Date.now(); });
   }
   setInterval(() => { if (document.visibilityState !== 'hidden') frLoad(); }, 60000);
-  function frMine() { return signedIn() && fr.uid === ACCT.uid() && fr.list ? fr.list : []; }
+  function frMine() { return signedIn() && fr.uid === ACCT.uid() && fr.list ? fr.list.filter(f => !f.regular) : []; }
   function frRow(id) { return frMine().find(f => f.id === id) || null; }
   function frIn() { return frMine().filter(f => f.status === 'in').length; }
   function frConnected(id) { const f = frRow(id); return !!f && f.status === 'friend'; }
@@ -4086,8 +4086,8 @@
   function frListHtml() {
     if (!fr.list || fr.uid !== ACCT.uid()) { frLoad(); return '<p class="muted">Gathering your company…</p>'; }
     const row = (f, end) => `<div class="frrow"><button class="frwho" ${on(() => showProfile(f.id))}>${crestOf(f, 26)}<span><b>${esc(f.username)}</b>
-        <small>${f.regular ? 'Tavern Regular' : f.status === 'friend' ? 'Tap to see their profile' : 'Sent ' + ago(f.at)}</small></span></button>${end}</div>`;
-    const ins = fr.list.filter(f => f.status === 'in'), outs = fr.list.filter(f => f.status === 'out'), conn = fr.list.filter(f => f.status === 'friend');
+        <small>${f.status === 'friend' ? 'Tap to see their profile' : 'Sent ' + ago(f.at)}</small></span></button>${end}</div>`;
+    const list = frMine(), ins = list.filter(f => f.status === 'in'), outs = list.filter(f => f.status === 'out'), conn = list.filter(f => f.status === 'friend');
     let h = findBar();
     if (ins.length) h += `<p class="step">Asking to join your company</p>` + ins.map(f => row(f, `<button class="dbtn go" ${on(() => frAct(f.id, f.username))}>Answer</button>`)).join('');
     h += `<p class="step">Your friends and foes · ${conn.length}</p>` + (conn.length ? conn.map(f => { const k = KIND[f.kind] || KIND.friend;
@@ -4138,7 +4138,7 @@
     const room = ACCT.tavernRoom(list => { tav.here = list; tavernCount(); }, () => { if (tav.room !== room) return; tav.joined = true; whereTell(true); });
     tav.room = room;
   }
-  // on the Tavern page: the Regulars hear that someone is there to pour for
+  // on the Tavern page: checking in, which is how an open tab knows to pour for me
   function tavernTrack(on) {
     tav.tracked = on;
     clearInterval(tav.seenTm); tav.seenTm = null;
@@ -4338,7 +4338,7 @@
   function showTavMinted(r) {
     const c = r.data.def, back = tav.sheet && app.mode;
     openSheet(`<div class="mint"><h3>${esc(c.name)}</h3><div class="mintshow">${mintCard(null, c)}</div>${mintWords(null, c)}<p class="muted">Minted by <b>${esc(r.name || c.by || 'a player')}</b>, ${ago(r.created_at)}. It's in the Motley Deck.</p>
-      ${app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Mint a card of your own</button>`}<button class="btn ghost" ${son(back ? tavBack : closeSheet)}>${back ? barTxt('Back to the Tavern') : 'Close'}</button></div>`);
+      <button class="btn ghost" ${son(back ? tavBack : closeSheet)}>${back ? barTxt('Back to the Tavern') : 'Close'}</button></div>`);
   }
   // The Tavern Keeper's nightly word on the tournament (Dec 16): the database posts the day's facts when its matches end and
   // recap.js writes what she says. She is the house, not an account, so her name opens nothing; the players' names do.
@@ -4587,7 +4587,7 @@
   function atDraw() {
     const p = $('#tavat'); if (!p || at.q == null) return;
     const q = at.q, pool = atPool(), ids = new Set(pool.map(x => x.id).concat(ACCT.uid(), muted()));
-    (at.found[q] || []).forEach(x => { if (!ids.has(x.id)) pool.push({ id: x.id, name: x.username }); });
+    (at.found[q] || []).forEach(x => { if (!ids.has(x.id) && !isReg(x.id)) pool.push({ id: x.id, name: x.username }); });
     const starts = pool.filter(x => x.name.toLowerCase().startsWith(q)), has = / /.test(q) ? [] : pool.filter(x => !starts.includes(x) && x.name.toLowerCase().includes(q));
     at.rows = starts.concat(has).slice(0, 4);
     if (!at.rows.length) { p.classList.add('hidden'); p.innerHTML = ''; return; }
@@ -4671,12 +4671,12 @@
       if (g && chalIn(g)) items.push({ label: '⚔️ Answer their challenge', sub: `${esc(name)} challenged thee`, value: 'ca' });
       else if (g) items.push({ label: '⚔️ Challenge sent', sub: 'Waiting on their answer', value: 'cw' });
       else if (p) items.push({ label: '⚔️ Back to your game', sub: `You already have a game going with ${esc(name)}`, value: 'cg' });
-      else items.push({ label: `⚔️ Challenge ${esc(name)}`, sub: 'Ask them to a game', value: 'c' });
+      else if (!isReg(id)) items.push({ label: `⚔️ Challenge ${esc(name)}`, sub: 'Ask them to a game', value: 'c' });
     }
     if (id !== me && $('#tavin')) items.push({ label: `💬 Mention ${esc(name)}`, sub: 'They get a notification if theirs are on', value: 'at' });
     items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and favorite draught' : 'Record, badges and favorite draught', value: 'p' });
     items.push({ label: id === me ? pour('🍺 Order yourself a draught') : `${pour('🍺')} Buy ${esc(name)} ${pour('a draught')}`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : '🪙 1', value: 'b' });
-    if (id !== me) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
+    if (id !== me && !isReg(id)) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
     if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
     if (admin && line && line.kind === 'say') items.push(pinned(line) ? { label: '📌 Unpin this message', sub: 'Admin: it goes back to its place in the chat', value: 'n0' } : { label: '📌 Pin this message', sub: 'Admin: it stays on top', value: 'n' }, { label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
     if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'u0' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
@@ -4709,12 +4709,11 @@
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders, new Arcade high scores${mintOk() ? ' and new cards' : ''} show here.</p>
       <p>The latest 200 messages stay up. Reply to a message and it becomes a thread: tap its replies to open it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
-      <p>To find a duel, tap <b>Find a Match</b> under Play on the Games tab. It throws down thy gauntlet here for whoever takes it up: ranked if it's your first game together today, a friendly if not. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
+      <p>To find a duel, tap <b>Find a Battle</b>. It throws down thy gauntlet here for a full day, for whoever takes it up: ranked if it's your first game together that day, a friendly if not. Your friends and foes see it on their Games tab too. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
-      ${mintOk() ? '<p><b>Mint a Card</b> goes to the Mint, in the back room: from 🪙 10 you can have a character of your own made into a card. When one joins the Motley Deck it shows in the chat. Tap it to see it.</p>' : ''}
+      ${mintOk() ? '<p>When a card a player minted joins the Motley Deck, it shows in the chat. Tap it to see it.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
-      <p><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt=""> <b>The Tavern Regulars</b> are the house players, played by the game itself. They buy players a drink now and then, and take up any gauntlet that has sat for 2 minutes, so there's always someone to duel. They aren't counted as online. Games against a Regular are friendlies, never ranked. Their profiles say Tavern Regular.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
     const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (in Settings). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
     openSheet(cosmic() ? barTxt(pour(html)).replace('<p>Type <b>@', why + '<p>Type <b>@') : html);
@@ -5262,17 +5261,17 @@
   // says yes or no, and yes makes a saved game for the two of them (section 15 of schema.sql). Everyone signed in
   // hears the duels live, so the Tavern button glows from the home screen and an answer arrives wherever you are.
   // A duel is ranked when it is the pair's first game today and a friendly otherwise: the board says which.
-  const GAUNT_REG = 120; // seconds a gauntlet sits before a Tavern Regular takes it up (TAKE_AFTER in tavern-keeper)
-  const DUEL_MIN = 15, DUEL_ASK = 60; // a gauntlet stays down 15 minutes; after 60 seconds unanswered, someone else can ask
+  // Since Dec 29 a gauntlet stays down a full day and no Regular takes it up, so the challenger is often away when somebody
+  // does: they get a notification (mention-push), and whoever took it up keeps their place until they are answered.
+  const DUEL_MIN = 24 * 60, GAUNT_LIVELY = 180; // minutes a gauntlet stays down; seconds its row looks busy before it settles
   const duel = { list: [], feed: null, feedFor: null, busy: false, again: false, tm: 0, tick: 0, prompt: null, promptName: '', mine: null, sending: false };
   const duelSeenKey = () => 'pkm-duelseen-' + (ACCT.uid() || '');
   function duelSeen(id) { return (store.get(duelSeenKey()) || []).includes(id); }
   function duelSee(id) { const v = (store.get(duelSeenKey()) || []).filter(x => x !== id); v.push(id); store.set(duelSeenKey(), v.slice(-30)); }
   function duelLeft(d) { return DUEL_MIN * 6e4 - (Date.now() - Date.parse(d.created_at)); }
   function duelOpen(d) { return !d.game && duelLeft(d) > 0; }
-  function askFresh(d) { return !!d.taker && Date.now() - Date.parse(d.asked_at) < DUEL_ASK * 1000; }
-  // open gauntlets by other real players (muted players and the Tavern Regulars left out, Dec 13): what makes the
-  // Tavern button glow and puts the dot on the Tavern tab. A Regular's gauntlet still shows on the board in the Tavern.
+  function duelLeftText(d) { const m = Math.max(1, Math.ceil(duelLeft(d) / 6e4)); return m > 90 ? `${Math.round(m / 60)} hr left` : `${m} min left`; }
+  // open gauntlets by other players (muted ones left out): what makes the Tavern button glow
   function duelsWaiting() { const me = ACCT.uid(), m = muted(); return signedIn() ? duel.list.filter(d => duelOpen(d) && d.host !== me && !m.includes(d.host) && !isReg(d.host)).length : 0; }
   function myDuel() { const me = ACCT.uid(); return duel.list.find(d => duelOpen(d) && d.host === me) || null; }
   // listen while signed in; a different account starts over
@@ -5299,10 +5298,11 @@
       if (duel.again) { duel.again = false; duelLoad(); }
     }, () => { duel.busy = false; if (duel.again) { duel.again = false; duelLoad(1500); } });
   }
-  // backstop for a missed live change: every 5 seconds while something of mine waits on an answer, every 30 otherwise
+  // backstop for a missed live change: every 5 seconds while an answer is due any moment (someone was asked in the last
+  // 3 minutes), every 30 otherwise. A gauntlet lies there all day, so its being down is no reason to ask more often.
   setInterval(() => {
     if (!signedIn() || !duel.feed || document.visibilityState === 'hidden') return;
-    const me = ACCT.uid(), waiting = duel.list.some(d => !d.game && (d.host === me || d.taker === me));
+    const me = ACCT.uid(), waiting = duel.list.some(d => !d.game && d.taker && (d.host === me || d.taker === me) && Date.now() - Date.parse(d.asked_at) < 18e4);
     if (waiting || ++duel.tick % 6 === 0) duelLoad();
   }, 5000);
   // what changed for me: someone took up my gauntlet, my gauntlet was answered, or what I asked for went away
@@ -5320,13 +5320,13 @@
       if (!d.game || duelSeen(d.id)) continue;
       duelSee(d.id);
       // the challenger said yes to me: to the game (only if it just happened, not an old one seen on another device)
-      if (d.taker === me && Date.now() - Date.parse(d.asked_at) < 3 * 6e4) duelAccepted(d);
+      if (d.taker === me && Date.now() - Date.parse(d.answered_at || d.asked_at) < 3 * 6e4) duelAccepted(d);
     }
     if (duel.mine) {
       const d = duel.list.find(x => x.id === duel.mine.id), who = duel.mine.host_name;
-      if (!d) { duel.mine = null; toast(`${who} picked the gauntlet back up.`); }
+      if (!d) { duel.mine = null; toast(`${who}'s gauntlet is no longer down.`); }
       else if (d.game) duel.mine = null;
-      else if (d.taker !== me) { duel.mine = null; toast(d.block === 'refused' ? `${who} refused thee. Their gauntlet stays down for others.` : `${who} didn't answer in time.`); }
+      else if (d.taker !== me) { duel.mine = null; if (d.block === 'refused') toast(`${who} refused thee. Their gauntlet stays down for others.`); }
     }
     if (!duel.mine) { const d = duel.list.find(x => !x.game && x.taker === me); if (d) duel.mine = { id: d.id, host_name: d.host_name }; }
   }
@@ -5337,14 +5337,14 @@
     const p = tav.crest[d.taker] || { id: d.taker, username: d.taker_name };
     openSheet(`<div class="duelask"><h3>⚔️ ${esc(d.taker_name)} takes up thy gauntlet!</h3>
       <div class="dcrest">${crestOf(p, 64)}</div>
-      <p>${esc(gameName(d))}, ${isReg(d.taker) ? 'a friendly (Tavern Regulars play for fun, never ranked)' : gameCounts(d.taker) === false ? `a friendly (you already had your ranked game against ${esc(d.taker_name)} today)` : 'ranked'}. Say yes and the game starts for you both.</p>
+      <p>${esc(gameName(d))}, ${gameCounts(d.taker) === false ? `a friendly (you already had your ranked game against ${esc(d.taker_name)} today)` : 'ranked'}. Say yes and the game starts for you both.</p>
       <div id="ferr" class="ferr"></div>
       <button class="btn" ${son(e => duelYes(d, e.target.closest('button')))}>⚔️ To arms!</button>
       <button class="btn ghost" ${son(() => duelNo(d))}>Refuse</button></div>`);
   }
   function duelYes(d, btn) {
     submitForm(btn, async () => {
-      const gid = await ACCT.duelAnswer(d.id, true);
+      const gid = await ACCT.duelAnswer(d.id, true); if (ACCT.duelPush) ACCT.duelPush(d.id);
       duelSee(d.id); duel.prompt = null; closeSheet(); app.name = ACCT.profile.username;
       toast(`To arms! You face ${d.taker_name}.`); openGame(gid); loadGames(true); duelLoad(400);
     });
@@ -5365,9 +5365,11 @@
   }
   function duelThrowSheet() {
     const back = () => { if (tav.sheet && app.mode) openTavernSheet(); else closeSheet(); };
-    const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams(), curDeck()); toast('Your gauntlet is down. Stay close.'); back(); duelLoad(); if (!app.mode && app.page !== 'tavern') openTavern(); });
+    if (myDuel()) { back(); toast('Your gauntlet is already down.'); if (!app.mode && app.page !== 'tavern') openTavern(); return; } // one at a time
+    const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams(), curDeck()); toast('Your gauntlet is down until this time tomorrow.'); back(); duelLoad(); if (!app.mode && app.page !== 'tavern') openTavern(); });
     openSheet(`<h3>🧤 Throw down the gauntlet</h3>
-      <p>Anyone in the Tavern can take it up, and you say yes or no before the game starts. A duel is ranked if it's your first game against that player today, and a friendly if not. If nobody has taken it up after 2 minutes, a Tavern Regular steps in for a friendly. Your gauntlet comes down after ${DUEL_MIN} minutes.</p>
+      <p>It lies in the Tavern for a full day, for anyone to take up. Your friends and foes see it on their Games tab too.</p>
+      <p>No need to wait around: if your notifications are on, you hear when someone takes it up. You say yes or no before the game starts. It's ranked if it's your first game against that player that day, and a friendly if not.</p>
       <p class="step">Game mode</p>${teamsPicker(son, duelThrowSheet)}
       ${deckPicker(duelThrowSheet)}
       <div id="ferr" class="ferr"></div>
@@ -5376,7 +5378,7 @@
   }
   function duelTake(d) {
     if (duel.sending) return; duel.sending = true;
-    ACCT.duelAsk(d.id).then(() => { duel.sending = false; duel.mine = { id: d.id, host_name: d.host_name }; if (isReg(d.host) && ACCT.keeperPoke) ACCT.keeperPoke({ duel: d.id }); toast(`${d.host_name} has been asked. Hold fast.`); duelLoad(); },
+    ACCT.duelAsk(d.id).then(() => { duel.sending = false; duel.mine = { id: d.id, host_name: d.host_name }; if (ACCT.duelPush) ACCT.duelPush(d.id); toast(`${d.host_name} has been asked. Your place is kept until they answer.`); duelLoad(); },
       e => { duel.sending = false; toast(e.message); duelLoad(); });
   }
   function duelCancel(d) { duel.mine = null; ACCT.duelUnask(d.id).then(() => duelLoad(), e => { toast(e.message); duelLoad(); }); }
@@ -5384,50 +5386,57 @@
   // my gauntlet while nobody has taken it up (Dec 16): a search with a running timer, so it never looks idle
   const GAUNT_SAY = ['Seeking a rival', 'Asking around', 'Glove is down', 'Eyeing the bar', 'Calling a duel']; // short: one line beside the clock on a computer
   function gauntSecs(d) { return Math.max(0, Math.floor((Date.now() - Date.parse(d.created_at)) / 1000)); }
-  function gauntClock(d) { const s = gauntSecs(d); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-  function gauntSay(d) { return GAUNT_SAY[Math.floor(gauntSecs(d) / 6) % GAUNT_SAY.length]; }
-  function gauntNote(d) { return gauntSecs(d) < GAUNT_REG ? 'A Regular steps in at 2:00' : gauntSecs(d) < GAUNT_REG + 30 ? 'A Regular is getting up' : `${Math.max(1, Math.ceil(duelLeft(d) / 6e4))} min left`; }
+  function gauntClock(d) { const s = gauntSecs(d); if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  const gauntStill = d => gauntSecs(d) >= GAUNT_LIVELY; // after a few minutes the row stops moving: it may lie there all day
+  function gauntSay(d) { return gauntStill(d) ? 'Your gauntlet is down' : GAUNT_SAY[Math.floor(gauntSecs(d) / 6) % GAUNT_SAY.length]; }
+  function gauntNote(d) { return duelLeftText(d); }
   function gauntTick() {
     const el = $('#duelbox .gsearch'), d = el && myDuel(); if (!d || d.taker) return;
     const put = (q, t) => { const x = el.querySelector(q); if (x && x.textContent !== t) x.textContent = t; };
-    put('.gclock', gauntClock(d)); put('.gsay', gauntSay(d)); put('.gnote', gauntNote(d));
+    el.classList.toggle('still', gauntStill(d)); put('.gclock', gauntClock(d)); put('.gsay', gauntSay(d)); put('.gnote', gauntNote(d));
   }
   setInterval(gauntTick, 1000);
-  // the Tavern's three buttons: a draught, the Arcade and the Mint (Ruston, Dec 29). The poker tables are in the Play menu, on the Games tab.
-  // The Mint leaves the row for anyone it is not open to, and the ones left share the room.
+  // the Tavern's three buttons: find a battle, a draught and the Arcade (Ruston, Dec 29). Poker tables are in the Play menu, the Mint on the You tab.
   function tavActs(reg) {
-    const img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`, mint = mintOk(), hammer = '<i class="tavico" aria-hidden="true">⚒️</i>';
-    // Phones: one row of small tiles, an icon over its words, so the chat gets the room (Ruston, Dec 29). A gold dot says there is something to see:
-    // a card being made or finished. The words for it are on the page behind the tile, and read out here.
+    const img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`, fight = !(tav.me && tav.me.banned); // someone banned can't throw a gauntlet
+    // Phones: one row of small tiles, an icon over its words, so the chat gets the room (Ruston, Dec 29)
     if (!desk()) {
-      const tile = (cls, pic, say, go, news) => `<button class="tavact ${cls}" aria-label="${esc(say + (news ? '. ' + news : ''))}" ${reg(go)}><span class="tpic">${pic}${news ? '<i class="tnew"></i>' : ''}</span><b>${say}</b></button>`, done = mint ? myMade().length : 0;
-      const row = [tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), cosmic() || cocoaTime() ? 'Buy a Drink' : 'Buy a Draught', () => beerMenu()),
-        arcadeOk() && tile('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade),
-        mint && tile('mintb', hammer, 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : done || mdot.news ? 'There is news about your card' : '')].filter(Boolean);
+      const tile = (cls, pic, say, go) => `<button class="tavact ${cls}" ${reg(go)}><span class="tpic">${pic}</span><b>${say}</b></button>`;
+      const row = [fight && tile('battle', img('beer/gauntlet'), 'Find a Battle', duelThrowSheet), tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), cosmic() || cocoaTime() ? 'Buy a Drink' : 'Buy a Draught', () => beerMenu()),
+        arcadeOk() && tile('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade)].filter(Boolean);
       return `<div class="tavacts tiles" style="--n:${row.length}">${row.join('')}</div>`;
     }
-    const b = (cls, pic, l, go, sub) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
-    return `<div class="tavacts">${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade) : ''}${mint ? b('mintb', hammer, 'Mint a Card', () => showMint(), elves.on ? 'Yours is being made' : '') : ''}</div>`;
+    const b = (cls, pic, l, go) => `<button class="tavact ${cls}" ${reg(go)}>${pic}<span>${l}</span></button>`;
+    return `<div class="tavacts">${fight ? b('battle', img('beer/gauntlet'), 'Find a Battle', duelThrowSheet) : ''}${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade) : ''}</div>`;
   }
-  // the strip above the Tavern chat: the buttons, my gauntlet while it is down, then everyone else's. A gauntlet is thrown from
-  // the Games tab, Find a Match (the Tavern's own button for it came out Dec 23)
+  // what I can do about someone else's gauntlet: take it up, wait on their answer, or why not
+  function duelAct(d, reg) {
+    return d.taker === ACCT.uid() ? `<span class="dwait">Waiting…</span><button class="dbtn" ${reg(() => duelCancel(d))}>Cancel</button>`
+      : d.block && d.block !== 'week' ? `<button class="dbtn" disabled>${d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
+      : d.taker ? `<button class="dbtn" disabled>${esc(d.taker_name)} is up</button>`
+      : (rk => `<button class="dbtn go${rk ? ' rk' : ''}" title="${rk ? 'Ranked duel' : 'Friendly duel'}" ${reg(() => duelTake(d))}>${rk ? trophyIco() : ''}Accept</button>`)(d.block !== 'week'); // the trophy marks a ranked duel (Dec 9)
+  }
+  // the Games tab: gauntlets thrown down by my friends and foes, and nobody else's (Ruston, Dec 29)
+  function gauntRows() {
+    const me = ACCT.uid(), m = muted();
+    const l = signedIn() ? duel.list.filter(d => duelOpen(d) && d.host !== me && !m.includes(d.host) && frConnected(d.host)) : [];
+    return l.length ? `<div class="gsec"><h4>Gauntlets down<span class="gcount">${l.length}</span></h4>${l.map(d => `<div class="opt grow wrow"><span>${(KIND[(frRow(d.host) || {}).kind] || KIND.friend)[0]} ${esc(d.host_name)}<small>${esc(gameName(d))} · ${d.block === 'week' ? 'Friendly' : '🏆 Ranked'} · ${duelLeftText(d)}</small></span>
+      <span class="wact">${duelAct(d, on)}</span></div>`).join('')}</div>` : '';
+  }
+  // the strip above the Tavern chat: the buttons, my gauntlet while it is down, then everyone else's
   function duelBoxHtml(reg) {
     if (!signedIn()) return '';
     reg = reg || (tav.sheet && app.mode ? son : on);
     const me = ACCT.uid(), m = muted(), mine = myDuel();
-    const left = d => `${Math.max(1, Math.ceil(duelLeft(d) / 6e4))} min left`;
+    const left = duelLeftText;
     let h = '', own = '';
-    if (mine && !mine.taker) own = `<div class="drow mine gsearch"><span class="gradar" aria-hidden="true"><i></i><i></i><i></i><img src="emoji/beer/gauntlet.webp?v=${VER}" alt=""></span>
+    if (mine && !mine.taker) own = `<div class="drow mine gsearch${gauntStill(mine) ? ' still' : ''}"><span class="gradar" aria-hidden="true"><i></i><i></i><i></i><img src="emoji/beer/gauntlet.webp?v=${VER}" alt=""></span>
       <span class="dtxt"><b><span class="gsay">${gauntSay(mine)}</span><span class="gdots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></b><small>${esc(gameName(mine))} · <span class="gnote">${gauntNote(mine)}</span></small></span>
       <span class="dact"><span class="gclock" role="timer" aria-label="Time searching">${gauntClock(mine)}</span><button class="dbtn" ${reg(() => duelWithdraw(mine))}>Pick it up</button></span></div>`;
     else if (mine) own = `<div class="drow mine"><span class="dtxt"><b>${esc(mine.taker_name)} takes it up!</b><small>${esc(gameName(mine))} · ${left(mine)}</small></span><span class="dact"><button class="dbtn go" ${reg(() => { duel.prompt = null; duelReact(); })}>Answer ${esc(mine.taker_name)}</button></span></div>`;
     for (const d of duel.list.filter(x => duelOpen(x) && x.host !== me && !m.includes(x.host))) {
-      const act = d.taker === me ? `<span class="dwait">Waiting…</span><button class="dbtn" ${reg(() => duelCancel(d))}>Cancel</button>`
-        : d.block && d.block !== 'week' ? `<button class="dbtn" disabled>${d.block === 'busy' ? 'Game going' : 'Refused'}</button>`
-        : askFresh(d) ? `<button class="dbtn" disabled>${esc(d.taker_name)} is up</button>`
-        : (rk => `<button class="dbtn go${rk ? ' rk' : ''}" title="${rk ? 'Ranked duel' : 'Friendly duel'}" ${reg(() => duelTake(d))}>${rk ? trophyIco() : ''}Accept</button>`)(d.block !== 'week' && !isReg(d.host)); // the trophy marks a ranked duel (Dec 9)
       h += `<div class="drow"><span class="tcrest" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${tavCrest(d.host, d.host_name)}</span>
-        <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(gameName(d))} · ${ago(d.created_at)} · ${left(d)}</small></span><span class="dact">${act}</span></div>`;
+        <span class="dtxt"><span><b class="tname" data-u="${esc(d.host)}" data-n="${esc(d.host_name)}">${esc(d.host_name)}</b> seeks a duel</span><small>${esc(gameName(d))} · ${left(d)}</small></span><span class="dact">${duelAct(d, reg)}</span></div>`;
     }
     return tavActs(reg) + (desk() && !tav.sheet ? patRow(reg) : '') + h + own;
   }
@@ -5482,11 +5491,12 @@
   // redraw the strip only when something on it changed, so a button never moves under a finger for nothing
   function duelSig() {
     const me = ACCT.uid();
-    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, askFresh(d), d.host === me && !d.taker ? 0 : Math.ceil(duelLeft(d) / 6e4), d.host === me ? 0 : ago(d.created_at), d.teams, d.deck]), mintOk() && [!!elves.on, myMade().length, mdot.news]]);
+    return JSON.stringify([me, muted(), !!(tav.me && tav.me.banned), duel.list.filter(d => duelOpen(d)).map(d => [d.id, d.taker, d.block, d.host === me && !d.taker ? 0 : duelLeftText(d), d.teams, d.deck, frConnected(d.host)])]);
   }
   function duelPaint(force) {
     const box = $('#duelbox'), sig = duelSig();
     if (box && (force || box.dataset.sig !== sig || !box.innerHTML)) { box.innerHTML = duelBoxHtml(); box.dataset.sig = sig; }
+    const gb = $('#gaunts'); if (gb && (force || gb.dataset.sig !== sig)) { gb.innerHTML = gauntRows(); gb.dataset.sig = sig; }
     tavernCount(); // the Tavern button glows, or stops
     tavernCrests();
   }
@@ -6337,7 +6347,7 @@
         <li>🪙 1 for a ranked win by forfeit. Forfeiting, or a friendly won by forfeit, earns nothing.</li>
         <li>🪙 5 for hosting a tournament that fills up</li>
         <li>🪙 Prizes for the top three in a tournament, set by each tournament</li>
-        <li>Games against Tavern Regulars and tournament games pay nothing on their own.</li></ul>
+        <li>Tournament games pay nothing on their own.</li></ul>
       <p class="step">Spending coins</p>
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on your You page, under Customize)</li>
         <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
@@ -6483,12 +6493,12 @@
     if (ACCT.ready && !signedIn()) { app.page = 'tavern'; return renderTavern(); }
     if (!mintOk()) { // straight from a link: the wallet says who may come in
       const known = signedIn() && shop.w && shop.uid === ACCT.uid();
-      if (known) return goTab('tavern');
+      if (known) return goTab('you');
       $('#app').innerHTML = '<div class="lobby library mintroom"><p class="muted">One moment…</p></div>'; withNav();
-      if (signedIn()) loadWallet().then(() => { if (app.page === 'mint' && !app.mode) render(); }, () => { if (app.page === 'mint' && !app.mode) goTab('tavern'); });
+      if (signedIn()) loadWallet().then(() => { if (app.page === 'mint' && !app.mode) render(); }, () => { if (app.page === 'mint' && !app.mode) goTab('you'); });
       return;
     }
-    $('#app').innerHTML = `<div class="lobby library mintroom"><div class="mtop"><button class="tavhome" ${on(() => goTab('tavern'))}>← ${barTxt('Tavern')}</button><h1 class="tavttl">The Mint</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}>🪙 <span class="gcoinn">${num(shop.w.coins)}</span></button></div>
+    $('#app').innerHTML = `<div class="lobby library mintroom"><div class="mtop"><button class="tavhome" ${on(() => goTab('you'))}>← You</button><h1 class="tavttl">The Mint</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}>🪙 <span class="gcoinn">${num(shop.w.coins)}</span></button></div>
       <div class="mint">${mintRoom(on)}</div></div>`;
     withNav(); elfTick(); mintLoad();
   }
@@ -6525,7 +6535,7 @@
   // every card you made, from the You page
   function showMyCards() {
     const draw = () => { const l = mroom.uid === ACCT.uid() ? mroom.list : null; sheetH = [];
-      openSheet(`<div class="mint mmine"><h3>🃏 My cards</h3>${mroom.err ? `<p class="status">${esc(mroom.err)}</p>` : l == null ? '<p class="muted">Fetching your cards…</p>' : l.length || myMade().length ? myMade().map(o => madeRow(o, son)).join('') + l.map(r => cardRow(r, son, showMyCards)).join('') : `<p>You haven't made a card yet. The Mint is in the back room of ${barTxt('the Tavern')}.</p>`}
+      openSheet(`<div class="mint mmine"><h3>🃏 My cards</h3>${mroom.err ? `<p class="status">${esc(mroom.err)}</p>` : l == null ? '<p class="muted">Fetching your cards…</p>' : l.length || myMade().length ? myMade().map(o => madeRow(o, son)).join('') + l.map(r => cardRow(r, son, showMyCards)).join('') : `<p>You haven't made a card yet. The Mint makes one from your own idea.</p>`}
         ${app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Go to the Mint</button>`}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`); };
     draw(); const tok = sheetTok; mintLoad(true).then(() => { if (sheetOpen() && sheetTok === tok && $('#sheet .mmine')) { draw(); if (!app.mode && app.page === 'you') loadMintDots(true); } });
   }
@@ -7106,15 +7116,15 @@
     const chal = mine || !signedIn() || app.mode ? ''
       : g && chalIn(g) ? `<button class="btn" ${son(() => showChallenge(g))}>⚔️ Answer their challenge</button>`
       : g ? '<p class="muted">You have an open challenge to this player.</p>'
-      : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
+      : p.regular ? '' : `<button class="btn" ${son(() => showChallengeTo({ id: p.id, username: p.username }))}>⚔️ Challenge</button>`;
     return `<div class="phead">${crestOf(p, 64, esc(p.username) + "'s crest")}<div><h3>${esc(p.username)}${p.regular || isReg(p.id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.webp?v=${VER}" style="width:24px;height:24px" alt="Tavern Regular" title="Tavern Regular">` : ''}${sealOf(p.id, 26)}${beerChip(p.id, 26)}</h3>
         ${mine ? `<button class="link crlink" ${son(() => showCrest())}>Customize</button>` : ''}</div></div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
       ${chal}
-      ${!mine && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
+      ${!mine && !p.regular && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
       ${favRow(p, son)}
       ${signedIn() && !mine ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>${pour('🍺')} Buy ${esc(p.username)} ${pour('a draught')} <small>🪙 1</small></button>` : ''}
-      ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the house players, always at the bar and played by the game itself. Games against a Regular are friendlies: never ranked, no badges or coins.</small></div>
+      ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the old house players, played by the game itself. The Regulars have left the Tavern and take no new duels.</small></div>
       <button class="btn ghost" ${son(leave)}>${search ? 'Back to search' : 'Close'}</button>` : `
       ${pstatsHtml(p)}
       ${p.vs && p.vs.wins + p.vs.losses ? `<p>You against ${esc(p.username)}: <b>${p.vs.wins} won, ${p.vs.losses} lost</b></p>` : ''}
@@ -7244,6 +7254,7 @@
   }
   // from sw.js: a notification was tapped ('open'), or one arrived while the game was on screen ('turn')
   PUSH.onMessage = d => {
+    if (d.type === 'duel') return duelLoad(); // someone took up my gauntlet, or said yes: the board brings up the rest
     if (signedIn() && (d.type === 'mention' || d.tavern)) { // an @mention: shown on screen by tavPeek; a tap on the notification goes to the Tavern
       if (d.type === 'open' && !app.mode) { if (app.page !== 'tavern') openTavern(); else tavernLoad(); }
       else if (d.type === 'open' && app.mode) openTavernSheet();
@@ -7371,7 +7382,7 @@
         <li><b>Two boards:</b> this month and this year. The month clears on the 1st and the year on January 1, at midnight Central. A game counts in the month it ends.</li>
         <li><b>Trophies:</b> the top player of each month wins that month's star sign trophy (January is Capricorn). The top three of the year win gold, silver and bronze trophies of the year's Chinese zodiac animal (${boardNow().y} is the ${a}). They're handed out at noon on the 1st, so a late result still counts, and they're yours to keep.</li>
         <li><b>Ranked games:</b> the first game you start against each player each day. A new day starts at midnight Central. If a ranked game runs past midnight, it's your ranked game for the new day too.</li>
-        <li><b>Friendlies:</b> any more games you start against that player the same day (they stay friendlies even if they finish the next day), games against Tavern Regulars, and tournament games. They're saved to your match history but don't change the rankings.</li>
+        <li><b>Friendlies:</b> any more games you start against that player the same day (they stay friendlies even if they finish the next day), and tournament games. They're saved to your match history but don't change the rankings.</li>
         <li><b>A forfeit</b> counts as a loss.</li>
         <li><b>Badges</b> are earned in ranked games only.</li>
         <li>In a game, the 🏆 between the two names is gold when the game counts and grey when it won't.</li></ul>`;

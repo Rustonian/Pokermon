@@ -502,6 +502,7 @@ begin
   if p_opponent is null or p_opponent = me then raise exception 'Pick another player to challenge.'; end if;
   select username into them from public.profiles where id = p_opponent;
   if them is null then raise exception 'That player is no longer here.'; end if;
+  if public.is_regular(p_opponent) then raise exception 'The Tavern Regulars have left and take no new duels.'; end if;
   if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
   perform public.deck_check(me, p_deck);
 
@@ -2025,8 +2026,8 @@ revoke all on public.tomato_pushes from anon, authenticated;
 -- A duel is an ordinary game, so it is ranked when it is the pair's first game together today (midnight to
 -- midnight Central, see pair_day_free) and a friendly otherwise. Two players with a game or a
 -- challenge going can't start another (games_pair_busy, section 7).
--- Limits: one open gauntlet per player; it comes down after 15 minutes. A player waits on one answer at a time;
--- a challenger who has not answered in 60 seconds can be asked by someone else instead. A player who is told no
+-- Limits: one open gauntlet per player; it comes down after 24 hours (15 minutes until Dec 29). A player waits on one answer
+-- at a time, and keeps their place until the challenger answers, however long that is. A player who is told no
 -- can't ask for that same gauntlet again. Banned players (chat_bans) can't throw one down.
 -- Players never write the table: duel_throw, duel_withdraw, duel_ask, duel_unask and duel_answer are the only
 -- way in, and duel_board is what the Tavern shows. The game hears changes live.
@@ -2049,6 +2050,7 @@ alter table public.duels add constraint duels_teams_check check (teams in ('rand
 alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- section 34
 create unique index if not exists duels_one_open on public.duels (host) where game is null;
 create index if not exists duels_taker on public.duels (taker);
+alter table public.duels add column if not exists answered_at timestamptz; -- when the challenger said yes
 alter table public.duels enable row level security;
 revoke all on public.duels from anon, authenticated;
 grant select on public.duels to authenticated;
@@ -2065,11 +2067,12 @@ end $$;
 alter table public.tavern drop constraint if exists tavern_kind_check;
 alter table public.tavern add constraint tavern_kind_check check (kind in ('say', 'win', 'badge', 'duel', 'beer', 'score', 'keeper', 'mint')); -- beer: section 17, score: section 26
 
--- gauntlets past 15 minutes come down; finished duels are kept an hour so both devices hear the answer
+-- gauntlets past 24 hours come down; finished duels are kept an hour after the yes so both devices hear the answer
 create or replace function public.duel_sweep() returns void
 language sql security definer set search_path = public
 as $$
-  delete from public.duels where (game is null and created_at < now() - interval '15 minutes') or created_at < now() - interval '1 hour';
+  delete from public.duels where (game is null and created_at < now() - interval '24 hours')
+    or (game is not null and coalesce(answered_at, created_at) < now() - interval '1 hour');
 $$;
 revoke all on function public.duel_sweep() from public, anon, authenticated;
 
@@ -2099,7 +2102,7 @@ begin
   perform public.duel_sweep();
   return coalesce((select jsonb_agg(jsonb_build_object(
       'id', d.id, 'host', d.host, 'host_name', d.host_name, 'teams', d.teams, 'deck', d.deck, 'created_at', d.created_at,
-      'taker', d.taker, 'taker_name', d.taker_name, 'asked_at', d.asked_at,
+      'taker', d.taker, 'taker_name', d.taker_name, 'asked_at', d.asked_at, 'answered_at', d.answered_at,
       'game', case when me in (d.host, d.taker) then d.game end,
       'block', case when d.game is not null or d.host = me then null
                     when me = any (d.refused) then 'refused'
@@ -2164,9 +2167,10 @@ begin
   select * into d from public.duels where id = p_id and game is null for update;
   if not found then raise exception 'That gauntlet has been picked back up.'; end if;
   if d.host = me then raise exception 'That is your own gauntlet.'; end if;
+  if d.taker = me then return; end if;                   -- already waiting: nothing changes
   if me = any (d.refused) then raise exception '% turned you down for this one.', d.host_name; end if;
-  if d.taker is not null and d.taker <> me and d.asked_at > now() - interval '60 seconds' then
-    raise exception '% is already taking it up. Wait a moment.', d.taker_name;
+  if d.taker is not null and d.taker <> me then
+    raise exception '% has already taken it up and waits on an answer.', d.taker_name;
   end if;
   why := public.duel_block(d.host, me);
   if why = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
@@ -2207,7 +2211,7 @@ begin
     update public.duels set refused = array_append(refused, d.taker), taker = null, taker_name = null, asked_at = null where id = p_id;
     return null;
   end if;
-  if d.created_at < now() - interval '15 minutes' then raise exception 'Your gauntlet came down before you answered.'; end if;
+  if d.created_at < now() - interval '24 hours' then raise exception 'Your gauntlet came down before you answered.'; end if;
   perform public.games_pair_lock(me, d.taker);
   why := public.duel_block(me, d.taker);
   if why = 'busy' then                                  -- they became busy after asking: the challenger can still say no
@@ -2217,7 +2221,7 @@ begin
   values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
           me, d.taker, d.host_name, d.taker_name, d.teams, 'active', true, d.deck)
   returning id into gid;
-  update public.duels set game = gid where id = p_id;
+  update public.duels set game = gid, answered_at = now() where id = p_id;
   -- both players are seated now: any other gauntlet either of them was waiting on is let go
   update public.duels set taker = null, taker_name = null, asked_at = null where taker in (me, d.taker) and game is null;
   return gid;
@@ -2746,6 +2750,9 @@ revoke all on function public.card_rankings() from public;
 grant execute on function public.card_rankings() to anon, authenticated;
 
 -- 19. The Tavern Regulars -----------------------------------------------------------------
+-- GONE from the Tavern since Dec 29, 2026 (Ruston): they take no gauntlets, challenges or friend requests and buy no drinks.
+-- tavern-keeper only plays out the games they were already in. They still fill chairs at poker tables that allow them
+-- (section 38). What follows is how they were.
 -- Ten house players who keep the Tavern from ever feeling empty. They drop in and out on their own hours, order
 -- beers (and now and then buy a newcomer one), take up gauntlets that have sat for 2 minutes, accept challenges and
 -- play whole games, at a person's pace. They speak only in short stock lines; they never hold a conversation.
@@ -2901,7 +2908,7 @@ declare
 begin
   if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'Sign in first.'; end if;
   if p_other is null or p_other = me then raise exception 'Pick another player.'; end if;
-  if not exists (select 1 from public.profiles where id = p_other) then raise exception 'That player is no longer here.'; end if;
+  if not exists (select 1 from public.profiles where id = p_other) or public.is_regular(p_other) then raise exception 'That player is no longer here.'; end if;
   if p_kind is null or p_kind not in ('friend', 'foe') then raise exception 'Friend or foe?'; end if;
   perform pg_advisory_xact_lock(hashtextextended('friends:' || lo::text || hi::text, 0));
   select * into f from public.friends where a = lo and b = hi;
