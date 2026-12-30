@@ -4101,7 +4101,7 @@
   function regLamp(id, h) { return isReg(id) ? `<img class="reglamp rlname" src="emoji/beer/lantern.webp?v=${VER}" style="width:${h}px;height:${h}px" alt="Tavern Regular" title="Tavern Regular">` : ''; }
   // who is online (Dec 16): every signed-in player with the app open, wherever they are in it, and never the Regulars.
   // at: 'game', 'tavern', 'arcade' or 'app'. Players in the Tavern come first, then games, then the rest
-  const WHERE = { get tavern() { return barTxt('In the Tavern'); }, game: 'In a game', arcade: 'In the Arcade', app: 'Looking around' }, WHERE_ORDER = ['tavern', 'game', 'arcade', 'app'];
+  const WHERE = { get tavern() { return barTxt('In the Tavern'); }, game: 'In a game', poker: 'At a poker table', arcade: 'In the Arcade', app: 'Looking around' }, WHERE_ORDER = ['tavern', 'game', 'poker', 'arcade', 'app'];
   function hereList() {
     const seen = new Set(), out = [];
     for (const h of tav.here) if (h.id && !seen.has(h.id) && !isReg(h.id)) { seen.add(h.id); out.push(h); }
