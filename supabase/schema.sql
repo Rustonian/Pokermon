@@ -3341,6 +3341,7 @@ declare
   me uuid := auth.uid();
   have int;
 begin
+  if not public.feature_open('arcade') then raise exception 'The Arcade has closed.'; end if;
   if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'Sign in first.'; end if;
   if p_machine is null or not (p_machine = any (public.arcade_machines())) then raise exception 'There is no such machine.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0)); -- one purchase at a time per player
@@ -3363,6 +3364,7 @@ declare
   me uuid := auth.uid();
   pid bigint;
 begin
+  if not public.feature_open('arcade') then raise exception 'The Arcade has closed.'; end if;
   if me is null then raise exception 'Sign in first.'; end if;
   update public.arcade_credits set credits = credits - 1, plays = plays + 1, updated_at = now()
     where user_id = me and machine = p_machine and credits > 0;
@@ -4073,7 +4075,7 @@ end $$;
 --   spend the coins somewhere else half way through a hand. ref is 'poker:' and the hand's id, once each. A hand nobody wins gives
 --   everything back. With fewer than 2 such players it is a practice hand and no coins move.
 --   The table and its coins are saved together or not at all (poker_commit), and only on top of the version that was read.
-insert into public.features (name, open, note) values ('motley_poker', true, 'Motley Poker tables (section 38): open a table, sit down, play for the pot') on conflict (name) do nothing;
+insert into public.features (name, open, note) values ('motley_poker', false, 'Motley Poker tables (section 38): open a table, sit down, play for the pot') on conflict (name) do nothing;
 alter table public.coins drop constraint if exists coins_reason_check;
 alter table public.coins add constraint coins_reason_check check (reason in ('win', 'loss', 'host', 'place', 'buy', 'gift', 'beer', 'arcade', 'refund', 'stake', 'pot'));
 
@@ -5615,3 +5617,15 @@ exception when unique_violation then
 end $$;
 revoke all on function public.card_send(bigint, int) from public, anon;
 grant execute on function public.card_send(bigint, int) to authenticated;
+
+-- 59. The Arcade and the poker tables are closed (Ruston, Dec 30, 2026: back to the base game) ----------
+--   Hidden, not deleted. To open one again: update public.features set open = true where name = 'arcade' (or 'motley_poker'),
+--   ARCADE_OPEN or POKER_OPEN in app.js, and take the first script out of its page (arcade/, the three in tavern/, poker/).
+--   Nobody can score any more, so whoever holds an Arcade trophy keeps it. Credits left on a machine come back as coins:
+--   1 coin for every 3, rounded up for each machine.
+insert into public.features (name, open, note) values ('arcade', false, 'The Arcade (section 26): buying credits and starting a game') on conflict (name) do nothing;
+update public.features set open = false where name in ('arcade', 'motley_poker');
+insert into public.coins (user_id, amount, reason, ref)
+  select user_id, ceil(credits / 3.0)::int, 'refund', 'arcade:' || machine || ':closed' from public.arcade_credits where credits > 0
+  on conflict (user_id, reason, ref) do nothing;
+update public.arcade_credits set credits = 0, updated_at = now() where credits > 0;
