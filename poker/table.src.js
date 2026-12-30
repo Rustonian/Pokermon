@@ -204,13 +204,13 @@
     if (!first && S.T.phase === 'bet') app.snap = see();
     N = v; S.T = T; S.name = NET.name; S.purse = v.wallet; clockOf(v);
     if (first) { quiet(); } else news();
-    if (was && !myWait(T)) { app.sel.clear(); endDrag(); if (sheetOpen() && !$('#chatlist') && !$('.sheet .lb')) closeSheet(); } // too late for whatever was being chosen
+    if (was && !myWait(T)) { app.sel.clear(); endDrag(); if (sheetOpen() && !$('.sheet .cpanel') && !$('.sheet .lb')) closeSheet(); } // too late for whatever was being chosen
     render(); if (inbox.length) setTimeout(pump, 60);
   }
   function online(now) {
     pump(); const T = S.T, was = Math.ceil(left); left -= 0.2; tick();
     if (myWait(T) && !showing()) { if (left < 10 && left > 0 && Math.ceil(left) !== was) SFX.play('tock', { n: was }); if (left <= 0 && left > -0.3) { if (sheetOpen()) closeSheet(); endDrag(); toast('Out of time.'); } }
-    const e = $('[data-count]'); if (e) e.textContent = countdown();
+    const e = $('[data-count]'); if (e) e.textContent = countdown(); talkPaint();
     // The server sends every change by itself. Ask only when the line is down, when it has been quiet for a while (a message may be lost), or when
     // a clock has run out: the player on the clock first, the others only if that didn't do it.
     const over = Math.max(-left, N.regIn != null ? (now - N.at - N.regIn) / 1000 : -1), late = myWait(T) || !here() && !chairs().length ? 1.6 : NET.me >= 0 ? 5 + 3 * NET.me : 20;
@@ -412,13 +412,39 @@
     const T = S.T, b = [1, 2, 3].filter(j => T.seats[j] && !T.seats[j].leaving); // the computer players answer now and then, so the talk can be tried out
     if (b.length && Math.random() < 0.6) { const j = b[Math.floor(Math.random() * b.length)], nm = T.seats[j].name; setTimeout(() => { if (S.T && S.T.seats[j] && S.T.seats[j].name === nm) go(j, { type: 'say', text: REPLY[Math.floor(Math.random() * REPLY.length)] }); }, 1300 + Math.random() * 1800); }
   }
-  function showChat() {
-    app.chatSeen = S.T.chatN || 0;
-    openSheet(`<div class="cpanel"><div class="cphead"><h3>Table talk</h3><button class="cpx" aria-label="Close the chat" ${son(() => { closeSheet(); render(); })}>✕</button></div><div id="chatlist" class="chatlist">${chatHtml()}</div><div class="quick">${QUICK.map(q => `<button class="btn alt" ${son(() => talk(q))}>${esc(q)}</button>`).join('')}</div>
-      <div class="chatin">${CK.box({ id: 'say', ph: 'Say something', max: 100, send: son(() => CK.send($('#say'))) })}</div></div>`, render);
-    CK.fit(); const box = $('#chatlist'); box.scrollTop = 1e6; CK.pin(box); CK.arrivals('poker', box, '[data-k]', 'data-k');
-    CK.wire($('#say'), { key: 'poker', send: talk });
+  // Two tabs online (Ruston, Dec 29): what is said at this table, and the Tavern's own chat (tavern.js). The last one used opens first; watchers have only the Tavern
+  const TAV = NET && window.POKER_TAVERN || null; let chatTab = 'table'; try { if (TAV && sessionStorage.getItem('pkm-poker-talk') === 'tavern') chatTab = 'tavern'; } catch (e) { }
+  const tableNew = () => S.T && here() ? Math.max(0, (S.T.chatN || 0) - app.chatSeen) : 0, dot = n => n > 0 ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : '';
+  function talkTabs() {
+    const t = tableNew(), n = TAV.unread();
+    return (here() ? [['table', 'Table', t]] : []).concat([['tavern', 'Tavern', n]]).map(([k, l, x]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${chatTab === k}" class="${chatTab === k ? 'on' : ''}">${l}${chatTab === k ? '' : dot(x)}</button>`).join('');
   }
+  function turnNote() { const T = S.T; return T && myWait(T) ? `<b>${T.phase === 'bet' ? 'Your bet' : T.phase === 'arena' ? 'Pick your Player' : 'Your turn'}</b> ${isFinite(left) ? Math.max(0, Math.ceil(left)) + 's' : ''}` : ''; }
+  function showChat() {
+    if (TAV && !here()) chatTab = 'tavern';
+    if (TAV) CK.setDraft('tav', { re: null }); // an answer begun in the Tavern: the words stay, but nothing can be answered from here
+    const tav = TAV && chatTab === 'tavern', shut = () => { closeSheet(); render(); };
+    if (TAV) TAV.open = !!tav; if (tav) TAV.read(); else app.chatSeen = S.T.chatN || 0;
+    openSheet(`<div class="cpanel"><div class="cphead">${TAV ? `<div class="ptabs" role="tablist">${talkTabs()}</div>` : '<h3>Table talk</h3>'}<span class="pturn">${NET ? turnNote() : ''}</span><button class="cpx" aria-label="Close the chat" ${son(shut)}>✕</button></div>
+      ${tav ? `<div class="tavern poktav"><div id="tavlist" class="chatlist">${TAV.html()}</div></div>` : `<div id="chatlist" class="chatlist">${chatHtml()}</div><div class="quick">${QUICK.map(q => `<button class="btn alt" ${son(() => talk(q))}>${esc(q)}</button>`).join('')}</div>`}
+      <div class="chatin">${tav && TAV.banned ? '<p class="muted">You can read along, but not speak in the Tavern.</p>' : CK.box({ id: 'say', ph: tav ? 'Say something to the Tavern' : TAV ? 'Say something to the table' : 'Say something', max: tav ? 200 : 100, send: son(() => CK.send($('#say'))) })}</div></div>`, render);
+    const p = $('#sheet .cpanel'); if (TAV) p.querySelector('.ptabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b || b.dataset.tab === chatTab) return; chatTab = b.dataset.tab; try { sessionStorage.setItem('pkm-poker-talk', chatTab); } catch (x) { } showChat(); };
+    CK.fit(); const box = p.querySelector('.chatlist'); if (tav) { CK.gifs(box); box.addEventListener('load', e => { if (e.target.classList && e.target.classList.contains('cgif')) CK.gifLoaded(e.target, box); }, true); box.onclick = e => { const r = e.target.closest('[data-retry]'), x = e.target.closest('[data-toss]'); if (r) TAV.retry(r.dataset.retry); else if (x) TAV.toss(x.dataset.toss); }; }
+    box.scrollTop = 1e6; CK.pin(box); CK.arrivals(tav ? 'poktav' : 'poker', box, '[data-k]', 'data-k');
+    if ($('#say')) CK.wire($('#say'), { key: tav ? 'tav' : 'poker', send: tav ? t => { TAV.say(t); box.scrollTop = 1e6; } : talk }); // the draft is the Tavern's own: what you began to write there is still in the box
+  }
+  function talkPaint() { // the tabs, the clock and the Tavern's list, while the panel is open
+    const p = $('#sheet:not(.hidden) .cpanel'); if (TAV && !p) TAV.open = false; if (!p || !NET) return;
+    const put = (el, h) => { if (el && el._h !== h) { el._h = h; el.innerHTML = h; } }; put(p.querySelector('.pturn'), turnNote()); if (TAV) put(p.querySelector('.ptabs'), talkTabs());
+  }
+  if (TAV) {
+    TAV.onChange = () => {
+      const box = $('#sheet:not(.hidden) #tavlist'); if (box) { const end = box.scrollHeight - box.scrollTop - box.clientHeight < 60; CK.patch(box, TAV.html()); CK.gifs(box); CK.arrivals('poktav', box, '[data-k]', 'data-k'); if (end) box.scrollTop = box.scrollHeight; if (TAV.banned && $('#say')) return showChat(); }
+      talkPaint(); const m = $('.midbtns'); if (m && !held) { const b = m.querySelector('.saybtn'), n = talkN(); if (b) { b.classList.toggle('unread', n > 0); b.classList.toggle('tavnew', !n && TAV.unread() > 0); const d = b.querySelector('.cdot'); if (d) d.remove(); if (n) b.insertAdjacentHTML('beforeend', dot(n)); } }
+    };
+    TAV.onCall = (r, me) => { if ($('#sheet:not(.hidden) #tavlist')) return SFX.play('say'); if (me) { SFX.play('say'); toast(`💬 ${r.name || 'Someone'} mentioned thee in the Tavern.`); } }; // ordinary Tavern talk makes no noise at the table
+  }
+  const talkN = () => tableNew() + (TAV ? TAV.calls() : 0); // the number on the button: said at the table, or to you by name. Other Tavern talk is only a small mark
 
   // ---------- tomatoes: tap the tomato, then whoever deserves it ----------
   function tomCard(side) { if (side === 'mine') return $('.side.mine .pc.big'); const s = document.querySelector(`[data-seat="${side}"]`); return s && (s.querySelector('.pc:not(.fdown):not(.ko)') || s.querySelector('.pc')); }
@@ -439,8 +465,8 @@
     if (s && i !== ME && targetsUp().includes(i)) { e.stopImmediatePropagation(); e.preventDefault(); pelt(i); } else if (!e.target.closest('.tombtn')) { app.aim = false; render(); }
   }, true);
   function midBtns() {
-    const T = S.T; if (!here()) return ''; const n = (T.chatN || 0) - app.chatSeen, up = targetsUp().length;
-    return `<div class="midbtns"><button class="saybtn ${n > 0 ? 'unread' : ''}" aria-label="Table talk" ${on(showChat)}>${E.SAY}${n > 0 ? `<b class="cdot">${n > 9 ? '9+' : n}</b>` : ''}</button>${up && T.phase === 'play' ? `<button class="tombtn ${app.aim ? 'aiming' : ''}" aria-label="Throw a tomato" ${on(tomTap)}>🍅</button>` : ''}</div>`;
+    const T = S.T; if (!here() && !TAV) return ''; const n = talkN(), up = here() ? targetsUp().length : 0;
+    return `<div class="midbtns"><button class="saybtn ${n > 0 ? 'unread' : TAV && TAV.unread() ? 'tavnew' : ''}" aria-label="${TAV ? 'Table and Tavern talk' : 'Table talk'}" ${on(showChat)}>${E.SAY}${dot(n)}</button>${up && T.phase === 'play' ? `<button class="tombtn ${app.aim ? 'aiming' : ''}" aria-label="Throw a tomato" ${on(tomTap)}>🍅</button>` : ''}</div>`;
   }
 
   // ---------- how the sitting is going ----------
