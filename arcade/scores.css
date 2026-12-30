@@ -1,0 +1,26 @@
+/* The high scores: rows of place, initials and points, and the panel for signing your initials (cabinet.js). */
+.hs-rows { list-style: none; margin: 0; padding: 0; font: 800 clamp(15px, 4.6vw, 19px)/1.5 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 1px; }
+.hs-rows li { display: grid; grid-template-columns: 4ch 1fr auto; gap: 14px; padding: 0 8px; border-radius: 4px; color: #7ec4f0; text-align: left; }
+.hs-rows i { font-style: normal; } .hs-rows span { letter-spacing: 5px; }
+.hs-rows .p1 { color: #ffd23f; } .hs-rows .p2 { color: #ff8a5a; } .hs-rows .p3 { color: #ff6fb5; }
+.hs-rows .open { opacity: .4; }
+.hs-rows .me { background: #ffffff24; animation: hsme .8s steps(1) 6; } @keyframes hsme { 50% { background: transparent; } }
+.hsp { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; overflow: auto; touch-action: manipulation; background: #05030af0;
+  padding: calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom)); }
+.hsb { width: min(100%, 370px); margin: auto; text-align: center; color: #fff; font: 800 14px/1.3 'JetBrains Mono', ui-monospace, monospace; }
+.hsb h2 { margin: 0 0 10px; font: inherit; font-size: clamp(17px, 5.4vw, 22px); letter-spacing: 1px; text-transform: uppercase; color: #ffd23f; text-shadow: 0 0 12px #ffb02080; }
+.hs-new { animation: hsnew .9s steps(1) infinite; } @keyframes hsnew { 50% { color: #ff6fb5; } }
+.hs-score { font-size: 38px; line-height: 1; } .hs-rank { margin: 6px 0 10px; color: #7ec4f0; letter-spacing: 1px; }
+.hs-ini { display: flex; justify-content: center; gap: 14px; margin-bottom: 12px; } .hs-ini b { width: 1ch; font-size: 46px; line-height: 1.05; color: #ffd23f; } .hs-ini .on { animation: hson .7s steps(1) infinite; } @keyframes hson { 50% { opacity: .15; } }
+.hs-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.hsb button { font: inherit; color: #fff; cursor: pointer; border-radius: 8px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.hs-grid button { height: 44px; padding: 0; font-size: 19px; background: #1c1730; border: 2px solid #3a3160; } .hs-grid .fn { font-size: 14px; color: #ffd23f; }
+.hs-grid .at { background: #ffd23f; border-color: #ffd23f; color: #1a1200; } .hs-grid button:active { transform: translateY(2px); }
+.hs-msg { min-height: 1.4em; margin: 8px 0; color: #ff9a9d; }
+.hs-skip { background: none; border: 0; padding: 8px 12px; color: #a99fc4 !important; font-size: 13px !important; text-decoration: underline; }
+.hs-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; } .hs-tabs button { height: 40px; background: #1c1730; border: 2px solid #3a3160; } .hs-tabs [aria-pressed="true"] { background: #ffd23f; border-color: #ffd23f; color: #1a1200; }
+.hs-done { width: 100%; height: 48px; margin-top: 14px; border: 0; color: #2a1d00 !important; background: linear-gradient(180deg, #ffe08a, #e29a2d); font-size: 17px !important; }
+.hsb button:focus-visible, .arc-hs:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* the quiet button under Start and Play again */
+.arc-hs { font: 700 14px Inter, system-ui, sans-serif; min-height: 38px; padding: 6px 16px; color: #ffe9b0; background: #00000066; border: 1px solid #f2c14e80; border-radius: 9px; cursor: pointer; touch-action: manipulation; }
+@media (prefers-reduced-motion: reduce) { .hs-new, .hs-ini .on, .hs-rows .me { animation: none; } }

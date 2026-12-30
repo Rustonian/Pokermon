@@ -1,0 +1,90 @@
+/* Full House: the page is one arcade cabinet. Navigation and coins along the top, the lit title on its
+   own, a row of lit readouts, the screen in its bezel, and the control deck. Same tavern colors as the other
+   machines, copied here so this page stands alone. */
+:root {
+  --bg: #170c06; --panel: #33200f; --line: #8a6238;
+  --text: #f8ecd6; --dim: #e3c9a4; --gold: #f2c14e; --on-gold: #2a1d00; --red: #e5484d;
+  --body: #223a78; --body2: #0f1a3a; --glow: #6aa8ff; /* this cabinet's paint, the same as its picture in the Arcade */
+  --font: Inter, system-ui, sans-serif; --display: Cinzel, serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 var(--font); }
+body { min-height: 100dvh; overscroll-behavior: none;
+  background: radial-gradient(90% 50% at 50% -10%, #000000b0, transparent 70%), repeating-linear-gradient(90deg, transparent 0 94px, #00000066 94px 96px, #ffffff08 96px 97px), var(--bg); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.hidden { display: none !important; }
+
+/* the cabinet */
+#fh { max-width: 460px; min-height: 100dvh; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 9px calc(8px + env(safe-area-inset-bottom)); text-align: center;
+  background: linear-gradient(180deg, var(--body), var(--body2)); border-left: 3px solid #0b0603; border-right: 3px solid #0b0603;
+  box-shadow: 0 0 60px -10px var(--glow), inset 0 0 0 2px #ffffff10; }
+
+/* navigation and coins, above the title: back to cards on the left; sound, add a coin and back to arcade on the right */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.topbar .tbr { display: flex; gap: 5px; }
+.tb { display: inline-flex; align-items: center; gap: 4px; height: 27px; padding: 0 8px; border-radius: 8px; border: 1px solid #0b0603; background: #00000059; color: var(--dim);
+  font: 600 12px var(--font); text-decoration: none; white-space: nowrap; touch-action: manipulation; }
+.tb.gold { color: var(--gold); border-color: #8a5a12; font-weight: 800; }
+.tb.icon { width: 27px; padding: 0; justify-content: center; } .tb.icon svg { width: 16px; height: 16px; }
+.tb[aria-pressed="false"] { opacity: .55; }
+.tb[disabled] { opacity: .45; }
+.tb .arc-coin { width: 15px; height: 15px; }
+@media (max-width: 400px) { .tb .w { display: none; } .tb .c { text-transform: capitalize; } }
+
+/* the title, centered and lit, with nothing else beside it */
+.marquee { margin: 0 0 6px; padding: 5px 6px 4px; border: 2px solid #0b0603; border-radius: 9px; line-height: 1;
+  background: linear-gradient(180deg, #ffffff, #dfe8ff); box-shadow: 0 0 18px var(--glow), inset 0 -7px 12px #00000029; }
+h1 { margin: 0; font: inherit; color: #1a0f06; }
+h1 b { display: block; font: 900 clamp(22px, 7.4vw, 32px)/1 var(--display); letter-spacing: 1px; }
+h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1 var(--display); letter-spacing: 4px; text-transform: uppercase; color: #8a1418; }
+
+/* lit readouts */
+.hud { display: grid; grid-template-columns: 1.15fr .8fr 1.05fr 1.15fr; gap: 4px; margin: 0 0 6px; }
+.hud div { background: #0d0303; border: 2px solid #0b0603; border-radius: 6px; padding: 2px 2px 3px; box-shadow: inset 0 0 8px #000; min-width: 0; }
+.hud span { display: block; font-size: 8.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: #b98a7a; }
+.hud b { display: block; font: 800 18px/1.05 var(--mono); color: #ffb23c; text-shadow: 0 0 7px #ff8a1fa0; letter-spacing: .5px; }
+
+/* the screen in its bezel. The field keeps its shape and shrinks to leave room for the controls on short phones */
+.bezel { width: fit-content; margin: 0 auto; padding: 6px; background: #0b0603; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff14, 0 3px 0 #00000066; }
+.stage { position: relative; width: min(calc(100vw - 36px), 424px, calc((100dvh - var(--chrome, 351px)) * 270 / 408)); min-width: 130px; aspect-ratio: 270 / 408; }
+#table { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 5px; background: #0c1424; }
+/* scan lines and a shine on the glass, under the cards */
+.stage::after { content: ''; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; z-index: 1;
+  background: repeating-linear-gradient(180deg, transparent 0 3px, #0000001f 3px 4px), radial-gradient(120% 80% at 25% 0, #ffffff14, transparent 45%); }
+.overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
+  background: #0a0e18cc; border-radius: 5px; animation: fade .3s ease-out; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.overlay .title { font-family: var(--display); font-weight: 900; font-size: 32px; color: var(--gold); margin-bottom: 4px; }
+.overlay p { margin: 0 0 6px; color: var(--dim); max-width: 260px; }
+.overlay .big { max-width: 220px; }
+
+.big { width: 100%; padding: 14px; font: 900 20px var(--display); letter-spacing: 1px; color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d);
+  border: 0; border-radius: 12px; box-shadow: 0 4px 0 #8a5a12; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.big:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5a12; }
+
+/* the control deck */
+.deck { margin-top: 8px; padding: 8px 7px 9px; border: 2px solid #0b0603; border-radius: 10px; background: linear-gradient(180deg, #3a2a1a, #24170c); box-shadow: inset 0 2px 0 #ffffff1c, inset 0 0 0 1px #00000040; }
+/* ---------- fixed screen (Dec 13): the cabinet is exactly one screen tall and the page never scrolls ----------
+   The title, readouts and controls keep their own height, and the game screen takes whatever is left, keeping its
+   shape. Nothing can be dragged or scrolled, so a swipe on the controls never moves the page mid game. */
+html, body { height: 100%; overflow: hidden; }
+body { position: fixed; inset: 0; min-height: 0; touch-action: none; }
+#fh { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#fh > * { flex: none; }
+#fh > .glass { flex: 1 1 0; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
+#fh .stage { min-width: 0; width: min(calc(100cqw - 12px), 424px, calc((100cqh - 12px) * 270 / 408)); }
+#fh .deck { margin-top: 6px; }
+
+.overlay { gap: 6px; padding: 12px; } .overlay .title { font-size: clamp(20px, 6vw, 27px); line-height: 1.1; } .overlay p { font-size: 14px; } .overlay p b { color: var(--gold); }
+#overCard dl { width: 100%; max-width: 230px; margin: 2px 0 6px; } #overCard dl div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid #ffffff24; } dt { color: var(--dim); white-space: nowrap; } dd { margin: 0; font: 800 clamp(12px, 3.8vw, 15px) var(--mono); color: var(--gold); text-align: right; }
+.pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; user-select: none; -webkit-user-select: none; }
+.key { height: 66px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 900 13px var(--display); color: var(--text); background: linear-gradient(180deg, #4a2c16, var(--panel)); border: 2px solid #120904; border-radius: 10px; box-shadow: 0 4px 0 #00000066; touch-action: none; }
+.key svg { width: 30px; height: 30px; fill: currentColor; pointer-events: none; } .key.gold { color: var(--on-gold); background: linear-gradient(180deg, #ffe08a, #e29a2d); box-shadow: 0 4px 0 #8a5a12; }
+.key.on, .key:active { transform: translateY(3px); box-shadow: 0 1px 0 #00000066; }
+.key:focus-visible, .big:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (max-height: 700px) {
+  .marquee { padding: 4px 6px 3px; } h1 b, h1 small { display: inline; } h1 b { font-size: clamp(15px, 5vw, 20px); letter-spacing: .5px; } h1 small { font-size: clamp(9px, 2.9vw, 12px); letter-spacing: 2px; margin-left: 5px; }
+  .key { height: 56px; } .key svg { width: 24px; height: 24px; }
+}
+@media (max-height: 600px) { .overlay p { font-size: 12px; margin: 0; } .overlay .big { padding: 9px; font-size: 17px; } .overlay .title { font-size: 18px; } }
+#left-key svg, #right-key svg { width: 44px; height: 44px; }

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f1a3a">
+<title>Full House · Motley52 Arcade</title>
+<link rel="icon" href="../icons/icon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="../icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png?v=2">
+<link rel="manifest" href="../manifest.webmanifest?v=2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Arcade">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="full-house.css?v=1">
+<link rel="stylesheet" href="../arcade/cabinet.css?v=5">
+<link rel="stylesheet" href="../arcade/scores.css?v=2">
+</head>
+<body>
+<main id="fh">
+  <nav class="topbar" aria-label="Way out and sound">
+    <a class="tb" href="../"><span aria-hidden="true">◀</span> <span class="w">Back to </span><span class="c">arcade</span></a>
+    <span class="tbr">
+      <button class="tb icon" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
+    </span>
+  </nav>
+
+  <div class="marquee"><h1><b>Full House</b><small>Falling cards</small></h1></div>
+
+  <div class="hud">
+    <div><span>Score</span><b id="score">0</b></div>
+    <div><span>Level</span><b id="level">1</b></div>
+    <div><span>Cards left</span><b id="left">52</b></div>
+    <div><span>Best</span><b id="best">0</b></div>
+  </div>
+
+  <div class="glass">
+  <div class="bezel">
+    <div class="stage">
+      <canvas id="table" aria-label="The table: five columns of cards"></canvas>
+      <div class="overlay" id="startCard">
+        <div class="title">Every row is a poker hand</div>
+        <p>A <b>pair or better</b> clears it. A row with nothing <b>turns to stone</b>.</p>
+        <p><b>Two pair or better</b> breaks stone. A <b>full house</b> breaks it all.</p>
+        <div data-arc="Start"></div>
+      </div>
+      <div class="overlay hidden" id="pauseCard"><div class="title">Paused</div><button class="big" id="resume" type="button">Keep playing</button></div>
+      <div class="overlay hidden" id="overCard">
+        <div class="title">The house wins</div>
+        <dl>
+          <div><dt>Points</dt><dd id="oPoints">0</dd></div>
+          <div><dt>Hands made</dt><dd id="oHands">0</dd></div>
+          <div><dt>Stone broken</dt><dd id="oStone">0</dd></div>
+          <div><dt>Best hand</dt><dd id="oBest">None</dd></div>
+        </dl>
+        <div data-arc="Play again"></div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="deck">
+  <div class="pad" id="pad">
+    <button class="key" id="left-key" type="button" aria-label="Move left"><svg viewBox="0 0 24 24"><path d="M15 5l-8 7 8 7z"/></svg></button>
+    <button class="key" id="right-key" type="button" aria-label="Move right"><svg viewBox="0 0 24 24"><path d="M9 5l8 7-8 7z"/></svg></button>
+    <button class="key gold" id="turn" type="button"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 7 7h-2.6a4.4 4.4 0 1 1-4.4-4.4V11l5.5-4.7L12 1.6z"/></svg>Turn</button>
+    <button class="key gold" id="drop" type="button"><svg viewBox="0 0 24 24"><path d="M10 3h4v9h4.5L12 19 5.5 12H10zM5 20h14v2.2H5z"/></svg>Drop</button>
+  </div>
+  </div>
+</main>
+<script src="../arcade/config.js?v=2"></script>
+<script src="../arcade/cabinet.js?v=9"></script>
+<script src="logic.js?v=1"></script>
+<script src="full-house.js?v=1"></script>
+</body>
+</html>
