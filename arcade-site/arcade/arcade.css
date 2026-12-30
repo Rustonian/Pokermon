@@ -158,3 +158,12 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   .sign { margin-bottom: 6px; } .sign p, .deck { display: none; }
   .door { margin: 6px 0 8px; } .act { min-height: 38px; padding: 6px; } .acts { gap: 6px; }
 }
+
+/* ---------- on its own address (Dec 30) ---------- */
+.cab.full { --body: #223a78; --body2: #0f1a3a; --trim: #dfe8ff; --glow: #6aa8ff; } .full .marquee small { color: #7a1418; }
+.toCards { display: block; width: fit-content; margin: 0 auto 8px; padding: 8px 14px; min-height: 36px; border-radius: 999px; font: 700 13px var(--font); text-decoration: none; color: #f2c14e; background: #1f6b48; border: 2px solid #f2c14e; }
+.toCards:focus-visible, .bezel:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+button.bezel { display: block; border: 0; font: inherit; color: inherit; } .bezel .hs { text-align: center; }
+.hs small { display: block; } .hs .board { display: block; } .hs em { font: 800 clamp(10px, 3vw, 14px)/1.5 var(--mono); color: #fff; }
+.hs .hs-rows { font-size: clamp(10px, 3.1vw, 15px); line-height: 1.55; letter-spacing: 0; } .hs .hs-rows li { grid-template-columns: 3ch 1fr auto; gap: 5px; padding: 0 2px; } .hs .hs-rows span { letter-spacing: 1px; }
+@media (min-width: 860px) { .hs .hs-rows { font-size: 15px; } }

@@ -1,26 +1,31 @@
-// The Arcade room: three machines, free to play, with your own best scores on their screens (cabinet.js).
+// The Arcade room: four machines, free to play, with everyone's high scores on their screens (cabinet.js).
 // Every picture on the screens is drawn in code (no art files), and all of it is our own.
 (function () {
   'use strict';
   var A = window.ARCADE;
   var cabs = [].slice.call(document.querySelectorAll('.cab'));
-  A.onChange(function () {
+  // the screens take turns: a little of the game, this week's best five, the game again, the best of all time
+  var show = 'week';
+  function draw() {
     cabs.forEach(function (cab) {
-      var m = cab.getAttribute('data-machine');
+      var m = cab.getAttribute('data-machine'), b = A.boards && A.boards[m], rows = b && b[show];
       cab.querySelector('.led .n').textContent = A.best[m];
-      cab.querySelector('.board').innerHTML = A.boardHtml(m);
-      cab.classList.toggle('noscores', !A.best[m]); // nothing scored yet: the screen just keeps playing
       cab.querySelector('.blink').textContent = 'PRESS PLAY';
+      cab.querySelector('.bezel').setAttribute('aria-label', A.names[m] + ': see the high scores');
+      cab.querySelector('.hs small').textContent = show === 'week' ? 'This week' : 'All time';
+      cab.querySelector('.board').innerHTML = !rows ? '' : rows.length ? A.rowsHtml(rows, 5) : '<em>No scores yet.<br>Be the first!</em>';
+      cab.classList.toggle('noscores', !rows); // the boards can't be reached: the screen just keeps playing
     });
-  });
-
-  // every machine's screen cuts to its high scores now and then, like a real cabinet: about 6 seconds of the
-  // game, then about 3 of the top three
+  }
+  A.onChange(draw);
+  cabs.forEach(function (cab) { cab.querySelector('.bezel').addEventListener('click', function () { A.showBoards(cab.getAttribute('data-machine')); }); });
   var floor = document.querySelector('.floor');
-  (function cycle(show) {
-    floor.classList.toggle('showscores', show);
-    setTimeout(function () { cycle(!show); }, show ? 3200 : 6000);
+  (function cycle(on) {
+    if (on) { show = show === 'week' ? 'all' : 'week'; draw(); }
+    floor.classList.toggle('showscores', on);
+    setTimeout(function () { cycle(!on); }, on ? 3800 : 5000);
   })(false);
+  show = 'all';
 
   // ---------- the screens: a little of each game, looping ----------
   var W = 96, H = 112;
@@ -108,7 +113,17 @@
     px(c, bx, by + 1, 6, 5, '#8a4a2a'); px(c, bx - 1, by, 2, 2, '#f0e0b0'); px(c, bx + 5, by, 2, 2, '#f0e0b0'); px(c, bx + 2, by + 5, 2, 1, '#e2b04a'); // the Minotaur and its ring
   }
 
-  var scenes = { trebuchet: trebuchet, pizza: pizza, labyrinth: labyrinth };
+  function fullhouse(c, t) {
+    // cards drop into five columns; a full row flashes gold and goes
+    px(c, 0, 0, W, H, '#0e1730'); for (var g = 0; g < 5; g++) px(c, 8 + g * 16, 4, 15, 104, g % 2 ? '#15224a' : '#1a2a58');
+    function card(x, y, red, k) { px(c, x, y, 14, 16, '#f8f0dc'); px(c, x + 2, y + 2, 4, 5, red ? '#d3323a' : '#1a1a24'); px(c, x + 7, y + 8, 5, 5, red ? '#d3323a' : '#1a1a24'); if (k) px(c, x + 9, y + 7, 1, 7, red ? '#d3323a' : '#1a1a24'); }
+    for (var z = 0; z < 5; z++) { px(c, 8 + z * 16, 92, 15, 16, '#6c7280'); px(c, 8 + z * 16, 92, 15, 1, '#9aa1b0'); px(c, 12 + z * 16, 99, 6, 1, '#4b505c'); }
+    var u = t % 5, n = Math.min(5, Math.floor(u / 0.8) + 1), won = u > 4.2;
+    for (var i = 0; i < n; i++) { var f = Math.min(1, (u - i * 0.8) / 0.7), y = -18 + f * 92; if (won && Math.floor(u * 10) % 2) px(c, 7 + i * 16, 73, 16, 18, '#ffd23f'); else card(8 + i * 16, y, i % 2, i > 2); }
+    if (won) { px(c, 24, 40, 48, 12, '#ffd23f'); px(c, 28, 44, 40, 4, '#7a4a00'); }
+  }
+
+  var scenes = { fullhouse: fullhouse, trebuchet: trebuchet, pizza: pizza, labyrinth: labyrinth };
   var screens = cabs.map(function (cab) { return { c: cab.querySelector('.screen').getContext('2d'), draw: scenes[cab.getAttribute('data-machine')] }; });
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var lastDraw = 0;

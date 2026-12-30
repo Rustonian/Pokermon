@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#170c06">
-<meta name="description" content="Three free arcade games from the makers of Motley52: Trebuchet of the Dead, Pizza Tavern and Magic Labyrinth.">
+<meta name="description" content="Four free arcade games from the makers of Motley52: Trebuchet of the Dead, Pizza Tavern, Magic Labyrinth and Full House.">
 <title>The Motley52 Arcade</title>
 <link rel="icon" href="icons/icon.svg?v=2" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
@@ -16,19 +16,22 @@
 <meta name="apple-mobile-web-app-title" content="Arcade">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="arcade/arcade.css?v=1">
+<link rel="stylesheet" href="arcade/arcade.css?v=2">
+<link rel="stylesheet" href="arcade/scores.css?v=2">
 </head>
 <body>
 <main id="arcade">
+  <a class="toCards" href="https://motley52.com/">Play Motley52, the card game <span aria-hidden="true">▸</span></a>
+
   <div class="sign">
     <h1>The Arcade</h1>
-    <p>Free to play. Your best scores stay on this device.</p>
+    <p>Free to play. Make the top ten and sign your initials.</p>
   </div>
 
   <section class="floor" aria-label="The machines">
     <article class="cab treb" data-machine="trebuchet">
       <div class="marquee"><b>Trebuchet</b><small>of the Dead</small></div>
-      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><div class="hs" aria-live="off"><small>Your best</small><div class="board"></div></div></div>
+      <button class="bezel" type="button"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><span class="hs" aria-hidden="true"><small></small><span class="board"></span></span></button>
       <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
       <div class="door">
         <div class="led"><small>Your best</small><b class="n">0</b></div>
@@ -40,7 +43,7 @@
 
     <article class="cab pizza" data-machine="pizza">
       <div class="marquee"><b>Pizza</b><small>Tavern</small></div>
-      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><div class="hs" aria-live="off"><small>Your best</small><div class="board"></div></div></div>
+      <button class="bezel" type="button"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><span class="hs" aria-hidden="true"><small></small><span class="board"></span></span></button>
       <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
       <div class="door">
         <div class="led"><small>Your best</small><b class="n">0</b></div>
@@ -52,7 +55,7 @@
 
     <article class="cab lab" data-machine="labyrinth">
       <div class="marquee"><b>Magic</b><small>Labyrinth</small></div>
-      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><div class="hs" aria-live="off"><small>Your best</small><div class="board"></div></div></div>
+      <button class="bezel" type="button"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><span class="hs" aria-hidden="true"><small></small><span class="board"></span></span></button>
       <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
       <div class="door">
         <div class="led"><small>Your best</small><b class="n">0</b></div>
@@ -61,18 +64,22 @@
         <a class="act play" href="magic-labyrinth/">Play</a>
       </div>
     </article>
-    <a class="doorway" href="https://motley52.com/" aria-label="Play Motley52, the card game">
-      <div class="plaque"><b>Motley52</b><small>The card game</small></div>
-      <div class="portal" aria-hidden="true">
-        <span class="frame"><span class="leaf"><span class="win"></span><span class="band t"></span><span class="band b"></span><span class="ring"></span></span></span>
-        <span class="spill"></span>
+    <article class="cab full" data-machine="fullhouse">
+      <div class="marquee"><b>Full House</b><small>Falling cards</small></div>
+      <button class="bezel" type="button"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><span class="hs" aria-hidden="true"><small></small><span class="board"></span></span></button>
+      <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
+      <div class="door">
+        <div class="led"><small>Your best</small><b class="n">0</b></div>
       </div>
-      <span class="go">Play the cards ▸</span>
-    </a>
+      <div class="acts">
+        <a class="act play" href="full-house/">Play</a>
+      </div>
+    </article>
   </section>
 
 </main>
-<script src="arcade/cabinet.js?v=1"></script>
-<script src="arcade/arcade.js?v=1"></script>
+<script src="arcade/config.js?v=2"></script>
+<script src="arcade/cabinet.js?v=2"></script>
+<script src="arcade/arcade.js?v=2"></script>
 </body>
 </html>
