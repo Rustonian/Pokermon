@@ -2389,7 +2389,7 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .tavern .tavact { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 6px 8px; border-radius: 14px; border: 1px solid var(--tv-f0a24a59, #ead9bd21); background: var(--tv-0d0906eb, #17100bf2); color: var(--tv-f6d79a, #ead9bd); font: 800 14px/1.15 Inter, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
 .tavern .tavact:only-child { grid-column: 1 / -1; }
 .tavern .tavact small { display: block; font: 500 11px/1.2 Inter, sans-serif; opacity: .85; } .tavern .tavico { flex: none; font-style: normal; font-size: 28px; line-height: 1; }
-.tavern .tavact.battle:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.tavern .tavact.wide { grid-column: 1 / -1; }
 /* a minted card in the Tavern chat */
 .tmint { display: flex; align-items: center; gap: 12px; margin: 8px 2px; padding: 10px; border: 1px solid var(--tv-f0a24a66, #ead9bd2b); border-radius: 14px; background: var(--tv-33200f, #33261c); color: var(--text); text-align: left; }
 .tmint button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
@@ -2596,7 +2596,17 @@ html:not([data-felt="space"]) :is(.lobby.tavern, .tavern.tsheet, .dtav), html:no
 .tavern .tev .tname, .tavern .tev .tbadge, .tavern .tev.tduel { color: var(--tv-name, #dcc4a0); font-weight: 600; }
 /* the Tavern's buttons on a phone: one row of tiles (Dec 29) */
 .tavern .tavacts.tiles { grid-template-columns: repeat(var(--n), 1fr); }
-.tavern .tiles .tavact, .tavern .tiles .tavact:last-child, .tavern .tiles .tavact.battle:first-child:nth-last-child(odd) { grid-column: auto; flex-direction: column; gap: 3px; min-height: 62px; padding: 6px 2px 5px; font-size: 13px; text-align: center; }
+.tavern .tiles .tavact, .tavern .tiles .tavact:last-child, .tavern .tiles .tavact.wide { grid-column: auto; flex-direction: column; gap: 3px; min-height: 62px; padding: 6px 2px 5px; font-size: 13px; text-align: center; }
 .tavern .tiles .tavact b { font-weight: 800; white-space: nowrap; } @media (max-width: 350px) { .tavern .tiles .tavact b { font-size: 12px; letter-spacing: -.2px; } }
 .tavern .tiles .tpic { position: relative; display: grid; place-items: center; height: 31px; } .tavern .tiles .tavact .pcoins { width: 32px; height: 32px; } .tavern .tiles .tavico { font-size: 25px; }
+/* Find a Battle (Dec 29): how many gauntlets there are, and the list that drops down over the chat */
+.tavern .duelbox, .tavroom .duelbox { overflow: visible; max-height: none; position: relative; z-index: 6; }
+.tavern .tavacts { position: relative; } .tavern .tavact .tpic { position: relative; flex: none; display: grid; place-items: center; }
+.tbub { position: absolute; top: -4px; right: -13px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--red); color: #fff; font: 800 11px/18px Inter, sans-serif; text-align: center; box-shadow: 0 0 0 2px #0008; }
+.tchev { display: inline-block; width: 6px; height: 6px; margin: 0 0 3px 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); } [aria-expanded="true"] .tchev { transform: rotate(-135deg); margin-bottom: -1px; }
+.tavern .tavact[aria-expanded="true"] { border-color: var(--gold); }
+.tavern .gdrop { position: absolute; z-index: 7; left: 0; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--gold); border-radius: 14px; background: var(--tv-0d0906, #17100b); box-shadow: 0 14px 34px #000c; }
+.gdrows { display: flex; flex-direction: column; gap: 6px; max-height: 42dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; } .tavern .gdrop .drow { flex: none; }
+.tavern .dbtn.gthrow { min-height: 42px; }
+.tavact.wide .tpic { margin-right: 8px; } .desk .tavright:has(.gdrop) { overflow: visible; }
 .tavtop.solo .tavhn { white-space: nowrap; } @media (max-width: 375px) { .tavtop.solo .tavhn { font-size: 11px; padding-left: 0; padding-right: 0; gap: 4px; letter-spacing: -.1px; } }
