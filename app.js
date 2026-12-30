@@ -113,11 +113,11 @@
   function lookPicker(reg, after) { return `<p style="margin:14px 0 0">Cards</p>${cardsPicker(reg, after)}`; } // themes are at the top of Settings, and at the bottom of Customize
 
   // ---------- teams setting ----------
-  // Classic deals each player 5 Players at random. In Pick 3 both players choose their own 3 at the same time. Wild Hearts
-  // is Classic with every attached heart counting as that Player's suit. Whoever starts the game decides. (Pick 5 was retired Dec 20.)
+  // Classic deals each player 5 Players at random. In Pick 3 and Pick 5 both players choose their own team at the same
+  // time. Whoever starts the game decides. (Pick 5 took the place of Wild Hearts on Dec 30: Ruston, so that mode doesn't confuse anyone.)
   const TEAMS = [['random', 'Classic', 'Each player is dealt 5 Players at random.'],
     ['pick3', 'Pick 3', 'A shorter game. You both choose your 3 Players at the same time, and start with 2 Activity cards instead of 3.'],
-    ['wild', 'Wild Hearts', 'Classic, but a heart attached to a Player counts as that Player\u2019s suit.']];
+    ['pick', 'Pick 5', 'A full game with a team you choose. You both choose your 5 Players at the same time.']];
   function curTeams() { const t = store.get('pkm-teams'); return TEAMS.some(x => x[0] === t) ? t : 'random'; }
   function teamSize(v) { return v && v.size || 5; }
   function teamsPicker(reg, after) {
@@ -144,7 +144,7 @@
   const motley = { cards: null, at: 0 };
   const motleyFresh = () => !!motley.cards && Date.now() - motley.at < 5 * 6e4;
   async function loadMotley() { if (!motleyFresh()) { motley.cards = E.addCards(await ACCT.motleyCards()); motley.at = Date.now(); } return motley.cards; }
-  // Pick 3: the cards these two players minted themselves are always among the ones to pick from (Ruston, Dec 26)
+  // Pick 3 and Pick 5: the cards these two players minted themselves are always among the ones to pick from (Ruston, Dec 26)
   async function loadOwn(ids) { const k = (ids || []).filter(Boolean).sort().join(); if (motley.ownOf !== k || Date.now() - motley.ownAt > 6e4) { motley.own = k ? await ACCT.motleyOwn(k.split(',')) : []; motley.ownOf = k; motley.ownAt = Date.now(); } return motley.own; }
   // your own cards, to put first when you pick a team
   function loadMine() { const me = ACCT.uid(); if (!me || motley.mineOf === me && Date.now() - motley.mineAt < 6e4) return; motley.mineOf = me; motley.mineAt = Date.now(); ACCT.motleyOwn([me]).then(l => { const was = (motley.mine || []).join(); motley.mine = l; if (l.join() !== was) render(); }, () => { }); }
@@ -183,7 +183,7 @@
   function showMotley(back) { // what the Motley Deck is, from the shelf on the You page or a deck picker
     back = typeof back === 'function' ? back : null; const own = hasMotley();
     openSheet(`<div class="deckshow"><h3>${own ? '🎭' : '🔒'} The Motley Deck</h3>${own ? '' : '<p><b>Mint a card to unlock it.</b> It is yours once your card is approved.</p>'}<p>Every Classic Player, and every card that players have minted. It grows each time somebody mints one.</p>
-      <p>Each game deals from 36 of them, picked at random. In Pick 3 you can also choose any card you minted yourself.</p><p>${own ? 'Deal it when you challenge someone or throw down a gauntlet.' : 'You can still play it before that: anyone who has it can challenge you with it.'}</p>
+      <p>Each game deals from 36 of them, picked at random. In Pick 3 and Pick 5 you can also choose any card you minted yourself.</p><p>${own ? 'Deal it when you challenge someone or throw down a gauntlet.' : 'You can still play it before that: anyone who has it can challenge you with it.'}</p>
       ${own ? `<button class="btn" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>Practice against the computer</button>` : app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Go to the Mint</button>`}
       <button class="btn alt" ${son(() => { closeSheet(); app.libDeck = 'minted'; setLibrary('characters'); })}>See the minted cards</button><button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
   }
@@ -1655,7 +1655,7 @@
   }
   function cloudOpp() { const r = cloud.row; return r ? (r.host === ACCT.uid() ? r.guest : r.host) : null; }
   function chalExpires(g) { const d = Math.ceil(chalLeft(g) / 864e5); return d <= 1 ? 'expires today' : `expires in ${d} days`; }
-  function modeName(t) { return t === 'pick' ? 'Pick 5' : (TEAMS.find(x => x[0] === t) || TEAMS[0])[1]; } // games from before Pick 5 was retired keep its name
+  function modeName(t) { return t === 'wild' ? 'Wild Hearts' : (TEAMS.find(x => x[0] === t) || TEAMS[0])[1]; } // games from before Wild Hearts was retired keep its name
   function ago(iso) {
     const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
     return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' d ago';
@@ -3089,7 +3089,7 @@
   function defStats(d) {
     return `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP · Retreat ${retreatText(d.retreat)}<br>${d.attacks.map(a => `<b>${esc(a.name)}</b>${affIcon(a, true)} ${dmgText(a)} · ${costText(a, d.cls)}${a.text ? ': ' + esc(a.text) : ''}`).join('<br>')}${d.ability ? '<br><span class="abline"><b>Ability.</b> ' + esc(d.ability) + '</span>' : ''}`;
   }
-  // Pick 3: the Players you have tapped so far, kept here until you lock them in (one list per game and seat)
+  // Pick 3 and Pick 5: the Players you have tapped so far, kept here until you lock them in (one list per game and seat)
   function myDraft(v) {
     const P = v.players[v.me], k = v.me + ':' + [...P.hand, ...P.acts].map(c => c.id).join();
     if (!app.team || app.team.k !== k) app.team = { k, ids: [] };
@@ -5731,9 +5731,9 @@
   }
   function rulesHtml() {
     return `<p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
-      <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 3</b> is a shorter game: you both choose your own 3 Players at the same time, then see each other's teams. You start with 2 Activity cards instead of 3. If you both choose the same Player, the challenger's wears a second color. <b>Wild Hearts</b> is Classic with one change: a heart attached to a Player counts as that Player's own suit, for its attacks and for a suited run. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
+      <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 3</b> is a shorter game: you both choose your own 3 Players at the same time, then see each other's teams. You start with 2 Activity cards instead of 3. <b>Pick 5</b> is a full-length game where you both choose your own 5 Players the same way. If you both choose the same Player, the challenger's wears a second color. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
       <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
-      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only (in Wild Hearts they count as the class suit too). Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
+      <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Four of a kind +${E.pokerOf('quads')}, suited run (3 in a row, one suit) +${E.pokerOf('sflush')}, three of a kind +${E.pokerOf('trips')}, run of 3 (3 in a row, any suits) +${E.pokerOf('run')}, pair +${E.pokerOf('pair')}. Only the best hand counts. Ace is high or low, and a plain flush earns nothing extra. A Player with a hand shows 🃏 on its card.</p>
       <p><b>Trading in a hand:</b> once per turn, tap Draw to discard a poker hand from the cards you are holding and draw new ones. A pair, a straight (3 in a row) or a flush (3 of one suit) draws 1 card. Three of a kind or a straight flush draws 2. Four of a kind draws 3. Nothing is wild here, hearts included.</p>
@@ -5800,7 +5800,7 @@
     const list = ranks ? `<div class="rgroups">${sortHtml(byRank ? 'rank' : 'class')}${groups.join('')}</div>` : groups.join('');
     if (space) return `${summer ? sumIntro() : ''}${spaceRulesHtml(deck.length)}${list}`;
     if (mot) return `<p>🎭 <b>The Motley Deck</b> is every card there is. This game was dealt from these ${deck.length}, drawn from all of them.</p>${groups.join('')}`;
-    return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic or Wild Hearts game, and you choose your own 3 in a Pick 3 game.</p>
+    return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, and you choose your own in a Pick 3 or Pick 5 game.</p>
       ${list}`;
   }
   // Class or Rank, at the top right of the cards (Ruston, Dec 23). It is part of the list, which paintRanks redraws, so its taps are caught here
@@ -6158,7 +6158,7 @@
     { id: 'patient_zero', icon: '🐀', name: 'Patient Zero', how: "Street Rat's Plague infects a full Arena and Bench" },
     { id: 'not_today', icon: '💪', name: 'Not Today', how: 'Win with one Player left, at 30 HP or less' },
     { id: 'flawless', icon: '✨', name: 'Flawless', how: 'Win without losing a single Player' },
-    { id: 'blitz', icon: '⚡', name: 'Blitz', how: `Win in under ${BLITZ.random} turns (${BLITZ.pick3} in Pick 3)` },
+    { id: 'blitz', icon: '⚡', name: 'Blitz', how: `Win in under ${BLITZ.random} turns (${BLITZ.pick} in Pick 5, ${BLITZ.pick3} in Pick 3)` },
     { id: 'darwin_award', icon: '🪦', name: 'Darwin Award', how: "Lose the game when Village Idiot's Faceplant knocks out your last Player" },
     { id: 'rage_quit', icon: '🏳️', name: 'Rage Quit', how: 'Forfeit 5 games', of: 5, count: p => Math.min(5, p.forfeits || 0) },
     { id: 'peacock', icon: '💅', name: 'Peacock', how: 'Use Vanity Flex 3 times in one game and win' },

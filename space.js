@@ -10,7 +10,7 @@
     { id: 'small_step', icon: '👣', name: 'One Small Step', how: 'Win your first game with the Sci-fi deck' },
     { id: 'perfect_landing', icon: '🪂', name: 'Perfect Landing', how: 'Win without losing a single Player' },
     { id: 'escape_pod', icon: '🛟', name: 'Escape Pod', how: 'Win with one Player left, at 30 HP or less' },
-    { id: 'warp_speed', icon: '💫', name: 'Warp Speed', how: 'Win in under 25 turns (17 in Pick 3)' },
+    { id: 'warp_speed', icon: '💫', name: 'Warp Speed', how: 'Win in under 25 turns (28 in Pick 5, 17 in Pick 3)' },
     { id: 'light_years', icon: '🌌', name: 'Light Years', how: 'Win a game that runs 60 turns or more' },
     { id: 'houston', icon: '📡', name: 'Houston, We Have a Problem', how: 'Lose without knocking out a single Player' },
     // teams
