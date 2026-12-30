@@ -647,9 +647,9 @@
     $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
       <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
       <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
-      ${dk ? noticeBox() + heardHtml() : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
+      ${dk ? noticeBox() : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
-      ${dk ? '' : noticeBox() + heardHtml()}
+      ${dk ? '' : noticeBox()}
       ${cloud.list ? '' : '<p class="muted">Loading your games…</p>'}
       ${gSection('Needs you', G.needs)}
       <div id="gaunts">${gauntRows()}</div>
@@ -4270,17 +4270,20 @@
     });
     return out;
   }
-  // a card somebody minted (Ruston, Dec 28): card_publish in schema.sql posts it when the card joins the deck. Tap it to see the whole card.
-  // Several in a row: only the newest is shown large
-  function tavMinted(r, next, nm) {
-    const c = r.data.def, small = next && next.kind === 'mint';
-    return small ? `<div class="tmint small" data-id="${r.id}"><button type="button" data-minted><i>${c.icon}</i><b>${esc(c.name)}</b></button><span>minted by ${nm}</span></div>`
-      : `<div class="tmint" data-id="${r.id}"><button type="button" class="tmpic" data-minted aria-label="See ${esc(c.name)}"><i>${c.icon}</i></button><div><small>⚒️ Fresh from the Mint</small><button type="button" class="tmname" data-minted>${esc(c.name)}</button><span>minted by ${nm}</span><small>${c.attacks.map(a => esc(a.name)).join(' · ')}</small></div></div>`;
+  // a card somebody minted: card_publish in schema.sql posts it when the card joins the deck. One line; a tap shows the whole card (Ruston, Dec 30)
+  function tavMinted(r) {
+    const c = r.data.def;
+    return `<div class="tev tmint" data-id="${r.id}"><button type="button" data-minted>⚒️ <b>${esc(r.name || c.by || 'Someone')}</b> minted <span class="tbadge"><i>${c.icon}</i>${esc(c.name)}</span></button></div>`;
   }
+  // the card itself says what its attacks do, so under it is only who the character is, in the words of whoever dreamed it up (card_about)
   function showTavMinted(r) {
     const c = r.data.def, back = tav.sheet && app.mode;
-    openSheet(`<div class="mint"><h3>${esc(c.name)}</h3><div class="mintshow">${mintCard(null, c)}</div>${mintWords(null, c)}<p class="muted">Minted by <b>${esc(r.name || c.by || 'a player')}</b>, ${ago(r.created_at)}. It's in the Motley Deck.</p>
+    openSheet(`<div class="mint"><h3>${esc(c.name)}</h3><div class="mintshow">${mintCard(null, c)}</div><p id="mabout" class="mabout hidden"></p>${c.ability ? `<p class="abline"><b>Ability.</b> ${esc(c.ability)}</p>` : ''}
+      <p class="muted">Minted by <b>${esc(r.name || c.by || 'a player')}</b>, ${ago(r.created_at)}. It's in the Motley Deck.</p>
+      <button class="btn" ${son(showMint)}>⚒️ Visit the Mint</button>
       <button class="btn ghost" ${son(back ? tavBack : closeSheet)}>${back ? barTxt('Back to the Tavern') : 'Close'}</button></div>`);
+    const tok = sheetTok, put = t => { r.about = t; const el = $('#mabout'); if (tok === sheetTok && el && t) { el.textContent = t; el.classList.remove('hidden'); } };
+    if (r.about != null) put(r.about); else ACCT.cardAbout(r.data.card).then(t => put(t || ''), () => { });
   }
   // The Tavern Keeper's word on a tournament, a month or a year (Dec 16): the database posts the facts as a line of kind 'keeper' and
   // recap.js writes what she says. She is the house, not an account, so her name opens nothing; the players' names do.
@@ -4378,28 +4381,6 @@
     });
     go(0);
   }
-  // ---------- overheard: the latest thing said in the Tavern, on the Games tab (Ruston, Dec 30) ----------
-  // One quiet line; a tap walks in. Only the last three days, and never someone you muted.
-  const heard = { uid: null, rows: [], at: 0, busy: false };
-  const HEARD_DAYS = 3;
-  function heardRow() { const mute = muted(); return heard.uid === ACCT.uid() && heard.rows.find(r => !mute.includes(r.user_id) && Date.now() - Date.parse(r.created_at) < HEARD_DAYS * 864e5) || null; }
-  function heardIn() {
-    const r = heardRow(); if (!r) return '';
-    const s = shotOf(r), me = r.user_id === ACCT.uid();
-    return `<span class="hcrest">${tavCrest(r.user_id, r.name)}</span><span class="htxt"><small>Overheard in ${barTxt('the Tavern')} · ${ago(r.created_at)}</small><span><b>${me ? 'You' : esc(r.name || 'Someone')}</b> ${gifUrl(r.body) ? 'sent a GIF' : esc(r.body)}</span>${s ? `<em>⚔️ ${esc(shotWord(s))}</em>` : ''}</span>`;
-  }
-  function heardHtml() { heardLoad(); const h = heardIn(); return `<button id="heard" class="heard${h ? '' : ' hidden'}" ${on(openTavern)}>${h}</button>`; }
-  function heardPaint() { const b = $('#heard'); if (!b) return; const h = heardIn(); b.innerHTML = h; b.classList.toggle('hidden', !h); }
-  function heardLoad(force) {
-    if (!signedIn() || ACCT.offline || !ACCT.tavernLast || heard.busy || (!force && heard.uid === ACCT.uid() && Date.now() - heard.at < 40000)) return;
-    const uid = ACCT.uid(); heard.busy = true; heard.at = Date.now();
-    ACCT.tavernLast().then(rows => {
-      heard.busy = false; if (ACCT.uid() !== uid) return; heard.uid = uid; heard.rows = rows;
-      const r = heardRow(); heardPaint();
-      if (r && !tav.crest[r.user_id]) ACCT.crests([r.user_id]).then(ps => { ps.forEach(p => { tav.crest[p.id] = p; }); heardPaint(); }, () => { });
-    }, () => { heard.busy = false; });
-  }
-  setInterval(() => { if (!app.mode && !app.page && document.visibilityState !== 'hidden') heardLoad(); }, 45000);
   // on top of a pinned line. Admins tap it to take the pin out
   const pinMark = r => !pinned(r) ? '' : tav.me && tav.me.admin ? '<button type="button" class="tpin" data-unpin title="Unpin">📌 Pinned<i>Unpin</i></button>' : '<span class="tpin">📌 Pinned</span>';
   async function tavPin(id, on) {
@@ -4433,7 +4414,7 @@
       if (d.round) return `<div class="tev tbeer" data-id="${r.id}">${b && b.top ? '🎄' : cheers()} ${nm} bought a round of <span class="tbadge">${esc(b ? b.name : pour('draught'))}</span> with ${to}</div>`;
       return `<div class="tev tbeer" data-id="${r.id}">${drinkIco(d.beer)} ${nm} ${forMe ? 'ordered' : 'bought ' + to} ${what}${d.tab ? ' on the tab' : ''}${d.two ? ' · now double fisting' : ''}</div>`;
     }
-    if (r.kind === 'mint') return tavMinted(r, next, nm);
+    if (r.kind === 'mint') return tavMinted(r);
     const mine = r.user_id === ACCT.uid(), cont = tavJoins(prev, r), it = r.pend;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}${tav.stick === r.id ? ' tstick' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
       <div class="tbody">${pinMark(r)}<div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>${shotTag(r)}<div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
@@ -7043,8 +7024,7 @@
       : `<div class="yshelf">${myShelf(p)}</div>
         <p class="step">Stats</p>${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>
         <p class="step">Badges · ${earned} of ${all}</p>${badgeCase(p, on)}
-        ${admCheck() ? `<button class="btn alt" ${on(showPostNotice)}>📣 Post a notice · Admin</button>` : ''}
-        ${admCheck() ? `<button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(() => showSummerCards(true))}>${SUN} Summer deck · Admin</button><button class="btn alt" ${on(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button><button class="btn alt" ${on(() => { closeSheet(); startCpu(false, 'motley'); })}>🎭 Motley Deck test game · Admin</button>` : ''}`;
+        ${admCheck() ? `<button class="btn alt" ${on(showPostNotice)}>📣 Post a notice · Admin</button><button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button>` : ''}`;
     const dk = desk(), dots = { friends: frIn(), cards: mintDotN() };
     const tabs = `<div class="subtabs ytabs" role="tablist">${YTABS.map(([k, l]) => `<button class="opt ${cur === k ? 'on' : ''}" role="tab" aria-selected="${cur === k}" ${on(() => youTab(k))}>${l}${dots[k] ? `<i class="frdot">${dots[k] > 9 ? '9+' : dots[k]}</i>` : ''}</button>`).join('')}</div>`;
     const tabBody = () => cur === 'friends' ? frListHtml() : cur === 'crest' ? (CR ? crestHtml(on, youAgain) : '') : cur === 'cards' ? `<div class="yshelf">${shelfDecks()}${reviewRow()}</div>` : body;
@@ -7079,8 +7059,6 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showTeach(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        ${admCheck() ? `<button class="btn alt" ${son(showPostNotice)}>📣 Post a notice · Admin</button>` : ''}
-        ${admCheck() ? `<button class="btn alt" ${son(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${son(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${son(() => showSummerCards(true))}>${SUN} Summer deck · Admin</button><button class="btn alt" ${son(showXmasDeck)}>🎄 Christmas deck · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(true); })}>🎄 Christmas test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'space'); })}>🛸 Sci-fi test game · Admin</button><button class="btn alt" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>🎭 Motley Deck test game · Admin</button>` : ''}
         <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);

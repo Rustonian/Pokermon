@@ -1,4 +1,4 @@
--- The Tavern back to the people (Dec 30, 2026): section 60 of schema.sql. Two new functions, nothing changed. Safe to run twice.
+-- The Tavern back to the people (Dec 30, 2026): section 60 of schema.sql. Three new functions, nothing changed. Safe to run twice.
 -- Run it just before the site goes live.
 -- 60. The Tavern back to the people (Ruston, Dec 30, 2026) -----------------------------------------------------------------
 -- A parting shot: one thing each player of a finished game can say to the Tavern from its game over screen. It is an ordinary message
@@ -53,3 +53,15 @@ begin
 end $$;
 revoke all on function public.post_notice(text, text) from public, anon;
 grant execute on function public.post_notice(text, text) to authenticated;
+
+-- Who a minted card is, in its maker's own words (what they typed under the name when they ordered it), for the card shown from the Tavern.
+create or replace function public.card_about(p_card bigint) returns text
+language sql stable security definer set search_path = public
+as $$
+  select public.chat_filter(btrim(o.brief->>'about')) from public.card_requests r join public.card_orders o on o.request = r.id
+  where auth.uid() is not null and r.card = p_card and r.status = 'approved' and btrim(coalesce(o.brief->>'about', '')) <> ''
+    and exists (select 1 from public.minted_cards c where c.id = p_card and c.live)
+  order by o.id desc limit 1;
+$$;
+revoke all on function public.card_about(bigint) from public, anon;
+grant execute on function public.card_about(bigint) to authenticated;
