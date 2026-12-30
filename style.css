@@ -2546,7 +2546,7 @@ html:not([data-felt="space"]) :is(.lobby.tavern, .tavern.tsheet, .dtav), html:no
 .tavern .dbtn.gthrow { min-height: 42px; }
 .tavact.wide .tpic { margin-right: 8px; } .desk .tavright:has(.gdrop) { overflow: visible; }
 .tavtop.solo .tavhn { white-space: nowrap; } @media (max-width: 375px) { .tavtop.solo .tavhn { font-size: 11px; padding-left: 0; padding-right: 0; gap: 4px; letter-spacing: -.1px; } }
-/* ---------- player-hosted tournaments (Dec 20, a hidden feature): list rows, Games tab tiles, the host sheet ---------- */
+/* ---------- player-hosted tournaments: list rows, Games tab boxes, the host sheet ---------- */
 .hostrow { display: flex; align-items: stretch; gap: 6px; margin: 6px 0; }
 .hostrow .hmain { flex: 1; display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }
 .hostrow.new .hmain { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }

@@ -546,7 +546,7 @@ end $$;
 --   Played like the yearly ones (section 10): one match a day, 8 AM to 10 PM Central, decided at 10 PM if unfinished.
 --   Up to 32. Joining closes at midnight before the start date, and the bracket is drawn then at the smallest size that fits
 --     (4, 8, 16 or 32), byes to the top seeds. Fewer than 4: called off. A player can be in 2 of them at once.
---   Announced by the box on the Games tab and the red dot on Ranks (tourney_seen), never in the Tavern (Ruston, Dec 30).
+--   Announced by a box on the Games tab, which can be put away (tourney_seen), never in the Tavern (Ruston, Dec 30). The app: Play > Tournaments.
 --   Notices, by email and push: tourney_notice_due() lists what is due and the Edge Function tourney-notice sends it (every 10 min).
 --   The feature 'hosted_tournaments' decides who sees any of it: closed, only testers. Everything below checks it. To open it:
 --     update public.features set open = true where name = 'hosted_tournaments';
@@ -714,7 +714,7 @@ revoke all on function public.tourney_list() from public, anon;
 
 grant execute on function public.tourney_list() to authenticated;
 
--- mark tournaments seen (the Tournaments tab was opened) or dismissed (the X on a Games tab tile)
+-- mark tournaments seen (the Tournaments page was opened) or dismissed (the X on a Games tab tile)
 create or replace function public.tourney_mark(p_ids uuid[], p_dismiss boolean default false) returns void
 language sql security definer set search_path = public
 as $$
