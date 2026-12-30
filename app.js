@@ -4918,7 +4918,7 @@
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders${mintOk() ? ' and new cards' : ''} show here. News and announcements wait on the Games tab.</p>
       <p>The latest 200 messages stay up. Replies show what they answer: tap the quote to go there. When a game ends you can say something here, and the result goes along with it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
-      <p>To find a duel, tap <b>Find a Battle</b>. It lists the gauntlets others have thrown down, and the number on it says how many there are. Or throw down thine own: it lies here a full day for whoever takes it up: ranked if it's your first game together that day, a friendly if not. Your friends and foes see it on their Games tab too. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
+      <p>To find a duel, tap <b>Find a Battle</b>. It lists the gauntlets others have thrown down, and the number on it says how many there are. Or throw down thine own: it lies here a full day for whoever takes it up: ranked if it's your first game together that day, a friendly if not. Your friends and foes see it on their Games tab too. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       ${mintOk() ? '<p>When a card a player minted joins the Motley Deck, it shows in the chat. Tap it to see it.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
@@ -4944,7 +4944,7 @@
     return `${side ? `<div class="tavright">${duels}${bar}<button class="link tavhow" ${reg(tavInfo)}>ⓘ ${barTxt('How the Tavern works')}</button></div>` : duels}
       <div class="tavwrap"><div id="tavlist" class="tavlist"></div><button id="tavnew" class="tavnew hidden">New messages ↓</button></div>
       ${banned ? `<p class="muted tban">${barTxt('You can read the Tavern, but you can no longer post here.')}</p>`
-        : `<div class="tavdock"><div id="tavat" class="tavat hidden" role="listbox" aria-label="Mention a player"></div>${side ? `<button class="tavmug" aria-label="${pour('Your draught')}" ${reg(() => beerMenu())}>${myMugHtml()}</button>` : ''}
+        : `<div class="tavdock"><div id="tavat" class="tavat hidden" role="listbox" aria-label="Mention a player"></div><button class="tavmug" aria-label="${pour('Buy a Draught')}" title="${pour('Buy a Draught')}" ${reg(() => beerMenu())}>${myMugHtml()}</button>
           ${CK.box({ id: 'tavin', ph: side ? 'Say something' : barTxt('Message the Tavern'), sendId: 'tavsend', send: reg(tavernSend) })}</div>`}`;
   }
   function tavWire() {
@@ -5571,7 +5571,8 @@
     el.classList.toggle('still', gauntStill(d)); put('.gclock', gauntClock(d)); put('.gsay', gauntSay(d)); put('.gnote', gauntNote(d));
   }
   setInterval(gauntTick, 1000);
-  // the Tavern's three buttons: find a battle, a draught and the Arcade (Ruston, Dec 29). Poker tables are in the Play menu, the Mint on the You tab.
+  // the Tavern's one button: find a battle (Ruston, Dec 30). Draughts are the mug left of the message box, the Mint is on the You tab,
+  // and the Arcade gets its button back beside this one if it ever opens again.
   function tavActs(reg) {
     const img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`, n = duelsWaiting(), drop = duelsFree().length > 0;
     const fight = drop || !(tav.me && tav.me.banned); // someone banned can't throw a gauntlet, only take one up
@@ -5580,15 +5581,8 @@
     const battle = drop ? () => { duel.open = !duel.open; duelPaint(true); } : duelThrowSheet;
     const more = drop ? ` aria-expanded="${duel.open}" aria-label="Find a Battle, ${n} ${n === 1 ? 'gauntlet' : 'gauntlets'} down"` : '', bub = n ? `<i class="tbub">${n > 9 ? '9+' : n}</i>` : '', say = `Find a Battle${drop ? '<i class="tchev" aria-hidden="true"></i>' : ''}`;
     const list = duel.open ? battleDrop(reg) : '';
-    // Phones: one row of small tiles, an icon over its words, so the chat gets the room (Ruston, Dec 29)
-    if (!desk()) {
-      const tile = (cls, pic, say, go, x) => `<button class="tavact ${cls}"${x || ''} ${reg(go)}><span class="tpic">${pic}</span><b>${say}</b></button>`;
-      const row = [fight && tile('battle', img('beer/gauntlet') + bub, say, battle, more), tile('drink', mugHtml(usualOf(ACCT.uid()), 1, 30), cosmic() || cocoaTime() ? 'Buy a Drink' : 'Buy a Draught', () => beerMenu()),
-        arcadeOk() && tile('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade)].filter(Boolean);
-      return `<div class="tavacts tiles" style="--n:${row.length}">${row.join('')}${list}</div>`;
-    }
-    const b = (cls, pic, l, go, x) => `<button class="tavact ${cls}"${x || ''} ${reg(go)}>${pic}<span>${l}</span></button>`;
-    return `<div class="tavacts">${fight ? b('battle' + (arcadeOk() ? ' wide' : ''), `<span class="tpic">${img('beer/gauntlet')}${bub}</span>`, say, battle, more) : ''}${b('drink', mugHtml(usualOf(ACCT.uid()), 1, 34), pour('Buy a Draught'), () => beerMenu())}${arcadeOk() ? b('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade) : ''}${list}</div>`;
+    const b = (cls, pic, l, go, x) => `<button class="tavact ${cls}"${x || ''} ${reg(go)}>${pic}<span>${l}</span></button>`, arc = arcadeOk();
+    return `<div class="tavacts">${fight ? b('battle' + (arc ? '' : ' wide'), `<span class="tpic">${img('beer/gauntlet')}${bub}</span>`, say, battle, more) : ''}${arc ? b('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade) : ''}${list}</div>`;
   }
   // the drop-down under Find a Battle: every gauntlet I could take up, then throwing down my own
   function battleDrop(reg) {
@@ -5927,13 +5921,13 @@
   function renderLibrary() {
     handlers = [];
     if (!signedIn() && app.page === 'ranks') app.page = 'characters'; // signed out, the leaderboard is a sheet on the home screen
-    if (app.page === 'tourneys') return renderTourneys();
     if (app.page !== 'ranks') return renderInfo();
     lbLoad();
     $('#app').innerHTML = `<div class="lobby library ranks"><div class="detail">${lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false)
       : `${lbToggle({ month: true }, on, false)}<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`}</div></div>`;
     withNav();
   }
+    if (app.page === 'tourneys') return renderTourneys();
   // Game Info: the quick walkthrough, the full rules, every character (with the card rankings) and every Activity card.
   // Signed out it has a Play button at the end, for people arriving from a shared link.
   function renderInfo() {
