@@ -70,7 +70,7 @@
     try { sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey); } catch (e) { return N.onGone('The table could not load. Reload and try again.'); }
     const r = await sb.auth.getSession().catch(() => null), u = r && r.data && r.data.session && r.data.session.user; if (!u) return N.onGone('Sign in at the card table first.');
     const p = await sb.from('profiles').select('username').eq('id', u.id).maybeSingle(); if (p.error || !p.data || !p.data.username) return N.onGone('Sign in at the card table first.');
-    N.uid = u.id; N.name = p.data.username; if (window.POKER_TAVERN) try { window.POKER_TAVERN.start(sb, N.uid, N.name); } catch (e) { console.error(e); } // the Tavern's chat; the table works without it
+    N.uid = u.id; N.name = p.data.username;
     ch = sb.channel('pkm-poker-' + id, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'tom' }, m => { const d = m.payload || {}; if (N.ver && [0, 1, 2, 3].includes(d.f) && [0, 1, 2, 3].includes(d.t) && d.f !== N.me) N.onTom(turn(d.f), turn(d.t)); });
     ch.subscribe(() => { });

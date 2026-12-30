@@ -46,10 +46,3 @@
 body.sending .actions, body.sending .hand, body.sending .prompt .btn, body.sending #overlay .btn { pointer-events: none; } body.sending .actions button { opacity: .7; }
 .foes.four { grid-template-columns: 1fr 1fr; }
 .cpanel .quick { flex: none; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0 8px; scrollbar-width: none; } .cpanel .quick .btn { flex: none; white-space: nowrap; }
-
-/* the talk panel's two tabs, Table and Tavern (Dec 29), and whose turn it is while you chat */
-.ptabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: #0000003d; } .ptabs button { position: relative; min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--dim); font: 700 14px var(--font); cursor: pointer; } .ptabs button.on { background: var(--gold); color: var(--on-gold); }
-.ptabs .cdot { display: inline-block; margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font: 800 11px/18px Inter, sans-serif; text-align: center; }
-.pturn { flex: 1; min-width: 0; text-align: right; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; } .pturn b { color: var(--gold); }
-.poktav { flex: 1; min-height: 0; display: flex; flex-direction: column; } .poktav .tcrest { cursor: default; } .poktav .ttext { cursor: default !important; } .poktav .cquote { cursor: default; } .poktav .cquote b, .poktav .cquote > span { display: block; }
-.saybtn.tavnew::before { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
