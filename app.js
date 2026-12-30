@@ -7048,14 +7048,15 @@
   // ---- your own shelves on the You page: trophies on top of Stats, decks on Cards (Ruston, Dec 29). Decks are only shown, and challenges start
   // on Classic. Trophies are only shown too, and all of them are on the leaderboard, until there are more than
   // its row holds (TRO_MAX). From then on each is a button: the ones pushed in are the ones the leaderboard shows (Ruston, Dec 23).
-  // Kept in profiles.lb_trophies; nothing picked yet means the newest.
-  const TRO_MAX = 6, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
+  // Kept in profiles.lb_trophies; nothing picked yet means the best ones.
+  const TRO_MAX = 2, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
   function troShown(list, picks) {
     if (list.length <= TRO_MAX) return list;
     const mine = picks ? list.filter(y => picks.includes(troKey(y))) : [];
     if (mine.length) return mine.slice(0, TRO_MAX);
-    const newest = list.slice().sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || (troKey(a) < troKey(b) ? -1 : 1)).slice(0, TRO_MAX);
-    return list.filter(y => newest.includes(y));
+    const rank = y => y.thanks ? 9 : y.held ? 3 + (y.place || 1) : y.place || 1; // tournaments and boards, then the Arcade, better places first; the lump of coal last
+    const best = list.slice().sort((a, b) => rank(a) - rank(b) || (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || (troKey(a) < troKey(b) ? -1 : 1)).slice(0, TRO_MAX);
+    return list.filter(y => best.includes(y));
   }
   const troNote = n => `The leaderboard fits ${TRO_MAX}. Push in the ones to show: <b>${n} of ${TRO_MAX}</b>`;
   let troTm;
@@ -7406,14 +7407,19 @@
     const top = d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '';
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
     const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
-    // the player's trophies, on a row of their own under the name, never past its column, so the record
-    // columns stay clear (Ruston, Dec 23): tap or hover one
-    // to read how it was won
-    const lbTro = r => { const ts = troShown(r.trophies || [], r.picks); return ts.length ? `<tr class="lbtrow${r.id === me ? ' me' : ''}"><td></td><td><span class="lbtros">${ts.map(y => trophyTile(y, r.id === me)).join('')}</span></td><td colspan="${me ? 4 : 3}"></td></tr>` : ''; };
+    // everybody on one line (Ruston, Dec 29): the name gives way first, then at most TRO_MAX trophies at the end of its column, so they line up.
+    // Tap or hover one to read how it was won
+    const lbTro = r => { const ts = troShown(r.trophies || [], r.picks); return ts.length ? `<span class="lbtros">${ts.map(y => trophyTile(y, r.id === me)).join('')}</span>` : ''; };
     return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
+<<<<<<< HEAD
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
       ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${sealOf(r.id, stz(18))}</td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>${lbTro(r)}`).join('')}</table>
+=======
+      <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th title="Win %" aria-label="Win percentage">%</th>${me ? '<th></th>' : ''}</tr>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><div class="lbwho">${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? `<span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</div></td><td>${r.wins}</td><td>${r.losses}</td>
+        <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
+>>>>>>> lb-one-line
       ${me && !rows.some(r => r.id === me) ? `<p>Play a ranked game to get on the board${scope === 'month' ? ' this month' : ''}.</p>` : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
   }
@@ -7421,12 +7427,14 @@
   function challengeBtn(r, reg, sheet) {
     reg = reg || son;
     if (r.id === ACCT.uid()) return '';
+    // a small round button, so the row stays on one line: swords to challenge, filled in when they challenged you, an hourglass while yours waits
+    const b = (cls, ico, say, go) => `<button class="chalb ${cls}" title="${say}" aria-label="${say}: ${esc(r.username)}" ${reg(go)}>${ico}</button>`, back = sheet ? showLeaderboard : null;
     const g = chalWith(r.id);
-    if (g && chalIn(g)) return `<button class="chalb" ${reg(() => showChallenge(g))}>Answer</button>`;
-    if (g) return '<span class="muted">Challenged</span>';
+    if (g && chalIn(g)) return b('ans', '⚔️', 'Answer the challenge', () => showChallenge(g));
+    if (g) return `<span class="chalb sent" role="img" title="Challenged" aria-label="Challenged">⏳</span>`;
     const p = busyWith(r.id); // already playing them: open that game instead of starting a second one
-    if (p) return `<button class="chalb" ${reg(() => switchGame(p.id))}>Playing</button>`;
-    return `<button class="chalb" ${reg(() => showChallengeTo(r, sheet ? showLeaderboard : null))}>Challenge</button>`;
+    if (p) return b('', '▶', 'Open your game', () => switchGame(p.id));
+    return b('', '⚔️', 'Challenge', () => showChallengeTo(r, back));
   }
   // back: where the Back button goes (the leaderboard sheet when it was opened from there), else it just closes
   function showChallengeTo(r, back) {
