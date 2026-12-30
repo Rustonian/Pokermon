@@ -6379,10 +6379,11 @@
         <li>🪙 25 · 15 · 10 for the top three in the Christmas and Summer Tournaments</li>
         <li>Tournament games pay nothing on their own.</li></ul>
       <p class="step">Spending coins</p>
-      <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on your You page, under Customize)</li>
-        <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
-        ${ARCADE_OPEN ? '<li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>' : ''}
-        <li>Coins can't be bought with real money.</li></ul>`;
+      <ul class="earn"><li>${pour('🍺 <b>Enjoy a draught</b>')} at the table: 🪙 1, or 🪙 2 for a round for you and your opponent</li>
+        <li>🛡️ <b>Decorate your crest</b> with new paints, patterns, shapes and symbols, on your You page under Crest</li>
+        ${mintOk() ? `<li>⚒️ <b>Mint a new Player card</b> of your own in the Mint, from ${coinTxt(MT.COIN)}. The Mint is on your You page</li>` : ''}
+        ${ARCADE_OPEN ? '<li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>' : ''}</ul>
+      <p class="muted">Coins can't be bought with real money.</p>`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
   function showWallet(back) {
