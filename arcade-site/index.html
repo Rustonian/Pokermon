@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#170c06">
+<meta name="description" content="Three free arcade games from the makers of Motley52: Trebuchet of the Dead, Pizza Tavern and Magic Labyrinth.">
+<title>The Motley52 Arcade</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="arcade/arcade.css?v=1">
+</head>
+<body>
+<main id="arcade">
+  <div class="sign">
+    <h1>The Arcade</h1>
+    <p>Free to play. Your best scores stay on this device.</p>
+  </div>
+
+  <section class="floor" aria-label="The machines">
+    <article class="cab treb" data-machine="trebuchet">
+      <div class="marquee"><b>Trebuchet</b><small>of the Dead</small></div>
+      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><div class="hs" aria-live="off"><small>Your best</small><div class="board"></div></div></div>
+      <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
+      <div class="door">
+        <div class="led"><small>Your best</small><b class="n">0</b></div>
+      </div>
+      <div class="acts">
+        <a class="act play" href="trebuchet/">Play</a>
+      </div>
+    </article>
+
+    <article class="cab pizza" data-machine="pizza">
+      <div class="marquee"><b>Pizza</b><small>Tavern</small></div>
+      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><div class="hs" aria-live="off"><small>Your best</small><div class="board"></div></div></div>
+      <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
+      <div class="door">
+        <div class="led"><small>Your best</small><b class="n">0</b></div>
+      </div>
+      <div class="acts">
+        <a class="act play" href="pizza-tavern/">Play</a>
+      </div>
+    </article>
+
+    <article class="cab lab" data-machine="labyrinth">
+      <div class="marquee"><b>Magic</b><small>Labyrinth</small></div>
+      <div class="bezel"><canvas class="screen" width="96" height="112" aria-hidden="true"></canvas><span class="blink"></span><div class="hs" aria-live="off"><small>Your best</small><div class="board"></div></div></div>
+      <div class="deck" aria-hidden="true"><i class="stick"></i><i class="knob a"></i><i class="knob b"></i></div>
+      <div class="door">
+        <div class="led"><small>Your best</small><b class="n">0</b></div>
+      </div>
+      <div class="acts">
+        <a class="act play" href="magic-labyrinth/">Play</a>
+      </div>
+    </article>
+    <a class="doorway" href="https://motley52.com/" aria-label="Play Motley52, the card game">
+      <div class="plaque"><b>Motley52</b><small>The card game</small></div>
+      <div class="portal" aria-hidden="true">
+        <span class="frame"><span class="leaf"><span class="win"></span><span class="band t"></span><span class="band b"></span><span class="ring"></span></span></span>
+        <span class="spill"></span>
+      </div>
+      <span class="go">Play the cards ▸</span>
+    </a>
+  </section>
+
+</main>
+<script src="arcade/cabinet.js?v=1"></script>
+<script src="arcade/arcade.js?v=1"></script>
+</body>
+</html>
