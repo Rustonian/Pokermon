@@ -7422,15 +7422,9 @@
     // Tap or hover one to read how it was won
     const lbTro = r => { const ts = troShown(r.trophies || [], r.picks); return ts.length ? `<span class="lbtros">${ts.map(y => trophyTile(y, r.id === me)).join('')}</span>` : ''; };
     return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
-<<<<<<< HEAD
-      <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th>Win %</th>${me ? '<th></th>' : ''}</tr>
-      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td>${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? ` <span class="sti2">${lbStat(r, i)}</span>` : ''}${sealOf(r.id, stz(18))}</td><td>${r.wins}</td><td>${r.losses}</td>
-        <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>${lbTro(r)}`).join('')}</table>
-=======
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th title="Win %" aria-label="Win percentage">%</th>${me ? '<th></th>' : ''}</tr>
-      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><div class="lbwho">${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? `<span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</div></td><td>${r.wins}</td><td>${r.losses}</td>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><div class="lbwho">${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? `<span class="sti2">${lbStat(r, i)}</span>` : ''}${sealOf(r.id, stz(18))}${lbTro(r)}</div></td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
->>>>>>> lb-one-line
       ${me && !rows.some(r => r.id === me) ? `<p>Play a ranked game to get on the board${scope === 'month' ? ' this month' : ''}.</p>` : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
   }
