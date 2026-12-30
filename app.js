@@ -1677,7 +1677,9 @@
   // ---------- the Arcade (Dec 11): quiet ways in ----------
   // The Arcade is its own page (/arcade/). A saved game waits for you there and back; any other kind of game
   // (a room, the computer, pass and play) would end on leaving, so no link shows during one of those.
-  function arcadeOk() { return signedIn() && (!app.mode || app.mode === 'cloud'); }
+  // Closed since Dec 30, 2026 (Ruston: back to the base game). true brings every link back, with the rest of section 59 in schema.sql.
+  const ARCADE_OPEN = false;
+  function arcadeOk() { return ARCADE_OPEN && signedIn() && (!app.mode || app.mode === 'cloud'); }
   function goArcade(to, tries) {
     if (app.mode === 'cloud' && (cloud.saving || cloud.dirty) && (tries || 0) < 12) { // let a move on its way to the server finish saving
       if (!tries) toast('Saving your move…');
@@ -4707,7 +4709,7 @@
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Close'}</button>`);
   }
   function tavInfo() {
-    const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders, new Arcade high scores${mintOk() ? ' and new cards' : ''} show here.</p>
+    const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders${ARCADE_OPEN ? ', new Arcade high scores' : ''}${mintOk() ? ' and new cards' : ''} show here.</p>
       <p>The latest 200 messages stay up. Reply to a message and it becomes a thread: tap its replies to open it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
       <p>To find a duel, tap <b>Find a Battle</b>. It lists the gauntlets others have thrown down, and the number on it says how many there are. Or throw down thine own: it lies here a full day for whoever takes it up: ranked if it's your first game together that day, a friendly if not. Your friends and foes see it on their Games tab too. <b>${pour('Buy a Draught')}</b> ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
@@ -5420,7 +5422,9 @@
   // room: the open tables, who is at them, an empty chair to take or a table to watch, and opening one of your own, where you
   // choose how many chairs it has and whether Tavern Regulars may sit there. The table is its own page, /poker/.
   const POKER = 'motley_poker', prm = { list: null, at: 0, busy: false, size: 4, regs: true, err: '' };
-  const pokerOn = () => featOk(POKER) && !!ACCT.pokerList, inRoom = () => !!$('#pokroom');
+  // Closed since Dec 30, 2026, like the Arcade. The poker hands and the draw trade are rules of the card game and stay.
+  const POKER_OPEN = false;
+  const pokerOn = () => POKER_OPEN && featOk(POKER) && !!ACCT.pokerList, inRoom = () => !!$('#pokroom');
   function loadPoker(force) {
     if (!pokerOn() || prm.busy || (!force && Date.now() - prm.at < 4000)) return;
     prm.busy = true; prm.at = Date.now();
@@ -6326,7 +6330,7 @@
       <p class="step">Spending coins</p>
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on your You page, under Customize)</li>
         <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
-        <li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>
+        ${ARCADE_OPEN ? '<li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>' : ''}
         <li>Coins can't be bought with real money.</li></ul>`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.
@@ -7017,7 +7021,7 @@
   function cabinetHtml(p) {
     const ts = p.trophies || [];
     return `<p class="step">Trophy Cabinet</p>
-      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}
+      ${ts.length ? `<div class="tros">${ts.map(y => trophyTile(y, p.id === ACCT.uid())).join('')}</div>` : `<p class="muted cabempty">${ARCADE_OPEN ? 'Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.' : 'Win a tournament or top a leaderboard to earn a trophy.'}</p>`}
       ${decksHtml(p)}`;
   }
   // The decks a player owns, on a shelf of their own under the trophies (Ruston, Dec 22): icons with no words, a tap says what it is.
@@ -7069,7 +7073,7 @@
     const ts = (p && p.trophies) || [], many = ts.length > TRO_MAX, shown = many ? troShown(ts, ACCT.profile.lb_trophies) : [];
     const tile = y => many ? trophyTile(y, true).replace('class="tro" role="img"', `class="tro push${shown.includes(y) ? ' on' : ''}" role="button" aria-pressed="${shown.includes(y)}" data-pick="${esc(troKey(y))}"`) : trophyTile(y, true);
     return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${troNote(shown.length)}</p>` : ''}`
-        : '<p class="muted cabempty">Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.</p>'}`;
+        : `<p class="muted cabempty">${ARCADE_OPEN ? 'Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.' : 'Win a tournament or top a leaderboard to earn a trophy.'}</p>`}`;
   }
   function badgeTile(b, p) {
     const has = p.badges || {};
