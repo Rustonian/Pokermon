@@ -2201,8 +2201,8 @@
   }
   // Play, Tournaments: host one, and every one you can see
   function renderTourneys() {
-    const wait = signedIn() && !(shop.w && shop.uid === ACCT.uid()); // whether this player may see it is in the wallet
-    if (wait) loadWallet().then(() => { loadHosted(true); if (!app.mode && app.page === 'tourneys') render(); }, () => { });
+    const early = ACCT.enabled && !ACCT.ready, wait = early || (signedIn() && !(shop.w && shop.uid === ACCT.uid())); // whether this player may see it is in the wallet, once they are signed in
+    if (wait && !early) loadWallet().then(() => { loadHosted(true); if (!app.mode && app.page === 'tourneys') render(); }, () => { });
     if (!wait && !featOk(HOSTED)) return setPage(null);
     loadHosted();
     let body = '<p class="muted">Loading the tournaments…</p>';
@@ -5921,13 +5921,13 @@
   function renderLibrary() {
     handlers = [];
     if (!signedIn() && app.page === 'ranks') app.page = 'characters'; // signed out, the leaderboard is a sheet on the home screen
+    if (app.page === 'tourneys') return renderTourneys();
     if (app.page !== 'ranks') return renderInfo();
     lbLoad();
     $('#app').innerHTML = `<div class="lobby library ranks"><div class="detail">${lb.rows ? lbBody({ year: lb.rows, month: lb.month }, on, false)
       : `${lbToggle({ month: true }, on, false)}<p class="muted">${lb.err ? esc(lb.err) : 'Loading the leaderboard…'}</p>`}</div></div>`;
     withNav();
   }
-    if (app.page === 'tourneys') return renderTourneys();
   // Game Info: the quick walkthrough, the full rules, every character (with the card rankings) and every Activity card.
   // Signed out it has a Play button at the end, for people arriving from a shared link.
   function renderInfo() {
