@@ -239,7 +239,7 @@
   A.itemsGiven = async () => { const { data, error } = await sb.from('crest_items').select('item, got_at').eq('user_id', A.uid()).eq('how', 'gift').order('got_at'); if (error) fail(error); return (data || []).map(r => ({ item: r.item, at: r.got_at })); };
   A.tarpitReplay = async () => { const { error } = await sb.rpc('tarpit_replay'); if (error) fail(error); };
   A.tarpitScifi = async () => { const { data, error } = await sb.rpc('tarpit_scifi'); if (error) fail(error); return data; };
-  A.tarpitTourney = async () => { const { data, error } = await sb.rpc('tarpit_tourney'); if (error) fail(error); return data; };
+  A.tarpitSeason = async to => { const { data, error } = await sb.rpc('tarpit_season', { p_to: to }); if (error) fail(error); return data; };
   A.tarpitMint = async () => { const { data, error } = await sb.rpc('tarpit_mint'); if (error) fail(error); return data; };
   A.giftsSeen = async () => { const { data, error } = await sb.from('gifts_seen').select('gift, place').eq('user_id', A.uid()); if (error) fail(error); return Object.fromEntries((data || []).map(r => [r.gift, r.place])); };
   A.giftSeen = async (gift, place) => { const { error } = await sb.from('gifts_seen').upsert({ user_id: A.uid(), gift, place }); if (error) fail(error); };
@@ -421,18 +421,14 @@
     const rows = (a.data || []).concat(b.data || [], c.data || []), have = new Set(rows.map(r => r.id));
     return rows.concat((d.data || []).filter(r => !have.has(r.id))).sort((x, y) => x.id - y.id);
   };
-  // the newest messages, for the line on the Games tab: a few, in case the last one is from someone who is muted
-  A.tavernLast = async () => {
-    const { data, error } = await sb.from('tavern').select('id, user_id, name, body, data, created_at').eq('kind', 'say').order('id', { ascending: false }).limit(5);
-    if (error) fail(error);
-    return data || [];
-  };
   // the Tavern Keeper's words and admin notices (section 60 of schema.sql) after the last one this device has, for the notice boxes
   A.keeperSaid = async (last, from) => {
     const { data, error } = await sb.from('tavern').select('id, data, created_at').eq('kind', 'keeper').gt('id', last || 0).gte('created_at', from).order('id', { ascending: false }).limit(30);
     if (error) fail(error);
     return data || [];
   };
+  // who a minted card is, as its maker described it (section 60); '' when they never said
+  A.cardAbout = async card => { const { data, error } = await sb.rpc('card_about', { p_card: card }); if (error) fail(error); return data || ''; };
   A.postNotice = async (title, text) => { const { data, error } = await sb.rpc('post_notice', { p_title: title, p_text: text }); if (error) fail(error); return data; };
   // one thing said to the Tavern about a game that just ended, with its result (section 60). Returns the line's id
   A.tavernShot = async (gid, text) => { const { data, error } = await sb.rpc('tavern_shot', { p_gid: gid, p_text: text }); if (error) fail(error); return data; };
