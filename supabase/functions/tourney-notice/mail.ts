@@ -35,8 +35,8 @@ function parts(d: Due, site: string): Parts {
       lines: [`${x.players} duelists, in a bracket of ${x.size}.`, 'Sit back and watch them squabble, or play thine own matches.'],
       button: 'See the bracket', link: page, title: `${title} has begun 🏰`, body: `${x.players} duelists. The bracket is drawn.` };
     case 'won': return {
-      subject: `Thou hast won ${title}`, head: `All hail ${me}, champion!`, lines: [`Thou hast won ${title}. Let the others weep into their draughts.`],
-      button: 'See the final bracket', link: page, title: 'All hail the champion! 🏆', body: `Thou hast won ${title}.` };
+      subject: `Thou hast won ${title}`, head: `All hail ${me}, champion!`, lines: [`Thou hast won ${title}. Let the others weep into their draughts.`].concat(Number(x.coins) > 0 ? [`${x.coins} coins are in thy wallet.`] : []),
+      button: 'See the final bracket', link: page, title: 'All hail the champion! 🏆', body: `Thou hast won ${title}${Number(x.coins) > 0 ? ` and ${x.coins} coins` : ''}.` };
     default: return {
       subject: `${title} was called off`, head: `Alas, ${me}`,
       lines: [`${title} will not be played${Number(x.players) < 4 ? ': fewer than 4 joined' : ''}.`],

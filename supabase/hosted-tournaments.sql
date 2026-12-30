@@ -73,6 +73,13 @@ alter table public.tourneys drop constraint if exists tourneys_deck_check;
 
 alter table public.tourneys add constraint tourneys_deck_check check (deck in ('classic', 'space', 'motley'));
 
+alter table public.tourneys drop constraint if exists tourneys_prizes_check;
+
+alter table public.tourneys add constraint tourneys_prizes_check check (
+  jsonb_typeof(prizes) = 'object' and prizes - array['1', '2', '3', '4'] = '{}'::jsonb
+  and coalesce((prizes->>'1')::int, 0) between 0 and 1000 and coalesce((prizes->>'2')::int, 0) between 0 and 1000
+  and coalesce((prizes->>'3')::int, 0) between 0 and 1000 and coalesce((prizes->>'4')::int, 0) between 0 and 1000);
+
 -- Player-hosted tournaments (section 61): any player with a ranked game hosts one, free to enter.
 --   hosted      true for a player's tournament (false for the house ones, like the Christmas Tournament)
 --   format      'double' elimination (the usual) or 'single': one loss and you are out, with a match for third place
@@ -190,7 +197,19 @@ begin
   update public.tourney_matches set game = gid, ready_at = now() where tourney = p_t and id = p_match;
 end $$;
 
--- a tournament is over: crown the champion, hand out trophies and prizes (a player-hosted one has neither)
+-- the coins a player-hosted tournament pays by place, by how many play (Ruston, Dec 30). The game pays them; nobody pays to enter.
+-- Set on the tournament when it starts (tourney_start). app.js has the same table (HPRIZE).
+create or replace function public.tourney_host_prizes(p_players int) returns jsonb
+language sql immutable set search_path = public
+as $$
+  select case when p_players >= 32 then '{"1": 25, "2": 15, "3": 10, "4": 5}'::jsonb
+              when p_players >= 16 then '{"1": 15, "2": 10, "3": 5}'::jsonb
+              when p_players >= 8 then '{"1": 5}'::jsonb else '{}'::jsonb end;
+$$;
+
+revoke all on function public.tourney_host_prizes(int) from public, anon, authenticated;
+
+-- a tournament is over: crown the champion, hand out trophies and prizes (a player-hosted one has no trophies)
 create or replace function public.tourney_finish(p_t uuid, p_champion uuid)
 returns void
 language plpgsql security definer set search_path = public
@@ -321,7 +340,7 @@ begin
   if n < 2 or (n < t.size and not p_force) then return; end if;
   if t.hosted then                                      -- up to 32, in the smallest bracket that fits everyone who joined
     t.size := case when n <= 4 then 4 when n <= 8 then 8 when n <= 16 then 16 else 32 end;
-    update public.tourneys set size = t.size where id = p_t;
+    update public.tourneys set size = t.size, prizes = public.tourney_host_prizes(n) where id = p_t;
   end if;
   if t.fit then
     t.size := case when n <= 16 then 16 when n <= 32 then 32 when n <= 64 then 64 else 128 end;
@@ -401,7 +420,7 @@ revoke all on function public.tourney_can(uuid, uuid) from public, anon, authent
 create or replace function public.tourney_names(p_t uuid) returns jsonb
 language plpgsql stable security definer set search_path = public
 as $$ begin return coalesce((select jsonb_agg(jsonb_build_object('place', x.n, 'id', p.id, 'name', p.username) order by x.n)
-  from unnest(public.tourney_places(p_t)) with ordinality x(id, n) join public.profiles p on p.id = x.id where x.n <= 3), '[]'::jsonb); end $$;
+  from unnest(public.tourney_places(p_t)) with ordinality x(id, n) join public.profiles p on p.id = x.id where x.n <= 4), '[]'::jsonb); end $$;
 
 revoke all on function public.tourney_names(uuid) from public, anon, authenticated;
 
@@ -434,6 +453,30 @@ as $$
   from public.tourneys t where (t.slug = coalesce(p_slug, public.tourney_current()) or t.id::text = p_slug)   -- by its link name, or by its id (a tournament game knows only that)
     and (not t.hosted or public.feature_ok(auth.uid(), 'hosted_tournaments'));   -- section 61
 $$;
+
+-- a finished tournament pays its prizes by place, the same places as its trophies (tourney_trophies)
+create or replace function public.tourney_prizes(p_t uuid) returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tourneys;
+  second uuid;
+  third uuid;
+  won uuid[];
+begin
+  select * into t from public.tourneys where id = p_t;
+  if not found or t.status <> 'done' or t.champion is null or t.prizes = '{}'::jsonb then return; end if;
+  if t.hosted then                                      -- a player's tournament: up to four places, in either format (section 61)
+    won := public.tourney_places(p_t);
+    for i in 1..4 loop perform public.coin_give(won[i], (t.prizes->>(i::text))::int, 'place', p_t::text || ':' || i); end loop;
+    return;
+  end if;
+  select loser into second from public.tourney_matches where tourney = p_t and bracket = 'F' and winner = t.champion order by round desc limit 1;
+  select loser into third from public.tourney_matches where tourney = p_t and bracket = 'L' and win_to = 'F1';
+  perform public.coin_give(t.champion, (t.prizes->>'1')::int, 'place', p_t::text || ':1');
+  perform public.coin_give(second, (t.prizes->>'2')::int, 'place', p_t::text || ':2');
+  perform public.coin_give(third, (t.prizes->>'3')::int, 'place', p_t::text || ':3');
+end $$;
 
 -- every email due at p_now that has not been sent
 create or replace function public.tourney_mail_due(p_now timestamptz default now())
@@ -542,7 +585,8 @@ end $$;
 --   Any player with a ranked game hosts one with tourney_host(), one at a time: a name (word filter), the game mode, a deck they own,
 --     single or double elimination, a start date 2 to 30 days out, and who may enter: anyone with a ranked game (public), or
 --     their friends, their foes, or both. Which of those three it is stays the host's secret; everyone else reads "invite only".
---   Free. No pot, no trophies, not ranked. The host gets the usual 5 coins (section 16) when 8 or more play.
+--   Free. No pot, no trophies, not ranked. With 8 or more playing, the host gets the usual 5 coins (section 16) and the game pays prizes:
+--     8 to 15 play: 5 to the champion. 16 to 31: 15, 10, 5. A full 32: 25, 15, 10, 5 (tourney_host_prizes).
 --   Played like the yearly ones (section 10): one match a day, 8 AM to 10 PM Central, decided at 10 PM if unfinished.
 --   Up to 32. Joining closes at midnight before the start date, and the bracket is drawn then at the smallest size that fits
 --     (4, 8, 16 or 32), byes to the top seeds. Fewer than 4: called off. A player can be in 2 of them at once.
@@ -782,7 +826,7 @@ as $$
     from t where t.status in ('live', 'done') and t.host is not null and t.hr between 8 and 20 and p_now - t.started_at < interval '1 day'
     union all
     -- won: the champion
-    select t.id, t.champion, 'won', '', true, '{}'::jsonb
+    select t.id, t.champion, 'won', '', true, jsonb_build_object('coins', coalesce((t.prizes->>'1')::int, 0))
     from t where t.status = 'done' and t.champion is not null and t.hr between 8 and 20
     union all
     -- off: called off, to everyone who was in it
