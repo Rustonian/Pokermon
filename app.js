@@ -2189,8 +2189,8 @@
   }
   // Play, Tournaments: host one, and every one you can see
   function renderTourneys() {
-    const wait = signedIn() && !(shop.w && shop.uid === ACCT.uid()); // whether this player may see it is in the wallet
-    if (wait) loadWallet().then(() => { loadHosted(true); if (!app.mode && app.page === 'tourneys') render(); }, () => { });
+    const early = ACCT.enabled && !ACCT.ready, wait = early || (signedIn() && !(shop.w && shop.uid === ACCT.uid())); // whether this player may see it is in the wallet, once they are signed in
+    if (wait && !early) loadWallet().then(() => { loadHosted(true); if (!app.mode && app.page === 'tourneys') render(); }, () => { });
     if (!wait && !featOk(HOSTED)) return setPage(null);
     loadHosted();
     let body = '<p class="muted">Loading the tournaments…</p>';
