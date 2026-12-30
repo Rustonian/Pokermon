@@ -167,8 +167,8 @@ function playGame(tag, seed, opts, chaos, reload) {
   return st && st.phase === 'over' ? st.turnNo : null;
 }
 
-const MODES = [['Classic', {}], ['Wild Hearts', { teams: 'wild' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }],
-  ['Space Bar', { space: true }], ['Space Bar Wild Hearts', { space: true, teams: 'wild' }], ['Space Bar Pick 3', { space: true, teams: 'pick3' }],
+const MODES = [['Classic', {}], ['Pick 5', { teams: 'pick' }], ['Pick 3', { teams: 'pick3' }], ['Christmas', { xmas: true }], ['Tournament', { xmas: true, gift: true }],
+  ['Space Bar', { space: true }], ['Space Bar Pick 5', { space: true, teams: 'pick' }], ['Space Bar Pick 3', { space: true, teams: 'pick3' }],
   ['Summer', { space: true, summer: true }], ['Summer Pick 3', { space: true, summer: true, teams: 'pick3' }]];
 function batch(title, count, chaos, reload) {
   const t0 = Date.now(); let turns = 0, done = 0, seed = 1;
@@ -203,7 +203,7 @@ function rules() {
     const map = JSON.parse(/var MAP = (\{.*?\});/.exec(fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8'))[1]), marks = Object.keys(map).filter(k => k.endsWith('\u{1F501}')).sort((a, b) => b.length - a.length);
     for (const o of [{}, { space: true }, { xmas: true }, { space: true, summer: true }]) for (const d of E.poolFor(o)) { let t = E.altIcon(d.icon).replace(/\ufe0f/g, ''); for (const k of marks) t = t.split(k).join(''); ok(!t, 'second colors', `${d.name} has no second color: add it to tools/alt-icons.py`); }
   }
-  // drafts saved before Dec 20 still finish by taking turns, and a new game that asks for Pick 5 is dealt as Classic
+  // drafts saved before Dec 20 still finish by taking turns, and a new game that asks for Wild Hearts is dealt as Classic
   for (const size of [5, 3]) {
     const rng = seeded(size), st = E.newGame(['A', 'B'], rng, { teams: 'pick3' }); st.teams = size === 5 ? 'pick' : 'pick3'; st.size = size; st.draft = { pool: st.draft.pool, turn: 1, size };
     let n = 0; while (st.phase === 'draft' && n++ < 20) { const p = whoMoves(st); ok(p === st.draft.turn && !E.apply(st, p, AI.next(st, p), rng), 'old drafts', 'a turn by turn draft got stuck'); }
@@ -212,11 +212,16 @@ function rules() {
   { // a Bench power still counts after that Player has been in the Arena (the poker table once switched it off)
     const id = E.DATA.PLAYERS.find(d => d.retreatAura).id, P = { bench: ['x'], chars: { x: { iid: 'x', cid: id, up: true, status: {}, energy: [] } } };
     ok(E.benchSum(P, 'retreatAura') > 0, 'Bench powers', 'a Player who has been in the Arena lost their Bench power'); }
-  { const st = E.newGame(['A', 'B'], seeded(3), { teams: 'pick' }); ok(st.phase === 'setup' && st.teams === 'random' && st.size === 5, 'Pick 5', 'a new Pick 5 game is not dealt as Classic'); }
-  // Wild Hearts: an attached heart is the Player's own suit, for its pips, its discards and a suited run. In Classic it is not
+  { const st = E.newGame(['A', 'B'], seeded(3), { teams: 'wild' }); ok(st.phase === 'setup' && st.teams === 'random' && st.size === 5 && st.players.every(P => Object.values(P.chars).every(c => !c.w)), 'Wild Hearts', 'a new Wild Hearts game is not dealt as Classic'); }
+  for (const o of [{}, { space: true }, { xmas: true }]) { // Pick 5: both teams of 5 at once, the same Players allowed, and the cards of a Classic game
+    const W = 'rule: Pick 5', rng = seeded(11), st = E.newGame(['A', 'B'], rng, { teams: 'pick', ...o }), five = st.draft.pool.slice(0, 5), go = (p, cids) => E.apply(st, p, { type: 'draftTeam', cids }, rng);
+    ok(st.teams === 'pick' && st.size === 5 && E.drafting(st) === 2 && st.players.every(P => P.hand.length === 4 && P.acts.length === 3), W, 'not dealt 4 playing cards and 3 Activity cards, or not picked at once');
+    ok(!!go(0, five.slice(0, 3)) && !go(0, five) && E.viewFor(st, 1).draft.picks[0] === true && !go(1, five), W, 'a team of 3 was taken, the team can be seen, or a team of 5 was refused');
+    ok(st.phase === 'setup' && st.players.every(P => Object.keys(P.chars).length === 5 && Object.values(P.chars).every(c => c.twin)), W, 'the teams of 5 are not on the table');
+  }
+  // Wild Hearts games from before Dec 30 play on: an attached heart is the Player's own suit, for its pips, its discards and a suited run. In Classic it is not
   for (const teams of ['wild', 'random']) {
-    const W = 'rule: Wild Hearts', wild = teams === 'wild', st = E.newGame(['A', 'B'], seeded(5), { teams }), all = st.players.flatMap(P => Object.values(P.chars));
-    ok(st.teams === teams && all.every(c => !!c.w === wild), W, 'the mode is not on every Player');
+    const W = 'rule: Wild Hearts', wild = teams === 'wild', st = E.newGame(['A', 'B'], seeded(5)), all = st.players.flatMap(P => Object.values(P.chars)); if (wild) { st.teams = 'wild'; for (const c of all) c.w = 1; }
     const c = all[0]; c.cid = 'wizard'; const card = (r, s) => ({ id: r + s, r, s });
     c.energy = [card('8', 'H'), card('5', 'D'), card('9', 'S')]; let e = E.energyTotals(c);
     ok(e.total === 22 && e.cls === (wild ? 13 : 5), W, `an 8 of hearts and a 5 of diamonds count as ${e.cls} diamonds`);
@@ -844,7 +849,7 @@ rules();
     const reg = E.newGame(['A', 'B'], seeded(s), {});
     ok(!reg.xmas && reg.players.every(P => Object.values(P.chars).every(c => !c.x && !D.PLAYERS.find(p => p.id === c.cid).event && E.def(c) === E.BY_ID[c.cid])), 'Christmas deck', `seed ${s}: a Classic game was touched by the Christmas deck`);
   }
-  for (const teams of ['wild', 'pick3']) { // a drafted Player is marked too
+  for (const teams of ['pick', 'pick3']) { // a drafted Player is marked too
     const rng = seeded(5); Math.random = rng; const st = E.newGame(['A', 'B'], rng, { teams, xmas: true });
     while (st.phase === 'draft') E.apply(st, whoMoves(st), AI.next(st, whoMoves(st)), rng);
     ok(st.players.every(P => Object.values(P.chars).every(c => c.x === 1)), 'Christmas deck', teams + ': a drafted Player is not marked as Christmas');
@@ -1136,7 +1141,7 @@ rules();
       ok(of(t) === want, P, `${t || 'no cards'} reads as ${of(t)}, not ${want}`);
     { const c = K('5S')[0]; ok(!E.tradeOf([c, c]) && !E.tradeOf([c, undefined]) && !E.tradeOf(null), P, 'the same card twice, or a missing card, makes a hand'); }
     ok(!E.hasDrawSet(K('2S 4D 9H KC')) && !E.hasDrawSet(K('2H 4H 9S KS')) && E.hasDrawSet(K('2S 4D 9H 4C')), P, 'hasDrawSet() is wrong');
-    for (const [t, n] of [['5S 5D', 1], ['5S 6S 7S', 2], ['5S 5D 5C 5H', 3]]) for (const teams of [undefined, 'wild']) {
+    for (const [t, n] of [['5S 5D', 1], ['5S 6S 7S', 2], ['5S 5D 5C 5H', 3]]) for (const teams of [undefined, 'pick']) {
       const st = E.newGame(['A', 'B'], seeded(9), { teams }); st.phase = 'play'; st.turn = 0; st.turnNo = 3; st.players.forEach(X => { X.arena = X.bench.shift(); });
       st.t = { drawn: true, playUsed: false, extraAttach: 0, heartDraw: false, notes: [] };
       const A = st.players[0], hand = K(t), rest = K('2C 9D'), was = st.discard.length, deck = st.deck.length; A.hand = hand.concat(rest);
@@ -1311,18 +1316,18 @@ rules();
   for (let g = 1; g <= (FULL ? 1500 : 200) && problems.length < 40; g++) {
     const cards = Array.from({ length: 60 }, (_, i) => wild(g * 100 + i)), rng = seeded(8000 + g); Math.random = rng;
     ok(cards.every(d => E.cleanCard(d)), T, 'a card within the rules was refused');
-    let st = E.newGame(['Avery', 'Blake'], rng, { motley: true, cards, teams: ['random', 'pick3', 'wild'][g % 3] });
+    let st = E.newGame(['Avery', 'Blake'], rng, { motley: true, cards, teams: ['random', 'pick3', 'pick'][g % 3] });
     ok(st.pool.length === 4 * E.MOTLEY_CLS && ['magic', 'brute', 'cunning', 'royal'].every(k => E.poolFor(st).filter(d => d.cls === k).length === E.MOTLEY_CLS) && st.pool.filter(id => E.MINTED.test(id)).every(id => st.cards[id]), T, 'the draw is not 9 of each class, or a minted card is missing from the game');
     for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); if (E.apply(st, p, AI.next(st, p), rng)) { if (E.apply(st, p, { type: 'endTurn' }, rng)) E.apply(st, p, { type: 'draw' }, rng); } if (i % 9 === 0) st = E.migrate(JSON.parse(JSON.stringify(st))); }
     ok(st.phase === 'over' && !st.log.some(l => /undefined|NaN|\[object/.test(l)), T, `game ${g} did not finish, or its log is broken`);
     ok(st.sum && st.sum.deck === 'motley' && st.sum.seats.every(s => !s.b && s.team.every(id => !/^m\d+r/.test(id))), T, 'the summary is not a Motley Deck one'); games++; minted += Object.keys(st.cards).length;
   }
   Math.random = realRandom;
-  // no Sci-fi in it, and in Pick 3 (only there) both players' own cards are always among the choices, once each
+  // no Sci-fi in it, and in Pick 3 and Pick 5 (only there) both players' own cards are always among the choices, once each
   { const cards = Array.from({ length: 200 }, (_, i) => Object.assign(base(), { id: `m${700000 + i}r1`, name: 'Own ' + i, cls: ['magic', 'brute', 'cunning'][i % 3] })), own = ['m700003r1', 'm700150r1', 'm999999r9'];
-    for (let g = 0; g < 60; g++) for (const teams of ['pick3', 'random', 'wild']) { const st = E.newGame(['A', 'B'], seeded(500 + g), { motley: true, cards, own, teams });
+    for (let g = 0; g < 60; g++) for (const teams of ['pick3', 'random', 'pick']) { const st = E.newGame(['A', 'B'], seeded(500 + g), { motley: true, cards, own, teams });
       ok(!st.pool.some(id => (E.BY_ID[id] || {}).event === 'space'), T, 'a Sci-fi Player is in the draw'); ok(new Set(st.pool).size === st.pool.length && !st.pool.includes('m999999r9'), T, 'the draw holds a card twice, or one that does not exist');
-      if (teams === 'pick3') ok(own.slice(0, 2).every(id => st.pool.includes(id) && st.cards[id]), T, 'a player cannot pick a card they minted'); else ok(st.pool.length === 36, T, 'own cards get into a game that is dealt'); }
+      if (teams !== 'random') ok(own.slice(0, 2).every(id => st.pool.includes(id) && st.cards[id]), T, 'a player cannot pick a card they minted'); else ok(st.pool.length === 36, T, 'own cards get into a game that is dealt'); }
     const st = E.newGame(['A', 'B'], seeded(9), { motley: true, cards, own, teams: 'pick3' }), three = [own[0]].concat(st.pool.filter(id => id !== own[0]).slice(0, 2)); ok(!E.apply(st, 0, { type: 'draftTeam', cids: three }, seeded(1)), T, 'a team with an own card is refused'); }
   { const x = E.newGame(['A', 'B'], seeded(3), { motley: true, xmas: true }); ok(!x.motley && x.xmas, T, 'Christmas does not come first'); }
   console.log(`  Motley Deck: ${games} games with made-up minted cards finished, ${Object.keys(off).length} kinds of bad card refused`);
@@ -1398,7 +1403,7 @@ for (const k of keys(M.THEMES)) ok(sql.includes(`'${k}'`) && (wr.match(new RegEx
   for (let g = 1; g <= (FULL ? 1500 : 200) && problems.length < 40; g++) {
     const cards = Array.from({ length: 60 }, (_, i) => { const d = made(), cls = pk(['magic', 'brute', 'cunning', 'royal']), c = [pk([0, 6, 10]), pk([14, 18, 24])]; if (!M.sound(d)) fail(T, 'the builder made a card it does not take: ' + JSON.stringify(d)); return M.build(d, { cls, id: `m${g * 100 + i}r7`, costs: c.map(t => [t, t >> 1]) }); });
     ok(cards.every(d => E.cleanCard(d)), T, 'a card from the builder is refused by the engine'); const rng = seeded(12000 + g); Math.random = rng;
-    let st = E.newGame(['Avery', 'Blake'], rng, { motley: true, cards, teams: ['random', 'pick3', 'wild'][g % 3] });
+    let st = E.newGame(['Avery', 'Blake'], rng, { motley: true, cards, teams: ['random', 'pick3', 'pick'][g % 3] });
     for (let i = 0; i < 4000 && st.phase !== 'over'; i++) { const p = whoMoves(st); if (E.apply(st, p, AI.next(st, p), rng)) { if (E.apply(st, p, { type: 'endTurn' }, rng)) E.apply(st, p, { type: 'draw' }, rng); } if (i % 9 === 0) st = E.migrate(JSON.parse(JSON.stringify(st))); for (const l of st.log) words.add(l); }
     ok(st.phase === 'over', T, `game ${g} did not finish`); games++;
   }

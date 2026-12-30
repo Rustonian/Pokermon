@@ -250,7 +250,7 @@
         s += theirs.filter(c => CLASSES[d.cls].beats === c).length * 2 - theirs.filter(c => CLASSES[c].beats === d.cls).length * 2;
         return s;
       };
-      if (st.draft.picks) { // Pick 3: the whole team at once. A little luck in the scores, so it isn't the same team every game
+      if (st.draft.picks) { // Pick 3 and Pick 5: the whole team at once. A little luck in the scores, so it isn't the same team every game
         const team = [], luck = {}; for (const id of st.draft.pool) luck[id] = Math.random() * 24;
         while (team.length < st.draft.size) { const id = maxBy(st.draft.pool.filter(x => !team.includes(x)), x => score(x) + luck[x]); team.push(id); mine.push(BY_ID[id].cls); }
         return { type: 'draftTeam', cids: team };

@@ -126,7 +126,7 @@ async function play(regs: Reg[], games: Any[], only?: string) {
     if (!g.state) {
       if (since < 12000) continue;
       let cards: Any[] = [], own: string[] = [];
-      if (g.deck === 'motley') { // the Motley Deck: every minted card there is right now, and the players' own for Pick 3 (section 54)
+      if (g.deck === 'motley') { // the Motley Deck: every minted card there is right now, and the players' own for Pick 3 and Pick 5 (section 54)
         const { data, error } = await admin.rpc('motley_cards'), o = await admin.rpc('motley_own', { p_users: [g.host, g.guest] });
         if (error || o.error) { console.error('motley cards', (error || o.error)!.message); continue; }
         cards = data || []; own = o.data || [];

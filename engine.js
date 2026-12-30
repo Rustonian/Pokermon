@@ -181,7 +181,7 @@
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;
   }
-  // Two of the same Player in one game (Pick 3): the challenger's wears its second color. The icon followed by ALT is that picture (emoji.js, tools/alt-icons.py).
+  // Two of the same Player in one game (Pick 3 and Pick 5): the challenger's wears its second color. The icon followed by ALT is that picture (emoji.js, tools/alt-icons.py).
   const ALT = '\u{1F501}', ADEF = new Map();
   function altIcon(ic) { const h = ic.slice(0, ic.length / 2); return ic === h + h ? h + ALT + h + ALT : ic + ALT; } // Twin Poppies: both of them
   // a minted card has no second picture: its color changes instead (the invisible mark mint.js puts after the icon), to blue or back to plain
@@ -203,7 +203,7 @@
     const P = st && st.players && st.players[p], c = P && P.arena && P.chars && P.chars[P.arena];
     return !!c && !!BY_ID[c.cid] && !!BY_ID[c.cid].heartsDouble;
   }
-  // Is card `c` in Player `inst`'s own suit? A Joker always is. In a Wild Hearts game (`inst.w`) every heart is too.
+  // Is card `c` in Player `inst`'s own suit? A Joker always is. In a Wild Hearts game from before Dec 30 (`inst.w`) every heart is too.
   function inSuit(inst, c) { return c.s === CLASSES[def(inst).cls].suit || c.s === 'J' || (!!inst.w && c.s === 'H'); }
   function energyTotals(inst) {
     let total = 0, cls = 0;
@@ -358,18 +358,18 @@
   // ---------- setup ----------
   // opts.teams is the game mode: 'random' (Classic, each player is dealt 5 Players), 'pick3' (Pick 3: both players
   // choose their 3 from the whole pool at the same time, without seeing the other's, and both may have the same Player)
-  // or 'wild' (Wild Hearts: Classic, but a heart attached to a Player counts as that Player's own suit).
-  // 'pick' (Pick 5) was retired on Dec 20, 2026: a game that still asks for it is dealt as Classic. Drafts that were under way
-  // then, Pick 5 or the old Pick 3, still finish by taking turns (`st.draft.turn`, 'draftPick').
+  // or 'pick' (Pick 5: the same with 5 Players, dealt the cards of a Classic game).
+  // 'wild' (Wild Hearts) was retired on Dec 30, 2026, for Pick 5: a game that still asks for it is dealt as Classic, and one that was
+  // under way then plays on, its Players marked `w` (inSuit). Drafts from before Dec 20 still finish by taking turns (`st.draft.turn`, 'draftPick').
   // opts.xmas deals the game from the Christmas deck (every game started in the SEASON window, see season()); st.xmas records it.
   // opts.space deals it from the Space Bar deck (never together with opts.xmas, which wins); st.space records it.
   // opts.summer, with opts.space, deals it from the summer deck (June and the Summer Tournament); st.summer records it.
   // opts.motley deals it from the Motley Deck, with the minted cards given in opts.cards (opts.xmas wins, and it wins over opts.space);
   // st.motley records it, st.pool is the draw it was dealt from and st.cards its copy of the minted cards among them.
-  // In Pick 3 the draw also holds the minted cards named in opts.own (both players' own), so anyone can bring a card they made.
+  // In Pick 3 and Pick 5 the draw also holds the minted cards named in opts.own (both players' own), so anyone can bring a card they made.
   // opts.gift, with opts.xmas in Classic, guarantees each player one Christmas Player (Christmas Tournament games only).
   const TEAM_SIZE = 5;
-  const DRAFT_SIZES = { pick3: 3 };
+  const DRAFT_SIZES = { pick: 5, pick3: 3 };
   // Counted as the game goes, for badges: how many Players each side has lost (a Player brought back by
   // Phoenix Feather still counts), and whether a side landed The Plague on a whole, untouched team.
   // Character matchup badges: `by` (yours) knocks out `ko` (theirs). `atk`: only with that attack. `bench`: only while `ko` is on the Bench.
@@ -381,7 +381,7 @@
     { k: 'be', by: 'elf', ko: 'cyclops', atk: 'Moonlit Arrow', bench: true },  // Bullseye
   ];
   function newTally(st) { return [0, 1].map(p => ({ ko: st ? st.players[p].ko.length : 0, pz: false })); }
-  function newChar(p, cid, x, w) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = +x; if (w) c.w = 1; return c; }
+  function newChar(p, cid, x) { const c = { iid: 'p' + p + '_' + cid, cid, owner: p, dmg: 0, energy: [], status: {}, nineUsed: false }; if (x) c.x = +x; return c; }
   // Who still has to choose a team: 0, 1, 2 for both (the same numbers as games.waiting_on), or null.
   function drafting(st) {
     const dr = st.phase === 'draft' && st.draft; if (!dr) return null;
@@ -402,7 +402,7 @@
     log(st, 'Teams are set! Each player picks an Arena Player.');
   }
   function newGame(names, rng = Math.random, opts = {}) {
-    const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams], wild = opts.teams === 'wild';
+    const size = DRAFT_SIZES[opts.teams] || TEAM_SIZE, pick = !!DRAFT_SIZES[opts.teams];
     let n = 0;
     const deck = [];
     for (const s of ['D', 'C', 'H', 'S']) for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) deck.push({ id: 'c' + (n++), r, s });
@@ -415,7 +415,7 @@
     const motley = !!opts.motley && !opts.xmas, space = !!opts.space && !opts.xmas && !motley, summer = space && !!opts.summer;
     const minted = motley ? addCards(opts.cards) : [];
     const all = motley ? motleyDraw(minted, rng) : poolFor({ xmas: !!opts.xmas, space, summer }).map(p => p.id);
-    if (motley && opts.teams === 'pick3') for (const id of opts.own || []) if (!all.includes(id) && minted.some(d => d.id === id)) all.push(id);
+    if (motley && pick) for (const id of opts.own || []) if (!all.includes(id) && minted.some(d => d.id === id)) all.push(id);
     const pool = shuffle(all.slice(), rng);
     // opts.gift (Christmas Tournament games): each player is dealt one Christmas Player first, then the
     // other 4 come from what is left of the same shuffled pool, exactly as a normal deal would.
@@ -425,10 +425,10 @@
     const players = [0, 1].map(p => {
       const chars = {};
       const ids = pick ? [] : gifts ? [gifts[p]].concat(rest.slice(p * (TEAM_SIZE - 1), (p + 1) * (TEAM_SIZE - 1))) : pool.slice(p * TEAM_SIZE, p * TEAM_SIZE + TEAM_SIZE);
-      for (const cid of ids) { const c = newChar(p, cid, skinOf({ xmas: opts.xmas, summer }), wild); chars[c.iid] = c; }
+      for (const cid of ids) { const c = newChar(p, cid, skinOf({ xmas: opts.xmas, summer })); chars[c.iid] = c; }
       return { name: names[p] || ('Player ' + (p + 1)), hand: [], acts: [], chars, arena: null, bench: Object.keys(chars), ko: [], ready: false };
     });
-    const st = { phase: pick ? 'draft' : 'setup', teams: pick || wild ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
+    const st = { phase: pick ? 'draft' : 'setup', teams: pick ? opts.teams : 'random', size, players, deck, discard: [], actDeck, actDiscard: [], turn: 0, first: 0, turnNo: 0,
       t: {}, pending: [], winner: null, log: [], seq: 0, tally: newTally() };
     if (opts.xmas) st.xmas = true;
     if (space) st.space = true;
@@ -439,7 +439,7 @@
     if (pick) {
       st.draft = { pool: all, turn: null, size, picks: [null, null] };
       log(st, `New game! Pick ${size}: each player chooses ${size} Players. You both pick at the same time.`);
-    } else log(st, `New game! ${wild ? "Wild Hearts: a heart attached to a Player counts as that Player's suit. " : ''}Each player picks an Arena Player.`);
+    } else log(st, 'New game! Each player picks an Arena Player.');
     tickClock(st, Date.now());
     return st;
   }

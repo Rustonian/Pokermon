@@ -315,7 +315,7 @@ alter table public.games add column if not exists chal boolean not null default 
 -- false on a match of a player-hosted tournament (section 61): it is dealt like any game with that deck. The yearly tournaments (true) wear their Christmas
 -- or summer clothes whatever the date. Set by tourney_ready; players cannot write it.
 alter table public.games add column if not exists tskin boolean not null default true;
--- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+-- game modes (Ruston, Dec 30, 2026): Pick 5 ('pick') took the place of Wild Hearts. 'wild' is retired and only stays allowed for games saved with it
 alter table public.games drop constraint if exists games_teams_check;
 alter table public.games add constraint games_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
 alter table public.games add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- which deck it is dealt from (section 34). Only challenge() and duel_answer() set it, after checking the challenger owns the deck.
@@ -507,7 +507,7 @@ begin
   select username into them from public.profiles where id = p_opponent;
   if them is null then raise exception 'That player is no longer here.'; end if;
   if public.is_regular(p_opponent) then raise exception 'The Tavern Regulars have left and take no new duels.'; end if;
-  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'pick') then raise exception 'Pick a game mode.'; end if;
   perform public.deck_check(me, p_deck);
 
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- one challenge at a time per challenger
@@ -576,7 +576,7 @@ grant execute on function public.accept_challenge(uuid) to authenticated;
 --   patient_zero       The Plague infects a whole team that has not lost a Player yet (win or lose)
 --   not_today          win with one Player left, at 30 HP or less
 --   flawless           win without losing a Player
---   blitz              win in under 25 turns (Classic and Wild Hearts), 28 (Pick 5, retired) or 17 (Pick 3)
+--   blitz              win in under 25 turns (Classic), 28 (Pick 5) or 17 (Pick 3)
 --   darwin_award       lose when Village Idiot's Faceplant knocks out your own last Player
 --   rage_quit          forfeit 5 ranked games
 --   peacock            use Vanity Flex 3 times in one game and win
@@ -1044,7 +1044,7 @@ alter table public.tourneys add constraint tourneys_prizes_check check (
 -- Player-hosted tournaments (section 61): any player with a ranked game hosts one, free to enter.
 --   hosted      true for a player's tournament (false for the house ones, like the Christmas Tournament)
 --   format      'double' elimination (the usual) or 'single': one loss and you are out, with a match for third place
---   teams       the game mode of every match: 'random' (Classic), 'pick3' (Pick 3) or 'wild' (Hearts are wild)
+--   teams       the game mode of every match: 'random' (Classic), 'pick3' (Pick 3) or 'pick' (Pick 5)
 --   deck        any deck the host owns (above). Whoever enters plays it, owner or not
 --   visibility  'public' (anyone with a ranked game), or invite only: 'friends', 'foes' or 'both', from the host's friends and foes
 --               (section 20). Which of the three is the host's secret, as a foe never learns they are one: players can't read a hosted
@@ -1057,7 +1057,7 @@ alter table public.tourneys add column if not exists visibility text not null de
 alter table public.tourneys drop constraint if exists tourneys_format_check;
 alter table public.tourneys add constraint tourneys_format_check check (format in ('double', 'single'));
 alter table public.tourneys drop constraint if exists tourneys_teams_check;
-alter table public.tourneys add constraint tourneys_teams_check check (teams in ('random', 'pick3', 'wild'));
+alter table public.tourneys add constraint tourneys_teams_check check (teams in ('random', 'pick3', 'pick'));
 alter table public.tourneys drop constraint if exists tourneys_visibility_check;
 alter table public.tourneys add constraint tourneys_visibility_check check (visibility in ('public', 'friends', 'foes', 'both'));
 create index if not exists tourneys_host on public.tourneys (host) where hosted;
@@ -2151,7 +2151,7 @@ create table if not exists public.duels (
   created_at timestamptz not null default now(),
   check (taker is null or taker <> host)
 );
--- game modes (Ruston, Dec 20 and 23, 2026): Wild Hearts came in. 'pick' (Pick 5) is retired and only stays allowed for games saved with it
+-- game modes (Ruston, Dec 30, 2026): Pick 5 ('pick') took the place of Wild Hearts. 'wild' is retired and only stays allowed for games saved with it
 alter table public.duels drop constraint if exists duels_teams_check;
 alter table public.duels add constraint duels_teams_check check (teams in ('random', 'pick', 'pick3', 'wild'));
 alter table public.duels add column if not exists deck text not null default 'classic' check (deck in ('classic', 'space', 'motley')); -- section 34
@@ -2234,7 +2234,7 @@ begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t throw down a gauntlet in the Tavern.'; end if;
-  if p_teams is null or p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+  if p_teams is null or p_teams not in ('random', 'pick3', 'pick') then raise exception 'Pick a game mode.'; end if;
   perform public.deck_check(me, p_deck);
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
   perform public.duel_sweep();
@@ -4707,7 +4707,7 @@ grant execute on function public.tavern_pin(bigint, boolean) to authenticated;
 -- data.js, without the id. cleanCard in engine.js is the full check on what a card may say; the one here keeps markup and nonsense out.
 -- The Motley Deck: every Classic and live minted card (no Sci-fi: that deck is earned). Everyone has it once minting is open. A game counts
 -- on the leaderboard and pays coins like any other, but earns no badges (matches.deck = 'motley'), and stays out of the card rankings
--- (section 18), which are each deck's own. Cards are dealt at random; in Pick 3 both players' own cards can be picked too (motley_own).
+-- (section 18), which are each deck's own. Cards are dealt at random; in Pick 3 and Pick 5 both players' own cards can be picked too (motley_own).
 -- The Mint itself opens to a player at mint_goal() ranked games: 0, so to everyone.
 insert into public.features (name, note) values ('card_minting', 'Players mint their own cards, and the Motley Deck (section 54)') on conflict (name) do nothing;
 create table if not exists public.minted_cards (
@@ -4795,7 +4795,7 @@ $$;
 revoke all on function public.motley_cards() from public, anon;
 grant execute on function public.motley_cards() to authenticated, service_role;
 
--- the live cards these players minted, newest first, 30 each at most: what Pick 3 adds to the draw
+-- the live cards these players minted, newest first, 30 each at most: what Pick 3 and Pick 5 add to the draw
 create or replace function public.motley_own(p_users uuid[]) returns jsonb
 language sql stable security definer set search_path = public
 as $$
@@ -5894,7 +5894,7 @@ begin
   if exists (select 1 from public.regulars r where r.id = me) then raise exception 'The Regulars do not host.'; end if;
   if char_length(nm) < 3 or char_length(nm) > 40 then raise exception 'Give it a name of 3 to 40 letters.'; end if;
   if public.chat_filter(nm) <> nm then raise exception 'Pick another name. A word in that one is on the word filter.'; end if;
-  if p_teams not in ('random', 'pick3', 'wild') then raise exception 'Pick a game mode.'; end if;
+  if p_teams not in ('random', 'pick3', 'pick') then raise exception 'Pick a game mode.'; end if;
   perform public.deck_check(me, p_deck); -- the host has to own the deck
   if p_format not in ('double', 'single') then raise exception 'Pick single or double elimination.'; end if;
   if p_visibility not in ('public', 'friends', 'foes', 'both') then raise exception 'Pick who may enter.'; end if;
