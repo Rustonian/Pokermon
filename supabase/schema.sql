@@ -225,6 +225,7 @@ grant execute on function public.report_match(uuid, uuid, boolean, int, jsonb) t
 create or replace function public.board_from(p_unit text) returns timestamptz   -- the start of this year or month
 language sql stable as $$ select date_trunc(p_unit, now() at time zone 'America/Chicago') at time zone 'America/Chicago' $$;
 -- streak: how many games in a row the player has won (positive) or lost (negative), counting back from their latest
+--   to END (played_at is when both reports were in, which can be hours later)
 -- pace: the player's usual time per turn in seconds. For each ranked game it is the time on their clock divided
 -- by their share of the turns; the pace is the middle one of those, so one game left overnight does not swing it.
 create or replace view public.leaderboard with (security_invoker = true) as
@@ -235,8 +236,8 @@ select p.id, p.username,
        (select (case when bool_or(q.won) filter (where q.rn = 1) then 1 else -1 end
                 * (coalesce(min(q.rn) filter (where q.won <> q.first_won), count(*) + 1) - 1))::int
         from (select (m2.winner = p.id) as won,
-                     row_number() over (order by m2.played_at desc, m2.game_id) as rn,
-                     first_value(m2.winner = p.id) over (order by m2.played_at desc, m2.game_id) as first_won
+                     row_number() over (order by coalesce(m2.ended_at, m2.played_at) desc, m2.played_at desc, m2.game_id) as rn,
+                     first_value(m2.winner = p.id) over (order by coalesce(m2.ended_at, m2.played_at) desc, m2.played_at desc, m2.game_id) as first_won
               from public.matches m2 where p.id in (m2.winner, m2.loser)) q) as streak,
        (select round((percentile_cont(0.5) within group (order by (m3.stats->'p'->(p.id::text)->>'ms')::numeric / 1000 / (m3.turns / 2.0)))::numeric, 1)
         from public.matches m3
