@@ -24,14 +24,16 @@ self.addEventListener('push', function (e) {
   var tomato = d.k === 'tomato'; // someone threw a tomato (tomato-push): its own notification, and the app icon number stays as it is
   var mention = d.k === 'mention'; // someone @mentioned this player in the Tavern (mention-push)
   var duel = d.k === 'duel'; // someone took up this player's gauntlet (mention-push)
-  var tag = mention ? 'tavern-mention' : duel && !d.g ? 'tavern-duel' : (tomato ? 'tomato-' : 'game-') + (d.g || 'motley52');
+  var tourney = d.k === 'tourney'; // a player-hosted tournament's notice (tourney-notice): opens its match, or its page (d.s, the slug)
+  var tag = mention ? 'tavern-mention' : duel && !d.g ? 'tavern-duel' : tourney ? 'tourney-' + (d.s || '') : (tomato ? 'tomato-' : 'game-') + (d.g || 'motley52');
   var scope = self.registration.scope;
   var opts = {
     body: d.b || "'Tis thy turn.", tag: tag, renotify: true,
     icon: scope + 'icons/icon-192.png', badge: scope + 'icons/badge-96.png',
-    data: { url: scope + (mention ? '?tavern=1' : d.g ? '?game=' + d.g : duel ? '?tavern=1' : ''), game: d.g || null, tavern: mention || (duel && !d.g) },
+    data: { url: scope + (mention ? '?tavern=1' : d.g ? '?game=' + d.g : duel ? '?tavern=1' : tourney && d.s ? '?tourney=' + encodeURIComponent(d.s) : ''), game: d.g || null, tavern: mention || (duel && !d.g), tourney: tourney ? d.s || null : null },
   };
   e.waitUntil(self.registration.showNotification(d.t || 'Motley52', opts).then(function () {
+    if (tourney) return null; // stays up even with the game on screen; the app icon number is left alone
     return Promise.all([tomato || mention || duel ? null : setBadge(+d.n || 0), windows().then(function (list) {
       // the game is on screen right now: tell it, and take the notification straight back down
       var open = list.filter(function (c) { return c.visibilityState === 'visible'; });
@@ -49,7 +51,7 @@ self.addEventListener('notificationclick', function (e) {
   e.waitUntil(windows().then(function (list) {
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      if (c.focus) { c.postMessage({ type: 'open', game: data.game || null, tavern: !!data.tavern, url: url }); return c.focus(); }
+      if (c.focus) { c.postMessage({ type: 'open', game: data.game || null, tavern: !!data.tavern, tourney: data.tourney || null, url: url }); return c.focus(); }
     }
     return self.clients.openWindow(url);
   }));

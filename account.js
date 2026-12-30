@@ -257,7 +257,7 @@
   };
 
   // Saved games: a game between two signed-in players lives in the database (see section 7 of schema.sql).
-  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, deck, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch';
+  const GAME_LIST = 'id, code, host, guest, host_name, guest_name, teams, deck, status, waiting_on, turn_no, winner, created_at, updated_at, tourney, tmatch, tskin';
   A.gameCreate = async (code, name, teams) => {
     const { data, error } = await sb.from('games').insert({ code, host_name: name, teams }).select().single();
     if (error) { const e = new Error(friendly(error)); e.dup = error.code === '23505'; throw e; }
@@ -377,6 +377,11 @@
     if (error) { let m = ''; try { m = (await error.context.json()).error; } catch (e) { } throw new Error(m || "Can't reach the server. Check your connection."); }
     return data;
   };
+  // player-hosted tournaments (section 61 of schema.sql; a hidden feature until it is opened)
+  A.tourneyList = async () => { const { data, error } = await sb.rpc('tourney_list'); if (error) fail(error); return data || []; };
+  A.tourneyMark = async (ids, dismiss) => { const { error } = await sb.rpc('tourney_mark', { p_ids: ids, p_dismiss: !!dismiss }); if (error) fail(error); };
+  A.tourneyHost = async o => { const { data, error } = await sb.rpc('tourney_host', { p_name: o.name, p_teams: o.teams, p_format: o.format, p_start: o.start, p_visibility: o.visibility, p_enter: !!o.enter, p_deck: o.deck || 'classic' }); if (error) fail(error); return data; };
+  A.tourneyHostCancel = async slug => { const { error } = await sb.rpc('tourney_host_cancel', { p_slug: slug }); if (error) fail(error); };
   A.tourneySweep = async () => { const { data, error } = await sb.rpc('tourney_sweep'); if (error) fail(error); return data || 0; };
 
   // Playtest feedback: anyone can send a note, signed in or not. Only admins can read them (A.adminFeedback).
