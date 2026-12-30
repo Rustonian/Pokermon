@@ -843,7 +843,6 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)), .sheet-panel:has(> .tsheet) {
 .tavern .drow .dtxt .tname { color: var(--tv-name, #dcc4a0); }
 .tavern .drow .dtxt small { font-size: 11px; color: var(--dim); margin-top: 2px; }
 .tavern .drow .dact { flex: none; display: flex; align-items: center; gap: 6px; }
-.tavern .dwait { font-size: 12px; color: var(--dim); }
 .tavern .dbtn { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); font: 700 13px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
 .tavern .dbtn.go { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
 .tavern .dbtn:disabled { opacity: .55; cursor: default; }
@@ -1957,7 +1956,7 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)) .beach { display: none; } /* the T
 @keyframes gsdot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
 /* a gauntlet lies there a full day (Dec 29): after a few minutes its row stops moving */
 .tavern .duelbox .drow.gsearch.still, .tavern .gsearch.still::after, .gsearch.still :is(.gradar img, .gradar i, .gdots i) { animation: none; } .gsearch.still .gdots { display: none; }
-.wrow .dwait { font-size: 12px; color: var(--dim); } .opt.wrow .dbtn.go { background: var(--gold); color: var(--on-gold); border-color: var(--gold); } .opt.wrow .dbtn:disabled { opacity: .55; cursor: default; }
+.opt.wrow .dbtn.go { background: var(--gold); color: var(--on-gold); border-color: var(--gold); } .opt.wrow .dbtn:disabled { opacity: .55; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .tavern .duelbox .drow.gsearch, .tavern .gsearch::after, .gradar img, .gradar i, .gdots i { animation: none; } .gdots i { opacity: 1; } }
 
 /* @mentions (Dec 16): the list over the message box, and the names in a message. Every Tavern, phone and computer */

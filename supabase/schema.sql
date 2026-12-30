@@ -2026,9 +2026,9 @@ revoke all on public.tomato_pushes from anon, authenticated;
 -- A duel is an ordinary game, so it is ranked when it is the pair's first game together today (midnight to
 -- midnight Central, see pair_day_free) and a friendly otherwise. Two players with a game or a
 -- challenge going can't start another (games_pair_busy, section 7).
--- Limits: one open gauntlet per player; it comes down after 24 hours (15 minutes until Dec 29). A player waits on one answer
--- at a time, and keeps their place until the challenger answers, however long that is. A player who is told no
--- can't ask for that same gauntlet again. Banned players (chat_bans) can't throw one down.
+-- Limits: one open gauntlet per player; it comes down after 24 hours (15 minutes until Dec 29). Taking it up starts
+-- the game at once (Ruston, Dec 29; before that the challenger said yes or no first: duel_unask and duel_answer are only left for
+-- open tabs of older builds). Someone the challenger has muted can't take it up. Banned players (chat_bans) can't throw one down.
 -- Players never write the table: duel_throw, duel_withdraw, duel_ask, duel_unask and duel_answer are the only
 -- way in, and duel_board is what the Tavern shows. The game hears changes live.
 create table if not exists public.duels (
@@ -2105,7 +2105,7 @@ begin
       'taker', d.taker, 'taker_name', d.taker_name, 'asked_at', d.asked_at, 'answered_at', d.answered_at,
       'game', case when me in (d.host, d.taker) then d.game end,
       'block', case when d.game is not null or d.host = me then null
-                    when me = any (d.refused) then 'refused'
+                    when me = any (d.refused) or exists (select 1 from public.chat_mutes c where c.user_id = d.host and c.other = me) then 'refused'
                     else public.duel_block(d.host, me) end)
     order by d.id desc)
     from public.duels d where d.game is null or me in (d.host, d.taker)), '[]'::jsonb);
@@ -2159,23 +2159,24 @@ declare
   me uuid := auth.uid();
   nm text;
   d public.duels;
-  why text;
+  gid uuid;
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   perform public.duel_sweep();
   select * into d from public.duels where id = p_id and game is null for update;
-  if not found then raise exception 'That gauntlet has been picked back up.'; end if;
+  if not found then raise exception 'That gauntlet is no longer down.'; end if;
   if d.host = me then raise exception 'That is your own gauntlet.'; end if;
-  if d.taker = me then return; end if;                   -- already waiting: nothing changes
-  if me = any (d.refused) then raise exception '% turned you down for this one.', d.host_name; end if;
-  if d.taker is not null and d.taker <> me then
-    raise exception '% has already taken it up and waits on an answer.', d.taker_name;
+  if me = any (d.refused) or exists (select 1 from public.chat_mutes where user_id = d.host and other = me) then
+    raise exception 'You can''t take up this one.';
   end if;
-  why := public.duel_block(d.host, me);
-  if why = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
-  update public.duels set taker = null, taker_name = null, asked_at = null where taker = me and id <> p_id and game is null;
-  update public.duels set taker = me, taker_name = nm, asked_at = now() where id = p_id;
+  perform public.games_pair_lock(me, d.host);
+  if public.duel_block(d.host, me) = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal, deck)
+  values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
+          d.host, me, d.host_name, nm, d.teams, 'active', true, d.deck)
+  returning id into gid;
+  update public.duels set taker = me, taker_name = nm, asked_at = now(), answered_at = now(), game = gid where id = p_id;
 end $$;
 revoke all on function public.duel_ask(bigint) from public, anon;
 grant execute on function public.duel_ask(bigint) to authenticated;

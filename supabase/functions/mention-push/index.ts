@@ -5,9 +5,8 @@
 // (tavern_say() worked it out, section 13 of schema.sql), never from the caller. At most one notification a minute
 // from one player to another (table mention_pushes, section 30), and none to someone who muted the writer.
 //
-// Since Dec 29 also { duel: id }, a gauntlet's news (account.js, duelPush): from the player who took it up, "X takes up thy
-// gauntlet" to the challenger; from the challenger who said yes, "X accepts" to that player. Who is told comes from the duels
-// row, never from the caller. The same mutes and the same one a minute count.
+// Since Dec 29 also { duel: id }, from the player who just took up a gauntlet: "X takes up thy gauntlet" to the challenger, whose
+// game has begun. Who is told comes from the duels row, never from the caller. The same mutes and the same one a minute count.
 // Devices are the rows of push_subs (the ones that switched notifications on); gone devices are removed.
 // Expected outcomes all answer 200 with { sent, why }. Uses the same signing keys as turn-push (table push_keys).
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -94,16 +93,16 @@ async function gauntlet(admin: any, me: string, id: number) {
   if (!Number.isSafeInteger(id) || id < 1) return json({ error: 'which gauntlet?' }, 400);
   const { data: d } = await admin.from('duels').select('id, host, host_name, taker, taker_name, game, asked_at, answered_at').eq('id', id).maybeSingle();
   if (!d || !d.taker) return json({ sent: 0, why: 'gone' });
-  const yes = !!d.game;
-  if (me !== (yes ? d.host : d.taker)) return json({ error: 'not yours to tell' }, 403);
-  if (Date.now() - new Date(yes ? d.answered_at : d.asked_at).getTime() > FRESH) return json({ sent: 0, why: 'old' });
-  const target = yes ? d.taker : d.host, name = yes ? d.host_name : d.taker_name;
+  if (!d.game) return json({ sent: 0, why: 'gone' });
+  if (me !== d.taker) return json({ error: 'not yours to tell' }, 403);
+  if (Date.now() - new Date(d.answered_at || d.asked_at).getTime() > FRESH) return json({ sent: 0, why: 'old' });
+  const target = d.host, name = d.taker_name;
   const { data: mute } = await admin.from('chat_mutes').select('user_id').eq('other', me).eq('user_id', target).maybeSingle();
   if (mute) return json({ sent: 0, why: 'off' });
   const { data: keys } = await admin.from('push_keys').select('pub, priv').eq('id', 1).maybeSingle();
   const { data: subs } = await admin.from('push_subs').select('endpoint, p256dh, auth').eq('user_id', target);
   if (!keys || !subs || !subs.length) return json({ sent: 0, why: 'off' });
-  // the same once a minute as mentions, so asking and cancelling over and over can't ring someone's phone. The line it keeps stays as it was
+  // the same once a minute as mentions, so nobody's phone rings over and over. The line it keeps stays as it was
   const stamp = new Date().toISOString(), since = new Date(Date.now() - GAP).toISOString();
   const { data: last } = await admin.from('mention_pushes').select('line, sent_at').eq('sender', me).eq('target', target).maybeSingle();
   if (last && new Date(last.sent_at).getTime() > Date.now() - GAP) return json({ sent: 0, why: 'soon' });
@@ -111,9 +110,7 @@ async function gauntlet(admin: any, me: string, id: number) {
     ? await admin.from('mention_pushes').update({ sent_at: stamp }).eq('sender', me).eq('target', target).lte('sent_at', since).select('sender')
     : await admin.from('mention_pushes').insert({ sender: me, target, line: 0, sent_at: stamp }).select('sender');
   if (error || !got || !got.length) return json({ sent: 0, why: 'soon' });
-  const payload = JSON.stringify(yes
-    ? { k: 'duel', t: `${name} accepts thy challenge`, b: 'To arms! Thy duel is ready.', f: name, g: d.game }
-    : { k: 'duel', t: `${name} takes up thy gauntlet`, b: 'Say yes and the duel begins.', f: name });
+  const payload = JSON.stringify({ k: 'duel', t: `${name} takes up thy gauntlet`, b: 'To arms! The duel is on.', f: name, g: d.game });
   const options = {
     TTL: 24 * 3600, urgency: 'high',
     vapidDetails: { subject: Deno.env.get('PUSH_CONTACT') || 'mailto:duel@motley52.com', publicKey: keys.pub, privateKey: keys.priv },
