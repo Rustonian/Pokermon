@@ -6,7 +6,7 @@ const D = require('../../data.js'), E = require('../../engine.js');
 const NOT2 = "Can't be used two turns in a row", TURNLY = "at the start of its owner's turns";
 const LURE = 'First, you may swap an opposing Bench Player into the Arena. This attack then hits that Player';
 const CURSE = "The target's next attack does 20 less, whenever that is", ANY = 'Can hit any opposing Player, Arena or Bench', STUCK = "The target can't retreat on its owner's next turn";
-const BURN = `Burns the target (orange cube): 10 damage ${TURNLY}, until it goes to the Bench`, INFECT = `Infects the target (green cube): 10 damage ${TURNLY}, until it is healed`;
+const BURN = `Burns the target: 10 damage ${TURNLY}, until it goes to the Bench`, INFECT = `Infects the target: 10 damage ${TURNLY}, until it is healed`;
 const TEXT = {
   'witch:Curse Words': CURSE, 'reptilian:Zeitgeist Hypnosis': CURSE,
   'wizard:Fireball': BURN, 'dragon:Fire Breath': BURN, 'volcanic_rock:Magma Burn': BURN,
@@ -20,7 +20,7 @@ const TEXT = {
   'elf:Elven Song': 'Heal 30 on your Player with the most damage, Arena or Bench. If tied, you choose',
   'gypsy:Tarot Reading': 'Draw 1 playing card', 'gypsy:Twist of Fate': 'Flip 2 coins: 40 damage for each heads',
   'barbarian:Berserk': 'Barbarian takes 20 too',
-  'poison_oak:Rash': `Poisons the target (purple cube): 20 damage ${TURNLY}, until it goes to the Bench`,
+  'poison_oak:Rash': `Poisons the target: 20 damage ${TURNLY}, until it goes to the Bench`,
   'snapping_turtle:Shell Up': "On your opponent's next turn, an attack aimed at Giant Turtle does 30 less to it",
   'snapping_turtle:Triple Snap': 'Flip 3 coins: 30 damage for each heads',
   'volcanic_rock:Eruption': 'Also does 10 to every Bench Player on both sides. Then discard 1 card attached to Volcano, and it takes 30',
@@ -41,7 +41,7 @@ const TEXT = {
   'jester:Pie in the Face': "Flip a coin: heads, the target can't attack on its owner's next turn",
   'goblin:Pickpocket': `Take a random playing card from your opponent's hand and put it in your hand. ${NOT2}`,
   'street_rat:Bite': INFECT,
-  'street_rat:The Plague': `Infects every opposing Player, Arena and Bench (2 green cubes each): 20 damage at the start of their owner's turns, until healed. Then Street Rat is knocked out`,
+  'street_rat:The Plague': `Infects every opposing Player, Arena and Bench, twice as badly: 20 damage at the start of their owner's turns, until healed. Then Street Rat is knocked out`,
   'lightning_goddess:Static Field': 'Also does 10 to each opposing Bench Player',
   'lightning_goddess:Thunderbolt': 'Also does 10 to each of your own Bench Players. Then discard 1 card attached to Zeus',
   'white_wizard:White Light': 'Does 10 more for each heart attached to him. Then he heals 20',
