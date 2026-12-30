@@ -23,9 +23,9 @@ self.addEventListener('push', function (e) {
   try { d = e.data ? e.data.json() : {}; } catch (err) { }
   var tomato = d.k === 'tomato'; // someone threw a tomato (tomato-push): its own notification, and the app icon number stays as it is
   var mention = d.k === 'mention'; // someone @mentioned this player in the Tavern (mention-push)
-  var duel = d.k === 'duel'; // someone took up this player's gauntlet, or said yes to them (mention-push)
+  var duel = d.k === 'duel'; // someone took up this player's gauntlet (mention-push)
   var tourney = d.k === 'tourney'; // a player-hosted tournament's notice (tourney-notice): opens its match, or its page (d.s, the slug)
-  var tag = mention ? 'tavern-mention' : duel ? 'tavern-duel' : tourney ? 'tourney-' + (d.s || '') : (tomato ? 'tomato-' : 'game-') + (d.g || 'motley52');
+  var tag = mention ? 'tavern-mention' : duel && !d.g ? 'tavern-duel' : tourney ? 'tourney-' + (d.s || '') : (tomato ? 'tomato-' : 'game-') + (d.g || 'motley52');
   var scope = self.registration.scope;
   var opts = {
     body: d.b || "'Tis thy turn.", tag: tag, renotify: true,

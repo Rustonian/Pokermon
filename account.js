@@ -414,14 +414,25 @@
   };
   A.gameReact = async (id, kind) => { const { data, error } = await sb.rpc('game_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavern = async () => {
-    // messages, beer orders, Arcade high scores and the Tavern Keeper's word on the tournament (Dec 16); older win, badge and gauntlet lines are left out.
+    // messages, beer orders and minted cards; high scores, wins, badges and gauntlets are left out, and the Tavern Keeper's word is a notice (keeperSaid).
     // Messages are asked for on their own, so a run of drink orders can't crowd them out
     const all = () => sb.from('tavern').select('id, kind, user_id, name, body, data, created_at').order('id', { ascending: false }), get = (kinds, n) => all().in('kind', kinds).limit(n);
-    const [a, b, c, d] = await Promise.all([get(['say'], 200), get(['score', 'keeper', 'mint'], 100), get(['beer'], 60), all().eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
+    const [a, b, c, d] = await Promise.all([get(['say'], 200), get(['mint'], 100), get(['beer'], 60), all().eq('kind', 'say').eq('data->>pin', 'true').limit(20)]); // the last: pinned messages, however old
     if (a.error || b.error || c.error || d.error) fail(a.error || b.error || c.error || d.error);
     const rows = (a.data || []).concat(b.data || [], c.data || []), have = new Set(rows.map(r => r.id));
     return rows.concat((d.data || []).filter(r => !have.has(r.id))).sort((x, y) => x.id - y.id);
   };
+  // the Tavern Keeper's words and admin notices (section 60 of schema.sql) after the last one this device has, for the notice boxes
+  A.keeperSaid = async (last, from) => {
+    const { data, error } = await sb.from('tavern').select('id, data, created_at').eq('kind', 'keeper').gt('id', last || 0).gte('created_at', from).order('id', { ascending: false }).limit(30);
+    if (error) fail(error);
+    return data || [];
+  };
+  // who a minted card is, as its maker described it (section 60); '' when they never said
+  A.cardAbout = async card => { const { data, error } = await sb.rpc('card_about', { p_card: card }); if (error) fail(error); return data || ''; };
+  A.postNotice = async (title, text) => { const { data, error } = await sb.rpc('post_notice', { p_title: title, p_text: text }); if (error) fail(error); return data; };
+  // one thing said to the Tavern about a game that just ended, with its result (section 60). Returns the line's id
+  A.tavernShot = async (gid, text) => { const { data, error } = await sb.rpc('tavern_shot', { p_gid: gid, p_text: text }); if (error) fail(error); return data; };
   // messages that @mention me, newer than one this device has seen, for the red bubble on the Tavern tab (newest first,
   // at most 30). With no id: just the newest message of all, to start counting from
   A.tavernSince = async (id, me) => {
@@ -492,14 +503,12 @@
   };
   A.tavernReact = async (id, kind) => { const { data, error } = await sb.rpc('tavern_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
-  // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up, answer yes or no
+  // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up
   A.duels = async () => { const { data, error } = await sb.rpc('duel_board'); if (error) fail(error); return data || []; };
   A.duelThrow = async (teams, deck) => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
   A.duelWithdraw = async id => { const { error } = await sb.rpc('duel_withdraw', { p_id: id }); if (error) fail(error); };
   A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
-  A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };
-  A.duelAnswer = async (id, yes) => { const { data, error } = await sb.rpc('duel_answer', { p_id: id, p_yes: !!yes }); if (error) fail(error); return data || null; };
-  // tell the other one, wherever they are: my taking up their gauntlet, or my yes to them. Best effort (mention-push)
+  // tell the challenger, wherever they are, that I took up their gauntlet. Best effort (mention-push)
   A.duelPush = id => { try { if (sb && id && A.uid()) sb.functions.invoke('mention-push', { body: { duel: id } }).catch(() => { }); } catch (e) { } };
   // The Tavern Regulars (section 19 of schema.sql): who they are. They left the Tavern on Dec 29
   A.regulars = async () => { const { data, error } = await sb.rpc('regulars_list'); if (error) fail(error); return data || []; };

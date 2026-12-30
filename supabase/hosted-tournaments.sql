@@ -1,5 +1,5 @@
--- Player-hosted tournaments (Dec 30, 2026): sections 7, 10, 27, 29, 31 and 61 of schema.sql, only what changed. Safe to run twice. Run it after
--- close-rooms.sql and just before the site goes live. Made with tools/schema-diff.py base-game.
+-- Player-hosted tournaments (Dec 30, 2026): sections 7, 10, 27, 29, 31 and 61 of schema.sql, only what changed. Safe to run twice.
+-- Run it on the live database (build 438) just before the site goes live. Made with tools/schema-diff.py origin/main.
 -- false on a match of a player-hosted tournament (section 61): it is dealt like any game with that deck. The yearly tournaments (true) wear their Christmas
 -- or summer clothes whatever the date. Set by tourney_ready; players cannot write it.
 alter table public.games add column if not exists tskin boolean not null default true;
@@ -537,7 +537,6 @@ begin
   return n;
 end $$;
 
--- =====================================================================================================
 -- 61. Player-hosted tournaments (built Dec 20, 2026; free to enter since Dec 30) --------------------------
 --   Any player with a ranked game hosts one with tourney_host(), one at a time: a name (word filter), the game mode, a deck they own,
 --     single or double elimination, a start date 2 to 30 days out, and who may enter: anyone with a ranked game (public), or
@@ -812,4 +811,41 @@ do $$ begin
       select net.http_post(url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/tourney-notice', body := '{}'::jsonb)
       where exists (select 1 from public.tourney_notice_due()) $job$);
   end if;
+end $$;
+
+=======
+-- 60. The Tavern back to the people (Ruston, Dec 30, 2026) -----------------------------------------------------------------
+-- A parting shot: one thing each player of a finished game can say to the Tavern from its game over screen. It is an ordinary message
+-- (tavern_say, with all its checks) that carries the result and tags the opponent. The result comes from game_log, never from the
+-- caller, and stays right even after a rematch has been dealt on the same row. data.shot: { gid, w, wn, l, ln, turns, quit, t }
+create or replace function public.tavern_shot(p_gid uuid, p_text text)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); g public.game_log; opp uuid; hn text; gn text; at jsonb; nid bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into g from public.game_log where gid = p_gid;
+  if not found then raise exception 'That game is still being saved.'; end if;
+  if (me is distinct from g.host and me is distinct from g.guest) or g.winner is null or g.host is null or g.guest is null then raise exception 'That is not a game of yours.'; end if;
+  if g.ended_at < now() - interval '1 day' then raise exception 'That game is old news by now.'; end if;
+  perform pg_advisory_xact_lock(hashtext('shot' || me || p_gid));
+  if exists (select 1 from public.tavern where user_id = me and kind = 'say' and data->'shot'->>'gid' = p_gid::text) then
+    raise exception 'You already said your piece about that game.';
+  end if;
+  opp := case when me = g.host then g.guest else g.host end;
+  hn := coalesce((select username from public.profiles where id = g.host), g.host_name);
+  gn := coalesce((select username from public.profiles where id = g.guest), g.guest_name);
+  -- the opponent first, then whoever else the words mention: five at most, like any message
+  select jsonb_agg(x order by n) into at from (
+    select x, n from (select jsonb_build_object('id', opp, 'name', case when opp = g.host then hn else gn end) as x, 0::bigint as n
+      union all select v, i from jsonb_array_elements(coalesce(public.tavern_mentions(public.chat_tidy(p_text, 200), me), '[]'::jsonb)) with ordinality t(v, i) where v->>'id' <> opp::text) a
+    order by n limit 5) b;
+  perform set_config('motley.re', jsonb_strip_nulls(jsonb_build_object('at', at, 'shot', jsonb_build_object('gid', g.gid,
+    'w', case g.winner when 0 then g.host else g.guest end, 'wn', case g.winner when 0 then hn else gn end,
+    'l', case g.winner when 0 then g.guest else g.host end, 'ln', case g.winner when 0 then gn else hn end,
+    'turns', g.turns, 'quit', case when g.forfeit then true end, 't', case when g.tourney is not null then true end)))::text, true);
+  nid := public.tavern_say(p_text);
+  perform set_config('motley.re', '', true);
+  return nid;
 end $$;

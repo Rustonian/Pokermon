@@ -225,6 +225,7 @@ grant execute on function public.report_match(uuid, uuid, boolean, int, jsonb) t
 create or replace function public.board_from(p_unit text) returns timestamptz   -- the start of this year or month
 language sql stable as $$ select date_trunc(p_unit, now() at time zone 'America/Chicago') at time zone 'America/Chicago' $$;
 -- streak: how many games in a row the player has won (positive) or lost (negative), counting back from their latest
+--   to END (played_at is when both reports were in, which can be hours later)
 -- pace: the player's usual time per turn in seconds. For each ranked game it is the time on their clock divided
 -- by their share of the turns; the pace is the middle one of those, so one game left overnight does not swing it.
 create or replace view public.leaderboard with (security_invoker = true) as
@@ -235,8 +236,8 @@ select p.id, p.username,
        (select (case when bool_or(q.won) filter (where q.rn = 1) then 1 else -1 end
                 * (coalesce(min(q.rn) filter (where q.won <> q.first_won), count(*) + 1) - 1))::int
         from (select (m2.winner = p.id) as won,
-                     row_number() over (order by m2.played_at desc, m2.game_id) as rn,
-                     first_value(m2.winner = p.id) over (order by m2.played_at desc, m2.game_id) as first_won
+                     row_number() over (order by coalesce(m2.ended_at, m2.played_at) desc, m2.played_at desc, m2.game_id) as rn,
+                     first_value(m2.winner = p.id) over (order by coalesce(m2.ended_at, m2.played_at) desc, m2.played_at desc, m2.game_id) as first_won
               from public.matches m2 where p.id in (m2.winner, m2.loser)) q) as streak,
        (select round((percentile_cont(0.5) within group (order by (m3.stats->'p'->(p.id::text)->>'ms')::numeric / 1000 / (m3.turns / 2.0)))::numeric, 1)
         from public.matches m3
@@ -2121,9 +2122,9 @@ revoke all on public.tomato_pushes from anon, authenticated;
 -- A duel is an ordinary game, so it is ranked when it is the pair's first game together today (midnight to
 -- midnight Central, see pair_day_free) and a friendly otherwise. Two players with a game or a
 -- challenge going can't start another (games_pair_busy, section 7).
--- Limits: one open gauntlet per player; it comes down after 24 hours (15 minutes until Dec 29). A player waits on one answer
--- at a time, and keeps their place until the challenger answers, however long that is. A player who is told no
--- can't ask for that same gauntlet again. Banned players (chat_bans) can't throw one down.
+-- Limits: one open gauntlet per player; it comes down after 24 hours (15 minutes until Dec 29). Taking it up starts
+-- the game at once (Ruston, Dec 29; before that the challenger said yes or no first: duel_unask and duel_answer are only left for
+-- open tabs of older builds). Someone the challenger has muted can't take it up. Banned players (chat_bans) can't throw one down.
 -- Players never write the table: duel_throw, duel_withdraw, duel_ask, duel_unask and duel_answer are the only
 -- way in, and duel_board is what the Tavern shows. The game hears changes live.
 create table if not exists public.duels (
@@ -2200,7 +2201,7 @@ begin
       'taker', d.taker, 'taker_name', d.taker_name, 'asked_at', d.asked_at, 'answered_at', d.answered_at,
       'game', case when me in (d.host, d.taker) then d.game end,
       'block', case when d.game is not null or d.host = me then null
-                    when me = any (d.refused) then 'refused'
+                    when me = any (d.refused) or exists (select 1 from public.chat_mutes c where c.user_id = d.host and c.other = me) then 'refused'
                     else public.duel_block(d.host, me) end)
     order by d.id desc)
     from public.duels d where d.game is null or me in (d.host, d.taker)), '[]'::jsonb);
@@ -2254,23 +2255,24 @@ declare
   me uuid := auth.uid();
   nm text;
   d public.duels;
-  why text;
+  gid uuid;
 begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   perform public.duel_sweep();
   select * into d from public.duels where id = p_id and game is null for update;
-  if not found then raise exception 'That gauntlet has been picked back up.'; end if;
+  if not found then raise exception 'That gauntlet is no longer down.'; end if;
   if d.host = me then raise exception 'That is your own gauntlet.'; end if;
-  if d.taker = me then return; end if;                   -- already waiting: nothing changes
-  if me = any (d.refused) then raise exception '% turned you down for this one.', d.host_name; end if;
-  if d.taker is not null and d.taker <> me then
-    raise exception '% has already taken it up and waits on an answer.', d.taker_name;
+  if me = any (d.refused) or exists (select 1 from public.chat_mutes where user_id = d.host and other = me) then
+    raise exception 'You can''t take up this one.';
   end if;
-  why := public.duel_block(d.host, me);
-  if why = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
-  update public.duels set taker = null, taker_name = null, asked_at = null where taker = me and id <> p_id and game is null;
-  update public.duels set taker = me, taker_name = nm, asked_at = now() where id = p_id;
+  perform public.games_pair_lock(me, d.host);
+  if public.duel_block(d.host, me) = 'busy' then raise exception 'You and % already have a game going. Finish that one first.', d.host_name; end if;
+  insert into public.games (code, host, guest, host_name, guest_name, teams, status, chal, deck)
+  values ((select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ', 1 + floor(random() * 24)::int, 1), '') from generate_series(1, 4)),
+          d.host, me, d.host_name, nm, d.teams, 'active', true, d.deck)
+  returning id into gid;
+  update public.duels set taker = me, taker_name = nm, asked_at = now(), answered_at = now(), game = gid where id = p_id;
 end $$;
 revoke all on function public.duel_ask(bigint) from public, anon;
 grant execute on function public.duel_ask(bigint) to authenticated;
@@ -5723,7 +5725,6 @@ insert into public.coins (user_id, amount, reason, ref)
   on conflict (user_id, reason, ref) do nothing;
 update public.arcade_credits set credits = 0, updated_at = now() where credits > 0;
 
--- =====================================================================================================
 -- 61. Player-hosted tournaments (built Dec 20, 2026; free to enter since Dec 30) --------------------------
 --   Any player with a ranked game hosts one with tourney_host(), one at a time: a name (word filter), the game mode, a deck they own,
 --     single or double elimination, a start date 2 to 30 days out, and who may enter: anyone with a ranked game (public), or
@@ -5977,3 +5978,71 @@ do $$ begin
       where exists (select 1 from public.tourney_notice_due()) $job$);
   end if;
 end $$;
+=======
+-- 60. The Tavern back to the people (Ruston, Dec 30, 2026) -----------------------------------------------------------------
+-- A parting shot: one thing each player of a finished game can say to the Tavern from its game over screen. It is an ordinary message
+-- (tavern_say, with all its checks) that carries the result and tags the opponent. The result comes from game_log, never from the
+-- caller, and stays right even after a rematch has been dealt on the same row. data.shot: { gid, w, wn, l, ln, turns, quit, t }
+create or replace function public.tavern_shot(p_gid uuid, p_text text)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare me uuid := auth.uid(); g public.game_log; opp uuid; hn text; gn text; at jsonb; nid bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into g from public.game_log where gid = p_gid;
+  if not found then raise exception 'That game is still being saved.'; end if;
+  if (me is distinct from g.host and me is distinct from g.guest) or g.winner is null or g.host is null or g.guest is null then raise exception 'That is not a game of yours.'; end if;
+  if g.ended_at < now() - interval '1 day' then raise exception 'That game is old news by now.'; end if;
+  perform pg_advisory_xact_lock(hashtext('shot' || me || p_gid));
+  if exists (select 1 from public.tavern where user_id = me and kind = 'say' and data->'shot'->>'gid' = p_gid::text) then
+    raise exception 'You already said your piece about that game.';
+  end if;
+  opp := case when me = g.host then g.guest else g.host end;
+  hn := coalesce((select username from public.profiles where id = g.host), g.host_name);
+  gn := coalesce((select username from public.profiles where id = g.guest), g.guest_name);
+  -- the opponent first, then whoever else the words mention: five at most, like any message
+  select jsonb_agg(x order by n) into at from (
+    select x, n from (select jsonb_build_object('id', opp, 'name', case when opp = g.host then hn else gn end) as x, 0::bigint as n
+      union all select v, i from jsonb_array_elements(coalesce(public.tavern_mentions(public.chat_tidy(p_text, 200), me), '[]'::jsonb)) with ordinality t(v, i) where v->>'id' <> opp::text) a
+    order by n limit 5) b;
+  perform set_config('motley.re', jsonb_strip_nulls(jsonb_build_object('at', at, 'shot', jsonb_build_object('gid', g.gid,
+    'w', case g.winner when 0 then g.host else g.guest end, 'wn', case g.winner when 0 then hn else gn end,
+    'l', case g.winner when 0 then g.guest else g.host end, 'ln', case g.winner when 0 then gn else hn end,
+    'turns', g.turns, 'quit', case when g.forfeit then true end, 't', case when g.tourney is not null then true end)))::text, true);
+  nid := public.tavern_say(p_text);
+  perform set_config('motley.re', '', true);
+  return nid;
+end $$;
+revoke all on function public.tavern_shot(uuid, text) from public, anon;
+grant execute on function public.tavern_shot(uuid, text) to authenticated;
+
+-- News from an admin. A line of kind 'keeper' like the Tavern Keeper's own words, all of which the game shows as notice boxes on the
+-- Games tab and never in the chat. tavern_delete() takes one down.
+create or replace function public.post_notice(p_title text, p_text text)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare t text := btrim(coalesce(p_title, '')); x text := btrim(coalesce(p_text, '')); nid bigint;
+begin
+  if not exists (select 1 from public.chat_admins where user_id = auth.uid()) then raise exception 'Only an admin can do that.'; end if;
+  if char_length(t) not between 1 and 40 or char_length(x) not between 1 and 600 then raise exception 'It needs a title and a few words.'; end if;
+  insert into public.tavern (kind, name, data) values ('keeper', 'Tavern Keeper', jsonb_build_object('type', 'notice', 'title', t, 'text', x)) returning id into nid;
+  return nid;
+end $$;
+revoke all on function public.post_notice(text, text) from public, anon;
+grant execute on function public.post_notice(text, text) to authenticated;
+
+-- Who a minted card is, in its maker's own words (what they typed under the name when they ordered it), for the card shown from the Tavern.
+create or replace function public.card_about(p_card bigint) returns text
+language sql stable security definer set search_path = public
+as $$
+  select public.chat_filter(btrim(o.brief->>'about')) from public.card_requests r join public.card_orders o on o.request = r.id
+  where auth.uid() is not null and r.card = p_card and r.status = 'approved' and btrim(coalesce(o.brief->>'about', '')) <> ''
+    and exists (select 1 from public.minted_cards c where c.id = p_card and c.live)
+  order by o.id desc limit 1;
+$$;
+revoke all on function public.card_about(bigint) from public, anon;
+grant execute on function public.card_about(bigint) to authenticated;
+
+-- ==============================================================================================
