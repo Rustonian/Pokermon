@@ -534,6 +534,7 @@ span.hmme { border-color: transparent; background: none; font-size: 13px; }
 .who[data-tap] { cursor: pointer; }
 .pname { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .sti2 { font-size: 12px; font-weight: 400; white-space: nowrap; }
+.lbwho .rlname { flex: none; margin-left: 0; }
 .lbwho { display: flex; align-items: center; gap: 5px; width: 0; min-width: 100%; } /* takes the column's width, never widens it: a long name is cut short */
 .lbwho .crest { flex: none; margin-right: 1px !important; } .lbwho .pname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lbwho .sti2 { flex: none; }
 .lbtros { display: flex; flex: none; gap: 2px; margin-left: auto; } .lbtros .tro { width: 23px; line-height: 1; border-radius: 4px; } .lbtros .tro img.emo { width: 100%; height: auto; aspect-ratio: 1; }
