@@ -2147,6 +2147,15 @@
   // Where it shows: Play > Tournaments (renderTourneys), boxes on the Games tab (the ones you are in, plus up to 2 new ones you can put
   // away with ✕), and each tournament's own page (renderHosted). Never in the Tavern (Ruston, Dec 30).
   const HOSTED = 'hosted_tournaments';
+  // the coins a hosted tournament pays by place, by how many play: the same as tourney_host_prizes() in schema.sql
+  const HPRIZE = [[8, '8 to 15', [5]], [16, '16 to 31', [15, 10, 5]], [32, '32', [25, 15, 10, 5]]];
+  // before it starts, all three rows; after, the one it pays
+  function hPrizes(t) {
+    if (t && t.status !== 'open') { const z = t.prizes || {}, n = ['1', '2', '3', '4'].map(k => +z[k] || 0).filter(x => x);
+      return `<p>${n.length ? `<b>Prizes:</b> 🪙 ${n.join(' · ')}${n.length > 1 ? `, for the top ${n.length === 3 ? 'three' : 'four'}` : ' for the champion'}.` : 'Fewer than 8 played, so it pays no coins.'}</p>`; }
+    return `<table class="hprize"><caption>Coin prizes, paid by the game</caption><thead><tr><th scope="col">Players</th>${['1st', '2nd', '3rd', '4th'].map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead>
+      <tbody>${HPRIZE.map(r => `<tr><th scope="row">${r[1]}</th>${[0, 1, 2, 3].map(i => `<td>${r[2][i] ? `🪙 ${r[2][i]}` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
   const HVIS = [['both', 'Friends and foes'], ['friends', 'Just friends'], ['foes', 'Just foes'], ['public', 'Everyone']];
   const hWho = t => t.visibility === 'public' ? 'Open to everyone' : t.visibility === 'both' ? 'Friends and foes' : t.visibility === 'friends' ? 'Friends only' : t.visibility === 'foes' ? 'Foes only' : 'Invite only';
   const hl = { list: null, at: 0, busy: false, marking: false };
@@ -2216,7 +2225,7 @@
       body = `${hosting ? '<p class="muted">You can host again once yours is over.</p>' : `<button class="btn" ${on(showHostSheet)}>🏰 Host a tournament</button>`}
         ${sec('Yours', inIt)}${sec('You are invited', invited)}${sec('Open to everyone', open)}${sec('Being played', on2)}${sec('Finished', done)}
         ${L.length ? '' : '<p class="muted">None right now. Host the first one!</p>'}
-        <p class="muted htip">Free to enter. One match a day, 8 AM to 10 PM Central. Tournament games don't count on the leaderboard.</p>`;
+        <p class="muted htip">Free to enter. With 8 or more players it pays coins. One match a day, 8 AM to 10 PM Central. Tournament games don't count on the leaderboard.</p>`;
     }
     $('#app').innerHTML = `<div class="lobby library tourneys"><button class="link back" ${on(() => setLibrary(null, true))}>← Games</button><h2 class="ptitle">🏰 Tournaments</h2><div class="hosted">${body}</div></div>`;
     withNav();
@@ -2258,6 +2267,7 @@
         <p class="step">Format</p><div class="themes">${opt('format', 'double', 'Double elimination', 'lose twice, you are out')}${opt('format', 'single', 'Single elimination', 'lose once, you are out')}</div>
         <p class="step" id="hstartl">First day</p><input id="hstart" aria-labelledby="hstartl" class="tin" type="date" min="${plus(2)}" max="${plus(30)}" value="${f.start}">
         <p class="muted">Joining closes at midnight before. It takes 4 to 32 players. With fewer than 4 it is called off.</p>
+        ${hPrizes()}<p class="muted">Free to enter. You get 🪙 5 for hosting when 8 or more play.</p>
         <label class="hchk"><input id="henter" type="checkbox" ${f.enter ? 'checked' : ''}> I'll play in it too</label>
         ${f.err ? `<p class="status">${esc(f.err)}</p>` : ''}
         <button class="btn" ${f.busy ? 'disabled' : ''} ${son(go)}>${f.busy ? 'Posting…' : 'Post the tournament'}</button>
@@ -2278,6 +2288,7 @@
       ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: Classic and the cards players have minted.</p>' : ''}
       <p><b>One match a day, ${tourHours(t)}.</b> At ${hourText(t.close_hour || 22)} an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
       <p><b>4 to 32 players.</b> The bracket is drawn at midnight before the first day. Seeds follow the leaderboard, and top seeds get first-round byes.</p>
+      ${hPrizes(t)}
       <p class="muted">${hWho(t)}${host && t.visibility !== 'public' ? ' (only you can see this; the others read "Invite only")' : ''}. Tournament games don't count on the leaderboard.</p></div>`;
     const share = `<button class="btn alt" ${on(() => shareHosted(t))}>🔗 Share the link</button>`;
     let body;
@@ -2293,7 +2304,7 @@
       const mine = tourMine(t), live = mine.find(m => m.game && !m.w), lost = mine.filter(m => m.w && m.w !== me).length;
       let you = '';
       if (t.status === 'done') you = `<div class="box winner"><div class="logo">🏆 ${esc(t.champion_name || '')}</div><p>${t.champion === me ? `You won ${esc(t.name)}!` : 'Champion'}</p>
-        ${(t.places || []).length ? `<div class="podium">${t.places.map(y => `<span class="stchip ${y.id === me ? 'me' : ''}">${['🥇', '🥈', '🥉'][y.place - 1]} ${esc(y.name)}</span>`).join('')}</div>` : ''}</div>`;
+        ${(t.places || []).length ? `<div class="podium">${t.places.filter(y => y.place < 4 || (t.prizes || {})[4]).map(y => { const c = +(t.prizes || {})[y.place] || 0; return `<span class="stchip ${y.id === me ? 'me' : ''}">${['🥇', '🥈', '🥉', '4th'][y.place - 1]} ${esc(y.name)}${c ? ` · 🪙 ${c}` : ''}</span>`; }).join('')}</div>` : ''}</div>`;
       else if (live && notYet(live)) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
         you = `<div class="box"><h3>Your next match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id, t))}, <b>${esc(tourDay(t, live.day))}</b>, ${hourText(t.open_hour)} to ${dueText(t, live)} ${tzName(t)}.</p><button class="btn" disabled>Starts at ${hourText(t.open_hour)}</button></div>`; }
       else if (live) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
@@ -4918,7 +4929,7 @@
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders${mintOk() ? ' and new cards' : ''} show here. News and announcements wait on the Games tab.</p>
       <p>The latest 200 messages stay up. Replies show what they answer: tap the quote to go there. When a game ends you can say something here, and the result goes along with it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
-      <p>To find a duel, tap <b>Find a Battle</b>. It lists the gauntlets others have thrown down, and the number on it says how many there are. Or throw down thine own: it lies here a full day for whoever takes it up: ranked if it's your first game together that day, a friendly if not. Your friends and foes see it on their Games tab too. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
+      <p>To play someone, tap <b>Find a Battle</b>. It matches you with someone else in the community who is looking for a match too. The number on it is how many are waiting now. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       ${mintOk() ? '<p>When a card a player minted joins the Motley Deck, it shows in the chat. Tap it to see it.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
@@ -5544,12 +5555,11 @@
     if (myDuel()) { back(); toast('Your gauntlet is already down.'); if (!app.mode && app.page !== 'tavern') openTavern(); return; } // one at a time
     const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams(), curDeck()); toast('Your gauntlet is down until this time tomorrow.'); back(); duelLoad(); if (!app.mode && app.page !== 'tavern') openTavern(); });
     openSheet(`<h3>🧤 Throw down the gauntlet</h3>
-      <p>It lies in the Tavern for a full day, for anyone to take up. Your friends and foes see it on their Games tab too.</p>
-      <p>No need to wait around: if your notifications are on, you hear when someone takes it up. The game starts right then, and you play your turns whenever you like. It's ranked if it's your first game against that player that day, and a friendly if not.</p>
+      <p>This is how you get matched with someone else in the community who is looking for a match too. The game starts as soon as someone accepts.</p>
       <p class="step">Game mode</p>${teamsPicker(son, duelThrowSheet)}
       ${deckPicker(duelThrowSheet)}
       <div id="ferr" class="ferr"></div>
-      <button class="btn" ${son(e => go(e.target.closest('button')))}>Throw it down</button>
+      <button class="btn" ${son(e => go(e.target.closest('button')))}>Find a Match</button>
       <button class="btn ghost" ${son(back)}>Back</button>`);
   }
   function duelTake(d) {
@@ -6306,7 +6316,7 @@
   // ---------- coins and crest pieces ----------
   // Coins buy crest pieces (section 16 of supabase/schema.sql). A player earns 2 for a ranked win and 1 for a ranked
   // loss (their first game against that player today), 1 for an unranked win (a later game that day); a forfeit pays only
-  // a ranked winner, 1. Also 5 for hosting a tournament that fills, and a tournament's prizes by place.
+  // a ranked winner, 1. Also 5 for hosting a tournament 8 or more play in, and a tournament's prizes by place.
   // Everyone starts with the starter crest pieces; badge symbols come with their badge (CR.SYMBOL_BADGE).
   // There is no separate shop: locked pieces are bought by tapping them on the crest page (showCrest).
   const shop = { w: null, uid: null, busy: null };
@@ -6376,8 +6386,9 @@
         <li>🪙 2 for a ranked win, 1 for a ranked loss</li>
         <li>🪙 1 for a friendly win (a later game against the same player that day)</li>
         <li>🪙 1 for a ranked win by forfeit. Forfeiting, or a friendly won by forfeit, earns nothing.</li>
-        <li>🪙 5 for hosting a tournament that fills up</li>
-        <li>🪙 Prizes for the top three in a tournament, set by each tournament</li>
+        ${featOk(HOSTED) ? `<li>🪙 5 for hosting a tournament that 8 or more play in</li>
+        <li>🪙 Prizes in a player's tournament: 5 to the champion with 8 players, 15 · 10 · 5 with 16, 25 · 15 · 10 · 5 with 32</li>` : ''}
+        <li>🪙 25 · 15 · 10 for the top three in the Christmas and Summer Tournaments</li>
         <li>Tournament games pay nothing on their own.</li></ul>
       <p class="step">Spending coins</p>
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on your You page, under Customize)</li>

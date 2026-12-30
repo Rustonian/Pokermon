@@ -2561,3 +2561,6 @@ html:not(.desk) .tavern .tmsg.mine .tshot { margin-left: auto; }
 .hostrow .hcrest { width: 34px; height: 34px; overflow: hidden; }
 .hostrow .hcrest svg { width: 34px; height: 34px; }
 .hostrow .htxt { flex: 1 1 auto; width: 0; }
+/* the coin prizes of a hosted tournament (Dec 30) */
+.hprize { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; } .hprize caption { text-align: left; font-weight: 700; padding-bottom: 4px; }
+.hprize th, .hprize td { padding: 6px 4px; text-align: left; border-top: 1px solid rgba(255, 255, 255, .12); white-space: nowrap; } .hprize thead th { border-top: 0; font-size: 12px; opacity: .75; }
