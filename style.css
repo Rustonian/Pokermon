@@ -1954,6 +1954,9 @@ html:has(:is(.lobby.tavern, .lobby.mintroom)) .beach { display: none; } /* the T
 @keyframes gssweep { to { transform: translateX(100%); } }
 @keyframes gsglow { 0%, 100% { box-shadow: 0 0 6px #f2c14e33; } 50% { box-shadow: 0 0 18px #f2c14e73; } }
 @keyframes gsdot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
+/* a gauntlet lies there a full day (Dec 29): after a few minutes its row stops moving */
+.tavern .duelbox .drow.gsearch.still, .tavern .gsearch.still::after, .gsearch.still :is(.gradar img, .gradar i, .gdots i) { animation: none; } .gsearch.still .gdots { display: none; }
+.wrow .dwait { font-size: 12px; color: var(--dim); } .opt.wrow .dbtn.go { background: var(--gold); color: var(--on-gold); border-color: var(--gold); } .opt.wrow .dbtn:disabled { opacity: .55; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .tavern .duelbox .drow.gsearch, .tavern .gsearch::after, .gradar img, .gradar i, .gdots i { animation: none; } .gdots i { opacity: 1; } }
 
 /* @mentions (Dec 16): the list over the message box, and the names in a message. Every Tavern, phone and computer */
@@ -2379,12 +2382,12 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .lbprize .emo { width: 46px; height: 46px; }
 .lbprize .emo + .emo { width: 34px; height: 34px; margin-left: -7px; }
 
-/* the Tavern's three buttons (Dec 29): a draught, the Arcade and the Mint, every one the same height */
+/* the Tavern's three buttons (Dec 29): find a battle, a draught and the Arcade, every one the same height. On a computer the first runs across */
 .tavern .tavacts { order: -2; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6px; }
 .tavern .tavact { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 6px 8px; border-radius: 14px; border: 1px solid var(--tv-f0a24a59, #ead9bd21); background: var(--tv-0d0906eb, #17100bf2); color: var(--tv-f6d79a, #ead9bd); font: 800 14px/1.15 Inter, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
 .tavern .tavact:only-child { grid-column: 1 / -1; }
 .tavern .tavact small { display: block; font: 500 11px/1.2 Inter, sans-serif; opacity: .85; } .tavern .tavico { flex: none; font-style: normal; font-size: 28px; line-height: 1; }
-.tavern .tavact.mintb:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.tavern .tavact.battle:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 /* a minted card in the Tavern chat */
 .tmint { display: flex; align-items: center; gap: 12px; margin: 8px 2px; padding: 10px; border: 1px solid var(--tv-f0a24a66, #ead9bd2b); border-radius: 14px; background: var(--tv-33200f, #33261c); color: var(--text); text-align: left; }
 .tmint button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
@@ -2529,8 +2532,7 @@ html:not([data-felt="space"]) :is(.lobby.tavern, .tavern.tsheet, .dtav), html:no
 .tavern .tev .tname, .tavern .tev .tbadge, .tavern .tev.tduel { color: var(--tv-name, #dcc4a0); font-weight: 600; }
 /* the Tavern's buttons on a phone: one row of tiles (Dec 29) */
 .tavern .tavacts.tiles { grid-template-columns: repeat(var(--n), 1fr); }
-.tavern .tiles .tavact, .tavern .tiles .tavact:last-child, .tavern .tiles .tavact.mintb:last-child:nth-child(odd) { grid-column: auto; flex-direction: column; gap: 3px; min-height: 62px; padding: 6px 2px 5px; font-size: 13px; text-align: center; }
+.tavern .tiles .tavact, .tavern .tiles .tavact:last-child, .tavern .tiles .tavact.battle:first-child:nth-last-child(odd) { grid-column: auto; flex-direction: column; gap: 3px; min-height: 62px; padding: 6px 2px 5px; font-size: 13px; text-align: center; }
 .tavern .tiles .tavact b { font-weight: 800; white-space: nowrap; } @media (max-width: 350px) { .tavern .tiles .tavact b { font-size: 12px; letter-spacing: -.2px; } }
 .tavern .tiles .tpic { position: relative; display: grid; place-items: center; height: 31px; } .tavern .tiles .tavact .pcoins { width: 32px; height: 32px; } .tavern .tiles .tavico { font-size: 25px; }
-.tavern .tiles .tnew { position: absolute; top: -2px; right: -9px; width: 11px; height: 11px; border-radius: 50%; background: #ffd24a; border: 2px solid #1a0e08; box-shadow: 0 0 6px #ffd24acc; }
 .tavtop.solo .tavhn { white-space: nowrap; } @media (max-width: 375px) { .tavtop.solo .tavhn { font-size: 11px; padding-left: 0; padding-right: 0; gap: 4px; letter-spacing: -.1px; } }
