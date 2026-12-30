@@ -175,12 +175,12 @@ is section 27 of `schema.sql` (`tourney_mail_due`, `tourney_mails`). Only 8 AM t
 
 ## Duels in the Tavern
 - Section 15 of `schema.sql`. Nothing else to set up: it adds `duels` to the `supabase_realtime` publication.
-- A player throws down the gauntlet (`duel_throw`), another takes it up (`duel_ask`), the challenger answers
-  (`duel_answer`). Yes makes a saved game already seated, like an accepted challenge. Players never write
+- A player throws down the gauntlet (`duel_throw`), another takes it up (`duel_ask`), and that makes a
+  saved game already seated, like an accepted challenge. Players never write
   `duels` directly; `duel_board()` is what the Tavern shows.
 - A duel is ranked when it is the pair's first game together today, and a friendly otherwise. Two players
-  with a game or challenge going can't duel. One open gauntlet per player; it comes down after 24 hours. Whoever took
-  it up keeps their place until the challenger answers. `mention-push` tells either one by notification. A refused player can't ask for that gauntlet again.
+  with a game or challenge going can't duel. One open gauntlet per player; it comes down after 24 hours. `mention-push`
+  tells the challenger by notification. Someone the challenger has muted can't take it up.
 - The Tavern posts a `duel` line when a gauntlet goes down. Banned players can't throw one down.
 
 ## The Tavern Regulars
