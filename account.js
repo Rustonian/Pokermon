@@ -487,14 +487,12 @@
   };
   A.tavernReact = async (id, kind) => { const { data, error } = await sb.rpc('tavern_react', { p_id: id, p_kind: kind }); if (error) fail(error); return !!data; };
   A.tavernBan = async (id, on) => { const { error } = await sb.rpc('tavern_ban', { p_user: id, p_on: !!on }); if (error) fail(error); };
-  // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up, answer yes or no
+  // Tavern duels (section 15 of schema.sql): throw down a gauntlet, take one up
   A.duels = async () => { const { data, error } = await sb.rpc('duel_board'); if (error) fail(error); return data || []; };
   A.duelThrow = async (teams, deck) => { const { data, error } = await sb.rpc('duel_throw', { p_teams: teams, p_deck: deck || 'classic' }); if (error) fail(error); return data; };
   A.duelWithdraw = async id => { const { error } = await sb.rpc('duel_withdraw', { p_id: id }); if (error) fail(error); };
   A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
-  A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };
-  A.duelAnswer = async (id, yes) => { const { data, error } = await sb.rpc('duel_answer', { p_id: id, p_yes: !!yes }); if (error) fail(error); return data || null; };
-  // tell the other one, wherever they are: my taking up their gauntlet, or my yes to them. Best effort (mention-push)
+  // tell the challenger, wherever they are, that I took up their gauntlet. Best effort (mention-push)
   A.duelPush = id => { try { if (sb && id && A.uid()) sb.functions.invoke('mention-push', { body: { duel: id } }).catch(() => { }); } catch (e) { } };
   // The Tavern Regulars (section 19 of schema.sql): who they are. They left the Tavern on Dec 29
   A.regulars = async () => { const { data, error } = await sb.rpc('regulars_list'); if (error) fail(error); return data || []; };
