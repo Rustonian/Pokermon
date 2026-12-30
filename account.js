@@ -505,12 +505,14 @@
   A.duelAsk = async id => { const { error } = await sb.rpc('duel_ask', { p_id: id }); if (error) fail(error); };
   A.duelUnask = async id => { const { error } = await sb.rpc('duel_unask', { p_id: id }); if (error) fail(error); };
   A.duelAnswer = async (id, yes) => { const { data, error } = await sb.rpc('duel_answer', { p_id: id, p_yes: !!yes }); if (error) fail(error); return data || null; };
-  // The Tavern Regulars (section 19 of schema.sql): who they are and which of them are in the Tavern now
+  // tell the other one, wherever they are: my taking up their gauntlet, or my yes to them. Best effort (mention-push)
+  A.duelPush = id => { try { if (sb && id && A.uid()) sb.functions.invoke('mention-push', { body: { duel: id } }).catch(() => { }); } catch (e) { } };
+  // The Tavern Regulars (section 19 of schema.sql): who they are. They left the Tavern on Dec 29
   A.regulars = async () => { const { data, error } = await sb.rpc('regulars_list'); if (error) fail(error); return data || []; };
-  // on the Tavern page: say so every minute, so the Regulars know someone is about. Best effort.
+  // on the Tavern page: say so every minute, so an open tab knows who to pour for. Best effort.
   // Resolves to { from, beer } when someone's open tab just poured you a drink (section 33), else null.
   A.tavernSeen = () => (sb && A.uid() ? Promise.resolve(sb.rpc('tavern_seen')).then(r => (r && r.data) || null, () => null) : Promise.resolve(null));
-  // after a move against a Regular, or taking up a Regular's gauntlet: wake the tavern keeper so they answer now
+  // after a move in a game a Regular is still in: wake the tavern keeper so they answer now
   A.keeperPoke = body => { try { if (sb && A.uid()) sb.functions.invoke('tavern-keeper', { body }).catch(() => { }); } catch (e) { } };
   // friends and foes (section 20 of schema.sql): requests, connections, and each player's own private label
   A.friends = async () => { const { data, error } = await sb.rpc('my_friends'); if (error) fail(error); return data || []; };
