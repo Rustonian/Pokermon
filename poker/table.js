@@ -58,13 +58,16 @@
   }
   // ---------- sheets (bottom panels) ----------
   function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
+  // a video in the sheet (Teach me to play) has to be stopped by hand: hiding or replacing it leaves the sound going
+  function hushVideo() { const v = $('#sheet video'); if (v) v.pause(); }
   function openSheet(html, onClose) {
+    hushVideo();
     const s = $('#sheet'); s.classList.remove('hidden'); sheetTok++; app.menuOpen = false;
     const p = s.querySelector('.sheet-panel'); p.innerHTML = html; p.ontouchstart = p.ontouchend = null;
     s.querySelector('.sheet-bg').onclick = () => { closeSheet(); if (onClose) onClose(); };
     clearTimeout(app.autoTm);
   }
-  function closeSheet() { $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; setTimeout(() => { if ($('#sheet').classList.contains('hidden')) deckOnce = null; }, 0); scheduleAutoEnd(); }
+  function closeSheet() { hushVideo(); $('#sheet').classList.add('hidden'); sheetH = []; sheetTok++; app.menuOpen = false; setTimeout(() => { if ($('#sheet').classList.contains('hidden')) deckOnce = null; }, 0); scheduleAutoEnd(); }
   // choose one: items = [{label, sub, disabled, value}]
   function choose(title, items, sub) {
     return new Promise(res => {
@@ -235,7 +238,7 @@
     if (!mayActNow(v) || v.phase !== 'play' || !P.arena || v.t.retreated) return [];
     return P.bench.filter(i => E.def(P.chars[i]).benchTeleport);
   }
-  function tpName(v, iid) { return v.space ? E.def(v.players[v.me].chars[iid]).ability.split(':')[0] : xs('Teleport'); }
+  function tpName(v, iid) { const d = E.def(v.players[v.me].chars[iid]); return v.space || d.event ? d.ability.split(':')[0] : xs('Teleport'); }
   // Fuzzy Sidekick's Partners: every card that can move right now, as [{ from, card }] (his own cards, and everyone else's to him)
   function sharable(v) {
     const P = v.players[v.me], f = mayActNow(v) && !v.t.partners ? E.partner(P) : null;
@@ -363,7 +366,8 @@
       const btn = d => `<button class="opt dpick ${d.cls} ${team.includes(d.id) ? 'on' : ''}" ${on(() => showDraft(d.id))}>${d.icon} ${esc(d.short || d.name)}<small>${team.includes(d.id) ? 'On your team' : `${suitSym(d.cls)} ${clsName(d)} · ${d.hp} HP`}</small></button>`;
       const chips = (done ? dr.picks[me] : team).map(id => { const d = E.defOf(v, id); return `<button class="dchip ${d.cls}" ${on(() => showDraft(id))}>${d.icon} ${esc(d.short || d.name)}</button>`; }).join('');
       if (done) return `<div class="prompt draft"><h4>Your team is in. Waiting for ${esc(O.name)}…</h4><div class="dteam">${chips}</div><div class="muted">You'll see each other's teams when you're both done.</div></div>`;
-      const all = E.poolFor(v), groups = ['magic', 'brute', 'cunning', 'royal'].map(c => [`${suitSym(c)} ${clsIn(c, v.space)}`, all.filter(d => d.cls === c)]);
+      const mineToo = v.motley ? new Set((motley.mine || []).map(E.cardId)) : null, isOwn = d => !!mineToo && mineToo.has(E.cardId(d.id)); if (v.motley) loadMine();
+      const all = E.poolFor(v), groups = [['⚒️ Cards you minted', all.filter(isOwn)]].concat(['magic', 'brute', 'cunning', 'royal'].map(c => [`${suitSym(c)} ${clsIn(c, v.space)}`, all.filter(d => d.cls === c && !isOwn(d))]));
       return `<div class="prompt draft"><h4>Choose your ${dr.size} Players</h4>
         <div class="muted">You and ${esc(O.name)} pick at the same time, and you can both have the same Player. Tap one to see its stats.</div>
         <div class="dlabel">Your team (${team.length}/${dr.size})</div><div class="dteam">${chips || '<span class="muted">No picks yet</span>'}</div>
@@ -1090,12 +1094,12 @@
   function seatBtn() {
     if (here()) return `<button class="btn ghost" ${on(getUp)}>Get up</button>`;
     if (N.queued) return `<p>You get a Regular's chair before the next hand.</p><button class="btn ghost" ${on(getUp)}>Never mind</button>`;
-    if (full() && !S.T.seats.some(s => s && s.reg)) return `<p class="muted">Every chair is taken. You can watch.</p><button class="btn ghost" ${on(leave)}>Back to the Tavern</button>`;
-    return `<button class="btn" ${on(sitDown)}>${full() ? "Take a Regular's chair" : 'Sit down'}</button><button class="btn ghost" ${on(leave)}>Back to the Tavern</button>`;
+    if (full() && !S.T.seats.some(s => s && s.reg)) return `<p class="muted">Every chair is taken. You can watch.</p><button class="btn ghost" ${on(leave)}>Back to Games</button>`;
+    return `<button class="btn" ${on(sitDown)}>${full() ? "Take a Regular's chair" : 'Sit down'}</button><button class="btn ghost" ${on(leave)}>Back to Games</button>`;
   }
-  function leave() { closeSheet(); const go = () => { location.href = '../?tavern=1'; }; if (S.T && (here() || N.queued)) NET.move({ type: 'stand' }).then(go); else go(); }
+  function leave() { closeSheet(); const go = () => { location.href = '../'; }; if (S.T && (here() || N.queued)) NET.move({ type: 'stand' }).then(go); else go(); }
   function gone(msg) { inbox.length = 0; S.T = null; app.view = null; app.fly = []; app.coin = app.pick = app.box = app.strip = null; closeSheet(); $('#overlay').className = 'overlay hidden'; app.ovKey = '';
-    handlers = []; $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley Poker</h1><div class="box"><p>${esc(msg)}</p><button class="btn" ${on(leave)}>Back to the Tavern</button></div></div>`; }
+    handlers = []; $('#app').innerHTML = `<div class="lobby"><h1 class="logo">Motley Poker</h1><div class="box"><p>${esc(msg)}</p><button class="btn" ${on(leave)}>Back to Games</button></div></div>`; }
   function quiet() { // the first look at a table, or from a different chair: nothing that already happened is news
     const T = S.T; Object.assign(app, { fx: T.fx ? T.fx.id : 0, logN: T.logN, seenLog: T.logN, betN: T.lastBet ? T.lastBet.n : 0, paidHand: T.phase === 'done' ? T.hand : 0, sang: T.phase === 'done' ? T.hand : 0, fly: [], coin: null, pick: null, box: null, strip: null, hits: null, prev: null, says: {}, aim: false, outs: {} });
     T.seats.forEach((s, i) => { if (s && s.out) app.outs[T.hand + ':' + i] = 1; }); heard(true);
@@ -1371,7 +1375,7 @@
   function rules() { openSheet(`<h3>How it works</h3><ul><li><b>1 coin</b> to see your two Players.</li><li><b>1 more</b> to see your hand: 4 playing cards and 2 Activity cards.</li><li><b>1 more</b> to stay in after the first knockout.</li><li><b>2 more</b> to stay in once somebody has lost both Players.</li><li>Everyone bets at the same time. The last one in takes the pot.</li><li><b>Poker hands hit harder:</b> a pair or a run of 3 attached to your Player adds 20 to its attack (before the split), three of a kind or a suited run 30, four of a kind 40.</li><li><b>Trade in a hand:</b> once a turn, tap Draw to swap a poker hand you are holding for new cards. A pair, straight or flush draws 1, three of a kind or a straight flush draws 2, four of a kind draws 3.</li></ul>
     <ul><li>Attacks hit everyone. The damage is split evenly, rounded up to the next 5.</li><li>Anything else an attack does hits everyone in full.</li><li>Steals pull a card from every opponent, face down. The thief takes one and the rest are discarded.</li><li>You have ${TURN} seconds. Miss a turn and it just ends. Miss a bet and you fold.</li><li>Benched Players stay face down until they enter the Arena.</li></ul><p>Everything else is a normal duel.</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); }
   function menu() {
-    if (NET) return openSheet(`<h3>Table</h3>${S.T ? chairsHtml() : ''}<button class="opt" ${son(here() || N.queued ? getUp : sitDown)}>${here() ? 'Get up from the table' : N.queued ? 'Give up your place in line' : 'Sit down'}</button><button class="opt" ${son(leave)}>${here() ? 'Get up and go back to the Tavern' : 'Back to the Tavern'}</button><button class="opt" ${son(showTally)}>Tonight's tally</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    if (NET) return openSheet(`<h3>Table</h3>${S.T ? chairsHtml() : ''}<button class="opt" ${son(here() || N.queued ? getUp : sitDown)}>${here() ? 'Get up from the table' : N.queued ? 'Give up your place in line' : 'Sit down'}</button><button class="opt" ${son(leave)}>${here() ? 'Get up and go back to Games' : 'Back to Games'}</button><button class="opt" ${son(showTally)}>Tonight's tally</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     openSheet(`<h3>Table</h3><button class="opt" ${son(here() ? getUp : sitDown)}>${here() ? 'Get up from the table' : 'Sit down'}</button><button class="opt" ${son(showTally)}>Tonight's tally</button><button class="opt" ${son(rules)}>How it works</button><button class="opt" ${son(() => { S.clock = !S.clock; left = TURN; save(); tick(); menu(); })}>${TURN} second timer: ${S.clock ? 'on' : 'off'}</button><button class="opt" ${son(() => { S.fast = !S.fast; save(); menu(); })}>Computer players: ${S.fast ? 'fast' : 'normal speed'}</button><button class="opt" ${son(() => { SFX.setMuted(!SFX.muted()); menu(); })}>Sound: ${SFX.muted() ? 'off' : 'on'}</button><button class="opt" ${son(() => { if (seat(ME)) S.purse = seat(ME).coins; closeSheet(); S.T = null; app.strip = null; app.aim = false; app.fly = []; app.coin = app.pick = app.box = null; render(); })}>Close this table</button><button class="btn ghost" ${son(closeSheet)}>Back to the table</button>`); }
 
   const iconSrc = c => ICON_DATA[c] || '../emoji/' + c + '.webp';

@@ -179,16 +179,16 @@ is section 27 of `schema.sql` (`tourney_mail_due`, `tourney_mails`). Only 8 AM t
   (`duel_answer`). Yes makes a saved game already seated, like an accepted challenge. Players never write
   `duels` directly; `duel_board()` is what the Tavern shows.
 - A duel is ranked when it is the pair's first game together today, and a friendly otherwise. Two players
-  with a game or challenge going can't duel. One open gauntlet per player; it comes down after 15 minutes. An unanswered ask can be
-  taken over by someone else after 60 seconds. A refused player can't ask for that gauntlet again.
+  with a game or challenge going can't duel. One open gauntlet per player; it comes down after 24 hours. Whoever took
+  it up keeps their place until the challenger answers. `mention-push` tells either one by notification. A refused player can't ask for that gauntlet again.
 - The Tavern posts a `duel` line when a gauntlet goes down. Banned players can't throw one down.
 
 ## The Tavern Regulars
 - Section 19 of `schema.sql` (the `regulars` table itself is in section 1) and `supabase/functions/tavern-keeper`.
   Ten house players, listed in `tavern-keeper/regulars.ts`, made automatically on the keeper's first run
-  (accounts `regular-<key>@motley52.com`, emails switched off). They come and go, order beers, buy newcomers a
-  drink, take up gauntlets that have sat for 2 minutes, accept challenges and play, always as friendlies (report_match refuses their games). Their
-  profiles say "Tavern Regular" and the Tavern's ⓘ explains them.
+  (accounts `regular-<key>@motley52.com`, emails switched off). Gone from the Tavern since
+  Dec 29, 2026: the keeper only plays out games they were already in, always as friendlies (report_match refuses their games).
+  Poker tables that allow Regulars still use these accounts.
 - **Setup, once:**
   1. Make a long random key (32 characters or more) and keep it in the Vault:
      `select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'keeper_key');`
