@@ -43,7 +43,9 @@
     const k = row.filter(Boolean); if (k.length < 2 || row.stone) return null;
     const n = {}; k.forEach(x => n[x.r] = (n[x.r] || 0) + 1); const m = Object.values(n).sort((a, b) => b - a);
     if (m[0] > 3) return ['4 KIND', 1]; if (m[0] === 3) return [m[1] > 1 ? 'FULL' : '3 KIND', 1]; if (m[0] === 2) return [m[1] === 2 ? '2 PAIR' : 'PAIR', 1];
-    if (k.length < 4) return null; if (k.every(x => x.s === k[0].s)) return ['FLUSH?', 2]; return ['NOTHING', 0];
+    if (k.length < 4) return null; if (k.every(x => x.s === k[0].s)) return ['FLUSH?', 2];
+    for (let r = 2; r < 15; r++) if (G.ORDER.indexOf(G.hand(k.concat([{ r, s: (k[0].s + 1) % 4 }]))) === G.ORDER.indexOf('straight')) return ['STRAIGHT?', 2]; // one card short
+    return ['NO PAIR', 0];
   }
 
   function draw(now) {
