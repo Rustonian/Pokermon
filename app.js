@@ -4917,7 +4917,7 @@
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders${mintOk() ? ' and new cards' : ''} show here. News and announcements wait on the Games tab.</p>
       <p>The latest 200 messages stay up. Replies show what they answer: tap the quote to go there. When a game ends you can say something here, and the result goes along with it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
-      <p>To find a duel, tap <b>Find a Battle</b>. It lists the gauntlets others have thrown down, and the number on it says how many there are. Or throw down thine own: it lies here a full day for whoever takes it up: ranked if it's your first game together that day, a friendly if not. Your friends and foes see it on their Games tab too. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
+      <p>To play someone, tap <b>Find a Battle</b>. It matches you with someone else in the community who is looking for a match too. The number on it is how many are waiting now. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       ${mintOk() ? '<p>When a card a player minted joins the Motley Deck, it shows in the chat. Tap it to see it.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
@@ -5543,12 +5543,11 @@
     if (myDuel()) { back(); toast('Your gauntlet is already down.'); if (!app.mode && app.page !== 'tavern') openTavern(); return; } // one at a time
     const go = btn => submitForm(btn, async () => { await ACCT.duelThrow(curTeams(), curDeck()); toast('Your gauntlet is down until this time tomorrow.'); back(); duelLoad(); if (!app.mode && app.page !== 'tavern') openTavern(); });
     openSheet(`<h3>🧤 Throw down the gauntlet</h3>
-      <p>It lies in the Tavern for a full day, for anyone to take up. Your friends and foes see it on their Games tab too.</p>
-      <p>No need to wait around: if your notifications are on, you hear when someone takes it up. The game starts right then, and you play your turns whenever you like. It's ranked if it's your first game against that player that day, and a friendly if not.</p>
+      <p>This is how you get matched with someone else in the community who is looking for a match too. The game starts as soon as someone accepts.</p>
       <p class="step">Game mode</p>${teamsPicker(son, duelThrowSheet)}
       ${deckPicker(duelThrowSheet)}
       <div id="ferr" class="ferr"></div>
-      <button class="btn" ${son(e => go(e.target.closest('button')))}>Throw it down</button>
+      <button class="btn" ${son(e => go(e.target.closest('button')))}>Find a Match</button>
       <button class="btn ghost" ${son(back)}>Back</button>`);
   }
   function duelTake(d) {
