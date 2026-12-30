@@ -2236,13 +2236,13 @@
       const decks = [['classic', 'Classic Tavern']].concat(hasDeck() ? [['space', '🛸 Sci-fi deck']] : [], hasMotley() ? [['motley', '🎭 Motley Deck']] : []);
       const top = $('#sheet .sheet-panel') ? $('#sheet .sheet-panel').scrollTop : 0;
       openSheet(`<div class="hostsheet"><h3>🏰 Host a tournament</h3>
-        <label class="step" for="hname">Name</label><input id="hname" class="tin" maxlength="40" value="${esc(f.name)}" autocomplete="off">
+        <p class="step" id="hnamel">Name</p><input id="hname" aria-labelledby="hnamel" class="tin" maxlength="40" value="${esc(f.name)}" autocomplete="off">
         <p class="step">Who can join</p><div class="themes hvis">${HVIS.map(([k, l]) => opt('visibility', k, l, say(k))).join('')}</div>
         <p class="muted">${f.visibility === 'public' ? 'It shows on the Games page for everyone with a ranked game.' : `They are invited, and see only "Invite only". Nobody learns who you call a foe.${count(f.visibility) < 3 ? ' It takes 4 players, so add more under You, Friends.' : ''}`}</p>
         <p class="step">Game mode</p><div class="themes">${TEAMS.map(x => opt('teams', x[0], x[1])).join('')}</div>
         ${decks.length > 1 ? `<p class="step">Deck</p><div class="themes decks">${decks.map(d => opt('deck', d[0], d[1])).join('')}</div><p class="muted">Every match is dealt from it. Players don't need to own it.</p>` : ''}
         <p class="step">Format</p><div class="themes">${opt('format', 'double', 'Double elimination', 'lose twice, you are out')}${opt('format', 'single', 'Single elimination', 'lose once, you are out')}</div>
-        <label class="step" for="hstart">First day</label><input id="hstart" class="tin" type="date" min="${plus(2)}" max="${plus(30)}" value="${f.start}">
+        <p class="step" id="hstartl">First day</p><input id="hstart" aria-labelledby="hstartl" class="tin" type="date" min="${plus(2)}" max="${plus(30)}" value="${f.start}">
         <p class="muted">Joining closes at midnight before. It takes 4 to 32 players. With fewer than 4 it is called off.</p>
         <label class="hchk"><input id="henter" type="checkbox" ${f.enter ? 'checked' : ''}> I'll play in it too</label>
         ${f.err ? `<p class="status">${esc(f.err)}</p>` : ''}

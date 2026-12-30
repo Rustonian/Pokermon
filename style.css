@@ -2562,6 +2562,7 @@ html:not([data-felt="space"]) :is(.lobby.tavern, .tavern.tsheet, .dtav), html:no
 .tourneys .ptitle { text-align: left; }
 .hostsheet .tin { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: 600 16px Inter, sans-serif; }
 .hostsheet .themes .opt small { display: block; font-weight: 500; font-size: 11px; opacity: .8; }
+.hostsheet .themes.hvis { display: grid; grid-template-columns: 1fr 1fr; }
 .hostsheet .hchk { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-weight: 600; }
 .hostsheet .hchk input { width: 20px; height: 20px; accent-color: var(--gold); }
 .link.danger { color: var(--red); }
