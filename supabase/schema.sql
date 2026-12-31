@@ -228,7 +228,26 @@ language sql stable as $$ select date_trunc(p_unit, now() at time zone 'America/
 --   to END (played_at is when both reports were in, which can be hours later)
 -- pace: the player's usual time per turn in seconds. For each ranked game it is the time on their clock divided
 -- by their share of the turns; the pace is the middle one of those, so one game left overnight does not swing it.
-create or replace view public.leaderboard with (security_invoker = true) as
+-- Off the board (Dec 31, 2026): a player listed in board_out holds no official rank from `since` on. They still play
+-- ranked games, and those still count for whoever they play. On the boards everyone else is numbered as if they were not
+-- there, and nobody but the player sees their row. No rank on their profile, no crown, no Grandmaster or Underdog, and no
+-- leaderboard trophy for a month or year that ends after `since`. Only the database owner adds or removes a row.
+create table if not exists public.board_out (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  since timestamptz not null default now()
+);
+alter table public.board_out enable row level security;
+drop policy if exists "who is off the board is public" on public.board_out;
+create policy "who is off the board is public" on public.board_out for select using (true);
+revoke all on public.board_out from anon, authenticated;
+grant select on public.board_out to anon, authenticated;
+create or replace function public.board_off(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.board_out o where o.user_id = p_user and o.since <= now()) $$;
+revoke all on function public.board_off(uuid) from public;
+grant execute on function public.board_off(uuid) to anon, authenticated;
+-- board_all: every player with a game this year, `off` for the ones above. The game reads `leaderboard` below, never this.
+create or replace view public.board_all with (security_invoker = true) as
 select p.id, p.username,
        count(*) filter (where m.winner = p.id and m.ranked)::int as wins,   -- first game per pair per day only, this year
        count(*) filter (where m.loser = p.id and m.ranked)::int as losses,
@@ -243,11 +262,18 @@ select p.id, p.username,
         from public.matches m3
         where p.id in (m3.winner, m3.loser) and m3.turns >= 4 and (m3.stats->'p'->(p.id::text)->>'ms') is not null) as pace,
        p.crest,
-       max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = p.id and m.ranked) as reached  -- for ties
+       max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = p.id and m.ranked) as reached,  -- for ties
+       exists (select 1 from public.board_out o where o.user_id = p.id and o.since <= now()) as off
 from public.profiles p
 join public.matches m on p.id in (m.winner, m.loser)
 where coalesce(m.ended_at, m.played_at) >= public.board_from('year')
 group by p.id, p.username, p.crest;
+grant select on public.board_all to anon, authenticated;
+-- what the game shows: the same, without the players who are off the board, except that each of them sees their own row
+create or replace view public.leaderboard with (security_invoker = true) as
+select b.id, b.username, b.wins, b.losses, b.last_played, b.streak, b.pace, b.crest, b.reached, b.off
+from public.board_all b
+where not b.off or b.id = auth.uid();
 
 create or replace view public.match_list with (security_invoker = true) as
 select m.game_id, m.played_at, m.turns, m.winner, m.loser,
@@ -766,7 +792,7 @@ $$;
 revoke all on function public.ranked_streak(uuid) from public, anon, authenticated;
 
 -- board_rank: a player's place on this year's leaderboard (same order: wins, fewest losses, first to get there, name),
--- leaving out one game (p_skip) to see the board as it stood before it. Null when the player is not on the board.
+-- leaving out one game (p_skip) to see the board as it stood before it. Null when the player is not on the board, or is off it (board_out).
 create or replace function public.board_rank(p_user uuid, p_skip uuid default null)
 returns int
 language sql stable security definer set search_path = public
@@ -779,7 +805,9 @@ as $$
            count(*) filter (where m0.winner = p.id and m0.ranked) as wins,
            count(*) filter (where m0.loser = p.id and m0.ranked) as losses,
            max(coalesce(m0.ended_at, m0.played_at)) filter (where m0.winner = p.id and m0.ranked) as reached
-    from public.profiles p join m0 on p.id in (m0.winner, m0.loser) group by p.id, p.username),
+    from public.profiles p join m0 on p.id in (m0.winner, m0.loser)
+    where not public.board_off(p.id)   -- off the board: no place, and the others are numbered without them
+    group by p.id, p.username),
   r as (select id, row_number() over (order by wins desc, losses asc, reached asc nulls last, username asc)::int as rk from lb)
   select rk from r where id = p_user;
 $$;
@@ -821,7 +849,7 @@ begin
     -- Underdog: the loser stood 10 or more places above the winner on the board before this game (a winner not yet on the board counts as last + 1)
     declare lr int := public.board_rank(m.loser, p_game); wr int := public.board_rank(m.winner, p_game);
     begin
-      if wr is null then
+      if wr is null and not public.board_off(m.winner) then
         select count(distinct u2) + 1 into wr from public.matches x, unnest(array[x.winner, x.loser]) u2 where x.game_id <> p_game;
       end if;
       if lr is not null and wr - lr >= 10 then perform public.badge_give(m.winner, 'underdog', p_game); end if;
@@ -1188,7 +1216,10 @@ returns jsonb
 language sql stable security definer set search_path = public
 as $$
   with lb as (
-    select id, wins, losses, streak, pace, row_number() over (order by wins desc, losses asc, reached asc nulls last, username asc) as rank from public.leaderboard
+    -- stands: the place counting only the players who are on the board. For someone off it (board_out), where they would be
+    select id, wins, losses, streak, pace, off,
+           row_number() over w - count(*) filter (where off) over (w rows between unbounded preceding and 1 preceding) as stands
+    from public.board_all window w as (order by wins desc, losses asc, reached asc nulls last, username asc)
   )
   select jsonb_build_object(
     'id', p.id, 'username', p.username, 'joined', p.created_at, 'crest', p.crest, 'fav_beer', p.fav_beer,
@@ -1199,7 +1230,9 @@ as $$
     'pace', lb.pace,
     'pace25', (select percentile_cont(0.25) within group (order by pace) from lb where pace is not null),
     'pace75', (select percentile_cont(0.75) within group (order by pace) from lb where pace is not null),
-    'rank', lb.rank, 'ranked', (select count(*) from lb),
+    'rank', case when not lb.off then lb.stands end, 'ranked', (select count(*) from lb where not off),
+    'off', public.board_off(p.id),                                       -- holds no official rank (board_out)
+    'stands', case when lb.off and auth.uid() = p.id then lb.stands end,  -- where they would stand: for their eyes only
     'knockouts', public.player_knockouts(p.id),
     'classic_games', (select count(*) from public.matches x where p.id in (x.winner, x.loser) and x.deck = 'classic'),  -- Veteran
     'forfeits', (select count(*) from public.matches x where x.loser = p.id and x.deck = 'classic' and (x.stats->>'forfeit')::boolean),
@@ -1536,7 +1569,7 @@ begin
   update public.tourney_entries e set seed = s.rn
     from (select x.user_id, row_number() over (
             order by (coalesce(lb.wins, 0) + coalesce(lb.losses, 0) = 0), lb.wins desc nulls last, lb.losses asc nulls last, random()) as rn
-          from public.tourney_entries x left join public.leaderboard lb on lb.id = x.user_id where x.tourney = p_t) s
+          from public.tourney_entries x left join public.board_all lb on lb.id = x.user_id where x.tourney = p_t) s
     where e.tourney = p_t and e.user_id = s.user_id;
   perform public.tourney_build(p_t, t.size);
   -- the usual bracket order (1 v 16, 8 v 9, ...), so the empty places sit against the top seeds
@@ -4159,11 +4192,12 @@ select l.id, l.username,
        count(*) filter (where m.winner = l.id and m.ranked)::int as wins,
        count(*) filter (where m.loser = l.id and m.ranked)::int as losses,
        max(m.played_at) as last_played, l.streak, l.pace, l.crest,
-       max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = l.id and m.ranked) as reached
+       max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = l.id and m.ranked) as reached,
+       l.off   -- off the board (section 4): only that player gets this row
 from public.leaderboard l
 join public.matches m on l.id in (m.winner, m.loser)
 where coalesce(m.ended_at, m.played_at) >= public.board_from('month')
-group by l.id, l.username, l.streak, l.pace, l.crest;
+group by l.id, l.username, l.streak, l.pace, l.crest, l.off;
 grant select on public.leaderboard_month to anon, authenticated;
 
 -- the top of the board for [p_from, p_to): players with at least one ranked win, in the leaderboard's order
@@ -4178,6 +4212,7 @@ as $$
              max(coalesce(m.ended_at, m.played_at)) filter (where m.winner = p.id) as reached
       from public.profiles p join public.matches m on p.id in (m.winner, m.loser)
       where m.ranked and coalesce(m.ended_at, m.played_at) >= p_from and coalesce(m.ended_at, m.played_at) < p_to
+        and not exists (select 1 from public.board_out o where o.user_id = p.id and o.since < p_to)  -- off the board before it ended: no trophy
       group by p.id, p.username) s
     where w > 0) q
   where q.place <= p_n order by q.place;
@@ -4199,7 +4234,9 @@ language sql stable security definer set search_path = public as $$
   with g as (select m.* from public.matches m
              where m.ranked and coalesce(m.ended_at, m.played_at) >= p_from and coalesce(m.ended_at, m.played_at) < p_to),
   pl as (select p.id, p.username as name, count(*) filter (where g.winner = p.id)::int as wins, count(*) filter (where g.loser = p.id)::int as losses
-         from public.profiles p join g on p.id in (g.winner, g.loser) group by p.id, p.username)
+         from public.profiles p join g on p.id in (g.winner, g.loser)
+         where not exists (select 1 from public.board_out o where o.user_id = p.id and o.since < p_to)  -- off the board: not named
+         group by p.id, p.username)
   select jsonb_build_object('type', 'board', 'period', p_period,
     'kind', (select b.kind from public.board_trophies b where b.period = p_period limit 1),
     'top', coalesce((select jsonb_agg(jsonb_build_object('id', t.user_id, 'name', p.username, 'place', t.place, 'wins', t.wins, 'losses', t.losses) order by t.place)
