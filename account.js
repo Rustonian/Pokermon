@@ -16,7 +16,7 @@
   if (enabled && hash.get('state') && (hash.get('id_token') || hash.get('error'))) {
     let g = null; try { g = JSON.parse(localStorage.getItem(GKEY) || 'null'); localStorage.removeItem(GKEY); } catch (e) { }
     if (g && g.state === hash.get('state') && Date.now() - (g.at || 0) < 15 * 60e3) {
-      if (hash.get('id_token')) gBack = { token: hash.get('id_token'), nonce: g.nonce };
+      if (hash.get('id_token')) { gBack = { token: hash.get('id_token'), nonce: g.nonce }; A.returning = true; }
       else if (hash.get('error') !== 'access_denied') A.linkError = 'Google sign-in did not finish. Try again.';
       try { history.replaceState(null, '', g.back || '/'); } catch (e) { }
     } else { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } }
