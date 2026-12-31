@@ -880,6 +880,7 @@
       play: () => inGame ? location.assign(location.pathname) : needAcct(() => showPlay(), 'play'),
       sign: () => showAuth('in'), install: lockInstall, video: showLandVideo,
       list: (msg, ctx) => ACCT.feedback(msg, '', ctx),
+      sheet: h => { openSheet(h); return $('#sheet .sheet-panel'); }, shut: closeSheet,
     });
   }
   function showLandVideo() {
