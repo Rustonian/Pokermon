@@ -1282,7 +1282,7 @@
   const canSwipe = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   // Teach me to play: the video (video/), framed in the sheet. "Read it instead" opens the screens below, and so does a video that won't load.
   // To swap the video: replace the files in video/ and change TEACH_V, so nobody gets the old one from their browser's memory.
-  const TEACH_V = 1;
+  const TEACH_V = 2;
   function showTeach() {
     const end = () => { app.tourHello = false; }, read = () => { end(); showQuick(0); };
     openSheet(`<div class="teach"><h3>Teach me to play</h3>
