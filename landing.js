@@ -48,19 +48,8 @@
 
       + '<section class="lhero"><div class="lpitch"><h1>The battle card game that can get you punched by an&nbsp;orc</h1>'
       + '<p>Challenge your friends in a game of cunning, magic and brute. Power your team with traditional playing cards and knock out your opponent’s team before they get yours.</p>'
-      + '<div class="lbtns">' + online + cards + '</div></div>'
-      + '<div class="lorc">' + ['jc', '7h', 'kc', '8c'].map(function (n) { return img(n, '', 'lc', 360); }).join('') + img('war-orc', 'War Orc, a Motley52 character card, with four playing cards attached behind him') + '</div></section>'
-
-      + '<section class="lturn"><div class="lcopy"><h2>Silly characters. Serious strategy.</h2>'
-      + '<p>Every card you play is a choice: power up, heal, or save it for one big hit. Then the Village Idiot falls on his face and you need a new plan.</p>'
-      + '<button class="cta line" data-l="video">Watch how to play</button></div>'
-      + '<div class="ldemo"><div class="latt">' + img('9d', '9 of diamonds', 'lc p1', 360) + img('6c', '6 of clubs', 'lc p2', 360) + img('dark-wizard', 'Dark Wizard, with the 9 of diamonds and 6 of clubs attached', 'lc wz') + '</div>'
-      + '<p class="lsum">9 + 6 = <b>fireball</b></p></div></section>'
-
-      + '<section class="lbridge"><div class="lmix" aria-hidden="true">' + img('ks', '', 'lc', 360) + img('7h', '', 'lc', 360) + img('9d', '', 'lc', 360) + img('minotaur') + img('village-idiot') + '</div>'
-      + '<div class="lcopy"><h2>All the battle. None of the trading.</h2>'
-      + '<p>No booster packs and no rare cards to chase. One deck and the playing cards in your kitchen drawer are all two people need.</p>'
-      + '<p>Nerds will love it. So will the people who swear they’re not nerds, and the grandparents who beat them both.</p></div></section>'
+      + '<div class="lbtns">' + online + cards + '</div><button class="lwatch" data-l="video">Watch how to play</button></div>'
+      + '<div class="ldemo"><div class="latt">' + img('kc', 'King of clubs', 'lc p1', 360) + img('8c', '8 of clubs', 'lc p2', 360) + img('war-orc', 'War Orc, a Motley52 character card, with the king and 8 of clubs attached behind him', 'lc wz') + '</div></div></section>'
 
       + '<section class="lways" id="land-ways"><h2>Two ways to play</h2><div class="lgrid">'
       + '<article class="lway"><div class="lpic"><img class="lgame" src="/landing/game.webp?v=' + V + '" alt="A game of Motley52 on a phone" width="600" height="1231"></div>'
