@@ -23,7 +23,27 @@
     else { c.arc(0, -5, 4.6, 0, 7); c.closePath(); c.moveTo(0, 2); c.arc(-4.8, 2, 4.6, 0, 7); c.closePath(); c.moveTo(9.4, 2); c.arc(4.8, 2, 4.6, 0, 7); c.closePath(); c.moveTo(-1.2, 0); c.lineTo(1.2, 0); c.lineTo(3.5, 10); c.lineTo(-3.5, 10); }
     c.fill(); c.restore();
   }
+  // the two extras: the Joker, a wild card, and the Barrel, which breaks stone
+  function joker(x, y, z, glow) {
+    const q = z / C;
+    c.fillStyle = '#00000050'; box(x + 1.5 * q, y + 2.5 * q, z - 3 * q, z - 3 * q, 5 * q); c.fill();
+    c.fillStyle = glow ? '#fff3b0' : '#3a1d66'; box(x + 1.5 * q, y + 1 * q, z - 3 * q, z - 3 * q, 5 * q); c.fill();
+    c.strokeStyle = '#f2c14e'; c.lineWidth = 2 * q; c.stroke();
+    c.fillStyle = glow ? '#7a3bd0' : '#ffd23f'; c.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = (i % 2 ? 4.6 : 10.5) * q; c[i ? 'lineTo' : 'moveTo'](x + 20 * q + Math.cos(a) * r, y + 17 * q + Math.sin(a) * r); }
+    c.closePath(); c.fill();
+    c.fillStyle = glow ? '#3a1d66' : '#fff'; c.font = `800 ${7.5 * q}px Inter, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('JOKER', x + 20 * q, y + 32.5 * q);
+  }
+  function barrelPic(x, y, z) {
+    const q = z / C, X = v => x + v * q, Y = v => y + v * q;
+    c.fillStyle = '#00000050'; c.beginPath(); c.ellipse(X(20), Y(36), 13 * q, 3 * q, 0, 0, 7); c.fill();
+    c.fillStyle = '#8a5a2b'; c.beginPath(); c.moveTo(X(9), Y(4)); c.lineTo(X(31), Y(4)); c.quadraticCurveTo(X(37), Y(20), X(31), Y(36)); c.lineTo(X(9), Y(36)); c.quadraticCurveTo(X(3), Y(20), X(9), Y(4)); c.closePath(); c.fill();
+    c.fillStyle = '#b9824a'; c.beginPath(); c.moveTo(X(11), Y(5)); c.lineTo(X(17), Y(5)); c.quadraticCurveTo(X(15), Y(20), X(17), Y(35)); c.lineTo(X(11), Y(35)); c.quadraticCurveTo(X(7), Y(20), X(11), Y(5)); c.closePath(); c.fill();
+    c.strokeStyle = '#5a3618'; c.lineWidth = 1 * q; for (const v of [20, 26]) { c.beginPath(); c.moveTo(X(v), Y(4)); c.quadraticCurveTo(X(v + (v - 20) * .25 + 1), Y(20), X(v), Y(36)); c.stroke(); }
+    c.fillStyle = '#3a4046'; for (const v of [8, 28]) { c.fillRect(X(v < 20 ? 7.2 : 7.2), Y(v), 25.6 * q, 3.4 * q); } c.fillStyle = '#aeb6bd'; for (const v of [8, 28]) c.fillRect(X(7.2), Y(v), 25.6 * q, 1 * q);
+  }
   function card(k, x, y, z, glow) {
+    if (k.joker) return joker(x, y, z, glow); if (k.barrel) return barrelPic(x, y, z);
     const q = z / C;
     c.fillStyle = '#00000050'; box(x + 1.5 * q, y + 2.5 * q, z - 3 * q, z - 3 * q, 5 * q); c.fill();
     c.fillStyle = glow ? '#fff3b0' : '#fbf5e6'; box(x + 1.5 * q, y + 1 * q, z - 3 * q, z - 3 * q, 5 * q); c.fill();
@@ -40,11 +60,12 @@
   function text(t, x, y, size, color, align, max) { c.font = `800 ${size}px Inter, system-ui, sans-serif`; c.textAlign = align || 'center'; c.textBaseline = 'middle'; c.lineWidth = size / 4; c.lineJoin = 'round'; c.strokeStyle = '#04161cdd'; c.strokeText(t, x, y, max); c.fillStyle = color; c.fillText(t, x, y, max); }
   // what a row already holds, for the little tag beside it
   function holds(row) {
-    const k = row.filter(Boolean); if (k.length < 2 || row.stone) return null;
-    const n = {}; k.forEach(x => n[x.r] = (n[x.r] || 0) + 1); const m = Object.values(n).sort((a, b) => b - a);
+    const all = row.filter(Boolean); if (all.length < 2 || row.stone) return null;
+    const k = all.filter(x => !x.joker), wild = all.length - k.length;
+    const n = {}; k.forEach(x => n[x.r] = (n[x.r] || 0) + 1); const m = Object.values(n).sort((a, b) => b - a); m[0] = (m[0] || 0) + wild; // a Joker joins the most there is
     if (m[0] > 3) return ['4 KIND', 1]; if (m[0] === 3) return [m[1] > 1 ? 'FULL' : '3 KIND', 1]; if (m[0] === 2) return [m[1] === 2 ? '2 PAIR' : 'PAIR', 1];
-    if (k.length < 4) return null; if (k.every(x => x.s === k[0].s)) return ['FLUSH?', 2];
-    for (let r = 2; r < 15; r++) if (G.ORDER.indexOf(G.hand(k.concat([{ r, s: (k[0].s + 1) % 4 }]))) === G.ORDER.indexOf('straight')) return ['STRAIGHT?', 2]; // one card short
+    if (all.length < 4) return null; if (k.every(x => x.s === k[0].s)) return ['FLUSH?', 2];
+    for (let r = 2; r < 15; r++) if (G.ORDER.indexOf(G.hand(all.concat([{ r, s: (k[0].s + 1) % 4 }]))) === G.ORDER.indexOf('straight')) return ['STRAIGHT?', 2]; // one card short
     return ['NO PAIR', 0];
   }
 
@@ -102,9 +123,11 @@
 
   // ---------- what happened ----------
   function crumble(y) { if (!calm) for (let i = 0; i < 22; i++) bits.push({ x: BX + Math.random() * W * C, y: BY + (y + Math.random()) * C, vx: (Math.random() - .5) * 160, vy: -60 - Math.random() * 120, z: 3 + Math.random() * 5, life: .5 + Math.random() * .5, color: ['#8a999e', '#6b7a80', '#3d4a50'][i % 3] }); }
+  function knock(k) { if (!calm) for (let i = 0; i < 16; i++) bits.push({ x: BX + (k.x + Math.random()) * C, y: BY + (k.y + Math.random()) * C, vx: (Math.random() - .5) * 220, vy: -80 - Math.random() * 160, z: 3 + Math.random() * 4, life: .4 + Math.random() * .4, color: ['#fbf5e6', '#b9824a', '#8a5a2b'][i % 3] }); }
   function spray(y) { if (!calm) for (let i = 0; i < 26; i++) bits.push({ x: BX + Math.random() * W * C, y: BY + (y + .3 + Math.random() * .6) * C, vx: (Math.random() - .5) * 190, vy: -90 - Math.random() * 150, z: 2 + Math.random() * 3, life: .4 + Math.random() * .5, color: ['#ffffff', '#c9f1fa', '#8fdcec'][i % 3] }); }
   function handle(e) {
     if (e.type === 'move') sfx('move'); else if (e.type === 'turn') sfx('turn');
+    else if (e.type === 'barrel') { sfx('land'); if (e.knocked) { sfx('stone'); knock(e.knocked); } }
     else if (e.type === 'land') { falls = e.cards.filter(q => q.from !== q.y).map(q => Object.assign({ t: 0 }, q)); sfx('land'); }
     else if (e.type === 'rows') {
       const big = e.rows.some(r => G.HANDS[r.hand][2] > 1), any = e.rows.some(r => r.hand !== 'high');
