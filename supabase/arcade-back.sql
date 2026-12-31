@@ -13,7 +13,7 @@ create or replace function public.arcade_trophies(p_user uuid) returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
-      'kind', case m when 'trebuchet' then 'zombie' when 'labyrinth' then 'minotaur' when 'fullhouse' then 'barrel' else 'beer' end, 'place', t.place,
+      'kind', case m when 'trebuchet' then 'zombie' when 'labyrinth' then 'minotaur' when 'fullhouse' then 'ace' else 'beer' end, 'place', t.place,
       'name', case m when 'trebuchet' then 'Trebuchet of the Dead' when 'labyrinth' then 'Magic Labyrinth' when 'fullhouse' then 'Grand Pip Falls' else 'Pizza Tavern' end,
       'at', t.at, 'score', t.score, 'held', true) order by t.place, m), '[]'::jsonb)
   from unnest(public.arcade_machines()) m cross join lateral public.arcade_top(m) t
@@ -24,7 +24,7 @@ revoke all on function public.arcade_trophies(uuid) from public, anon, authentic
 -- 65. The Arcade is back in the card game (Ruston, Dec 31, 2026) ----------------------------------------------------------
 --   Open again, with coins as before: 1 coin buys 3 credits on a machine. The scores and the trophy holders from before
 --   Dec 30 were never deleted, so they stand as they were. A fourth machine, Grand Pip Falls ('fullhouse'), joins: its id,
---   the two checks, arcade_machines() and its barrel trophy in arcade_trophies() are in sections 10 and 26 above.
+--   the two checks, arcade_machines() and its Ace trophy (a playing card) in arcade_trophies() are in sections 10 and 26 above.
 --   Credits refunded as coins on Dec 30 stay refunded. The poker tables stay closed.
 insert into public.features (name, open, note) values ('arcade', true, 'The Arcade (section 26): buying credits and starting a game') on conflict (name) do nothing;
 update public.features set open = true where name = 'arcade';

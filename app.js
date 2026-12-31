@@ -7180,10 +7180,10 @@
   // ---------- the Trophy Cabinet ----------
   // Trophies are won in tournaments (section 10 of supabase/schema.sql) and are kept apart from badges.
   // A tournament's `trophy` names its set here; places are 1 gold, 2 silver, 3 bronze.
-  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth, barrel: Grand Pip Falls) go to the three best scores on a
+  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth, ace: Grand Pip Falls) go to the three best scores on a
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { sun: { name: 'Sun', file: 'trophy-sun' }, xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, barrel: { name: 'Barrel', file: 'trophy-barrel' }, toast: { name: 'Champagne Toast', file: 'trophy-toast' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
+  const TROPHIES = { sun: { name: 'Sun', file: 'trophy-sun' }, xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, ace: { name: 'Ace', file: 'trophy-ace' }, toast: { name: 'Champagne Toast', file: 'trophy-toast' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
   // The leaderboard's trophies (Dec 18): the year's top three win its Chinese zodiac animal in gold, silver and bronze;
   // the month's top player wins its star sign (one trophy, one color). Same orders as year_animal() and month_sign()
   // in schema.sql and tools/make-trophies.py.
@@ -7217,7 +7217,7 @@
   }
   // the cabinet shows only the trophies a player has won, as icons with no words
   // an Arcade trophy also knows its machine, so its tip can lead there ("Think you can beat it?")
-  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/', minotaur: 'tavern/magic-labyrinth/', barrel: 'tavern/grand-pip-falls/' };
+  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/', minotaur: 'tavern/magic-labyrinth/', ace: 'tavern/grand-pip-falls/' };
   function trophyTile(y, mine) {
     const tip = esc(trophyTip(y)), go = y.held && MACHINE[y.kind];
     return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}"${go ? ` data-go="${go}" data-gotext="${mine ? 'Go defend it' : 'Think you can beat it?'}"` : ''}>${trophyIcon(y.kind, y.place)}</span>`;

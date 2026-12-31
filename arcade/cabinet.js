@@ -14,13 +14,13 @@
 //                                .over(score) when the game ends.
 //
 // High scores: the three best players on a machine hold its gold, silver and bronze trophy (a zombie for
-// Trebuchet of the Dead, a beer for Pizza Tavern, a Minotaur for Magic Labyrinth, a barrel going over the falls for Grand Pip Falls) in their Trophy Cabinet for as long as they stay in the top three.
+// Trebuchet of the Dead, a beer for Pizza Tavern, a Minotaur for Magic Labyrinth, an ace, the playing card with one grand pip, for Grand Pip Falls) in their Trophy Cabinet for as long as they stay in the top three.
 (function () {
   'use strict';
   var cfg = window.POKERMON_CONFIG || {};
   var MACHINES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern', labyrinth: 'Magic Labyrinth', fullhouse: 'Grand Pip Falls' };
-  var TROPHY = { trebuchet: 'zombie', pizza: 'beer', labyrinth: 'minotaur', fullhouse: 'barrel' }, METAL = ['gold', 'silver', 'bronze'];
-  var TROPHY_NAME = { zombie: 'Zombie', beer: 'Beer', minotaur: 'Minotaur', barrel: 'Barrel' };
+  var TROPHY = { trebuchet: 'zombie', pizza: 'beer', labyrinth: 'minotaur', fullhouse: 'ace' }, METAL = ['gold', 'silver', 'bronze'];
+  var TROPHY_NAME = { zombie: 'Zombie', beer: 'Beer', minotaur: 'Minotaur', ace: 'Ace' };
   var A = {
     machines: MACHINES, perCoin: 3,
     ready: false,        // the first answer from the server is in

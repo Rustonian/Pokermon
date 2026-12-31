@@ -4,8 +4,8 @@
     python3 tools/make-trophies.py
 
 - Arcade high scores: the zombie (emoji/1f9df.svg) and beer mug (emoji/1f37a.svg) in gold, silver and bronze:
-  emoji/trophy-zombie-*.svg, emoji/trophy-beer-*.svg. Magic Labyrinth: the Minotaur. Grand Pip Falls: a barrel going over
-  the falls (emoji/gp-barrel.svg, our own drawing): emoji/trophy-barrel-*.svg.
+  emoji/trophy-zombie-*.svg, emoji/trophy-beer-*.svg. Magic Labyrinth: the Minotaur. Grand Pip Falls: a playing card with one
+  grand pip, the ace of spades (emoji/gp-ace.svg, our own drawing): emoji/trophy-ace-*.svg.
 - The Summer Tournament (Dec 23): the sun in gold, silver and bronze: emoji/trophy-sun-*.svg.
 - The New Year's Eve Tournament (Dec 31): two clinking champagne glasses in gold, silver and bronze: emoji/trophy-toast-*.svg.
 - The year's leaderboard (Dec 18): that year's Chinese zodiac animal in gold, silver and bronze:
@@ -22,7 +22,7 @@ import os, re
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'emoji')
 SOURCES = {'zombie': '1f9df', 'beer': '1f37a', 'minotaur': '1f402',
-           'barrel': 'gp-barrel',  # Grand Pip Falls (Dec 31): a barrel going over the falls, drawn for the game
+           'ace': 'gp-ace',  # Grand Pip Falls (Dec 31): a playing card, the ace of spades, drawn for the game
            'toast': '1f942',  # the 2026 New Year's Eve Tournament: two champagne glasses clinking (Fluent's clinking glasses)
            'sun': 'su-sun',  # the Summer Tournament (from tools/make-summer.py)
            # the Chinese zodiac, in order from the rat (2020, 2032 ...): app.js YEAR_ANIMALS has the same order
