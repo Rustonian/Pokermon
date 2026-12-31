@@ -357,6 +357,7 @@
   // then your games (the tournament first) and a few text links. Everything about starting a game lives in the Play sheet.
   function renderLobby() {
     handlers = [];
+    if (landDue()) return renderLand();
     const join = (params().get('join') || '').toUpperCase();
     if (!join && signedIn()) return renderGamesTab();
     const res = join ? [] : resumables();
@@ -849,15 +850,15 @@
   if (DESK_MQ) { const f = () => { deskMark(); render(); }; if (DESK_MQ.addEventListener) DESK_MQ.addEventListener('change', f); else if (DESK_MQ.addListener) DESK_MQ.addListener(f); }
   function inAppBrowser() { return /FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly|Snapchat|LinkedInApp/i.test(navigator.userAgent); }
   const SHARE_ICO = '<svg class="lkico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 11v9h14v-9"/></svg>';
-  function renderLock() {
+  // the steps for this phone and browser, on the lock screen and the landing page. tap: what the Install button does
+  function lockHow(tap) {
     const ios = isIOS(), ua = navigator.userAgent, safari = ios && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) && !inAppBrowser();
-    const code = inviteCode(), from = inviteFrom(), game = /^[0-9a-f-]{36}$/i.test(params().get('game') || '');
     const step = (n, t) => `<li><span class="lknum">${n}</span><span>${t}</span></li>`;
     let how;
     if (app.lockAdded) how = '<div class="lkbox"><b>Added!</b> Open Motley52 from your home screen to play.</div>';
     else if (inAppBrowser()) how = `<div class="lkbox">You opened this inside another app, which can't add Motley52 to your home screen.
       Tap its menu (<b>•••</b> or <b>⋮</b>) and choose <b>Open in browser</b>${ios ? ' or <b>Open in Safari</b>' : ''}, then follow the steps there.</div>`;
-    else if (!ios && installEvt) how = `<button class="btn lkinstall" ${on(lockInstall)}>Install Motley52</button>
+    else if (!ios && installEvt) how = `<button class="btn lkinstall" ${tap}>Install Motley52</button>
       <p class="lksmall lkc">One tap. It opens as its own app.</p>`;
     else if (ios) how = `<div class="lkbox"><div class="lkhead">Add it in 3 taps</div><ol class="lksteps">
       ${step(1, safari ? `Tap <b>Share</b> ${SHARE_ICO} at the bottom of Safari. On newer iPhones, tap <b>•••</b> first.`
@@ -868,6 +869,41 @@
       ${step(1, 'Open your browser menu (the three dots <b>⋮</b>).')}
       ${step(2, 'Tap <b>Add to Home screen</b> or <b>Install app</b>.')}
       ${step(3, 'Tap <b>Add</b> or <b>Install</b>, then open Motley52 from your home screen.')}</ol></div>`;
+    return { how, safari };
+  }
+  // ---------- the landing page (landing.js) ----------
+  // Shown at the plain address: to a visitor on a computer who isn't signed in, and in a phone's browser (the game itself runs from the
+  // home screen there). ?decks=1 shows it to anyone, at the decks. Never in the home screen app, a game, or behind a link that opens something.
+  const LAND_OK = /^(decks|web|utm_\w+|fbclid|gclid|ref)$/;
+  function landDue() {
+    if (!window.MOTLEY_LAND || app.mode || app.page || isInstalled()) return false;
+    const q = params(); if ([...q.keys()].some(k => !LAND_OK.test(k))) return false;
+    if (ACCT.recovery || ACCT.linkError || /access_token|error|type=/.test(location.hash)) return false; // a password reset or sign-in is being finished
+    if (q.get('decks') || phoneLocked()) return true;
+    if (!ACCT.enabled || ACCT.user) return false;
+    if (ACCT.returning && !ACCT.ready) return false; // coming back from Google: the account is on its way
+    return savedLogin() ? ACCT.ready && !ACCT.offline : true; // a login on this device: wait for the account, so a player never sees this page flash by
+  }
+  function savedLogin() { try { return Object.keys(localStorage).some(k => /^sb-.*-auth-token/.test(k)); } catch (e) { return false; } }
+  function renderLand() {
+    const phone = phoneLocked(), inGame = signedIn();
+    MOTLEY_LAND.show($('#app'), {
+      phone, signedIn: inGame, decks: !!params().get('decks'), how: phone ? lockHow('data-l="install"').how : '',
+      play: () => inGame ? location.assign(location.pathname) : needAcct(() => showPlay(), 'play'),
+      sign: () => showAuth('in'), install: lockInstall, video: showLandVideo,
+      list: (msg, ctx) => ACCT.feedback(msg, '', ctx),
+    });
+  }
+  function showLandVideo() {
+    openSheet(`<div class="teach"><h3>How to play</h3>
+      <video class="teachvid" src="video/teach-me.mp4?v=${TEACH_V}" poster="video/teach-me.jpg?v=${TEACH_V}" controls playsinline preload="metadata" width="720" height="1280"><track kind="captions" srclang="en" label="English" src="video/teach-me.vtt?v=${TEACH_V}"></video>
+      <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+    const p = $('#sheet video').play(); if (p && p.catch) p.catch(() => { });
+  }
+  function renderLock() {
+    if (landDue()) return renderLand();
+    const { how, safari } = lockHow(on(lockInstall));
+    const code = inviteCode(), from = inviteFrom(), game = /^[0-9a-f-]{36}$/i.test(params().get('game') || '');
     const card = code || game ? `<div class="lkduel"><span class="lkswords" aria-hidden="true">⚔️</span><div>
       <b>${code ? esc(from || 'A friend') + ' threw down the gauntlet' : 'A game is waiting for you'}</b>
       <small>${code ? 'Room code ' + esc(code) : 'It is saved to your account'}</small></div></div>` : '';
@@ -2663,6 +2699,7 @@
     if (shotHold()) return;
     if (tipFor && !document.contains(tipFor)) hideTip();
     document.documentElement.classList.toggle('pgame', phoneGame());
+    document.documentElement.classList.toggle('land', landDue());
     handlers = [];
     if (signedIn() && !phoneLocked()) { tavernRoom(); whereTell(); } // online for everyone's list, on every page and in games
     if (phoneLocked()) { renderOverlay(null); return renderLock(); }
