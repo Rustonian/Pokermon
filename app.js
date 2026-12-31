@@ -1148,7 +1148,7 @@
     { t: 'Your turn', h: () => `
       <div class="tdemo trow"><div class="cards">${[pcd('9', 'D'), pcd('K', 'S'), pcd('4', 'C'), pcd('7', 'H')].map(c => cardFace(c, c.r === '9' ? 'sel' : '')).join('')}</div><span class="tarrow">➜</span>${demoCard('wizard', { size: 'small' })}</div>
       <div class="qs"><b>1</b><span>Tap <b>Draw</b> to draw a card.</span></div>
-      <div class="qs"><b>2</b><span>Make <b>one card play</b>: drag a playing card onto any of your Players. It stays attached, and its pips count toward that Player's attacks. A <b>heart</b> can heal a Player instead.</span></div>
+      <div class="qs"><b>2</b><span>Make <b>one card play</b>: drag a playing card onto any of your Players. It stays attached, and its pips count toward that Player's attacks. Or discard a <b>heart</b> from your hand to heal a Player instead.</span></div>
       <div class="qs"><b>3</b><span><b>Attack</b> with your Arena Player once an attack is ready. <b>Attacking ends your turn.</b> Not ready yet? Tap End turn.</span></div>
       <p class="muted">You can hold up to ${E.HAND_LIMIT} playing cards. With a full hand you don't draw, so keep playing them.</p>` },
     { t: 'Activity cards', h: () => `
@@ -1163,7 +1163,7 @@
       <div class="tpts">
         <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
         <div><b>🂠</b><span><b>Draw</b>: trade in a poker hand from your hand for new cards. A pair like ${chip(pcd('7', 'S'))} ${chip(pcd('7', 'H'))}, a straight or a flush (3 cards each) draws 1. Three of a kind or a straight flush draws 2, four of a kind draws 3. Once per turn. The Draw button lights up when you can.</span></div>
-        <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
+        <div><b>♥</b><span><b>Heal</b>: discard a heart from your hand to heal one of your Players. That is your card play for the turn. Hearts already attached to a Player can't heal.</span></div>
       </div>
       <p class="muted">Retreat and Draw don't end your turn. Only attacking or End turn does.</p>` },
     { t: 'Statuses', h: () => `
@@ -3157,7 +3157,7 @@
     alive(P).forEach(iid => items.push(...cardOptions(v, c, iid)));
     const why = !mayAct ? 'You can play this on your turn.'
       : !items.length ? "You've used your card play this turn."
-      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach for their pips or be discarded to heal (either one uses your card play).' : '');
+      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' A heart in your hand can attach for its pips or be discarded to heal. Either one is your card play for the turn.' : '');
     const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why);
     if (a) runCardAction(a);
   }
@@ -5729,7 +5729,7 @@
   function rulesHtml() {
     return `<p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 3</b> is a shorter game: you both choose your own 3 Players at the same time, then see each other's teams. You start with 2 Activity cards instead of 3. <b>Pick 5</b> is a full-length game where you both choose your own 5 Players the same way. If you both choose the same Player, the challenger's wears a second color. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
-      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or discard a heart from your hand to heal one of them. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Four of a kind +${E.pokerOf('quads')}, suited run (3 in a row, one suit) +${E.pokerOf('sflush')}, three of a kind +${E.pokerOf('trips')}, run of 3 (3 in a row, any suits) +${E.pokerOf('run')}, pair +${E.pokerOf('pair')}. Only the best hand counts. Ace is high or low, and a plain flush earns nothing extra. A Player with a hand shows 🃏 on its card.</p>
@@ -5737,7 +5737,7 @@
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       ${spaceRulesHtml()}
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
-      <p><b>Hearts:</b> heal 10 for every pip. A 7 of hearts heals 70, and an Ace heals 140.</p>
+      <p><b>Healing:</b> discard a heart from your hand to heal one of your Players 10 for every pip. A 7 of hearts heals 70, and an Ace heals 140. That is your card play for the turn, so you can't attach a card too. Hearts already attached to a Player can't be used to heal.</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
       <h3 class="rulesub">✨ Effects</h3>${effectRulesHtml()}
