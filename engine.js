@@ -1638,7 +1638,7 @@
         const c = target.energy.reduce((b, x) => cardValue(x) > cardValue(b) ? x : b);
         target.energy = target.energy.filter(x => x !== c); st.discard.push(c); log(st, `${atk.name}: ${atk.foeDiscard ? '' : 'a pair, so '}${shortName(target)} loses ${cardLabel(c)}.`);
       }
-      if (atk.foeDiscardLow && target.energy.length) { // Gnaw
+      if (atk.foeDiscardLow && target.energy.length) { // Snip, on minted cards
         const c = target.energy.reduce((b, x) => cardValue(x) < cardValue(b) ? x : b);
         target.energy = target.energy.filter(x => x !== c); st.discard.push(c); log(st, `${atk.name}: ${shortName(target)} loses ${cardLabel(c)}.`);
       }
