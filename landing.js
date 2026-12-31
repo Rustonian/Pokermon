@@ -24,7 +24,6 @@
   var img = function (n, alt, c, w) { return '<img class="' + (c || 'lc') + '" src="/landing/' + n + '.webp?v=' + V + '" alt="' + (alt || '') + '" width="' + (w || 560) + '" height="' + Math.round((w || 560) * 1.4) + '" draggable="false">'; };
   var deck = function (id) { return DECKS.filter(function (d) { return d.id === id; })[0]; };
   var the = function (d) { return d.name.replace('The ', 'the '); };
-  var onSale = function (d) { return !!d.buy || PREVIEW; };
   function deckBtn(id) {
     var d = deck(id);
     if (d.buy) return '<a class="cta gold" href="' + d.buy + '">Pre-order' + (d.price ? ' · ' + d.price : '') + '</a>';
@@ -37,67 +36,52 @@
       + '<p class="lnote" role="status">We use it for deck news only.</p></form>';
   }
   function html(a) {
-    var play = a.phone ? '<button class="cta gold" data-l="phone">Put it on my phone</button>'
-      : '<button class="cta gold" data-l="play">' + (a.signedIn ? 'Open the game' : 'Play free online') + '</button>';
-    var pre = onSale(deck('classic')) ? 'Pre-order a deck' : 'See the decks';
-    var who = function (n, name, line) { return '<figure>' + img(n, name + ' card') + '<figcaption>' + line + '</figcaption></figure>'; };
+    var online = '<button class="cta gold" data-l="' + (a.phone ? 'phone' : 'play') + '">Play online</button>';
+    var cards = '<button class="cta line" data-l="decks">Play with real cards</button>';
+    // product pictures: box-<deck>.webp. Swap in a real photo by saving it over that file (1200 x 900 for the two on sale, 480 x 570 for the rest).
+    var shot = function (n, alt, w, h) { return '<img class="lbox" src="/landing/box-' + n + '.webp?v=' + V + '" alt="' + alt + '" width="' + w + '" height="' + h + '" loading="lazy">'; };
+    var item = function (id, line) { var d = deck(id); return '<article>' + shot(id, d.name + ' of Motley52 cards', 1200, 900) + '<div><h3>' + d.name + '</h3><p>' + line + '</p>' + deckBtn(id) + '</div></article>'; };
     return '<div class="land">'
       + '<header class="lhead"><button class="lmark" data-l="top" aria-label="Motley52, back to the top"><span>M</span>Motley52</button><nav>'
       + '<button data-l="ways">Ways to play</button><button data-l="decks">Decks</button><button data-l="phone">On your phone</button></nav>'
-      + (a.phone ? '<button class="lsign" data-l="phone">Get the game</button>' : a.signedIn ? '<button class="lsign" data-l="play">Open the game</button>' : '<button class="lsign" data-l="sign">Sign in</button>') + '</header>'
+      + (a.phone ? '<button class="lsign" data-l="phone">Play online</button>' : a.signedIn ? '<button class="lsign" data-l="play">Open the game</button>' : '<button class="lsign" data-l="sign">Sign in</button>') + '</header>'
 
-      + '<section class="lhero"><div class="lpitch"><h1>Outwit your friends with magic, cunning and one&nbsp;angry&nbsp;orc</h1>'
-      + '<p>Motley52 is a battle card game for nerds and non-nerds. It runs on classic playing cards, so you already know half the deck.</p>'
-      + '<div class="lbtns">' + play + '<button class="cta line" data-l="decks">' + pre + '</button></div></div>'
-      + '<div class="lfan" aria-hidden="true">' + ['jester', 'dark-wizard', 'war-orc', 'grendel', 'frogzilla'].map(function (n) { return img(n); }).join('') + '</div></section>'
+      + '<section class="lhero"><div class="lpitch"><h1>The battle card game that can get you punched by an&nbsp;orc</h1>'
+      + '<p>Challenge your friends in a game of cunning, magic and brute. Power your team with traditional playing cards and knock out your opponent’s team before they get yours.</p>'
+      + '<div class="lbtns">' + online + cards + '</div></div>'
+      + '<div class="lorc">' + ['jc', '7h', 'kc', '8c'].map(function (n) { return img(n, '', 'lc', 360); }).join('') + img('war-orc', 'War Orc, a Motley52 character card, with four playing cards attached behind him') + '</div></section>'
 
-      + '<section class="lcrew"><div class="lintro"><h2>Some are mighty. Some are the Village Idiot.</h2>'
-      + '<p>Every game deals you a new crew of five. You’ll pick a favorite, and it will let you down at the worst moment. That’s how one game turns into five.</p></div>'
-      + '<div class="lcast">' + who('village-idiot', 'Village Idiot', 'His big move is falling on his face. It hurts him too.')
-      + who('pixie', 'Pixie', 'Her best attack is called Tiny Punch. Go ahead, laugh.')
-      + who('tavern-keeper', 'Tavern Keeper', 'Stew for her friends. A bar brawl for yours.')
-      + who('feral-cats', 'Feral Cats', 'Nine lives. No loyalty.') + '</div></section>'
-
-      + '<section class="lturn"><div class="lcopy"><h2>There’s serious math in here. Nobody has to know.</h2>'
-      + '<p>Your playing cards power every attack, so each turn is a small, delicious problem. Spend the nine now, or save it? Heal the wizard, or let him burn?</p>'
-      + '<p>You’ll count the odds, hide your plans and study your friend’s face, all on behalf of a frog the size of a building.</p>'
+      + '<section class="lturn"><div class="lcopy"><h2>Silly characters. Serious strategy.</h2>'
+      + '<p>Every card you play is a choice: power up, heal, or save it for one big hit. Then the Village Idiot falls on his face and you need a new plan.</p>'
       + '<button class="cta line" data-l="video">Watch how to play</button></div>'
       + '<div class="ldemo"><div class="latt">' + img('9d', '9 of diamonds', 'lc p1', 360) + img('6c', '6 of clubs', 'lc p2', 360) + img('dark-wizard', 'Dark Wizard, with the 9 of diamonds and 6 of clubs attached', 'lc wz') + '</div>'
       + '<p class="lsum">9 + 6 = <b>fireball</b></p></div></section>'
 
-      + '<section class="lbridge"><div class="lmix" aria-hidden="true">' + img('ks', '', 'lc', 360) + img('7h', '', 'lc', 360) + img('9d', '', 'lc', 360) + img('minotaur') + img('dragon') + '</div>'
-      + '<div class="lcopy"><h2>The trading card game with no trading</h2>'
-      + '<p>No booster packs. No rare cards to chase. No friend with a better binder. You both draw from the same deck, so all you can bring is nerve, luck and a plan.</p>'
-      + '<p>And everyone knows a king beats a queen. So the nephew who lives for this stuff can sit down with the grandmother who’s been bluffing at cards for sixty years. Our money’s on her.</p></div></section>'
+      + '<section class="lbridge"><div class="lmix" aria-hidden="true">' + img('ks', '', 'lc', 360) + img('7h', '', 'lc', 360) + img('9d', '', 'lc', 360) + img('minotaur') + img('village-idiot') + '</div>'
+      + '<div class="lcopy"><h2>All the battle. None of the trading.</h2>'
+      + '<p>No booster packs and no rare cards to chase. One deck and the playing cards in your kitchen drawer are all two people need.</p>'
+      + '<p>Nerds will love it. So will the people who swear they’re not nerds, and the grandparents who beat them both.</p></div></section>'
 
-      + '<section class="lways" id="land-ways"><h2>Two ways to settle it</h2><div class="lgrid">'
-      + '<article class="lway on"><div class="lpic"><img class="lgame" src="/landing/game.webp?v=' + V + '" alt="A game of Motley52 on a phone" width="600" height="1230" loading="lazy"></div><div><h3>Online</h3>'
-      + '<p>For the friend who moved away. Send a challenge, take your turn at lunch, gloat by dinner. If nobody’s free, the computer always is.</p>'
-      + '<p class="lneed">Free to play, on a phone or computer.</p>'
-      + '<button class="cta gold" data-l="' + (a.phone ? 'phone">Put it on my phone' : 'play">' + (a.signedIn ? 'Open the game' : 'Play free online')) + '</button></div></article>'
-      + '<article class="lway off"><div class="lpic ltable" aria-hidden="true"><div class="lbench far">' + img('zombie') + img('dark-wizard') + img('siren') + img('kraken') + '</div>'
-      + '<div class="larena"><span class="far">' + img('ks', '', 'lc under', 360) + img('grendel') + '</span><span>' + img('7h', '', 'lc under', 360) + img('minotaur') + '</span></div>'
-      + '<div class="lbench">' + img('war-orc') + img('pixie') + img('dragon') + img('jester') + '</div></div><div><h3>In person</h3>'
-      + '<p>For game night, the cabin and the kitchen table. Nothing beats watching a friend’s face when the Minotaur walks in.</p>'
-      + '<p class="lneed">One deck, any pack of playing cards, two players.</p>'
-      + '<button class="cta gold" data-l="decks">' + pre + '</button></div></article></div></section>'
+      + '<section class="lways" id="land-ways"><h2>Two ways to play</h2><div class="lgrid">'
+      + '<article class="lway"><div class="lpic"><img class="lgame" src="/landing/game.webp?v=' + V + '" alt="A game of Motley52 on a phone" width="600" height="1231"></div>'
+      + '<div class="lwords"><h3>Online</h3><p>Duel a friend from anywhere, or take on the computer. It’s free.</p>' + online + '</div></article>'
+      + '<article class="lway"><div class="lpic ltable" aria-hidden="true"><span>' + img('ks', '', 'lc under', 360) + img('grendel') + '</span><span>' + img('7h', '', 'lc under', 360) + img('minotaur') + '</span></div>'
+      + '<div class="lwords"><h3>Real cards</h3><p>One deck, two players and any pack of playing cards.</p>' + cards.replace('line', 'gold') + '</div></article></div></section>'
 
-      + '<section class="ldecks" id="land-decks"><div class="lintro"><h2>Pick your crew</h2><p>One deck plays two. The playing cards can come from any pack in the house.</p></div>'
-      + '<div class="lshop"><article><div class="lspread" aria-hidden="true">' + img('back-classic', '', 'lc', 420) + img('dragon') + img('war-orc') + '</div>'
-      + '<h3>The Classic deck</h3><p>Wizards, orcs, a dragon and one Village Idiot. 36 characters and 19 Activity cards.</p>' + deckBtn('classic') + '</article>'
-      + '<article><div class="lspread" aria-hidden="true">' + img('back-scifi', '', 'lc', 420) + img('little-green-men') + img('kaiju') + '</div>'
-      + '<h3>The Sci-fi deck</h3><p>A kaiju, a space cowboy and little green men who attack with a Group Hug. 36 characters, and it unlocks the deck online.</p>' + deckBtn('scifi') + '</article></div>'
-      + '<div class="lsoon"><h3>Coming soon</h3><ul>' + SOON.map(function (d) { return '<li>' + img('back-' + d[0], '', 'lc', 420) + '<b>' + d[1] + '</b></li>'; }).join('') + '</ul>'
+      + '<section class="ldecks" id="land-decks"><div class="lintro"><h2>Play with real cards</h2><p>One deck is enough for two players. Just add a pack of playing cards.</p></div>'
+      + '<div class="lshop">' + item('classic', 'Orcs, wizards, a dragon and one Village Idiot. 36 characters and 19 Activity cards.')
+      + item('scifi', 'Little green men, a space cowboy and a kaiju. 36 characters, and it unlocks the deck online.') + '</div>'
+      + '<div class="lsoon"><h3>Coming soon</h3><ul>' + SOON.map(function (d) { return '<li>' + shot(d[0], d[1] + ' deck, coming soon', 480, 570) + '</li>'; }).join('') + '</ul>'
       + '<button class="cta line" data-l="want" data-d="next">Tell me when the next one’s out</button></div>' + listForm() + '</section>'
 
-      + '<section class="lphone" id="land-phone"><div class="lcopy"><h2>Keep a rematch in your pocket</h2><p>Save Motley52 to your home screen and it opens like any app. No app store needed.</p></div>'
+      + '<section class="lphone" id="land-phone"><div class="lcopy"><h2>' + (a.phone ? 'Play online' : 'Play on your phone') + '</h2><p>' + (a.phone ? 'Motley52 runs from your home screen. Add it once, then tap to play.' : 'Save Motley52 to your home screen and it opens like any app. No app store needed.') + '</p></div>'
       + '<div class="lhow">' + how(a) + '</div></section>'
 
       + '<footer class="lfoot"><p>Motley52. Made in Texas by a motley crew.</p><p><a href="/privacy.html">Privacy</a> <a href="/terms.html">Terms</a> <a href="mailto:hello@motley52.com">hello@motley52.com</a></p></footer></div>';
   }
   // the pretend checkout on the Tarpit: what a buyer does between the button and paying
   function order(id) {
-    var d = deck(id), n = 1, el = api.sheet('<div class="lorder"><h3>Pre-order ' + the(d) + '</h3><div class="loline">' + img(id === 'scifi' ? 'back-scifi' : 'back-classic', '', 'lc', 420)
+    var d = deck(id), n = 1, el = api.sheet('<div class="lorder"><h3>Pre-order ' + the(d) + '</h3><div class="loline">' + '<img class="lbox" src="/landing/box-' + id + '.webp?v=' + V + '" alt="" width="1200" height="900">'
       + '<div><b>' + d.name + '</b><span>$' + d.trial + ' each</span><div class="lqty"><button aria-label="One fewer" data-n="-1">−</button><output>1</output><button aria-label="One more" data-n="1">+</button></div></div></div>'
       + '<p class="lototal"><span>Total before shipping</span><b></b></p><button class="btn" data-pay>Continue to payment</button><p class="muted" role="status">Pre-orders ship when the first print run is done.</p><button class="btn ghost" data-shut>Close</button></div>');
     var draw = function () { el.querySelector('output').textContent = n; el.querySelector('.lototal b').textContent = '$' + n * d.trial; };

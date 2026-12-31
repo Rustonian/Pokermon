@@ -29,10 +29,11 @@ html.land body { overflow-x: clip; }
 .lhero h1 { font-size: clamp(34px, 3.9vw, 52px); text-wrap: wrap; }
 .lpitch p { margin: 20px 0 28px; max-width: 33em; font-size: 18px; color: var(--ink); }
 .lbtns { display: flex; flex-wrap: wrap; gap: 12px; }
-.lfan { position: relative; height: 0; padding-bottom: 88%; }
-.lfan .lc { position: absolute; width: 43%; left: 28.5%; top: 9%; transform-origin: 50% 135%; transform: rotate(var(--r)); animation: ldeal .7s cubic-bezier(.2, .8, .3, 1) backwards; }
-.lfan .lc:nth-child(1) { --r: -30deg; } .lfan .lc:nth-child(2) { --r: -15deg; animation-delay: .07s; } .lfan .lc:nth-child(2), .lfan .lc:nth-child(4) { z-index: 1; } .lfan .lc:nth-child(3) { z-index: 2; --r: 0deg; animation-delay: .14s; } .lfan .lc:nth-child(4) { --r: 15deg; animation-delay: .21s; } .lfan .lc:nth-child(5) { --r: 30deg; animation-delay: .28s; }
-@keyframes ldeal { from { transform: translateY(60%) rotate(0deg); opacity: 0; } }
+.lorc { position: relative; justify-self: center; width: min(100%, 520px); aspect-ratio: 1 / 1.02; }
+.lorc .lc { position: absolute; width: 38%; left: 31%; top: 2%; transform-origin: 50% 118%; transform: rotate(var(--r)); animation: ldeal .6s cubic-bezier(.2, .8, .3, 1) backwards; }
+.lorc .lc:nth-child(1) { --r: -36deg; } .lorc .lc:nth-child(2) { --r: -14deg; animation-delay: .06s; } .lorc .lc:nth-child(3) { --r: 8deg; animation-delay: .12s; } .lorc .lc:nth-child(4) { --r: 30deg; animation-delay: .18s; }
+.lorc .lc:nth-child(5) { width: 53%; left: 23.5%; top: 24%; --r: 0deg; animation: none; box-shadow: 0 18px 44px #000a; }
+@keyframes ldeal { from { transform: rotate(0deg); } }
 
 .lturn { background: var(--paper); color: var(--brown); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
 .lturn h2 { color: #14523a; }
@@ -46,34 +47,27 @@ html.land body { overflow-x: clip; }
 .lsum { margin-top: 58px !important; text-align: center; font: 900 30px/1 var(--display); color: #14523a; } .lsum b { color: #c2321f; }
 
 .lintro { max-width: 720px; margin-bottom: 40px; } .lintro p { margin-top: 16px; font-size: 18px; max-width: 34em; }
-.lcrew { background: var(--deep); }
-.lcast { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; } .lcast figcaption { margin-top: 16px; font-weight: 600; line-height: 1.4; }
-.lcast figure:nth-child(odd) .lc { transform: rotate(-1.6deg); } .lcast figure:nth-child(even) .lc { transform: rotate(1.4deg); }
-
 .lbridge { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 56px; align-items: center; background: #2b2150; }
 .lbridge .lcopy p { margin-top: 18px; font-size: 18px; max-width: 32em; }
 .lmix { position: relative; height: 0; padding-bottom: 78%; } .lmix .lc { position: absolute; width: 34%; transform: rotate(var(--r)); }
 .lmix .lc:nth-child(1) { left: 0; top: 24%; --r: -16deg; } .lmix .lc:nth-child(2) { left: 13%; top: 15%; --r: -9deg; } .lmix .lc:nth-child(3) { left: 27%; top: 9%; --r: -2deg; }
 .lmix .lc:nth-child(4) { left: 43%; top: 9%; width: 38%; --r: 5deg; } .lmix .lc:nth-child(5) { left: 61%; top: 18%; width: 38%; --r: 13deg; }
 
-.lways h2 { margin-bottom: 32px; }
+.land .lways { padding-block: 44px; } .lways h2 { margin-bottom: 22px; }
 .lgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .lway { background: var(--deep); border: 1px solid #ffffff24; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; }
-.lway > div:last-child { padding: 24px 26px 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; flex: 1; }
-.lway .cta { margin-top: auto; } .lway h3 { color: var(--gold); font-size: 28px; }
-.lneed { color: var(--soft); font-size: 15px; padding-bottom: 8px; }
-.lpic { height: 430px; overflow: hidden; background: #2a2256; position: relative; }
-.lgame { position: absolute; left: 50%; top: 32px; width: 270px; height: auto; transform: translateX(-50%); border-radius: 30px; border: 8px solid #0d0d12; box-shadow: 0 18px 40px #0009; }
-.ltable { background: linear-gradient(90deg, #0003 1px, #0000 1px 100%) 0 0 / 132px 100%, linear-gradient(180deg, #8a5a34, #6b4021); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; }
-.lbench { display: flex; gap: 12px; } .lbench .lc { width: 80px; } .far { transform: rotate(180deg); }
-.larena { display: grid; gap: 12px; } .larena span { position: relative; width: 112px; } .larena .under { position: absolute; left: -34px; top: 6px; width: 84px; } .larena .lc:not(.under) { position: relative; }
+.lwords { padding: 20px 26px 24px; display: flex; flex-direction: column; align-items: flex-start; flex: 1; } .lwords p { margin: 6px 0 16px; } .lwords .cta { margin-top: auto; } .lway h3 { color: var(--gold); font-size: 26px; }
+.lpic { height: 270px; overflow: hidden; background: #2a2256; position: relative; }
+.lgame { position: absolute; left: 50%; top: 24px; width: 250px; height: auto; transform: translateX(-50%); border-radius: 28px; border: 8px solid #0d0d12; box-shadow: 0 18px 40px #0009; }
+.ltable { background: linear-gradient(90deg, #0003 1px, #0000 1px 100%) 0 0 / 132px 100%, linear-gradient(180deg, #8a5a34, #6b4021); display: flex; justify-content: center; align-items: center; gap: 72px; }
+.ltable span { position: relative; width: 150px; } .ltable span:first-child { transform: rotate(-4deg); } .ltable span:last-child { transform: rotate(3deg); } .ltable .under { position: absolute; left: -42px; top: 10px; width: 130px; } .ltable .lc:not(.under) { position: relative; }
 
 .ldecks { background: radial-gradient(circle at 25% 50%, #7a1826, #3f0a13); }
+.lintro { max-width: 720px; margin-bottom: 32px; } .lintro p { margin-top: 12px; font-size: 18px; }
+.lbox { display: block; width: 100%; height: auto; }
 .lshop { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.lshop article { background: #00000038; border: 1px solid #ffffff24; border-radius: 20px; padding: 0 28px 28px; display: flex; flex-direction: column; align-items: flex-start; } .lshop h3 { font-size: 28px; } .lshop p { margin: 10px 0 20px; } .lshop .cta { margin-top: auto; }
-.lspread { position: relative; align-self: stretch; margin-inline: -28px; height: 330px; margin-bottom: 26px; overflow: hidden; }
-.lspread .lc { position: absolute; width: 210px; top: 44px; left: calc(50% - 105px); } .lspread .lc:nth-child(1) { transform: translateX(-112px) rotate(-9deg); } .lspread .lc:nth-child(2) { transform: translateX(112px) rotate(9deg); } .lspread .lc:nth-child(3) { top: 30px; }
-.lsoon { margin-top: 48px; } .lsoon ul { list-style: none; margin: 20px 0 26px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; } .lsoon li { text-align: center; } .lsoon li b { display: block; margin-top: 12px; }
+.lshop article { background: #00000040; border: 1px solid #ffffff24; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; } .lshop article > div { padding: 22px 26px 26px; display: flex; flex-direction: column; align-items: flex-start; flex: 1; } .lshop h3 { font-size: 28px; } .lshop p { margin: 8px 0 18px; } .lshop .cta { margin-top: auto; }
+.lsoon { margin-top: 44px; } .lsoon ul { list-style: none; margin: 18px 0 24px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; } .lsoon .lbox { border-radius: 14px; }
 .lform { margin-top: 24px; background: #0000003d; border: 1px solid #f2c14e80; border-radius: 14px; padding: 18px; } .lform label { display: block; margin-bottom: 12px; }
 .lrow { display: flex; gap: 10px; flex-wrap: wrap; } .lrow input { flex: 1 1 200px; min-width: 0; background: var(--paper); color: var(--brown); border-color: #0000; min-height: 50px; } .lrow input::placeholder { color: #76695a; }
 .lnote { font-size: 14px; color: var(--soft); } .lform .lnote { margin-top: 10px; color: #f4d9d4; } .lnote a { color: inherit; }
@@ -88,20 +82,22 @@ html.land body { overflow-x: clip; }
 
 @media (max-width: 860px) {
   .lhead { gap: 8px; justify-content: space-between; } .lhead nav { display: none; }
-  .lhero, .lturn, .lgrid, .lbridge, .lshop, .lphone { grid-template-columns: minmax(0, 1fr); }
-  .lhero { min-height: 0; padding-block: 34px 48px !important; gap: 20px; } .lfan { max-width: 520px; width: 100%; justify-self: center; }
-  .lbtns .cta { flex: 1 1 100%; } .lpitch p { font-size: 17px; }
-  .ldemo { max-width: 320px; margin-top: 16px; }
-  .lpic { height: 410px; } .lway > div:last-child { padding: 22px 20px 24px; } .lway .cta { width: 100%; }
-  .lcast { grid-template-columns: 1fr 1fr; gap: 26px 16px; } .lcast figcaption { font-size: 15px; margin-top: 12px; } .lsoon ul { grid-template-columns: 1fr 1fr; }
-  .lbridge, .lphone { gap: 32px; } .lshop article { padding: 0 20px 22px; } .lspread { height: 290px; margin-inline: -20px; } .lspread .lc { width: 176px; left: calc(50% - 88px); } .lspread .lc:nth-child(1) { transform: translateX(-80px) rotate(-9deg); } .lspread .lc:nth-child(2) { transform: translateX(80px) rotate(9deg); }
-  .ldecks .cta { width: 100%; }
+  .lhero, .lturn, .lbridge, .lshop, .lphone { grid-template-columns: minmax(0, 1fr); }
+  .lhero { min-height: 0; padding-block: 28px 40px !important; gap: 12px; } .lhero h1 { font-size: clamp(30px, 8.6vw, 44px); } .lpitch p { margin: 14px 0 20px; font-size: 17px; }
+  .lbtns { gap: 10px; } .lorc { width: min(100%, 420px); }
+  .ldemo { max-width: 300px; margin-top: 8px; }
+  .land .lways { padding-block: 26px; } .lways h2 { margin-bottom: 14px; } .lgrid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .lway { flex-direction: row; } .lpic { width: 118px; height: auto; min-height: 176px; flex: none; } .lgame { width: 104px; top: 14px; border-width: 4px; border-radius: 14px; }
+  .ltable span { width: 74px; left: 8px; } .ltable span:first-child { display: none; } .ltable .under { width: 64px; left: -22px; top: 6px; }
+  .lwords { padding: 14px 16px 16px; min-width: 0; } .lwords p { font-size: 16px; line-height: 1.4; margin: 4px 0 12px; } .lway h3 { font-size: 22px; } .lway .cta { width: 100%; padding: 10px; min-height: 46px; }
+  .lbridge, .lphone { gap: 28px; } .lshop article > div { padding: 18px 20px 22px; } .lsoon ul { grid-template-columns: 1fr 1fr; gap: 12px; } .ldecks .cta { width: 100%; }
   .lhow { display: block; padding: 0; background: none; border: 0; } .lhow .lnote { margin-top: 14px; } .lhow .lkbox { background: var(--deep); }
 }
+@media (max-width: 400px) { .lbtns .cta { flex: 1 1 100%; } }
 @media (min-width: 861px) and (max-width: 1100px) { .lhow { flex-direction: column; } }
-@media (prefers-reduced-motion: reduce) { .lfan .lc { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lorc .lc { animation: none; } }
 
 /* the pretend checkout on the Tarpit, inside the game's own sheet */
-.lorder .lc { width: 92px; height: auto; border-radius: 4px; } .loline { display: flex; gap: 18px; align-items: center; margin: 16px 0; } .loline b, .loline span { display: block; }
+.lorder .lbox { width: 132px; border-radius: 10px; } .loline { display: flex; gap: 18px; align-items: center; margin: 16px 0; } .loline b, .loline span { display: block; }
 .lqty { display: flex; align-items: center; gap: 14px; margin-top: 12px; } .lqty button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg2); font-size: 22px; } .lqty output { min-width: 1.2em; text-align: center; font-weight: 800; font-size: 18px; }
 .lototal { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; }
