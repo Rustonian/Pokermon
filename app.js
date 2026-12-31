@@ -7330,7 +7330,7 @@
   function pstatsHtml(p) {
     const games = p.wins + p.losses;
     return `<div class="pstats">
-        <div><b>${p.rank ? '#' + p.rank : '–'}</b><small>${p.rank ? 'of ' + p.ranked : 'unranked'}</small></div>
+        <div><b>${p.rank ? '#' + p.rank : p.stands ? '(#' + p.stands + ')' : '–'}</b><small>${p.rank ? 'of ' + p.ranked : p.stands ? 'only you see this' : p.off ? 'off the board' : 'unranked'}</small></div>
         <div><b>${p.wins}–${p.losses}</b><small>won–lost</small></div>
         <div><b>${games ? Math.round(100 * p.wins / games) + '%' : '–'}</b><small>win rate</small></div>
         <div><b>${num(p.knockouts || 0)}</b><small>knockouts</small></div>
@@ -7372,7 +7372,7 @@
     const tabs = `<div class="subtabs ytabs" role="tablist">${YTABS.map(([k, l]) => `<button class="opt ${cur === k ? 'on' : ''}" role="tab" aria-selected="${cur === k}" ${on(() => youTab(k))}>${l}${dots[k] ? `<i class="frdot">${dots[k] > 9 ? '9+' : dots[k]}</i>` : ''}</button>`).join('')}</div>`;
     const tabBody = () => cur === 'friends' ? frListHtml() : cur === 'crest' ? (CR ? crestHtml(on, youAgain) : '') : cur === 'cards' ? `<div class="yshelf">${shelfDecks()}${reviewRow()}</div>` : body;
     $('#app').innerHTML = `<div class="lobby youtab">${dk ? '<div class="ycols"><aside class="yleft">' : ''}
-      <div class="yhead"><button class="ycrest" aria-label="Customize your crest" ${on(() => showCrest())}>${crestOf(prof, 64, 'Your crest')}</button><div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : ''}` : ''}</small></div>
+      <div class="yhead"><button class="ycrest" aria-label="Customize your crest" ${on(() => showCrest())}>${crestOf(prof, 64, 'Your crest')}</button><div class="yname"><h2>${esc(prof.username)}${beerChip(me, 28)}</h2><small>${p ? `${p.wins} W · ${p.losses} L${p.rank ? ' · #' + p.rank : p.off ? ' · off the board' + (p.stands ? ' (#' + p.stands + ')' : '') : ''}` : ''}</small></div>
         ${dk ? '' : `<button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button>
         <button class="gear" aria-label="Settings" ${on(showSettings)}>⚙️</button>`}</div>
       ${st.length ? `<div class="stchips">${st.map(s => `<span class="stchip" title="${s[2]}">${s[0]} ${s[1]}</span>`).join('')}</div>` : ''}
@@ -7610,15 +7610,21 @@
     const me = ACCT.uid(), scope = d.month ? lbScope() : 'year', rows = (scope === 'month' ? d.month : d.year) || [];
     const top = d.month ? lbToggle(d, reg, sheet) + lbPrize(scope) : '';
     if (!rows.length) return top + (scope === 'month' ? '<p>No ranked games yet this month. Win one and take the top spot.</p>' : '<p>No ranked games yet. Sign in, beat a friend, and take the top spot.</p>');
-    const lbStat = (r, i) => profIcons({ rank: i + 1, streak: r.streak });
+    // A player who is off the board (board_out in schema.sql) takes no number: the rest are numbered as if they weren't there.
+    // The database sends such a row only to that player, so here it can only be your own. It sits where you would stand.
+    let n = 0; const place = rows.map(r => r.off ? 0 : ++n), at = rows.findIndex(r => r.off && r.id === me);
+    const offMe = at >= 0 || !!(me && !rows.some(r => r.id === me) && (profOf(me) || {}).off);
+    const lbStat = (r, i) => profIcons({ rank: place[i], streak: r.streak });
     // everybody on one line (Ruston, Dec 29): the name gives way first, then at most TRO_MAX trophies at the end of its column, so they line up.
     // Tap or hover one to read how it was won
     const lbTro = r => { const ts = troShown(r.trophies || [], r.picks); return ts.length ? `<span class="lbtros">${ts.map(y => trophyTile(y, r.id === me)).join('')}</span>` : ''; };
     return `${top}<p class="lbnote">Ranked by wins. Only the first game you start against each player each day counts. Tap a name for their profile. <button class="link lbhow" ${reg(() => showRankRules(sheet ? showLeaderboard : null))}>ⓘ How rankings work</button></p>
       <table class="lb"><tr><th>#</th><th>Player</th><th>W</th><th>L</th><th title="Win %" aria-label="Win percentage">%</th>${me ? '<th></th>' : ''}</tr>
-      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}"><td>${i + 1}</td><td><div class="lbwho">${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? `<span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</div></td><td>${r.wins}</td><td>${r.losses}</td>
+      ${rows.map((r, i) => `<tr class="${r.id === me ? 'me' : ''}${r.off ? ' lboff' : ''}"><td>${place[i] || '<span title="Off the board">–</span>'}</td><td><div class="lbwho">${crestOf(r, 22)}<button class="pname" ${reg(() => showProfile(r.id, sheet))}>${esc(r.username)}</button>${regLamp(r.id, stz(18))}${lbStat(r, i) ? `<span class="sti2">${lbStat(r, i)}</span>` : ''}${lbTro(r)}</div></td><td>${r.wins}</td><td>${r.losses}</td>
         <td>${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>${me ? `<td class="act">${challengeBtn(r, reg, sheet)}</td>` : ''}</tr>`).join('')}</table>
-      ${me && !rows.some(r => r.id === me) ? `<p>Play a ranked game to get on the board${scope === 'month' ? ' this month' : ''}.</p>` : ''}
+      ${at >= 0 ? `<p class="lbnote lboffnote">Only you can see your row. You play off the board, so you hold no rank: you would stand #${place.slice(0, at).filter(Boolean).length + 1}.</p>` : ''}
+      ${offMe && at < 0 ? `<p>You play off the board. Finish a ranked game${scope === 'month' ? ' this month' : ''} to see where you would stand. Only you will see it.</p>`
+        : me && !rows.some(r => r.id === me) ? `<p>Play a ranked game to get on the board${scope === 'month' ? ' this month' : ''}.</p>` : ''}
       ${me ? '' : '<p>Sign in to challenge a player to a game.</p>'}`;
   }
   // ----- challenges: start a game with a player straight from the leaderboard -----

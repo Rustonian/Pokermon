@@ -2599,3 +2599,6 @@ html:not(.desk) .tavern .tmsg.mine .tshot { margin-left: auto; }
 .bmspace .bgrid.nye .btile { border-color: #6a62c8; background: linear-gradient(#251f62, #100d34); }
 /* the trophies a one-night tournament gives, on its rules box (build 468) */
 .ttroph span .emo { width: 2em; height: 2em; vertical-align: middle; margin-left: 2px; }
+/* a player who is off the board (board_out): no number, and the row is theirs alone to see */
+.lb tr.lboff td:first-child { opacity: .6; }
+.lb tr.lboff td { font-style: italic; }
