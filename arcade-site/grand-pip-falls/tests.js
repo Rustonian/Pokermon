@@ -1,4 +1,4 @@
-// Full House rules: node full-house/tests.js
+// Grand Pip Falls rules: node grand-pip-falls/tests.js
 const G = require('./logic.js'), { W, H } = G; let n = 0;
 const ok = (c, m) => { n++; if (!c) { console.error('FAILED: ' + m); process.exit(1); } };
 const S = 'shdc', R = { T: 10, J: 11, Q: 12, K: 13, A: 14 }, C = t => t.split(' ').map((c, i) => ({ r: R[c[0]] || +c[0], s: S.indexOf(c[1]), id: i }));
@@ -44,4 +44,4 @@ for (const [name, think, pace] of [['no idea', random, 2.5], ['beginner', greedy
   const g = Array.from({ length: 200 }, (_, i) => play(i + 7, think, pace)), avg = k => g.reduce((a, x) => a + x[k], 0) / g.length;
   const sc = g.map(x => x.score).sort((a, b) => a - b); console.log(`  ${name}: median ${sc[100]}, average ${avg('score').toFixed(0)}, top ${sc[199]}, ${avg('secs').toFixed(0)}s, level ${avg('level').toFixed(1)}, ${(avg('score') / avg('secs')).toFixed(0)} a second, fastest ${Math.max(...g.map(x => x.score / x.secs)).toFixed(0)}`);
 }
-console.log('ALL GOOD: ' + n + ' Full House checks passed');
+console.log('ALL GOOD: ' + n + ' Grand Pip Falls checks passed');

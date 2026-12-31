@@ -1,4 +1,4 @@
-// Full House: the screen. Draws the cards, reads the keys, buttons and swipes, plays the sounds. The rules live in logic.js.
+// Grand Pip Falls (it was Full House until Dec 31; the rules and the names inside the code are the same): the screen. Draws the cards, reads the keys, buttons and swipes, plays the sounds. The rules live in logic.js.
 (function () {
   'use strict';
   const G = window.FULL_HOUSE, { W, H } = G, $ = id => document.getElementById(id);
@@ -33,11 +33,11 @@
     c.fillText(t, x + (t.length > 1 ? 13 : 12) * q, y + 14 * q); suit(k.s, x + 27 * q, y + 27 * q, 17 * q);
   }
   function stone(x, y, i) {
-    c.fillStyle = '#4b505c'; box(x + .5, y + .5, C - 1, C - 1, 3); c.fill(); c.fillStyle = '#747b8a'; box(x + 1.5, y + 1.5, C - 4, C - 5, 3); c.fill();
-    c.fillStyle = '#8d95a5'; c.fillRect(x + 4, y + 3, C - 12, 2); c.strokeStyle = '#4b505c'; c.lineWidth = 1.5; c.beginPath();
+    c.fillStyle = '#3d4a50'; box(x + .5, y + .5, C - 1, C - 1, 6); c.fill(); c.fillStyle = '#6b7a80'; box(x + 1.5, y + 1.5, C - 4, C - 5, 6); c.fill();
+    c.fillStyle = '#6f9a4e'; c.fillRect(x + 5, y + 2.5, C - 14 - (i % 3) * 4, 2.5); c.fillStyle = '#a9c9d2'; c.fillRect(x + (i % 2 ? 22 : 8), y + 8, 9, 1.5); c.strokeStyle = '#3d4a50'; c.lineWidth = 1.5; c.beginPath();
     if (i % 2) { c.moveTo(x + 9, y + 12); c.lineTo(x + 16, y + 19); c.lineTo(x + 14, y + 27); } else { c.moveTo(x + 29, y + 10); c.lineTo(x + 23, y + 17); c.lineTo(x + 28, y + 26); } c.stroke();
   }
-  function text(t, x, y, size, color, align, max) { c.font = `800 ${size}px Inter, system-ui, sans-serif`; c.textAlign = align || 'center'; c.textBaseline = 'middle'; c.lineWidth = size / 4; c.lineJoin = 'round'; c.strokeStyle = '#080d1cdd'; c.strokeText(t, x, y, max); c.fillStyle = color; c.fillText(t, x, y, max); }
+  function text(t, x, y, size, color, align, max) { c.font = `800 ${size}px Inter, system-ui, sans-serif`; c.textAlign = align || 'center'; c.textBaseline = 'middle'; c.lineWidth = size / 4; c.lineJoin = 'round'; c.strokeStyle = '#04161cdd'; c.strokeText(t, x, y, max); c.fillStyle = color; c.fillText(t, x, y, max); }
   // what a row already holds, for the little tag beside it
   function holds(row) {
     const k = row.filter(Boolean); if (k.length < 2 || row.stone) return null;
@@ -48,11 +48,28 @@
     return ['NO PAIR', 0];
   }
 
+  // the falls: five sheets of water coming down, white streaks running through them, foam at the lip and mist in the pool
+  const STREAKS = []; for (let i = 0; i < 46; i++) STREAKS.push({ x: (i * 37 % 97) / 97 * W * C, len: 14 + (i * 53 % 34), v: 70 + (i * 29 % 80), o: (i * 71 % 100) / 100, w: i % 5 ? 1 : 2, a: .16 + (i % 4) * .07 });
+  function falls_(now) {
+    const t = calm ? 3 : now / 1000, x0 = BX, y0 = BY, w = W * C, h = H * C;
+    c.save(); c.beginPath(); c.rect(x0, y0, w, h); c.clip();
+    const g = c.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, '#2f93a8'); g.addColorStop(.5, '#1c6f86'); g.addColorStop(1, '#124e66'); c.fillStyle = g; c.fillRect(x0, y0, w, h);
+    for (let x = 1; x < W; x += 2) { c.fillStyle = '#00000021'; c.fillRect(x0 + x * C, y0, C, h); }
+    c.fillStyle = '#ffffff';
+    for (const k of STREAKS) { const y = y0 - k.len + ((k.o * (h + k.len) + t * k.v) % (h + k.len)); c.globalAlpha = k.a; c.fillRect(x0 + k.x, y, k.w, k.len); }
+    // foam where the river goes over the lip
+    c.globalAlpha = .8; c.beginPath(); c.moveTo(x0, y0); for (let x = 0; x <= w; x += 8) c.lineTo(x0 + x, y0 + 4 + Math.sin(x / 9 + t * 3) * 1.6 + Math.sin(x / 23 - t * 2) * 1.2); c.lineTo(x0 + w, y0); c.closePath(); c.fill();
+    // mist rising off the pool
+    const m = c.createLinearGradient(0, y0 + h - 64, 0, y0 + h); m.addColorStop(0, '#ffffff00'); m.addColorStop(1, '#ffffff70'); c.globalAlpha = 1; c.fillStyle = m; c.fillRect(x0, y0 + h - 64, w, 64);
+    c.fillStyle = '#ffffff'; for (let i = 0; i < 9; i++) { c.globalAlpha = .10 + .05 * Math.sin(t * 1.3 + i * 2); c.beginPath(); c.arc(x0 + (i + .5) * w / 9 + Math.sin(t * .7 + i) * 5, y0 + h - 4 + Math.sin(t + i * 1.7) * 3, 13 + (i % 3) * 4, 0, 7); c.fill(); }
+    c.restore(); c.globalAlpha = 1;
+  }
+
   function draw(now) {
     c.setTransform(scale, 0, 0, scale, 0, 0); c.clearRect(0, 0, VW, VH);
     if (shake > 0 && !calm) c.translate(Math.sin(now / 18) * shake * 4, Math.cos(now / 23) * shake * 3);
-    c.fillStyle = '#0b1328'; c.fillRect(-9, -9, VW + 18, VH + 18);
-    for (let x = 0; x < W; x++) { c.fillStyle = x % 2 ? '#16244c' : '#1b2c5c'; c.fillRect(BX + x * C, BY, C, H * C); }
+    c.fillStyle = '#0c1c22'; c.fillRect(-9, -9, VW + 18, VH + 18);
+    falls_(now);
     const grid = hold ? hold.before : s.grid, moving = {}; if (!hold) for (const f of falls) moving[f.x + ',' + f.y] = f;
     const f = hold ? hold.t / hold.life : 0;
     for (let y = 0; y < H; y++) {
@@ -74,7 +91,7 @@
     }
     // the strip: what comes next
     if (mode !== 'start') {
-      c.fillStyle = '#070c1c'; box(SX - 2, BY, VW - SX - 2, 98, 6); c.fill(); text('NEXT', SX + (VW - SX) / 2 - 3, BY + 11, 10, '#9fb4e6');
+      c.fillStyle = '#061419'; box(SX - 2, BY, VW - SX - 2, 98, 6); c.fill(); text('NEXT', SX + (VW - SX) / 2 - 3, BY + 11, 10, '#9fdbe6');
       const sh = G.SHAPES[s.next.kind][0], z = s.next.kind === 'bar' ? 18 : 25, w = Math.max(...sh.map(q => q[0])) + 1, h = Math.max(...sh.map(q => q[1])) + 1, x0 = SX - 2 + (VW - SX - 2 - w * z) / 2, y0 = BY + 20 + (74 - h * z) / 2;
       sh.forEach(([x, y], i) => card(s.next.cards[i], x0 + x * z, y0 + y * z, z));
     }
@@ -84,14 +101,15 @@
   }
 
   // ---------- what happened ----------
-  function crumble(y) { if (!calm) for (let i = 0; i < 22; i++) bits.push({ x: BX + Math.random() * W * C, y: BY + (y + Math.random()) * C, vx: (Math.random() - .5) * 160, vy: -60 - Math.random() * 120, z: 3 + Math.random() * 5, life: .5 + Math.random() * .5, color: ['#8d95a5', '#747b8a', '#4b505c'][i % 3] }); }
+  function crumble(y) { if (!calm) for (let i = 0; i < 22; i++) bits.push({ x: BX + Math.random() * W * C, y: BY + (y + Math.random()) * C, vx: (Math.random() - .5) * 160, vy: -60 - Math.random() * 120, z: 3 + Math.random() * 5, life: .5 + Math.random() * .5, color: ['#8a999e', '#6b7a80', '#3d4a50'][i % 3] }); }
+  function spray(y) { if (!calm) for (let i = 0; i < 26; i++) bits.push({ x: BX + Math.random() * W * C, y: BY + (y + .3 + Math.random() * .6) * C, vx: (Math.random() - .5) * 190, vy: -90 - Math.random() * 150, z: 2 + Math.random() * 3, life: .4 + Math.random() * .5, color: ['#ffffff', '#c9f1fa', '#8fdcec'][i % 3] }); }
   function handle(e) {
     if (e.type === 'move') sfx('move'); else if (e.type === 'turn') sfx('turn');
     else if (e.type === 'land') { falls = e.cards.filter(q => q.from !== q.y).map(q => Object.assign({ t: 0 }, q)); sfx('land'); }
     else if (e.type === 'rows') {
       const big = e.rows.some(r => G.HANDS[r.hand][2] > 1), any = e.rows.some(r => r.hand !== 'high');
-      hold = { before: e.before, rows: e.rows, smashed: e.smashed, t: 0, life: big ? 1.15 : any ? .75 : .6, broke: false }; sfx(big ? 'big' : any ? 'win' : 'stone');
-    } else if (e.type === 'level') { banner = { text: 'Level ' + e.level, sub: 'New deck, +' + e.points + '. Stone rises!', t: 0, life: 1.8 }; setTimeout(() => sfx('level'), hold ? 700 : 0); }
+      hold = { before: e.before, rows: e.rows, smashed: e.smashed, t: 0, life: big ? 1.15 : any ? .75 : .6, broke: false }; sfx(big ? 'big' : any ? 'win' : 'stone'); e.rows.forEach(r => { if (r.hand !== 'high') spray(r.y); });
+    } else if (e.type === 'level') { banner = { text: 'Level ' + e.level, sub: 'New deck, +' + e.points + '. The rocks rise!', t: 0, life: 1.8 }; setTimeout(() => sfx('level'), hold ? 700 : 0); }
     else if (e.type === 'over') over();
   }
   function hud() { const set = (id, v) => { v = String(v); if ($(id).textContent !== v) $(id).textContent = v; }; set('score', s.score); set('level', s.level); set('left', s.left); set('best', Math.max(tryStart ? tryStart.best() : 0, s.score)); }
@@ -166,7 +184,7 @@
       ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
       if (k === 'move') tone('square', 420, 400, .03, .025); else if (k === 'turn') tone('square', 560, 700, .05, .03);
       else if (k === 'land') noise(.07, .25, 2200); else if (k === 'stone') { tone('sine', 120, 55, .3, .35); noise(.25, .2, 400); }
-      else if (k === 'win') [659, 784, 988].forEach((f, i) => tone('triangle', f, f, .14, .15, i * .07)); else if (k === 'big') [523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, .16, .07, i * .08));
+      else if (k === 'win') { noise(.35, .16, 3200); [659, 784, 988].forEach((f, i) => tone('triangle', f, f, .14, .15, i * .07)); } else if (k === 'big') { noise(.6, .2, 3600); [523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, .16, .07, i * .08)); }
       else if (k === 'smash') { tone('sine', 80, 30, .5, .5); noise(.45, .4, 900); } else if (k === 'level') [392, 523, 659].forEach((f, i) => tone('triangle', f, f, .12, .14, i * .09)); else if (k === 'over') tone('sawtooth', 300, 60, .9, .12);
     } catch (e) { }
   }

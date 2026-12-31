@@ -5,7 +5,7 @@
 // (supabase/free-scores.sql, address in config.js). If it can't be reached the machines play the same, without boards.
 (function () {
   'use strict';
-  var NAMES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern', labyrinth: 'Magic Labyrinth', fullhouse: 'Full House' };
+  var NAMES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern', labyrinth: 'Magic Labyrinth', fullhouse: 'Grand Pip Falls' };
   var cfg = window.ARCADE_CONFIG || {};
   var A = { name: '', names: NAMES, best: {}, boards: null, listeners: [] };
   window.ARCADE = A;
