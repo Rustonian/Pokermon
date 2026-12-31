@@ -2728,6 +2728,36 @@ create or replace function public.cocoa_time(p_at timestamptz default now()) ret
 language sql stable set search_path = public
 as $$ select to_char(p_at at time zone 'America/Chicago', 'MMDD') between '1205' and '1225' $$;
 grant execute on function public.cocoa_time(timestamptz) to anon, authenticated;
+-- New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 6 PM to 3 AM Central. Every drink is free, and these twelve are on the
+-- menu. The same names and hours are in beers.js (NYE, NYE_DRINKS). They stay listed here afterwards, so a drink already poured still shows.
+create or replace function public.nye_drinks() returns jsonb
+language sql immutable set search_path = public
+as $$
+  select '{
+    "ny_langsyne": "Bubbly Lang Syne",
+    "ny_cork": "Dragon’s Cork Popper",
+    "ny_rose": "Ten Nine Eight Rosé",
+    "ny_balldrop": "Ball Drop Martini",
+    "ny_blacktie": "Black Tie Goblin",
+    "ny_fathertime": "Father Time’s Dirty Martini",
+    "ny_oldyear": "Old Year Fashioned",
+    "ny_resolution": "Resolution on the Rocks",
+    "ny_ember": "Yule Log’s Last Ember",
+    "ny_firework": "Firework Potion",
+    "ny_mead": "New Year, New Mead",
+    "ny_kiss": "Midnight Kiss"
+  }'::jsonb
+$$;
+grant execute on function public.nye_drinks() to anon, authenticated;
+create or replace function public.nye_time(p_at timestamptz default now()) returns boolean
+language sql stable set search_path = public
+as $$ select p_at >= '2027-01-01T00:00:00Z'::timestamptz and p_at < '2027-01-01T09:00:00Z'::timestamptz $$;
+grant execute on function public.nye_time(timestamptz) to anon, authenticated;
+-- what a drink costs right now, in coins
+create or replace function public.bar_price() returns int
+language sql stable set search_path = public
+as $$ select case when public.nye_time() then 0 else 1 end $$;
+grant execute on function public.bar_price() to anon, authenticated;
 
 create table if not exists public.beers (
   id bigint generated always as identity primary key,
@@ -2748,7 +2778,7 @@ begin
   update public.tavern t set data = jsonb_set(t.data, '{beer}', to_jsonb(g.new)) from _gone g where t.kind = 'beer' and t.data->>'beer' = g.old;
 end $$;
 alter table public.beers drop constraint if exists beers_beer_check;   -- was the first five only
-alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.space_drinks() ? beer or public.cocoa_names() ? beer);
+alter table public.beers add constraint beers_beer_check check (public.beer_names() ? beer or public.space_drinks() ? beer or public.cocoa_names() ? beer or public.nye_drinks() ? beer);
 -- a player's favorite beer: theirs to set (the profiles update policy, section 1), one on tap or none
 alter table public.profiles drop constraint if exists profiles_fav_beer_check;
 alter table public.profiles add constraint profiles_fav_beer_check check (fav_beer is null or public.beer_names() ? fav_beer or public.space_drinks() ? fav_beer);
@@ -2776,7 +2806,7 @@ declare
   for_nm text;
   held int;
   bid bigint;
-  names jsonb := public.beer_names() || public.space_drinks();
+  names jsonb := public.beer_names() || public.space_drinks() || public.nye_drinks();
   hot boolean := public.cocoa_time();
   mug text;
 begin
@@ -2784,6 +2814,7 @@ begin
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
   if p_beer is null or not (names ? p_beer or public.cocoa_names() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if public.nye_drinks() ? p_beer and not public.nye_time() then raise exception 'The open bar is for New Year''s Eve only. Reload for the draughts.'; end if;
   if public.space_drinks() ? p_beer and not 'table:space' = any (public.crest_owned(me)) then
     raise exception 'That one is only poured at the Space Bar. It opens with the Space Bar theme, after 25 ranked games.';
   end if;
@@ -2797,7 +2828,7 @@ begin
     end if;
     names := public.cocoa_names();
   end if;
-  mug := case when hot then '🎄' else '🍺' end;
+  mug := case when hot then '🎄' when public.nye_drinks() ? p_beer then '🥂' else '🍺' end;
   select username into for_nm from public.profiles where id = p_for;
   if for_nm is null then raise exception 'That player is no longer here.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));     -- one purchase at a time per buyer
@@ -2806,9 +2837,9 @@ begin
   if held >= 2 then
     raise exception '%', case when p_for = me then 'Both hands are full. Finish one first.' else for_nm || '''s hands are full. Try again when they finish one.' end;
   end if;
-  if public.coin_balance(me) < 1 then raise exception 'Not enough coins. Play a ranked game to earn more.'; end if;
+  if public.coin_balance(me) < public.bar_price() then raise exception 'Not enough coins. Play a ranked game to earn more.'; end if;
   insert into public.beers (holder, beer, bought_by) values (p_for, p_beer, me) returning id into bid;
-  insert into public.coins (user_id, amount, reason, ref) values (me, -1, 'beer', bid::text);
+  insert into public.coins (user_id, amount, reason, ref) select me, -public.bar_price(), 'beer', bid::text where public.bar_price() > 0;
   begin
     insert into public.tavern (kind, user_id, name, body, data)
       values ('beer', me, nm,
@@ -3848,9 +3879,9 @@ declare bid bigint;
 begin
   perform pg_advisory_xact_lock(hashtextextended('beers:' || p_for::text, 0));
   if (select count(*) from public.beers where holder = p_for and created_at > now() - interval '30 minutes') >= 2 then return null; end if;
-  if public.coin_balance(p_buyer) < 1 then return null; end if;
+  if public.coin_balance(p_buyer) < public.bar_price() then return null; end if;
   insert into public.beers (holder, beer, bought_by) values (p_for, p_beer, p_buyer) returning id into bid;
-  insert into public.coins (user_id, amount, reason, ref) values (p_buyer, -1, 'beer', bid::text);
+  insert into public.coins (user_id, amount, reason, ref) select p_buyer, -public.bar_price(), 'beer', bid::text where public.bar_price() > 0;
   return bid;
 end $$;
 revoke all on function public.round_pour(uuid, uuid, text) from public, anon, authenticated;
@@ -3860,7 +3891,7 @@ create or replace function public.round_drink(p_beer text) returns text
 language sql stable security definer set search_path = public
 as $$
   select case when names ? p_beer then p_beer else (select k from jsonb_object_keys(names) k where not public.space_drinks() ? k order by md5(k || p_beer) limit 1) end
-  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end || public.space_drinks() as names) x;
+  from (select case when public.cocoa_time() then public.cocoa_names() else public.beer_names() end || public.space_drinks() || case when public.nye_time() then public.nye_drinks() else '{}'::jsonb end as names) x;
 $$;
 revoke all on function public.round_drink(text) from public, anon, authenticated;
 
@@ -3892,7 +3923,7 @@ begin
   select username into nm from public.profiles where id = me;
   if me is null or nm is null then raise exception 'Sign in first.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'The barkeep won''t serve you.'; end if;
-  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer or public.space_drinks() ? p_beer) then raise exception 'The barkeep has no such beer.'; end if;
+  if p_beer is null or not (public.beer_names() ? p_beer or public.cocoa_names() ? p_beer or public.space_drinks() ? p_beer or (public.nye_drinks() ? p_beer and public.nye_time())) then raise exception 'The barkeep has no such beer.'; end if;
   if public.space_drinks() ? p_beer and not 'table:space' = any (public.crest_owned(me)) then
     raise exception 'That one is only poured at the Space Bar. It opens with the Space Bar theme, after 25 ranked games.';
   end if;
@@ -3901,7 +3932,7 @@ begin
   most := case when coalesce(p_tab, 0) > 0 then p_tab else least(greatest(coalesce(p_max, 0), 0), 50) end;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0));
   have := public.coin_balance(me);
-  if have < most then raise exception 'That is % coins, and you have %.', most, have; end if;
+  if have < most and (coalesce(p_tab, 0) > 0 or public.bar_price() > 0) then raise exception 'That is % coins, and you have %.', most, have; end if;
   if coalesce(p_tab, 0) > 0 then
     update public.tabs set closed_at = now() where buyer = me and closed_at is null and opened_at <= now() - interval '1 day';
     if exists (select 1 from public.tabs where buyer = me and closed_at is null) then raise exception 'You already have a tab open. Close it first.'; end if;
@@ -6102,3 +6133,28 @@ begin
 end $$;
 revoke all on function public.admin_steps(int) from public, anon;
 grant execute on function public.admin_steps(int) to authenticated;
+
+-- 63. New Year's Eve: "there's an open tab at the Tavern" (Ruston, Dec 31, 2026) -------------------------------------------
+-- One notification to every player with notifications on, from 6 PM Central on December 31, 2026. Until 9 PM anyone it missed is tried again.
+-- The Edge Function bar-push takes no input: open_bar_due() says who, and each one is claimed in open_bar_calls before it goes out.
+create table if not exists public.open_bar_calls (user_id uuid primary key references auth.users on delete cascade, sent_at timestamptz not null default now());
+alter table public.open_bar_calls enable row level security;
+revoke all on public.open_bar_calls from public, anon, authenticated;
+grant select, insert, delete on public.open_bar_calls to service_role;
+create or replace function public.open_bar_due(p_now timestamptz default now()) returns table (user_id uuid)
+language sql stable security definer set search_path = public
+as $$
+  select distinct s.user_id from public.push_subs s
+  where p_now >= '2027-01-01T00:00:00Z'::timestamptz and p_now < '2027-01-01T03:00:00Z'::timestamptz
+    and not exists (select 1 from public.open_bar_calls c where c.user_id = s.user_id)
+$$;
+revoke all on function public.open_bar_due(timestamptz) from public, anon, authenticated;
+grant execute on function public.open_bar_due(timestamptz) to service_role;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'open-bar';
+    perform cron.schedule('open-bar', '* 0-2 1 1 *', $job$
+      select net.http_post(url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/bar-push', body := '{}'::jsonb)
+      where exists (select 1 from public.open_bar_due()) $job$);
+  end if;
+end $$;

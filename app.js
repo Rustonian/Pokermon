@@ -4989,7 +4989,7 @@
     }
     if (id !== me && $('#tavin')) items.push({ label: `💬 Mention ${esc(name)}`, sub: 'They get a notification if theirs are on', value: 'at' });
     items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and favorite draught' : 'Record, badges and favorite draught', value: 'p' });
-    items.push({ label: id === me ? pour('🍺 Order yourself a draught') : `${pour('🍺')} Buy ${esc(name)} ${pour('a draught')}`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : '🪙 1', value: 'b' });
+    items.push({ label: id === me ? pour('🍺 Order yourself a draught') : `${pour('🍺')} Buy ${esc(name)} ${pour('a draught')}`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : cost(1), value: 'b' });
     if (id !== me && !isReg(id)) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
     if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
     if (admin && line && line.kind === 'say') items.push(pinned(line) ? { label: '📌 Unpin this message', sub: 'Admin: it goes back to its place in the chat', value: 'n0' } : { label: '📌 Pin this message', sub: 'Admin: it stays on top', value: 'n' }, { label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
@@ -5023,7 +5023,7 @@
   function tavInfo() {
     const html = `<h3>${pour('🍺').replace('🎄', '🍺')} The Tavern</h3><p>One room for everyone signed in. Messages, draught orders${mintOk() ? ' and new cards' : ''} show here. News and announcements wait on the Games tab.</p>
       <p>The latest 200 messages stay up. Replies show what they answer: tap the quote to go there. When a game ends you can say something here, and the result goes along with it. Pinned messages stay on top. Draught orders leave after 10 minutes.</p>
-      <p>To play someone, tap <b>Find a Battle</b>. It matches you with someone else in the community who is looking for a match too. The number on it is how many are waiting now. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.</p>
+      <p>To play someone, tap <b>Find a Battle</b>. It matches you with someone else in the community who is looking for a match too. The number on it is how many are waiting now. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.${openBar() ? ' <b>Tonight is an open bar: every drink is free until 3 AM Central.</b>' : ''}</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       ${mintOk() ? '<p>When a card a player minted joins the Motley Deck, it shows in the chat. Tap it to see it.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
@@ -5182,31 +5182,36 @@
   // the Tavern, on their profile and at the top of a game. Two at once at most ("double fisting"). The mugs are
   // the game's own 🍺 (Fluent Emoji) in layers, with the beer recolored for each one (emoji/beer/): the mug, the
   // beer (cut off at its level), and the head of foam, which fades with the first sips.
-  const { BEERS, BEER_SUITS, COCOAS } = window.MOTLEY_BEERS; // 52 on tap, 13 to a suit; and the hot chocolates (beers.js)
+  const { BEERS, BEER_SUITS, COCOAS, NYE, NYE_ROWS, NYE_DRINKS } = window.MOTLEY_BEERS; // 52 on tap, 13 to a suit; and the hot chocolates (beers.js)
   // While the Christmas deck is dealt the Tavern pours holiday drinks instead of beer (Dec 15): the menu, the buttons and their
   // words. It works just like a beer. What someone is already holding keeps its own name and look, and favorite draughts are
   // kept for when the beers come back. pour(t) turns "draught" into "holiday drink" in a line of screen text.
   function cocoaTime() { return E.season() === 'xmas' && !cosmic(); } // the Space Bar keeps its own menu at Christmas
   function pour(t) { return cosmic() ? t.replace(/draught/g, 'drink').replace(/Draught/g, 'Drink').replace(/🍺/g, '🍸') : cocoaTime() ? t.replace(/draughts/g, 'holiday drinks').replace(/Draughts/g, 'Holiday drinks').replace(/draught/g, 'holiday drink').replace(/Draught/g, 'Holiday Drink').replace(/🍺/g, '🎄') : t; }
+  // New Year's Eve 2026 (Ruston, Dec 31): the open bar, one night only. Every drink is free and twelve more are on the menu (NYE in beers.js,
+  // nye_time() in the database, which has the last word on the price).
+  const openBar = () => { const t = Date.now(); return t >= Date.parse(NYE.from) && t < Date.parse(NYE.to); };
+  const cost = n => openBar() ? 'Free tonight' : `🪙 ${n}`; // what n drinks cost, on a button
+  const isNye = id => String(id || '').startsWith('ny_');
   const isCocoa = id => !!(beerOf(id) || {}).top;
   // the drink shown on a button: their favorite draught, or in the season the last hot chocolate you ordered (the first one for anyone else)
   function usualOf(uid, other) { if (cosmic()) return barSeen(favOf(uid)) || (other ? 'greentini' : 'lasertini'); if (!cocoaTime()) return favOf(uid) || (other ? 'stout' : 'ipa'); const c = !other && store.get('pkm-cocoa'); return isCocoa(c) ? c : 'hc_classic'; }
   const BEER_MS = 30 * 6e4;
   // The Space Bar has 52 drinks of its own (space.js), in four kinds of glass. They are ordered at the Space Bar only, for anyone (cosmic).
-  const TAPS = BEERS.concat(SB.SPACE_DRINKS);
+  const TAPS = BEERS.concat(SB.SPACE_DRINKS, NYE_DRINKS);
   const beerOf = id => TAPS.find(b => b.id === id) || COCOAS.find(b => b.id === id); // holiday drinks: Christmas only (cocoaTime)
   // at the Space Bar a Tavern drink is seen as the martini of the same card: a Nottingham Stout (A♠) is a Laser Martini (A♦), a holiday
   // drink goes by its number. Only what this screen shows; the drink itself, and what everyone else sees, stays what was poured.
   function barSeen(id) {
-    const b = cosmic() && beerOf(id); if (!b || b.bar === 'space') return id;
+    const b = cosmic() && beerOf(id); if (!b || b.bar === 'space' || isNye(id)) return id;
     const rk = b.suit === 'X' ? ({ 1: 'A', 11: 'J', 12: 'Q' })[b.rank] || b.rank : b.rank;
     return SB.SPACE_DRINKS.find(d => d.suit === 'D' && d.rank === rk).id;
   }
   const barOf = id => (beerOf(id) || {}).bar || 'tavern';
   const barSuits = bar => bar === 'space' ? SB.SPACE_SECTIONS : BEER_SUITS;
-  const drinkIco = d => { const id = barSeen(d); return barOf(id) === 'space' ? SB.SPACE_SECTIONS.find(s => s.suit === beerOf(id).suit).icon : isCocoa(id) ? '🎄' : '🍺'; };
-  const canOrder = id => !!beerOf(id) && (barOf(id) !== 'space' || cosmic());
-  const GLASSES = { mock: [7.6, 21.6], whis: [17.9, 27], mart: [9.6, 19.4] }; // where the drink starts and ends in each glass, of 32
+  const drinkIco = d => { const id = barSeen(d); return isNye(id) ? '🥂' : barOf(id) === 'space' ? SB.SPACE_SECTIONS.find(s => s.suit === beerOf(id).suit).icon : isCocoa(id) ? '🎄' : '🍺'; };
+  const canOrder = id => !!beerOf(id) && (barOf(id) !== 'space' || cosmic()) && (!isNye(id) || openBar());
+  const GLASSES = { mock: [7.6, 21.6], whis: [17.9, 27], mart: [9.6, 19.4], flut: [6.2, 19.4] }; // where the drink starts and ends in each glass, of 32
   const cheers = () => cosmic() ? '🍸' : '🍻';
   const aBeer = n => /^[aeiou]/i.test(n || '') ? 'an' : 'a';
   const beerName = id => (beerOf(barSeen(id)) || { name: pour('draught') }).name;
@@ -5228,8 +5233,8 @@
   const beerMins = b => Math.max(1, Math.ceil((BEER_MS - (Date.now() - Date.parse(b.created_at))) / 6e4));
   function mugHtml(beer, l, h) {
     beer = barSeen(beerOf(beer) ? beer : 'ipa');
-    const sd = beerOf(beer), gl = sd && sd.bar === 'space' && SB.SPACE_SECTIONS.find(s => s.suit === sd.suit).glass, at = GLASSES[gl];
-    if (at) { // a Space Bar glass: the empty glass, the drink cut off at its level, the ice (it sinks), then the straw or olive in front
+    const sd = beerOf(beer), gl = sd && (sd.glass || (sd.bar === 'space' && SB.SPACE_SECTIONS.find(s => s.suit === sd.suit).glass)), at = GLASSES[gl];
+    if (at) { // a Space Bar or New Year's glass: the empty glass, the drink cut off at its level, the ice (it sinks), then the straw or olive in front
       const im = (n, st) => `<img src="emoji/beer/${n}.webp?v=${VER}"${st ? ` style="${st}"` : ''} alt="">`, low = (1 - l) * (at[1] - at[0]);
       return `<span class="mug gl-${gl}" style="width:${h}px;height:${h}px${sd.glow && l > 0 ? `;filter:drop-shadow(0 0 4px ${sd.glow}cc)` : ''}">${im(gl + '-back')}${l > 0 ? im('beer-' + sd.id, `clip-path:inset(${((at[0] + low) / 32 * 100).toFixed(1)}% 0 0 0)`) : ''}${gl === 'whis' ? im('whis-ice', `transform:translateY(${(low / 32 * 100).toFixed(1)}%)`) : ''}${im(gl + '-front')}</span>`;
     }
@@ -5342,7 +5347,7 @@
     if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${esc(b.name)}</b></span></div>`;
     return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true, back }) : beerMenu(canOrder(f) ? { uid: p.id, name: p.username, pick: f, usual: f } : { uid: p.id, name: p.username }))}>
       ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
-      <em>${mine ? (f ? 'Change' : 'Pick') : canOrder(f) ? (cocoaTime() ? 'Buy a drink 🪙 1' : 'Buy one 🪙 1') : '🛸 Space Bar'}</em></button>`;
+      <em>${mine ? (f ? 'Change' : 'Pick') : canOrder(f) ? `Buy ${cocoaTime() ? 'a drink' : 'one'} ${openBar() ? '· free' : '🪙 1'}` : '🛸 Space Bar'}</em></button>`;
   }
 
   // ---------- the beer menu: 52 on tap ----------
@@ -5371,19 +5376,23 @@
     const SECT = barSuits(bar), onTap = bar === 'space' ? SB.SPACE_DRINKS : BEERS;
     bm.o = o; bm.bar = bar; bm.pick = [o.pick, usual].find(x => x && barOf(x) === bar) || null;
     bm.suit = SECT[0].suit; // the menu opens at the top, on the first section
-    const sym = s => E.SUIT_SYM[s];
+    const sym = s => E.SUIT_SYM[s], nye = openBar() && !o.fav; // the open bar's own section, above the four suits. Not when picking a favorite
+    if (nye) bm.suit = 'N';
     const head = o.house ? houseHead(o.house) : o.fav ? bar === 'space' ? 'Pick your favorite. It shows on your profile and sits first on the menu.' : 'Pick thy favorite. It shows on your profile and sits first on the menu.'
-      : o.round ? `A round for you and ${esc(o.name)}: the same pour for both. 🪙 2, and the game log says who bought it.`
+      : o.round ? `A round for you and ${esc(o.name)}: the same pour for both. ${cost(2)}, and the game log says who bought it.`
       : me ? (beerHeld(o.uid).length ? 'One hand free. Pick a second pour.' : '')
-      : `A round for ${esc(o.name)}. 🪙 1, and ${barTxt('the Tavern')} sees who bought it.`;
+      : `A round for ${esc(o.name)}. ${cost(1)}, and ${barTxt('the Tavern')} sees who bought it.`;
     const tile = b => `<button class="btile${b.id === bm.pick ? ' on' : ''}" data-b="${b.id}" data-suit="${b.suit}" ${son(() => bmPick(b.id))}>
-        <span class="brank s${b.suit}">${b.rank}${sym(b.suit)}</span>${b.id === usual ? '<span class="bfav">★</span>' : ''}${mugHtml(b.id, 1, 40)}<span class="btn2">${esc(b.name)}</span></button>`;
+        ${isNye(b.id) ? '' : `<span class="brank s${b.suit}">${b.rank}${sym(b.suit)}</span>`}${b.id === usual ? '<span class="bfav">★</span>' : ''}${mugHtml(b.id, 1, 40)}<span class="btn2">${esc(b.name)}</span></button>`;
+    const party = nye ? `<div class="bmcat nyehead" data-suit="N"><b>New Year’s Eve</b><small>One night only</small></div>
+      ${NYE_ROWS.map(([g, t]) => `<p class="nyerow">${t}</p><div class="bgrid nye">${NYE_DRINKS.filter(b => b.glass === g).map(tile).join('')}</div>`).join('')}` : '';
     openSheet(`<div class="bmenu${bar === 'space' ? ' bmspace' : ''}">
-      <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Space Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
-      ${o.fav ? '' : beerWhy(their || 'ipa')}
+      <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Space Bar' : nye ? '🍺 The Tavern Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
+      ${nye ? '<p class="openbar"><b>🥂 Open bar!</b> Every drink is free until 3 AM Central.</p>' : ''}
+      ${o.fav ? '' : beerWhy(nye ? 'ny_langsyne' : their || 'ipa')}
       ${head ? `<p class="bmsub">${head}</p>` : ''}
-      <div class="bmtabs">${SECT.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
-      ${SECT.map(s => `<p class="bmcat" data-suit="${s.suit}">${esc(s.name)}</p><div class="bgrid">${onTap.filter(b => b.suit === s.suit).map(tile).join('')}</div>`).join('')}
+      <div class="bmtabs${nye ? ' five' : ''}">${nye ? `<button class="bmtab sN on" data-suit="N" ${son(() => bmSuit('N'))}><b>🥂</b>2027</button>` : ''}${SECT.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
+      ${party}${SECT.map(s => `<p class="bmcat" data-suit="${s.suit}">${esc(s.name)}</p><div class="bgrid">${onTap.filter(b => b.suit === s.suit).map(tile).join('')}</div>`).join('')}
       <div class="bmfoot"><div id="bmsel" class="bmsel"></div>
         <div class="bmbtns"><button class="btn ghost" ${son(() => (o.back || tavBack)())}>${o.back ? 'Back' : 'Not now'}</button><button id="bmgo" class="btn" ${son(bmGo)}></button></div>
         <div id="ferr" class="ferr"></div></div></div>`);
@@ -5446,7 +5455,7 @@
     if (!sel || !go) return;
     sel.innerHTML = b ? `${mugHtml(b.id, 1, 44)}<span><b>${esc(b.name)}</b><small>${esc(b.note)}</small></span>` : `<span class="muted">Tap a ${bm.bar === 'space' ? 'glass' : 'mug'} to pick it.</span>`;
     go.disabled = !b || (o.fav && b.id === favOf(o.uid));
-    go.innerHTML = o.fav ? (b && b.id === favOf(o.uid) ? '★ Your favorite' : '★ Make it my favorite') : o.house ? (o.house.tab ? `Open the tab <small>up to 🪙 ${num(o.house.tab)}</small>` : `Pour the round <small>🪙 ${num(o.house.max)}</small>`) : o.round ? 'Pour the round <small>🪙 2</small>' : 'Pour it <small>🪙 1</small>';
+    go.innerHTML = o.fav ? (b && b.id === favOf(o.uid) ? '★ Your favorite' : '★ Make it my favorite') : o.house ? (o.house.tab ? `Open the tab <small>up to 🪙 ${num(o.house.tab)}</small>` : `Pour the round <small>${cost(num(o.house.max))}</small>`) : o.round ? `Pour the round <small>${cost(2)}</small>` : `Pour it <small>${cost(1)}</small>`;
   }
   function bmGo(e) {
     const b = beerOf(bm.pick), o = bm.o; if (!b || !o) return;
@@ -5465,7 +5474,7 @@
   async function buyRound(uid, name, b, btn) {
     if (beers.buying) return;
     const f = $('#ferr'), say = m => { if (f) f.textContent = m; else toast(m); };
-    if (shop.w && shop.uid === ACCT.uid() && shop.w.coins < 2) return say('A round is 🪙 2, and you have ' + num(shop.w.coins) + '.');
+    if (shop.w && shop.uid === ACCT.uid() && shop.w.coins < 2 && !openBar()) return say('A round is 🪙 2, and you have ' + num(shop.w.coins) + '.');
     beers.buying = true; if (btn) btn.disabled = true;
     let res;
     try { res = await ACCT.buyBeer(uid, b.id); }
@@ -5493,19 +5502,19 @@
   // then the menu picks the drink. house: { max } drinks now, or { tab } the limit of a tab.
   const TAB_SIZES = [5, 10, 20];
   function houseBtn() { return `<button class="bmusual bmhouse" ${son(houseSheet)}><span class="bmhico">${cheers()}</span><span><small>For everyone</small><b>${barTxt('Buy the Tavern a round')}</b></span></button>`; }
-  function houseHead(h) { return h.tab ? `One for everyone here and whoever walks in next, for a day. Up to ${num(h.tab)} drinks, 🪙 1 as each is poured.` : `One for everyone in ${barTxt('the Tavern')} now: ${num(h.max)} drink${h.max === 1 ? '' : 's'}. 🪙 ${num(h.max)}`; }
+  function houseHead(h) { return h.tab ? `One for everyone here and whoever walks in next, for a day. Up to ${num(h.tab)} drinks, 🪙 1 as each is poured.` : `One for everyone in ${barTxt('the Tavern')} now: ${num(h.max)} drink${h.max === 1 ? '' : 's'}. ${cost(num(h.max))}`; }
   async function houseSheet() {
     openSheet(`<h3>${cheers()} ${barTxt('A round for the Tavern')}</h3><p class="muted">Counting heads…</p>`);
     const tok = sheetTok; let w;
     try { w = await ACCT.roundLook(); } catch (e) { if (tok === sheetTok) { toast(e.message); tavBack(); } return; }
     if (tok !== sheetTok) return;
     if (shop.w && shop.uid === ACCT.uid()) shop.w.coins = w.coins;
-    const t = w.tab, short = n => w.coins < n, go = house => son(() => beerMenu({ house }));
-    const now = !w.others ? barTxt('Nobody else is in the Tavern right now') : !w.pours ? 'Every hand is full right now' : `${num(w.pours)} drink${w.pours === 1 ? '' : 's'}, you included if you have a free hand · 🪙 ${num(w.pours)}${short(w.pours) ? ' · not enough coins' : ''}`;
-    openSheet(`<h3>${cheers()} ${barTxt('A round for the Tavern')}</h3><p>🪙 1 a drink. You have 🪙 ${num(w.coins)}. Pick the round, then the drink.</p>
+    const t = w.tab, free = openBar(), short = n => !free && w.coins < n, go = house => son(() => beerMenu({ house }));
+    const now = !w.others ? barTxt('Nobody else is in the Tavern right now') : !w.pours ? 'Every hand is full right now' : `${num(w.pours)} drink${w.pours === 1 ? '' : 's'}, you included if you have a free hand · ${cost(num(w.pours))}${short(w.pours) ? ' · not enough coins' : ''}`;
+    openSheet(`<h3>${cheers()} ${barTxt('A round for the Tavern')}</h3><p>${free ? 'It is an open bar tonight: the round is free.' : `🪙 1 a drink. You have 🪙 ${num(w.coins)}.`} Pick the round, then the drink.</p>
       <button class="opt" ${!w.others || !w.pours || short(w.pours) ? 'disabled' : go({ max: w.pours })}>Everyone here now<small>${now}</small></button>
       ${t ? `<p><b>Your tab is open:</b> ${esc(beerName(t.beer))}, ${num(t.poured)} of ${num(t.cap)} poured.</p><button class="opt" ${son(houseClose)}>Close my tab<small>No more drinks are poured on it</small></button>`
-        : `<p>Or open a tab: everyone here, and whoever walks in over the next day. You pay as each drink is poured.</p>
+        : free ? '' : `<p>Or open a tab: everyone here, and whoever walks in over the next day. You pay as each drink is poured.</p>
       ${TAB_SIZES.map(n => `<button class="opt" ${short(n) ? 'disabled' : go({ tab: n })}>Open a tab for ${n} drinks<small>Up to 🪙 ${n}${short(n) ? ' · not enough coins' : ''}</small></button>`).join('')}`}
       <button class="btn ghost" ${son(tavBack)}>Not now</button>`);
   }
@@ -5534,7 +5543,7 @@
     openSheet(`<div class="mugsheet"><h3>${me ? 'In your hand' + (held.length > 1 ? 's' : '') : `${esc(name)} is ${held.length > 1 ? 'double fisting' : 'having a drink'}`}</h3>
       ${held.map(b => { const m = beerMins(b); return `<div class="bmsel">${mugHtml(b.beer, beerLevel(b), 48)}<span><b>${esc(beerName(b.beer))}</b><small>About ${m} minute${m === 1 ? '' : 's'} left</small></span></div>`; }).join('')}
       <p>Just for fun. It doesn’t change the game.</p>
-      ${held.length < 2 && signedIn() ? `<button class="btn" ${son(() => beerMenu({ uid, name }))}>${me ? 'Pour another' : `Buy ${esc(name)} another`} <small>🪙 1</small></button>` : ''}
+      ${held.length < 2 && signedIn() ? `<button class="btn" ${son(() => beerMenu({ uid, name }))}>${me ? 'Pour another' : `Buy ${esc(name)} another`} <small>${cost(1)}</small></button>` : ''}
       ${me ? '' : `<button class="btn alt" ${son(() => showProfile(uid))}>See profile</button>`}
       <button class="btn ghost" ${son(closeSheet)}>Back to the game</button></div>`);
   }
@@ -5799,9 +5808,9 @@
     return { uid: id, name: (v.players && v.players[1 - app.seat] && v.players[1 - app.seat].name) || 'them' };
   }
   function barBeers() {
-    if (!signedIn()) return pour('<p class="muted">Sign in to order draughts. 🪙 1 each.</p>');
+    if (!signedIn()) return pour('<p class="muted">Sign in to order draughts. ' + (openBar() ? 'Free tonight.' : '🪙 1 each.') + '</p>');
     const me = ACCT.uid(), my = ACCT.profile.username, o = barOpp();
-    const row = (ico, label, sub, fn) => `<button class="opt barrow" ${son(fn)}><span class="bric">${ico}</span><span class="brl">${label}<small>${sub}</small></span><b class="brc">🪙 ${label.startsWith('Buy a round') ? 2 : 1}</b></button>`;
+    const row = (ico, label, sub, fn) => `<button class="opt barrow" ${son(fn)}><span class="bric">${ico}</span><span class="brl">${label}<small>${sub}</small></span><b class="brc">${openBar() ? 'Free' : `🪙 ${label.startsWith('Buy a round') ? 2 : 1}`}</b></button>`;
     return `<div class="barlist">
       ${row(mugHtml(usualOf(me), 1, 34), pour('A draught for you'), beerHeld(me).length ? 'One hand free' : 'Drains over 30 minutes', () => beerMenu({ uid: me, name: my }))}
       ${o ? row(mugHtml(usualOf(o.uid, 1), 1, 34), `Buy ${esc(o.name)} ${pour('a draught')}`, 'They see it by their name', () => beerMenu({ uid: o.uid, name: o.name }))
@@ -7262,7 +7271,7 @@
       ${chal}
       ${!mine && !p.regular && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
       ${favRow(p, son)}
-      ${signedIn() && !mine ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>${pour('🍺')} Buy ${esc(p.username)} ${pour('a draught')} <small>🪙 1</small></button>` : ''}
+      ${signedIn() && !mine ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>${pour('🍺')} Buy ${esc(p.username)} ${pour('a draught')} <small>${cost(1)}</small></button>` : ''}
       ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the old house players, played by the game itself. The Regulars have left the Tavern and take no new duels.</small></div>
       <button class="btn ghost" ${son(leave)}>${search ? 'Back to search' : 'Close'}</button>` : `
       ${pstatsHtml(p)}
