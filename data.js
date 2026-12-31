@@ -393,8 +393,7 @@
     { id: 'sb_emperor', icon: '🤴⬛', name: 'Emperor', cls: 'royal', hp: 130, retreat: 2, paper: 50.6, event: 'space', attacks: [
       { name: 'Tribute', dmg: 10, total: 8, min: 0, effect: 'benchsplash', healAll: 10, text: '10 to every opposing Player, and heals 10 on each of your Players' },
       { name: 'Death Sentence', dmg: 20, total: 22, min: 0, perFace: 20, text: 'Does 20 more for each face card attached (J, Q, K)' } ] },
-    { id: 'sb_dark_lord', icon: '😈', name: 'Dark Lord', cls: 'royal', hp: 120, retreat: 2, paper: 54.6, event: 'space', feud: { vs: 'sb_chosen_one', n: 30 },
-      ability: 'Sworn Enemy: his attacks do 30 more to the Chosen One, his son', attacks: [
+    { id: 'sb_dark_lord', icon: '😈', name: 'Dark Lord', cls: 'royal', hp: 120, retreat: 2, paper: 54.6, event: 'space', attacks: [
       { name: 'Choke Hold', dmg: 30, total: 12, min: 0, effect: 'noretreat', perHeart: 20, text: 'Does 20 more for every heart card attached to him. Target can\'t retreat next turn' },
       { name: 'Crimson Blade', dmg: 80, total: 22, min: 0, drain: 20, discard: 1, text: 'Heals him 20. Then discard 1 attached card' } ] },
     { id: 'sb_chosen_one', icon: '⚔️', name: 'Chosen One', cls: 'royal', hp: 100, retreat: 1, paper: 51.6, event: 'space', bond: { with: 'sb_prophecy', dmg: 20, armor: 20, name: 'Destiny' },
@@ -463,7 +462,7 @@
     name: 'Summer',
     players: {
       sb_emperor:          { name: 'Emperor on Vacation', short: 'Emperor', icon: '🤴⬛⛱', attacks: ['Cabana Service', 'Sandcastle Siege'] },
-      sb_dark_lord:        { name: 'Sunburned Lord', icon: '😈⛱', ability: 'Family Vacation', attacks: ['Towel Snap', 'Peeling Rage'] },
+      sb_dark_lord:        { name: 'Sunburned Lord', icon: '😈⛱', attacks: ['Towel Snap', 'Peeling Rage'] },
       sb_sand_worm:        { name: 'Giant Beach Worm', short: 'Beach Worm', icon: '🐛⛱', ability: 'SPF 1000', attacks: ['Sandcastle Trap', 'Swallow the Cooler'] },
       sb_little_green_men: { name: 'Little Green Tourists', icon: '👽⛱', ability: 'Back to the Shade', attacks: ['Splash Fight', 'Group Photo'] },
       sb_cantina_owner:    { name: 'Poolside Bartender', icon: '🍸⛱', ability: 'Happy Hour', attacks: ['Frozen Drinks', 'Cooler Toss'] },

@@ -68,7 +68,6 @@ const ABIL = {
   lone_survivor: ['When she is your last Player standing, her attacks do 20 more, and attacks do 20 less to her'],
   little_green_men: ['When an attack aimed at them would do damage, flip a coin: heads, it does none and they go to your Bench for free. You pick who steps in'],
   crime_boss: ['Every time he goes from the Arena to the Bench, he takes 40'],
-  dark_lord: ['His attacks do 30 more to Chosen One'],
   chosen_one: ['While The Prophecy is on your Bench, his attacks do 20 more, and attacks do 20 less to him'],
   wise_mentor: ["When he is knocked out, your Arena Player's attack does 30 more on your next turn"],
   rebel_princess: ["When one of your other Players is knocked out, her next attack does 30 more. This doesn't add up"],
@@ -87,7 +86,7 @@ const ACT = {
 };
 // 19 cards: one of each (no Tripwire: a hidden trap doesn't work on a table), and a second of these four
 const TWICE = ['potion', 'teleport', 'chest', 'rage'];
-const GAME = 'ff7e8a26946f';
+const GAME = '768d054a4728';
 const sp = D.PLAYERS.filter(p => p.event === 'space');
 const hash = require('crypto').createHash('sha256').update(JSON.stringify([sp.map(p => [p.id, p.hp, p.retreat, p.ability, p.attacks]), D.ACTIVITIES.map(a => [a.id, a.text]), D.SPACE_ACTS])).digest('hex').slice(0, 12);
 if (process.argv.includes('--game')) { console.log(hash); process.exit(); }
