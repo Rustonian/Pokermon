@@ -1024,7 +1024,7 @@ rules();
   { const g = set('comet', 'emperor', { on: 'KC KC' }); const err = g.hit(1); ok(!err && g.O.ko.includes(g.F.iid) && g.P.ko.includes(g.A.iid) && g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.st.pending.length === 2, T, 'Extinction Event did not take both Arena Players and splash both Benches: ' + err); }
   { const g = set('comet', 'emperor', { on: 'KC KC' }); g.F.status.mirror = true; g.hit(1); ok(!g.O.ko.length && g.P.ko.includes(g.A.iid), T, 'a Mirror Shield did not save the target from Extinction Event'); }
   { const g = set('space_parasite', 'kill_bot'); g.hit(0); ok(!g.F.status.infect, T, 'Machine Body: Kill Bot was infected'); }
-  { const g = set('lab_rat', 'emperor'); g.F.energy = K('KD 3S 9C'); does('Gnaw', g, 0, 10); ok(g.F.energy.length === 2 && !g.F.energy.some(c => c.r === '3'), T, 'Gnaw did not discard the lowest card'); }
+  { const g = set('lab_rat', 'emperor'); g.F.energy = K('KD 3S 9C'); does('Gnaw', g, 0, 20); ok(g.F.energy.length === 3, T, 'Gnaw should not discard a card'); }
   { const g = set('comet', 'emperor', { on: 'KC KC' }); g.O.ko.push(...g.O.bench); g.fb.forEach(c => { c.dmg = 80; }); g.O.bench = []; g.hit(1); ok(g.st.phase === 'over' && g.st.winner === g.p, T, 'Extinction Event on the last Player did not win the game'); }
   { const g = set('mothership', 'emperor', { on: '9C 9D' }); g.O.hand = K('5S 6S'); const n = g.P.hand.length; does('Abduction Beam (no pair double now)', g, 0, 20); ok(g.O.hand.length === 1 && g.P.hand.length === n + 1 && g.A.status.rest, T, 'Abduction Beam did not steal a card or rest'); }
   { const g = set('the_brain', 'emperor', { on: 'KC QS JD' }); does('Psychic Crush, three face cards', g, 1, 100); }
