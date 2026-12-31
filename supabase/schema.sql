@@ -2734,18 +2734,18 @@ create or replace function public.nye_drinks() returns jsonb
 language sql immutable set search_path = public
 as $$
   select '{
-    "ny_langsyne": "Bubbly Lang Syne",
-    "ny_cork": "Dragon’s Cork Popper",
-    "ny_rose": "Ten Nine Eight Rosé",
-    "ny_balldrop": "Ball Drop Martini",
-    "ny_blacktie": "Black Tie Goblin",
-    "ny_fathertime": "Father Time’s Dirty Martini",
-    "ny_oldyear": "Old Year Fashioned",
-    "ny_resolution": "Resolution on the Rocks",
-    "ny_ember": "Yule Log’s Last Ember",
-    "ny_firework": "Firework Potion",
-    "ny_mead": "New Year, New Mead",
-    "ny_kiss": "Midnight Kiss"
+    "ny_grendel": "Grendel’s Bubbly",
+    "ny_royal": "Royal Fizz",
+    "ny_peasant": "Peasant’s Prosecco",
+    "ny_witching": "Witching Hour Martini",
+    "ny_appletini": "Poison Appletini",
+    "ny_slipper": "Glass Slipper",
+    "ny_smokedorc": "Smoked Orc Bourbon",
+    "ny_minotaur": "Maple Minotaur",
+    "ny_nightcap": "Father Time’s Nightcap",
+    "ny_idiot": "Village Idiot Punch",
+    "ny_glitter": "Goblin Glitter Bomb",
+    "ny_colada": "Zombie Cat Colada"
   }'::jsonb
 $$;
 grant execute on function public.nye_drinks() to anon, authenticated;

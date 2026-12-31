@@ -89,19 +89,19 @@
   const NYE = { from: '2027-01-01T00:00:00Z', to: '2027-01-01T09:00:00Z' };
   const NYE_ROWS = [['flut', 'Champagne'], ['mart', 'Martinis'], ['whis', 'Whiskey, in a short glass'], ['mock', 'Party cocktails']];
   const N = (glass, id, name, note, pal, glow) => Object.assign({ id: 'ny_' + id, name, note, suit: 'N', rank: '', glass, pal: pal.split(' ').map(c => '#' + c) }, glow ? { glow: '#' + glow } : {});
-  const NYE_DRINKS = [
-    N('flut', 'langsyne', 'Bubbly Lang Syne', 'Should old acquaintance buy the next one', 'b8860b e6b422 f7d765 fff6c8', 'f7d765'),
-    N('flut', 'cork', 'Dragon’s Cork Popper', 'Stand well back when she opens', '8a1408 d8341a ff7a45 ffd9b0', 'ff7a45'),
-    N('flut', 'rose', 'Ten Nine Eight Rosé', 'Best finished before one', 'b03a62 e8729a ffabc4 ffe6ee', 'ffabc4'),
-    N('mart', 'balldrop', 'Ball Drop Martini', 'Lands at midnight. Mind thy head', '3a4488 7486d8 aebcff f2f5ff', 'c4d0ff'),
-    N('mart', 'blacktie', 'Black Tie Goblin', 'He rented the suit. He is keeping it', '0c140a 1e3416 3f6a2c a4d680', '7fc25a'),
-    N('mart', 'fathertime', 'Father Time’s Dirty Martini', 'The olives are older than thee', '55582c 8e9250 c4c88e f0f2d2'),
-    N('whis', 'oldyear', 'Old Year Fashioned', 'One last look back at 2026', '5a2206 a04c0e e08a2c ffd38a'),
-    N('whis', 'resolution', 'Resolution on the Rocks', 'Broken by morning', '4a1404 86300a c8601c f6b46a'),
-    N('whis', 'ember', 'Yule Log’s Last Ember', 'Smoky, warm and nearly out', '3a0604 8a1a08 e0481a ffb45a', 'ff6a2a'),
-    N('mock', 'firework', 'Firework Potion', 'Light the straw and run', '3a0a8a 7a2af0 d45cff ffd0ff', 'd45cff'),
-    N('mock', 'mead', 'New Year, New Mead', 'Same old thee', 'b06a04 eea41a ffd050 fff2b8', 'ffd050'),
-    N('mock', 'kiss', 'Midnight Kiss', 'Frog or prince, no refunds', '9a0a3a ea2a68 ff7aa4 ffd4e2', 'ff7aa4'),
+  const NYE_DRINKS = [ // Ruston's own picks, Dec 31, 4:05pm
+    N('flut', 'grendel', 'Grendel’s Bubbly', 'He crashed the party for this', '2a6a1c 5fae34 a6e05c ecffc8', 'a6e05c'),
+    N('flut', 'royal', 'Royal Fizz', 'The Good King’s private stock', '5a2090 8a48d0 c08cf4 f0deff', 'c08cf4'),
+    N('flut', 'peasant', 'Peasant’s Prosecco', 'Tastes rich, costs nothing', 'b8860b e6b422 f7d765 fff6c8', 'f7d765'),
+    N('mart', 'witching', 'Witching Hour Martini', 'Stirred by broomstick', '1c0a3a 4a1f8a 8a4fe0 dcc4ff', '9a5cf0'),
+    N('mart', 'appletini', 'Poison Appletini', 'The fairest pour of all', '2c6a08 62b414 a8ec3c ecffb8', 'a8ec3c'),
+    N('mart', 'slipper', 'Glass Slipper', 'Drink it before it stops fitting', '2a5aa8 5a9ae8 9accff eef8ff', 'b4dcff'),
+    N('whis', 'smokedorc', 'Smoked Orc Bourbon', 'He insisted on the smoke', '3a1404 7a300a bc5c1c f0a860'),
+    N('whis', 'minotaur', 'Maple Minotaur', 'Sweet, until you’re lost', '6a2a02 b8580c ee9a34 ffdc98'),
+    N('whis', 'nightcap', 'Father Time’s Nightcap', 'He’s had a long year', '240a04 4e180a 8a3418 d08058'),
+    N('mock', 'idiot', 'Village Idiot Punch', 'Nobody knows what’s in it', '9a1408 e83a1c ff7e4a ffd8b8', 'ff7e4a'),
+    N('mock', 'glitter', 'Goblin Glitter Bomb', 'You’ll never get it all off', '1a7a2a 34cc4c 86f48a e2ffdc', '86f48a'),
+    N('mock', 'colada', 'Zombie Cat Colada', 'Back for a tenth life', 'c8a850 f0dc98 fff2c8 ffffff', 'fff0b8'),
   ];
 
   const data = { BEERS, BEER_SUITS, COCOAS, NYE, NYE_ROWS, NYE_DRINKS };
