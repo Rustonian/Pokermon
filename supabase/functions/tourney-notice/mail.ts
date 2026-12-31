@@ -11,7 +11,17 @@ type Parts = { subject: string; head: string; lines: string[]; button: string; l
 function parts(d: Due, site: string): Parts {
   const x = d.data, me = String(x.name || 'duelist'), title = String(x.title || 'the tournament'), foe = x.foe ? String(x.foe) : 'thy foe';
   const page = site + '?tourney=' + encodeURIComponent(String(x.slug || '')), game = x.game ? site + '?game=' + x.game : page;
-  const end = hourText(Number(x.close) || 22), how = `${MODE[String(x.teams)] || 'Classic'}, ${x.deck === 'space' ? 'the Sci-fi deck, ' : x.deck === 'motley' ? 'the Motley Deck, ' : ''}${x.format === 'single' ? 'single' : 'double'} elimination`;
+  const end = x.until ? String(x.until) : hourText(Number(x.close) || 22), from = String(x.from || '8 PM'), how = `${MODE[String(x.teams)] || 'Classic'}, ${x.deck === 'space' ? 'the Sci-fi deck, ' : x.deck === 'motley' ? 'the Motley Deck, ' : ''}${x.format === 'single' ? 'single' : 'double'} elimination`;
+  // a one-night tournament (section 64 of schema.sql): a round an hour, so its call and its match notice have their own words
+  if (x.hourly && d.kind === 'invite') return {
+    subject: `Tonight at ${from} Central: ${title}`, head: `One night only, ${me}`,
+    lines: [`${title} starts tonight at ${from} Central. ${MODE[String(x.teams)] || 'Classic'}, a round an hour, and done by midnight. Lose once and thou playest on for third place.`,
+      `Up to 8 play, and it is free. Join before ${from}.`],
+    button: 'Join the tournament', link: page, title: `${title}, tonight at ${from} ⚔️`, body: 'A round an hour, done by midnight. Up to 8 play. What say ye?' };
+  if (x.hourly && d.kind === 'match') return {
+    subject: `Thy match is open: thee against ${foe}`, head: `To battle, ${me}!`,
+    lines: [`${title}: thy match against ${foe} is open now.`, `Make a move in the first 15 minutes, or forfeit. At ${end} Central an unfinished match is decided: if the game is waiting on thee, thou losest. Otherwise the duelist with less time on the clock wins.`],
+    button: 'To battle!', link: game, title: 'Thy match is open ⚔️', body: `${title}: thee against ${foe}. Move within 15 minutes. It ends at ${end}.` };
   switch (d.kind) {
     case 'invite': return {
       subject: `${x.host} invites thee to ${title}`, head: `A summons, ${me}`,

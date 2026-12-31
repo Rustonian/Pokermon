@@ -728,6 +728,11 @@ console.log(`  Version numbers agree: ${v}`);
   for (const b of B.COCOAS) { ok(cdb[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${cdb[b.id]}`);
     for (const f of ['beer-' + b.id, 'top-' + b.top]) ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', f + '.svg')), 'beers', `emoji/beer/${f}.svg is missing: run python3 tools/make-beers.py`); }
   const S = D.SEASON.xmas;
+  { const nm = sql.match(/function public\.nye_drinks\(\)[\s\S]*?select '(\{[\s\S]*?\})'::jsonb/), ndb = nm ? JSON.parse(nm[1].replace(/''/g, "'")) : {};
+    ok(B.NYE_DRINKS.length === 12 && Object.keys(ndb).length === 12 && B.NYE_ROWS.every(([g]) => B.NYE_DRINKS.filter(b => b.glass === g).length === 3), 'beers', "New Year's Eve is not three drinks in each of four glasses");
+    for (const b of B.NYE_DRINKS) { ok(ndb[b.id] === b.name, 'beers', `${b.id}: beers.js says ${b.name}, schema.sql says ${ndb[b.id]}`);
+      ok(fs.existsSync(path.join(ROOT, 'emoji', 'beer', 'beer-' + b.id + '.svg')), 'beers', `emoji/beer/beer-${b.id}.svg is missing: run python3 tools/make-space-drinks.py`); }
+    ok(sql.includes(`p_at >= '${B.NYE.from}'::timestamptz and p_at < '${B.NYE.to}'::timestamptz`), 'beers', 'nye_time() in schema.sql has different hours from NYE in beers.js'); }
   ok([2027, 2028, 2032].every(y => E.season(Date.UTC(y, 11, 5, 12)) === 'xmas' && E.season(Date.UTC(y, 11, 25, 12)) === 'xmas' && !E.season(Date.UTC(y, 11, 4, 12)) && !E.season(Date.UTC(y, 11, 26, 12))), 'beers', 'Christmas does not come back every year');
   ok(sql.includes(`'MMDD') between '${S.from}' and '${S.to}'`), 'beers', 'cocoa_time() in schema.sql has different days from SEASON in data.js');
   console.log(`  On tap: ${B.BEERS.length} beers and ${B.COCOAS.length} holiday drinks, matching the database lists`);

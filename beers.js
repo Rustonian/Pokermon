@@ -83,7 +83,28 @@
     {"id": "hc_mimosa", "name": "Cranberry Mimosa", "note": "It is brunch somewhere in the North Pole", "suit": "X", "rank": "12", "pal": ["#8a0c22", "#cc2a3e", "#f26a5c", "#ffd0b0"], "top": "cranberry"},
   ];
 
-  const data = { BEERS, BEER_SUITS, COCOAS };
+  // New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 5 PM to 3 AM Central (6 PM until Ruston moved it up, Dec 31, 4:43pm): every drink in the house is free, and these
+  // twelve sit above the four suits, three to a glass. `glass`: flut, mart, whis or mock (tools/make-space-drinks.py paints them).
+  // The same names and hours are in nye_drinks() and nye_time() in supabase/schema.sql (tests/run.js checks they match).
+  const NYE = { from: '2026-12-31T23:00:00Z', to: '2027-01-01T09:00:00Z' };
+  const NYE_ROWS = [['flut', 'Champagne'], ['mart', 'Martinis'], ['whis', 'Whiskey, in a short glass'], ['mock', 'Party cocktails']];
+  const N = (glass, id, name, note, pal, glow) => Object.assign({ id: 'ny_' + id, name, note, suit: 'N', rank: '', glass, pal: pal.split(' ').map(c => '#' + c) }, glow ? { glow: '#' + glow } : {});
+  const NYE_DRINKS = [ // Ruston's own picks, Dec 31, 4:05pm
+    N('flut', 'grendel', 'Grendel’s Bubbly', 'He crashed the party for this', '2a6a1c 5fae34 a6e05c ecffc8', 'a6e05c'),
+    N('flut', 'royal', 'Royal Fizz', 'The Good King’s private stock', '5a2090 8a48d0 c08cf4 f0deff', 'c08cf4'),
+    N('flut', 'peasant', 'Peasant’s Prosecco', 'Tastes rich, costs nothing', 'b8860b e6b422 f7d765 fff6c8', 'f7d765'),
+    N('mart', 'witching', 'Witching Hour Martini', 'Stirred by broomstick', '1c0a3a 4a1f8a 8a4fe0 dcc4ff', '9a5cf0'),
+    N('mart', 'appletini', 'Poison Appletini', 'The fairest pour of all', '2c6a08 62b414 a8ec3c ecffb8', 'a8ec3c'),
+    N('mart', 'slipper', 'Glass Slipper', 'Drink it before it stops fitting', '2a5aa8 5a9ae8 9accff eef8ff', 'b4dcff'),
+    N('whis', 'smokedorc', 'Smoked Orc Bourbon', 'He insisted on the smoke', '3a1404 7a300a bc5c1c f0a860'),
+    N('whis', 'minotaur', 'Maple Minotaur', 'Sweet, until you’re lost', '6a2a02 b8580c ee9a34 ffdc98'),
+    N('whis', 'nightcap', 'Father Time’s Nightcap', 'He’s had a long year', '240a04 4e180a 8a3418 d08058'),
+    N('mock', 'idiot', 'Village Idiot Punch', 'Nobody knows what’s in it', '9a1408 e83a1c ff7e4a ffd8b8', 'ff7e4a'),
+    N('mock', 'glitter', 'Goblin Glitter Bomb', 'You’ll never get it all off', '1a7a2a 34cc4c 86f48a e2ffdc', '86f48a'),
+    N('mock', 'colada', 'Zombie Cat Colada', 'Back for a tenth life', 'c8a850 f0dc98 fff2c8 ffffff', 'fff0b8'),
+  ];
+
+  const data = { BEERS, BEER_SUITS, COCOAS, NYE, NYE_ROWS, NYE_DRINKS };
   if (typeof module !== 'undefined' && module.exports) module.exports = data;
   else root.MOTLEY_BEERS = data;
 })(typeof window !== 'undefined' ? window : globalThis);
