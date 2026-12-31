@@ -50,11 +50,6 @@ html.land body { overflow-x: clip; }
 .lbox { display: block; width: 100%; height: auto; }
 .lshop { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .lshop article { background: #00000040; border: 1px solid #ffffff24; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; } .lshop article > div { padding: 22px 26px 26px; display: flex; flex-direction: column; align-items: flex-start; flex: 1; } .lshop h3 { font-size: 28px; } .lshop p { margin: 8px 0 18px; } .lshop .cta { margin-top: auto; }
-.lsets { list-style: none; margin: 24px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; background: var(--paper); color: var(--brown); border-radius: 20px; }
-.lsets li { display: flex; gap: 16px; padding: 22px 24px; } .lsets li + li { border-left: 1px solid #1d171226; } .lsets b { font: 900 34px/1 var(--display); color: #8f1a26; } .lsets h3 { font-size: 19px; } .lsets p { font-size: 15px; line-height: 1.4; margin-top: 4px; }
-.lplus { margin-top: 12px !important; font-size: 15px; color: #f4d9d4; }
-.lsoon { margin-top: 44px; } .lsoon ul { list-style: none; margin: 18px 0 24px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; } .lsoon .lbox { border-radius: 14px; margin-bottom: 12px; }
-.lsoon li button { display: block; width: 100%; padding: 0; background: none; border: 0; text-align: left; } .lsoon li b, .lsoon li span { display: block; } .lsoon li b { font-size: 17px; line-height: 1.3; } .lsoon li span { font-size: 15px; color: var(--gold); text-decoration: underline; text-underline-offset: 3px; margin-top: 2px; }
 .lform { margin-top: 24px; background: #0000003d; border: 1px solid #f2c14e80; border-radius: 14px; padding: 18px; } .lform label { display: block; margin-bottom: 12px; }
 .lrow { display: flex; gap: 10px; flex-wrap: wrap; } .lrow input { flex: 1 1 200px; min-width: 0; background: var(--paper); color: var(--brown); border-color: #0000; min-height: 50px; } .lrow input::placeholder { color: #76695a; }
 .lnote { font-size: 14px; color: var(--soft); } .lform .lnote { margin-top: 10px; color: #f4d9d4; } .lnote a { color: inherit; }
@@ -77,16 +72,15 @@ html.land body { overflow-x: clip; }
   .lway { flex-direction: row; } .lpic { width: 118px; height: auto; min-height: 176px; flex: none; } .lgame { width: 104px; top: 14px; border-width: 4px; border-radius: 14px; }
   .ltable span { width: 74px; left: 8px; } .ltable span:first-child { display: none; } .ltable .under { width: 64px; left: -22px; top: 6px; }
   .lwords { padding: 14px 16px 16px; min-width: 0; } .lwords p { font-size: 16px; line-height: 1.4; margin: 4px 0 12px; } .lway h3 { font-size: 22px; } .lway .cta { width: 100%; padding: 10px; min-height: 46px; }
-  .lphone { gap: 28px; } .lshop article > div { padding: 18px 20px 22px; } .lsoon ul { grid-template-columns: 1fr 1fr; gap: 20px 12px; } .lsets { grid-template-columns: minmax(0, 1fr); } .lsets li { padding: 16px 18px; } .lsets li + li { border-left: 0; border-top: 1px solid #1d171226; } .ldecks .cta { width: 100%; }
+  .lphone { gap: 28px; } .lshop article > div { padding: 18px 20px 22px; } .ldecks .cta { width: 100%; }
   .lhow { display: block; padding: 0; background: none; border: 0; } .lhow .lnote { margin-top: 14px; } .lhow .lkbox { background: var(--deep); }
 }
 @media (max-width: 400px) { .lbtns .cta { flex: 1 1 100%; } }
 @media (min-width: 861px) and (max-width: 1100px) { .lhow { flex-direction: column; } }
 
-/* picking a set, and a coming deck's cards, inside the game's own sheet */
+/* picking a set, inside the game's own sheet */
 .lorder .lbox { border-radius: 12px; margin: 12px 0 4px; max-height: 190px; object-fit: cover; }
 .lorder fieldset { border: 0; padding: 0; margin: 12px 0; display: grid; gap: 8px; } .lorder legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 .lorder label { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 12px; cursor: pointer; } .lorder label:has(:checked) { border-color: var(--gold); background: var(--bg2); }
 .lorder label input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--gold); } .lorder label span { flex: 1; } .lorder label b, .lorder label small { display: block; } .lorder label small { color: var(--dim); font-size: 13px; margin-top: 2px; } .lorder label strong { font-size: 19px; }
-.lpeek > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 6px; } .lpeek .lc { display: block; width: 100%; height: auto; border-radius: 4.6%/3.3%; box-shadow: 0 8px 20px #0007; }
-@media (max-width: 560px) { .lorder .lbox { max-height: 110px; object-position: 50% 58%; } .lpeek > div { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding-bottom: 14px; } .lpeek .lc { width: 68%; flex: none; scroll-snap-align: center; } }
+@media (max-width: 560px) { .lorder .lbox { max-height: 110px; object-position: 50% 58%; } }

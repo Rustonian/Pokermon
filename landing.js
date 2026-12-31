@@ -16,19 +16,13 @@
   var PREVIEW = /^(tarpit\.motley52\.com|localhost)$|motley52-tarpit\.netlify\.app$/.test(location.hostname);
   var SETS = [
     { id: 'deck', name: 'Just the deck', price: 19, line: 'Bring your own playing cards and track damage on paper.' },
-    { id: 'counters', name: 'Deck and damage counters', price: 24, line: 'Add a pack of playing cards and you’re set.' },
+    { id: 'counters', name: 'Deck and damage counters', price: 24, line: 'Bring your own playing cards and you’re ready for battle.' },
     { id: 'full', name: 'The full set', price: 29, line: 'Deck, damage counters and 52 playing cards. Open it and play.' },
   ];
   var DECKS = [
     { id: 'classic', name: 'The Classic deck', buy: { deck: '', counters: '', full: '' } },
     { id: 'scifi', name: 'The Sci-fi deck', buy: { deck: '', counters: '', full: '' } },
-    { id: 'next', name: 'The next deck' },
   ];
-  // three sample cards for each deck that is coming: pictures in landing/, made up for this page, not final cards
-  var SOON = [['suburbia', 'Suburbia', [['hoa-president', 'HOA President'], ['grill-dad', 'Grill Dad'], ['trash-raccoon', 'Trash Raccoon']]],
-    ['texas', 'Small Town Texas', [['church-lady', 'Church Lady'], ['pitmaster', 'Pitmaster'], ['rattlesnake', 'Rattlesnake']]],
-    ['haunted', 'Haunted House', [['closet-skeleton', 'Closet Skeleton'], ['the-butler', 'The Butler'], ['creepy-doll', 'Creepy Doll']]],
-    ['office', 'Office Life', [['the-printer', 'The Printer'], ['the-boss', 'The Boss'], ['coffee-machine', 'Coffee Machine']]]];
   var V = ((document.currentScript && document.currentScript.src || '').match(/[?&]v=(\d+)/) || [])[1] || '1';
   var root = null, api = null, seenDecks = false;
   var img = function (n, alt, c, w) { return '<img class="' + (c || 'lc') + '" src="/landing/' + n + '.webp?v=' + V + '" alt="' + (alt || '') + '" width="' + (w || 560) + '" height="' + Math.round((w || 560) * 1.4) + '" draggable="false">'; };
@@ -47,7 +41,7 @@
   function html(a) {
     var online = '<button class="cta gold" data-l="' + (a.phone ? 'phone' : 'play') + '">Play online</button>';
     var cards = '<button class="cta line" data-l="decks">Play with real cards</button>';
-    // product pictures: box-<deck>.webp. Swap in a real photo by saving it over that file (1200 x 900 for the two on sale, 640 x 760 for the rest).
+    // product pictures: box-<deck>.webp. Swap in a real photo by saving it over that file (1200 x 900).
     var shot = function (n, alt, w, h) { return '<img class="lbox" src="/landing/box-' + n + '.webp?v=' + V + '" alt="' + alt + '" width="' + w + '" height="' + h + '" loading="lazy">'; };
     var item = function (id, line) { var d = deck(id); return '<article>' + shot(id, d.name + ' of Motley52 cards', 1200, 900) + '<div><h3>' + d.name + '</h3><p>' + line + '</p>' + deckBtn(id) + '</div></article>'; };
     return '<div class="land">'
@@ -69,9 +63,7 @@
       + '<section class="ldecks" id="land-decks"><div class="lintro"><h2>Play with real cards</h2><p>One deck is enough for two players. Just add a pack of playing cards.</p></div>'
       + '<div class="lshop">' + item('classic', 'Orcs, wizards, a dragon and one Village Idiot. 36 characters and 19 Activity cards.')
       + item('scifi', 'Little green men, a space cowboy and a kaiju. 36 characters, and it unlocks the deck online.') + '</div>'
-      + '<ul class="lsets">' + SETS.map(function (x) { return '<li><b>$' + x.price + '</b><div><h3>' + x.name + '</h3><p>' + x.line + '</p></div></li>'; }).join('') + '</ul><p class="lplus">Same prices for either deck, plus shipping.</p>'
-      + '<div class="lsoon"><h3>Coming soon</h3><ul>' + SOON.map(function (d, i) { return '<li><button data-l="peek" data-d="' + i + '">' + shot(d[0], d[1] + ' deck, with its ' + d[2][0][1] + ' card in front', 640, 760) + '<b>' + d[1] + '</b><span>See 3 cards</span></button></li>'; }).join('') + '</ul>'
-      + '<button class="cta line" data-l="want" data-d="next">Tell me when the next one’s out</button></div>' + listForm() + '</section>'
+      + listForm() + '</section>'
 
       + '<section class="lphone" id="land-phone"><div class="lcopy"><h2>' + (a.phone ? 'Play online' : 'Play on your phone') + '</h2><p>' + (a.phone ? 'Motley52 runs from your home screen. Add it once, then tap to play.' : 'Save Motley52 to your home screen and it opens like any app. No app store needed.') + '</p></div>'
       + '<div class="lhow">' + how(a) + '</div></section>'
@@ -92,10 +84,6 @@
       var url = d.buy[pick().id];
       if (url) location.href = url; else el.querySelector('[role=status]').innerHTML = '<b>This is the Tarpit, so nothing was ordered.</b> On the live site, this step opens the real checkout.';
     });
-  }
-  function peek(i) {
-    var d = SOON[i], el = api.sheet('<div class="lpeek"><h3>' + d[1] + '</h3><p class="muted">Coming soon. These are early cards and may change.</p><div>' + d[2].map(function (c) { return img(c[0], c[1] + ' card', 'lc', 480); }).join('') + '</div><button class="btn" data-next>Tell me when it’s out</button><button class="btn ghost" data-shut>Close</button></div>');
-    el.querySelector('.lpeek').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; api.shut(); if (b.dataset.next != null) want('next'); });
   }
   function how(a) {
     if (a.phone) return a.how + '<p class="lnote">Already added it? Open Motley52 from your home screen.</p>';
@@ -119,7 +107,7 @@
     var b = e.target.closest('[data-l]'); if (!b) return;
     var k = b.dataset.l;
     if (k === 'play') api.play(); else if (k === 'sign') api.sign(); else if (k === 'video') api.video(); else if (k === 'install') api.install();
-    else if (k === 'order') order(b.dataset.d); else if (k === 'peek') peek(+b.dataset.d); else if (k === 'want') want(b.dataset.d); else go(k);
+    else if (k === 'order') order(b.dataset.d); else if (k === 'want') want(b.dataset.d); else go(k);
   }
   function submit(e) {
     var f = e.target.closest('.lform'); if (!f) return; e.preventDefault();
