@@ -138,7 +138,7 @@
   function curDeck() { return deckOnce === 'motley' ? (hasMotley() ? 'motley' : 'classic') : hasDeck() && deckOnce || 'classic'; }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Sci-fi deck' : g && g.deck === 'motley' ? ' · 🎭 Motley Deck' : '';
   // ---------- the Motley Deck ----------
-  // Classic and every card players minted (no Sci-fi: that deck is earned). The minted ones are in the database, so they are fetched
+  // On its way to being made by players only: every minted card has taken the place of the Classic Player most like it (motleySwaps in engine.js; no Sci-fi). The minted ones are in the database, so they are fetched
   // before a game is dealt from it. The game then carries its own copies (st.cards), and nothing is fetched while it is played.
   // You can deal it once a card of yours is in it (hasMotley); hidden until minting opens (the feature card_minting).
   const motley = { cards: null, at: 0 };
@@ -157,7 +157,7 @@
     if (!signedIn() || !deckOut()) return '';
     const cur = curDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { deckOnce = k; again(); })}>${l}<small>${sub}</small></button>`;
     return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${hasDeck() ? b('space', '🛸 Sci-fi deck', 'Space Players')
-      : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : `Play ${spaceGoal()} ranked games`}</small></button>`}${!mintOk() ? '' : hasMotley() ? b('motley', '🎭 Motley Deck', 'Classic + minted') : `<button class="opt" ${son(() => showMotley(again))}>🔒 Motley Deck<small>Mint a card</small></button>`}</div>`;
+      : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : `Play ${spaceGoal()} ranked games`}</small></button>`}${!mintOk() ? '' : hasMotley() ? b('motley', '🎭 Motley Deck', 'Made by players') : `<button class="opt" ${son(() => showMotley(again))}>🔒 Motley Deck<small>Mint a card</small></button>`}</div>`;
   }
   // the Sci-fi deck: what it is, how to play it, and how close you are to earning it
   function showDeck(back) {
@@ -180,10 +180,19 @@
     if (k === 'motley') return showMotley();
     openSheet(`<div class="detail"><h3>${holiday() ? '🎄 The Christmas deck' : 'The Classic Tavern deck'}</h3>${rosterHtml(false, false)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
+  // how far the deck is from being all player made, and who replaced whom, the newest first
+  function motleyProgress() {
+    const l = motley.cards; if (!l && !signedIn()) return ''; if (!l) return `<p class="muted" role="status">${motley.err ? esc(motley.err) : 'Counting the cards…'}</p>`;
+    const sw = E.motleySwaps(l), size = E.REGULAR.length, n = Object.values(sw).filter(Boolean).length, left = size - n;
+    const rows = l.filter(d => sw[d.id]).reverse().map(d => { const o = E.BY_ID[sw[d.id]]; return `<div class="mswap"><span><i>${d.icon}</i><b>${esc(d.name)}</b></span><small>replaced ${o.icon} ${esc(o.name)}</small></div>`; }).join('');
+    return `<div class="mprog"><b>${left ? `${n} of ${size} cards made by players` : 'Every card is made by players!'}</b><div class="mbar"><i style="width:${Math.round(n / size * 100)}%"></i></div>${left ? `<small>${left} Classic Player${left === 1 ? ' is' : 's are'} still filling in.</small>` : ''}</div>${rows ? `<details class="mswaps"><summary>Who replaced whom</summary>${rows}</details>` : ''}`;
+  }
   function showMotley(back) { // what the Motley Deck is, from the shelf on the You page or a deck picker
     back = typeof back === 'function' ? back : null; const own = hasMotley();
-    openSheet(`<div class="deckshow"><h3>${own ? '🎭' : '🔒'} The Motley Deck</h3>${own ? '' : '<p><b>Mint a card to unlock it.</b> It is yours once your card is approved.</p>'}<p>Every Classic Player, and every card that players have minted. It grows each time somebody mints one.</p>
-      <p>Each game deals from 36 of them, picked at random. In Pick 3 and Pick 5 you can also choose any card you minted yourself.</p><p>${own ? 'Deal it when you challenge someone or throw down a gauntlet.' : 'You can still play it before that: anyone who has it can challenge you with it.'}</p>
+    if (!motleyFresh() && signedIn()) { motley.err = ''; loadMotley().catch(e => { motley.err = e.message; }).then(() => { const el = sheetOpen() && $('#sheet .mprogbox'); if (el) el.innerHTML = motleyProgress(); }); }
+    openSheet(`<div class="deckshow"><h3>${own ? '🎭' : '🔒'} The Motley Deck</h3>${own ? '' : '<p><b>Mint a card to unlock it.</b> It is yours once your card is approved.</p>'}<p>The deck made by its players. Each newly minted card takes the place of a similar Classic Player, until every card in it was made by a player.</p>
+      <div class="mprogbox">${motleyProgress()}</div>
+      <p>In Pick 3 and Pick 5 you can always choose a card you minted yourself.</p><p>${own ? 'Deal it when you challenge someone or throw down a gauntlet.' : 'You can still play it before that: anyone who has it can challenge you with it.'}</p>
       ${own ? `<button class="btn" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>Practice against the computer</button>` : app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Go to the Mint</button>`}
       <button class="btn alt" ${son(() => { closeSheet(); app.libDeck = 'minted'; setLibrary('characters'); })}>See the minted cards</button><button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
   }
@@ -2321,7 +2330,7 @@
     const t = tour.data, me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me), host = !!me && t.host === me, n = t.entries.length;
     const rules = `<div class="box trules">
       <p><b>${esc(hHow(t))}.</b> ${t.format === 'single' ? 'Lose once and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the losers bracket. Lose twice and you are out.'}</p>
-      ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: Classic and the cards players have minted.</p>' : ''}
+      ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: the cards players have minted, with Classic Players filling in until there are enough.</p>' : ''}
       <p><b>One match a day, ${tourHours(t)}.</b> At ${hourText(t.close_hour || 22)} an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
       <p><b>4 to 32 players.</b> The bracket is drawn at midnight before the first day. Seeds follow the leaderboard, and top seeds get first-round byes.</p>
       ${hPrizes(t)}
@@ -5836,7 +5845,7 @@
     if (ranks) loadCardRanks();
     const list = ranks ? `<div class="rgroups">${sortHtml(byRank ? 'rank' : 'class')}${groups.join('')}</div>` : groups.join('');
     if (space) return `${summer ? sumIntro() : ''}${spaceRulesHtml(deck.length)}${list}`;
-    if (mot) return `<p>🎭 <b>The Motley Deck</b> is every card there is. This game was dealt from these ${deck.length}, drawn from all of them.</p>${groups.join('')}`;
+    if (mot) return `<p>🎭 <b>The Motley Deck</b> is made by players, with Classic Players filling in until there are enough. This game was dealt from these ${deck.length}.</p>${groups.join('')}`;
     return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, and you choose your own in a Pick 3 or Pick 5 game.</p>
       ${list}`;
   }
@@ -6946,19 +6955,24 @@
     draw(); const tok = sheetTok; ACCT.mintBudget().then(x => { b = x; }, e => { err = e.message; }).then(() => { if (sheetOpen() && sheetTok === tok) draw(); });
   }
   // cards, HP and damage of each class. pick: the class being given, which then counts this card too
-  function totalsHtml(t, pick, d) {
-    const add = d ? { hp: d.hp, dmg: d.attacks.reduce((n, a) => n + a.dmg, 0) } : null;
-    return `<table class="mtot"><tr><th></th><th>Cards</th><th>HP</th><th>Damage</th></tr>${['magic', 'brute', 'cunning', 'royal'].map(k => { const x = t[k], me = add && k === pick;
-      return `<tr class="${me ? 'on' : ''}"><td>${suitSym(k)} ${CL(k).name}</td><td>${num(x.n + (me ? 1 : 0))}</td><td>${num(x.hp + (me ? add.hp : 0))}</td><td>${num(x.dmg + (me ? add.dmg : 0))}</td></tr>`; }).join('')}</table>`;
+  // the Motley Deck by class, with how many of its cards players made. pick: the class of the card being looked at, which `t` counts already
+  function totalsHtml(t, pick) {
+    return `<table class="mtot"><tr><th></th><th>Minted</th><th>HP</th><th>Damage</th></tr>${['magic', 'brute', 'cunning', 'royal'].map(k => { const x = t[k], me = k === pick;
+      return `<tr class="${me ? 'on' : ''}"><td>${suitSym(k)} ${CL(k).name}</td><td>${num(x.made)}${x.made < E.MOTLEY_CLS ? ` of ${E.MOTLEY_CLS}` : ''}</td><td>${num(x.hp)}</td><td>${num(x.dmg)}</td></tr>`; }).join('')}</table>`;
   }
   const SAYNO = ['Pick a different name.', 'Tone the big attack down a little.', 'Too close to a card we already have.', 'Give it something of its own.'];
   function showReviewCard(r) {
     const d = r.draft, inDeck = r.status === 'approved', closed = r.status === 'returned' || r.status === 'rejected';
-    const others = ((rev.q && rev.q.cards) || []).filter(c => !r.def || c.id !== r.def.id), tot = MT.totals(others), best = MT.suggestClass(d, tot);
+    const others = ((rev.q && rev.q.cards) || []).filter(c => !r.def || c.id !== r.def.id), best = MT.suggestClass(d, MT.totals(others));
     let cls = r.def ? r.def.cls : best, costs = r.def ? r.def.attacks.map(a => [a.total, a.min]) : MT.suggestCosts(d, cls), test = null, run = 0, busy = false, err = '', note = '', saying = null;
     let own = r.def ? !!picMarks(r) && r.def.icon.endsWith(picMarks(r)) : picFit(r), redo = null; // own: the card gets the icon maker's picture. redo: the words for another one, while they are typed
     const sound = MT.sound(d) && !!MT.iconOf(d);
     const made = id => MT.build(d, { cls, costs, id, pic: own ? picMarks(r) : null });
+    // the deck with this card in it, and the Classic Player it takes the place of. A new card comes after all the others.
+    function placeBox() {
+      const id = r.def ? r.def.id : 'm999999999r1', all = others.concat(made(id)), out = E.motleySwaps(all)[id], o = out && E.BY_ID[out];
+      return `${totalsHtml(MT.totals(all), cls)}<p class="mplace">${o ? `Takes the place of <b>${o.icon} ${esc(o.name)}</b> in the Motley Deck.` : `No Classic ${CL(cls).name} Players are left to replace. It joins the others.`}</p>`;
+    }
     const change = fn => son(() => { fn(); test = null; run++; err = ''; draw(); });
     const stop = () => { run++; };
     // the icon before and after, and which one the card gets
@@ -7033,7 +7047,7 @@
           ${sound ? '' : '<p class="status">This card has something on it the game does not allow. Edit it, send it back or turn it down.</p>'}
           ${inDeck ? '' : `<button class="btn alt" ${son(edit)}>✏️ Edit the card</button>`}
           <p class="step">Class</p><div class="themes mwish">${['magic', 'brute', 'cunning', 'royal'].map(k => `<button class="opt ${cls === k ? 'on' : ''}" ${change(() => { const own = JSON.stringify(costs) !== JSON.stringify(MT.suggestCosts(d, cls)); cls = k; costs = own ? costs.map(c => [c[0], MT.suitOf(c[0], k)]) : MT.suggestCosts(d, k); })}>${suitSym(k)} ${CL(k).name}<small>${[k === best && 'suggested', k === d.wish && 'asked for'].filter(Boolean).join(', ') || '&nbsp;'}</small></button>`).join('')}</div>
-          ${totalsHtml(tot, cls, d)}
+          ${sound ? placeBox() : ''}
           <p class="step">What each attack costs</p>${costRow(0)}${costRow(1)}
           <p class="step">Test games</p><div id="mtest">${testHtml()}</div>${test && test.on ? '' : `<button class="btn alt" ${sound ? son(() => trial(400)) : 'disabled'}>${test ? 'Test it again' : 'Play 400 test games'}</button>`}
           ${err ? `<p class="status">${esc(err)}</p>` : ''}
@@ -7167,7 +7181,7 @@
     const shut = (k, name, how, go, ico) => `<button class="tro dk shut" aria-label="${name}, ${ico === '🎁' ? 'still wrapped' : 'locked'}. ${how}" ${on(go)}><span class="dkpic">${art('deck-' + k, name)}<i>${ico || '🔒'}</i></span><small>${name}</small><em>${how}</em></button>`;
     const w = walletMine(), goal = spaceGoal(), n = w && w.ranked != null ? Math.min(w.ranked, goal) : null;
     return `<p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${!deckOut() ? '' : hasDeck() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`)
-        : deckWrapped() ? shut('space', 'Sci-fi deck', 'Open your gift on the Games tab', () => showDeck(), '🎁') : shut('space', 'Sci-fi deck', `Play ${goal} ranked games${n == null ? '' : `<br>${n} of ${goal}`}`, () => showDeck())}${!mintOk() ? '' : hasMotley() ? deck('motley', 'Motley Deck', 'Classic and every minted card')
+        : deckWrapped() ? shut('space', 'Sci-fi deck', 'Open your gift on the Games tab', () => showDeck(), '🎁') : shut('space', 'Sci-fi deck', `Play ${goal} ranked games${n == null ? '' : `<br>${n} of ${goal}`}`, () => showDeck())}${!mintOk() ? '' : hasMotley() ? deck('motley', 'Motley Deck', 'Made by its players')
         : shut('motley', 'Motley Deck', 'Mint a card to unlock it', () => showMotley())}</div>${mintRow()}`;
   }
   function myShelf(p) {
@@ -7541,7 +7555,7 @@
     const inb = chalIn(g);
     openSheet(`<h3>⚔️ ${inb ? esc(g.host_name) + ' challenged you' : 'Challenge to ' + esc(g.guest_name)}</h3>
       <p>Game mode: <b>${gameName(g)}</b> · sent ${ago(g.created_at)} · ${chalExpires(g)}</p>
-      ${g.deck === 'space' ? `<p>🛸 <b>The Sci-fi deck:</b> ${E.SPACE.length} Players of its own. You both play it. ${`<button class="link" ${son(() => showSpaceCards(() => showChallenge(g)))}>See the cards</button>`}</p>` : g.deck === 'motley' ? '<p>🎭 <b>The Motley Deck:</b> Classic Players and cards that players minted, dealt at random.</p>' : ''}
+      ${g.deck === 'space' ? `<p>🛸 <b>The Sci-fi deck:</b> ${E.SPACE.length} Players of its own. You both play it. ${`<button class="link" ${son(() => showSpaceCards(() => showChallenge(g)))}>See the cards</button>`}</p>` : g.deck === 'motley' ? '<p>🎭 <b>The Motley Deck:</b> cards that players minted, with Classic Players filling in until there are enough.</p>' : ''}
       ${inb ? `<p>Accept and the game goes into Your games like any other. Play it live or a turn at a time.</p>
         <button class="btn" ${son(() => acceptChallenge(g))}>Accept</button>
         <button class="btn ghost" ${son(() => dropChallenge(g))}>Decline</button>`
