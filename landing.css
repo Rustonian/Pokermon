@@ -79,8 +79,8 @@ html.land body { overflow-x: clip; }
 @media (min-width: 861px) and (max-width: 1100px) { .lhow { flex-direction: column; } }
 
 /* picking a set, inside the game's own sheet */
-.lorder .lbox { border-radius: 12px; margin: 12px 0 4px; max-height: 190px; object-fit: cover; }
+.lsets { display: grid; border-radius: 12px; overflow: hidden; margin: 12px 0 4px; } .lsets img { grid-area: 1 / 1; display: block; width: 100%; height: auto; opacity: 0; transition: opacity .25s; } .lsets .on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .lsets img { transition: none; } }
 .lorder fieldset { border: 0; padding: 0; margin: 12px 0; display: grid; gap: 8px; } .lorder legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 .lorder label { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 12px; cursor: pointer; } .lorder label:has(:checked) { border-color: var(--gold); background: var(--bg2); }
 .lorder label input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--gold); } .lorder label span { flex: 1; } .lorder label b, .lorder label small { display: block; } .lorder label small { color: var(--dim); font-size: 13px; margin-top: 2px; } .lorder label strong { font-size: 19px; }
-@media (max-width: 560px) { .lorder .lbox { max-height: 110px; object-position: 50% 58%; } }

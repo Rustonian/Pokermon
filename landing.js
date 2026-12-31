@@ -19,6 +19,8 @@
     { id: 'counters', name: 'Deck and damage counters', price: 24, line: 'You’ll need to bring your own playing cards, and you’re ready for battle.' },
     { id: 'full', name: 'The full set', price: 29, line: 'You won’t need anything. You get the deck, damage counters and 52 playing cards. Open it and play.' },
   ];
+  // the pop-up's picture for each set: set-<deck>-<set>.webp (1200 x 460). Swap in real photos by saving over those files.
+  var SHOWN = { deck: '', counters: ' with damage counters', full: ' with damage counters and a pack of playing cards' };
   var DECKS = [
     { id: 'classic', name: 'The Classic deck', buy: { deck: '', counters: '', full: '' } },
     { id: 'scifi', name: 'The Sci-fi deck', buy: { deck: '', counters: '', full: '' } },
@@ -72,11 +74,11 @@
   }
   // pre-ordering: pick a set, then on to its checkout link. On the Tarpit there may be no link yet, so the last step only says so.
   function order(id) {
-    var d = deck(id), el = api.sheet('<div class="lorder"><h3>Pre-order ' + the(d) + '</h3><img class="lbox" src="/landing/box-' + id + '.webp?v=' + V + '" alt="" width="1200" height="900">'
+    var d = deck(id), el = api.sheet('<div class="lorder"><h3>Pre-order ' + the(d) + '</h3><div class="lsets">' + SETS.map(function (x) { return '<img data-set="' + x.id + '" src="/landing/set-' + id + '-' + x.id + '.webp?v=' + V + '" alt="' + d.name + SHOWN[x.id] + '" width="1200" height="460">'; }).join('') + '</div>'
       + '<fieldset><legend>Pick your set</legend>' + SETS.map(function (x, i) { return '<label><input type="radio" name="lset" value="' + x.id + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + x.name + '</b><small>' + x.line + '</small></span><strong>$' + x.price + '</strong></label>'; }).join('') + '</fieldset>'
       + '<button class="btn" data-pay></button><p class="muted" role="status">Shipping is added at checkout.</p><button class="btn ghost" data-shut>Close</button></div>');
     var pick = function () { var v = el.querySelector('input:checked').value; return SETS.filter(function (x) { return x.id === v; })[0]; };
-    var draw = function () { el.querySelector('[data-pay]').textContent = 'Continue · $' + pick().price + ' plus shipping'; };
+    var draw = function () { el.querySelector('[data-pay]').textContent = 'Continue · $' + pick().price + ' plus shipping'; el.querySelectorAll('[data-set]').forEach(function (i) { var on = i.dataset.set === pick().id; i.classList.toggle('on', on); i.setAttribute('aria-hidden', !on); }); };
     draw(); el.querySelector('fieldset').addEventListener('change', draw);
     el.querySelector('.lorder').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
