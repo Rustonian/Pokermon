@@ -987,8 +987,8 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 @keyframes tavbob { 50% { transform: rotate(-8deg) translateY(-1px); } }
 @media (prefers-reduced-motion: reduce) { .tavmus.on .emo { animation: none; } }
 .tavmus:focus-visible { outline: 2px solid var(--tv-f6d79a, #ead9bd); outline-offset: 2px; }
-/* the Arcade's door beside the fiddle (Dec 11): the same round button, in full color, never glowing or moving */
-.tavmus.tavarc { opacity: .9; }
+/* the Arcade's door, right of the fiddle at the far right (Dec 31): the same round button, in full color, never glowing or moving */
+.tavmus.tavarc { opacity: 1; }
 .tavmus.tavarc .emo { filter: none; animation: none; }
 .tavtop.solo { grid-template-columns: 96px 1fr 96px; }
 .tavtopr { justify-self: end; display: flex; gap: 8px; }

@@ -291,7 +291,7 @@
     if (!t) { t = document.createElement('div'); t.id = 'tip'; t.className = 'tip'; document.body.appendChild(t); }
     t.textContent = el.dataset.tip; t.classList.remove('hidden'); tipFor = el; tipTap = !!timed;
     // an Arcade trophy, tapped: the score, and a way to that machine (a hover tip can't be reached, so it stays words only)
-    const go = !!(timed && el.dataset.go && arcadeOk());
+    const go = false; // (Dec 31) the Tavern's cabinet button is the only way to the Arcade, so a trophy's tip is words only
     t.classList.toggle('golink', go || !!(timed && el.dataset.lib));
     if (go) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.go = el.dataset.go; b.textContent = el.dataset.gotext || 'Play it'; t.appendChild(b); }
     if (timed && el.dataset.lib) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.lib = el.dataset.lib; b.textContent = 'See the cards'; t.appendChild(b); }
@@ -1785,14 +1785,14 @@
       ${saved ? '' : `<p class="muted" style="margin:6px 0 0;font-size:12px">Careful: this game isn't saved, so switching ends it.</p>`}`
       : `<p class="muted" style="margin:4px 0 0;font-size:12px">${cloud.list ? 'No other games going right now.' : 'Loading your games…'}</p>`}
       <div style="height:10px"></div>
-      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the Games tab.</p>` : ''}
-      ${betweenTurns() ? `<p class="arclink"><button class="link" ${son(() => goArcade())}>🕹️ Between turns? Check out the Tavern arcade</button></p>` : ''}`;
+      ${chal ? `<p class="muted" style="margin:6px 0 0;font-size:12px">⚔️ ${chal === 1 ? 'A challenge is' : chal + ' challenges are'} waiting for you on the Games tab.</p>` : ''}`;
   }
   // ---------- the Arcade (Dec 11): quiet ways in ----------
   // The Arcade is its own page (/arcade/). A saved game waits for you there and back; any other kind of game
   // (a room, the computer, pass and play) would end on leaving, so no link shows during one of those.
   // Closed since Dec 30, 2026 (Ruston: back to the base game). true brings every link back, with the rest of section 59 in schema.sql.
-  const ARCADE_OPEN = false;
+  // Back since Dec 31, 2026 (Ruston): the one way in is the cabinet button at the far right of the Tavern's top, right of the fiddle.
+  const ARCADE_OPEN = true;
   function arcadeOk() { return ARCADE_OPEN && signedIn() && (!app.mode || app.mode === 'cloud'); }
   function goArcade(to, tries) {
     if (app.mode === 'cloud' && (cloud.saving || cloud.dirty) && (tries || 0) < 12) { // let a move on its way to the server finish saving
@@ -5069,6 +5069,7 @@
       <p>To play someone, tap <b>Find a Battle</b>. It matches you with someone else in the community who is looking for a match too. The number on it is how many are waiting now. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.${openBar() ? ' <b>Tonight is an open bar: every drink is free until 3 AM Central.</b>' : ''}</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       ${mintOk() ? '<p>When a card a player minted joins the Motley Deck, it shows in the chat. Tap it to see it.</p>' : ''}
+      ${arcadeOk() ? '<p>The <b>cabinet</b> at the top right leads to the Arcade in the back room. 🪙 1 buys 3 credits on a machine, and the three best scores on each machine hold its trophies.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
@@ -5141,7 +5142,8 @@
   function tavMusicBtn() {
     if (!window.Music) return '<span></span>';
     const m = Music.isOn();
-    return `<button class="tavmus${m ? ' on' : ''}" aria-pressed="${m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(tavMusicToggle)}>${bandIco()}</button>`;
+    const arc = arcadeOk() ? `<button class="tavmus tavarc" aria-label="Visit the Arcade" title="The Arcade" ${on(tavArcade)}><img class="emo" src="emoji/arcade-cabinet.webp?v=${VER}" alt="" draggable="false"></button>` : '';
+    return `<button class="tavmus${m ? ' on' : ''}" aria-pressed="${m}" aria-label="${m ? 'Stop the music' : 'Play some music'}" ${on(tavMusicToggle)}>${bandIco()}</button>${arc}`;
   }
   // the Arcade: the first tap on a device, the Tavern Keep says what is back there; after that it goes straight in
   function tavArcade() {
@@ -5728,7 +5730,7 @@
   }
   setInterval(gauntTick, 1000);
   // the Tavern's one button: find a battle (Ruston, Dec 30). Draughts are the mug left of the message box, the Mint is on the You tab,
-  // and the Arcade gets its button back beside this one if it ever opens again.
+  // and the Arcade's cabinet button sits at the far right of the top, right of the fiddle (Dec 31).
   function tavActs(reg) {
     const img = f => `<img class="pcoins" src="emoji/${f}.webp?v=${VER}" alt="">`, n = duelsWaiting(), drop = duelsFree().length > 0;
     const fight = drop || !(tav.me && tav.me.banned); // someone banned can't throw a gauntlet, only take one up
@@ -5737,7 +5739,7 @@
     const battle = drop ? () => { duel.open = !duel.open; duelPaint(true); } : duelThrowSheet;
     const more = drop ? ` aria-expanded="${duel.open}" aria-label="Find a Battle, ${n} ${n === 1 ? 'gauntlet' : 'gauntlets'} down"` : '', bub = n ? `<i class="tbub">${n > 9 ? '9+' : n}</i>` : '', say = `Find a Battle${drop ? '<i class="tchev" aria-hidden="true"></i>' : ''}`;
     const list = duel.open ? battleDrop(reg) : '';
-    const b = (cls, pic, l, go, x) => `<button class="tavact ${cls}"${x || ''} ${reg(go)}>${pic}<span>${l}</span></button>`, arc = arcadeOk();
+    const b = (cls, pic, l, go, x) => `<button class="tavact ${cls}"${x || ''} ${reg(go)}>${pic}<span>${l}</span></button>`, arc = false; // the Arcade's button is up by the fiddle (tavMusicBtn)
     return `<div class="tavacts">${fight ? b('battle' + (arc ? '' : ' wide'), `<span class="tpic">${img('beer/gauntlet')}${bub}</span>`, say, battle, more) : ''}${arc ? b('arcade', img('arcade-cabinet'), 'Visit Arcade', tavArcade) : ''}${list}</div>`;
   }
   // the drop-down under Find a Battle: every gauntlet I could take up, then throwing down my own
@@ -6551,8 +6553,7 @@
       <div class="purse slim"><b>${w ? coinTxt(w.coins) : '🪙 …'}</b><small>${err ? esc(err) : 'only you can see this'}</small></div>
       ${coinRulesHtml()}
       ${app.mode ? '' : `<button class="btn" ${son(() => showCrest())}>🛡️ Customize</button>`}
-      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>
-      ${w && arcadeOk() ? `<p class="arclink"><button class="link" ${son(() => goArcade())}>🕹️ ${w.coins > 0 ? 'Coins burning a hole in your wallet? Spend them in the arcade' : 'Win coins at the table, spend them in the arcade'}</button></p>` : ''}`, back); };
+      <button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button>`, back); };
     draw(shop.w && shop.uid === me ? shop.w : null);
     loadWallet(true).then(w => { if (sheetOpen() && $('#sheet .wallet')) draw(w); }, e => draw(null, e.message));
   }
@@ -7192,10 +7193,10 @@
   // ---------- the Trophy Cabinet ----------
   // Trophies are won in tournaments (section 10 of supabase/schema.sql) and are kept apart from badges.
   // A tournament's `trophy` names its set here; places are 1 gold, 2 silver, 3 bronze.
-  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth) go to the three best scores on a
+  // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth, barrel: Grand Pip Falls) go to the three best scores on a
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { sun: { name: 'Sun', file: 'trophy-sun' }, xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, toast: { name: 'Champagne Toast', file: 'trophy-toast' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
+  const TROPHIES = { sun: { name: 'Sun', file: 'trophy-sun' }, xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, barrel: { name: 'Barrel', file: 'trophy-barrel' }, toast: { name: 'Champagne Toast', file: 'trophy-toast' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
   // The leaderboard's trophies (Dec 18): the year's top three win its Chinese zodiac animal in gold, silver and bronze;
   // the month's top player wins its star sign (one trophy, one color). Same orders as year_animal() and month_sign()
   // in schema.sql and tools/make-trophies.py.
@@ -7229,7 +7230,7 @@
   }
   // the cabinet shows only the trophies a player has won, as icons with no words
   // an Arcade trophy also knows its machine, so its tip can lead there ("Think you can beat it?")
-  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/', minotaur: 'tavern/magic-labyrinth/' };
+  const MACHINE = { zombie: 'tavern/trebuchet/', beer: 'tavern/pizza-tavern/', minotaur: 'tavern/magic-labyrinth/', barrel: 'tavern/grand-pip-falls/' };
   function trophyTile(y, mine) {
     const tip = esc(trophyTip(y)), go = y.held && MACHINE[y.kind];
     return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}"${go ? ` data-go="${go}" data-gotext="${mine ? 'Go defend it' : 'Think you can beat it?'}"` : ''}>${trophyIcon(y.kind, y.place)}</span>`;

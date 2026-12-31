@@ -176,7 +176,7 @@
   // player_profile's Trophy Cabinet. Tournament trophies are read from the public trophies table; the Arcade's are
   // the top three on each machine from arcade_state (signed-in players only). Either part failing just leaves it out.
   // each machine's trophy and name, as in arcade_trophies() (a machine not listed here shows no trophy, never another's)
-  const ARC_TROPHY = { trebuchet: ['zombie', 'Trebuchet of the Dead'], pizza: ['beer', 'Pizza Tavern'], labyrinth: ['minotaur', 'Magic Labyrinth'] };
+  const ARC_TROPHY = { trebuchet: ['zombie', 'Trebuchet of the Dead'], pizza: ['beer', 'Pizza Tavern'], labyrinth: ['minotaur', 'Magic Labyrinth'], fullhouse: ['barrel', 'Grand Pip Falls'] };
   A.boardTrophies = async () => {
     const out = {}, add = (id, y) => (out[id] = out[id] || []).push(y);
     const [t, a, b, k] = await Promise.all([
