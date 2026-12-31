@@ -2,6 +2,10 @@
 // so every full row is a poker hand. A pair or better clears. A row with nothing in it turns to stone. Two pair or
 // better breaks stone; a full house or better breaks all of it. Every 52 cards is a new level: faster, and stone rises.
 // Pieces come loose when they land: each card drops to the bottom of its own column, so there are never holes.
+// Two extras (Dec 31), each a single piece that shows in NEXT, about one piece in 17 between them:
+//   the Joker is wild: in its row it counts as whatever card makes the best hand, short of a royal flush.
+//   the Barrel rides its column down, breaks the top row of stone and is gone. With no stone on the board it knocks
+//   away the card it lands on instead.
 (function (root) {
   'use strict';
   const W = 5, H = 10;
@@ -9,6 +13,7 @@
     fall: [0.80, 0.70, 0.61, 0.53, 0.46, 0.40, 0.35, 0.31, 0.27, 0.24, 0.21, 0.18, 0.15, 0.12, 0.10, 0.08], // seconds per row, by level
     softFall: 0.045, lock: 0.40,      // how long a piece rests before it comes loose
     stoneBonus: 50, deckBonus: 200,
+    joker: 0.03, barrel: 0.03,        // how often a piece is one of the extras
     rise: l => (l < 3 ? 1 : l < 7 ? 2 : 3), // every new deck pushes this many rows of stone up from the floor
   };
   // name, points, and how many rows of stone it breaks
@@ -22,6 +27,7 @@
     two: [[[0, 0], [1, 0]], [[0, 0], [0, 1]], [[1, 0], [0, 0]], [[0, 1], [0, 0]]],
     bar: [[[0, 0], [1, 0], [2, 0]], [[0, 0], [0, 1], [0, 2]], [[2, 0], [1, 0], [0, 0]], [[0, 2], [0, 1], [0, 0]]],
     bend: [[[0, 0], [0, 1], [1, 1]], [[1, 0], [0, 0], [0, 1]], [[1, 1], [1, 0], [0, 0]], [[0, 1], [1, 1], [1, 0]]],
+    one: [[[0, 0]], [[0, 0]], [[0, 0]], [[0, 0]]],   // a Joker or a Barrel
   };
 
   // a card is { r: 2..14 (11 jack, 12 queen, 13 king, 14 ace), s: 0..3 (spade, heart, diamond, club), id }
@@ -30,8 +36,18 @@
     for (let i = 51; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = d[i]; d[i] = d[j]; d[j] = t; }
     return d;
   }
-  // what five cards make. Two decks can meet on the board, so five of a kind counts as four
+  // what five cards make. Two decks can meet on the board, so five of a kind counts as four.
+  // A Joker ({ joker: true }) stands for whichever card makes the most of the row, but never completes a royal flush.
   function hand(cards) {
+    const j = cards.findIndex(c => c.joker);
+    if (j >= 0) {
+      let best = 'high';
+      for (let s = 0; s < 4; s++) for (let r = 2; r <= 14; r++) {
+        const c = cards.slice(); c[j] = { r, s }; let h = hand(c); if (h === 'royal') h = 'sflush';
+        if (ORDER.indexOf(h) > ORDER.indexOf(best)) best = h;
+      }
+      return best;
+    }
     const n = {}; for (const c of cards) n[c.r] = (n[c.r] || 0) + 1;
     const k = Object.values(n).sort((a, b) => b - a), rs = cards.map(c => c.r).sort((a, b) => a - b);
     const flush = cards.every(c => c.s === cards[0].s);
@@ -49,6 +65,9 @@
   }
   function take(s) { if (!s.deck.length) s.deck = shuffled(s.rnd, s.decks++); return s.deck.pop(); }
   function draw(s) {
+    // the extras never come two in a row, and not in the first few pieces of a game
+    s.drawn = (s.drawn || 0) + 1; const x = s.drawn > 5 && !s.lastExtra ? s.rnd() : 1; s.lastExtra = x < TUNE.joker + TUNE.barrel;
+    if (s.lastExtra) return { kind: 'one', turn: 0, free: true, cards: [x < TUNE.joker ? { joker: true, id: 'j' + s.drawn } : { barrel: true, id: 'b' + s.drawn }] };
     const kind = s.rnd() < 0.5 ? 'two' : s.rnd() < 0.5 ? 'bar' : 'bend';
     return { kind, turn: 0, cards: SHAPES[kind][0].map(() => take(s)) };
   }
@@ -56,7 +75,7 @@
   function fits(s, p) { return cells(p).every(c => c.x >= 0 && c.x < W && c.y < H && (c.y < 0 || !s.grid[c.y][c.x])); }
   function spawn(s) {
     const p = s.next; p.x = p.kind === 'bar' ? 1 : p.kind === 'two' ? 1 : 1; p.y = 0; s.next = draw(s); s.t = 0; s.rest = 0;
-    s.left -= p.cards.length;
+    if (!p.free) s.left -= p.cards.length;   // the extras are not cards of the deck
     if (s.left <= 0) { s.left += 52; s.level++; s.score += TUNE.deckBonus; rise(s, TUNE.rise(s.level)); }
     s.piece = p;
     if (!fits(s, p)) { s.piece = null; s.over = true; s.fallen = p; s.events.push({ type: 'over', score: s.score }); }
@@ -91,9 +110,25 @@
   function lock(s) {
     const land = landing(s); s.piece = null;
     if (land.some(c => c.y < 0)) { s.over = true; s.events.push({ type: 'over', score: s.score }); return; }
+    if (land[0].card.barrel) { barrel(s, land[0]); spawn(s); return; }
     for (const c of land) s.grid[c.y][c.x] = c.card;
     s.events.push({ type: 'land', cards: land });
     settle(s); spawn(s);
+  }
+  // the Barrel has come down column c.x and would rest at row c.y: it breaks the top row of stone, or with none knocks away the card under it
+  function barrel(s, c) {
+    s.barrels = (s.barrels || 0) + 1;
+    const top = s.grid.findIndex(r => r.stone);
+    if (top >= 0) {
+      const before = s.grid; before[top].gone = true; s.broken++; s.score += TUNE.stoneBonus;
+      s.grid = before.filter(r => !r.gone); while (s.grid.length < H) s.grid.unshift(Array(W).fill(null));
+      s.stones = s.grid.filter(r => r.stone).length;
+      s.events.push({ type: 'barrel', x: c.x, y: c.y, from: c.from }, { type: 'rows', rows: [], smashed: [top], points: TUNE.stoneBonus, before });
+    } else {
+      const under = c.y + 1 < H ? s.grid[c.y + 1][c.x] : null;
+      if (under) s.grid[c.y + 1][c.x] = null;
+      s.events.push({ type: 'barrel', x: c.x, y: c.y, from: c.from, knocked: under ? { x: c.x, y: c.y + 1, card: under } : null });
+    }
   }
   // full rows: score them, clear them, turn the empty-handed ones to stone, break stone
   function settle(s) {
