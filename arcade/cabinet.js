@@ -14,19 +14,19 @@
 //                                .over(score) when the game ends.
 //
 // High scores: the three best players on a machine hold its gold, silver and bronze trophy (a zombie for
-// Trebuchet of the Dead, a beer for Pizza Tavern, a Minotaur for Magic Labyrinth) in their Trophy Cabinet for as long as they stay in the top three.
+// Trebuchet of the Dead, a beer for Pizza Tavern, a Minotaur for Magic Labyrinth, a barrel going over the falls for Grand Pip Falls) in their Trophy Cabinet for as long as they stay in the top three.
 (function () {
   'use strict';
   var cfg = window.POKERMON_CONFIG || {};
-  var MACHINES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern', labyrinth: 'Magic Labyrinth' };
-  var TROPHY = { trebuchet: 'zombie', pizza: 'beer', labyrinth: 'minotaur' }, METAL = ['gold', 'silver', 'bronze'];
-  var TROPHY_NAME = { zombie: 'Zombie', beer: 'Beer', minotaur: 'Minotaur' };
+  var MACHINES = { trebuchet: 'Trebuchet of the Dead', pizza: 'Pizza Tavern', labyrinth: 'Magic Labyrinth', fullhouse: 'Grand Pip Falls' };
+  var TROPHY = { trebuchet: 'zombie', pizza: 'beer', labyrinth: 'minotaur', fullhouse: 'barrel' }, METAL = ['gold', 'silver', 'bronze'];
+  var TROPHY_NAME = { zombie: 'Zombie', beer: 'Beer', minotaur: 'Minotaur', barrel: 'Barrel' };
   var A = {
     machines: MACHINES, perCoin: 3,
     ready: false,        // the first answer from the server is in
-    signedIn: false, name: '', uid: '', coins: 0, credits: { trebuchet: 0, pizza: 0, labyrinth: 0 },
-    best: { trebuchet: 0, pizza: 0, labyrinth: 0 },   // your own best score on each machine
-    top: { trebuchet: [], pizza: [], labyrinth: [] },  // each machine's top three: [{ place, id, name, score }]
+    signedIn: false, name: '', uid: '', coins: 0, credits: { trebuchet: 0, pizza: 0, labyrinth: 0, fullhouse: 0 },
+    best: { trebuchet: 0, pizza: 0, labyrinth: 0, fullhouse: 0 },   // your own best score on each machine
+    top: { trebuchet: [], pizza: [], labyrinth: [], fullhouse: [] },  // each machine's top three: [{ place, id, name, score }]
     last: {},            // machine -> how your last game there landed: { score, place, was, new_best } or { error }
     closed: '',          // why nobody can play right now (server unreachable, arcade not set up), or ''
     busy: '',            // 'coin:trebuchet', 'play:pizza' while a request is out
@@ -34,17 +34,7 @@
   };
   window.ARCADE = A;
 
-  // ---------- phones play from the home screen, the same rule as the card game ----------
-  // In a phone or tablet browser, go to the home page (which explains how to add the app). ?web=1 lets a tester
-  // through on this device, the same switch the card game uses.
-  try {
-    var ua = navigator.userAgent;
-    var phone = /iPad|iPhone|iPod|Android/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    var installed = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-    if (new URLSearchParams(location.search).get('web') === '1') localStorage.setItem('pkm-web', '1');
-    var webOk = JSON.parse(localStorage.getItem('pkm-web')) === 1;
-    if (phone && !installed && !webOk) { location.replace('/'); return; }
-  } catch (e) { }
+  // Phones play in the browser too, as at the card table since Dec 31 (the old send-off to the home page is gone).
 
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   A.esc = esc;

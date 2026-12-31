@@ -1,55 +1,58 @@
 // The Arcade page: the room with the machines. Shows your coins, takes a coin for 3 credits on a machine,
 // and sends you to that machine's own page to play. Coins and credits are handled by cabinet.js.
+// The cabinets are the ones drawn for the free site (branch arcade-site), with the coin slot working again (Dec 31).
 // Every picture on the screens is drawn in code (no art files), and all of it is our own.
 (function () {
   'use strict';
-  var A = window.ARCADE; if (!A || !A.onChange) return; // a phone browser is on its way to the home page
+  var A = window.ARCADE; if (!A || !A.onChange) return;
   var $ = function (id) { return document.getElementById(id); };
   var cabs = [].slice.call(document.querySelectorAll('.cab'));
-  var errs = {};         // machine -> what went wrong with the last coin
+  var err = '';          // what went wrong with the last coin, shown under the sign until the next one
   var two = function (n) { return (n < 10 ? '0' : '') + n; };
 
   function render() {
     var ok = A.ready && A.signedIn && !A.closed;
     $('wallet').innerHTML = ok ? A.coinSvg + A.coins + ' <small>' + (A.coins === 1 ? 'coin' : 'coins') + '</small>' : '';
-    var note = $('notice');
-    if (A.ready && A.closed) note.innerHTML = '<b>The machines are dark</b>' + A.esc(A.closed);
-    else if (A.ready && !A.signedIn) note.innerHTML = '<b>Sign in to play</b>The machines take Motley52 coins, so you need an account at the card table.<br><a href="../">To the card table</a>';
-    note.classList.toggle('hidden', !A.ready || ok);
+    var say = $('say'), bad = false;
+    if (!A.ready) say.textContent = 'Warming up…';
+    else if (A.closed) { say.textContent = 'The machines are dark. ' + A.closed; bad = true; }
+    else if (!A.signedIn) say.innerHTML = 'The machines take Motley52 coins. <a href="../">Sign in at the card table</a> to play.';
+    else if (err) { say.textContent = err; bad = true; }
+    else if (A.coins < 1 && !cabs.some(function (c) { return A.credits[c.getAttribute('data-machine')] > 0; })) say.textContent = 'Your wallet is empty. Win at the card table to earn coins.';
+    else say.textContent = '1 coin buys ' + A.plural(A.perCoin, 'credit', 'credits') + '. The top three scores hold the trophies.';
+    say.classList.toggle('bad', bad);
 
     cabs.forEach(function (cab) {
       var m = cab.getAttribute('data-machine'), n = A.credits[m] || 0;
-      var coin = cab.querySelector('.act.coin'), play = cab.querySelector('.act.play'), hint = cab.querySelector('.hint');
+      var slot = cab.querySelector('.slot'), play = cab.querySelector('.act.play');
       cab.querySelector('.led .n').textContent = ok ? two(n) : '--';
       cab.querySelector('.board').innerHTML = ok ? A.boardHtml(m) : '';
       cab.classList.toggle('noscores', !ok); // signed out or closed: the screens just keep playing
       cab.querySelector('.blink').textContent = !ok ? '' : n > 0 ? 'PRESS PLAY' : 'INSERT COIN';
-      coin.innerHTML = A.busy === 'coin:' + m ? 'Clink…' : A.coinSvg + ' Insert coin';
-      coin.disabled = !ok || !!A.busy || A.coins < 1;
-      var off = !ok || n < 1;
-      play.classList.toggle('off', off); play.setAttribute('aria-disabled', String(off));
-      var text = '';
-      if (errs[m]) text = errs[m];
-      else if (!A.ready) text = 'Warming up…';
-      else if (!ok) text = '';
-      else if (n > 0) text = A.plural(n, 'credit', 'credits') + ' on this machine.';
-      else if (A.coins < 1) text = 'Your wallet is empty. Win at the card table to earn coins.';
-      else text = '1 coin buys ' + A.plural(A.perCoin, 'credit', 'credits') + ' here.';
-      hint.textContent = text; hint.classList.toggle('bad', !!errs[m]);
+      var canCoin = ok && !A.busy && A.coins > 0;
+      slot.disabled = !canCoin;
+      slot.setAttribute('aria-label', 'Insert a coin in ' + A.machines[m] + ': 1 coin for ' + A.plural(A.perCoin, 'credit', 'credits'));
+      // with no credits here, the big button drops the coin; with some, it plays
+      var needs = ok && n < 1;
+      play.classList.toggle('gold', needs); play.classList.toggle('off', !ok || (needs && !canCoin));
+      play.setAttribute('aria-disabled', String(!ok || (needs && !canCoin)));
+      play.innerHTML = needs ? (A.busy === 'coin:' + m ? 'Clink…' : A.coinSvg + ' Insert coin') : 'Play';
     });
   }
-
+  function coin(cab) {
+    var m = cab.getAttribute('data-machine'); err = '';
+    A.insertCoin(m).then(function () {
+      A.blip();
+      cab.classList.remove('paid'); void cab.offsetWidth; cab.classList.add('paid'); // play the coin drop again from the top
+      setTimeout(function () { cab.classList.remove('paid'); }, 900);
+    }, function (e) { err = e.message; render(); });
+  }
   cabs.forEach(function (cab) {
-    var m = cab.getAttribute('data-machine');
-    cab.querySelector('.act.coin').addEventListener('click', function () {
-      errs[m] = '';
-      A.insertCoin(m).then(function () {
-        A.blip();
-        cab.classList.remove('paid'); void cab.offsetWidth; cab.classList.add('paid'); // play the coin drop again from the top
-        setTimeout(function () { cab.classList.remove('paid'); }, 900);
-      }, function (e) { errs[m] = e.message; render(); });
+    cab.querySelector('.slot').addEventListener('click', function () { if (!this.disabled) coin(cab); });
+    cab.querySelector('.act.play').addEventListener('click', function (e) {
+      if (this.classList.contains('off')) return e.preventDefault();
+      if (this.classList.contains('gold')) { e.preventDefault(); coin(cab); }
     });
-    cab.querySelector('.act.play').addEventListener('click', function (e) { if (this.classList.contains('off')) e.preventDefault(); });
   });
   A.onChange(render);
 
@@ -147,7 +150,21 @@
     px(c, bx, by + 1, 6, 5, '#8a4a2a'); px(c, bx - 1, by, 2, 2, '#f0e0b0'); px(c, bx + 5, by, 2, 2, '#f0e0b0'); px(c, bx + 2, by + 5, 2, 1, '#e2b04a'); // the Minotaur and its ring
   }
 
-  var scenes = { trebuchet: trebuchet, pizza: pizza, labyrinth: labyrinth };
+  function fullhouse(c, t) {
+    // Grand Pip Falls: water pours off a ledge, cards come down with it, and a full row goes gold and washes away
+    px(c, 0, 0, W, H, '#0c1c22'); px(c, 8, 4, 80, 104, '#1f7f96'); px(c, 8, 56, 80, 52, '#17667e');
+    for (var g = 1; g < 5; g += 2) px(c, 8 + g * 16, 4, 16, 104, '#1a6f86');
+    for (var k = 0; k < 22; k++) { var sy = ((k * 37 + t * (38 + k % 5 * 9)) % 124) - 14; px(c, 9 + (k * 23) % 78, 4 + Math.max(0, sy), 1, Math.max(0, Math.min(sy + 12, 104) - Math.max(0, sy)), k % 3 ? '#8fd6e4' : '#e9fbff'); }
+    for (var e = 0; e < 10; e++) px(c, 8 + e * 8, 4, 8, 2 + ((e + Math.floor(t * 4)) % 2), '#f2fdff'); // foam at the lip
+    function card(x, y, red, k) { px(c, x, y, 14, 16, '#f8f0dc'); px(c, x + 2, y + 2, 4, 5, red ? '#d3323a' : '#1a1a24'); px(c, x + 7, y + 8, 5, 5, red ? '#d3323a' : '#1a1a24'); if (k) px(c, x + 9, y + 7, 1, 7, red ? '#d3323a' : '#1a1a24'); }
+    for (var z = 0; z < 5; z++) { px(c, 8 + z * 16, 92, 15, 16, '#6b7a80'); px(c, 9 + z * 16, 92, 11 - z % 3 * 2, 2, '#6f9a4e'); px(c, 12 + z * 16, 99, 6, 1, '#3d4a50'); } // mossy rocks in the pool
+    var u = t % 5, n = Math.min(5, Math.floor(u / 0.8) + 1), won = u > 4.2;
+    for (var i = 0; i < n; i++) { var f = Math.min(1, (u - i * 0.8) / 0.7), y = -18 + f * 92; if (won && Math.floor(u * 10) % 2) px(c, 7 + i * 16, 73, 16, 18, '#ffd23f'); else card(8 + i * 16, y, i % 2, i > 2); }
+    for (var m = 0; m < 8; m++) px(c, 6 + m * 11 + Math.floor(Math.sin(t * 2 + m) * 2), 86 + (m + Math.floor(t * 3)) % 3, 9, 3, m % 2 ? '#e9fbff' : '#bfeaf2'); // mist
+    if (won) { px(c, 24, 40, 48, 12, '#ffd23f'); px(c, 28, 44, 40, 4, '#7a4a00'); }
+  }
+
+  var scenes = { fullhouse: fullhouse, trebuchet: trebuchet, pizza: pizza, labyrinth: labyrinth };
   var screens = cabs.map(function (cab) { return { c: cab.querySelector('.screen').getContext('2d'), draw: scenes[cab.getAttribute('data-machine')] }; });
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var lastDraw = 0;

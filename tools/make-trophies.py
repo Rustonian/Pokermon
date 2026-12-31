@@ -4,7 +4,8 @@
     python3 tools/make-trophies.py
 
 - Arcade high scores: the zombie (emoji/1f9df.svg) and beer mug (emoji/1f37a.svg) in gold, silver and bronze:
-  emoji/trophy-zombie-*.svg, emoji/trophy-beer-*.svg.
+  emoji/trophy-zombie-*.svg, emoji/trophy-beer-*.svg. Magic Labyrinth: the Minotaur. Grand Pip Falls: a barrel going over
+  the falls (emoji/gp-barrel.svg, our own drawing): emoji/trophy-barrel-*.svg.
 - The Summer Tournament (Dec 23): the sun in gold, silver and bronze: emoji/trophy-sun-*.svg.
 - The year's leaderboard (Dec 18): that year's Chinese zodiac animal in gold, silver and bronze:
   emoji/trophy-<animal>-*.svg (trophy-horse-gold.svg for 2026, trophy-goat-*.svg for 2027 ...).
@@ -20,6 +21,7 @@ import os, re
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'emoji')
 SOURCES = {'zombie': '1f9df', 'beer': '1f37a', 'minotaur': '1f402',
+           'barrel': 'gp-barrel',  # Grand Pip Falls (Dec 31): a barrel going over the falls, drawn for the game
            'sun': 'su-sun',  # the Summer Tournament (from tools/make-summer.py)
            # the Chinese zodiac, in order from the rat (2020, 2032 ...): app.js YEAR_ANIMALS has the same order
            'rat': '1f400', 'ox': 'zodiac/ox', 'tiger': '1f405', 'rabbit': '1f407', 'dragon': '1f409', 'snake': '1f40d',

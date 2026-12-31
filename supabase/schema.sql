@@ -1122,10 +1122,10 @@ grant select on public.board_trophies to anon, authenticated;
 -- machine hold its gold, silver and bronze trophy for as long as they stay in the top three: nothing is stored,
 -- the holders are worked out from the scores each time. A player counts once, by their best score, and a tie
 -- goes to whoever set the score first. Trebuchet of the Dead gives the zombie trophy, Pizza Tavern the beer,
--- Magic Labyrinth the Minotaur (added Dec 20).
+-- Magic Labyrinth the Minotaur (added Dec 20), Grand Pip Falls a barrel going over the falls (added Dec 31).
 create or replace function public.arcade_machines() returns text[]
 language sql immutable set search_path = public
-as $$ select array['trebuchet', 'pizza', 'labyrinth'] $$;
+as $$ select array['trebuchet', 'pizza', 'labyrinth', 'fullhouse'] $$;  -- 'fullhouse' is Grand Pip Falls (section 62)
 revoke all on function public.arcade_machines() from public, anon, authenticated;
 
 create table if not exists public.arcade_plays (
@@ -1140,7 +1140,7 @@ create index if not exists arcade_plays_top on public.arcade_plays (machine, sco
 create index if not exists arcade_plays_user on public.arcade_plays (user_id, machine);
 -- Dec 20: Magic Labyrinth joins; a table made before then gets the wider check
 alter table public.arcade_plays drop constraint if exists arcade_plays_machine_check;
-alter table public.arcade_plays add constraint arcade_plays_machine_check check (machine in ('trebuchet', 'pizza', 'labyrinth'));
+alter table public.arcade_plays add constraint arcade_plays_machine_check check (machine in ('trebuchet', 'pizza', 'labyrinth', 'fullhouse'));
 alter table public.arcade_plays enable row level security;
 revoke all on public.arcade_plays from anon, authenticated;   -- read and written through the arcade functions only
 
@@ -1165,8 +1165,8 @@ create or replace function public.arcade_trophies(p_user uuid) returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
-      'kind', case m when 'trebuchet' then 'zombie' when 'labyrinth' then 'minotaur' else 'beer' end, 'place', t.place,
-      'name', case m when 'trebuchet' then 'Trebuchet of the Dead' when 'labyrinth' then 'Magic Labyrinth' else 'Pizza Tavern' end,
+      'kind', case m when 'trebuchet' then 'zombie' when 'labyrinth' then 'minotaur' when 'fullhouse' then 'barrel' else 'beer' end, 'place', t.place,
+      'name', case m when 'trebuchet' then 'Trebuchet of the Dead' when 'labyrinth' then 'Magic Labyrinth' when 'fullhouse' then 'Grand Pip Falls' else 'Pizza Tavern' end,
       'at', t.at, 'score', t.score, 'held', true) order by t.place, m), '[]'::jsonb)
   from unnest(public.arcade_machines()) m cross join lateral public.arcade_top(m) t
   where t.user_id = p_user
@@ -3396,7 +3396,7 @@ revoke all on function public.game_react(bigint, text) from public, anon;
 grant execute on function public.game_react(bigint, text) to authenticated;
 
 -- 26. The Arcade (Dec 11): two machines to start, Trebuchet of the Dead ('trebuchet') and Pizza Tavern ('pizza').
---   Magic Labyrinth ('labyrinth') joined Dec 20.
+--   Magic Labyrinth ('labyrinth') joined Dec 20, Grand Pip Falls ('fullhouse', its name when it was made) Dec 31.
 --   A coin buys 3 credits on one machine, and starting a game there uses 1 credit. Credits are kept per player
 --   per machine and do not run out. Players never write the table directly: arcade_coin() and arcade_play()
 --   are the only ways in. Nothing here touches the card game. The page is /arcade/ (arcade/cabinet.js calls these).
@@ -3419,7 +3419,7 @@ create table if not exists public.arcade_credits (
   primary key (user_id, machine)
 );
 alter table public.arcade_credits drop constraint if exists arcade_credits_machine_check;
-alter table public.arcade_credits add constraint arcade_credits_machine_check check (machine in ('trebuchet', 'pizza', 'labyrinth'));
+alter table public.arcade_credits add constraint arcade_credits_machine_check check (machine in ('trebuchet', 'pizza', 'labyrinth', 'fullhouse'));
 alter table public.arcade_credits enable row level security;
 revoke all on public.arcade_credits from anon, authenticated;
 grant select on public.arcade_credits to authenticated;
@@ -5730,17 +5730,14 @@ end $$;
 revoke all on function public.card_send(bigint, int) from public, anon;
 grant execute on function public.card_send(bigint, int) to authenticated;
 
--- 59. The Arcade and the poker tables are closed (Ruston, Dec 30, 2026: back to the base game) ----------
+-- 59. The poker tables are closed (Ruston, Dec 30, 2026: back to the base game). The Arcade was closed here too until Dec 31: see section 62 ----------
 --   Hidden, not deleted. To open one again: update public.features set open = true where name = 'arcade' (or 'motley_poker'),
 --   ARCADE_OPEN or POKER_OPEN in app.js, and take the first script out of its page (arcade/, the three in tavern/, poker/).
 --   Nobody can score any more, so whoever holds an Arcade trophy keeps it. Credits left on a machine come back as coins:
 --   1 coin for every 3, rounded up for each machine.
 insert into public.features (name, open, note) values ('arcade', false, 'The Arcade (section 26): buying credits and starting a game') on conflict (name) do nothing;
-update public.features set open = false where name in ('arcade', 'motley_poker');
-insert into public.coins (user_id, amount, reason, ref)
-  select user_id, ceil(credits / 3.0)::int, 'refund', 'arcade:' || machine || ':closed' from public.arcade_credits where credits > 0
-  on conflict (user_id, reason, ref) do nothing;
-update public.arcade_credits set credits = 0, updated_at = now() where credits > 0;
+update public.features set open = false where name = 'motley_poker';
+-- (Dec 30 only, in supabase/close-rooms.sql, not to be run again: the Arcade was closed and the credits left on its machines came back as coins.)
 
 -- 60. The Tavern back to the people (Ruston, Dec 30, 2026) -----------------------------------------------------------------
 -- A parting shot: one thing each player of a finished game can say to the Tavern from its game over screen. It is an ordinary message
@@ -6102,3 +6099,11 @@ begin
 end $$;
 revoke all on function public.admin_steps(int) from public, anon;
 grant execute on function public.admin_steps(int) to authenticated;
+
+-- 62. The Arcade is back in the card game (Ruston, Dec 31, 2026) ----------------------------------------------------------
+--   Open again, with coins as before: 1 coin buys 3 credits on a machine. The scores and the trophy holders from before
+--   Dec 30 were never deleted, so they stand as they were. A fourth machine, Grand Pip Falls ('fullhouse'), joins: its id,
+--   the two checks, arcade_machines() and its barrel trophy in arcade_trophies() are in sections 10 and 26 above.
+--   Credits refunded as coins on Dec 30 stay refunded. The poker tables stay closed.
+insert into public.features (name, open, note) values ('arcade', true, 'The Arcade (section 26): buying credits and starting a game') on conflict (name) do nothing;
+update public.features set open = true where name = 'arcade';
