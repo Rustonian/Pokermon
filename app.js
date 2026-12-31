@@ -1562,7 +1562,7 @@
   }
   function openGame(id) {
     const tt = Object.values(tour.cache).find(t => t && t.matches && t.matches.some(m => m.game === id)), tm = tt && tt.matches.find(m => m.game === id);
-    if (tm && notYet(tm)) { toast(`That match starts ${tourDay(tt, tm.day)} at ${hourText(tt.open_hour)} ${tzName(tt)}.`); history.replaceState(null, '', location.pathname); openTourney(tt.slug); return; }
+    if (tm && notYet(tm)) { toast(tt.hourly ? `That match starts at ${hourOf(tt, tm.opens)} ${tzName(tt)}.` : `That match starts ${tourDay(tt, tm.day)} at ${hourText(tt.open_hour)} ${tzName(tt)}.`); history.replaceState(null, '', location.pathname); openTourney(tt.slug); return; }
     ACCT.gameGet(id).then(row => { if (row && row.tourney && row.status === 'over' && !row.state) { history.replaceState(null, '', location.pathname); toast('That match ended at its deadline before anyone played it.'); openTourney(row.tourney); }
       else if (row && isChal(row)) { history.replaceState(null, '', location.pathname); if (!app.mode) render(); showChallenge(row); } else if (row) openCloud(row); else { toast('That game is no longer there.'); history.replaceState(null, '', location.pathname); loadGames(true); } },
       e => toast(e.message));
@@ -1912,6 +1912,10 @@
     t = t || tour.data;
     const m = /^([WLF])(\d+)/.exec(id || ''); if (!m) return 'Match';
     const size = tourSize(t), k = Math.round(Math.log2(size)), r = +m[2];
+    if (t && t.format === 'third') { // a consolation bracket (schema section 64): the losers play on, but only for third place
+      if (m[1] === 'F') return r === 3 ? 'Match for third' : 'Final';
+      return m[1] === 'W' ? (r === k - 1 ? 'Semifinal' : 'Round ' + r) : 'Consolation round ' + r;
+    }
     if (t && t.format === 'single') { // single elimination: rounds, then the final and the match for third on the same day
       if (m[1] === 'F') return r === 3 ? 'Match for third' : 'Final';
       return r === k - 1 ? 'Semifinal' : r === k - 2 ? 'Quarterfinal' : 'Round ' + r;
@@ -1929,6 +1933,7 @@
   function tourMine(t) { const me = ACCT.uid(); return me && t ? t.matches.filter(m => m.p1 === me || m.p2 === me) : []; }
   // when a match must be finished by, as "Mon, Dec 8, 3:00 PM"
   function tourDeadline(t, m) {
+    if (t.hourly && m.due) return dueText(t, m);
     if (t.daily && m.due) return dueText(t, m) + ' ' + tourDay(t, m.day);
     const d = new Date(new Date(m.ready).getTime() + t.match_hours * 3600e3 - (tour.skew || 0));
     return d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -1942,6 +1947,9 @@
     if (!m || !m.due) return hourText((t && t.close_hour) || 24);
     return hourText(+new Date(m.due).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: (t && t.tz) || 'America/Chicago' }));
   }
+  // a one-night tournament (schema section 64): a round an hour. "8 PM" for a moment, and for the round played on "day" n
+  function hourOf(t, at) { return hourText(+new Date(at).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: (t && t.tz) || 'America/Chicago' })); }
+  function roundAt(t, n) { return hourOf(t, Date.parse(t.hourly) + (n - 1) * 3600e3); }
   function tourHours(t) { return `${hourText(t.open_hour)} to ${hourText(t.close_hour || 24)} ${tzName(t)}`; }
   // today's matches when they end at another hour than the rest
   function tourToday(t) { const m = (t.matches || []).find(x => x.due && !notYet(x) && new Date(x.due).getTime() > tourNow()); return m && dueText(t, m) !== hourText(t.close_hour || 24) ? dueText(t, m) : ''; }
@@ -1959,6 +1967,10 @@
     const days = {};
     const add = (d, id) => { (days[d] = days[d] || []).includes(id) || days[d].push(id); };
     if (t.matches && t.matches.length) t.matches.filter(m => m.day && (m.id !== 'F2' || m.p1 || !t.matches.some(x => x.id === 'F1' && x.w))).forEach(m => add(m.day, m.b === 'F' ? m.id : m.b + m.r));
+    else if (t.format === 'third') { const k = Math.round(Math.log2(tourSize(t)));
+      for (let r = 1; r < k; r++) add(r, 'W' + r);
+      for (let q = 1; q <= 2 * (k - 2); q++) add(q + 1, 'L' + q);
+      add(2 * k - 2, 'F1'); add(2 * k - 2, 'F3'); }
     else { const k = Math.round(Math.log2(tourSize(t)));
       for (let r = 1; r <= k; r++) add(r, 'W' + r);
       for (let q = 1; q <= 2 * (k - 1); q++) add(q + 1, 'L' + q);
@@ -1967,6 +1979,9 @@
   }
   function scheduleHtml(t) {
     const me = ACCT.uid(), mineDays = new Set(tourMine(t).map(m => m.day));
+    if (t.hourly) { const at = Math.floor((tourNow() - Date.parse(t.hourly)) / 3600e3) + 1;
+      return `<div class="box tsched"><h3>Tonight's schedule</h3><p class="muted">A round an hour, ${tzName(t)} time. Be there on the hour: each round ends when the next one starts.</p>
+        ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${roundAt(t, x.d)}</b>${t.status === 'live' && x.d === at ? ' · now' : ''}</span><span>${x.rounds.map(id => esc(matchName(id, t))).join(', ')}</span></div>`).join('')}</div>`; }
     const here = new Date(tourNow()).toLocaleDateString('en-CA', { timeZone: t.tz }); // today in the tournament's time zone, YYYY-MM-DD
     const today = t.day1 ? Math.round((Date.parse(here + 'T00:00:00Z') - Date.parse(t.day1 + 'T00:00:00Z')) / 864e5) + 1 : 0;
     return `<div class="box tsched"><h3>Schedule</h3>
@@ -2023,6 +2038,8 @@
   function midnightText(v) {
     const M = v.midnight, at = M.at || 'midnight', w = v.winner, nm = v.players[w].name, ln = v.players[1 - w].name;
     const mins = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    if (M.by === 'noshow') return `${ln} had not made a move by ${at}, so ${nm} advances.`;
+    if (M.by === 'noshows') return `Neither player had made a move by ${at}, so ${nm} advances as the higher seed.`;
     return M.by === 'stall' ? `The match ran to ${at} while the game was waiting on ${ln}, so ${nm} wins.`
       : M.by === 'clock' ? `The match ran to ${at}. ${nm} wins with less time on the clock (${mins(M.n[w])} to ${mins(M.n[1 - w])}).`
       : `The match ran to ${at} with the clocks level, so ${nm} advances as the higher seed.`;
@@ -2105,7 +2122,7 @@
       return `<div class="mrow ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${id && id === me ? 'me' : ''}"><span>${nm ? esc(nm) : m.done ? '<i>bye</i>' : '<i>to be decided</i>'}</span>${won ? '<b>✓</b>' : ''}</div>`;
     };
     const later = live && notYet(m);
-    const note = m.w ? (m.ff ? (t.daily ? 'decided at ' + dueText(t, m) : 'ended at the deadline') : !m.game ? 'bye' : '') : m.done ? '' : later ? `starts ${esc(tourDay(t, m.day))}` : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : t.daily && m.day && t.day1 ? esc(tourDay(t, m.day)) : '';
+    const note = m.w ? (m.ff ? (t.hourly ? 'decided by the clock' : t.daily ? 'decided at ' + dueText(t, m) : 'ended at the deadline') : !m.game ? 'bye' : '') : m.done ? '' : later ? `starts ${t.hourly ? 'at ' + roundAt(t, m.day) : esc(tourDay(t, m.day))}` : live ? (m.turn ? `▶ turn ${m.turn}` : '▶ ready to start') : t.hourly && m.day ? roundAt(t, m.day) : t.daily && m.day && t.day1 ? esc(tourDay(t, m.day)) : '';
     const tap = mine && live && !later ? on(() => { toast('Opening your match…'); openGame(m.game); }) : m.game && !later ? on(() => watchMatch(m.id)) : '';
     return `<div class="mt ${mine ? 'mine' : ''} ${live ? 'live' : ''} ${m.w ? 'over' : ''}" ${tap}>${row(m.p1, 1)}${row(m.p2, 2)}${note ? `<small>${note}</small>` : ''}</div>`;
   }
@@ -2113,6 +2130,9 @@
     const col = (b, r) => { const ms = t.matches.filter(m => m.b === b && m.r === r).sort((x, y) => x.s - y.s); return ms.length ? `<div class="rnd"><h5>${esc(matchName(b + r, t).replace(/^(Winners|Losers) /, '').replace(/^./, c => c.toUpperCase()))}</h5>${ms.map(m => matchBox(t, m)).join('')}</div>` : ''; };
     const rounds = b => [...new Set(t.matches.filter(m => m.b === b).map(m => m.r))].sort((x, y) => x - y);
     const can = t.matches.some(m => m.game && !notYet(m)), brk = `brk${(t.size || 0) > 32 ? ' tall' : ''}`;
+    if (t.format === 'third') { const fin = id => { const m = t.matches.find(x => x.id === id); return m ? `<div class="rnd"><h5>${esc(matchName(id, t))}</h5>${matchBox(t, m)}</div>` : ''; };
+      return `${can ? '<p class="muted watchtip">👀 Tap a match to see its board and game log.</p>' : ''}<h4 class="rhead">Bracket <small>the two unbeaten players meet in the final</small></h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}${fin('F1')}</div>
+      <h4 class="rhead">Consolation bracket <small>lose once and you play on for third place</small></h4><div class="brk">${rounds('L').map(r => col('L', r)).join('')}${fin('F3')}</div>`; }
     if (t.format === 'single') return `${can ? '<p class="muted watchtip">👀 Tap a match to see its board and game log.</p>' : ''}<h4 class="rhead">Bracket <small>lose once and you are out</small></h4><div class="brk">${rounds('W').map(r => col('W', r)).join('')}
       ${['F1', 'F3'].map(id => t.matches.find(m => m.id === id)).filter(Boolean).map(m => `<div class="rnd"><h5>${esc(matchName(m.id, t))}</h5>${matchBox(t, m)}</div>`).join('')}</div>`;
     const f2 = t.matches.find(m => m.id === 'F2'), fin = t.matches.filter(m => m.b === 'F' && (m.id === 'F1' || (f2 && f2.p1)));
@@ -2254,7 +2274,7 @@
   const HPRIZE = [[8, '8 to 15', [5]], [16, '16 to 31', [15, 10, 5]], [32, '32', [25, 15, 10, 5]]];
   // before it starts, all three rows; after, the one it pays
   function hPrizes(t) {
-    if (t && t.status !== 'open') { const z = t.prizes || {}, n = ['1', '2', '3', '4'].map(k => +z[k] || 0).filter(x => x);
+    if (t && (t.status !== 'open' || t.hourly)) { const z = t.prizes || {}, n = ['1', '2', '3', '4'].map(k => +z[k] || 0).filter(x => x);
       return `<p>${n.length ? `<b>Prizes:</b> 🪙 ${n.join(' · ')}${n.length > 1 ? `, for the top ${n.length === 3 ? 'three' : 'four'}` : ' for the champion'}.` : 'Fewer than 8 played, so it pays no coins.'}</p>`; }
     return `<table class="hprize"><caption>Coin prizes, paid by the game</caption><thead><tr><th scope="col">Players</th>${['1st', '2nd', '3rd', '4th'].map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead>
       <tbody>${HPRIZE.map(r => `<tr><th scope="row">${r[1]}</th>${[0, 1, 2, 3].map(i => `<td>${r[2][i] ? `🪙 ${r[2][i]}` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -2286,10 +2306,12 @@
     toast('Put away. It is still under Play, Tournaments.');
   }
   function hDate(ymd) { return ymd ? new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''; }
-  function hHow(t) { return `${gameName(t)} · ${t.format === 'single' ? 'Single' : 'Double'} elimination`; }
+  function hHow(t) { return t.format === 'third' ? `${gameName(t)} · One night, a round an hour` : `${gameName(t)} · ${t.format === 'single' ? 'Single' : 'Double'} elimination`; }
   function hWhen(t) {
     if (t.status === 'off') return 'Called off';
     if (t.status === 'done') return t.champion_name ? `Won by ${t.champion_name}` : 'Finished';
+    if (t.hourly && t.status === 'live') { const n = t.next; return n && n.game ? (notYet(n) ? `Your next match: ${hourOf(t, n.opens)}` : 'Your match is ready') : 'Under way'; }
+    if (t.hourly && t.status === 'open') return `Tonight at ${hourOf(t, t.hourly)} Central`;
     if (t.status === 'live') { const n = t.next; return n && n.game ? (notYet(n) ? `Your next match: ${hDate(new Date(n.opens).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }))}` : 'Your match is ready') : 'Under way'; }
     const d = t.start_day ? daysTo({ tz: 'America/Chicago' }, t.start_day) : 0;
     return `Starts ${hDate(t.start_day)}${d > 0 ? ` · ${d} day${d === 1 ? '' : 's'}` : ''}`;
@@ -2299,7 +2321,7 @@
     const tag = !hLive(t) ? '' : t.mine ? 'Yours' : t.joined ? 'You are in' : t.invited && t.status === 'open' ? 'Invited' : '';
     return `<div class="hostrow${hFresh(t) && !t.seen ? ' new' : ''}"><button class="hmain" ${on(() => openTourney(t.slug))}>
       <span class="hcrest">${crestOf({ id: t.host, username: t.host_name || '?', crest: t.host_crest }, 34)}</span>
-      <span class="htxt"><b>${esc(t.name)}${tag ? ` <em class="htag">${tag}</em>` : ''}</b><small>${t.mine ? 'Hosted by you' : 'Hosted by ' + esc(t.host_name || 'someone')} · ${t.players}${t.status === 'open' ? ' of 32' : ''} players</small>
+      <span class="htxt"><b>${esc(t.name)}${tag ? ` <em class="htag">${tag}</em>` : ''}</b><small>${t.mine ? 'Hosted by you' : 'Hosted by ' + esc(t.host_name || 'someone')} · ${t.players}${t.status === 'open' ? ' of ' + (t.cap || 32) : ''} players</small>
         <small>${esc(hHow(t))}</small><small class="hwhen">${esc(hWhen(t))}</small></span></button>${x ? `<button class="hx" aria-label="Not interested" title="Not interested" ${on(() => hostedDismiss(t))}>✕</button>` : ''}</div>`;
   }
   // the Games tab: tournaments you are in or host (always), then up to 2 new ones you could join. Nothing at all otherwise
@@ -2386,7 +2408,13 @@
   // a hosted tournament's page
   function renderHosted() {
     const t = tour.data, me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me), host = !!me && t.host === me, n = t.entries.length;
-    const rules = `<div class="box trules">
+    const cap = t.cap || 32, from = t.hourly ? hourOf(t, t.hourly) : '';
+    const rules = t.hourly ? `<div class="box trules">
+      <p><b>${esc(gameName(t))}, one night only.</b> A round an hour from ${from} ${tzName(t)}. Lose once and you drop to the consolation bracket, where you play on for third place. The two unbeaten players meet in the final.</p>
+      <p><b>Be there on the hour.</b> If you have not made a move 15 minutes into a round, you forfeit it. When the hour is up, an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
+      <p><b>4 to ${cap} players.</b> Joining closes at ${from}, when the bracket is drawn. Seeds follow the leaderboard, and top seeds get first-round byes. With fewer than 4 it is called off.</p>
+      ${hPrizes(t)}
+      <p class="muted">Open to everyone with a ranked game. Tournament games don't count on the leaderboard.</p></div>` : `<div class="box trules">
       <p><b>${esc(hHow(t))}.</b> ${t.format === 'single' ? 'Lose once and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the losers bracket. Lose twice and you are out.'}</p>
       ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: the cards players have minted, with Classic Players filling in until there are enough.</p>' : ''}
       <p><b>One match a day, ${tourHours(t)}.</b> At ${hourText(t.close_hour || 22)} an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
@@ -2398,21 +2426,23 @@
     if (t.status === 'off') body = `<div class="box"><h3>Called off</h3><p>${n < 4 ? 'Fewer than 4 joined.' : 'The host called it off.'}</p></div>`;
     else if (t.status === 'open') {
       const left = Math.max(0, 4 - n);
-      body = `<div class="box"><h3>Starts ${esc(tourDay(t, 1))}, ${hourText(t.open_hour)} ${tzName(t)}</h3><p class="muted">${n} of 32 joined${left ? ` · ${left} more needed to play` : ''}</p>
+      body = `<div class="box"><h3>${t.hourly ? `Tonight at ${from} ${tzName(t)}` : `Starts ${esc(tourDay(t, 1))}, ${hourText(t.open_hour)} ${tzName(t)}`}</h3><p class="muted">${n} of ${cap} joined${left ? ` · ${left} more needed to play` : ''}</p>
         <div class="tents">${t.entries.map(e => `<span class="stchip ${e.id === me ? 'me' : ''}">${esc(e.name)}</span>`).join('') || '<span class="muted">Nobody yet.</span>'}</div>
-        ${inIt ? `<p><b>You are in.</b> Others can join until ${esc(tourEve(t))} at midnight.</p>` : n >= 32 ? '<p>Full.</p>' : !me || t.can ? `<button class="btn" ${on(e => tourneyJoin(e.target.closest('button')))}>Join</button>` : '<p>This one is invite only.</p>'}
+        ${inIt ? `<p><b>You are in.</b> ${t.hourly ? `Be here at ${from}. Others can join until then.` : `Others can join until ${esc(tourEve(t))} at midnight.`}</p>` : n >= cap ? '<p>Full.</p>' : !me || t.can ? `<button class="btn" ${on(e => tourneyJoin(e.target.closest('button')))}>Join</button>` : '<p>This one is invite only.</p>'}
         ${host || inIt ? share : ''}${inIt ? `<button class="link one" ${on(tourneyLeave)}>Leave the tournament</button>` : ''}
-        ${host ? `<button class="link one danger" ${on(() => hostedCancel(t))}>Call it off</button>` : ''}</div>${rules}`;
+        ${host ? `<button class="link one danger" ${on(() => hostedCancel(t))}>Call it off</button>` : ''}</div>${t.hourly ? scheduleHtml(t) : ''}${rules}`;
     } else {
       const mine = tourMine(t), live = mine.find(m => m.game && !m.w), lost = mine.filter(m => m.w && m.w !== me).length;
       let you = '';
       if (t.status === 'done') you = `<div class="box winner"><div class="logo">🏆 ${esc(t.champion_name || '')}</div><p>${t.champion === me ? `You won ${esc(t.name)}!` : 'Champion'}</p>
         ${(t.places || []).length ? `<div class="podium">${t.places.filter(y => y.place < 4 || (t.prizes || {})[4]).map(y => { const c = +(t.prizes || {})[y.place] || 0; return `<span class="stchip ${y.id === me ? 'me' : ''}">${['🥇', '🥈', '🥉', '4th'][y.place - 1]} ${esc(y.name)}${c ? ` · 🪙 ${c}` : ''}</span>`; }).join('')}</div>` : ''}</div>`;
       else if (live && notYet(live)) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
-        you = `<div class="box"><h3>Your next match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id, t))}, <b>${esc(tourDay(t, live.day))}</b>, ${hourText(t.open_hour)} to ${dueText(t, live)} ${tzName(t)}.</p><button class="btn" disabled>Starts at ${hourText(t.open_hour)}</button></div>`; }
+        const at = t.hourly ? hourOf(t, live.opens) : hourText(t.open_hour);
+        you = `<div class="box"><h3>Your next match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id, t))}, ${t.hourly ? `<b>${at}</b>` : `<b>${esc(tourDay(t, live.day))}</b>, ${at}`} to ${dueText(t, live)} ${tzName(t)}.</p><button class="btn" disabled>Starts at ${at}</button></div>`; }
       else if (live) { const opp = tourName(t, live.p1 === me ? live.p2 : live.p1);
         you = `<div class="box"><h3>Your match: vs ${esc(opp)}</h3><p>${esc(matchName(live.id, t))}. Finish by <b>${esc(tourDeadline(t, live))}</b> ${tzName(t)}.</p>
           <button class="btn" ${on(() => { toast('Opening your match…'); openGame(live.game); })}>Play your match</button></div>`; }
+      else if (inIt && t.format === 'third') you = `<div class="box"><p>${mine.some(m => m.w && m.w !== me && m.b !== 'W') ? 'You are out of the tournament. Thanks for playing!' : `Waiting for your next opponent.${lost === 1 ? ' You are in the consolation bracket, playing for third place.' : ''}`}</p></div>`;
       else if (inIt) you = `<div class="box"><p>${lost >= (t.format === 'single' ? 1 : 2) && !mine.some(m => m.id === 'F3' && !m.w) ? 'You are out of the tournament. Thanks for playing!' : `Waiting for your next opponent.${lost === 1 && t.format !== 'single' ? ' You are in the losers bracket: one more loss and you are out.' : ''}`}</p></div>`;
       body = `${you}${t.status === 'live' ? scheduleHtml(t) : ''}<div class="detail">${bracketHtml(t)}</div>${rules}`;
     }
