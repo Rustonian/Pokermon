@@ -2,8 +2,8 @@
 //
 // The game and this page share one address on purpose. Every saved home screen icon, invite link and notification already opens
 // motley52.com, so app.js decides which of the two to show (see landDue there):
-//   - the home screen app, invite links, saved games and signed-in players on a computer go straight to the game, as before
-//   - a visitor who isn't signed in, and any phone browser without an invite, gets this page
+//   - the home screen app, invite links, saved games and signed-in players go straight to the game
+//   - a visitor who isn't signed in gets this page, on a computer or a phone
 // motley52.com/?decks=1 opens this page at the decks for anyone, signed in or not: that is the link to share when selling them.
 //
 // ---- Selling the decks ----
@@ -50,8 +50,8 @@
       + '<p class="lnote" role="status">We use it for deck news only.</p></form>';
   }
   function html(a) {
-    // signed in on a computer (?decks=1): the way back to their games. Everyone else gets a battle straight away, no account (startTry in app.js)
-    var inGame = a.signedIn && !a.phone;
+    // signed in (?decks=1): the way back to their games. Everyone else gets a battle straight away, no account (startTry in app.js)
+    var inGame = a.signedIn;
     var fight = inGame ? '<button class="cta gold" data-l="play">Open the game</button>' : '<button class="cta gold" data-l="try">' + (a.battle ? 'Back to your battle' : 'Fight the computer') + '</button>';
     var friend = '<button class="cta line" data-l="duel">Challenge a friend</button>';
     // product pictures: box-<deck>.webp. Swap in a real photo by saving it over that file (1200 x 900).
@@ -60,7 +60,7 @@
     return '<div class="land">'
       + '<header class="lhead"><button class="lmark" data-l="top" aria-label="Motley52, back to the top"><span>M</span>Motley52</button><nav>'
       + '<button data-l="crew">The crew</button><button data-l="decks">Real cards</button><button data-l="phone">On your phone</button></nav>'
-      + (a.phone ? '<button class="lsign" data-l="phone">Get the game</button>' : inGame ? '<button class="lsign" data-l="play">Open the game</button>' : '<button class="lsign" data-l="sign">Sign in</button>') + '</header>'
+      + (inGame ? '<button class="lsign" data-l="play">Open the game</button>' : '<button class="lsign" data-l="sign">Sign in</button>') + '</header>'
 
       + '<section class="lhero"><div class="lpitch"><h1>The battle card game that can get you punched by an&nbsp;orc</h1>'
       + '<p>Challenge your friends in a game of cunning, magic and brute. Power your team with traditional playing cards and knock out your opponent’s team before they get yours.</p>'
@@ -86,7 +86,7 @@
       + item('scifi', 'Little green men, a space cowboy and a kaiju. 36 characters and 19 Activity cards.') + '</div>'
       + listForm() + '</section>'
 
-      + '<section class="lphone" id="land-phone"><div class="lcopy"><h2>' + (a.phone ? 'Take on your friends' : 'Play on your phone') + '</h2><p>' + (a.phone ? 'Duels with friends run from your home screen. Add Motley52 once, make a free account, and send them a challenge.' : 'Save Motley52 to your home screen and it opens like any app. No app store needed.') + '</p></div>'
+      + '<section class="lphone" id="land-phone"><div class="lcopy"><h2>' + (a.phone ? 'Keep it on your phone' : 'Play on your phone') + '</h2><p>' + (a.phone ? 'Add Motley52 to your home screen and it opens like any app, and it can tell you when it’s your turn. No app store needed.' : 'Save Motley52 to your home screen and it opens like any app. No app store needed.') + '</p></div>'
       + '<div class="lhow">' + how(a) + '</div></section>'
 
       + '<section class="llast"><h2>The orc is waiting</h2><div class="lbtns">' + fight + friend + '</div></section>'
@@ -137,7 +137,7 @@
   function click(e) {
     var b = e.target.closest('[data-l]'); if (!b) return;
     var k = b.dataset.l;
-    if (k === 'play') api.play(); else if (k === 'try') api.tryIt(); else if (k === 'duel') { if (api.phone) go('phone'); else api.duel(); } else if (k === 'punch') punch(0); else if (k === 'sign') api.sign(); else if (k === 'video') api.video(); else if (k === 'install') api.install();
+    if (k === 'play') api.play(); else if (k === 'try') api.tryIt(); else if (k === 'duel') api.duel(); else if (k === 'punch') punch(0); else if (k === 'sign') api.sign(); else if (k === 'video') api.video(); else if (k === 'install') api.install();
     else if (k === 'order') order(b.dataset.d); else if (k === 'want') want(b.dataset.d); else go(k);
   }
   function submit(e) {
@@ -160,7 +160,6 @@
       app.innerHTML = html(a); root = app.firstChild; root.dataset.k = key; root.dataset.how = a.how || '';
       root.addEventListener('click', click); root.addEventListener('submit', submit);
       if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { clearTimeout(pTm); clearTimeout(pEnd); pTm = setTimeout(function () { punch(2); }, 900); }
-      if (a.at) go(a.at);
       if (a.decks && !seenDecks) { seenDecks = true; setTimeout(function () { var el = root.querySelector('#land-decks'); if (el) el.scrollIntoView(); }, 60); }
     },
   };

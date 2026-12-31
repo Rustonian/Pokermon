@@ -700,12 +700,12 @@
   function tabOf(page) { return !page || page === 'tourney' || page === 'tourneys' || INFO_PAGES.includes(page) ? 'games' : page === 'tavern' ? 'tavern' : page === 'you' || page === 'mint' ? 'you' : 'ranks'; }
   // also on the "Your room code" screen of a saved game that is still waiting for a friend (nothing to lose by leaving it)
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
-  function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
+  function navOn() { return signedIn() && (!app.mode || waitRoom()); }
   function navDots() { return { games: myTurnCount(), tavern: tavCalls() + duelsWaiting(), you: frIn() + mintDotN() }; }
   // a quick way to Game Info, just left of the coins: at the top of Games on a phone, in the menu on a computer (Ruston, Dec 30)
   const infoDot = () => `<button class="infodot" aria-label="Game Info" title="Game Info" ${on(() => openInfo())}><span>i</span></button>`;
   function navHtml(inGame) {
-    if (!(inGame ? signedIn() && !phoneLocked() : navOn())) return '';
+    if (!(inGame ? signedIn() : navOn())) return '';
     const cur = inGame ? null : waitRoom() ? 'games' : tabOf(app.page), d = navDots(), dk = desk();
     const ico = { games: '⚔️', tavern: cosmic() ? '🍸' : '🍺', ranks: trophyIco(), you: '🛡️' };
     const tabs = [['games', 'Games'], ['tavern', barTxt('Tavern')], ['ranks', 'Ranks']].concat(dk ? [] : [['you', 'You']]);
@@ -844,13 +844,16 @@
       <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
   }
 
-  // ---------- phones play from the home screen ----------
-  // On a phone or tablet, the game only runs as the installed app (home screen). In a phone browser every page
-  // shows the lock screen instead: how to add it, plus the room code when the link was an invite.
-  // Computers play in the browser as before. ?web=1 lets a tester through on this device.
+  // ---------- phones ----------
+  // Phones play in the browser like computers do (Ruston, Dec 31; from Dec 8 to 31 the game ran only from the home screen there).
+  // The home screen app is offered, never required: on the front page, the Games tab, while waiting for a friend and after a duel.
   function isPhone() { return isIOS() || /Android/i.test(navigator.userAgent); }
-  function webOk() { if (params().get('web') === '1') store.set('pkm-web', 1); return store.get('pkm-web') === 1; }
-  function phoneLocked() { return isPhone() && !isInstalled() && !webOk() && !app.guest; } // app.guest: the first battle (startTry) plays right in the browser
+  function phoneWeb() { return isPhone() && !isInstalled(); }
+  // the offer beside a duel: on an iPhone the turn alerts work only from the home screen, so that is the reason it gives
+  function homeNudge() {
+    if (!phoneWeb() || inAppBrowser()) return '';
+    return `<button class="btn alt homenudge" ${on(doInstall)}>Know when it’s your turn<small>Add Motley52 to your home screen for turn alerts</small></button>`;
+  }
   // ---------- desktop layout ----------
   // A wide screen with a mouse gets the desktop layout: the game spreads out with a side panel for the log
   // and chat, full cards on the Bench, and keyboard shortcuts. Phones and tablets keep the phone layout.
@@ -861,7 +864,7 @@
   if (DESK_MQ) { const f = () => { deskMark(); render(); }; if (DESK_MQ.addEventListener) DESK_MQ.addEventListener('change', f); else if (DESK_MQ.addListener) DESK_MQ.addListener(f); }
   function inAppBrowser() { return /FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly|Snapchat|LinkedInApp/i.test(navigator.userAgent); }
   const SHARE_ICO = '<svg class="lkico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 11v9h14v-9"/></svg>';
-  // the steps for this phone and browser, on the lock screen and the landing page. tap: what the Install button does
+  // the steps for this phone and browser, on the landing page. tap: what the Install button does
   function lockHow(tap) {
     const ios = isIOS(), ua = navigator.userAgent, safari = ios && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) && !inAppBrowser();
     const step = (n, t) => `<li><span class="lknum">${n}</span><span>${t}</span></li>`;
@@ -883,39 +886,62 @@
     return { how, safari };
   }
   // ---------- the landing page (landing.js) ----------
-  // Shown at the plain address: to a visitor on a computer who isn't signed in, and in a phone's browser (the game itself runs from the
-  // home screen there). ?decks=1 shows it to anyone, at the decks. Never in the home screen app, a game, or behind a link that opens something.
+  // Shown at the plain address to a visitor who isn't signed in, on a computer or a phone. ?decks=1 shows it to anyone, at the decks.
+  // Never in the home screen app, a game, or behind a link that opens something.
   const LAND_OK = /^(decks|web|utm_\w+|fbclid|gclid|ref)$/;
   function landDue() {
     if (!window.MOTLEY_LAND || app.mode || app.page || isInstalled()) return false;
     const q = params(); if ([...q.keys()].some(k => !LAND_OK.test(k))) return false;
     if (ACCT.recovery || ACCT.linkError || /access_token|error|type=/.test(location.hash)) return false; // a password reset or sign-in is being finished
-    if (q.get('decks') || phoneLocked()) return true;
+    if (q.get('decks')) return true;
     if (!ACCT.enabled || ACCT.user) return false;
     if (ACCT.returning && !ACCT.ready) return false; // coming back from Google: the account is on its way
     return savedLogin() ? ACCT.ready && !ACCT.offline : true; // a login on this device: wait for the account, so a player never sees this page flash by
   }
   function savedLogin() { try { return Object.keys(localStorage).some(k => /^sb-.*-auth-token/.test(k)); } catch (e) { return false; } }
   function renderLand() {
-    const phone = phoneLocked(), inGame = signedIn();
+    const phone = phoneWeb(), inGame = signedIn();
+    if (!inGame) stepIn(params().get('ref') === 'dare' ? 'dare' : 'page');
     MOTLEY_LAND.show($('#app'), {
-      phone, signedIn: inGame, battle: !!tryLeft(), at: landAt(), tryIt: () => startTry(), duel: () => duelFriend(), decks: !!params().get('decks'), how: phone ? lockHow('data-l="install"').how : '',
+      phone, signedIn: inGame, battle: !!tryLeft(), tryIt: () => startTry(), duel: () => duelFriend(), decks: !!params().get('decks'), how: phone ? lockHow('data-l="install"').how : '',
       play: () => inGame ? location.assign(location.pathname) : needAcct(() => showPlay(), 'play'),
       sign: () => showAuth('in'), install: lockInstall, video: showLandVideo,
       list: (msg, ctx) => ACCT.feedback(msg, '', ctx),
       sheet: h => { openSheet(h); return $('#sheet .sheet-panel'); }, shut: closeSheet,
     });
   }
-  function landAt() { const at = app.landAt; app.landAt = null; return at; }
+  // ---------- step counts (section 62 of schema.sql) ----------
+  // How far newcomers get: front page, first battle, account, duel. Each step is counted once per device, as a number for the day
+  // and nothing about who. Only devices that came in by the front page, a dare or an invite count, so today's players stay out of it.
+  // On an iPhone the home screen app keeps its own storage, so what happens there counts as 'home' and no further.
+  const stepRec = () => store.get('pkm-steps');
+  function stepSend(k, src) { if (ACCT.step && !navigator.webdriver) ACCT.step(k, src, isPhone()); }
+  function stepIn(src) { if (stepRec() || store.get('pkm-name')) return; store.set('pkm-steps', { src, did: ['visit'] }); stepSend('visit', src); }
+  function step(k) {
+    const r = stepRec(); if (!r || !r.did || r.did.includes(k)) return;
+    r.did.push(k); store.set('pkm-steps', r); stepSend(k, r.src);
+  }
+  function stepsNow() { // looked at whenever the screen is drawn
+    const r = stepRec();
+    if (isInstalled()) { if (r) step('home'); else if (!store.get('pkm-name')) { store.set('pkm-steps', { src: 'home', did: ['home'] }); stepSend('home', 'home'); } }
+    if (!r || r.src === 'home') return;
+    // an account made in the last hour is new; signing in to an old one is not a sign-up, and that device stops counting
+    if (signedIn() && !r.did.includes('signup')) {
+      if (Date.now() - Date.parse(ACCT.profile.created_at || 0) < 36e5) step('signup'); else { store.set('pkm-steps', { src: 'home', did: ['home'] }); return; }
+    }
+    const v = app.view;
+    if (app.mode === 'cloud' && v && !isReg(cloudOpp())) { step('duel'); if (v.phase === 'over') step('duel_done'); }
+    if (app.guest && v && v.phase === 'over') step('fight_done');
+  }
   // ---------- the first battle: against the computer, no account, phone browsers included (Dec 31) ----------
   // Three Players a side, so it is over in a few minutes, and nothing to pick: the visitor always gets the War Orc the page promised.
   // The rest come from TRY_CREW, Players whose cards read easily. It is an ordinary game vs computer otherwise, saved on this device.
-  // At the end it offers a friend to fight (an account on a computer, the home screen on a phone).
+  // At the end it offers a friend to fight (a free account, then a link to send).
   const TRY_CREW = ['zombie_cat_herd', 'frogzilla', 'village_idiot', 'jester', 'stressed_mom', 'goblin', 'minotaur', 'good_king', 'snapping_turtle', 'barbarian'];
   function tryLeft() { const s = store.get('pkm-solo'); return s && s.guest && s.mode === 'cpu' && s.state && s.state.phase !== 'over' ? s : null; }
   function startTry(fresh) {
     const s = !fresh && tryLeft();
-    app.guest = true;
+    app.guest = true; step('fight');
     if (s) { resumeSolo(s); window.scrollTo(0, 0); return; }
     const c = TRY_CREW.slice(); for (let i = c.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [c[i], c[j]] = [c[j], c[i]]; }
     const st = E.newGame(['Challenger', 'Computer'], Math.random, { teams: 'pick3', xmas: false });
@@ -936,11 +962,9 @@
     if (playLeft) return `Drag a card onto one of your Players to power up.${suit ? ` ${esc(d.name)} likes ${suit}.` : ''}`;
     return 'Nothing left to do. Tap <b>End turn</b>.';
   }
-  // the way to a friend: an account and a link to send. On a phone that starts with the home screen app
+  // the way to a friend: a free account and a link to send
   function duelFriend() {
-    if (app.mode) { if (isPhone() && !isInstalled() && !webOk()) app.landAt = 'phone'; }
-    const phone = app.landAt === 'phone', next = () => { if (app.mode) leave(); showPlay('host'); };
-    if (phone) return leave();
+    const next = () => { if (app.mode) leave(); showPlay('host'); };
     next.go = 'host'; needAcct(next, 'duel');
   }
   function dareFriend(won) {
@@ -949,10 +973,9 @@
     if (navigator.share && isPhone()) navigator.share({ title: 'Motley52', text, url }).catch(e => { if (!e || e.name !== 'AbortError') copy(); }); else copy();
   }
   function tryOver(won, gaveUp) {
-    const phone = isPhone() && !isInstalled() && !webOk();
     return `<div class="box winner tryover"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div>
       <p>${won ? 'You flattened the computer. Now try someone who talks back.' : gaveUp ? 'The computer accepts your surrender.' : 'The computer got you. It will be insufferable about this.'}</p>
-      <button class="btn" ${on(duelFriend)}>Challenge a friend<small>${phone ? 'Add the game to your phone. Free, no app store.' : 'Make a free account and get a link to send them.'}</small></button>
+      <button class="btn" ${on(duelFriend)}>Challenge a friend<small>Make a free account and get a link to send them.</small></button>
       <button class="btn alt" ${on(() => startTry(true))}>Fight the computer again</button>
       <button class="btn alt" ${on(() => dareFriend(won))}>Dare a friend to try it</button>
       <button class="link" ${on(leave)}>Back to the front page</button></div>`;
@@ -963,35 +986,12 @@
       <button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
     const p = $('#sheet video').play(); if (p && p.catch) p.catch(() => { });
   }
-  function renderLock() {
-    if (landDue()) return renderLand();
-    const { how, safari } = lockHow(on(lockInstall));
-    const code = inviteCode(), from = inviteFrom(), game = /^[0-9a-f-]{36}$/i.test(params().get('game') || '');
-    const card = code || game ? `<div class="lkduel"><span class="lkswords" aria-hidden="true">⚔️</span><div>
-      <b>${code ? esc(from || 'A friend') + ' threw down the gauntlet' : 'A game is waiting for you'}</b>
-      <small>${code ? 'Room code ' + esc(code) : 'It is saved to your account'}</small></div></div>` : '';
-    const lead = code ? `Add Motley52 to your home screen, open it and sign in. Then tap <b>Play</b>, <b>Join with a room code</b> and enter this code:</p>
-        <div class="bigcode">${esc(code)}</div><p class="lkp">`
-      : game ? 'Add Motley52 to your home screen, open it and sign in. Your game is waiting in Your games.'
-      : 'On phones, Motley52 is played from your home screen, not the browser. Add it once and your games, challenges and turn alerts are one tap away.';
-    $('#app').innerHTML = `<div class="lockscr">
-      <div class="lktop"><div class="lkicon">M</div><div><div class="lkname">Motley52</div><div class="lktag">A battle card game of olde</div></div></div>
-      ${card}
-      <h1 class="lkh">${code || game ? 'Thy duel awaits in the app' : 'Played from thy home screen'}</h1>
-      <p class="lkp">${lead}</p>
-      ${how}
-      <p class="lksmall">Already added it? Open Motley52 from your home screen.${code ? ' Then enter the room code above.' : game ? ' Your game is there.' : ''}</p>
-      <p class="lksmall">On a computer? Play right in your browser at <a href="https://motley52.com/">motley52.com</a>.</p>
-      ${safari && !app.lockAdded ? '<div class="lkarrow" aria-hidden="true">Share is down here<svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>' : ''}
-      <div class="footlinks legal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></div>
-    </div>`;
-  }
   function lockInstall() {
     const e = installEvt; installEvt = null; if (!e) return render();
     e.prompt();
     if (e.userChoice) e.userChoice.then(r => { if (r && r.outcome === 'accepted') app.lockAdded = true; render(); }, () => render());
   }
-  window.addEventListener('appinstalled', () => { app.lockAdded = true; if (phoneLocked()) render(); });
+  window.addEventListener('appinstalled', () => { app.lockAdded = true; if (!app.mode && phoneWeb()) render(); });
 
   // ---------- accounts only: every game is played from an account, so it is never lost with a browser tab ----------
   function needAcct(next, why) {
@@ -1008,6 +1008,7 @@
   // saved: true when the room is a saved game (needs an account), false for a live room, undefined while we ask
   function showInvite(saved) {
     const c = inviteCode(); if (!c) return showPlay('join');
+    if (!signedIn()) stepIn('invite');
     if (saved === undefined && app.inviteSaved && app.inviteSaved[0] === c) saved = app.inviteSaved[1];
     const nm = $('#nm'); if (nm) app.name = nm.value;
     const acct = ACCT.enabled && !ACCT.offline, needAcct = acct && !signedIn();
@@ -1017,7 +1018,7 @@
       <p class="olde">to ${DUEL}.<br>What say ye?</p></div>
       ${signedIn() ? `<p>Playing as <b>${esc(ACCT.profile.username)}</b></p>`
         : !acct ? `<input id="nm" maxlength="16" placeholder="Your name" value="${esc(app.name)}">` : ''}
-      ${needAcct && ACCT.google ? `<button class="btn gbtn" ${son(() => googleGo(c))}>${GLOGO}Accept with Google</button>
+      ${needAcct && googleOk() ? `<button class="btn gbtn" ${son(() => googleGo(c))}>${GLOGO}Accept with Google</button>
         <button class="btn alt" ${son(accept)}>Accept with email</button>`
         : `<button class="btn" ${son(accept)}>Accept the duel</button>`}
       ${needAcct ? '<p class="muted">A free account saves the game, so you can each play your turn whenever you have a minute.</p>' : ''}
@@ -1027,6 +1028,8 @@
   }
   // Google sign-in leaves the page and comes back. Remember what the player was doing so we can pick it up.
   const GLOGO = '<svg class="glogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.500-.8-3.100-.8-4.700s.3-3.200.8-4.700l-7.900-6.100C1 16.500 0 20.100 0 24s1 7.500 2.600 10.800l7.900-6.100z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.800 2.300-8.300 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.100C6.500 42.600 14.600 48 24 48z"/></svg>';
+  // Google refuses to sign anyone in from inside Instagram, Facebook and the like: those get email only
+  function googleOk() { return ACCT.google && !inAppBrowser(); }
   function googleGo(join) {
     store.set('pkm-pending', { join: join || null, go: app.afterAuth && app.afterAuth.go || null, at: Date.now() });
     ACCT.signInGoogle().catch(e => { store.del('pkm-pending'); toast(e.message); });
@@ -2742,7 +2745,7 @@
   // the tab bar sit below it. They used to be stuck to the bottom of a scrolling page, and an iPhone could lose hold of
   // them (the keyboard closing is one way) until the app was closed: the bar then moved with the board.
   // A class set here, not a :has() rule, so it can't be left over from another screen.
-  function phoneGame() { return !!(app.mode && app.view) && !desk() && !phoneLocked(); }
+  function phoneGame() { return !!(app.mode && app.view) && !desk(); }
   function phoneGameWrap(top) {
     const a = $('#app'), tr = a.querySelector(':scope > .tray'); if (!tr) return;
     const g = document.createElement('div'); g.className = 'gmain';
@@ -2764,9 +2767,8 @@
     if (tipFor && !document.contains(tipFor)) hideTip();
     document.documentElement.classList.toggle('pgame', phoneGame());
     document.documentElement.classList.toggle('land', landDue());
-    handlers = [];
-    if (signedIn() && !phoneLocked()) { tavernRoom(); whereTell(); } // online for everyone's list, on every page and in games
-    if (phoneLocked()) { renderOverlay(null); return renderLock(); }
+    handlers = []; stepsNow();
+    if (signedIn()) { tavernRoom(); whereTell(); } // online for everyone's list, on every page and in games
     clearTimeout(app.autoTm);
     if ((app.mode ? !tav.sheet && !miniTavOn() : app.page !== 'tavern') && tav.feed) tavernStop();
     if (window.Music) Music.here((!app.mode && (app.page === 'tavern' || app.page === 'mint') && signedIn()) || (desk() && !!app.mode)); // the Tavern's music plays in the room itself, and beside the board on a computer where its fiddle button is (Dec 9)
@@ -2784,6 +2786,7 @@
           <p class="muted">Game mode: <b>${modeName(r.teams)}</b></p>
           <input readonly value="${esc(shareUrl())}" onclick="this.select()">
           <button class="btn" ${on(shareLink)}>Share link</button></div>
+          ${!r.guest ? homeNudge() : ''}
           <p class="muted">This game is saved to your account. You can close this page: it will be on your Games tab when your friend joins.</p>`}
           <button class="link" ${on(leave)}>Back to home</button>
           ${!r.guest && mine ? ` · <button class="link" ${on(cancelCloud)}>Cancel this game</button>` : ''}</div>`;
@@ -2944,6 +2947,7 @@
         ${v.meta && v.meta.tourney ? '' : other ? `<p class="muted">You and ${esc(v.players[1 - me].name)} already have ${isChal(other) ? 'an open challenge' : 'another game going'}, so there is no rematch here.</p>
           <button class="btn" ${on(() => switchGame(other.id))}>${isChal(other) ? (chalIn(other) ? 'Answer the challenge' : 'See your challenge') : 'Go to that game'}</button>`
           : app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
+        ${app.mode === 'cloud' ? homeNudge() : ''}
         ${shotHtml(v)}
         ${rankNote(v)}
         <button class="btn ghost" ${on(leave)}>${app.mode === 'cloud' ? 'Back to home' : 'Leave'}</button>
@@ -6118,7 +6122,7 @@
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     chatSync();
     app.box = null; endHold(); app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
-    history.replaceState(null, '', location.pathname); closeSheet(); render(); if (guest && !phoneLocked()) window.scrollTo(0, 0);
+    history.replaceState(null, '', location.pathname); closeSheet(); render(); if (guest) window.scrollTo(0, 0);
   }
 
   // ---------- accounts, history and leaderboard ----------
@@ -7322,7 +7326,7 @@
       : `<p class="step">Stats</p>${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>
         <div class="yshelf">${myShelf(p)}</div>
         <p class="step">Badges · ${earned} of ${all}</p>${badgeCase(p, on)}
-        ${admCheck() ? `<button class="btn alt" ${on(showPostNotice)}>📣 Post a notice · Admin</button><button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" data-tourney>🗓️ Change the season · Tarpit</button><button class="btn alt" data-replay>🔁 Replay gifts and notices · Tarpit</button><button class="btn alt" data-scifi>🛸 Lock or unlock the Sci-fi deck · Tarpit</button><button class="btn alt" data-tmint>⚒️ Lock or unlock the Mint · Tarpit</button>` : ''}`;
+        ${admCheck() ? `<button class="btn alt" ${on(showPostNotice)}>📣 Post a notice · Admin</button><button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" ${on(() => showSteps())}>📈 Newcomers · Admin</button><button class="btn alt" data-tourney>🗓️ Change the season · Tarpit</button><button class="btn alt" data-replay>🔁 Replay gifts and notices · Tarpit</button><button class="btn alt" data-scifi>🛸 Lock or unlock the Sci-fi deck · Tarpit</button><button class="btn alt" data-tmint>⚒️ Lock or unlock the Mint · Tarpit</button>` : ''}`;
     const dk = desk(), dots = { friends: frIn(), cards: mintDotN() };
     const tabs = `<div class="subtabs ytabs" role="tablist">${YTABS.map(([k, l]) => `<button class="opt ${cur === k ? 'on' : ''}" role="tab" aria-selected="${cur === k}" ${on(() => youTab(k))}>${l}${dots[k] ? `<i class="frdot">${dots[k] > 9 ? '9+' : dots[k]}</i>` : ''}</button>`).join('')}</div>`;
     const tabBody = () => cur === 'friends' ? frListHtml() : cur === 'crest' ? (CR ? crestHtml(on, youAgain) : '') : cur === 'cards' ? `<div class="yshelf">${shelfDecks()}${reviewRow()}</div>` : body;
@@ -7456,7 +7460,7 @@
     });
     openSheet(`<h3>${up ? 'Create account' : 'Sign in'}</h3>
       <p>${up ? 'Your username is what other players see on the leaderboard.' : 'Welcome back.'}</p>
-      ${ACCT.google ? `<button class="btn gbtn" ${son(() => googleGo(app.afterAuth ? app.authJoin : null))}>${GLOGO}Continue with Google</button><div class="or"><span>or use email</span></div>` : ''}
+      ${googleOk() ? `<button class="btn gbtn" ${son(() => googleGo(app.afterAuth ? app.authJoin : null))}>${GLOGO}Continue with Google</button><div class="or"><span>or use email</span></div>` : ''}
       ${up ? `<input id="au" maxlength="16" placeholder="Username" autocapitalize="off" autocomplete="username" value="${esc(ACCT.validName(app.name) ? app.name : '')}">` : ''}
       <input id="ae" type="email" placeholder="Email" autocomplete="email" value="${esc(keepE)}">
       <input id="ap" type="password" placeholder="${up ? 'Password (6 or more characters)' : 'Password'}" autocomplete="${up ? 'new-password' : 'current-password'}" value="${esc(keepP)}">
@@ -7492,7 +7496,7 @@
       if (pw.length < 6) throw new Error('Passwords need at least 6 characters.');
       if (pw !== $('#ap2').value) throw new Error('Those two passwords do not match.');
       await ACCT.setPassword(pw);
-      closeSheet(); toast(phoneLocked() ? 'Password changed. Open Motley52 from your home screen and sign in.' : 'Password changed. You are signed in.');
+      closeSheet(); toast('Password changed. You are signed in.');
     });
     openSheet(`<h3>Choose a new password</h3><p>${ACCT.user && ACCT.user.email ? 'For ' + esc(ACCT.user.email) + '.' : ''} At least 6 characters.</p>
       <input id="ap" type="password" placeholder="New password" autocomplete="new-password">
@@ -7899,6 +7903,27 @@
     openSheet(`<h3>💬 Feedback</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
     fbkLoad(false);
   }
+  // ---------- newcomers (admins): how far they get, from the step counts ----------
+  const STEPS = [['visit', 'Arrived'], ['fight', 'Started a first battle'], ['fight_done', 'Finished it'], ['signup', 'Made an account'], ['duel', 'Started a duel'], ['duel_done', 'Finished a duel']];
+  const STEP_SRC = [['', 'Everyone'], ['page', 'Front page'], ['invite', 'Friend’s invite'], ['dare', 'Dare link']];
+  async function showSteps(days, src) {
+    days = days || 7; src = src || '';
+    const chip = (label, isOn, fn) => `<button class="${isOn ? 'on' : ''}" aria-pressed="${isOn}" ${son(fn)}>${label}</button>`;
+    openSheet(`<h3>📈 Newcomers</h3><p>Loading…</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+    const tok = sheetTok;
+    let d; try { d = await ACCT.adminSteps(days); } catch (e) { if (tok === sheetTok) { closeSheet(); toast(e.message); } return; }
+    if (tok !== sheetTok) return;
+    const sum = (k, phone) => d.rows.filter(r => r.step === k && (!src || r.src === src) && (phone == null || r.phone === phone)).reduce((n, r) => n + r.n, 0);
+    const cell = (k, phone) => { const n = sum(k, phone), of = sum('visit', phone); return `<td><b>${num(n)}</b>${k !== 'visit' && of ? `<small>${Math.round(100 * n / of)}%</small>` : ''}</td>`; };
+    openSheet(`<h3>📈 Newcomers</h3>
+      <div class="stepchips">${[[1, 'Today'], [7, '7 days'], [30, '30 days'], [366, 'A year']].map(x => chip(x[1], x[0] === days, () => showSteps(x[0], src))).join('')}</div>
+      <div class="stepchips">${STEP_SRC.map(x => chip(x[1], x[0] === src, () => showSteps(days, x[0]))).join('')}</div>
+      <table class="steptab"><thead><tr><th></th><th>All</th><th>Phone</th><th>Computer</th></tr></thead>
+      <tbody>${STEPS.map(([k, l]) => `<tr><th>${l}</th>${cell(k)}${cell(k, true)}${cell(k, false)}</tr>`).join('')}</tbody></table>
+      ${src ? '' : `<p>Opened from the home screen: <b>${num(sum('home'))}</b></p>`}
+      <p class="muted">Each device counts once per step, and percentages are of everyone who arrived. Someone who accepts an invite skips the first battle.${d.since ? ` Counting since ${esc(new Date(d.since + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}.` : ' Nothing has been counted yet.'}</p>
+      <button class="btn ghost" ${son(closeSheet)}>Close</button>`);
+  }
   // ---------- what's new ----------
   // Shown once to each signed-in account, the first time it lands on the home screen after an update.
   // Each piece of news is a notice of its own in the notice box, one at a time, in this order, until its Got it is pressed
@@ -7988,7 +8013,7 @@
     tries = tries | 0;
     app.newsTm = setTimeout(() => {
       app.newsTm = null;
-      if (phoneLocked() || !signedIn() || !ACCT.ready || ACCT.recovery) return;
+      if (!signedIn() || !ACCT.ready || ACCT.recovery) return;
       if (needsTour()) {
         if (sheetOpen() || app.afterAuth || app.wantGame || app.box || app.coin || (app.mode && !app.view)) { if (tries < 60) maybeNews(tries + 1); return; }
         return showWelcomeTour();
@@ -8004,7 +8029,6 @@
     if (signedIn()) { app.name = ACCT.profile.username; store.set('pkm-name', app.name); PUSH.sync(); loadGifts(); } // loaded on any page, since the game settings come with the gifts
     else { app.rec = null; app.recFor = null; cloud.list = null; cloud.listAt = 0; }
     tour.at = {}; hl.at = 0; hl.list = null;
-    if (phoneLocked()) { render(); if (ACCT.recovery && ACCT.ready && ACCT.user && !app.pwAsked) { app.pwAsked = true; showNewPassword(); } return; }
     if (app.mode === 'cloud' && !signedIn()) return leave();
     if (app.mode) return;
     if (app.wantGame && ACCT.ready && signedIn()) { const id = app.wantGame; app.wantGame = null; openGame(id); maybeNews(); return; }
@@ -8016,8 +8040,7 @@
 
   // ---------- boot ----------
   const hostCode = (params().get('host') || '').toUpperCase();
-  if (phoneLocked()) { render(); if (ACCT.ready) ACCT.onChange(); }
-  else if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
+  if (hostCode && app.name && store.get('pkm-host-' + hostCode)) startHost(hostCode, true);
   else if (params().get('local') === '1') { app.name = app.name || 'Player 1'; startLocal(); }
   else if (params().get('cpu') === '1') { app.name = app.name || 'Player 1'; startCpu(); }
   else {
