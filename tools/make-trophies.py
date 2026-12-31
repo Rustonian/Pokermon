@@ -6,6 +6,7 @@
 - Arcade high scores: the zombie (emoji/1f9df.svg) and beer mug (emoji/1f37a.svg) in gold, silver and bronze:
   emoji/trophy-zombie-*.svg, emoji/trophy-beer-*.svg.
 - The Summer Tournament (Dec 23): the sun in gold, silver and bronze: emoji/trophy-sun-*.svg.
+- The New Year's Eve Tournament (Dec 31): two clinking champagne glasses in gold, silver and bronze: emoji/trophy-toast-*.svg.
 - The year's leaderboard (Dec 18): that year's Chinese zodiac animal in gold, silver and bronze:
   emoji/trophy-<animal>-*.svg (trophy-horse-gold.svg for 2026, trophy-goat-*.svg for 2027 ...).
 - The month's leaderboard (Dec 18): one trophy, the month's star sign on a medallion, in SIGN_COLOR:
@@ -20,6 +21,7 @@ import os, re
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'emoji')
 SOURCES = {'zombie': '1f9df', 'beer': '1f37a', 'minotaur': '1f402',
+           'toast': '1f942',  # the 2026 New Year's Eve Tournament: two champagne glasses clinking (Fluent's clinking glasses)
            'sun': 'su-sun',  # the Summer Tournament (from tools/make-summer.py)
            # the Chinese zodiac, in order from the rat (2020, 2032 ...): app.js YEAR_ANIMALS has the same order
            'rat': '1f400', 'ox': 'zodiac/ox', 'tiger': '1f405', 'rabbit': '1f407', 'dragon': '1f409', 'snake': '1f40d',
@@ -76,6 +78,7 @@ def build(kind, metal):
     k = 23 / max(vb[2], vb[3])
     place = 'translate(%.3f %.3f) scale(%.4f)' % (4.6 - vb[0] * k, -0.4 - vb[1] * k, k)
     if vb == [0, 0, 32, 32]: place = 'translate(4.6 -.4) scale(.72)'  # the zombie and beer, exactly as before
+    if kind == 'toast': place = 'translate(4.6 2.8) scale(.72)'       # the glasses' feet stand on the plinth
     pre = 't' + kind + metal[0]                     # ids of their own, in case two trophies ever share a page inline
     inner = re.sub(r'id="', 'id="' + pre, inner)
     inner = re.sub(r'url\(#', 'url(#' + pre, inner)

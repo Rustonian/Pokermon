@@ -83,10 +83,10 @@
     {"id": "hc_mimosa", "name": "Cranberry Mimosa", "note": "It is brunch somewhere in the North Pole", "suit": "X", "rank": "12", "pal": ["#8a0c22", "#cc2a3e", "#f26a5c", "#ffd0b0"], "top": "cranberry"},
   ];
 
-  // New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 6 PM to 3 AM Central: every drink in the house is free, and these
+  // New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 5 PM to 3 AM Central (6 PM until Ruston moved it up, Dec 31, 4:43pm): every drink in the house is free, and these
   // twelve sit above the four suits, three to a glass. `glass`: flut, mart, whis or mock (tools/make-space-drinks.py paints them).
   // The same names and hours are in nye_drinks() and nye_time() in supabase/schema.sql (tests/run.js checks they match).
-  const NYE = { from: '2027-01-01T00:00:00Z', to: '2027-01-01T09:00:00Z' };
+  const NYE = { from: '2026-12-31T23:00:00Z', to: '2027-01-01T09:00:00Z' };
   const NYE_ROWS = [['flut', 'Champagne'], ['mart', 'Martinis'], ['whis', 'Whiskey, in a short glass'], ['mock', 'Party cocktails']];
   const N = (glass, id, name, note, pal, glow) => Object.assign({ id: 'ny_' + id, name, note, suit: 'N', rank: '', glass, pal: pal.split(' ').map(c => '#' + c) }, glow ? { glow: '#' + glow } : {});
   const NYE_DRINKS = [ // Ruston's own picks, Dec 31, 4:05pm

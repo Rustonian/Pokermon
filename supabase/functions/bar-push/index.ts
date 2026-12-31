@@ -1,5 +1,5 @@
 // New Year's Eve 2026: "There's an open tab at the Tavern", once to every player with notifications on (section 63 of schema.sql).
-// Called each minute from 6 PM to 9 PM Central by the database (pg_cron job open-bar), only while someone is still due.
+// Called each minute from 5 PM to 9 PM Central by the database (pg_cron job open-bar), only while someone is still due.
 // No sign-in is needed, on purpose: it takes no input. The database says who is due (open_bar_due), and each player is claimed in
 // open_bar_calls before anything goes out, so nobody gets it twice. A claim is released only when every device failed for now.
 // It goes out as a 'mention', the kind every installed sw.js already knows how to open in the Tavern.

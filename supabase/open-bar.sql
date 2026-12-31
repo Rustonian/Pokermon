@@ -1,5 +1,5 @@
 -- The New Year's Eve open bar, as an upgrade to a running database. The same as section 17, the round section and section 63 of schema.sql.
--- New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 6 PM to 3 AM Central. Every drink is free, and these twelve are on the
+-- New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 5 PM to 3 AM Central. Every drink is free, and these twelve are on the
 -- menu. The same names and hours are in beers.js (NYE, NYE_DRINKS). They stay listed here afterwards, so a drink already poured still shows.
 create or replace function public.nye_drinks() returns jsonb
 language sql immutable set search_path = public
@@ -22,7 +22,7 @@ $$;
 grant execute on function public.nye_drinks() to anon, authenticated;
 create or replace function public.nye_time(p_at timestamptz default now()) returns boolean
 language sql stable set search_path = public
-as $$ select p_at >= '2027-01-01T00:00:00Z'::timestamptz and p_at < '2027-01-01T09:00:00Z'::timestamptz $$;
+as $$ select p_at >= '2026-12-31T23:00:00Z'::timestamptz and p_at < '2027-01-01T09:00:00Z'::timestamptz $$;
 grant execute on function public.nye_time(timestamptz) to anon, authenticated;
 -- what a drink costs right now, in coins
 create or replace function public.bar_price() returns int
@@ -56,7 +56,7 @@ begin
 end $do$;
 
 -- 63. New Year's Eve: "there's an open tab at the Tavern" (Ruston, Dec 31, 2026) -------------------------------------------
--- One notification to every player with notifications on, from 6 PM Central on December 31, 2026. Until 9 PM anyone it missed is tried again.
+-- One notification to every player with notifications on, from 5 PM Central on December 31, 2026 (it was 6 PM until Ruston moved it up). Until 9 PM anyone it missed is tried again.
 -- The Edge Function bar-push takes no input: open_bar_due() says who, and each one is claimed in open_bar_calls before it goes out.
 create table if not exists public.open_bar_calls (user_id uuid primary key references auth.users on delete cascade, sent_at timestamptz not null default now());
 alter table public.open_bar_calls enable row level security;
@@ -66,7 +66,7 @@ create or replace function public.open_bar_due(p_now timestamptz default now()) 
 language sql stable security definer set search_path = public
 as $$
   select distinct s.user_id from public.push_subs s
-  where p_now >= '2027-01-01T00:00:00Z'::timestamptz and p_now < '2027-01-01T03:00:00Z'::timestamptz
+  where p_now >= '2026-12-31T23:00:00Z'::timestamptz and p_now < '2027-01-01T03:00:00Z'::timestamptz
     and not exists (select 1 from public.open_bar_calls c where c.user_id = s.user_id)
 $$;
 revoke all on function public.open_bar_due(timestamptz) from public, anon, authenticated;
@@ -74,7 +74,7 @@ grant execute on function public.open_bar_due(timestamptz) to service_role;
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'open-bar';
-    perform cron.schedule('open-bar', '* 0-2 1 1 *', $job$
+    perform cron.schedule('open-bar', '* * 31,1 12,1 *', $job$   -- any minute of those days; open_bar_due() keeps it to 5 PM to 9 PM Central on Dec 31
       select net.http_post(url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/bar-push', body := '{}'::jsonb)
       where exists (select 1 from public.open_bar_due()) $job$);
   end if;

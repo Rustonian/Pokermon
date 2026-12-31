@@ -1357,8 +1357,13 @@ declare
 begin
   select * into t from public.tourneys where id = p_t;
   if not found or t.status <> 'done' or t.trophy is null or t.champion is null then return; end if;
-  select * into f from public.tourney_matches where tourney = p_t and bracket = 'F' and winner = t.champion order by round desc limit 1;
-  select loser into third from public.tourney_matches where tourney = p_t and bracket = 'L' and win_to = 'F1';
+  if t.format in ('single', 'third') then               -- the final's loser is second, the winner of the match for third is third (section 64)
+    select winner, loser into f.winner, f.loser from public.tourney_matches where tourney = p_t and id = 'F1';
+    select winner into third from public.tourney_matches where tourney = p_t and id = 'F3';
+  else
+    select * into f from public.tourney_matches where tourney = p_t and bracket = 'F' and winner = t.champion order by round desc limit 1;
+    select loser into third from public.tourney_matches where tourney = p_t and bracket = 'L' and win_to = 'F1';
+  end if;
   insert into public.trophies (tourney, place, user_id, kind) values (p_t, 1, t.champion, t.trophy) on conflict do nothing;
   if f.loser is not null then insert into public.trophies (tourney, place, user_id, kind) values (p_t, 2, f.loser, t.trophy) on conflict do nothing; end if;
   if third is not null then insert into public.trophies (tourney, place, user_id, kind) values (p_t, 3, third, t.trophy) on conflict do nothing; end if;
@@ -2802,7 +2807,7 @@ create or replace function public.cocoa_time(p_at timestamptz default now()) ret
 language sql stable set search_path = public
 as $$ select to_char(p_at at time zone 'America/Chicago', 'MMDD') between '1205' and '1225' $$;
 grant execute on function public.cocoa_time(timestamptz) to anon, authenticated;
--- New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 6 PM to 3 AM Central. Every drink is free, and these twelve are on the
+-- New Year's Eve 2026 (Ruston, Dec 31): the open bar. One night only, 5 PM to 3 AM Central. Every drink is free, and these twelve are on the
 -- menu. The same names and hours are in beers.js (NYE, NYE_DRINKS). They stay listed here afterwards, so a drink already poured still shows.
 create or replace function public.nye_drinks() returns jsonb
 language sql immutable set search_path = public
@@ -2825,7 +2830,7 @@ $$;
 grant execute on function public.nye_drinks() to anon, authenticated;
 create or replace function public.nye_time(p_at timestamptz default now()) returns boolean
 language sql stable set search_path = public
-as $$ select p_at >= '2027-01-01T00:00:00Z'::timestamptz and p_at < '2027-01-01T09:00:00Z'::timestamptz $$;
+as $$ select p_at >= '2026-12-31T23:00:00Z'::timestamptz and p_at < '2027-01-01T09:00:00Z'::timestamptz $$;
 grant execute on function public.nye_time(timestamptz) to anon, authenticated;
 -- what a drink costs right now, in coins
 create or replace function public.bar_price() returns int
@@ -6114,7 +6119,7 @@ as $$
     select t.id as tourney, p.id as user_id, 'invite'::text as kind, ''::text as ref, true as push, jsonb_build_object('host', (select username from public.profiles where id = t.host)) as data
     from t join public.profiles p on p.id <> t.host
     where t.status = 'open' and (t.visibility <> 'public' or t.hourly_from is not null) and t.hr between 8 and 20 and p_now - t.created_at < interval '3 days'   -- a one-night one calls everyone who may enter
-      and (t.hourly_from is null or (p_now < t.hourly_from and public.ranked_games(p.id) >= 1))
+      and (t.hourly_from is null or (p_now < t.hourly_from and p_now >= t.hourly_from - interval '3 hours' and public.ranked_games(p.id) >= 1))   -- no sooner than 3 hours before: 5 PM for an 8 PM start
       and public.tourney_allowed((select y from public.tourneys y where y.id = t.id), p.id)
       and not exists (select 1 from public.tourney_entries e where e.tourney = t.id and e.user_id = p.id)
       and not exists (select 1 from public.tourney_seen s where s.tourney = t.id and s.user_id = p.id and s.dismissed_at is not null)
@@ -6211,7 +6216,7 @@ revoke all on function public.admin_steps(int) from public, anon;
 grant execute on function public.admin_steps(int) to authenticated;
 
 -- 63. New Year's Eve: "there's an open tab at the Tavern" (Ruston, Dec 31, 2026) -------------------------------------------
--- One notification to every player with notifications on, from 6 PM Central on December 31, 2026. Until 9 PM anyone it missed is tried again.
+-- One notification to every player with notifications on, from 5 PM Central on December 31, 2026 (it was 6 PM until Ruston moved it up). Until 9 PM anyone it missed is tried again.
 -- The Edge Function bar-push takes no input: open_bar_due() says who, and each one is claimed in open_bar_calls before it goes out.
 create table if not exists public.open_bar_calls (user_id uuid primary key references auth.users on delete cascade, sent_at timestamptz not null default now());
 alter table public.open_bar_calls enable row level security;
@@ -6221,7 +6226,7 @@ create or replace function public.open_bar_due(p_now timestamptz default now()) 
 language sql stable security definer set search_path = public
 as $$
   select distinct s.user_id from public.push_subs s
-  where p_now >= '2027-01-01T00:00:00Z'::timestamptz and p_now < '2027-01-01T03:00:00Z'::timestamptz
+  where p_now >= '2026-12-31T23:00:00Z'::timestamptz and p_now < '2027-01-01T03:00:00Z'::timestamptz
     and not exists (select 1 from public.open_bar_calls c where c.user_id = s.user_id)
 $$;
 revoke all on function public.open_bar_due(timestamptz) from public, anon, authenticated;
@@ -6229,7 +6234,7 @@ grant execute on function public.open_bar_due(timestamptz) to service_role;
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'open-bar';
-    perform cron.schedule('open-bar', '* 0-2 1 1 *', $job$
+    perform cron.schedule('open-bar', '* * 31,1 12,1 *', $job$   -- any minute of those days; open_bar_due() keeps it to 5 PM to 9 PM Central on Dec 31
       select net.http_post(url := 'https://pbjmprzfpukeofqjqpqp.supabase.co/functions/v1/bar-push', body := '{}'::jsonb)
       where exists (select 1 from public.open_bar_due()) $job$);
   end if;
@@ -6245,11 +6250,14 @@ end $$;
 -- No-shows (tourney_sweep): 15 minutes into a round, a game still on turn 0 ends, against the player it is waiting on. At the top of the
 -- next hour an unfinished game is decided like any daily match: waiting on you 10 minutes or more, you lose; else less time on the clock wins.
 -- The sweep and the notices run every minute now. Everyone who may enter is called once by push and email (the 'invite' notice), each
--- round's players are told when it opens, and the champion when it is over. Prizes: 25, 15 and 10 coins (Claude's pick).
+-- round's players are told when it opens, and the champion when it is over. The call goes out no sooner than 3 hours before the start (5 PM).
+-- Prizes: 25, 15 and 10 coins (Claude's pick), and the trophy 'toast' (Ruston, 4:43pm): two champagne glasses clinking, in gold, silver and
+-- bronze for first, second and third (tourney_trophies; TROPHIES in app.js; tools/make-trophies.py).
 -- The host is the first admin, so the page has a name on it. To call it off: update public.tourneys set status = 'off', ended_at = now() where slug = 'nye-2026';
-insert into public.tourneys (slug, name, size, match_hours, daily, tz, open_hour, close_hour, start_day, hourly_from, host, hosted, format, teams, visibility, deck, prizes)
-select 'nye-2026', 'New Year''s Eve Tournament', 8, 1, true, 'America/Chicago', 20, 24, '2026-12-31', '2027-01-01T02:00:00Z'::timestamptz,
+insert into public.tourneys (slug, name, size, match_hours, daily, tz, open_hour, close_hour, start_day, hourly_from, trophy, host, hosted, format, teams, visibility, deck, prizes)
+select 'nye-2026', 'New Year''s Eve Tournament', 8, 1, true, 'America/Chicago', 20, 24, '2026-12-31', '2027-01-01T02:00:00Z'::timestamptz, 'toast',
   (select a.user_id from public.chat_admins a join public.profiles p on p.id = a.user_id order by p.created_at limit 1),
   true, 'third', 'pick3', 'public', 'classic', '{"1": 25, "2": 15, "3": 10}'::jsonb
 where now() < '2027-01-01T02:00:00Z'::timestamptz
 on conflict (slug) do nothing;
+update public.tourneys set trophy = 'toast' where slug = 'nye-2026' and trophy is null;
