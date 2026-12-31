@@ -744,7 +744,7 @@
   function spark(st, p, id) { if (st.space && st.tally) (st.tally[p].b = st.tally[p].b || {})[id] = true; }
   function times(st, p, k) { if (!st.space || !st.tally) return 0; const c = st.tally[p].c = st.tally[p].c || {}; return (c[k] = (c[k] || 0) + 1); }
   // who knocked out whom: [badge, killer, victim or null, attack or null]
-  const SPACE_KO = [['dead_or_alive', 'bounty_hunter', 'space_cowboy'], ['work_day', 'dark_lord', 'chosen_one'], ['rebellion', 'chosen_one', 'dark_lord'],
+  const SPACE_KO = [['dead_or_alive', 'bounty_hunter', 'space_cowboy'], ['rebellion', 'chosen_one', null, 'Leap of Faith'],
     ['monster_mash', 'battle_mech', 'kaiju', 'Stomp'], ['city_limits', 'kaiju', 'battle_mech'], ['turned_off', 'hacker_kid', 'ai_overlord'], ['rebel_yell', 'rebel_princess', 'emperor'],
     ['dino_killer', 'comet', 'kaiju', 'Extinction Event'], ['beginners_luck', 'rookie_cadet', null, 'Lucky Shot'], ['last_call', 'cantina_owner', null, 'Bar Fight'],
     ['hug_it_out', 'fuzzy_sidekick', null, 'Bear Hug'], ['hug_it_out', 'little_green_men', null, 'Group Hug']];
@@ -1598,6 +1598,7 @@
     if (st.space && dmg > 0) {
       if (atk.sflushDouble && handOf(me).sflush) spark(st, p, 'high_roller');
       if ((atk.base || atk.name) === 'Death Sentence' && dmg >= 80) spark(st, p, 'helmets');
+      if ((atk.base || atk.name) === 'Choke Hold' && dmg >= 90) spark(st, p, 'work_day');
     }
     let ko = false;
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;

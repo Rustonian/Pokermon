@@ -1087,7 +1087,7 @@ rules();
     const kill = (a, b, idx, on, x, pre) => { const g = set(a, b, { on }); g.F.dmg = E.BY_ID[g.F.cid].hp - 10; if (pre) pre(g); const e = g.hit(idx, x && x(g)); ok(!e, T, `${a} against ${b}: ${e}`); return g; };
     want('spaghettified', kill('black_hole', 'emperor', 0, 'KC', g => ({ pull: g.fb[0].iid }), g => { g.fb[0].dmg = E.BY_ID[g.fb[0].cid].hp - 10; }));
     want('spaghettified', kill('black_hole', 'emperor', 0, 'KC'), false);
-    want('work_day', kill('dark_lord', 'chosen_one', 0, 'KD KD KD')); want('rebellion', kill('chosen_one', 'dark_lord', 0, 'KD KD KD')); want('work_day', kill('dark_lord', 'emperor', 0, 'KD KD KD'), false);
+    want('work_day', kill('dark_lord', 'emperor', 0, '6H 6H 6H')); want('work_day', kill('dark_lord', 'chosen_one', 0, 'KD KD KD'), false); want('rebellion', kill('chosen_one', 'kaiju', 1, 'KD KD KD')); want('rebellion', kill('chosen_one', 'dark_lord', 0, 'KD KD KD'), false);
     want('rebel_yell', kill('rebel_princess', 'emperor', 0, 'KD KD KD')); want('turned_off', kill('hacker_kid', 'ai_overlord', 0, 'KS KS KS')); want('city_limits', kill('kaiju', 'battle_mech', 0, 'KC KC KC'));
     want('not_the_droid', kill('loyal_droid', 'kaiju', 1, 'KD KD KD')); want('red_shirt', kill('emperor', 'rookie_cadet', 0, 'KD KD KD'), true, 1 - set('emperor', 'kaiju').p);
     { const g = kill('emperor', 'space_cowboy', 0, 'KD KD KD', null, g => { g.F.energy = K('AS 8C'); }); want('dead_mans_hand', g, true, 1 - g.p); }
@@ -1100,7 +1100,7 @@ rules();
   { const g = set('space_pirates', 'emperor', { on: 'KS 8S 2D' }); g.F.energy = K('AS 2C 3C'); does('Broadside, 3 cards on them', g, 1, 70); }
   // Crew
   { const g = set('emperor', 'kaiju', { on: 'KD QD JS' }); does('Death Sentence, three face cards', g, 1, 80); }
-  { const g = set('dark_lord', 'chosen_one', { on: '6H 6D' }); does('Choke Hold on the Chosen One', g, 0, 80); }
+  { const g = set('dark_lord', 'chosen_one', { on: '6H 6D' }); does('Choke Hold on the Chosen One, no bonus', g, 0, 50); }
   { const g = set('chosen_one', 'kaiju', { on: 'KD' }); g.b[0].cid = 'sb_prophecy'; does('Destiny', g, 0, 40); ok(g.A.status.shell === 30, T, 'Deflect does not block 30'); }
   { const g = set('starship_captain', 'chosen_one', { on: 'KD' }); g.fb[0].cid = 'sb_prophecy'; does('Destiny blocks 20', g, 0, 0); }
   { const g = set('emperor', 'wise_mentor', { on: 'KD KD' }); g.F.dmg = 80; g.hit(1); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.turn === 1 - g.p && g.st.t.lesson === 30, T, 'Final Lesson did not carry to the next turn');
