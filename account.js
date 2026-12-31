@@ -479,7 +479,11 @@
     return data || { live: [], done: [], more: false, stats: {} };
   };
   // step counts (section 62): a number for the day, nothing about who. It never gets in the way of the game if it fails
-  A.step = (k, src, phone) => { if (sb) sb.rpc('step_count', { p_step: k, p_src: src, p_phone: !!phone }).then(() => { }, () => { }); };
+  // A visitor's first step comes before the connection has loaded, so it waits for it (up to a minute).
+  A.step = (k, src, phone, tries) => {
+    if (sb) sb.rpc('step_count', { p_step: k, p_src: src, p_phone: !!phone }).then(() => { }, () => { });
+    else if (enabled && (tries | 0) < 120) setTimeout(() => A.step(k, src, phone, (tries | 0) + 1), 500);
+  };
   A.adminSteps = async days => { const { data, error } = await sb.rpc('admin_steps', { p_days: days || 7 }); if (error) fail(error); return data || { rows: [] }; };
   // the notes players sent with "Send feedback" (section 42): admins only
   A.adminFeedback = async (limit, before) => {
