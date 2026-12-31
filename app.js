@@ -270,7 +270,7 @@
     if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
     const tl = e.target.closest('#tip [data-lib]'); // "See the cards" under a deck
     if (tl) { const k = tl.dataset.lib; hideTip(); showDeckCards(k); return; }
-    const pk = e.target.closest('.yshelf [data-pick]'); if (pk) { pickTrophy(pk); return; } // more trophies than the leaderboard holds: push one in or out
+    const pk = e.target.closest('.yshelf [data-pick]'); if (pk) { pickTrophy(pk); return; } // more trophies than the leaderboard holds: tap the one to show
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
@@ -6457,7 +6457,7 @@
     loadWallet(true).then(w => { if (sheetOpen() && $('#sheet .wallet')) draw(w); }, e => draw(null, e.message));
   }
   // the crest builder, opened from your own profile. Pieces you don't own show locked; tap one to buy it.
-  // Customize: your favorite draught and your crest in one place (Ruston, Dec 23). draft: a crest being worked on when the drink menu was opened
+  // Customize: your crest, then the theme and your favorite draught under it (Ruston, Dec 23 and 30). draft: a crest being worked on when the drink menu was opened
   // It lives on the You page's Crest tab (Ruston, Dec 29). During a game it is a pop-up, so the game stays put
   function showCrest() {
     const me = ACCT.uid(); if (!me || !CR) return;
@@ -6496,8 +6496,7 @@
       } catch (e) { cre.busy = false; cre.err = e.message; draw(); }
     };
     const ready = !!shop.w, owned = ready ? [...CR.FREE, ...(shop.w.owned || [])] : CR.FREE, same = JSON.stringify(CR.clean(c)) === JSON.stringify(CR.clean(had)) && !!ACCT.profile.crest;
-    return `${favRow({ id: me, username: name }, reg, inSheet ? () => showCrest() : null)}
-        <p class="step">Your crest</p>
+    return `<p class="step">Your crest</p>
         <div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div>
         <p class="muted" style="text-align:center">It shows beside your name. It changes nothing about how the game plays.</p>
         ${ready ? `<div class="purse slim"><b><span class="wbag">💰</span>${coinTxt(shop.w.coins)}</b><small>your coins · tap a 🔒 piece to buy it</small></div>` : '<p class="muted" style="text-align:center">Loading your pieces…</p>'}
@@ -6512,7 +6511,8 @@
         ${cre.err ? `<p class="status">${esc(cre.err)}</p>` : ''}
         <div class="crsave"><button class="btn alt" ${reg(() => set(CR.random(owned)))}>Surprise me</button>
           <button class="btn" ${cre.busy || !ready || same || !CR.needs(c).every(owns) ? 'disabled' : ''} ${reg(save)}>${cre.busy ? 'Saving…' : same ? 'Saved' : `${CR.svg(c, name, 24)} Save crest`}</button></div>
-        <p class="step">Theme</p>${feltPicker(reg, () => { if (inSheet) draw(); else back(); })}`;
+        <p class="step">Theme</p>${feltPicker(reg, () => { if (inSheet) draw(); else back(); })}
+        ${favRow({ id: me, username: name }, reg, inSheet ? () => showCrest() : null)}`;
   }
   // ---------- minting a card ----------
   // A player says what the card should be, one step at a time (showMake), the function card-make puts it together, they look at it (showMade) and send it to the admins.
@@ -7150,11 +7150,11 @@
       const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
       return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}" data-lib="${d.key}">${art('deck-' + d.key, d.name)}</span>`; }).join('')}</div>`;
   }
-  // ---- your own shelves on the You page: trophies on top of Stats, decks on Cards (Ruston, Dec 29). Decks are only shown, and challenges start
+  // ---- your own shelves on the You page: trophies on Stats, under Match history (Ruston, Dec 30), decks on Cards (Dec 29). Decks are only shown, and challenges start
   // on Classic. Trophies are only shown too, and all of them are on the leaderboard, until there are more than
-  // its row holds (TRO_MAX). From then on each is a button: the ones pushed in are the ones the leaderboard shows (Ruston, Dec 23).
-  // Kept in profiles.lb_trophies; nothing picked yet means the best ones.
-  const TRO_MAX = 2, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
+  // its row holds (TRO_MAX: one, Ruston, Dec 30). From then on each is a button: the one pushed in is the one the leaderboard shows, and tapping another swaps them.
+  // Kept in profiles.lb_trophies; nothing picked yet means the best one.
+  const TRO_MAX = 1, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
   function troShown(list, picks) {
     if (list.length <= TRO_MAX) return list;
     const mine = picks ? list.filter(y => picks.includes(troKey(y))) : [];
@@ -7163,15 +7163,12 @@
     const best = list.slice().sort((a, b) => rank(a) - rank(b) || (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || (troKey(a) < troKey(b) ? -1 : 1)).slice(0, TRO_MAX);
     return list.filter(y => best.includes(y));
   }
-  const troNote = n => `The leaderboard fits ${TRO_MAX}. Push in the ones to show: <b>${n} of ${TRO_MAX}</b>`;
+  const TRO_NOTE = 'Tap the one trophy you want to show off on the leaderboard.';
   let troTm;
   function pickTrophy(el) {
-    const all = [...document.querySelectorAll('.yshelf [data-pick]')], isOn = x => x.classList.contains('on'), was = isOn(el), n = all.filter(isOn).length;
-    if (!was && n >= TRO_MAX) { hideTip(); return toast(`Only ${TRO_MAX} fit. Tap one that is pushed in to let it out first.`); }
-    if (was && n === 1) { hideTip(); return toast('Keep at least one pushed in.'); }
-    el.classList.toggle('on', !was); el.setAttribute('aria-pressed', String(!was)); showTip(el, true); SFX.play('place');
-    const keys = all.filter(isOn).map(x => x.dataset.pick), note = $('.yshelf .shnote'), me = ACCT.uid();
-    if (note) note.innerHTML = troNote(keys.length);
+    showTip(el, true); if (el.classList.contains('on')) return; // it is already the one on show
+    document.querySelectorAll('.yshelf [data-pick]').forEach(x => { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', String(x === el)); }); SFX.play('place');
+    const keys = [el.dataset.pick], me = ACCT.uid();
     ACCT.profile.lb_trophies = keys;
     clearTimeout(troTm); // saved once the tapping stops, so quick taps can't overtake each other
     troTm = setTimeout(() => { if (ACCT.uid() === me) ACCT.setLbTrophies(keys).then(() => { lb.at = 0; }, e => toast(e.message)); }, 500);
@@ -7188,7 +7185,7 @@
   function myShelf(p) {
     const ts = (p && p.trophies) || [], many = ts.length > TRO_MAX, shown = many ? troShown(ts, ACCT.profile.lb_trophies) : [];
     const tile = y => many ? trophyTile(y, true).replace('class="tro" role="img"', `class="tro push${shown.includes(y) ? ' on' : ''}" role="button" aria-pressed="${shown.includes(y)}" data-pick="${esc(troKey(y))}"`) : trophyTile(y, true);
-    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${troNote(shown.length)}</p>` : ''}`
+    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${TRO_NOTE}</p>` : ''}`
         : `<p class="muted cabempty">${ARCADE_OPEN ? 'Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.' : 'Win a tournament or top a leaderboard to earn a trophy.'}</p>`}`;
   }
   function badgeTile(b, p) {
@@ -7266,8 +7263,8 @@
     const bds = p ? badgeDecks(p) : [], earned = bds.reduce((n, d) => n + d.got, 0);
     const all = bds.reduce((n, d) => n + d.list.length, 0), cur = YTABS.some(t => t[0] === you.tab) ? you.tab : 'stats';
     const body = !p ? '<p class="muted">Loading your profile…</p>'
-      : `<div class="yshelf">${myShelf(p)}</div>
-        <p class="step">Stats</p>${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>
+      : `<p class="step">Stats</p>${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>
+        <div class="yshelf">${myShelf(p)}</div>
         <p class="step">Badges · ${earned} of ${all}</p>${badgeCase(p, on)}
         ${admCheck() ? `<button class="btn alt" ${on(showPostNotice)}>📣 Post a notice · Admin</button><button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button><button class="btn alt" data-tourney>🗓️ Change the season · Tarpit</button><button class="btn alt" data-replay>🔁 Replay gifts and notices · Tarpit</button><button class="btn alt" data-scifi>🛸 Lock or unlock the Sci-fi deck · Tarpit</button><button class="btn alt" data-tmint>⚒️ Lock or unlock the Mint · Tarpit</button>` : ''}`;
     const dk = desk(), dots = { friends: frIn(), cards: mintDotN() };
