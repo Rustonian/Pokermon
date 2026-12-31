@@ -5401,7 +5401,7 @@
     openSheet(`<div class="bmenu${bar === 'space' ? ' bmspace' : ''}">
       <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Space Bar' : nye ? '🍺 The Tavern Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
       ${nye ? '<p class="openbar"><b>🥂 Open bar!</b> Every drink is free until 3 AM Central.</p>' : ''}
-      ${o.fav ? '' : beerWhy(nye ? 'ny_langsyne' : their || 'ipa')}
+      ${o.fav ? '' : beerWhy(nye ? 'ny_peasant' : their || 'ipa')}
       ${head ? `<p class="bmsub">${head}</p>` : ''}
       <div class="bmtabs${nye ? ' five' : ''}">${nye ? `<button class="bmtab sN on" data-suit="N" ${son(() => bmSuit('N'))}><b>🥂</b>2027</button>` : ''}${SECT.map(s => `<button class="bmtab s${s.suit}${s.suit === bm.suit ? ' on' : ''}" data-suit="${s.suit}" ${son(() => bmSuit(s.suit))}><b>${sym(s.suit)}</b>${esc(s.short)}</button>`).join('')}</div>
       ${party}${SECT.map(s => `<p class="bmcat" data-suit="${s.suit}">${esc(s.name)}</p><div class="bgrid">${onTap.filter(b => b.suit === s.suit).map(tile).join('')}</div>`).join('')}
