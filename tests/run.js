@@ -1329,6 +1329,15 @@ rules();
       ok(!st.pool.some(id => (E.BY_ID[id] || {}).event === 'space'), T, 'a Sci-fi Player is in the draw'); ok(new Set(st.pool).size === st.pool.length && !st.pool.includes('m999999r9'), T, 'the draw holds a card twice, or one that does not exist');
       if (teams !== 'random') ok(own.slice(0, 2).every(id => st.pool.includes(id) && st.cards[id]), T, 'a player cannot pick a card they minted'); else ok(st.pool.length === 36, T, 'own cards get into a game that is dealt'); }
     const st = E.newGame(['A', 'B'], seeded(9), { motley: true, cards, own, teams: 'pick3' }), three = [own[0]].concat(st.pool.filter(id => id !== own[0]).slice(0, 2)); ok(!E.apply(st, 0, { type: 'draftTeam', cids: three }, seeded(1)), T, 'a team with an own card is refused'); }
+  // each minted card takes the place of one Classic Player of its class, the most similar one, and a later card never changes that (Ruston, Dec 30)
+  { const like = (c, n) => Object.assign({}, { id: `m${n}r1`, icon: '🧪', name: 'Like ' + n, cls: c.cls, hp: c.hp, retreat: c.retreat, attacks: c.attacks.map(a => Object.assign({ name: a.name, dmg: a.dmg, total: a.total, min: a.min }, a.effect ? { effect: a.effect } : {}, a.target ? { target: a.target } : {}, a.drain ? { drain: a.drain } : {}, a.selfHeal ? { selfHeal: a.selfHeal } : {})) }), as = (d, cls) => Object.assign(d, { cls, attacks: d.attacks.map(a => Object.assign(a, cls === 'royal' ? { min: 0 } : {})) });
+    for (const c of E.REGULAR) ok(E.motleySwaps([like(c, 1)]).m1r1 === c.id, T, `a copy of ${c.name} does not replace ${c.name}`);
+    const all = E.REGULAR.map((c, i) => as(wild(950000 + (i * 7) % 36), c.cls)); let was = {};
+    for (let n = 0; n <= all.length; n++) { const some = all.slice().sort((a, b) => parseInt(a.id.slice(1), 10) - parseInt(b.id.slice(1), 10)).slice(0, n), sw = E.motleySwaps(some.slice().reverse()), deck = E.motleyDeck(some);
+      ok(Object.keys(was).every(k => sw[k] === was[k]), T, 'a new card changed who an earlier one replaced'); was = sw;
+      ok(deck.length === 36 && deck.filter(d => E.MINTED.test(d.id)).length === n && ['magic', 'brute', 'cunning', 'royal'].every(k => deck.filter(d => d.cls === k).length === 9), T, `the deck with ${n} minted cards is not those and ${36 - n} Classic Players, 9 of each class`);
+      const st = E.newGame(['A', 'B'], seeded(n + 1), { motley: true, cards: some }); ok(some.every(d => st.pool.includes(d.id)), T, 'a minted card is left out of a game while Classic Players are still in it'); }
+    const more = all.concat(as(wild(950900), 'magic')), st = E.newGame(['A', 'B'], seeded(5), { motley: true, cards: more }); ok(E.motleySwaps(more).m950900r1 === null && st.pool.length === 36 && st.pool.every(id => E.MINTED.test(id)), T, 'a full deck of minted cards still deals a Classic Player'); }
   { const x = E.newGame(['A', 'B'], seeded(3), { motley: true, xmas: true }); ok(!x.motley && x.xmas, T, 'Christmas does not come first'); }
   console.log(`  Motley Deck: ${games} games with made-up minted cards finished, ${Object.keys(off).length} kinds of bad card refused`);
 }

@@ -52,5 +52,5 @@ await small(await get('1f981-mint.webp'), get);
   const c = metered((() => Promise.reject(new Error('gone'))) as Any); await c.go('x', { body: '{"model":"claude-sonnet-5-6"}' }).catch(() => 0); ok(c.usd() === .02, 'lost'); const e = metered((() => Promise.resolve(new Response('{}', { status: 400 }))) as Any); await e.go('x', { body: '{}' }); ok(e.usd() === 0, 'an error is free'); }
 { const E = (globalThis as Any).POKERMON, minted: Any[] = [], mk = m.marks as string; // straight into the deck: classes stay even, the card is the one made up
   for (let i = 0; i < 200; i++) { const d = { ...MT.roll(), name: 'Card ' + i, icon: '🦁', powerName: 'Pow' }; d.attacks[0].name = 'A'; d.attacks[1].name = 'B'; const c = deal(MT, E, d, i % 2 ? mk : null, minted); ok(c && c.name === d.name && c.hp === d.hp && c.icon.endsWith(mk) === !!(i % 2) && c.attacks.every((a: Any) => a.total >= a.min), 'dealt ' + JSON.stringify(c)); if (c) minted.push(c); }
-  const t = Object.values(MT.totals(minted)).map((x: Any) => x.n); ok(Math.max(...t) - Math.min(...t) <= 1, 'classes ' + t); }
+  const t = Object.values(MT.totals(minted)).map((x: Any) => x.made); ok(Math.max(...t) - Math.min(...t) <= 1, 'classes ' + t); }
 console.log(bad ? `${bad} of ${n} FAILED` : `card-random: ${n} checks, all good`); if (bad) Deno.exit(1);

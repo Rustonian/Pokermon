@@ -270,16 +270,16 @@
     const extra = Math.max(0, Math.ceil((points(d) - FREE) / 2));
     return d.attacks.map(a => { const n = Math.round(attackPoints(a)), t = n < 2 ? PIPS[n] : Math.min(40, PIPS[Math.min(n, PIPS.length - 1)] + extra); return [t, suitOf(t, cls)]; });
   }
-  // what each class has in the Motley Deck: { magic: { n, hp, dmg }, ... }. minted: the live minted cards
+  // what each class has in the Motley Deck: { magic: { n, made, hp, dmg }, ... }. made: how many of its n cards players minted. minted: the live minted cards
   function totals(minted) {
-    const t = Object.fromEntries(Object.keys(E.DATA.CLASSES).map(k => [k, { n: 0, hp: 0, dmg: 0 }]));
-    for (const c of E.REGULAR.concat(minted || [])) { // Classic and minted: the Motley Deck has no Sci-fi
-      const x = t[c.cls]; x.n++; x.hp += c.hp; x.dmg += c.attacks.reduce((n, a) => n + a.dmg, 0); }
+    const t = Object.fromEntries(Object.keys(E.DATA.CLASSES).map(k => [k, { n: 0, made: 0, hp: 0, dmg: 0 }]));
+    for (const c of E.motleyDeck(minted || [])) { // each minted card has taken a Classic Player's place
+      const x = t[c.cls]; x.n++; if (E.MINTED.test(c.id)) x.made++; x.hp += c.hp; x.dmg += c.attacks.reduce((n, a) => n + a.dmg, 0); }
     return t;
   }
-  // the class with the fewest cards. On a tie: the one the player asked for if it is among them, then the one with the least HP and damage.
+  // the class with the fewest minted cards, so the last Classic Players leave all four at about the same time. On a tie: the one the player asked for if it is among them, then the one with the least HP and damage.
   function suggestClass(d, t) {
-    const low = Math.min(...Object.values(t).map(x => x.n)), tied = Object.keys(t).filter(k => t[k].n === low);
+    const low = Math.min(...Object.values(t).map(x => x.made)), tied = Object.keys(t).filter(k => t[k].made === low);
     return tied.includes(d.wish) ? d.wish : tied.sort((a, b) => t[a].hp + t[a].dmg - t[b].hp - t[b].dmg)[0];
   }
   // up to `n` attacks from Classic and Space Bar cards that do the same thing, or about as much: [{ card, icon, attack, dmg, total, min, cls }]
