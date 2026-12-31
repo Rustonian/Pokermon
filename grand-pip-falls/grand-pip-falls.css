@@ -1,10 +1,10 @@
-/* Full House: the page is one arcade cabinet. Navigation and coins along the top, the lit title on its
+/* Grand Pip Falls (it was Full House until Dec 31): the page is one arcade cabinet. Navigation and coins along the top, the lit title on its
    own, a row of lit readouts, the screen in its bezel, and the control deck. Same tavern colors as the other
    machines, copied here so this page stands alone. */
 :root {
   --bg: #170c06; --panel: #33200f; --line: #8a6238;
   --text: #f8ecd6; --dim: #e3c9a4; --gold: #f2c14e; --on-gold: #2a1d00; --red: #e5484d;
-  --body: #223a78; --body2: #0f1a3a; --glow: #6aa8ff; /* this cabinet's paint, the same as its picture in the Arcade */
+  --body: #1d6b78; --body2: #0a2730; --glow: #6fe3e6; /* this cabinet's paint, the same as its picture in the Arcade */
   --font: Inter, system-ui, sans-serif; --display: Cinzel, serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -33,10 +33,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* the title, centered and lit, with nothing else beside it */
 .marquee { margin: 0 0 6px; padding: 5px 6px 4px; border: 2px solid #0b0603; border-radius: 9px; line-height: 1;
-  background: linear-gradient(180deg, #ffffff, #dfe8ff); box-shadow: 0 0 18px var(--glow), inset 0 -7px 12px #00000029; }
+  background: repeating-linear-gradient(90deg, transparent 0 11px, #ffffff8c 11px 13px, transparent 13px 29px, #ffffff59 29px 30px, transparent 30px 47px), linear-gradient(180deg, #ffffff, #bfeaf2 70%, #8fd6e4); box-shadow: 0 0 18px var(--glow), inset 0 -7px 12px #00000029; }
 h1 { margin: 0; font: inherit; color: #1a0f06; }
 h1 b { display: block; font: 900 clamp(22px, 7.4vw, 32px)/1 var(--display); letter-spacing: 1px; }
-h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1 var(--display); letter-spacing: 4px; text-transform: uppercase; color: #8a1418; }
+h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1 var(--display); letter-spacing: 4px; text-transform: uppercase; color: #0e5a66; }
 
 /* lit readouts */
 .hud { display: grid; grid-template-columns: 1.15fr .8fr 1.05fr 1.15fr; gap: 4px; margin: 0 0 6px; }
@@ -47,12 +47,12 @@ h1 small { display: block; margin-top: 2px; font: 700 clamp(10px, 3.2vw, 14px)/1
 /* the screen in its bezel. The field keeps its shape and shrinks to leave room for the controls on short phones */
 .bezel { width: fit-content; margin: 0 auto; padding: 6px; background: #0b0603; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffffff14, 0 3px 0 #00000066; }
 .stage { position: relative; width: min(calc(100vw - 36px), 424px, calc((100dvh - var(--chrome, 351px)) * 270 / 408)); min-width: 130px; aspect-ratio: 270 / 408; }
-#table { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 5px; background: #0c1424; }
+#table { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 5px; background: #08202a; }
 /* scan lines and a shine on the glass, under the cards */
 .stage::after { content: ''; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; z-index: 1;
   background: repeating-linear-gradient(180deg, transparent 0 3px, #0000001f 3px 4px), radial-gradient(120% 80% at 25% 0, #ffffff14, transparent 45%); }
 .overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px;
-  background: #0a0e18cc; border-radius: 5px; animation: fade .3s ease-out; }
+  background: #061820d1; border-radius: 5px; animation: fade .3s ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .overlay .title { font-family: var(--display); font-weight: 900; font-size: 32px; color: var(--gold); margin-bottom: 4px; }
 .overlay p { margin: 0 0 6px; color: var(--dim); max-width: 260px; }

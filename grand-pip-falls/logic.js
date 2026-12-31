@@ -1,4 +1,4 @@
-// Full House: the rules, with no screen. Falling pieces of two or three playing cards land on a board five cards wide,
+// Grand Pip Falls (it was Full House until Dec 31): the rules, with no screen. Falling pieces of two or three playing cards land on a board five cards wide,
 // so every full row is a poker hand. A pair or better clears. A row with nothing in it turns to stone. Two pair or
 // better breaks stone; a full house or better breaks all of it. Every 52 cards is a new level: faster, and stone rises.
 // Pieces come loose when they land: each card drops to the bottom of its own column, so there are never holes.

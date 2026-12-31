@@ -114,12 +114,16 @@
   }
 
   function fullhouse(c, t) {
-    // cards drop into five columns; a full row flashes gold and goes
-    px(c, 0, 0, W, H, '#0e1730'); for (var g = 0; g < 5; g++) px(c, 8 + g * 16, 4, 15, 104, g % 2 ? '#15224a' : '#1a2a58');
+    // Grand Pip Falls: water pours off a ledge, cards come down with it, and a full row goes gold and washes away
+    px(c, 0, 0, W, H, '#0c1c22'); px(c, 8, 4, 80, 104, '#1f7f96'); px(c, 8, 56, 80, 52, '#17667e');
+    for (var g = 1; g < 5; g += 2) px(c, 8 + g * 16, 4, 16, 104, '#1a6f86');
+    for (var k = 0; k < 22; k++) { var sy = ((k * 37 + t * (38 + k % 5 * 9)) % 124) - 14; px(c, 9 + (k * 23) % 78, 4 + Math.max(0, sy), 1, Math.max(0, Math.min(sy + 12, 104) - Math.max(0, sy)), k % 3 ? '#8fd6e4' : '#e9fbff'); }
+    for (var e = 0; e < 10; e++) px(c, 8 + e * 8, 4, 8, 2 + ((e + Math.floor(t * 4)) % 2), '#f2fdff'); // foam at the lip
     function card(x, y, red, k) { px(c, x, y, 14, 16, '#f8f0dc'); px(c, x + 2, y + 2, 4, 5, red ? '#d3323a' : '#1a1a24'); px(c, x + 7, y + 8, 5, 5, red ? '#d3323a' : '#1a1a24'); if (k) px(c, x + 9, y + 7, 1, 7, red ? '#d3323a' : '#1a1a24'); }
-    for (var z = 0; z < 5; z++) { px(c, 8 + z * 16, 92, 15, 16, '#6c7280'); px(c, 8 + z * 16, 92, 15, 1, '#9aa1b0'); px(c, 12 + z * 16, 99, 6, 1, '#4b505c'); }
+    for (var z = 0; z < 5; z++) { px(c, 8 + z * 16, 92, 15, 16, '#6b7a80'); px(c, 9 + z * 16, 92, 11 - z % 3 * 2, 2, '#6f9a4e'); px(c, 12 + z * 16, 99, 6, 1, '#3d4a50'); } // mossy rocks in the pool
     var u = t % 5, n = Math.min(5, Math.floor(u / 0.8) + 1), won = u > 4.2;
     for (var i = 0; i < n; i++) { var f = Math.min(1, (u - i * 0.8) / 0.7), y = -18 + f * 92; if (won && Math.floor(u * 10) % 2) px(c, 7 + i * 16, 73, 16, 18, '#ffd23f'); else card(8 + i * 16, y, i % 2, i > 2); }
+    for (var m = 0; m < 8; m++) px(c, 6 + m * 11 + Math.floor(Math.sin(t * 2 + m) * 2), 86 + (m + Math.floor(t * 3)) % 3, 9, 3, m % 2 ? '#e9fbff' : '#bfeaf2'); // mist
     if (won) { px(c, 24, 40, 48, 12, '#ffd23f'); px(c, 28, 44, 40, 4, '#7a4a00'); }
   }
 

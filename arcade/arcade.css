@@ -31,7 +31,7 @@ h1 { margin: 0; font: 900 clamp(26px, min(9vw, 5.4vh), 50px)/1 var(--display); l
   background: linear-gradient(90deg, #ffffff1c, transparent 6% 92%, #00000050), linear-gradient(180deg, var(--body), var(--body2)); border-radius: 7px 7px 2px 2px; filter: drop-shadow(0 0 13px color-mix(in srgb, var(--glow) 38%, transparent)); }
 .pizza { --body: #8a2a22; --body2: #360d0a; --edge: #1f0605; --trim: #ffe3b4; --glow: #ffb35a; }
 .lab { --body: #53407a; --body2: #1d1430; --edge: #100a1c; --trim: #e0d4f7; --glow: #a98cff; }
-.full { --body: #2d4c9c; --body2: #0f1a3a; --edge: #080e22; --trim: #d8e4ff; --glow: #6aa8ff; }
+.full { --body: #1f7a88; --body2: #0a2730; --edge: #061419; --trim: #d6f6fa; --glow: #6fe3e6; }
 /* the side panel runs back into the room, so its far edge is shorter */
 .side { position: absolute; top: 0; bottom: 0; left: calc(100% - 1px); width: var(--d); clip-path: polygon(0 0, 100% 5%, 100% 95.5%, 0 100%);
   background: linear-gradient(90deg, #ffffff30 0 1px, transparent 2px), linear-gradient(180deg, transparent 44%, var(--glow) 44% 45.5%, transparent 45.5% 47%, var(--glow) 47% 47.7%, transparent 47.7%), linear-gradient(90deg, var(--body2), var(--edge)); }
