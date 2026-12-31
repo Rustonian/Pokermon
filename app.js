@@ -2414,6 +2414,7 @@
       <p><b>Be there on the hour.</b> If you have not made a move 15 minutes into a round, you forfeit it. When the hour is up, an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
       <p><b>4 to ${cap} players.</b> Joining closes at ${from}, when the bracket is drawn. Seeds follow the leaderboard, and top seeds get first-round byes. With fewer than 4 it is called off.</p>
       ${hPrizes(t)}
+      ${t.trophy && TROPHIES[t.trophy] ? `<p class="ttroph"><b>Trophies:</b> the top three take home the ${TROPHIES[t.trophy].name} in gold, silver and bronze. <span>${[1, 2, 3].map(i => trophyIcon(t.trophy, i)).join('')}</span></p>` : ''}
       <p class="muted">Open to everyone with a ranked game. Tournament games don't count on the leaderboard.</p></div>` : `<div class="box trules">
       <p><b>${esc(hHow(t))}.</b> ${t.format === 'single' ? 'Lose once and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the losers bracket. Lose twice and you are out.'}</p>
       ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: the cards players have minted, with Classic Players filling in until there are enough.</p>' : ''}
@@ -7194,7 +7195,7 @@
   // The Arcade's trophies (zombie: Trebuchet of the Dead, beer: Pizza Tavern, minotaur: Magic Labyrinth) go to the three best scores on a
   // machine and are only in the list while the player still holds that place (`held`, with the `score`).
   const PLACE = ['Gold', 'Silver', 'Bronze'];
-  const TROPHIES = { sun: { name: 'Sun', file: 'trophy-sun' }, xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
+  const TROPHIES = { sun: { name: 'Sun', file: 'trophy-sun' }, xmas: { name: 'Christmas Tree', file: 'trophy-xmas' }, zombie: { name: 'Zombie', file: 'trophy-zombie' }, beer: { name: 'Beer', file: 'trophy-beer' }, minotaur: { name: 'Minotaur', file: 'trophy-minotaur' }, toast: { name: 'Champagne Toast', file: 'trophy-toast' }, coal: { name: 'Lump of Coal', file: 'trophy-coal', one: true } }; // coal: the 2026 Christmas Tournament's thank you for playing
   // The leaderboard's trophies (Dec 18): the year's top three win its Chinese zodiac animal in gold, silver and bronze;
   // the month's top player wins its star sign (one trophy, one color). Same orders as year_animal() and month_sign()
   // in schema.sql and tools/make-trophies.py.

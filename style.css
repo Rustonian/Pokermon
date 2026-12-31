@@ -2597,3 +2597,5 @@ html:not(.desk) .tavern .tmsg.mine .tshot { margin-left: auto; }
 .bgrid.nye .btile { border-color: #8a6a2c; background: linear-gradient(#3b2a12, #241808); }
 .bgrid.nye .btile.on { border-color: #ffd872; box-shadow: 0 0 0 1px #ffd872, 0 0 14px #ffd87255; }
 .bmspace .bgrid.nye .btile { border-color: #6a62c8; background: linear-gradient(#251f62, #100d34); }
+/* the trophies a one-night tournament gives, on its rules box (build 468) */
+.ttroph span .emo { width: 2em; height: 2em; vertical-align: middle; margin-left: 2px; }
