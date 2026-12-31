@@ -372,7 +372,7 @@
       { name: 'Rewind', dmg: 40, total: 15, min: 8, effect: 'rewind', healDouble: 'run', text: 'Then heal one of your Players by the damage it took on your opponent\'s last turn. Heals double with a run of 3 attached' } ] },
     { id: 'sb_lab_rat', icon: '🐀⬜', name: 'Lab Rat', cls: 'cunning', hp: 40, retreat: 1, paper: 50.8, event: 'space', as: 'street_rat',
       ability: 'Scurry: whenever an attack is aimed at it, flip a coin; heads, the attack misses completely', attacks: [
-      { name: 'Gnaw', dmg: 10, total: 0, min: 0, foeDiscardLow: true, text: 'Then discards the lowest card attached to the target' },
+      { name: 'Gnaw', dmg: 20, total: 0, min: 0 },
       { name: 'Outbreak', dmg: 20, total: 14, min: 8, effect: 'plague', single: true, once: true, text: 'Infects the whole opposing team: 10 damage every turn until each is knocked out. Any heal cures it. Once per game' } ] },
     { id: 'sb_lone_survivor', icon: '👤🟦', name: 'Lone Survivor', cls: 'cunning', hp: 80, retreat: 1, paper: 49.9, event: 'space', lastStand: { more: 20, armor: 20 },
       ability: 'Last of Their Kind: when she is your last Player standing, her attacks do 20 more damage and she takes 20 less', attacks: [
