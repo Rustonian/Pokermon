@@ -655,7 +655,7 @@
     const finExtra = `<button class="glink" ${on(() => { hideGames(G.done.map(hideKeyOf)); app.finAll = false; render(); toast('Finished games cleared.'); })}>Clear</button>`;
     const dk = desk(); // desktop: Play and the tournament on the left, your games on the right
     $('#app').innerHTML = `<div class="lobby gtab">${dk ? '<div class="gleft">' : ''}
-      <div class="gtop"><h1 class="logo mini">Motley52</h1><button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
+      <div class="gtop"><h1 class="logo mini">Motley52</h1>${infoDot()}<button class="coinpill" aria-label="Your wallet" ${on(() => showWallet())}><span class="wbag">💰</span>🪙 <span class="gcoinn">${coins}</span></button></div>
       <button class="btn newduel" ${on(() => showPlay())}>⚔️ Play${G.needs.length ? `<small>${G.needs.length} ${G.needs.length === 1 ? 'game needs' : 'games need'} you</small>` : '<small>find a match, challenge a friend, or practice</small>'}</button>
       ${dk ? noticeBox() + hostedTiles() : ''}${dk ? `${installBtn()}${pushBtn()}</div><div class="gright"><h3 class="ghead">Your games</h3>` : ''}
       ${res.length ? `<div class="gsec"><h4>On this device</h4>${res.map(r => `<button class="opt grow on" ${on(r.run)}>${esc(r.label)}<small>${esc(r.sub || 'Game in progress')}</small></button>`).join('')}</div>` : ''}
@@ -690,6 +690,8 @@
   function waitRoom() { return app.mode === 'cloud' && !app.view; }
   function navOn() { return signedIn() && (!app.mode || waitRoom()) && !phoneLocked(); }
   function navDots() { return { games: myTurnCount(), tavern: tavCalls() + duelsWaiting(), you: frIn() + mintDotN() }; }
+  // a quick way to Game Info, just left of the coins: at the top of Games on a phone, in the menu on a computer (Ruston, Dec 30)
+  const infoDot = () => `<button class="infodot" aria-label="Game Info" title="Game Info" ${on(() => openInfo())}><span>i</span></button>`;
   function navHtml(inGame) {
     if (!(inGame ? signedIn() && !phoneLocked() : navOn())) return '';
     const cur = inGame ? null : waitRoom() ? 'games' : tabOf(app.page), d = navDots(), dk = desk();
@@ -701,7 +703,7 @@
     // desktop: the name on the left goes to the Games tab, which is the home screen
     const logo = dk ? `<button class="navlogo" title="Games" aria-label="Motley52, go to Games" ${on(() => navGo('games'))}>Motley52</button>` : '';
     return `<nav class="tabbar${inGame ? ' ingame' : ''}">${logo}${tabs.map(([k, label]) =>
-      `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${dk ? `<span class="navpins">${navPins()}</span>` : ''}${meBtn}</nav>`;
+      `<button class="tab ${cur === k ? 'on' : ''}" data-tab="${k}" aria-label="${label}" ${on(() => navGo(k))}><span class="ti"><span class="tic">${ico[k]}</span><i class="tdot${d[k] ? '' : ' hidden'}">${d[k] > 9 ? '9+' : d[k] || ''}</i></span><span class="tl">${label}</span></button>`).join('')}${dk ? `<span class="navpins">${navPins()}</span>` : ''}${dk && !inGame ? infoDot() : ''}${meBtn}</nav>`;
   }
   // desktop: every game waiting on my move is pinned in the menu just left of my crest, as the opponent's crest (Dec 9).
   // Games I pinned myself come first and stay put whoever's move it is (Dec 11): gold and pulsing on my move, quiet otherwise.
@@ -1310,7 +1312,8 @@
     app.name = n; store.set('pkm-name', n); fn();
   }
   function randomCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
-  function shareUrl() { return location.origin + location.pathname + '?join=' + app.code + (app.name ? '&from=' + encodeURIComponent(app.name) : ''); }
+  // /duel/ only forwards to the game: it gives a challenge its own preview when it is texted (duel/index.html)
+  function shareUrl() { return location.origin + '/duel/?join=' + app.code + (app.name ? '&from=' + encodeURIComponent(app.name) : ''); }
   // the invitation, in the voice of the game. Used for the share text, the invite sheet and the link preview.
   const DUEL = 'a duel of Magic, Cunning and Brute';
   function duelLine(from) { return (from ? from + ' hath challenged thee' : 'Thou hast been challenged') + ' to ' + DUEL + '. What say ye?'; }
