@@ -199,7 +199,8 @@
     go(0, []); return out;
   }
   function hasDrawSet(hand) { return trades(hand).length > 0; }
-  function healAmount(c, dbl) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10 * (dbl ? 2 : 1); }
+  // a heart heals 10 for every pip: a 7 heals 70, a King 130, an Ace 140 (Ruston, Dec 30; it was half that, and an Ace healed everything)
+  function healAmount(c, dbl) { return cardValue(c) * 10 * (dbl ? 2 : 1); }
   function shuffle(arr, rng) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;

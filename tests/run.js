@@ -459,6 +459,8 @@ function badges(start) {
     ok(x.foe.status.infectBy === x.me.iid, 'badge: Double Kill', 'Undead Infection did not mark who infected the target'); }
   // a Player knocked out by its own side (recoil) is nobody's kill
   { const x = pos('village_idiot', 'elf', 10, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!x.OT.pk, 'badge: Double Kill', "Faceplant's own knockout was credited to the opponent"); }
+  // a heart heals 10 for every pip, doubled by White Wizard
+  for (const [r, n] of [['2', 20], ['7', 70], ['J', 110], ['Q', 120], ['K', 130], ['A', 140]]) { const c = { id: 'h', r, s: 'H' }; ok(E.healAmount(c) === n && E.healAmount(c, true) === 2 * n, 'rule: hearts', `the ${r} of hearts heals ${E.healAmount(c)}, not ${n}`); }
   // One Punch: a Player of 100 HP or more from full health in one attack
   { const x = pos('volcanic_rock', 'barbarian'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.op === true, 'badge: One Punch', 'not earned for a full-health Barbarian in one hit: ' + e); }
   { const x = pos('volcanic_rock', 'barbarian', 0, 90); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.op, 'badge: One Punch', 'earned on a Player that was already hurt'); }
