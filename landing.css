@@ -84,3 +84,4 @@ html.land body { overflow-x: clip; }
 .lorder fieldset { border: 0; padding: 0; margin: 12px 0; display: grid; gap: 8px; } .lorder legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
 .lorder label { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 12px; cursor: pointer; } .lorder label:has(:checked) { border-color: var(--gold); background: var(--bg2); }
 .lorder label input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--gold); } .lorder label span { flex: 1; } .lorder label b, .lorder label small { display: block; } .lorder label small { color: var(--dim); font-size: 13px; margin-top: 2px; } .lorder label strong { font-size: 19px; }
+[data-lname] { white-space: nowrap; }

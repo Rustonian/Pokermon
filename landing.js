@@ -64,7 +64,7 @@
 
       + '<section class="ldecks" id="land-decks"><div class="lintro"><h2>Play with real cards</h2><p>One deck is enough for two players. Just add a pack of playing cards.</p></div>'
       + '<div class="lshop">' + item('classic', 'Orcs, wizards, a dragon and one Village Idiot. 36 characters and 19 Activity cards.')
-      + item('scifi', 'Little green men, a space cowboy and a kaiju. 36 characters, and it unlocks the deck online.') + '</div>'
+      + item('scifi', 'Little green men, a space cowboy and a kaiju. 36 characters and 19 Activity cards.') + '</div>'
       + listForm() + '</section>'
 
       + '<section class="lphone" id="land-phone"><div class="lcopy"><h2>' + (a.phone ? 'Play online' : 'Play on your phone') + '</h2><p>' + (a.phone ? 'Motley52 runs from your home screen. Add it once, then tap to play.' : 'Save Motley52 to your home screen and it opens like any app. No app store needed.') + '</p></div>'

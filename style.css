@@ -1003,6 +1003,9 @@ html:not(.desk) #app:has(#tavin:focus) .tabbar { display: none; }
 .lobby.gtab { padding-top: 0; max-width: 420px; margin: 0 auto 18px; }
 .gtop { display: flex; align-items: center; justify-content: space-between; padding: calc(8px + env(safe-area-inset-top)) 2px 6px; }
 .logo.mini { font-size: 26px; }
+.infodot { flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--gold); cursor: pointer; }
+.infodot span { width: 19px; height: 19px; border-radius: 50%; border: 2px solid currentColor; font: 800 12px/15px Inter, sans-serif; text-align: center; }
+.gtop .infodot { margin: 0 8px 0 auto; } .desk .infodot { margin-right: 8px; } .desk .infodot + .tab.navme { margin-left: 0; } .desk .infodot:hover { border-color: var(--gold); }
 .coinpill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
   color: var(--gold); font: 800 15px Inter, sans-serif; cursor: pointer; }
 .btn.newduel { padding: 16px; font-size: 18px; margin: 8px 0 4px; }
