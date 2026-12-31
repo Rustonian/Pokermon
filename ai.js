@@ -129,10 +129,11 @@
   function cardPlay(st, p) {
     const P = st.players[p], T = st.t, me = P.arena && P.chars[P.arena];
     if (!P.hand.length || !me) return null;
-    // heal a badly hurt Arena Player if a heart fits
-    if ((!T.playUsed || T.extraAttach > 0) && me.dmg >= 50) {
-      const h = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)).find(c => healAmount(c, E.heartsDouble(st, p)) <= me.dmg + 10);
-      if (h) return { type: 'heal', cardId: h.id, iid: me.iid };
+    // heal a hurt Arena Player: with the smallest heart that covers the damage, else the biggest one held
+    if ((!T.playUsed || T.extraAttach > 0) && me.dmg >= 40) {
+      const hs = P.hand.filter(isHeart).sort((a, b) => cardValue(a) - cardValue(b)), amt = c => healAmount(c, E.heartsDouble(st, p));
+      const h = hs.find(c => amt(c) >= me.dmg) || hs[hs.length - 1];
+      if (h && Math.min(amt(h), me.dmg) >= 30) return { type: 'heal', cardId: h.id, iid: me.iid };
     }
     // any heal cures an infection: spend the smallest heart on the infected Player with the least HP left
     if (!T.playUsed || T.extraAttach > 0) {
