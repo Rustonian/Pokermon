@@ -850,7 +850,7 @@
   // Computers play in the browser as before. ?web=1 lets a tester through on this device.
   function isPhone() { return isIOS() || /Android/i.test(navigator.userAgent); }
   function webOk() { if (params().get('web') === '1') store.set('pkm-web', 1); return store.get('pkm-web') === 1; }
-  function phoneLocked() { return isPhone() && !isInstalled() && !webOk(); }
+  function phoneLocked() { return isPhone() && !isInstalled() && !webOk() && !app.guest; } // app.guest: the first battle (startTry) plays right in the browser
   // ---------- desktop layout ----------
   // A wide screen with a mouse gets the desktop layout: the game spreads out with a side panel for the log
   // and chat, full cards on the Bench, and keyboard shortcuts. Phones and tablets keep the phone layout.
@@ -899,12 +899,63 @@
   function renderLand() {
     const phone = phoneLocked(), inGame = signedIn();
     MOTLEY_LAND.show($('#app'), {
-      phone, signedIn: inGame, decks: !!params().get('decks'), how: phone ? lockHow('data-l="install"').how : '',
+      phone, signedIn: inGame, battle: !!tryLeft(), at: landAt(), tryIt: () => startTry(), duel: () => duelFriend(), decks: !!params().get('decks'), how: phone ? lockHow('data-l="install"').how : '',
       play: () => inGame ? location.assign(location.pathname) : needAcct(() => showPlay(), 'play'),
       sign: () => showAuth('in'), install: lockInstall, video: showLandVideo,
       list: (msg, ctx) => ACCT.feedback(msg, '', ctx),
       sheet: h => { openSheet(h); return $('#sheet .sheet-panel'); }, shut: closeSheet,
     });
+  }
+  function landAt() { const at = app.landAt; app.landAt = null; return at; }
+  // ---------- the first battle: against the computer, no account, phone browsers included (Dec 31) ----------
+  // Three Players a side, so it is over in a few minutes, and nothing to pick: the visitor always gets the War Orc the page promised.
+  // The rest come from TRY_CREW, Players whose cards read easily. It is an ordinary game vs computer otherwise, saved on this device.
+  // At the end it offers a friend to fight (an account on a computer, the home screen on a phone).
+  const TRY_CREW = ['zombie_cat_herd', 'frogzilla', 'village_idiot', 'jester', 'stressed_mom', 'goblin', 'minotaur', 'good_king', 'snapping_turtle', 'barbarian'];
+  function tryLeft() { const s = store.get('pkm-solo'); return s && s.guest && s.mode === 'cpu' && s.state && s.state.phase !== 'over' ? s : null; }
+  function startTry(fresh) {
+    const s = !fresh && tryLeft();
+    app.guest = true;
+    if (s) { resumeSolo(s); window.scrollTo(0, 0); return; }
+    const c = TRY_CREW.slice(); for (let i = c.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [c[i], c[j]] = [c[j], c[i]]; }
+    const st = E.newGame(['Challenger', 'Computer'], Math.random, { teams: 'pick3', xmas: false });
+    E.apply(st, 0, { type: 'draftTeam', cids: ['orc', c[0], c[1]] }); E.apply(st, 1, { type: 'draftTeam', cids: c.slice(2, 5) });
+    st.log = ['Your first battle! Three Players a side, last crew standing wins.', 'Each side picks who fights first.'];
+    app.box = null; endHold(); app.prev = null; app.seenEvent = 0; app.seenCoin = 0; app.seenPick = 0; app.seenPeek = 0; app.logPrev = null; app.cues = [];
+    app.xmasTest = false; app.mode = 'cpu'; app.seat = 0; app.state = st; cpuView(); window.scrollTo(0, 0);
+    if (!fresh) openSheet(`<div class="trysheet"><h3>You got the orc</h3>
+      <p>Knock out all three of the computer’s Players before it gets yours.</p>
+      <ol><li><b>Draw</b> a card.</li><li><b>Drag</b> a card onto one of your Players to power up its attacks.</li><li><b>Attack</b> when the button lights up.</li></ol>
+      <button class="btn" ${son(closeSheet)}>Let’s fight</button></div>`);
+  }
+  // what to do next, in plain words, in the line above a first-timer's hand
+  function tryTip(v, ready, playLeft) {
+    const P = v.players[v.me], d = P.arena && P.chars[P.arena] && E.def(P.chars[P.arena]), suit = d && { magic: 'diamonds', brute: 'clubs', cunning: 'spades' }[d.cls];
+    if (v.t.drawn === false) return 'Tap the deck to draw a card.';
+    if (ready) return 'Your attack is ready. Tap <b>Attack</b>!';
+    if (playLeft) return `Drag a card onto one of your Players to power up.${suit ? ` ${esc(d.name)} likes ${suit}.` : ''}`;
+    return 'Nothing left to do. Tap <b>End turn</b>.';
+  }
+  // the way to a friend: an account and a link to send. On a phone that starts with the home screen app
+  function duelFriend() {
+    if (app.mode) { if (isPhone() && !isInstalled() && !webOk()) app.landAt = 'phone'; }
+    const phone = app.landAt === 'phone', next = () => { if (app.mode) leave(); showPlay('host'); };
+    if (phone) return leave();
+    next.go = 'host'; needAcct(next, 'duel');
+  }
+  function dareFriend(won) {
+    const url = location.origin + '/?ref=dare', text = won ? 'I just flattened the computer at Motley52 with an orc. Bet you can’t.' : 'I just got flattened by a computer at Motley52. Avenge me.';
+    const copy = () => { const t = text + ' ' + url; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied. Paste it to a friend.'), () => { openSheet(`<h3>Dare a friend</h3><textarea readonly rows="3" onclick="this.select()">${esc(t)}</textarea><button class="btn ghost" ${son(closeSheet)}>Close</button>`); }); };
+    if (navigator.share && isPhone()) navigator.share({ title: 'Motley52', text, url }).catch(e => { if (!e || e.name !== 'AbortError') copy(); }); else copy();
+  }
+  function tryOver(won, gaveUp) {
+    const phone = isPhone() && !isInstalled() && !webOk();
+    return `<div class="box winner tryover"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div>
+      <p>${won ? 'You flattened the computer. Now try someone who talks back.' : gaveUp ? 'The computer accepts your surrender.' : 'The computer got you. It will be insufferable about this.'}</p>
+      <button class="btn" ${on(duelFriend)}>Challenge a friend<small>${phone ? 'Add the game to your phone. Free, no app store.' : 'Make a free account and get a link to send them.'}</small></button>
+      <button class="btn alt" ${on(() => startTry(true))}>Fight the computer again</button>
+      <button class="btn alt" ${on(() => dareFriend(won))}>Dare a friend to try it</button>
+      <button class="link" ${on(leave)}>Back to the front page</button></div>`;
   }
   function showLandVideo() {
     openSheet(`<div class="teach"><h3>How to play</h3>
@@ -948,7 +999,7 @@
     if (!ACCT.ready) return toast('One moment, loading your account…');
     if (ACCT.offline) return toast("Accounts can't load right now. Check your connection and reload.");
     app.afterAuth = next; showAuth('up');
-    toast(why === 'play' ? 'Create a free account (or sign in) to play.' : 'Create a free account (or sign in) to accept.');
+    toast(why === 'duel' ? 'Create a free account and you get a link to send your friend.' : why === 'play' ? 'Create a free account (or sign in) to play.' : 'Create a free account (or sign in) to accept.');
   }
 
   // ---------- invite link: ?join=CODE&from=Name lands on the challenge itself, one tap from the game ----------
@@ -977,7 +1028,7 @@
   // Google sign-in leaves the page and comes back. Remember what the player was doing so we can pick it up.
   const GLOGO = '<svg class="glogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.500-.8-3.100-.8-4.700s.3-3.200.8-4.700l-7.900-6.100C1 16.500 0 20.100 0 24s1 7.500 2.600 10.800l7.900-6.100z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.800 2.300-8.300 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.100C6.500 42.600 14.600 48 24 48z"/></svg>';
   function googleGo(join) {
-    store.set('pkm-pending', { join: join || null, at: Date.now() });
+    store.set('pkm-pending', { join: join || null, go: app.afterAuth && app.afterAuth.go || null, at: Date.now() });
     ACCT.signInGoogle().catch(e => { store.del('pkm-pending'); toast(e.message); });
   }
   function resumePending() {
@@ -986,7 +1037,7 @@
     if (age > 15 * 60e3) return store.del('pkm-pending');
     if (!ACCT.user) { if (age > 10e3) store.del('pkm-pending'); return; } // came back without signing in
     store.del('pkm-pending');
-    const next = p.join ? () => joinCode(p.join) : null;
+    const next = p.join ? () => joinCode(p.join) : p.go === 'host' ? () => showPlay('host') : null; // from Challenge a friend on the landing page
     if (ACCT.profile) { if (next) next(); } else { app.afterAuth = next; showUsername(); }
   }
 
@@ -1136,7 +1187,7 @@
   // Online games: the host's browser already keeps the game; a guest just rejoins the room.
   function saveSolo() {
     if (app.mode !== 'cpu' && app.mode !== 'local') return;
-    if (!app.state || app.state.phase === 'over') store.del('pkm-solo'); else store.set('pkm-solo', { mode: app.mode, state: app.state });
+    if (!app.state || app.state.phase === 'over') store.del('pkm-solo'); else store.set('pkm-solo', app.guest ? { mode: app.mode, state: app.state, guest: 1 } : { mode: app.mode, state: app.state });
   }
   function resumeSolo(s) {
     app.mode = s.mode; app.state = s.state; app.seat = 0; app.prev = null; app.seenEvent = null; app.seenCoin = null; app.seenPick = null; app.seenPeek = null; app.peek = null; app.logPrev = null; app.cues = [];
@@ -2860,6 +2911,7 @@
       else if (!mayAct) info = '';
       else if (nudgeEnd) info = (first ? "You go first, so there's no attack this turn. " : ready ? '' : 'No attack ready. ') + 'End your turn when you are done.';
       else info = (t.playUsed ? (t.extraAttach ? `Extra card play available (${t.extraAttach})` : 'Card play used') : 'Drag a card onto one of your Players to attach it') + (t.rage ? ` · Rage +${t.rage}` : '') + (first ? ' · No attack on the first turn' : '');
+      if (app.guest && (mayAct || needsDraw(v))) info = tryTip(v, ready && !first, playLeft);
       html += `<div class="actions">
         <button data-key="a" class="${ready ? 'primary' : ''}" ${mayAct && !first && !t.sleepBlocked ? on(doAttack) : 'disabled'}>Attack${kbd('A')}${first && myTurn ? '<small>not on turn 1</small>' : t.sleepBlocked && myTurn ? `<small>${t.blockWhy || 'asleep'}</small>` : ''}</button>
         <button data-key="r" ${mayAct && P.bench.length && !t.retreated ? on(doRetreat) : 'disabled'}>Retreat${kbd('R')}</button>
@@ -2888,7 +2940,7 @@
       const won = v.winner === me;
       const gaveUp = /forfeits\./.test(v.log[v.log.length - 1] || '');
       const other = app.mode === 'cloud' ? busyWith(cloudOpp(), cloud.id) : null;
-      html = `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${v.midnight ? esc(midnightText(v)) : gaveUp ? esc(v.players[1 - v.winner].name) + ' forfeited the game.' : v.limit ? esc(limitText(v)) : esc(v.players[v.winner].name) + ` knocked out all ${teamSize(v)} Players.`}</p>
+      html = app.guest ? tryOver(won, gaveUp) + html : `<div class="box winner"><div class="logo">${won ? 'Victory!' : 'Defeat'}</div><p>${v.midnight ? esc(midnightText(v)) : gaveUp ? esc(v.players[1 - v.winner].name) + ' forfeited the game.' : v.limit ? esc(limitText(v)) : esc(v.players[v.winner].name) + ` knocked out all ${teamSize(v)} Players.`}</p>
         ${v.meta && v.meta.tourney ? '' : other ? `<p class="muted">You and ${esc(v.players[1 - me].name)} already have ${isChal(other) ? 'an open challenge' : 'another game going'}, so there is no rematch here.</p>
           <button class="btn" ${on(() => switchGame(other.id))}>${isChal(other) ? (chalIn(other) ? 'Answer the challenge' : 'See your challenge') : 'Go to that game'}</button>`
           : app.mode !== 'guest' ? `<button class="btn" ${on(rematch)}>Rematch</button>` : '<p class="muted">The host can start a rematch.</p>'}
@@ -2899,7 +2951,7 @@
       maybeReport(v); firstGame(v);
     }
     const keep = deskKeep(), gm = $('#app > .gmain'), gtop = gm ? gm.scrollTop : 0;
-    if (desk()) html = `${navHtml(true)}<div class="dgame"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
+    if (desk()) html = `${navHtml(true)}<div class="dgame${app.guest ? ' dguest' : ''}"><div class="dmain">${html}</div>${deskSide(v)}</div>`;
     $('#app').innerHTML = html;
     if (desk()) navCoins();
     else { const tr = $('#app .tray'), nh = navHtml(true); if (tr && nh) tr.insertAdjacentHTML('beforeend', nh); phoneGameWrap(gtop); } // phones: Games, Tavern, Ranks, You under your hand (Dec 9)
@@ -5774,9 +5826,9 @@
       ${switchHtml()}
       ${app.mode === 'host' ? `<p>Room ${esc(app.code)}. Friends join with this link:</p><input readonly value="${esc(shareUrl())}" onclick="this.select()"><button class="btn" ${son(shareLink)}>Share link</button>` : ''}
       <div class="barlinks"><button class="link" ${son(showRules)}>Rules</button><span>·</span><button class="link" ${son(showSettings)}>⚙️ Settings</button><span>·</span><button class="link" ${son(showFeedback)}>Feedback</button><span>·</span>
-        ${saved || app.mode === 'cpu' ? (live ? `<button class="link forfeit" ${son(forfeitGame)}>Forfeit</button>` : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>`)
+        ${app.guest ? `<button class="link" ${son(() => { closeSheet(); leave(); })}>Leave</button>` : saved || app.mode === 'cpu' ? (live ? `<button class="link forfeit" ${son(forfeitGame)}>Forfeit</button>` : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Back to Games</button>`)
           : `<button class="link" ${son(() => { closeSheet(); leave(); })}>Leave game</button>`}</div>
-      ${saved ? '<p class="muted barfoot">This game is saved. The Games tab below takes you to your other games; this one waits for you.</p>' : app.mode === 'cpu' && live ? '<p class="muted barfoot">This game is kept on this device. The Games tab takes you out of it and you can pick it up later; Forfeit ends it.</p>' : ''}`);
+      ${saved ? '<p class="muted barfoot">This game is saved. The Games tab below takes you to your other games; this one waits for you.</p>' : app.guest ? (live ? '<p class="muted barfoot">This battle is kept on this device, so you can leave and come back to it.</p>' : '') : app.mode === 'cpu' && live ? '<p class="muted barfoot">This game is kept on this device. The Games tab takes you out of it and you can pick it up later; Forfeit ends it.</p>' : ''}`);
     app.menuOpen = true;
   }
   function rulesHtml() {
@@ -6062,10 +6114,11 @@
     cloudStop();
     clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
     app.coin = null; app.seenCoin = null; app.pick = null; app.seenPick = null; app.seenPeek = null; app.peek = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
+    const guest = app.guest; app.guest = false;
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     chatSync();
     app.box = null; endHold(); app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
-    history.replaceState(null, '', location.pathname); closeSheet(); render();
+    history.replaceState(null, '', location.pathname); closeSheet(); render(); if (guest && !phoneLocked()) window.scrollTo(0, 0);
   }
 
   // ---------- accounts, history and leaderboard ----------
