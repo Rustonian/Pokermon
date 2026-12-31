@@ -15,9 +15,9 @@
 (function () {
   var PREVIEW = /^(tarpit\.motley52\.com|localhost)$|motley52-tarpit\.netlify\.app$/.test(location.hostname);
   var SETS = [
-    { id: 'deck', name: 'Just the deck', price: 19, line: 'Bring your own playing cards and track damage on paper.' },
-    { id: 'counters', name: 'Deck and damage counters', price: 24, line: 'Bring your own playing cards and you’re ready for battle.' },
-    { id: 'full', name: 'The full set', price: 29, line: 'Deck, damage counters and 52 playing cards. Open it and play.' },
+    { id: 'deck', name: 'Just the deck', price: 19, line: 'You’ll need to bring your own playing cards and track damage on paper.' },
+    { id: 'counters', name: 'Deck and damage counters', price: 24, line: 'You’ll need to bring your own playing cards, and you’re ready for battle.' },
+    { id: 'full', name: 'The full set', price: 29, line: 'You won’t need anything. You get the deck, damage counters and 52 playing cards. Open it and play.' },
   ];
   var DECKS = [
     { id: 'classic', name: 'The Classic deck', buy: { deck: '', counters: '', full: '' } },
