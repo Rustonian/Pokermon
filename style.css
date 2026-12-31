@@ -2580,3 +2580,7 @@ html:not(.desk) .tavern .tmsg.mine .tshot { margin-left: auto; }
 
 /* the first battle, no account (startTry in app.js) */
 .trysheet ol { padding-left: 22px; margin: 12px 0 18px; display: grid; gap: 8px; } .tryover .btn small { display: block; font-weight: 600; font-size: 13px; opacity: .85; margin-top: 3px; } .dguest > :not(.dmain) { visibility: hidden; }
+.homenudge small { display: block; font-weight: 600; font-size: 13px; opacity: .85; margin-top: 3px; }
+/* newcomers (admins) */
+.stepchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; } .stepchips button { flex: 1 1 auto; min-height: 40px; padding: 6px 10px; font: 600 14px/1.2 var(--font); border-radius: 10px; border: 1px solid var(--line); background: var(--bg2); color: inherit; } .stepchips .on { background: var(--gold); border-color: var(--gold); color: #2a1d00; }
+.steptab { width: 100%; border-collapse: collapse; margin: 14px 0; font-variant-numeric: tabular-nums; } .steptab th, .steptab td { padding: 9px 4px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; } .steptab th:first-child { text-align: left; font-weight: 600; } .steptab thead th { font-size: 13px; color: var(--dim); } .steptab td small { display: block; font-size: 12px; color: var(--dim); }
