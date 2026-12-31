@@ -459,6 +459,8 @@ function badges(start) {
     ok(x.foe.status.infectBy === x.me.iid, 'badge: Double Kill', 'Undead Infection did not mark who infected the target'); }
   // a Player knocked out by its own side (recoil) is nobody's kill
   { const x = pos('village_idiot', 'elf', 10, 80); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Faceplant') }, tails); ok(!x.OT.pk, 'badge: Double Kill', "Faceplant's own knockout was credited to the opponent"); }
+  // a heart heals 10 for every pip, doubled by White Wizard
+  for (const [r, n] of [['2', 20], ['7', 70], ['J', 110], ['Q', 120], ['K', 130], ['A', 140]]) { const c = { id: 'h', r, s: 'H' }; ok(E.healAmount(c) === n && E.healAmount(c, true) === 2 * n, 'rule: hearts', `the ${r} of hearts heals ${E.healAmount(c)}, not ${n}`); }
   // One Punch: a Player of 100 HP or more from full health in one attack
   { const x = pos('volcanic_rock', 'barbarian'); const e = E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(!e && x.O.ko.includes(x.foe.iid) && x.T.op === true, 'badge: One Punch', 'not earned for a full-health Barbarian in one hit: ' + e); }
   { const x = pos('volcanic_rock', 'barbarian', 0, 90); E.apply(x.st, x.p, { type: 'attack', idx: idx(x.me, 'Eruption') }, tails); ok(x.O.ko.includes(x.foe.iid) && !x.T.op, 'badge: One Punch', 'earned on a Player that was already hurt'); }
@@ -1085,7 +1087,7 @@ rules();
     const kill = (a, b, idx, on, x, pre) => { const g = set(a, b, { on }); g.F.dmg = E.BY_ID[g.F.cid].hp - 10; if (pre) pre(g); const e = g.hit(idx, x && x(g)); ok(!e, T, `${a} against ${b}: ${e}`); return g; };
     want('spaghettified', kill('black_hole', 'emperor', 0, 'KC', g => ({ pull: g.fb[0].iid }), g => { g.fb[0].dmg = E.BY_ID[g.fb[0].cid].hp - 10; }));
     want('spaghettified', kill('black_hole', 'emperor', 0, 'KC'), false);
-    want('work_day', kill('dark_lord', 'chosen_one', 0, 'KD KD KD')); want('rebellion', kill('chosen_one', 'dark_lord', 0, 'KD KD KD')); want('work_day', kill('dark_lord', 'emperor', 0, 'KD KD KD'), false);
+    want('work_day', kill('dark_lord', 'emperor', 0, '6H 6H 6H')); want('work_day', kill('dark_lord', 'chosen_one', 0, 'KD KD KD'), false); want('rebellion', kill('chosen_one', 'kaiju', 1, 'KD KD KD')); want('rebellion', kill('chosen_one', 'dark_lord', 0, 'KD KD KD'), false);
     want('rebel_yell', kill('rebel_princess', 'emperor', 0, 'KD KD KD')); want('turned_off', kill('hacker_kid', 'ai_overlord', 0, 'KS KS KS')); want('city_limits', kill('kaiju', 'battle_mech', 0, 'KC KC KC'));
     want('not_the_droid', kill('loyal_droid', 'kaiju', 1, 'KD KD KD')); want('red_shirt', kill('emperor', 'rookie_cadet', 0, 'KD KD KD'), true, 1 - set('emperor', 'kaiju').p);
     { const g = kill('emperor', 'space_cowboy', 0, 'KD KD KD', null, g => { g.F.energy = K('AS 8C'); }); want('dead_mans_hand', g, true, 1 - g.p); }
@@ -1098,7 +1100,7 @@ rules();
   { const g = set('space_pirates', 'emperor', { on: 'KS 8S 2D' }); g.F.energy = K('AS 2C 3C'); does('Broadside, 3 cards on them', g, 1, 70); }
   // Crew
   { const g = set('emperor', 'kaiju', { on: 'KD QD JS' }); does('Death Sentence, three face cards', g, 1, 80); }
-  { const g = set('dark_lord', 'chosen_one', { on: '6H 6D' }); does('Choke Hold on the Chosen One', g, 0, 80); }
+  { const g = set('dark_lord', 'chosen_one', { on: '6H 6D' }); does('Choke Hold on the Chosen One, no bonus', g, 0, 50); }
   { const g = set('chosen_one', 'kaiju', { on: 'KD' }); g.b[0].cid = 'sb_prophecy'; does('Destiny', g, 0, 40); ok(g.A.status.shell === 30, T, 'Deflect does not block 30'); }
   { const g = set('starship_captain', 'chosen_one', { on: 'KD' }); g.fb[0].cid = 'sb_prophecy'; does('Destiny blocks 20', g, 0, 0); }
   { const g = set('emperor', 'wise_mentor', { on: 'KD KD' }); g.F.dmg = 80; g.hit(1); g.foe({ type: 'promote', iid: g.fb[0].iid }); ok(g.st.turn === 1 - g.p && g.st.t.lesson === 30, T, 'Final Lesson did not carry to the next turn');
@@ -1329,6 +1331,15 @@ rules();
       ok(!st.pool.some(id => (E.BY_ID[id] || {}).event === 'space'), T, 'a Sci-fi Player is in the draw'); ok(new Set(st.pool).size === st.pool.length && !st.pool.includes('m999999r9'), T, 'the draw holds a card twice, or one that does not exist');
       if (teams !== 'random') ok(own.slice(0, 2).every(id => st.pool.includes(id) && st.cards[id]), T, 'a player cannot pick a card they minted'); else ok(st.pool.length === 36, T, 'own cards get into a game that is dealt'); }
     const st = E.newGame(['A', 'B'], seeded(9), { motley: true, cards, own, teams: 'pick3' }), three = [own[0]].concat(st.pool.filter(id => id !== own[0]).slice(0, 2)); ok(!E.apply(st, 0, { type: 'draftTeam', cids: three }, seeded(1)), T, 'a team with an own card is refused'); }
+  // each minted card takes the place of one Classic Player of its class, the most similar one, and a later card never changes that (Ruston, Dec 30)
+  { const like = (c, n) => Object.assign({}, { id: `m${n}r1`, icon: '🧪', name: 'Like ' + n, cls: c.cls, hp: c.hp, retreat: c.retreat, attacks: c.attacks.map(a => Object.assign({ name: a.name, dmg: a.dmg, total: a.total, min: a.min }, a.effect ? { effect: a.effect } : {}, a.target ? { target: a.target } : {}, a.drain ? { drain: a.drain } : {}, a.selfHeal ? { selfHeal: a.selfHeal } : {})) }), as = (d, cls) => Object.assign(d, { cls, attacks: d.attacks.map(a => Object.assign(a, cls === 'royal' ? { min: 0 } : {})) });
+    for (const c of E.REGULAR) ok(E.motleySwaps([like(c, 1)]).m1r1 === c.id, T, `a copy of ${c.name} does not replace ${c.name}`);
+    const all = E.REGULAR.map((c, i) => as(wild(950000 + (i * 7) % 36), c.cls)); let was = {};
+    for (let n = 0; n <= all.length; n++) { const some = all.slice().sort((a, b) => parseInt(a.id.slice(1), 10) - parseInt(b.id.slice(1), 10)).slice(0, n), sw = E.motleySwaps(some.slice().reverse()), deck = E.motleyDeck(some);
+      ok(Object.keys(was).every(k => sw[k] === was[k]), T, 'a new card changed who an earlier one replaced'); was = sw;
+      ok(deck.length === 36 && deck.filter(d => E.MINTED.test(d.id)).length === n && ['magic', 'brute', 'cunning', 'royal'].every(k => deck.filter(d => d.cls === k).length === 9), T, `the deck with ${n} minted cards is not those and ${36 - n} Classic Players, 9 of each class`);
+      const st = E.newGame(['A', 'B'], seeded(n + 1), { motley: true, cards: some }); ok(some.every(d => st.pool.includes(d.id)), T, 'a minted card is left out of a game while Classic Players are still in it'); }
+    const more = all.concat(as(wild(950900), 'magic')), st = E.newGame(['A', 'B'], seeded(5), { motley: true, cards: more }); ok(E.motleySwaps(more).m950900r1 === null && st.pool.length === 36 && st.pool.every(id => E.MINTED.test(id)), T, 'a full deck of minted cards still deals a Classic Player'); }
   { const x = E.newGame(['A', 'B'], seeded(3), { motley: true, xmas: true }); ok(!x.motley && x.xmas, T, 'Christmas does not come first'); }
   console.log(`  Motley Deck: ${games} games with made-up minted cards finished, ${Object.keys(off).length} kinds of bad card refused`);
 }

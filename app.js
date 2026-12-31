@@ -138,7 +138,7 @@
   function curDeck() { return deckOnce === 'motley' ? (hasMotley() ? 'motley' : 'classic') : hasDeck() && deckOnce || 'classic'; }
   const deckTag = g => g && g.deck === 'space' ? ' · 🛸 Sci-fi deck' : g && g.deck === 'motley' ? ' · 🎭 Motley Deck' : '';
   // ---------- the Motley Deck ----------
-  // Classic and every card players minted (no Sci-fi: that deck is earned). The minted ones are in the database, so they are fetched
+  // On its way to being made by players only: every minted card has taken the place of the Classic Player most like it (motleySwaps in engine.js; no Sci-fi). The minted ones are in the database, so they are fetched
   // before a game is dealt from it. The game then carries its own copies (st.cards), and nothing is fetched while it is played.
   // You can deal it once a card of yours is in it (hasMotley); hidden until minting opens (the feature card_minting).
   const motley = { cards: null, at: 0 };
@@ -157,7 +157,7 @@
     if (!signedIn() || !deckOut()) return '';
     const cur = curDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { deckOnce = k; again(); })}>${l}<small>${sub}</small></button>`;
     return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${hasDeck() ? b('space', '🛸 Sci-fi deck', 'Space Players')
-      : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : `Play ${spaceGoal()} ranked games`}</small></button>`}${!mintOk() ? '' : hasMotley() ? b('motley', '🎭 Motley Deck', 'Classic + minted') : `<button class="opt" ${son(() => showMotley(again))}>🔒 Motley Deck<small>Mint a card</small></button>`}</div>`;
+      : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : `Play ${spaceGoal()} ranked games`}</small></button>`}${!mintOk() ? '' : hasMotley() ? b('motley', '🎭 Motley Deck', 'Made by players') : `<button class="opt" ${son(() => showMotley(again))}>🔒 Motley Deck<small>Mint a card</small></button>`}</div>`;
   }
   // the Sci-fi deck: what it is, how to play it, and how close you are to earning it
   function showDeck(back) {
@@ -180,10 +180,19 @@
     if (k === 'motley') return showMotley();
     openSheet(`<div class="detail"><h3>${holiday() ? '🎄 The Christmas deck' : 'The Classic Tavern deck'}</h3>${rosterHtml(false, false)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
+  // how far the deck is from being all player made, and who replaced whom, the newest first
+  function motleyProgress() {
+    const l = motley.cards; if (!l && !signedIn()) return ''; if (!l) return `<p class="muted" role="status">${motley.err ? esc(motley.err) : 'Counting the cards…'}</p>`;
+    const sw = E.motleySwaps(l), size = E.REGULAR.length, n = Object.values(sw).filter(Boolean).length, left = size - n;
+    const rows = l.filter(d => sw[d.id]).reverse().map(d => { const o = E.BY_ID[sw[d.id]]; return `<div class="mswap"><span><i>${d.icon}</i><b>${esc(d.name)}</b></span><small>replaced ${o.icon} ${esc(o.name)}</small></div>`; }).join('');
+    return `<div class="mprog"><b>${left ? `${n} of ${size} cards made by players` : 'Every card is made by players!'}</b><div class="mbar"><i style="width:${Math.round(n / size * 100)}%"></i></div>${left ? `<small>${left} Classic Player${left === 1 ? ' is' : 's are'} still filling in.</small>` : ''}</div>${rows ? `<details class="mswaps"><summary>Who replaced whom</summary>${rows}</details>` : ''}`;
+  }
   function showMotley(back) { // what the Motley Deck is, from the shelf on the You page or a deck picker
     back = typeof back === 'function' ? back : null; const own = hasMotley();
-    openSheet(`<div class="deckshow"><h3>${own ? '🎭' : '🔒'} The Motley Deck</h3>${own ? '' : '<p><b>Mint a card to unlock it.</b> It is yours once your card is approved.</p>'}<p>Every Classic Player, and every card that players have minted. It grows each time somebody mints one.</p>
-      <p>Each game deals from 36 of them, picked at random. In Pick 3 and Pick 5 you can also choose any card you minted yourself.</p><p>${own ? 'Deal it when you challenge someone or throw down a gauntlet.' : 'You can still play it before that: anyone who has it can challenge you with it.'}</p>
+    if (!motleyFresh() && signedIn()) { motley.err = ''; loadMotley().catch(e => { motley.err = e.message; }).then(() => { const el = sheetOpen() && $('#sheet .mprogbox'); if (el) el.innerHTML = motleyProgress(); }); }
+    openSheet(`<div class="deckshow"><h3>${own ? '🎭' : '🔒'} The Motley Deck</h3>${own ? '' : '<p><b>Mint a card to unlock it.</b> It is yours once your card is approved.</p>'}<p>The deck made by its players. Each newly minted card takes the place of a similar Classic Player, until every card in it was made by a player.</p>
+      <div class="mprogbox">${motleyProgress()}</div>
+      <p>In Pick 3 and Pick 5 you can always choose a card you minted yourself.</p><p>${own ? 'Deal it when you challenge someone or throw down a gauntlet.' : 'You can still play it before that: anyone who has it can challenge you with it.'}</p>
       ${own ? `<button class="btn" ${son(() => { closeSheet(); startCpu(false, 'motley'); })}>Practice against the computer</button>` : app.mode ? '' : `<button class="btn" ${son(() => showMint())}>⚒️ Go to the Mint</button>`}
       <button class="btn alt" ${son(() => { closeSheet(); app.libDeck = 'minted'; setLibrary('characters'); })}>See the minted cards</button><button class="btn ghost" ${son(back || closeSheet)}>${back ? 'Back' : 'Close'}</button></div>`);
   }
@@ -261,7 +270,7 @@
     if (tg) { const to = tg.dataset.go; hideTip(); closeSheet(); goArcade(to); return; }
     const tl = e.target.closest('#tip [data-lib]'); // "See the cards" under a deck
     if (tl) { const k = tl.dataset.lib; hideTip(); showDeckCards(k); return; }
-    const pk = e.target.closest('.yshelf [data-pick]'); if (pk) { pickTrophy(pk); return; } // more trophies than the leaderboard holds: push one in or out
+    const pk = e.target.closest('.yshelf [data-pick]'); if (pk) { pickTrophy(pk); return; } // more trophies than the leaderboard holds: tap the one to show
     const ab = e.target.closest(TIPS);
     if (ab) { tipFor === ab && tipTap ? hideTip() : showTip(ab, true); return; } // tap the star instead of hovering
     hideTip();
@@ -1176,7 +1185,7 @@
     { t: 'Your turn', h: () => `
       <div class="tdemo trow"><div class="cards">${[pcd('9', 'D'), pcd('K', 'S'), pcd('4', 'C'), pcd('7', 'H')].map(c => cardFace(c, c.r === '9' ? 'sel' : '')).join('')}</div><span class="tarrow">➜</span>${demoCard('wizard', { size: 'small' })}</div>
       <div class="qs"><b>1</b><span>Tap <b>Draw</b> to draw a card.</span></div>
-      <div class="qs"><b>2</b><span>Make <b>one card play</b>: drag a playing card onto any of your Players. It stays attached, and its pips count toward that Player's attacks. A <b>heart</b> can heal a Player instead.</span></div>
+      <div class="qs"><b>2</b><span>Make <b>one card play</b>: drag a playing card onto any of your Players. It stays attached, and its pips count toward that Player's attacks. Or discard a <b>heart</b> from your hand to heal a Player instead.</span></div>
       <div class="qs"><b>3</b><span><b>Attack</b> with your Arena Player once an attack is ready. <b>Attacking ends your turn.</b> Not ready yet? Tap End turn.</span></div>
       <p class="muted">You can hold up to ${E.HAND_LIMIT} playing cards. With a full hand you don't draw, so keep playing them.</p>` },
     { t: 'Activity cards', h: () => `
@@ -1191,7 +1200,7 @@
       <div class="tpts">
         <div><b>↩</b><span><b>Retreat</b>: swap your Arena Player with one from your Bench. You pay by discarding cards attached to it, and its card shows how many. Once per turn.</span></div>
         <div><b>🂠</b><span><b>Draw</b>: trade in a poker hand from your hand for new cards. A pair like ${chip(pcd('7', 'S'))} ${chip(pcd('7', 'H'))}, a straight or a flush (3 cards each) draws 1. Three of a kind or a straight flush draws 2, four of a kind draws 3. Once per turn. The Draw button lights up when you can.</span></div>
-        <div><b>♥</b><span><b>Heal</b>: use a heart as your card play to heal a Player instead of attaching it for its pips.</span></div>
+        <div><b>♥</b><span><b>Heal</b>: discard a heart from your hand to heal one of your Players. That is your card play for the turn. Hearts already attached to a Player can't heal.</span></div>
       </div>
       <p class="muted">Retreat and Draw don't end your turn. Only attacking or End turn does.</p>` },
     { t: 'Statuses', h: () => `
@@ -2310,7 +2319,7 @@
     const t = tour.data, me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me), host = !!me && t.host === me, n = t.entries.length;
     const rules = `<div class="box trules">
       <p><b>${esc(hHow(t))}.</b> ${t.format === 'single' ? 'Lose once and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the losers bracket. Lose twice and you are out.'}</p>
-      ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: Classic and the cards players have minted.</p>' : ''}
+      ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: the cards players have minted, with Classic Players filling in until there are enough.</p>' : ''}
       <p><b>One match a day, ${tourHours(t)}.</b> At ${hourText(t.close_hour || 22)} an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
       <p><b>4 to 32 players.</b> The bracket is drawn at midnight before the first day. Seeds follow the leaderboard, and top seeds get first-round byes.</p>
       ${hPrizes(t)}
@@ -3186,7 +3195,7 @@
     alive(P).forEach(iid => items.push(...cardOptions(v, c, iid)));
     const why = !mayAct ? 'You can play this on your turn.'
       : !items.length ? "You've used your card play this turn."
-      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach for their pips or be discarded to heal (either one uses your card play).' : '');
+      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' A heart in your hand can attach for its pips or be discarded to heal. Either one is your card play for the turn.' : '');
     const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why);
     if (a) runCardAction(a);
   }
@@ -5758,7 +5767,7 @@
   function rulesHtml() {
     return `<p><b>Goal:</b> knock out all of your opponent's Players (5, or 3 in a Pick 3 game). A game ends after turn ${E.TURN_LIMIT} at the latest: the player with more Players left wins, then more HP left, then less time taken.</p>
       <p><b>Game modes:</b> whoever starts the game chooses. <b>Classic</b> deals each player 5 Players at random. <b>Pick 3</b> is a shorter game: you both choose your own 3 Players at the same time, then see each other's teams. You start with 2 Activity cards instead of 3. <b>Pick 5</b> is a full-length game where you both choose your own 5 Players the same way. If you both choose the same Player, the challenger's wears a second color. Every game starts you with 4 playing cards. In every mode, you each then secretly choose an Arena Player.</p>
-      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or use a heart to heal. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
+      <p><b>Your turn:</b> tap Draw to draw 1 card. Make one card play: drag a playing card onto any of your Players to attach it for its pips, or discard a heart from your hand to heal one of them. Play any Activity cards (drag them onto their target, or onto the board). Retreat once if you like (a Teleport Scroll or the Red Mage's Teleport counts as that retreat). Then attack (which ends your turn), or end your turn. If you have nothing left to do, your turn ends on its own.</p>
       <p><b>Pips:</b> attached cards stay. An attack needing 15 (8♦) needs 15 total pips on that Player, with at least 8 in its class suit. Hearts count toward the total only. Card values: 2–10 face value, Jack 11, Queen 12, King 13, Ace 14. ♥ Classless Players have no class: their costs are a total only, and they have no weakness and no class bonus.</p>
       <p><b>Discard costs:</b> anything you pay by discarding is counted in whole cards, never points. Retreating costs 0 to 3 of the cards attached to your Arena Player, shown on its card. A few attacks, like Rend, also discard cards after they hit.</p>
       <p><b>Poker hands:</b> if the cards attached to a Player make a poker hand, its attacks that do damage hit harder. Four of a kind +${E.pokerOf('quads')}, suited run (3 in a row, one suit) +${E.pokerOf('sflush')}, three of a kind +${E.pokerOf('trips')}, run of 3 (3 in a row, any suits) +${E.pokerOf('run')}, pair +${E.pokerOf('pair')}. Only the best hand counts. Ace is high or low, and a plain flush earns nothing extra. A Player with a hand shows 🃏 on its card.</p>
@@ -5766,7 +5775,7 @@
       <p><b>Classes:</b> ♠ Cunning beats ♣ Brute, ♣ Brute beats ♦ Magic, ♦ Magic beats ♠ Cunning. Hitting the class you beat does +${E.CLASS_BONUS}. Every Player shows its class suit in the top corner of its card.</p>
       ${spaceRulesHtml()}
       <p><b>Coin flips:</b> every flip is shown to both players before its result is applied.</p>
-      <p><b>Hearts:</b> heal 5× the card's value (Ace heals fully).</p>
+      <p><b>Healing:</b> discard a heart from your hand to heal one of your Players 10 for every pip. A 7 of hearts heals 70, and an Ace heals 140. That is your card play for the turn, so you can't attach a card too. Hearts already attached to a Player can't be used to heal.</p>
       <p><b>Hand:</b> you can hold at most ${E.HAND_LIMIT} playing cards. If your hand is full you don't draw, so play your cards. Activity cards don't count toward the limit.</p>
       <p><b>Other:</b> when one of your Players is knocked out you draw an Activity card, and you tap a Bench Player to send it in. The first player can't attack on turn 1, and Thieves' Glove can't be played on that first turn either.</p>
       <h3 class="rulesub">✨ Effects</h3>${effectRulesHtml()}
@@ -5825,7 +5834,7 @@
     if (ranks) loadCardRanks();
     const list = ranks ? `<div class="rgroups">${sortHtml(byRank ? 'rank' : 'class')}${groups.join('')}</div>` : groups.join('');
     if (space) return `${summer ? sumIntro() : ''}${spaceRulesHtml(deck.length)}${list}`;
-    if (mot) return `<p>🎭 <b>The Motley Deck</b> is every card there is. This game was dealt from these ${deck.length}, drawn from all of them.</p>${groups.join('')}`;
+    if (mot) return `<p>🎭 <b>The Motley Deck</b> is made by players, with Classic Players filling in until there are enough. This game was dealt from these ${deck.length}.</p>${groups.join('')}`;
     return `${xm ? `<p>🎄 <b>Christmas is on through December 25.</b> ${Object.keys(E.DATA.SKINS.xmas.players).length} Players are in their Christmas clothes, and ${deck.length - E.REGULAR.length} Christmas Players have joined the deck. Everyone is back to normal on the 26th.</p>` : ''}<p>${deck.length} Players. You are dealt 5 at random in a Classic game, and you choose your own in a Pick 3 or Pick 5 game.</p>
       ${list}`;
   }
@@ -6435,7 +6444,7 @@
     loadWallet(true).then(w => { if (sheetOpen() && $('#sheet .wallet')) draw(w); }, e => draw(null, e.message));
   }
   // the crest builder, opened from your own profile. Pieces you don't own show locked; tap one to buy it.
-  // Customize: your favorite draught and your crest in one place (Ruston, Dec 23). draft: a crest being worked on when the drink menu was opened
+  // Customize: your crest, then the theme and your favorite draught under it (Ruston, Dec 23 and 30). draft: a crest being worked on when the drink menu was opened
   // It lives on the You page's Crest tab (Ruston, Dec 29). During a game it is a pop-up, so the game stays put
   function showCrest() {
     const me = ACCT.uid(); if (!me || !CR) return;
@@ -6474,8 +6483,7 @@
       } catch (e) { cre.busy = false; cre.err = e.message; draw(); }
     };
     const ready = !!shop.w, owned = ready ? [...CR.FREE, ...(shop.w.owned || [])] : CR.FREE, same = JSON.stringify(CR.clean(c)) === JSON.stringify(CR.clean(had)) && !!ACCT.profile.crest;
-    return `${favRow({ id: me, username: name }, reg, inSheet ? () => showCrest() : null)}
-        <p class="step">Your crest</p>
+    return `<p class="step">Your crest</p>
         <div class="crbig">${CR.svg(c, name, 110, 'Your crest')}</div>
         <p class="muted" style="text-align:center">It shows beside your name. It changes nothing about how the game plays.</p>
         ${ready ? `<div class="purse slim"><b><span class="wbag">💰</span>${coinTxt(shop.w.coins)}</b><small>your coins · tap a 🔒 piece to buy it</small></div>` : '<p class="muted" style="text-align:center">Loading your pieces…</p>'}
@@ -6490,7 +6498,8 @@
         ${cre.err ? `<p class="status">${esc(cre.err)}</p>` : ''}
         <div class="crsave"><button class="btn alt" ${reg(() => set(CR.random(owned)))}>Surprise me</button>
           <button class="btn" ${cre.busy || !ready || same || !CR.needs(c).every(owns) ? 'disabled' : ''} ${reg(save)}>${cre.busy ? 'Saving…' : same ? 'Saved' : `${CR.svg(c, name, 24)} Save crest`}</button></div>
-        <p class="step">Theme</p>${feltPicker(reg, () => { if (inSheet) draw(); else back(); })}`;
+        <p class="step">Theme</p>${feltPicker(reg, () => { if (inSheet) draw(); else back(); })}
+        ${favRow({ id: me, username: name }, reg, inSheet ? () => showCrest() : null)}`;
   }
   // ---------- minting a card ----------
   // A player says what the card should be, one step at a time (showMake), the function card-make puts it together, they look at it (showMade) and send it to the admins.
@@ -6934,19 +6943,24 @@
     draw(); const tok = sheetTok; ACCT.mintBudget().then(x => { b = x; }, e => { err = e.message; }).then(() => { if (sheetOpen() && sheetTok === tok) draw(); });
   }
   // cards, HP and damage of each class. pick: the class being given, which then counts this card too
-  function totalsHtml(t, pick, d) {
-    const add = d ? { hp: d.hp, dmg: d.attacks.reduce((n, a) => n + a.dmg, 0) } : null;
-    return `<table class="mtot"><tr><th></th><th>Cards</th><th>HP</th><th>Damage</th></tr>${['magic', 'brute', 'cunning', 'royal'].map(k => { const x = t[k], me = add && k === pick;
-      return `<tr class="${me ? 'on' : ''}"><td>${suitSym(k)} ${CL(k).name}</td><td>${num(x.n + (me ? 1 : 0))}</td><td>${num(x.hp + (me ? add.hp : 0))}</td><td>${num(x.dmg + (me ? add.dmg : 0))}</td></tr>`; }).join('')}</table>`;
+  // the Motley Deck by class, with how many of its cards players made. pick: the class of the card being looked at, which `t` counts already
+  function totalsHtml(t, pick) {
+    return `<table class="mtot"><tr><th></th><th>Minted</th><th>HP</th><th>Damage</th></tr>${['magic', 'brute', 'cunning', 'royal'].map(k => { const x = t[k], me = k === pick;
+      return `<tr class="${me ? 'on' : ''}"><td>${suitSym(k)} ${CL(k).name}</td><td>${num(x.made)}${x.made < E.MOTLEY_CLS ? ` of ${E.MOTLEY_CLS}` : ''}</td><td>${num(x.hp)}</td><td>${num(x.dmg)}</td></tr>`; }).join('')}</table>`;
   }
   const SAYNO = ['Pick a different name.', 'Tone the big attack down a little.', 'Too close to a card we already have.', 'Give it something of its own.'];
   function showReviewCard(r) {
     const d = r.draft, inDeck = r.status === 'approved', closed = r.status === 'returned' || r.status === 'rejected';
-    const others = ((rev.q && rev.q.cards) || []).filter(c => !r.def || c.id !== r.def.id), tot = MT.totals(others), best = MT.suggestClass(d, tot);
+    const others = ((rev.q && rev.q.cards) || []).filter(c => !r.def || c.id !== r.def.id), best = MT.suggestClass(d, MT.totals(others));
     let cls = r.def ? r.def.cls : best, costs = r.def ? r.def.attacks.map(a => [a.total, a.min]) : MT.suggestCosts(d, cls), test = null, run = 0, busy = false, err = '', note = '', saying = null;
     let own = r.def ? !!picMarks(r) && r.def.icon.endsWith(picMarks(r)) : picFit(r), redo = null; // own: the card gets the icon maker's picture. redo: the words for another one, while they are typed
     const sound = MT.sound(d) && !!MT.iconOf(d);
     const made = id => MT.build(d, { cls, costs, id, pic: own ? picMarks(r) : null });
+    // the deck with this card in it, and the Classic Player it takes the place of. A new card comes after all the others.
+    function placeBox() {
+      const id = r.def ? r.def.id : 'm999999999r1', all = others.concat(made(id)), out = E.motleySwaps(all)[id], o = out && E.BY_ID[out];
+      return `${totalsHtml(MT.totals(all), cls)}<p class="mplace">${o ? `Takes the place of <b>${o.icon} ${esc(o.name)}</b> in the Motley Deck.` : `No Classic ${CL(cls).name} Players are left to replace. It joins the others.`}</p>`;
+    }
     const change = fn => son(() => { fn(); test = null; run++; err = ''; draw(); });
     const stop = () => { run++; };
     // the icon before and after, and which one the card gets
@@ -7021,7 +7035,7 @@
           ${sound ? '' : '<p class="status">This card has something on it the game does not allow. Edit it, send it back or turn it down.</p>'}
           ${inDeck ? '' : `<button class="btn alt" ${son(edit)}>✏️ Edit the card</button>`}
           <p class="step">Class</p><div class="themes mwish">${['magic', 'brute', 'cunning', 'royal'].map(k => `<button class="opt ${cls === k ? 'on' : ''}" ${change(() => { const own = JSON.stringify(costs) !== JSON.stringify(MT.suggestCosts(d, cls)); cls = k; costs = own ? costs.map(c => [c[0], MT.suitOf(c[0], k)]) : MT.suggestCosts(d, k); })}>${suitSym(k)} ${CL(k).name}<small>${[k === best && 'suggested', k === d.wish && 'asked for'].filter(Boolean).join(', ') || '&nbsp;'}</small></button>`).join('')}</div>
-          ${totalsHtml(tot, cls, d)}
+          ${sound ? placeBox() : ''}
           <p class="step">What each attack costs</p>${costRow(0)}${costRow(1)}
           <p class="step">Test games</p><div id="mtest">${testHtml()}</div>${test && test.on ? '' : `<button class="btn alt" ${sound ? son(() => trial(400)) : 'disabled'}>${test ? 'Test it again' : 'Play 400 test games'}</button>`}
           ${err ? `<p class="status">${esc(err)}</p>` : ''}
@@ -7123,11 +7137,11 @@
       const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
       return `<span class="tro" role="img" tabindex="0" aria-label="${tip}" data-tip="${tip}" data-lib="${d.key}">${art('deck-' + d.key, d.name)}</span>`; }).join('')}</div>`;
   }
-  // ---- your own shelves on the You page: trophies on top of Stats, decks on Cards (Ruston, Dec 29). Decks are only shown, and challenges start
+  // ---- your own shelves on the You page: trophies on Stats, under Match history (Ruston, Dec 30), decks on Cards (Dec 29). Decks are only shown, and challenges start
   // on Classic. Trophies are only shown too, and all of them are on the leaderboard, until there are more than
-  // its row holds (TRO_MAX). From then on each is a button: the ones pushed in are the ones the leaderboard shows (Ruston, Dec 23).
-  // Kept in profiles.lb_trophies; nothing picked yet means the best ones.
-  const TRO_MAX = 2, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
+  // its row holds (TRO_MAX: one, Ruston, Dec 30). From then on each is a button: the one pushed in is the one the leaderboard shows, and tapping another swaps them.
+  // Kept in profiles.lb_trophies; nothing picked yet means the best one.
+  const TRO_MAX = 1, troKey = y => y.kind + ':' + (y.held ? 'arcade' : y.board || Date.parse(y.at) || '');
   function troShown(list, picks) {
     if (list.length <= TRO_MAX) return list;
     const mine = picks ? list.filter(y => picks.includes(troKey(y))) : [];
@@ -7136,15 +7150,12 @@
     const best = list.slice().sort((a, b) => rank(a) - rank(b) || (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || (troKey(a) < troKey(b) ? -1 : 1)).slice(0, TRO_MAX);
     return list.filter(y => best.includes(y));
   }
-  const troNote = n => `The leaderboard fits ${TRO_MAX}. Push in the ones to show: <b>${n} of ${TRO_MAX}</b>`;
+  const TRO_NOTE = 'Tap the one trophy you want to show off on the leaderboard.';
   let troTm;
   function pickTrophy(el) {
-    const all = [...document.querySelectorAll('.yshelf [data-pick]')], isOn = x => x.classList.contains('on'), was = isOn(el), n = all.filter(isOn).length;
-    if (!was && n >= TRO_MAX) { hideTip(); return toast(`Only ${TRO_MAX} fit. Tap one that is pushed in to let it out first.`); }
-    if (was && n === 1) { hideTip(); return toast('Keep at least one pushed in.'); }
-    el.classList.toggle('on', !was); el.setAttribute('aria-pressed', String(!was)); showTip(el, true); SFX.play('place');
-    const keys = all.filter(isOn).map(x => x.dataset.pick), note = $('.yshelf .shnote'), me = ACCT.uid();
-    if (note) note.innerHTML = troNote(keys.length);
+    showTip(el, true); if (el.classList.contains('on')) return; // it is already the one on show
+    document.querySelectorAll('.yshelf [data-pick]').forEach(x => { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', String(x === el)); }); SFX.play('place');
+    const keys = [el.dataset.pick], me = ACCT.uid();
     ACCT.profile.lb_trophies = keys;
     clearTimeout(troTm); // saved once the tapping stops, so quick taps can't overtake each other
     troTm = setTimeout(() => { if (ACCT.uid() === me) ACCT.setLbTrophies(keys).then(() => { lb.at = 0; }, e => toast(e.message)); }, 500);
@@ -7155,13 +7166,13 @@
     const shut = (k, name, how, go, ico) => `<button class="tro dk shut" aria-label="${name}, ${ico === '🎁' ? 'still wrapped' : 'locked'}. ${how}" ${on(go)}><span class="dkpic">${art('deck-' + k, name)}<i>${ico || '🔒'}</i></span><small>${name}</small><em>${how}</em></button>`;
     const w = walletMine(), goal = spaceGoal(), n = w && w.ranked != null ? Math.min(w.ranked, goal) : null;
     return `<p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${!deckOut() ? '' : hasDeck() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`)
-        : deckWrapped() ? shut('space', 'Sci-fi deck', 'Open your gift on the Games tab', () => showDeck(), '🎁') : shut('space', 'Sci-fi deck', `Play ${goal} ranked games${n == null ? '' : `<br>${n} of ${goal}`}`, () => showDeck())}${!mintOk() ? '' : hasMotley() ? deck('motley', 'Motley Deck', 'Classic and every minted card')
+        : deckWrapped() ? shut('space', 'Sci-fi deck', 'Open your gift on the Games tab', () => showDeck(), '🎁') : shut('space', 'Sci-fi deck', `Play ${goal} ranked games${n == null ? '' : `<br>${n} of ${goal}`}`, () => showDeck())}${!mintOk() ? '' : hasMotley() ? deck('motley', 'Motley Deck', 'Made by its players')
         : shut('motley', 'Motley Deck', 'Mint a card to unlock it', () => showMotley())}</div>${mintRow()}`;
   }
   function myShelf(p) {
     const ts = (p && p.trophies) || [], many = ts.length > TRO_MAX, shown = many ? troShown(ts, ACCT.profile.lb_trophies) : [];
     const tile = y => many ? trophyTile(y, true).replace('class="tro" role="img"', `class="tro push${shown.includes(y) ? ' on' : ''}" role="button" aria-pressed="${shown.includes(y)}" data-pick="${esc(troKey(y))}"`) : trophyTile(y, true);
-    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${troNote(shown.length)}</p>` : ''}`
+    return `<p class="step">Trophy Cabinet</p>${!p ? '<p class="muted">One moment…</p>' : ts.length ? `<div class="tros">${ts.map(tile).join('')}</div>${many ? `<p class="muted shnote">${TRO_NOTE}</p>` : ''}`
         : `<p class="muted cabempty">${ARCADE_OPEN ? 'Win a tournament, top a leaderboard, or hold an Arcade high score to earn a trophy.' : 'Win a tournament or top a leaderboard to earn a trophy.'}</p>`}`;
   }
   function badgeTile(b, p) {
@@ -7239,8 +7250,8 @@
     const bds = p ? badgeDecks(p) : [], earned = bds.reduce((n, d) => n + d.got, 0);
     const all = bds.reduce((n, d) => n + d.list.length, 0), cur = YTABS.some(t => t[0] === you.tab) ? you.tab : 'stats';
     const body = !p ? '<p class="muted">Loading your profile…</p>'
-      : `<div class="yshelf">${myShelf(p)}</div>
-        <p class="step">Stats</p>${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>
+      : `<p class="step">Stats</p>${pstatsHtml(p)}<button class="btn alt" ${on(showHistory)}>Match history</button>
+        <div class="yshelf">${myShelf(p)}</div>
         <p class="step">Badges · ${earned} of ${all}</p>${badgeCase(p, on)}
         ${admCheck() ? `<button class="btn alt" ${on(showPostNotice)}>📣 Post a notice · Admin</button><button class="btn alt" ${on(showAdminGames)}>🛡️ All games · Admin</button><button class="btn alt" ${on(showAdminFeedback)}>💬 Feedback · Admin${fbkDot()}</button>` : ''}`;
     const dk = desk(), dots = { friends: frIn(), cards: mintDotN() };
@@ -7529,7 +7540,7 @@
     const inb = chalIn(g);
     openSheet(`<h3>⚔️ ${inb ? esc(g.host_name) + ' challenged you' : 'Challenge to ' + esc(g.guest_name)}</h3>
       <p>Game mode: <b>${gameName(g)}</b> · sent ${ago(g.created_at)} · ${chalExpires(g)}</p>
-      ${g.deck === 'space' ? `<p>🛸 <b>The Sci-fi deck:</b> ${E.SPACE.length} Players of its own. You both play it. ${`<button class="link" ${son(() => showSpaceCards(() => showChallenge(g)))}>See the cards</button>`}</p>` : g.deck === 'motley' ? '<p>🎭 <b>The Motley Deck:</b> Classic Players and cards that players minted, dealt at random.</p>' : ''}
+      ${g.deck === 'space' ? `<p>🛸 <b>The Sci-fi deck:</b> ${E.SPACE.length} Players of its own. You both play it. ${`<button class="link" ${son(() => showSpaceCards(() => showChallenge(g)))}>See the cards</button>`}</p>` : g.deck === 'motley' ? '<p>🎭 <b>The Motley Deck:</b> cards that players minted, with Classic Players filling in until there are enough.</p>' : ''}
       ${inb ? `<p>Accept and the game goes into Your games like any other. Play it live or a turn at a time.</p>
         <button class="btn" ${son(() => acceptChallenge(g))}>Accept</button>
         <button class="btn ghost" ${son(() => dropChallenge(g))}>Decline</button>`

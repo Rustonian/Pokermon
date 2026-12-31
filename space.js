@@ -27,10 +27,10 @@
     { id: 'dead_mans_hand', icon: '⚰️', name: "Dead Man's Hand", how: 'Your Space Cowboy is knocked out holding an Ace and an 8' },
     { id: 'high_roller', icon: '🎰', name: 'High Roller', how: "Hit with the Space Cowboy's Long Shot while he holds a straight flush" },
     { id: 'fours', icon: 'four', name: 'May the Fours Be With You', how: 'Attach three 4s to one Player' },
-    // rivals and duos
+    // rivals and duos. work_day and rebellion were the Dark Lord and Chosen One rivalry, removed Dec 30 2026 (Ruston); the database keeps the old ids
     { id: 'dead_or_alive', icon: '📜', name: 'Dead or Alive', how: 'Your Bounty Hunter knocks out the Space Cowboy' },
-    { id: 'work_day', icon: '💼', name: 'Take Your Son to Work Day', how: 'Your Dark Lord knocks out the Chosen One' },
-    { id: 'rebellion', icon: '🎸', name: 'Teenage Rebellion', how: 'Your Chosen One knocks out the Dark Lord' },
+    { id: 'work_day', icon: '💔', name: 'Heartbreaker', how: "Hit for 90 or more with the Dark Lord's Choke Hold" },
+    { id: 'rebellion', icon: '🤸', name: 'Look Out Below', how: "Your Chosen One's Leap of Faith knocks out a Player" },
     { id: 'foretold', icon: '🌠', name: 'It Was Foretold', how: 'Your Chosen One knocks out a Player with The Prophecy on your Bench' },
     { id: 'monster_mash', icon: '🥾', name: 'Monster Mash', how: "Your Battle Mech's Stomp knocks out the Kaiju" },
     { id: 'city_limits', icon: '🏙️', name: 'King of the Monsters', how: 'Your Kaiju knocks out the Battle Mech' },

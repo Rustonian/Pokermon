@@ -103,11 +103,34 @@
   }
   // m12r2 and m12r1 are one card to everything that counts cards (results, rankings)
   function cardId(cid) { return MINTED.test(cid) ? cid.replace(/r\d+$/, '') : cid; }
-  // The Motley Deck is Classic and every minted card (Ruston, Dec 23: no Sci-fi, that one is earned). Each game is dealt from MOTLEY_CLS of
-  // each class drawn from all of them, so a class with more cards than the others doesn't crowd them out. The draw is st.pool.
+  // The Motley Deck is on its way to being made by players only (Ruston, Dec 30). It is MOTLEY_CLS Players of each class: it began as the 36 of
+  // Classic, and every minted card takes the place of the Classic Player of its class that is most like it (alike), for good. Once a class
+  // has MOTLEY_CLS minted cards or more, no Classic Player of it is left, and each game draws that many of them. No Sci-fi (Dec 23).
+  // The oldest card chooses first, so a new card never changes who an earlier one replaced. The draw is st.pool.
   const MOTLEY_CLS = 9;
+  const kindOf = a => a.effect || (a.target === 'any' ? 'any' : a.drain || a.selfHeal ? 'heal' : '');
+  const POWER_KEYS = Object.keys(CARD_FIELDS).filter(k => !['short', 'by', 'ability', 'as', 'boostName', 'reviveName', 'reviveFull'].includes(k));
+  // how far a minted card is from a Classic Player: HP, retreat, what the attacks do and the power. Lower is more alike.
+  function alike(m, c) {
+    const hit = (a, b) => Math.abs(a.dmg - b.dmg) / 20 + (kindOf(a) === kindOf(b) ? (kindOf(a) ? -4 : 0) : 1);
+    const none = { dmg: 0 }, [a, b] = [m.attacks[0], m.attacks[1] || none], [x, y] = [c.attacks[0], c.attacks[1] || none];
+    const same = m.as === c.id || POWER_KEYS.some(k => m[k] && c[k]);
+    return Math.abs(m.hp - c.hp) / 10 + Math.abs(m.retreat - c.retreat) + Math.min(hit(a, x) + hit(b, y), hit(a, y) + hit(b, x)) + (same ? -5 : !!m.ability === !!c.ability ? 0 : 1);
+  }
+  // { minted card's id: the id of the Classic Player it took the place of, or null when its class had none left }
+  function motleySwaps(minted) {
+    const left = REGULAR.slice(), out = {}, no = d => +/^m(\d+)/.exec(d.id)[1];
+    for (const m of minted.slice().sort((a, b) => no(a) - no(b))) {
+      let best = -1, far = Infinity;
+      left.forEach((c, i) => { if (c.cls !== m.cls) return; const n = alike(m, c); if (n < far) { far = n; best = i; } });
+      out[m.id] = best < 0 ? null : left.splice(best, 1)[0].id;
+    }
+    return out;
+  }
+  // every card in the deck today: the Classic Players nobody has replaced yet, and the minted cards
+  function motleyDeck(minted) { const gone = new Set(Object.values(motleySwaps(minted))); return REGULAR.filter(d => !gone.has(d.id)).concat(minted); }
   function motleyDraw(minted, rng) {
-    const all = REGULAR.concat(minted);
+    const all = motleyDeck(minted);
     return shuffle(Object.keys(CLASSES).flatMap(k => shuffle(all.filter(d => d.cls === k), rng).slice(0, MOTLEY_CLS)), rng).map(d => d.id);
   }
   // a Player by its id, as the game `st` names it (the draft pool, lists)
@@ -176,7 +199,8 @@
     go(0, []); return out;
   }
   function hasDrawSet(hand) { return trades(hand).length > 0; }
-  function healAmount(c, dbl) { return c.r === 'A' ? Infinity : Math.ceil(cardValue(c) * 5 / 10) * 10 * (dbl ? 2 : 1); }
+  // a heart heals 10 for every pip: a 7 heals 70, a King 130, an Ace 140 (Ruston, Dec 30; it was half that, and an Ace healed everything)
+  function healAmount(c, dbl) { return cardValue(c) * 10 * (dbl ? 2 : 1); }
   function shuffle(arr, rng) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;
@@ -720,7 +744,7 @@
   function spark(st, p, id) { if (st.space && st.tally) (st.tally[p].b = st.tally[p].b || {})[id] = true; }
   function times(st, p, k) { if (!st.space || !st.tally) return 0; const c = st.tally[p].c = st.tally[p].c || {}; return (c[k] = (c[k] || 0) + 1); }
   // who knocked out whom: [badge, killer, victim or null, attack or null]
-  const SPACE_KO = [['dead_or_alive', 'bounty_hunter', 'space_cowboy'], ['work_day', 'dark_lord', 'chosen_one'], ['rebellion', 'chosen_one', 'dark_lord'],
+  const SPACE_KO = [['dead_or_alive', 'bounty_hunter', 'space_cowboy'], ['rebellion', 'chosen_one', null, 'Leap of Faith'],
     ['monster_mash', 'battle_mech', 'kaiju', 'Stomp'], ['city_limits', 'kaiju', 'battle_mech'], ['turned_off', 'hacker_kid', 'ai_overlord'], ['rebel_yell', 'rebel_princess', 'emperor'],
     ['dino_killer', 'comet', 'kaiju', 'Extinction Event'], ['beginners_luck', 'rookie_cadet', null, 'Lucky Shot'], ['last_call', 'cantina_owner', null, 'Bar Fight'],
     ['hug_it_out', 'fuzzy_sidekick', null, 'Bear Hug'], ['hug_it_out', 'little_green_men', null, 'Group Hug']];
@@ -1574,6 +1598,7 @@
     if (st.space && dmg > 0) {
       if (atk.sflushDouble && handOf(me).sflush) spark(st, p, 'high_roller');
       if ((atk.base || atk.name) === 'Death Sentence' && dmg >= 80) spark(st, p, 'helmets');
+      if ((atk.base || atk.name) === 'Choke Hold' && dmg >= 90) spark(st, p, 'work_day');
     }
     let ko = false;
     const hpLeft = def(target).hp - target.dmg, untouched = target.dmg === 0;
@@ -1865,7 +1890,7 @@
     return { byId, decks };
   }
 
-  const api = { cleanCard, addCards, cardId, MINTED, MOTLEY_CLS, EFFECTS, POWERS, CARD_FIELDS, ATTACK_FIELDS, SPACE_KO, immune, edgeOver, lastOne, healMult, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, share, startTurn, turnSweep, selfEffects, damage, draw, drawAct, shuffle, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
+  const api = { cleanCard, addCards, cardId, MINTED, MOTLEY_CLS, motleySwaps, motleyDeck, EFFECTS, POWERS, CARD_FIELDS, ATTACK_FIELDS, SPACE_KO, immune, edgeOver, lastOne, healMult, handBonus, doubles, powerBonus, bonded, sureCoins, hidden, targets, rewinds, partner, clsName, SPACE, share, startTurn, turnSweep, selfEffects, damage, draw, drawAct, shuffle, benchSum, retreatCost, pairBonus, uncharged, sunk, boostName, snapMax, infectDmg, pestSpread, DATA, BY_ID, ACT_BY_ID, SUIT_SYM, SAY, SAY_MAX, HAND_LIMIT, CLASS_BONUS, TURN_LIMIT, LUCKY_DOG, cardValue, cardLabel, isHeart, tradeOf, trades, hasDrawSet, TRADES, POKER, pokerOf, pokerHand, setPoker, handOf, leastDiscard, healAmount, heartsDouble, energyTotals, canPay, payable, payCount,
     TEAM_SIZE, REGULAR, XDEF, SDEF, SUMMER, SWORD, spacey, poolFor, defOf, slippery, pullable, act, abilName: AB, season, abil, attackOff, resting, spent, stealPlan, benchBoost, clockMs, syncClock, newGame, drafting, toDraft, altIcon, inSuit, apply, viewFor, migrate, def, shortName, preview, summary, teamSuit, cardRanks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.POKERMON = api;

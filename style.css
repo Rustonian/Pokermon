@@ -2462,6 +2462,16 @@ html:not(.desk) .libsort > span { display: none; } html:not(.desk) .rgroups > .r
 .mtot td { padding: 5px 6px; text-align: right; border-top: 1px solid var(--line); }
 .mtot td:first-child { text-align: left; font-weight: 700; }
 .mtot tr.on td { color: var(--gold); font-weight: 800; }
+.mplace { margin: 4px 0 12px; font-size: 14px; }
+.mprog { margin: 12px 0; }
+.mprog small { color: var(--dim); }
+.mbar { height: 10px; margin: 8px 0 6px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.mbar i { display: block; height: 100%; border-radius: 5px; background: var(--gold); }
+.mswaps { margin: 0 0 12px; text-align: left; }
+.mswaps summary { padding: 10px 0; text-align: center; font-weight: 700; cursor: pointer; }
+.mswap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.mswap i { font-style: normal; margin-right: 6px; }
+.mswap small { color: var(--dim); }
 .mintpow > b.mby { font-size: 20px; overflow-wrap: anywhere; }
 .mwin { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); }
 .mwin b { font-size: 32px; }
