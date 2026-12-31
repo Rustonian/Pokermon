@@ -2584,3 +2584,16 @@ html:not(.desk) .tavern .tmsg.mine .tshot { margin-left: auto; }
 /* newcomers (admins) */
 .stepchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; } .stepchips button { flex: 1 1 auto; min-height: 40px; padding: 6px 10px; font: 600 14px/1.2 var(--font); border-radius: 10px; border: 1px solid var(--line); background: var(--bg2); color: inherit; } .stepchips .on { background: var(--gold); border-color: var(--gold); color: #2a1d00; }
 .steptab { width: 100%; border-collapse: collapse; margin: 14px 0; font-variant-numeric: tabular-nums; } .steptab th, .steptab td { padding: 9px 4px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; } .steptab th:first-child { text-align: left; font-weight: 600; } .steptab thead th { font-size: 13px; color: var(--dim); } .steptab td small { display: block; font-size: 12px; color: var(--dim); }
+
+/* New Year's Eve 2026: the open bar on the draught menu (Dec 31). One night only; safe to take out after January 1, 2027 */
+.openbar { margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; text-align: center; font-size: 13.5px; color: #fff4cf; border: 1px solid #f2c14e; background: radial-gradient(120% 160% at 50% 0%, #6b4a12, #2a1c0a); }
+.openbar b { color: #ffd872; }
+.bmtabs.five { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.bmtabs.five .bmtab { font-size: 11px; }
+.nyehead { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 2px; padding-top: 10px; }
+.nyehead b { font-size: 15px; }
+.nyehead small { color: var(--dim); font-size: 11px; letter-spacing: .4px; text-transform: none; }
+.nyerow { margin: 8px 0 5px; font-size: 12px; font-weight: 700; color: var(--dim); }
+.bgrid.nye .btile { border-color: #8a6a2c; background: linear-gradient(#3b2a12, #241808); }
+.bgrid.nye .btile.on { border-color: #ffd872; box-shadow: 0 0 0 1px #ffd872, 0 0 14px #ffd87255; }
+.bmspace .bgrid.nye .btile { border-color: #6a62c8; background: linear-gradient(#251f62, #100d34); }
