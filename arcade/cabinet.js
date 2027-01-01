@@ -52,6 +52,7 @@
     if (!d) return;
     A.coins = +d.coins || 0;
     A.perCoin = +d.per_coin || 1;
+    A.off = !!d.off;      // off the board: your scores are kept but never shown on the high scores
     var c = d.credits || {};
     var b = d.best || {}, t = d.top || {};
     for (var k in MACHINES) { A.credits[k] = +c[k] || 0; A.best[k] = +b[k] || 0; A.top[k] = t[k] || []; }
@@ -170,6 +171,7 @@
       if (l.place && l.place !== l.was) line = 'You take the ' + A.trophyName(machine, l.place) + '!';
       else if (l.place && l.new_best) line = 'A new best. You keep the ' + A.trophyName(machine, l.place) + '.';
       else if (l.place) line = 'You still hold the ' + A.trophyName(machine, l.place) + '.';
+      else if (A.off) line = 'You play off the board. Your best here: ' + (A.best[machine] || 0).toLocaleString() + '.';
       else { var third = (A.top[machine] || [])[2]; line = third ? 'Beat ' + third.score + ' to win a trophy.' : ''; }
       return (line ? '<p class="arc-note' + (l.place ? ' win' : '') + '">' + line + '</p>' : '') + A.boardHtml(machine);
     }

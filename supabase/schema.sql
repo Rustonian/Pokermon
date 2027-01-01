@@ -1178,7 +1178,8 @@ alter table public.arcade_plays add constraint arcade_plays_machine_check check 
 alter table public.arcade_plays enable row level security;
 revoke all on public.arcade_plays from anon, authenticated;   -- read and written through the arcade functions only
 
--- the top three on one machine: place 1 gold, 2 silver, 3 bronze
+-- the top three on one machine: place 1 gold, 2 silver, 3 bronze. A player who is off the board (board_out, Jan 1 2027)
+-- is left out for everyone, themselves included: their scores stay on record and they still see their own best.
 create or replace function public.arcade_top(p_machine text)
 returns table (place int, user_id uuid, username text, score int, at timestamptz)
 language sql stable security definer set search_path = public
@@ -1186,6 +1187,7 @@ as $$
   with best as (
     select distinct on (a.user_id) a.user_id, a.score, a.ended_at
     from public.arcade_plays a where a.machine = p_machine and a.score > 0
+      and not public.board_off(a.user_id)   -- off the board (board_out): never on a machine's top three, so no arcade trophy and no Tavern line
     order by a.user_id, a.score desc, a.ended_at asc, a.id asc
   )
   select (row_number() over (order by b.score desc, b.ended_at asc, b.user_id))::int, b.user_id, p.username, b.score, b.ended_at
@@ -3573,13 +3575,14 @@ drop policy if exists "own arcade credits" on public.arcade_credits;
 create policy "own arcade credits" on public.arcade_credits for select to authenticated using ((select auth.uid()) = user_id);
 
 -- the signed-in player's coins, their credits and best score on every machine, and each machine's top three:
--- { coins, per_coin, credits: { trebuchet, pizza, labyrinth }, best: { ... }, top: { trebuchet: [{ place, id, name, score }], pizza: [...], labyrinth: [...] } }
+-- { coins, per_coin, off, credits: { trebuchet, pizza, labyrinth }, best: { ... }, top: { trebuchet: [{ place, id, name, score }], pizza: [...], labyrinth: [...] } }
 create or replace function public.arcade_state() returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select case when auth.uid() is null then null else jsonb_build_object(
     'coins', public.coin_balance(auth.uid()),
     'per_coin', 1,
+    'off', public.board_off(auth.uid()),   -- off the board: this player's scores are kept but never shown on a machine's top three
     'credits', (select jsonb_object_agg(m, coalesce((select c.credits from public.arcade_credits c where c.user_id = auth.uid() and c.machine = m), 0))
                 from unnest(public.arcade_machines()) m),
     'best', (select jsonb_object_agg(m, coalesce((select max(a.score) from public.arcade_plays a where a.user_id = auth.uid() and a.machine = m), 0))
