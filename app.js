@@ -2263,7 +2263,7 @@
   // 8 AM to 10 PM Central. Up to 32; the bracket is drawn at midnight before the start date, at the size that fits.
   // Who is a foe is a secret: only the host reads which list they picked, everyone else reads "Invite only" (the database never says more).
   // Where it shows: Play > Tournaments (renderTourneys), boxes on the Games tab (the ones you are in, plus up to 2 new ones you can put
-  // away with ✕), and each tournament's own page (renderHosted). Never in the Tavern (Ruston, Dec 30).
+  // away with ✕; a finished one has the ✕ too), and each tournament's own page (renderHosted). Never in the Tavern (Ruston, Dec 30).
   const HOSTED = 'hosted_tournaments';
   // the coins a hosted tournament pays by place, by how many play: the same as tourney_host_prizes() in schema.sql
   const HPRIZE = [[8, '8 to 15', [5]], [16, '16 to 31', [15, 10, 5]], [32, '32', [25, 15, 10, 5]]];
@@ -2296,7 +2296,7 @@
     ACCT.tourneyMark(ids, false).then(() => { hl.marking = false; }, () => { hl.marking = false; });
   }
   function hostedDismiss(t) {
-    t.dismissed = true; render();
+    t.dismissed = true; if (!hLive(t)) t.away = true; render(); // away: put away after it ended (a finished one's X)
     ACCT.tourneyMark([t.id], true).catch(() => { });
     toast('Put away. It is still under Play, Tournaments.');
   }
@@ -2317,15 +2317,16 @@
     return `<div class="hostrow${hFresh(t) && !t.seen ? ' new' : ''}"><button class="hmain" ${on(() => openTourney(t.slug))}>
       <span class="hcrest">${crestOf({ id: t.host, username: t.host_name || '?', crest: t.host_crest }, 34)}</span>
       <span class="htxt"><b>${esc(t.name)}${tag ? ` <em class="htag">${tag}</em>` : ''}</b><small>${t.mine ? 'Hosted by you' : 'Hosted by ' + esc(t.host_name || 'someone')} · ${t.players}${t.status === 'open' ? ' of ' + (t.cap || 32) : ''} players</small>
-        <small>${esc(hHow(t))}</small><small class="hwhen">${esc(hWhen(t))}</small></span></button>${x ? `<button class="hx" aria-label="Not interested" title="Not interested" ${on(() => hostedDismiss(t))}>✕</button>` : ''}</div>`;
+        <small>${esc(hHow(t))}</small><small class="hwhen">${esc(hWhen(t))}</small></span></button>${x ? `<button class="hx" aria-label="${hLive(t) ? 'Not interested' : 'Put away'}" title="${hLive(t) ? 'Not interested' : 'Put away'}" ${on(() => hostedDismiss(t))}>✕</button>` : ''}</div>`;
   }
-  // the Games tab: tournaments you are in or host (always), then up to 2 new ones you could join. Nothing at all otherwise
+  // the Games tab: tournaments you are in or host (always; a finished one for 3 days, or until its ✕ puts it away: Ruston, Jan 1 2027),
+  // then up to 2 new ones you could join. Nothing at all otherwise
   function hostedTiles() {
     if (!featOk(HOSTED) || !hl.list) return '';
-    const mine = hl.list.filter(t => (t.joined || t.mine) && (hLive(t) || (t.status === 'done' && Date.now() - Date.parse(t.ended_at) < 3 * 864e5)));
+    const mine = hl.list.filter(t => (t.joined || t.mine) && (hLive(t) || (t.status === 'done' && !t.away && Date.now() - Date.parse(t.ended_at) < 3 * 864e5)));
     const fresh = hl.list.filter(hFresh).sort((a, b) => (b.invited - a.invited) || (a.start_day < b.start_day ? -1 : 1));
     if (!mine.length && !fresh.length) return '';
-    return `<div class="gsec hsec"><h4>Tournaments</h4>${mine.map(t => hostedRow(t, false)).join('')}${fresh.slice(0, 2).map(t => hostedRow(t, true)).join('')}
+    return `<div class="gsec hsec"><h4>Tournaments</h4>${mine.map(t => hostedRow(t, !hLive(t))).join('')}${fresh.slice(0, 2).map(t => hostedRow(t, true)).join('')}
       ${fresh.length > 2 ? `<button class="glink more" ${on(() => setLibrary('tourneys', true))}>See ${fresh.length - 2} more</button>` : ''}</div>`;
   }
   // Play, Tournaments: host one, and every one you can see
@@ -5065,7 +5066,7 @@
       <p>To play someone, tap <b>Find a Battle</b>. It matches you with someone else in the community who is looking for a match too. The number on it is how many are waiting now. <b>${cosmic() ? 'The glass' : 'The mug'}</b> beside the message box ${cosmic() ? 'opens the menu: 52 drinks, 13 to a suit, each kind in its own glass' : cocoaTime() ? 'opens the menu: holiday drinks until Christmas is over, then the 52 draughts come back' : 'opens the draught menu: 52 draughts, 13 to a suit'}. A drink is 🪙 1 coin, drains over 30 minutes, and shows beside your name. Two at once at most.${openBar() ? ' <b>Tonight is an open bar: every drink is free until 3 AM Central.</b>' : ''}</p>
       <p>With both hands full, order again and you can <b>buy the Tavern a round</b>: one for everyone here now, or an open tab that also pours for whoever walks in over the next day, up to a limit you set. 🪙 1 a drink. Anyone with both hands full is passed over, at no cost.</p>
       ${mintOk() ? '<p>When a card a player minted joins the Motley Deck, it shows in the chat. Tap it to see it.</p>' : ''}
-      ${arcadeOk() ? '<p>The <b>cabinet</b> at the top right leads to the Arcade in the back room. 🪙 1 buys 3 credits on a machine, and the three best scores on each machine hold its trophies.</p>' : ''}
+      ${arcadeOk() ? '<p>The <b>cabinet</b> at the top right leads to the Arcade in the back room. 🪙 1 buys 1 credit on a machine, and the three best scores on each machine hold its trophies.</p>' : ''}
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
@@ -5146,7 +5147,7 @@
     if (store.get('pkm-arcade-seen') === 1) return goArcade();
     store.set('pkm-arcade-seen', 1);
     openSheet(`<h3>${cheers()} ${barTxt('The Tavern Keep')}</h3>
-      <p>The back room has machines, traveler. A coin buys 3 credits, and the best scores win a trophy.</p>
+      <p>The back room has machines, traveler. A coin buys a credit, and the best scores win a trophy.</p>
       <div class="pair"><button class="btn" ${son(() => goArcade())}>🕹️ To the Arcade</button><button class="btn ghost" ${son(closeSheet)}>Not now</button></div>`);
   }
   // the first time someone walks into the Tavern (on this device), the Tavern Keep offers a tune. Asked once only;
@@ -6538,7 +6539,7 @@
       <p class="step">Spending coins</p>
       <ul class="earn"><li>🛡️ Crest paints, patterns, shapes and symbols (on your You page, under Customize)</li>
         <li>${pour('🍺 A draught')} for 🪙 1, or a round for you and your opponent for 🪙 2</li>
-        ${ARCADE_OPEN ? '<li>🕹️ Arcade credits: 🪙 1 buys 3 credits on a machine</li>' : ''}
+        ${ARCADE_OPEN ? '<li>🕹️ Arcade credits: 🪙 1 buys 1 credit on a machine</li>' : ''}
         <li>Coins can't be bought with real money.</li></ul>`;
   }
   // the Wallet: what the 💰 opens anywhere. Your coins, how to earn them and what they buy.

@@ -3543,7 +3543,7 @@ grant execute on function public.game_react(bigint, text) to authenticated;
 
 -- 26. The Arcade (Dec 11): two machines to start, Trebuchet of the Dead ('trebuchet') and Pizza Tavern ('pizza').
 --   Magic Labyrinth ('labyrinth') joined Dec 20, Grand Pip Falls ('fullhouse', its name when it was made) Dec 31.
---   A coin buys 3 credits on one machine, and starting a game there uses 1 credit. Credits are kept per player
+--   A coin buys 1 credit on one machine (3 until Jan 1 2027: Ruston, so it costs more to play), and starting a game there uses 1 credit. Credits are kept per player
 --   per machine and do not run out. Players never write the table directly: arcade_coin() and arcade_play()
 --   are the only ways in. Nothing here touches the card game. The page is /arcade/ (arcade/cabinet.js calls these).
 --   High scores: arcade_play() opens a row in arcade_plays and arcade_score() writes that game's score, once.
@@ -3579,7 +3579,7 @@ language sql stable security definer set search_path = public
 as $$
   select case when auth.uid() is null then null else jsonb_build_object(
     'coins', public.coin_balance(auth.uid()),
-    'per_coin', 3,
+    'per_coin', 1,
     'credits', (select jsonb_object_agg(m, coalesce((select c.credits from public.arcade_credits c where c.user_id = auth.uid() and c.machine = m), 0))
                 from unnest(public.arcade_machines()) m),
     'best', (select jsonb_object_agg(m, coalesce((select max(a.score) from public.arcade_plays a where a.user_id = auth.uid() and a.machine = m), 0))
@@ -3591,7 +3591,7 @@ $$;
 revoke all on function public.arcade_state() from public, anon;
 grant execute on function public.arcade_state() to authenticated;
 
--- drop a coin in a machine: 1 coin for 3 credits there
+-- drop a coin in a machine: 1 coin for 1 credit there
 create or replace function public.arcade_coin(p_machine text) returns jsonb
 language plpgsql security definer set search_path = public
 as $$
@@ -3604,11 +3604,11 @@ begin
   if p_machine is null or not (p_machine = any (public.arcade_machines())) then raise exception 'There is no such machine.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('coins:' || me::text, 0)); -- one purchase at a time per player
   select credits into have from public.arcade_credits where user_id = me and machine = p_machine;
-  if coalesce(have, 0) + 3 > 99 then raise exception 'That machine is full of credits. Play a few first.'; end if;
+  if coalesce(have, 0) + 1 > 99 then raise exception 'That machine is full of credits. Play a few first.'; end if;
   if public.coin_balance(me) < 1 then raise exception 'Not enough coins. Play at the card table to earn more.'; end if;
   insert into public.coins (user_id, amount, reason, ref) values (me, -1, 'arcade', p_machine || ':' || gen_random_uuid());
-  insert into public.arcade_credits (user_id, machine, credits) values (me, p_machine, 3)
-    on conflict (user_id, machine) do update set credits = public.arcade_credits.credits + 3, updated_at = now();
+  insert into public.arcade_credits (user_id, machine, credits) values (me, p_machine, 1)
+    on conflict (user_id, machine) do update set credits = public.arcade_credits.credits + 1, updated_at = now();
   return public.arcade_state();
 end $$;
 revoke all on function public.arcade_coin(text) from public, anon;
@@ -6089,6 +6089,7 @@ revoke all on public.tourney_seen from anon, authenticated;
 
 -- every hosted tournament the signed-in player can see: public ones, private ones they may enter, and any they host or are in.
 -- Finished or called off ones for 30 days. Empty for a player the feature is closed to.
+-- 'away': put away after it ended (the X on a finished one's Games tab tile, Jan 1 2027); 'dismissed': put away at any time.
 create or replace function public.tourney_list() returns jsonb
 language sql stable security definer set search_path = public
 as $$
@@ -6105,6 +6106,7 @@ as $$
         'invited', t.visibility <> 'public' and t.host <> auth.uid(),
         'can', t.status = 'open' and public.tourney_allowed(t, auth.uid()),
         'seen', s.seen_at is not null, 'dismissed', s.dismissed_at is not null,
+        'away', s.dismissed_at is not null and t.ended_at is not null and s.dismissed_at >= t.ended_at,
         'next', (select jsonb_build_object('id', m.id, 'game', m.game, 'opens', m.opens_at, 'due', m.due_at, 'day', m.day) from public.tourney_matches m
                  where m.tourney = t.id and m.winner is null and m.done_at is null and auth.uid() in (m.p1, m.p2) order by m.day limit 1)) as j
     from public.tourneys t
@@ -6119,14 +6121,15 @@ $$;
 revoke all on function public.tourney_list() from public, anon;
 grant execute on function public.tourney_list() to authenticated;
 
--- mark tournaments seen (the Tournaments page was opened) or dismissed (the X on a Games tab tile)
+-- mark tournaments seen (the Tournaments page was opened) or dismissed (the X on a Games tab tile).
+-- A later X moves dismissed_at forward, so one on a finished tournament counts even if its invitation was put away long before.
 create or replace function public.tourney_mark(p_ids uuid[], p_dismiss boolean default false) returns void
 language sql security definer set search_path = public
 as $$
   insert into public.tourney_seen (user_id, tourney, seen_at, dismissed_at)
   select auth.uid(), t.id, now(), case when p_dismiss then now() end from public.tourneys t where t.id = any (p_ids[1:200]) and auth.uid() is not null
   on conflict (user_id, tourney) do update set seen_at = coalesce(tourney_seen.seen_at, now()),
-    dismissed_at = case when p_dismiss then coalesce(tourney_seen.dismissed_at, now()) else tourney_seen.dismissed_at end;
+    dismissed_at = case when p_dismiss then now() else tourney_seen.dismissed_at end;
 $$;
 revoke all on function public.tourney_mark(uuid[], boolean) from public, anon;
 grant execute on function public.tourney_mark(uuid[], boolean) to authenticated;
@@ -6303,7 +6306,7 @@ on conflict (slug) do nothing;
 update public.tourneys set trophy = 'toast' where slug = 'nye-2026' and trophy is null;
 update public.tourneys set size = 16 where slug = 'nye-2026' and status = 'open' and size = 8;   -- room for 16 (Ruston, Dec 31, 5:57pm)
 -- 65. The Arcade is back in the card game (Ruston, Dec 31, 2026) ----------------------------------------------------------
---   Open again, with coins as before: 1 coin buys 3 credits on a machine. The scores and the trophy holders from before
+--   Open again, with coins as before: 1 coin bought 3 credits on a machine then (1 credit since Jan 1 2027). The scores and the trophy holders from before
 --   Dec 30 were never deleted, so they stand as they were. A fourth machine, Grand Pip Falls ('fullhouse'), joins: its id,
 --   the two checks, arcade_machines() and its Ace trophy (a playing card) in arcade_trophies() are in sections 10 and 26 above.
 --   Credits refunded as coins on Dec 30 stay refunded. The poker tables stay closed.
