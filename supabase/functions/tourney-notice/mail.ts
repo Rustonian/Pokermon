@@ -15,9 +15,9 @@ function parts(d: Due, site: string): Parts {
   // a one-night tournament (section 64 of schema.sql): a round an hour, so its call and its match notice have their own words
   if (x.hourly && d.kind === 'invite') return {
     subject: `Tonight at ${from} Central: ${title}`, head: `One night only, ${me}`,
-    lines: [`${title} starts tonight at ${from} Central. ${MODE[String(x.teams)] || 'Classic'}, a round an hour, and done by midnight. Lose once and thou playest on for third place.`,
-      `Up to 8 play, and it is free. Join before ${from}.`],
-    button: 'Join the tournament', link: page, title: `${title}, tonight at ${from} ⚔️`, body: 'A round an hour, done by midnight. Up to 8 play. What say ye?' };
+    lines: [`${title} starts tonight at ${from} Central. ${MODE[String(x.teams)] || 'Classic'}, a round an hour, and done by midnight.`,
+      `There is room for ${Number(x.room) || 16} duelists, and it is free. Join before ${from}.`],
+    button: 'Join the tournament', link: page, title: `${title}, tonight at ${from} ⚔️`, body: `A round an hour, done by midnight. Room for ${Number(x.room) || 16}. What say ye?` };
   if (x.hourly && d.kind === 'match') return {
     subject: `Thy match is open: thee against ${foe}`, head: `To battle, ${me}!`,
     lines: [`${title}: thy match against ${foe} is open now.`, `Make a move in the first 15 minutes, or forfeit. At ${end} Central an unfinished match is decided: if the game is waiting on thee, thou losest. Otherwise the duelist with less time on the clock wins.`],

@@ -1895,16 +1895,20 @@
   setInterval(() => { if (!app.mode && (!app.page || app.page === 'tourney') && document.visibilityState !== 'hidden') { loadTourney(); if (!app.page) loadTourney(false, HOUSE); } }, 20000);
   // "Winners round 2", "Losers final", "Final"
   // fit: until it starts, a tournament that sizes its bracket to the entries is shown as the bracket it would be right now
-  function tourSize(t) { return !t ? 16 : t.fit ? [16, 32, 64].find(n => t.entries.length <= n) || 128 : t.size || 16; }
+  function tourSize(t) { return !t ? 16 : t.fit ? [16, 32, 64].find(n => t.entries.length <= n) || 128 : nightOpen(t) ? (t.entries.length > 8 ? 16 : 8) : t.size || 16; }
+  // a one-night tournament (schema section 64) before it starts: its format follows the head count when the bracket is drawn. Up to 8 play a
+  // consolation bracket ('third'); 9 to 16 play single elimination. Shown as what it would be right now
+  function nightOpen(t) { return !!(t && t.hourly && t.status === 'open' && t.entries); }
+  function tourFormat(t) { return nightOpen(t) ? (t.entries.length > 8 ? 'single' : 'third') : t && t.format; }
   function matchName(id, t) {
     t = t || tour.data;
     const m = /^([WLF])(\d+)/.exec(id || ''); if (!m) return 'Match';
     const size = tourSize(t), k = Math.round(Math.log2(size)), r = +m[2];
-    if (t && t.format === 'third') { // a consolation bracket (schema section 64): the losers play on, but only for third place
+    if (t && tourFormat(t) === 'third') { // a consolation bracket (schema section 64): the losers play on, but only for third place
       if (m[1] === 'F') return r === 3 ? 'Match for third' : 'Final';
       return m[1] === 'W' ? (r === k - 1 ? 'Semifinal' : 'Round ' + r) : 'Consolation round ' + r;
     }
-    if (t && t.format === 'single') { // single elimination: rounds, then the final and the match for third on the same day
+    if (t && tourFormat(t) === 'single') { // single elimination: rounds, then the final and the match for third on the same day
       if (m[1] === 'F') return r === 3 ? 'Match for third' : 'Final';
       return r === k - 1 ? 'Semifinal' : r === k - 2 ? 'Quarterfinal' : 'Round ' + r;
     }
@@ -1955,7 +1959,10 @@
     const days = {};
     const add = (d, id) => { (days[d] = days[d] || []).includes(id) || days[d].push(id); };
     if (t.matches && t.matches.length) t.matches.filter(m => m.day && (m.id !== 'F2' || m.p1 || !t.matches.some(x => x.id === 'F1' && x.w))).forEach(m => add(m.day, m.b === 'F' ? m.id : m.b + m.r));
-    else if (t.format === 'third') { const k = Math.round(Math.log2(tourSize(t)));
+    else if (tourFormat(t) === 'single') { const k = Math.round(Math.log2(tourSize(t)));
+      for (let r = 1; r < k; r++) add(r, 'W' + r);
+      add(k, 'F1'); add(k, 'F3'); }
+    else if (tourFormat(t) === 'third') { const k = Math.round(Math.log2(tourSize(t)));
       for (let r = 1; r < k; r++) add(r, 'W' + r);
       for (let q = 1; q <= 2 * (k - 2); q++) add(q + 1, 'L' + q);
       add(2 * k - 2, 'F1'); add(2 * k - 2, 'F3'); }
@@ -1968,7 +1975,7 @@
   function scheduleHtml(t) {
     const me = ACCT.uid(), mineDays = new Set(tourMine(t).map(m => m.day));
     if (t.hourly) { const at = Math.floor((tourNow() - Date.parse(t.hourly)) / 3600e3) + 1;
-      return `<div class="box tsched"><h3>Tonight's schedule</h3><p class="muted">A round an hour, ${tzName(t)} time. Be there on the hour: each round ends when the next one starts.</p>
+      return `<div class="box tsched"><h3>Tonight's schedule</h3><p class="muted">A round an hour, ${tzName(t)} time. Be there on the hour: each round ends when the next one starts.${nightOpen(t) ? (t.entries.length > 8 ? ' With 9 or more in, it is single elimination.' : ' This is the schedule for up to 8. If a 9th joins, it becomes single elimination for up to 16.') : ''}</p>
         ${tourDays(t).map(x => `<div class="mrow ${me && mineDays.has(x.d) ? 'me' : ''}"><span><b>${roundAt(t, x.d)}</b>${t.status === 'live' && x.d === at ? ' · now' : ''}</span><span>${x.rounds.map(id => esc(matchName(id, t))).join(', ')}</span></div>`).join('')}</div>`; }
     const here = new Date(tourNow()).toLocaleDateString('en-CA', { timeZone: t.tz }); // today in the tournament's time zone, YYYY-MM-DD
     const today = t.day1 ? Math.round((Date.parse(here + 'T00:00:00Z') - Date.parse(t.day1 + 'T00:00:00Z')) / 864e5) + 1 : 0;
@@ -2294,7 +2301,7 @@
     toast('Put away. It is still under Play, Tournaments.');
   }
   function hDate(ymd) { return ymd ? new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''; }
-  function hHow(t) { return t.format === 'third' ? `${gameName(t)} · One night, a round an hour` : `${gameName(t)} · ${t.format === 'single' ? 'Single' : 'Double'} elimination`; }
+  function hHow(t) { return t.hourly ? `${gameName(t)} · One night, a round an hour` : `${gameName(t)} · ${t.format === 'single' ? 'Single' : 'Double'} elimination`; }
   function hWhen(t) {
     if (t.status === 'off') return 'Called off';
     if (t.status === 'done') return t.champion_name ? `Won by ${t.champion_name}` : 'Finished';
@@ -2398,7 +2405,8 @@
     const t = tour.data, me = ACCT.uid(), inIt = !!me && t.entries.some(e => e.id === me), host = !!me && t.host === me, n = t.entries.length;
     const cap = t.cap || 32, from = t.hourly ? hourOf(t, t.hourly) : '';
     const rules = t.hourly ? `<div class="box trules">
-      <p><b>${esc(gameName(t))}, one night only.</b> A round an hour from ${from} ${tzName(t)}. Lose once and you drop to the consolation bracket, where you play on for third place. The two unbeaten players meet in the final.</p>
+      <p><b>${esc(gameName(t))}, one night only.</b> A round an hour from ${from} ${tzName(t)}. ${t.status === 'open' ? `The format follows the head count at ${from}. <b>Up to 8:</b> lose once and you drop to the consolation bracket, where you play on for third place. <b>9 to 16:</b> single elimination, so one loss and you are out, and the two semifinal losers play for third.`
+        : t.format === 'single' ? 'Single elimination: one loss and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the consolation bracket, where you play on for third place. The two unbeaten players meet in the final.'}</p>
       <p><b>Be there on the hour.</b> If you have not made a move 15 minutes into a round, you forfeit it. When the hour is up, an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
       <p><b>4 to ${cap} players.</b> Joining closes at ${from}, when the bracket is drawn. Seeds follow the leaderboard, and top seeds get first-round byes. With fewer than 4 it is called off.</p>
       ${hPrizes(t)}

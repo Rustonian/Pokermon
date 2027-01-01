@@ -1559,7 +1559,10 @@ begin
   if n < 2 or (n < t.size and not p_force) then return; end if;
   if t.hosted then                                      -- up to 32, in the smallest bracket that fits everyone who joined
     t.size := case when n <= 4 then 4 when n <= 8 then 8 when n <= 16 then 16 else 32 end;
-    update public.tourneys set size = t.size, prizes = case when t.hourly_from is null then public.tourney_host_prizes(n) else prizes end where id = p_t;   -- a one-night one keeps the prizes it was posted with
+    -- a one-night one keeps the prizes it was posted with, and its format follows the head count (section 64): up to 8, the consolation
+    -- bracket; 9 to 16, single elimination with a match for third, so that either way it is over in four rounds
+    update public.tourneys set size = t.size, prizes = case when t.hourly_from is null then public.tourney_host_prizes(n) else prizes end,
+        format = case when t.hourly_from is null then format when n > 8 then 'single' else 'third' end where id = p_t;
   end if;
   if t.fit then
     t.size := case when n <= 16 then 16 when n <= 32 then 32 when n <= 64 then 64 else 128 end;
@@ -6189,7 +6192,7 @@ as $$
     where t.status = 'off' and t.hr between 8 and 20
   )
   select d.tourney, d.user_id, d.kind, d.ref, p.emails, d.push,
-    d.data || jsonb_build_object('name', p.username, 'title', x.name, 'slug', x.slug, 'start', x.start_day, 'teams', x.teams, 'deck', x.deck, 'format', x.format, 'hourly', x.hourly_from is not null,
+    d.data || jsonb_build_object('name', p.username, 'title', x.name, 'slug', x.slug, 'start', x.start_day, 'teams', x.teams, 'deck', x.deck, 'format', x.format, 'hourly', x.hourly_from is not null, 'room', x.size,
       'from', case when x.hourly_from is not null then public.tourney_hour(x.hourly_from, x.tz) end)
   from due d join public.profiles p on p.id = d.user_id join public.tourneys x on x.id = d.tourney
   where public.feature_ok(d.user_id, 'hosted_tournaments') and not exists (select 1 from public.regulars r where r.id = d.user_id)
@@ -6276,7 +6279,9 @@ end $$;
 
 -- 64. The New Year's Eve Tournament: one night, a round an hour (Ruston, Dec 31, 2026) -----------------------------------------
 -- A hosted tournament (section 61) the game posts itself, with two things of its own:
---   hourly_from  round 1 starts then (8 PM Central on Dec 31), and each round after it an hour later. Up to 8 play, Pick 3.
+--   hourly_from  round 1 starts then (8 PM Central on Dec 31), and each round after it an hour later. Pick 3. Up to 8 at first; up to 16 since
+--                5:57pm (Ruston: the 8 places filled in under an hour). With 9 to 16 players it is single elimination with a match for third
+--                (8 PM round 1, 9 PM quarterfinals, 10 PM semifinals, 11 PM the final and the match for third); tourney_start picks by head count.
 --                Joining closes when round 1 starts; the bracket is drawn then (4 or 8 places, byes to the top seeds; under 4, called off).
 --   format 'third'  a consolation bracket (tourney_build, section 10). Lose once and you drop to it, where the best you can do is third.
 --                The two unbeaten players meet in the final. With 8: 8 PM round 1, 9 PM semifinals and consolation round 1,
@@ -6295,6 +6300,7 @@ select 'nye-2026', 'New Year''s Eve Tournament', 8, 1, true, 'America/Chicago', 
 where now() < '2027-01-01T02:00:00Z'::timestamptz
 on conflict (slug) do nothing;
 update public.tourneys set trophy = 'toast' where slug = 'nye-2026' and trophy is null;
+update public.tourneys set size = 16 where slug = 'nye-2026' and status = 'open' and size = 8;   -- room for 16 (Ruston, Dec 31, 5:57pm)
 -- 65. The Arcade is back in the card game (Ruston, Dec 31, 2026) ----------------------------------------------------------
 --   Open again, with coins as before: 1 coin buys 3 credits on a machine. The scores and the trophy holders from before
 --   Dec 30 were never deleted, so they stand as they were. A fourth machine, Grand Pip Falls ('fullhouse'), joins: its id,
