@@ -1,4 +1,4 @@
-// The Arcade page: the room with the machines. Shows your coins, takes a coin for 3 credits on a machine,
+// The Arcade page: the room with the machines. Shows your coins, takes a coin for 1 credit on a machine,
 // and sends you to that machine's own page to play. Coins and credits are handled by cabinet.js.
 // The cabinets are the ones drawn for the free site (branch arcade-site), with the coin slot working again (Dec 31).
 // Every picture on the screens is drawn in code (no art files), and all of it is our own.

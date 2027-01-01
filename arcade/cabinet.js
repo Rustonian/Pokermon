@@ -1,12 +1,12 @@
 // The Arcade: coins, credits and the door check, shared by the Arcade page and every machine.
 //
-// A coin buys 3 credits on one machine. Starting a game there uses 1 credit. Coins and credits live in the
+// A coin buys 1 credit on one machine (3 until Jan 1 2027). Starting a game there uses 1 credit. Coins and credits live in the
 // database (section 26 of supabase/schema.sql); this file only asks for them. It signs in with the same
 // saved session as the card game (same site, same Supabase project), so there is no second sign-in.
 //
 // The card game does not load this file, and nothing here changes the card game.
 //
-//   ARCADE.insertCoin(machine)   spend 1 coin for 3 credits there
+//   ARCADE.insertCoin(machine)   spend 1 coin for 1 credit there
 //   ARCADE.play(machine)         use 1 credit; resolves when the game may start
 //   ARCADE.score(machine, n)     the game just ended with n points: save it and learn where it stands
 //   ARCADE.cabinet(machine, go)  for a machine's own page: draws its Start / Insert coin buttons and
@@ -22,7 +22,7 @@
   var TROPHY = { trebuchet: 'zombie', pizza: 'beer', labyrinth: 'minotaur', fullhouse: 'ace' }, METAL = ['gold', 'silver', 'bronze'];
   var TROPHY_NAME = { zombie: 'Zombie', beer: 'Beer', minotaur: 'Minotaur', ace: 'Ace' };
   var A = {
-    machines: MACHINES, perCoin: 3,
+    machines: MACHINES, perCoin: 1,
     ready: false,        // the first answer from the server is in
     signedIn: false, name: '', uid: '', coins: 0, credits: { trebuchet: 0, pizza: 0, labyrinth: 0, fullhouse: 0 },
     best: { trebuchet: 0, pizza: 0, labyrinth: 0, fullhouse: 0 },   // your own best score on each machine
@@ -51,7 +51,7 @@
   function take(d) {
     if (!d) return;
     A.coins = +d.coins || 0;
-    A.perCoin = +d.per_coin || 3;
+    A.perCoin = +d.per_coin || 1;
     var c = d.credits || {};
     var b = d.best || {}, t = d.top || {};
     for (var k in MACHINES) { A.credits[k] = +c[k] || 0; A.best[k] = +b[k] || 0; A.top[k] = t[k] || []; }
@@ -145,7 +145,7 @@
   // ---------- a machine's own page ----------
   // The page has one <div data-arc="Start"> in its start card and one <div data-arc="Play again"> in its game
   // over card (the words are the button's label), and may have a <span data-arc-credits> in its header and a
-  // <button data-arc-coin> ("Add a coin": 1 coin for 3 more credits here, any time).
+  // <button data-arc-coin> ("Add a coin": 1 coin for 1 more credit here, any time).
   // go() starts the game; it is only ever called after a credit was used.
   A.cabinet = function (machine, go) {
     var spots = [].slice.call(document.querySelectorAll('[data-arc]'));
@@ -184,7 +184,7 @@
         var can = A.ready && A.signedIn && !A.closed;
         coinBtn.disabled = !can || !!A.busy || A.coins < 1;
         coinBtn.innerHTML = A.coinSvg + ' Add a coin';
-        coinBtn.title = !can ? '' : A.coins < 1 ? 'Your wallet is empty' : '1 coin buys ' + A.perCoin + ' credits here. You have ' + A.plural(A.coins, 'coin', 'coins') + '.';
+        coinBtn.title = !can ? '' : A.coins < 1 ? 'Your wallet is empty' : '1 coin buys ' + A.plural(A.perCoin, 'credit', 'credits') + ' here. You have ' + A.plural(A.coins, 'coin', 'coins') + '.';
       }
       spots.forEach(function (el) {
         var label = el.getAttribute('data-arc') || 'Start';
