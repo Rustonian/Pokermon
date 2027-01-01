@@ -2602,3 +2602,28 @@ html:not(.desk) .tavern .tmsg.mine .tshot { margin-left: auto; }
 /* a player who is off the board (board_out): no number, and the row is theirs alone to see */
 .lb tr.lboff td:first-child { opacity: .6; }
 .lb tr.lboff td { font-style: italic; }
+
+/* ---------- Show me: the first battle's helper (Jan 1 2027) ---------- */
+.coachbtn { width: 52px; height: auto; min-height: 44px; padding: 5px 2px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-color: var(--gold); color: var(--text); touch-action: manipulation; }
+.coachbtn small { font: 700 9.5px/1.1 Inter, system-ui, sans-serif; white-space: nowrap; }
+[data-theme="felt"] .coachbtn { border-color: var(--gold); }
+.coachbtn.nudge, .coachbig.nudge { animation: coachnudge 1.3s ease-in-out infinite; }
+@keyframes coachnudge { 0%, 100% { box-shadow: 0 0 0 0 transparent; transform: none; } 50% { box-shadow: 0 0 16px 2px var(--glow2); transform: scale(1.07); } }
+.trysheet .trystuck { font-size: 14px; color: var(--dim); }
+.desk .dmid .dnochat.dcoach { flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.desk .dmid .dcoach .coachbig { width: auto; margin: 0; padding: 9px 18px; font-size: 15px; }
+#coachlayer { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+#coachlayer > * { position: fixed; left: 0; top: 0; will-change: transform; }
+#coachlayer .cring { border: 3px solid var(--gold); border-radius: 13px; box-shadow: 0 0 0 3px #0006, 0 0 18px var(--glow2); animation: coachring .9s ease-in-out infinite alternate; }
+@keyframes coachring { from { opacity: .55; } to { opacity: 1; } }
+#coachlayer .chand { font-size: 34px; line-height: 1; filter: drop-shadow(0 3px 4px #000c); }
+#coachlayer .chand img { width: 34px; height: 34px; }
+#coachlayer .cghost { min-width: 34px; height: 46px; padding: 0 4px; display: grid; place-items: center; background: #fbf8ef; color: #15171c; border: 1px solid #0006; border-radius: 6px; font: 800 15px/1 Inter, system-ui, sans-serif; box-shadow: 0 6px 14px #0009; opacity: 0; transition: opacity .15s; }
+#coachlayer .cghost.r { color: #c62828; }
+#coachlayer .cbub { visibility: hidden; width: min(330px, calc(100vw - 16px)); pointer-events: auto; background: #10131af5; color: #fff; border: 1px solid var(--gold); border-radius: 14px; padding: 11px 13px 10px; font-size: 14px; line-height: 1.38; box-shadow: 0 10px 28px #000b; }
+#coachlayer .cbub p { margin: 0 0 9px; }
+#coachlayer .cbub b { color: var(--gold); }
+#coachlayer .cbtns { display: flex; gap: 8px; }
+#coachlayer .cbtns button { flex: 1; min-height: 38px; border-radius: 10px; border: 1px solid #ffffff4d; background: transparent; color: #fff; font: 700 14px/1 Inter, system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+#coachlayer .cbtns .cdo { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .coachbtn.nudge, .coachbig.nudge, #coachlayer .cring { animation: none; } }

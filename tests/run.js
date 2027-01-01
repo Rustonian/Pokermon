@@ -1429,6 +1429,31 @@ for (const k of keys(M.THEMES)) ok(sql.includes(`'${k}'`) && (wr.match(new RegEx
 }
 // every script in the main folder is loaded by index.html: a merge once dropped mint.js from it, and the Mint was gone without an error
 { const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'); for (const f of fs.readdirSync(ROOT).filter(f => /\.js$/.test(f) && f !== 'sw.js')) ok(page.includes(`src="${f}?v=`), 'index.html', `${f} is not loaded`); }
+// the first battle's fixed deal (demoDeal in app.js, Jan 1 2027): the lessons of the Show me button only make sense while these numbers hold.
+// It is the deal itself, lifted out of app.js and played with the real rules: attach, attack, the computer's written-down turns, retreat, attach, knockout.
+{ const T = 'first battle', src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'), m = /\n  const DEMO = [\s\S]*?\n  function demoDeal\(\) \{[\s\S]*?\n  \}\n/.exec(src);
+  if (ok(!!m, T, 'DEMO and demoDeal() were not found in app.js')) {
+    const demoDeal = new Function('E', m[0] + '\n  return demoDeal;')(E);
+    for (let g = 0; g < 25; g++) {
+      const st = demoDeal(), P = st.players[0], O = st.players[1], run = (p, a) => ok(!E.apply(st, p, a), T, `${a.type} was refused on turn ${st.turnNo}`);
+      const nameOf = (W, i) => E.def(W.chars[i]).id, card = k => (P.hand.find(c => c.r + c.s === k) || {}).id, cpu = n => { for (let i = 0; i < n; i++) run(1, st.demo.cpu.shift()); };
+      ok(st.phase === 'play' && st.turn === 1 && st.turnNo === 1, T, 'the computer does not go first');
+      ok(nameOf(P, P.arena) === 'orc' && nameOf(O, O.arena) === 'white_wizard', T, 'the Arena Players are not War Orc and White Wizard');
+      ok(P.hand.length === 4 && O.hand.length === 4 && P.acts.length === 2 && O.acts.length === 2 && st.deck.length === 44 && new Set([...st.deck, ...P.hand, ...O.hand].map(c => c.id)).size === 52, T, 'the deal lost or doubled a card');
+      cpu(3); ok(st.turn === 0, T, 'the computer\'s first turn did not end');
+      run(0, { type: 'draw' }); ok(!!card('8C'), T, 'your first draw is not the 8 of clubs');
+      run(0, { type: 'attach', iid: P.arena, cardId: card('KC') }); run(0, { type: 'attack', idx: 0 });
+      ok(O.chars[O.arena].dmg === 40, T, 'Club Smash did not leave White Wizard on 50');
+      cpu(3); ok(st.turn === 0 && P.chars[P.arena].dmg === 60 && !st.demo.cpu.length, T, 'Staff of Power did not take the orc to 50');
+      run(0, { type: 'draw' });
+      const orc = P.arena, barb = P.bench.find(i => nameOf(P, i) === 'barbarian');
+      ok(E.retreatCost(P, P.chars[orc]) === 1 && !E.canPay(P.chars[orc], E.def(P.chars[orc]).attacks[1]), T, 'the orc\'s retreat does not cost 1 card');
+      run(0, { type: 'retreat', to: barb, cardIds: P.chars[orc].energy.map(c => c.id) });
+      run(0, { type: 'attach', iid: barb, cardId: card('QC') }); run(0, { type: 'attack', idx: 0 });
+      ok(O.ko.length === 1 && st.pending[0] && st.pending[0].type === 'promote' && st.pending[0].player === 1, T, 'Axe Swing with War Drums did not knock White Wizard out');
+    }
+  }
+}
 console.log(`  Single rule checks done`);
 console.log('');
 if (problems.length) { console.log(`FAILED: ${problems.length}${problems.length >= 40 ? '+' : ''} problem(s) in ${checks.toLocaleString()} checks`); for (const p of problems) console.log('  - ' + p); process.exit(1); }
