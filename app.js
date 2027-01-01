@@ -943,16 +943,216 @@
     const s = !fresh && tryLeft();
     app.guest = true; step('fight');
     if (s) { resumeSolo(s); window.scrollTo(0, 0); return; }
-    const c = TRY_CREW.slice(); for (let i = c.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [c[i], c[j]] = [c[j], c[i]]; }
-    const st = E.newGame(['Challenger', 'Computer'], Math.random, { teams: 'pick3', xmas: false });
-    E.apply(st, 0, { type: 'draftTeam', cids: ['orc', c[0], c[1]] }); E.apply(st, 1, { type: 'draftTeam', cids: c.slice(2, 5) });
-    st.log = ['Your first battle! Three Players a side, last crew standing wins.', 'Each side picks who fights first.'];
+    let st;
+    if (fresh) { // "Fight the computer again": a crew by luck, and you choose who fights first
+      const c = TRY_CREW.slice(); for (let i = c.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [c[i], c[j]] = [c[j], c[i]]; }
+      st = E.newGame(['Challenger', 'Computer'], Math.random, { teams: 'pick3', xmas: false });
+      E.apply(st, 0, { type: 'draftTeam', cids: ['orc', c[0], c[1]] }); E.apply(st, 1, { type: 'draftTeam', cids: c.slice(2, 5) });
+      st.log = ['Another battle! Three Players a side, last crew standing wins.', 'Each side picks who fights first.'];
+    } else st = demoDeal();
     app.box = null; endHold(); app.prev = null; app.seenEvent = 0; app.seenCoin = 0; app.seenPick = 0; app.seenPeek = 0; app.logPrev = null; app.cues = [];
+    if (st.demo) app.seenCoin = null; // no coin to watch: the computer always goes first in this one
     app.xmasTest = false; app.mode = 'cpu'; app.seat = 0; app.state = st; cpuView(); window.scrollTo(0, 0);
     if (!fresh) openSheet(`<div class="trysheet"><h3>You got the orc</h3>
       <p>Knock out all three of the computer’s Players before it gets yours.</p>
       <ol><li><b>Draw</b> a card.</li><li><b>Drag</b> a card onto one of your Players to power up its attacks.</li><li><b>Attack</b> when the button lights up.</li></ol>
+      <p class="trystuck">Stuck? Tap <b>💡 Show me</b>. It points at your next move. Tap it again and it makes the move for you.</p>
       <button class="btn" ${son(closeSheet)}>Let’s fight</button></div>`);
+  }
+  // ---------- Show me: the first battle's helper (Ruston, Jan 1 2027) ----------
+  // A button where the chat button would be, in battles played without an account. One push points at a good next move: a hand
+  // drags the card across, or taps the button to press. A second push, or "Do it for me" in the bubble, makes the move.
+  // The first battle from the front page is the same every time (demoDeal): the same crews, hands and first draws, the War Orc
+  // already in the Arena, and the computer's first two turns written down. So the first pushes teach, in order: draw, attach,
+  // attack, then on the next turn retreat and bring someone in, power him up, attack. After those lessons, and in "Fight the
+  // computer again", it suggests what the computer player would do in your seat (ai.js).
+  // On your second turn the helper also points at the game log once, by itself: "Can't figure out what's going on? Read the game log!"
+  // Nothing here touches the rules: a move made for you goes through act() like a tap. The lessons done are kept in the saved
+  // battle (state.demo.did), so leaving and coming back carries on where it was.
+  const DEMO = { me: ['orc', 'barbarian', 'stressed_mom'], cpu: ['white_wizard', 'zombie_cat_herd', 'snapping_turtle'],
+    hand: ['KC', 'QC', '5H', '9D'], cpuHand: ['JS', '9S', '4D', '6H'],
+    draws: ['3D', '8C', '2S', '7C'], // the top of the draw pile, in the order drawn: computer, you, computer, you
+    acts: ['potion', 'chest'] };
+  // The numbers this deal is built on (tests/run.js plays it): the orc's Club Smash leaves White Wizard on 50 of 90, Staff of Power
+  // takes the orc to 50 of 110, and Barbarian's Axe Swing with War Drums (40 + 10) is exactly the knockout on your second turn.
+  function demoDeal() {
+    const st = E.newGame(['Challenger', 'Computer'], Math.random, { teams: 'pick3', xmas: false });
+    E.apply(st, 0, { type: 'draftTeam', cids: DEMO.me }); E.apply(st, 1, { type: 'draftTeam', cids: DEMO.cpu });
+    const P = st.players[0], O = st.players[1];
+    const all = [...st.deck, ...P.hand, ...O.hand], take = k => all.splice(all.findIndex(c => c.r + c.s === k), 1)[0];
+    P.hand = DEMO.hand.map(take); O.hand = DEMO.cpuHand.map(take);
+    const top = DEMO.draws.map(take); st.deck = [...all, ...top.reverse()]; // cards are drawn from the end
+    const acts = [...st.actDeck, ...P.acts], takeAct = k => acts.splice(acts.findIndex(x => x.k === k), 1)[0];
+    P.acts = DEMO.acts.map(takeAct); st.actDeck = acts;
+    const iid = (W, cid) => Object.keys(W.chars).find(i => E.def(W.chars[i]).id === cid), ww = iid(O, DEMO.cpu[0]), card = k => O.hand.find(c => c.r + c.s === k).id;
+    st.log = ['Your first battle! Three Players a side, last crew standing wins.'];
+    const tails = () => 0.99; // the computer goes first, so your first turn has an attack in it
+    E.apply(st, 0, { type: 'setupPick', iid: iid(P, 'orc') }, tails); E.apply(st, 1, { type: 'setupPick', iid: ww }, tails);
+    st.log = st.log.map(l => /^Coin flip: /.test(l) ? 'The computer goes first, so it can\u2019t attack on its first turn.' : l);
+    st.demo = { did: {}, cpu: [{ type: 'draw' }, { type: 'attach', iid: ww, cardId: card('JS') }, { type: 'endTurn' },
+      { type: 'draw' }, { type: 'attach', iid: ww, cardId: card('9S') }, { type: 'attack', idx: 1 }] };
+    return st;
+  }
+  const coach = { tip: null, sig: '', raf: 0, t0: 0, nudgeTm: 0, logTm: 0 };
+  function coachOn(v) { return !!(app.guest && app.mode === 'cpu' && app.state && v && v.phase === 'play'); }
+  function coachBtn(v) { return coachOn(v) ? `<button class="saybtn coachbtn" id="coachbtn" title="Show me what to do next" aria-label="Show me what to do next" ${on(coachPush)}>💡<small>Show me</small></button>` : ''; }
+  const coachSig = () => { const s = app.state; return s ? [s.phase, s.turnNo, s.turn, s.log.length, s.pending.length, s.t && s.t.drawn, s.t && s.t.playUsed, s.players[0].hand.length, s.players[0].acts.length].join('|') : ''; };
+  // which lessons are behind us, whoever made the move (looked at after every move)
+  function coachMark() {
+    const st = app.state, d = st && st.demo, L = d && d.did;
+    if (!L || st.phase !== 'play') return;
+    const P = st.players[0], orc = Object.values(P.chars).find(c => E.def(c).id === 'orc');
+    if (st.turnNo > 2 || (orc && orc.energy.length)) L.attach = 1;
+    if (st.turnNo > 2) L.attack = 1;
+    if (L.attack && st.turn === 0 && st.t.retreated && !L.retreat) { L.retreat = 1; L.rt = st.turnNo; }
+    if (L.retreat && (st.turnNo > L.rt || st.t.playUsed)) L.attach2 = 1;
+  }
+  // the next move to show: a lesson when one is due, otherwise what the computer player would do in this seat
+  function coachPlan() {
+    const st = app.state, P = st.players[0], O = st.players[1], t = st.t, pd = st.pending[0], L = st.demo && st.demo.did;
+    if (st.phase !== 'play') return null;
+    if (app.hold || app.coin || app.wait || app.dealing || (pd ? pd.player !== 0 : st.turn !== 0)) return { key: 'wait', say: 'The computer is having its turn. Watch what it does, then it is you.' };
+    const arena = P.arena && P.chars[P.arena], is = (c, id) => !!c && E.def(c).id === id, card = k => P.hand.find(c => c.r + c.s === k);
+    let a = null, lesson = '';
+    if (!pd && t.drawn === false) a = { type: 'draw' };
+    else if (!pd && L && arena) {
+      const pay = E.def(arena).attacks.findIndex((x, i) => E.canPay(arena, x) && !E.attackOff(arena, i) && !E.resting(arena, x) && !E.spent(arena, x));
+      const barb = P.bench.find(i => is(P.chars[i], 'barbarian')), cost = E.retreatCost(P, arena);
+      if (!L.attach && is(arena, 'orc') && !t.playUsed && card('KC')) { a = { type: 'attach', iid: P.arena, cardId: card('KC').id }; lesson = 'attach'; }
+      else if (!L.attack && st.turnNo > 1 && !t.sleepBlocked && pay >= 0) { a = { type: 'attack', idx: pay }; lesson = 'attack'; }
+      else if (L.attack && !L.retreat && is(arena, 'orc') && arena.dmg > 0 && !t.retreated && !t.playUsed && barb && card('QC') && arena.energy.length >= cost && !arena.status.noRetreat)
+        { a = { type: 'retreat', to: barb, cardIds: arena.energy.slice().sort((x, y) => E.cardValue(x) - E.cardValue(y)).slice(0, cost).map(c => c.id) }; lesson = 'retreat'; }
+      else if (L.retreat && !L.attach2 && is(arena, 'barbarian') && !t.playUsed && card('QC')) { a = { type: 'attach', iid: P.arena, cardId: card('QC').id }; lesson = 'attach'; }
+    }
+    if (!a) { try { a = AI.next(st, 0); } catch (e) { a = null; } }
+    if (!a) return { key: 'none', say: 'Nothing to suggest right now. Try a card, or tap <b>End turn</b>.' };
+    const pc = iid => `[data-drop="pc:${P.chars[iid] ? 0 : 1}:${iid}"]`, nm = c => `<b>${esc(E.def(c).name)}</b>`, lab = c => `<b>${esc(E.cardLabel(c))}</b>`;
+    const tip = { key: JSON.stringify(a), action: a };
+    const ghost = c => ({ ghost: E.cardLabel(c), red: c.s === 'D' || c.s === 'H' });
+    switch (a.type) {
+      case 'draw': return Object.assign(tip, { to: '#deckpile', say: 'Every turn starts with a new card. Tap the deck to draw.' });
+      case 'attach': {
+        const c = P.hand.find(x => x.id === a.cardId), ch = P.chars[a.iid], d = E.def(ch); if (!c || !ch) break;
+        const need = d.attacks.filter(x => !E.canPay(ch, x)).sort((x, y) => x.total - y.total)[0], suit = { D: 'diamonds', C: 'clubs', S: 'spades', H: 'hearts' }[D.CLASSES[d.cls].suit];
+        const cost = need ? ` ${esc(need.name)} needs ${need.total} pips${need.min ? `, ${need.min} of them ${suit}` : ''}, and the ${esc(E.cardLabel(c))} is worth ${E.cardValue(c)}.` : '';
+        return Object.assign(tip, ghost(c), { from: `[data-drag="card:${c.id}"]`, to: pc(a.iid), say: `Drag the ${lab(c)} onto ${nm(ch)}. Attached cards are the pips that pay for attacks.${cost} You get one card play a turn.` });
+      }
+      case 'heal': {
+        const c = P.hand.find(x => x.id === a.cardId), ch = P.chars[a.iid]; if (!c || !ch) break;
+        return Object.assign(tip, ghost(c), { from: `[data-drag="card:${c.id}"]`, to: pc(a.iid), say: `${nm(ch)} is hurt. Drag the ${lab(c)} onto ${nm(ch)} and choose to heal. A heart can heal or attach, and either one is your card play for the turn.` });
+      }
+      case 'attack': {
+        const atk = arena && E.def(arena).attacks[a.idx], foe = O.chars[a.target || O.arena]; if (!atk || !foe) break;
+        return Object.assign(tip, { to: '.tray button[data-key="a"]', say: `<b>${esc(atk.name)}</b> is ready. Tap <b>Attack</b>, pick it, and hit ${nm(foe)}. Attacking ends your turn.` });
+      }
+      case 'retreat': {
+        const inc = P.chars[a.to], d = arena && E.def(arena), n = (a.cardIds || []).length; if (!inc || !d) break;
+        const aura = n < d.retreat && P.bench.find(i => E.def(P.chars[i]).retreatAura);
+        return Object.assign(tip, { to: '.tray button[data-key="r"]', say: `${lesson ? `${nm(arena)} is hurt. ` : ''}Tap <b>Retreat</b> and send in ${nm(inc)}. ${n ? `It costs ${esc(d.name)} ${n} attached card${n === 1 ? '' : 's'}${aura ? `, not ${d.retreat}: that is ${esc(E.def(P.chars[aura]).name)}’s ${esc((E.def(P.chars[aura]).ability || '').split(':')[0])}` : ''}.` : 'It costs nothing.'}${d.benchBoost ? ` From the Bench, ${esc(d.boostName)} adds ${d.benchBoost} to your attacks.` : ''}` });
+      }
+      case 'activity': {
+        const c = P.acts.find(x => x.id === a.actId), d = c && actDef(app.view, c.k); if (!d) break;
+        const on1 = a.iid && (P.chars[a.iid] || O.chars[a.iid]);
+        return Object.assign(tip, { ghost: d.icon || '✦', from: `[data-drag="act:${c.id}"]`, to: on1 ? pc(a.iid) : '.board', say: `Play your <b>${esc(d.name)}</b>: ${esc(d.text)}. Drag it onto ${on1 ? nm(on1) : 'the table'}. Activity cards are extra: they don't use up your card play.` });
+      }
+      case 'promote': { const c = P.chars[a.iid] || O.chars[a.iid]; if (!c) break; return Object.assign(tip, { to: pc(a.iid), say: `Your Arena Player is out. Tap ${nm(c)} and send them into the Arena.` }); }
+      case 'heartDraw': return Object.assign(tip, { to: '.tray button[data-key="d"]', say: 'You are holding a poker hand. Tap <b>Draw</b> to trade it in for new cards.' });
+      case 'endTurn': return Object.assign(tip, { to: '.tray button[data-key="e"]', say: 'Nothing more to do this turn. Tap <b>End turn</b>.' });
+    }
+    return Object.assign(tip, { say: 'There is a good move here. Tap <b>Do it for me</b>, then read the game log to see what it was.' });
+  }
+  function coachPush() {
+    if (!coachOn(app.view)) return;
+    step('help');
+    if (coach.tip && (coach.tip.action || coach.tip.run) && coach.sig === coachSig()) return coachDo(); // the second push makes the move
+    const tip = coachPlan(); if (tip) coachShow(tip);
+  }
+  function coachDo() {
+    const t = coach.tip; coachClear(); if (!t) return;
+    if (t.run) t.run(); else if (t.action && app.mode === 'cpu' && app.guest) act(t.action);
+  }
+  function coachLayer() {
+    let l = document.getElementById('coachlayer');
+    if (!l) { l = document.createElement('div'); l.id = 'coachlayer'; document.body.appendChild(l); }
+    return l;
+  }
+  function coachShow(tip) {
+    coachClear();
+    const l = coachLayer(), can = !!(tip.action || tip.run);
+    l.innerHTML = `${tip.to ? '<div class="cring"></div>' : ''}${tip.ghost ? `<div class="cghost${tip.red ? ' r' : ''}">${esc(tip.ghost)}</div>` : ''}${tip.to ? '<div class="chand" aria-hidden="true">👆</div>' : ''}
+      <div class="cbub" role="status"><p>${tip.say}</p><div class="cbtns">${can ? `<button type="button" class="cdo">${esc(tip.doLabel || 'Do it for me')}</button>` : ''}<button type="button" class="cok">Got it</button></div></div>`;
+    const b = l.querySelector('.cdo'); if (b) b.onclick = coachDo;
+    l.querySelector('.cok').onclick = coachClear;
+    coach.tip = tip; coach.sig = coachSig(); coach.t0 = 0;
+    const btn = document.getElementById('coachbtn'); if (btn) btn.classList.remove('nudge');
+    const to = tip.to && document.querySelector('#app ' + tip.to); if (to && to.scrollIntoView && !to.closest('.tray')) { try { to.scrollIntoView({ block: 'nearest' }); } catch (e) { } }
+    coach.raf = requestAnimationFrame(coachFrame);
+  }
+  function coachClear() {
+    cancelAnimationFrame(coach.raf); coach.raf = 0; coach.tip = null;
+    const l = document.getElementById('coachlayer'); if (l) l.innerHTML = '';
+  }
+  // every frame: the ring sits on the thing to press, the hand travels to it, and the bubble keeps out of the way
+  function coachFrame(ts) {
+    const tip = coach.tip, l = document.getElementById('coachlayer');
+    if (!tip || !l) return;
+    if (!app.mode || !app.guest || sheetOpen() || !$('#overlay').classList.contains('hidden')) return coachClear(); // a pop-up or a choice is open: get out of its way
+    if (!coach.t0) coach.t0 = ts;
+    const q = s => s ? document.querySelector('#app ' + s) : null, to = q(tip.to), from = q(tip.from);
+    const ring = l.querySelector('.cring'), hand = l.querySelector('.chand'), ghost = l.querySelector('.cghost'), bub = l.querySelector('.cbub');
+    const W = window.innerWidth, H = window.innerHeight, R = to && to.getBoundingClientRect(), F = from && from.getBoundingClientRect();
+    const place = (el, x, y) => { el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; };
+    if (ring) { ring.style.display = R ? '' : 'none'; if (R) { place(ring, R.left - 4, R.top - 4); ring.style.width = R.width + 8 + 'px'; ring.style.height = R.height + 8 + 'px'; } }
+    if (hand) {
+      hand.style.display = R ? '' : 'none';
+      if (R) {
+        const tx = R.left + R.width / 2, ty = R.top + R.height * (F ? .5 : .6);
+        let x = tx, y = ty, show = 0;
+        if (F && !calm()) { // press the card, carry it across, let go, again
+          const p = ((ts - coach.t0) % 2400) / 2400, fx = F.left + F.width / 2, fy = F.top + F.height * .4;
+          const k = p < .18 ? 0 : p < .7 ? (p - .18) / .52 : 1, e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+          x = fx + (tx - fx) * e; y = fy + (ty - fy) * e; show = p > .1 && p < .78 ? 1 : 0;
+          hand.style.opacity = p > .9 ? String(Math.max(0, (1 - p) * 10)) : '1';
+        } else if (!calm()) y += Math.sin((ts - coach.t0) / 260) * 5 + 5; // a tap, over and over
+        place(hand, x - 14, y - 2);
+        if (ghost) { ghost.style.opacity = show ? '.95' : '0'; place(ghost, x - 17, y - 50); }
+      } else if (ghost) ghost.style.opacity = '0';
+    }
+    const bw = bub.offsetWidth, bh = bub.offsetHeight;
+    let bx = (W - bw) / 2, by = (H - bh) / 2;
+    if (R) {
+      // above or below the thing to press (and the card being carried, when there is one), and never on top of the Show me button:
+      // the second push has to land on it. Failing those, above the button, then wherever there is room
+      const top = Math.min(R.top, F ? F.top : R.top), bot = Math.max(R.bottom, F ? F.bottom : R.bottom), btn = document.getElementById('coachbtn'), B = btn && btn.getBoundingClientRect();
+      bx = Math.max(8, Math.min(W - bw - 8, R.left + R.width / 2 - bw / 2));
+      const hits = (y, r) => !!r && r.width > 0 && bx < r.right + 6 && bx + bw > r.left - 6 && y < r.bottom + 6 && y + bh > r.top - 6;
+      const fits = y => y >= 6 && y + bh <= H - 6 && !hits(y, B) && !hits(y, R) && !hits(y, F);
+      const spots = [top - bh - 14, bot + 14, R.top - bh - 14, R.bottom + 14, B ? B.top - bh - 12 : -1, B ? B.bottom + 12 : -1];
+      const y = spots.find(fits);
+      by = y != null ? y : R.top + R.height / 2 > H / 2 ? 6 : H - bh - 6;
+    }
+    place(bub, Math.max(8, Math.min(W - bw - 8, bx)), Math.max(6, Math.min(H - bh - 6, by)));
+    bub.style.visibility = 'visible';
+    coach.raf = requestAnimationFrame(coachFrame);
+  }
+  // after every redraw: a tip about a move that has been made goes away, the button asks to be pushed when you sit still,
+  // and the game log gets pointed at once
+  function coachSync() {
+    if (coach.tip && (!app.guest || coach.sig !== coachSig())) coachClear();
+    clearTimeout(coach.nudgeTm);
+    const v = app.view, st = app.state; if (!coachOn(v)) return;
+    const mine = st.pending.length ? st.pending[0].player === 0 : st.turn === 0;
+    if (mine && !coach.tip) coach.nudgeTm = setTimeout(() => { const b = document.getElementById('coachbtn'); if (b && !coach.tip) b.classList.add('nudge'); }, st.demo && st.turnNo <= 2 ? 3000 : 8000);
+    const L = st.demo && st.demo.did;
+    if (L && !L.log && st.turn === 0 && st.turnNo >= 4 && !coach.tip) { clearTimeout(coach.logTm); coach.logTm = setTimeout(coachLog, 900); }
+  }
+  function coachLog() {
+    const st = app.state, L = st && st.demo && st.demo.did;
+    if (!L || L.log || !coachOn(app.view) || st.turn !== 0 || coach.tip) return;
+    if (sheetOpen() || !$('#overlay').classList.contains('hidden') || app.hold || app.coin || app.box) { clearTimeout(coach.logTm); coach.logTm = setTimeout(coachLog, 700); return; }
+    L.log = 1; saveSolo();
+    coachShow({ key: 'log', to: desk() ? '#dlog' : '.mid .logstrip', doLabel: 'Open the log', run: showLog,
+      say: '<b>Can’t figure out what’s going on? Read the game log!</b> Every hit, heal and card played is written down here. This is where you really learn the ins and outs of the game.' });
   }
   // what to do next, in plain words, in the line above a first-timer's hand
   function tryTip(v, ready, playLeft) {
@@ -2488,7 +2688,7 @@
     app.xmasTest = !!xmasTest;
     app.mode = 'cpu'; app.seat = 0; app.state = freshGame([app.name, 'Computer'], null, xmasTest ? true : deck ? false : null, deck); cpuView();
   }
-  function cpuView() { saveSolo(); app.view = E.viewFor(app.state, 0); render(); }
+  function cpuView() { coachMark(); saveSolo(); app.view = E.viewFor(app.state, 0); render(); }
   function cpuDue() {
     const st = app.state;
     if (app.mode !== 'cpu' || !st || st.phase === 'over') return false;
@@ -2503,7 +2703,11 @@
     app.cpuTm = setTimeout(() => {
       if (!cpuDue() || app.box || app.hold || app.peek || app.coin || app.wait || app.dealing) return;
       const st = app.state;
-      let err = E.apply(st, 1, AI.next(st, 1));
+      // the first battle: the computer's first two turns are written down (demoDeal). Anything that no longer fits ends the script
+      const sc = app.guest && st.demo && st.demo.cpu && st.demo.cpu.length ? st.demo.cpu : null;
+      let err = sc ? E.apply(st, 1, sc[0]) : 'none';
+      if (sc) { if (err) st.demo.cpu = []; else sc.shift(); }
+      if (err) err = E.apply(st, 1, AI.next(st, 1));
       if (err) err = E.apply(st, 1, { type: 'endTurn' });
       if (err) E.apply(st, 1, { type: 'draw' });
       cpuView();
@@ -3012,6 +3216,7 @@
       app.hits = null;
     }
     if (drag && drag.active) markTargets();
+    coachSync();
     scheduleAutoEnd(); scheduleCpu();
   }
 
@@ -4118,6 +4323,7 @@
       ${chat ? `<div class="dbox dchat">
         <div class="dchrow"><div id="chatlist" class="chatlist" aria-label="Chat with ${esc(opp)}">${chatHtml()}</div>${(t => t ? `<div class="dtom">${t}</div>` : '')(tomBtn(v))}</div>
         <div class="chatin">${CK.box({ id: 'dsay', ph: 'Say something to ' + opp, aria: 'Message ' + opp, max: CHAT_MAX, tools: gifBtn(), send: on(() => CK.send($('#dsay'))) })}</div></div>`
+      : coachOn(v) ? `<div class="dbox dchat dnochat dcoach"><button class="btn coachbig" id="coachbtn" ${on(coachPush)}>💡 Show me what to do</button><p class="muted">It points at your next move. Push it again and it makes the move for you.</p></div>`
       : `<div class="dbox dchat dnochat"><p class="muted">${app.mode === 'cpu' || app.mode === 'local' ? 'No chat in practice games.' : 'No chat in this game.'}</p></div>`}
     </div>`;
   }
@@ -4216,7 +4422,7 @@
   const MISSILE = '🍅🛸', armed = v => !!(v && v.space);
   function tomOn(v) { return !!(v && v.phase === 'play' && v.players[1 - v.me].arena != null); }
   function tomBtn(v) { return tomOn(v) ? `<button class="tombtn" title="${armed(v) ? 'Fire a homing missile' : 'Throw a tomato'}" aria-label="${armed(v) ? 'Fire a homing missile' : 'Throw a tomato'} at ${esc(v.players[1 - v.me].name)}'s Arena Player" ${on(e => throwTomato(e && e.target && e.target.closest('button')))}>${armed(v) ? MISSILE : '🍅'}</button>` : ''; }
-  function midBtns(v) { const a = sayBtn(v), b = tomBtn(v); return a || b ? `<div class="midbtns">${a}${b}</div>` : ''; }
+  function midBtns(v) { const a = sayBtn(v), b = tomBtn(v), c = coachBtn(v); return a || b || c ? `<div class="midbtns">${c}${a}${b}</div>` : ''; }
   const tomCard = side => document.querySelector(`#app .side.${side} .pc.big`);
   function tomLayer() {
     let l = document.getElementById('tomlayer');
@@ -6169,7 +6375,7 @@
     cloudStop();
     clearTimeout(app.autoTm); clearTimeout(app.boxTm); clearTimeout(app.coinTm); clearTimeout(app.cpuTm); clearTimeout(app.dealTm);
     app.coin = null; app.seenCoin = null; app.pick = null; app.seenPick = null; app.seenPeek = null; app.peek = null; app.ready = false; app.wait = false; app.dealing = false; app.dealNow = false;
-    const guest = app.guest; app.guest = false;
+    const guest = app.guest; app.guest = false; coachClear();
     app.mode = null; app.view = null; app.state = null; app.conn = null; app.peer = null; app.status = '';
     chatSync();
     app.box = null; endHold(); app.seenEvent = null; app.prev = null; app.fresh.clear(); app.hits = null; app.logPrev = null; app.cues = [];
@@ -7960,7 +8166,7 @@
     fbkLoad(false);
   }
   // ---------- newcomers (admins): how far they get, from the step counts ----------
-  const STEPS = [['visit', 'Arrived'], ['fight', 'Started a first battle'], ['fight_done', 'Finished it'], ['signup', 'Made an account'], ['duel', 'Started a duel'], ['duel_done', 'Finished a duel']];
+  const STEPS = [['visit', 'Arrived'], ['fight', 'Started a first battle'], ['help', 'Pushed Show me'], ['fight_done', 'Finished it'], ['signup', 'Made an account'], ['duel', 'Started a duel'], ['duel_done', 'Finished a duel']];
   const STEP_SRC = [['', 'Everyone'], ['page', 'Front page'], ['invite', 'Friend’s invite'], ['dare', 'Dare link']];
   async function showSteps(days, src) {
     days = days || 7; src = src || '';
