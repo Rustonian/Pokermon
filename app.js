@@ -2411,7 +2411,7 @@
       <p><b>4 to ${cap} players.</b> Joining closes at ${from}, when the bracket is drawn. Seeds follow the leaderboard, and top seeds get first-round byes. With fewer than 4 it is called off.</p>
       ${hPrizes(t)}
       ${t.trophy && TROPHIES[t.trophy] ? `<p class="ttroph"><b>Trophies:</b> the top three take home the ${TROPHIES[t.trophy].name} in gold, silver and bronze. <span>${[1, 2, 3].map(i => trophyIcon(t.trophy, i)).join('')}</span></p>` : ''}
-      <p class="muted">Open to everyone with a ranked game. Tournament games don't count on the leaderboard.</p></div>` : `<div class="box trules">
+      <p class="muted">Open to everyone, new players too. Tournament games don't count on the leaderboard.</p></div>` : `<div class="box trules">
       <p><b>${esc(hHow(t))}.</b> ${t.format === 'single' ? 'Lose once and you are out. The two semifinal losers play for third place.' : 'Lose once and you drop to the losers bracket. Lose twice and you are out.'}</p>
       ${t.deck === 'space' ? `<p>Every match is dealt from the Sci-fi deck. <button class="link" ${on(() => showSpaceCards())}>See the cards</button></p>` : t.deck === 'motley' ? '<p>Every match is dealt from the Motley Deck: the cards players have minted, with Classic Players filling in until there are enough.</p>' : ''}
       <p><b>One match a day, ${tourHours(t)}.</b> At ${hourText(t.close_hour || 22)} an unfinished match is decided: if the game has been waiting on you for 10 minutes or more, you lose. Otherwise, whoever has less time on their turn clock wins.</p>
