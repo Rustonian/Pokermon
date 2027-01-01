@@ -6157,7 +6157,7 @@ as $$
     select t.id as tourney, p.id as user_id, 'invite'::text as kind, ''::text as ref, true as push, jsonb_build_object('host', (select username from public.profiles where id = t.host)) as data
     from t join public.profiles p on p.id <> t.host
     where t.status = 'open' and (t.visibility <> 'public' or t.hourly_from is not null) and t.hr between 8 and 20 and p_now - t.created_at < interval '3 days'   -- a one-night one calls everyone who may enter
-      and (t.hourly_from is null or (p_now < t.hourly_from and p_now >= t.hourly_from - interval '3 hours' and public.ranked_games(p.id) >= 1))   -- no sooner than 3 hours before: 5 PM for an 8 PM start
+      and (t.hourly_from is null or (p_now < t.hourly_from and p_now >= t.hourly_from - interval '3 hours'))   -- no sooner than 3 hours before: 5 PM for an 8 PM start. Ranked game or not, like the entry rule (Ruston, Dec 31, 6:42pm)
       and public.tourney_allowed((select y from public.tourneys y where y.id = t.id), p.id)
       and not exists (select 1 from public.tourney_entries e where e.tourney = t.id and e.user_id = p.id)
       and not exists (select 1 from public.tourney_seen s where s.tourney = t.id and s.user_id = p.id and s.dismissed_at is not null)
