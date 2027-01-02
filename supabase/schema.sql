@@ -3374,7 +3374,7 @@ create trigger games_regular_win after update on public.games for each row
 create table if not exists public.tavern_reacts (
   line_id bigint not null references public.tavern (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
-  kind text not null check (kind in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh')),
+  kind text not null,
   created_at timestamptz not null default now(),
   primary key (line_id, user_id, kind)
 );
@@ -3391,6 +3391,10 @@ do $$ begin
   end if;
 end $$;
 
+-- every reaction there is (Jan 1 2027, section 66): the nine on a message's bar, then the ones behind its +. The same list as RX and RX_MORE in app.js
+create or replace function public.react_kinds() returns text[] language sql immutable as $$
+  select array['like', 'dislike', 'heart', 'beer', 'laugh', 'smh', 'bang', 'fire', 'hundred', 'clap', 'hooray', 'pray', 'flex', 'shake', 'fist', 'rofl', 'phew', 'cool', 'loveeyes', 'party', 'smirk', 'hmm', 'yikes', 'blush', 'scream', 'mindblown', 'cry', 'huff', 'rage', 'sleepy', 'clown', 'skull', 'poop', 'eyes', 'crown', 'trophy', 'goat', 'bullseye', 'joker', 'clover', 'zap', 'heartbreak']::text[]
+$$;
 -- react to a Tavern message, or take the reaction back. Returns true when it is now on, false when taken back
 create or replace function public.tavern_react(p_id bigint, p_kind text)
 returns boolean
@@ -3399,7 +3403,7 @@ as $$
 declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in first.'; end if;
-  if p_kind not in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh') then raise exception 'Unknown reaction.'; end if;
+  if not (p_kind = any (public.react_kinds())) then raise exception 'Unknown reaction.'; end if;
   if exists (select 1 from public.chat_bans where user_id = me) then raise exception 'You can''t react in the Tavern.'; end if;
   if not exists (select 1 from public.tavern where id = p_id and kind in ('say', 'keeper')) then raise exception 'That message is gone.'; end if;
   if exists (select 1 from public.tavern_reacts where line_id = p_id and user_id = me and kind = p_kind) then
@@ -3409,6 +3413,7 @@ begin
   if p_kind in ('like', 'dislike') then
     delete from public.tavern_reacts where line_id = p_id and user_id = me and kind = case p_kind when 'like' then 'dislike' else 'like' end;
   end if;
+  if (select count(*) from public.tavern_reacts where line_id = p_id and user_id = me) >= 6 then raise exception 'Six reactions on one message is plenty. Take one back first.'; end if;
   insert into public.tavern_reacts (line_id, user_id, kind) values (p_id, me, p_kind);
   return true;
 end $$;
@@ -3419,9 +3424,8 @@ grant execute on function public.tavern_react(bigint, text) to authenticated;
 -- 23. Two more Tavern reactions (Dec 9): laugh (😂) and smh (🤦). Section 22 above already lists them for a
 --   fresh database; this widens the check on a database that ran section 22 before they were added.
 -- =====================================================================================================
+-- Jan 1 2027: the list is public.react_kinds() now and tavern_react() does the checking (section 66), so the check is gone
 alter table public.tavern_reacts drop constraint if exists tavern_reacts_kind_check;
-alter table public.tavern_reacts add constraint tavern_reacts_kind_check
-  check (kind in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh'));
 
 -- =====================================================================================================
 -- 24. Admin: every game (Dec 10). The admins in chat_admins (section 13) can see every game on the site:
@@ -3609,7 +3613,7 @@ grant execute on function public.admin_games(int, timestamptz) to authenticated;
 create table if not exists public.game_chat_reacts (
   line_id bigint not null references public.game_chat (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
-  kind text not null check (kind in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh')),
+  kind text not null,
   created_at timestamptz not null default now(),
   primary key (line_id, user_id, kind)
 );
@@ -3630,7 +3634,7 @@ as $$
 declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in first.'; end if;
-  if p_kind not in ('like', 'dislike', 'heart', 'beer', 'laugh', 'smh') then raise exception 'Unknown reaction.'; end if;
+  if not (p_kind = any (public.react_kinds())) then raise exception 'Unknown reaction.'; end if;
   if not exists (select 1 from public.game_chat c
                  where c.id = p_id and me in (c.p1, c.p2)) then raise exception 'That message is gone.'; end if;
   if exists (select 1 from public.game_chat_reacts where line_id = p_id and user_id = me and kind = p_kind) then
@@ -3640,6 +3644,7 @@ begin
   if p_kind in ('like', 'dislike') then
     delete from public.game_chat_reacts where line_id = p_id and user_id = me and kind = case p_kind when 'like' then 'dislike' else 'like' end;
   end if;
+  if (select count(*) from public.game_chat_reacts where line_id = p_id and user_id = me) >= 6 then raise exception 'Six reactions on one message is plenty. Take one back first.'; end if;
   insert into public.game_chat_reacts (line_id, user_id, kind) values (p_id, me, p_kind);
   return true;
 end $$;
@@ -6418,3 +6423,11 @@ update public.tourneys set size = 16 where slug = 'nye-2026' and status = 'open'
 --   Credits refunded as coins on Dec 30 stay refunded. The poker tables stay closed.
 insert into public.features (name, open, note) values ('arcade', true, 'The Arcade (section 26): buying credits and starting a game') on conflict (name) do nothing;
 update public.features set open = true where name = 'arcade';
+-- 66. More reactions, and a + for the rest (Ruston, Jan 1 2027) ------------------------------------------------------------
+--   Nine on a message's bar now: the six from before, then ❗ (bang), 🔥 (fire) and 💯 (hundred). A + at the end of the bar opens the rest,
+--   33 more, in the Tavern and in a game's chat alike. The list lives in one place, public.react_kinds() (section 22), and the two
+--   functions check against it; the checks on the tables are gone, since players can only get in through the functions.
+--   New: six of your own on one message at most, so nobody buries a message in icons. Nothing already given is changed or deleted.
+--   The list and the functions are in sections 22 and 25 above; this takes the old checks off a database that has them.
+alter table public.tavern_reacts drop constraint if exists tavern_reacts_kind_check;
+alter table public.game_chat_reacts drop constraint if exists game_chat_reacts_kind_check;
