@@ -1016,8 +1016,8 @@ rules();
   { const g = set('nuclear_reactor', 'emperor', { on: 'QD KD AD' }); does('Meltdown 80', g, 1, 80); ok(g.b.every(c => c.dmg === 20) && g.fb.every(c => c.dmg === 20) && g.A.dmg === 30 && g.A.energy.length === 3, T, 'Meltdown: splash, recoil, and no discard now'); }
   { const g = set('nuclear_reactor', 'emperor', { on: 'KD' }); g.fb[0].cid = 'sb_space_parasite'; ok(g.see(0) === 10, T, 'Radiation Leak: the card does not say 10'); g.hit(0); ok(g.F.status.poison && g.fb[0].dmg === 0 && g.fb.slice(1).every(c => c.dmg === 10) && g.fb.every(c => !c.status.poison), T, 'Radiation Leak: 10 to every opposing Player but the hidden Parasite, poison on the Arena Player only'); }
   { const g = set('singularity', 'emperor', { on: '9D 10D JD' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Runaway Code with a run (plain 50 now)', g, 1, 50); }
-  { const g = set('mutant_clones', 'emperor', { on: '5D 5C 9D 9C' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Pile On, no Tech on the Bench', g, 1, 20); }
-  { const g = set('mutant_clones', 'emperor', { on: '9D 9C' }); g.b.forEach((c, i) => { c.cid = i < 2 ? 'sb_kill_bot' : 'sb_comet'; }); does('Pile On, two Tech on the Bench', g, 1, 40); }
+  { const g = set('mutant_clones', 'emperor', { on: '5D 5C 9D 9C' }); g.b.forEach(c => { c.cid = 'sb_comet'; }); does('Pile On, no Tech on the Bench', g, 1, 40); }
+  { const g = set('mutant_clones', 'emperor', { on: '9D 9C' }); g.b.forEach((c, i) => { c.cid = i < 2 ? 'sb_kill_bot' : 'sb_comet'; }); does('Pile On, two Tech on the Bench', g, 1, 60); }
   { const g = set('mutant_clones', 'emperor', { on: '9D' }); does('Copy Paste', g, 0, 20, { target2: g.fb[0].iid }, true); ok(g.fb[0].dmg === 20, T, 'Copy Paste: the second hit is not 20'); }
   { const g = set('emperor', 'mutant_clones', { on: 'KD QD' }); g.A.energy = K('KD QD'); g.hit(1); ok(g.F.dmg === 0 && g.F.revived && g.O.arena === g.F.iid, T, 'Spare Copy did not bring the Clones back at full HP'); }
   { const g = set('cyborg', 'emperor', { on: 'QS KS' }); does('Arm Cannon on the Bench, any suit', g, 1, 60, { target: g.fb[0].iid }); }

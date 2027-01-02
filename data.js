@@ -306,7 +306,7 @@
     { id: 'sb_mutant_clones', icon: '👥', name: 'Mutant Clones', cls: 'magic', hp: 60, retreat: 1, paper: 45.1, event: 'space', revives: true, reviveFull: true, reviveName: 'Spare Copy',
       ability: 'Spare Copy: once per game, when they are knocked out, they come right back with full HP', attacks: [
       { name: 'Copy Paste', dmg: 20, total: 6, min: 3, effect: 'twinbite', second: 20, text: '20 to the Arena Player and 20 to any other opposing Player' },
-      { name: 'Pile On', dmg: 20, total: 14, min: 8, perBenchCls: { cls: 'magic', n: 10 }, text: 'Does 10 more for each Tech on your Bench' } ] },
+      { name: 'Pile On', dmg: 40, total: 14, min: 8, perBenchCls: { cls: 'magic', n: 10 }, text: 'Does 10 more for each Tech on your Bench' } ] },
     { id: 'sb_cyborg', icon: '🦾', name: 'Cyborg', cls: 'magic', hp: 100, retreat: 2, paper: 52.6, event: 'space', armor: 10,
       ability: 'Armor Plating: takes 10 less damage from every attack', attacks: [
       { name: 'Hydraulic Grip', dmg: 30, total: 9, min: 5, effect: 'noretreat', text: 'Target can\'t retreat next turn' },
