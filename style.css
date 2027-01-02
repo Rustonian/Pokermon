@@ -749,6 +749,7 @@ img.emo{height:1em;width:1em;vertical-align:-.125em;display:inline-block;pointer
 .tavern .tmsg .tname { color: var(--tv-name, #dcc4a0); }
 .tavern .tmsg.mine .tname { color: var(--text); }
 .tavern .ttime { font-size: 11px; color: var(--dim); }
+.tavern .ktag { font-size: 11px; font-style: italic; color: var(--dim); white-space: nowrap; } /* beside the Tavern Keeper's name */
 .tavern .ttext { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .tavern .tev { text-align: center; font-size: 13px; color: var(--dim); padding: 6px 4px; margin: 2px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
 .tavern .tev .tname { color: var(--text); }

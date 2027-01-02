@@ -4822,7 +4822,12 @@
     if (tav.talk) { try { ACCT.dropChannel(tav.talk); } catch (e) { } tav.talk = null; }
     if (tav.feed) { try { ACCT.dropChannel(tav.feed); } catch (e) { } tav.feed = null; }
   }
-  function tavCrest(id, name) { const p = tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
+  // The Tavern Keeper speaks in the chat like anyone else (Jan 1 2027): a line of kind 'say' with no account behind it, posted by the
+  // database when a listed word is said (keeper_hush). She has her own crest and a small "Behind the bar" beside her name.
+  const TK_NAME = 'Tavern Keeper', TK_CREST = { s: 'round', p: 'plain', a: 'orange', b: 'gold', c: 'letter', k: 'bone' };
+  const isKeeper = r => !!r && r.kind === 'say' && !r.user_id && r.name === TK_NAME;
+  const keeperTag = r => isKeeper(r) ? '<span class="ktag">Behind the bar</span>' : '';
+  function tavCrest(id, name) { const p = !id && name === TK_NAME ? { id: null, username: name, crest: TK_CREST } : tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
   // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
   // beer orders show only when they're for you, by you, or by someone in your company (friends and foes)
   // a round for the whole Tavern (data.house) shows to everyone (Dec 16)
@@ -5002,7 +5007,7 @@
     if (r.kind === 'mint') return tavMinted(r);
     const mine = r.user_id === ACCT.uid(), cont = tavJoins(prev, r), it = r.pend;
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}${tav.stick === r.id ? ' tstick' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
-      <div class="tbody">${pinMark(r)}<div class="thead">${nm}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>${shotTag(r)}<div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
+      <div class="tbody">${pinMark(r)}<div class="thead">${nm}${keeperTag(r)}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>${shotTag(r)}<div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
   }
   // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
   // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the six to pick from; on a
@@ -5054,6 +5059,11 @@
     if (e.target.closest('[data-minted]')) { const r = (tav.list || []).find(x => x.id === lid); if (r) showTavMinted(r); return; }
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
+    if (t && t.dataset.n === TK_NAME && lid != null && tav.me && tav.me.admin && isKeeper((tav.list || []).find(r => r.id === lid))) { // no profile to open: an admin can take her line down
+      return void choose(TK_NAME, [{ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' }]).then(pick => {
+        if (pick === 'd') ACCT.tavernDelete(lid).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lid); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
+      });
+    }
     if (line && line.classList.contains('tmsg') && (e.target.closest('[data-rxadd]') || e.target.closest('.ttext'))) tavPick(tav.pick === lid ? null : lid);
     else if (tav.pick != null) tavPick(null);
   }
