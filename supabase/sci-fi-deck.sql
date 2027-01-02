@@ -1,7 +1,7 @@
 -- Database update for build 322: the Sci-fi deck and the Space Bar theme, earned with 25 ranked games (section 51 of schema.sql).
 -- Run it after poker-balance.sql and motley-poker.sql, before the site goes out. Made by: python3 tools/schema-diff.py origin/poker-table
 
--- the favorite deck (Dec 22): the one a player's challenges start on. None picked is the Classic Tavern. deck_check still decides who may deal it
+-- the favorite deck (Dec 22): the one a player's challenges start on. None picked is the Classic deck. deck_check still decides who may deal it
 alter table public.profiles add column if not exists fav_deck text;
 
 alter table public.profiles drop constraint if exists profiles_fav_deck_check;

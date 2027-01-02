@@ -158,7 +158,7 @@
   function deckPicker(again) {
     if (!signedIn() || !deckOut()) return '';
     const cur = curDeck(), b = (k, l, sub) => `<button class="opt ${cur === k ? 'on' : ''}" ${son(() => { deckOnce = k; again(); })}>${l}<small>${sub}</small></button>`;
-    return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic Tavern', 'Fantasy Players')}${hasDeck() ? b('space', '🛸 Sci-fi deck', 'Space Players')
+    return `<p class="step">Deck</p><div class="themes decks">${b('classic', holiday() ? '🎄 Christmas' : 'Classic deck', 'Fantasy Players')}${hasDeck() ? b('space', '🛸 Sci-fi deck', 'Space Players')
       : `<button class="opt" ${son(() => showDeck(again))}>${deckWrapped() ? '🎁' : '🔒'} Sci-fi deck<small>${deckWrapped() ? 'Open your gift first' : `Play ${spaceGoal()} ranked games`}</small></button>`}${!mintOk() ? '' : hasMotley() ? b('motley', '🎭 Motley Deck', 'Made by players') : `<button class="opt" ${son(() => showMotley(again))}>🔒 Motley Deck<small>Mint a card</small></button>`}</div>`;
   }
   // the Sci-fi deck: what it is, how to play it, and how close you are to earning it
@@ -180,7 +180,7 @@
   function showDeckCards(k) {
     if (k === 'space') return showSpaceCards();
     if (k === 'motley') return showMotley();
-    openSheet(`<div class="detail"><h3>${holiday() ? '🎄 The Christmas deck' : 'The Classic Tavern deck'}</h3>${rosterHtml(false, false)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
+    openSheet(`<div class="detail"><h3>${holiday() ? '🎄 The Christmas deck' : 'The Classic deck'}</h3>${rosterHtml(false, false)}<button class="btn ghost" ${son(closeSheet)}>Close</button></div>`);
   }
   // how far the deck is from being all player made, and who replaced whom, the newest first
   function motleyProgress() {
@@ -2579,7 +2579,7 @@
       } catch (e) { f.busy = false; f.err = e.message; draw(); }
     }
     function draw() {
-      const decks = [['classic', 'Classic Tavern']].concat(hasDeck() ? [['space', '🛸 Sci-fi deck']] : [], hasMotley() ? [['motley', '🎭 Motley Deck']] : []);
+      const decks = [['classic', 'Classic deck']].concat(hasDeck() ? [['space', '🛸 Sci-fi deck']] : [], hasMotley() ? [['motley', '🎭 Motley Deck']] : []);
       const top = $('#sheet .sheet-panel') ? $('#sheet .sheet-panel').scrollTop : 0;
       openSheet(`<div class="hostsheet"><h3>🏰 Host a tournament</h3>
         <p class="step" id="hnamel">Name</p><input id="hname" aria-labelledby="hnamel" class="tin" maxlength="40" value="${esc(f.name)}" autocomplete="off">
@@ -6214,14 +6214,14 @@
   }
   const sumIntro = () => `<p>${SUN} <b>The Sci-fi deck is on summer vacation.</b> ${Object.keys(E.DATA.SKINS.summer.players).length} Players are in their summer clothes, with the same numbers as ever, and ${esc(sumNames())} have joined the deck. Sci-fi games are dealt this way all through June.</p>`;
   function spaceRulesHtml(n) {
-    return `<p><b>🛸 The Sci-fi deck</b> has ${n || E.SPACE.length} Players. It uses the same rules and playing cards as the Classic Tavern deck. The Activity cards do the same things under names of their own, and so do the classes: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
+    return `<p><b>🛸 The Sci-fi deck</b> has ${n || E.SPACE.length} Players. It uses the same rules and playing cards as the Classic deck. The Activity cards do the same things under names of their own, and so do the classes: ♠ Outlaw beats ♣ Cosmic, ♣ Cosmic beats ♦ Tech, ♦ Tech beats ♠ Outlaw. ♥ Crew have no class bonus and no weakness.</p>
       <p><b>Poker hands:</b> some attacks do more for what is attached to that Player. A <b>run</b> is 3 in a row (Ace high or low), a <b>flush</b> is 3 of one suit, a <b>straight flush</b> is both with the same cards, and <b>face cards</b> are J, Q and K.</p>`;
   }
   // which deck the cards come from: both decks as icons, like the shelf on the You page (Ruston, Dec 23). Not in a game: there it is that game's own deck
   function deckTabs(reg, again, minted) { // minted: offer the minted cards too (they have no Activity cards of their own)
     if (app.mode) return '';
     const cur = app.libDeck === 'space' ? 'space' : app.libDeck === 'minted' && minted ? 'minted' : 'classic', b = (k, l) => `<button type="button" class="dkpick ${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" ${reg(() => { app.libDeck = k; again(); })}>${art('deck-' + (k === 'minted' ? 'motley' : k), '')}<small>${l}</small></button>`;
-    return `<div class="dkpicks" role="group" aria-label="Deck">${b('classic', 'Classic Tavern')}${b('space', summery() ? 'Sci-fi summer' : 'Sci-fi deck')}${minted ? b('minted', 'Minted') : ''}</div>`;
+    return `<div class="dkpicks" role="group" aria-label="Deck">${b('classic', 'Classic deck')}${b('space', summery() ? 'Sci-fi summer' : 'Sci-fi deck')}${minted ? b('minted', 'Minted') : ''}</div>`;
   }
   // the tabs on the Game Info page and the card sheets: words with a line under the open one
   function lineTabs(label, list, cur, reg, go) {
@@ -6581,7 +6581,7 @@
   // every deck has its own badges. The Space Bar's show on your own profile, and on anyone's who has earned one
   function badgeDecks(p) {
     const has = (p && p.badges) || {}, mine = p && p.id === ACCT.uid();
-    const out = [{ key: 'classic', name: 'Classic Tavern', list: BADGES, got: badgesGot(BADGES, has) }];
+    const out = [{ key: 'classic', name: 'Classic deck', list: BADGES, got: badgesGot(BADGES, has) }];
     if (mine ? hasDeck() : Object.keys(has).some(k => k.startsWith('sb_'))) out.push({ key: 'space', name: '🛸 Sci-fi deck', list: SPACE_BADGES, got: badgesGot(SPACE_BADGES, has) });
     return out;
   }
@@ -7461,7 +7461,7 @@
   // Only here, never on the leaderboard. p.decks (player_profile) says which ones they own.
   function decksHtml(p) {
     if (p.regular || isReg(p.id)) return '';
-    const has = p.badges || {}, ds = [{ key: 'classic', name: 'The Classic Tavern deck', n: E.REGULAR.length, kind: 'fantasy', list: BADGES }];
+    const has = p.badges || {}, ds = [{ key: 'classic', name: 'The Classic deck', n: E.REGULAR.length, kind: 'fantasy', list: BADGES }];
     if (deckOut() && (p.decks || []).includes('deck:space')) ds.push({ key: 'space', name: 'The Sci-fi deck', n: E.SPACE.length, kind: 'sci-fi', list: SPACE_BADGES });
     return `<p class="step">Decks</p><div class="tros decksh">${ds.map(d => {
       const tip = `${d.name}: ${d.n} ${d.kind} Players, ${badgesGot(d.list, has)} of its ${d.list.length} badges earned`;
@@ -7495,7 +7495,7 @@
     const deck = (k, name, tip) => { const t = `${name}: ${tip}`; return `<span class="tro dk" role="img" tabindex="0" aria-label="${t}" data-tip="${t}" data-lib="${k}">${art('deck-' + k, name)}<small>${name}</small></span>`; };
     const shut = (k, name, how, go, ico) => `<button class="tro dk shut" aria-label="${name}, ${ico === '🎁' ? 'still wrapped' : 'locked'}. ${how}" ${on(go)}><span class="dkpic">${art('deck-' + k, name)}<i>${ico || '🔒'}</i></span><small>${name}</small><em>${how}</em></button>`;
     const w = walletMine(), goal = spaceGoal(), n = w && w.ranked != null ? Math.min(w.ranked, goal) : null;
-    return `<p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic Tavern', `${E.REGULAR.length} fantasy Players`)}${!deckOut() ? '' : hasDeck() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`)
+    return `<p class="step">Decks</p><div class="tros decksh">${deck('classic', 'Classic deck', `${E.REGULAR.length} fantasy Players`)}${!deckOut() ? '' : hasDeck() ? deck('space', 'Sci-fi deck', `${E.SPACE.length} space Players`)
         : deckWrapped() ? shut('space', 'Sci-fi deck', 'Open your gift on the Games tab', () => showDeck(), '🎁') : shut('space', 'Sci-fi deck', `Play ${goal} ranked games${n == null ? '' : `<br>${n} of ${goal}`}`, () => showDeck())}${!mintOk() ? '' : hasMotley() ? deck('motley', 'Motley Deck', 'Made by its players')
         : shut('motley', 'Motley Deck', 'Mint a card to unlock it', () => showMotley())}</div>${mintRow()}`;
   }
