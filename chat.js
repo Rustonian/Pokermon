@@ -183,7 +183,7 @@
 
   // ---------- the reactions, Reply and Copy on a message ----------
   // They float over the chat, under the message or above it, whichever has room, so nothing else moves. The rest dims.
-  const MENU = 96;
+  const MENU = 156; // the bar's two rows of five, then Reply and Copy
   function menu(box, sel, id) {
     if (!box) return;
     const el = id == null ? null : box.querySelector(sel.replace('?', id));

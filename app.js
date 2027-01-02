@@ -4219,12 +4219,12 @@
     if (!m.c || !chatRxOn()) return '';
     const me = ACCT.uid(), on = gchat.rx.filter(x => x.line_id === m.n);
     const other = app.view ? app.view.players[1 - app.view.me].name : 'Your opponent';
-    const chips = rxs().map(([k, ic, lb]) => {
+    const chips = rxAll().map(([k, ic, lb]) => {
       const who = on.filter(x => x.kind === k); if (!who.length) return '';
       const names = who.map(x => x.user_id === me ? 'You' : other).join(', ');
       return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}">${ic}${who.length > 1 ? `<b>${who.length}</b>` : ''}</button>`;
     }).join('');
-    const bar = `<span class="rxbar" role="group" aria-label="React">${rxs().map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${actIco}</span>`;
+    const bar = `<span class="rxbar" role="group" aria-label="React">${rxs().map(([k, ic, lb], i) => `<button class="rxb${i > 5 ? ' rxx' : ''}${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${rxPlus}${actIco}</span>`;
     return `${chips ? `<span class="treacts">${chips}</span>` : ''}${bar}${actRow}`;
   }
   // the reactions on the messages in the list. tell: a refresh, so a new one from the other player on something you said gets a toast
@@ -4240,7 +4240,7 @@
       if (!tell || !had || gchat.open) return;
       const fresh = rows.filter(x => x.user_id !== me && !old.some(o => rxSame(o, x))).map(x => ({ x, m: gchat.list.find(m => m.n === x.line_id) })).filter(f => f.m && chatMine(f.m)).pop();
       if (!fresh) return;
-      const r = RX.find(a => a[0] === fresh.x.kind), wb = gifUrl(fresh.m.body) ? 'your GIF' : null, body = wb || (fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body);
+      const r = rxAll().find(a => a[0] === fresh.x.kind), wb = gifUrl(fresh.m.body) ? 'your GIF' : null, body = wb || (fresh.m.body.length > 40 ? fresh.m.body.slice(0, 38) + '…' : fresh.m.body);
       toast(`${r ? r[1] : '💬'} ${fresh.m && app.view ? app.view.players[1 - app.view.me].name : 'Your opponent'} reacted to ${wb ? body : `“${body}”`}`);
     }, () => { }); // the table isn't there yet, or the network blinked: the chat still works
   }
@@ -4270,6 +4270,7 @@
   // a click in a game's chat: a reaction, or (phones) the bubble itself, which opens the six under it
   function chatClick(e) {
     const msg = e.target.closest('[data-cm]'), id = msg ? +msg.dataset.cm : null;
+    if (e.target.closest('[data-rxmore]')) { const me = ACCT.uid(); if (id != null) rxMore(gchat.rx.filter(x => x.line_id === id && x.user_id === me).map(x => x.kind), k => chatRxTap(id, k)); return; }
     const rb = e.target.closest('[data-rx]'); if (rb) { if (id != null) chatRxTap(id, rb.dataset.rx); return; }
     if (pendClick(e, chatQ())) return;
     const jp = e.target.closest('[data-jump]'); if (jp) return void chatJump($('#chatlist'), jp.dataset.jump);
@@ -5013,19 +5014,42 @@
     return `<div class="tmsg ${mine ? 'mine' : ''}${cont ? ' cont' : ''}${atMe(r) ? ' atme' : ''}${tavJoins(r, next) ? '' : ' tail'}${it ? ' pend' : ''}${tav.stick === r.id ? ' tstick' : ''}" data-k="${r.id}"${it ? '' : ` data-id="${r.id}"`}><span class="tcrest" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${tavCrest(r.user_id, r.name)}</span>
       <div class="tbody">${pinMark(r)}<div class="thead">${nm}${keeperTag(r)}${regLamp(r.user_id, tsz(18))}${beerChip(r.user_id, tsz(20))}<span class="ttime">${esc(logTime(Date.parse(r.created_at)))}</span></div>${shotTag(r)}<div class="ttext">${tavReOf(r)}${tavText(r)}</div>${it ? CK.pendHtml(it) : rxHtml(r)}</div></div>`;
   }
-  // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message. Under the message, one chip per kind with
+  // Reactions (Dec 9): like, dislike, heart, a draught, a laugh and a facepalm (smh) on any message (more since Jan 1 2027, below). Under the message, one chip per kind with
   // its count (yours lit up; hover shows who). Tapping a message, or the + chip, opens the six to pick from; on a
   // computer they also show when the pointer is over the message. Tapping one again takes it back.
-  const RX = [['like', '👍', 'Like'], ['dislike', '👎', 'Dislike'], ['heart', '❤️', 'Heart'], ['beer', '🍺', 'Cheers'], ['laugh', '😂', 'Laugh'], ['smh', '🤦', 'SMH']];
+  // More of them (Ruston, Jan 1 2027): ❗, 🔥 and 💯 join the six on the bar, and a + at its end opens every reaction there is (rxMore), the
+  // bar's nine and RX_MORE. The database knows the same names: react_kinds() in section 22 of schema.sql. Six of your own on one message at most.
+  const RX = [['like', '👍', 'Like'], ['dislike', '👎', 'Dislike'], ['heart', '❤️', 'Heart'], ['beer', '🍺', 'Cheers'], ['laugh', '😂', 'Laugh'], ['smh', '🤦', 'SMH'],
+    ['bang', '❗', 'Whoa'], ['fire', '🔥', 'Fire'], ['hundred', '💯', '100']];
+  const RX_MORE = [['clap', '👏', 'Clap'], ['hooray', '🙌', 'Hooray'], ['pray', '🙏', 'Please'], ['flex', '💪', 'Strong'], ['shake', '🤝', 'Good game'], ['fist', '👊', 'Fist bump'],
+    ['rofl', '🤣', 'Rolling'], ['phew', '😅', 'Phew'], ['cool', '😎', 'Cool'], ['loveeyes', '😍', 'Love it'], ['party', '🥳', 'Party'], ['smirk', '😏', 'Smirk'],
+    ['hmm', '🤔', 'Hmm'], ['yikes', '😬', 'Yikes'], ['blush', '😳', 'Oh my'], ['scream', '😱', 'Scream'], ['mindblown', '🤯', 'Mind blown'], ['cry', '😭', 'Crying'],
+    ['huff', '😤', 'Huff'], ['rage', '🤬', 'Rage'], ['sleepy', '😴', 'Snore'], ['clown', '🤡', 'Clown'], ['skull', '💀', 'Dead'], ['poop', '💩', 'Stinker'],
+    ['eyes', '👀', 'Eyes'], ['crown', '👑', 'Crown'], ['trophy', '🏆', 'Champ'], ['goat', '🐐', 'The GOAT'], ['bullseye', '🎯', 'Bullseye'], ['joker', '🃏', 'Joker'],
+    ['clover', '🍀', 'Lucky'], ['zap', '⚡', 'Zap'], ['heartbreak', '💔', 'Heartbreak']];
   const rxs = () => cosmic() ? RX.map(x => x[0] === 'beer' ? ['beer', '🍸', 'Cheers'] : x) : RX;
+  const rxAll = () => rxs().concat(RX_MORE);
+  // the + at the end of the bar, and what it opens: every reaction on one card over the page (its own, since a game's chat already sits in the sheet).
+  // mine: the kinds you have on the message, lit. pick(kind) when one is tapped; a tap anywhere else, or Escape, closes it
+  // .rxx: the three newest on the bar, left off it in the narrow chats beside a computer's board (they are behind the + there)
+  const rxPlus = '<button type="button" class="rxb rxplus" data-rxmore title="More reactions" aria-label="More reactions">+</button>';
+  function rxMoreShut() { const el = $('#rxmore'); if (el) el.remove(); }
+  function rxMore(mine, pick) {
+    rxMoreShut();
+    const el = document.createElement('div'); el.id = 'rxmore';
+    el.innerHTML = `<div class="rxm-panel" role="dialog" aria-label="More reactions"><div class="rxm-grid">${rxAll().map(([k, ic, lb]) => `<button type="button" class="rxb${mine.includes(k) ? ' on' : ''}" data-k="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}</div></div>`;
+    el.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b && e.target.closest('.rxm-panel')) return; rxMoreShut(); if (b) pick(b.dataset.k); });
+    document.body.appendChild(el);
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') rxMoreShut(); });
   function rxHtml(r) {
     const me = ACCT.uid(), on = tav.rx.filter(x => x.line_id === r.id), can = !(tav.me && tav.me.banned);
-    const chips = rxs().map(([k, ic, lb]) => {
+    const chips = rxAll().map(([k, ic, lb]) => {
       const who = on.filter(x => x.kind === k); if (!who.length) return '';
       const names = who.map(x => x.user_id === me ? 'You' : (tav.crest[x.user_id] && tav.crest[x.user_id].username) || 'Someone').join(', ');
       return `<button class="trx${who.some(x => x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${esc(lb + ': ' + names)}"${can ? '' : ' disabled'}>${ic}<b>${who.length}</b></button>`;
     }).join('');
-    const bar = can ? `<div class="rxbar" role="group" aria-label="React">${rxs().map(([k, ic, lb]) => `<button class="rxb${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${r.kind === 'say' ? actIco : ''}</div>${r.kind === 'say' ? tav.me && tav.me.admin && !pinned(r) ? actRow.replace('</span>', '<button type="button" data-pin>Pin</button></span>') : actRow : ''}` : '';
+    const bar = can ? `<div class="rxbar" role="group" aria-label="React">${rxs().map(([k, ic, lb], i) => `<button class="rxb${i > 5 ? ' rxx' : ''}${on.some(x => x.kind === k && x.user_id === me) ? ' on' : ''}" data-rx="${k}" title="${lb}" aria-label="${lb}">${ic}</button>`).join('')}${rxPlus}${r.kind === 'say' ? actIco : ''}</div>${r.kind === 'say' ? tav.me && tav.me.admin && !pinned(r) ? actRow.replace('</span>', '<button type="button" data-pin>Pin</button></span>') : actRow : ''}` : '';
     return `${chips ? `<div class="treacts">${chips}${can ? '<button class="trx tradd" data-rxadd aria-label="Add a reaction">+</button>' : ''}</div>` : ''}${bar}`;
   }
   function rxLoad() {
@@ -5053,6 +5077,7 @@
   // a reaction, a name or crest (their menu), or the message itself (opens the reactions under it)
   function tavClick(e) {
     const line = e.target.closest('[data-id]'), lid = line ? +line.dataset.id : null;
+    if (e.target.closest('[data-rxmore]')) { const me = ACCT.uid(); if (lid != null) rxMore(tav.rx.filter(x => x.line_id === lid && x.user_id === me).map(x => x.kind), k => rxTap(lid, k)); return; }
     const rb = e.target.closest('[data-rx]'); if (rb) { if (lid != null) rxTap(lid, rb.dataset.rx); return; }
     if (pendClick(e, tq)) return;
     const jp = e.target.closest('[data-jump]'); if (jp) return void chatJump($('#tavlist'), jp.dataset.jump);
