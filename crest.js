@@ -85,6 +85,16 @@
     feather: ['Feather', 'M67 25C80 40 73 67 48 80L37 91L34 88L44 77C33 56 46 33 67 25ZM63 33L42 80L44.5 81L65.5 34Z', 1],
     gem: ['Gem', 'M34 33H66L79 50L50 89L21 50ZM38 38H62L69 48H31Z', 1],
   };
+  // Behind the bar (Ruston, Jan 1 2027): the Tavern Keeper wears a draught and the Cantina Owner a martini glass. These two symbols and
+  // crests are theirs alone: they are not in CENTERS, so they are no item, the merchant never lists them and no player's crest can use them.
+  const STAFF_MARKS = {
+    draught: ['Draught', 'M22 47C18 41 22 34 29 35C32 28 41 28 45 33C49 28 58 30 58 37C64 37 65 45 61 47ZM25 51H58V89H25ZM62 56H68C74 56 77 60 77 66V73C77 79 74 83 68 83H62V77H67C70 77 71 75 71 73V66C71 64 70 62 67 62H62Z'],
+    martini: ['Martini glass', 'M22 33H78L53 62V83H66V89H34V83H47V62Z' + dot(58, 43, 5.5), 1],
+  };
+  const STAFF = {
+    tavern: { s: 'round', p: 'plain', a: 'orange', b: 'gold', c: 'draught', k: 'bone' },
+    cantina: { s: 'round', p: 'plain', a: 'purple', b: 'teal', c: 'martini', k: 'silver' },
+  };
   const KEYS = ['s', 'p', 'a', 'b', 'c', 'k'];
   // what everyone has from the start, and the crest every account wears until it saves one
   const STARTER = { s: 'shield', p: 'split', a: 'black', b: 'bone', c: 'letter', k: 'bone' };
@@ -135,15 +145,18 @@
 
   let seq = 0;
   // the crest as an inline picture. `size` is the width in px; the height is 1.2 times that.
-  function svg(crest, name, size, label) {
-    const c = clean(crest) || defaultFor(name), sh = SHAPES[c.s], id = 'crk' + (++seq), w = size || 24;
+  function svg(crest, name, size, label) { return draw(clean(crest) || defaultFor(name), name, size, label); }
+  // the crest of whoever is behind the bar: 'tavern' (the Tavern Keeper) or 'cantina' (the Cantina Owner)
+  function staff(who, size, label) { return draw(STAFF[who] || STAFF.tavern, '', size, label); }
+  function draw(c, name, size, label) {
+    const sh = SHAPES[c.s], id = 'crk' + (++seq), w = size || 24, mark = CENTERS[c.c] || STAFF_MARKS[c.c];
     const pat = PATTERNS[c.p][1];
     const field = pat ? `<path d="${pat()}" fill="${hex(c.b)}"/>`
       : `<path d="${sh[1]}" transform="translate(50 60) scale(.78) translate(-50 -60)" fill="none" stroke="${hex(c.b)}" stroke-width="5"/>`;
     const out = c.k === 'black' ? hex('bone') : DARK, m = sh[3];
     const mid = c.c === 'letter'
       ? `<text x="50" y="${(sh[2] + 0.36 * 58 * m).toFixed(1)}" text-anchor="middle" font-family="UnifrakturCook, 'Old English Text MT', serif" font-size="${(58 * m).toFixed(1)}" font-weight="700" fill="${hex(c.k)}" stroke="${out}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${initial(name)}</text>`
-      : `<path d="${CENTERS[c.c][1]}"${CENTERS[c.c][2] ? ' fill-rule="evenodd"' : ''} transform="translate(50 ${sh[2]}) scale(${m}) translate(-50 -60)" fill="${hex(c.k)}" stroke="${out}" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke"/>`;
+      : `<path d="${mark[1]}"${mark[2] ? ' fill-rule="evenodd"' : ''} transform="translate(50 ${sh[2]}) scale(${m}) translate(-50 -60)" fill="${hex(c.k)}" stroke="${out}" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke"/>`;
     return `<svg class="crest" width="${w}" height="${Math.round(w * 1.2)}" viewBox="0 0 100 120" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>` +
       `<clipPath id="${id}"><path d="${sh[1]}"/></clipPath><g clip-path="url(#${id})"><rect width="100" height="120" fill="${hex(c.a)}"/>${field}</g>` +
       `<path d="${sh[1]}" fill="none" stroke="${edge(c)}" stroke-width="3" stroke-linejoin="round"/>${mid}</svg>`;
@@ -160,7 +173,7 @@
   // is this color light enough to need dark lettering on top of it?
   const light = k => ['gold', 'silver', 'bone', 'orange'].includes(k);
 
-  const api = { COLORS, INKS, SHAPES, PATTERNS, CENTERS, KEYS, STARTER, FREE, SYMBOL_BADGE, ITEMS, KIND, needs, itemName, clean, defaultFor, random, initial, svg, back, ink, hex, light };
+  const api = { COLORS, INKS, SHAPES, PATTERNS, CENTERS, KEYS, STARTER, FREE, SYMBOL_BADGE, ITEMS, KIND, needs, itemName, clean, defaultFor, random, initial, svg, staff, back, ink, hex, light };
   if (typeof window !== 'undefined') window.POKERMON_CREST = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

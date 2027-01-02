@@ -2008,6 +2008,7 @@ html:not(.desk) .tavroom:has(#tavin:focus) > .tavwrap { margin-top: calc(8px + e
 .tkhead small { display: block; font-size: 12px; color: var(--tv-d9b98a, #b39d82); }
 .tkface { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--tv-0d0906, #17100b); border: 1px solid var(--tv-f0a24a80, #ead9bd38); font-size: 22px; }
 .tkface .emo { width: 26px; height: 26px; vertical-align: 0; }
+.tkface.tkcrest { background: none; border: 0; border-radius: 0; } /* the Tavern Keeper's or Cantina Owner's own crest */
 .tavern .tkeep .ttext { font-size: 15px; line-height: 1.42; cursor: pointer; }
 .tkeep p { margin: 0 0 9px; color: inherit; }
 .tkeep p:last-child { margin-bottom: 0; }

@@ -37,7 +37,7 @@
   // Themes that are earned. Each is an item, 'table:<id>'. The Space Bar and the Sci-fi deck ('deck:space') are a gift for finishing
   // 25 ranked games, won or lost (Ruston, Dec 23). Neither is sold. The count and the goal come with the wallet (section 51 of schema.sql).
   const SPACE_FELTS = [['space', 'Space Bar', '#0b0a24']];
-  const FELT_NOTE = { space: 'More than a background. The Tavern becomes the Space Bar, with a new menu of 52 cosmic drinks in place of the draughts.' };
+  const FELT_NOTE = { space: 'More than a background. The Tavern becomes the Cantina, with a new menu of 52 cosmic drinks in place of the draughts.' };
   // what this account owns, as last heard from the database (loadWallet), so the right look is there the moment the page opens
   const ownedNow = () => store.get('pkm-owned') || [];
   const ownsFelt = f => !SPACE_FELTS.some(x => x[0] === f) || ownedNow().includes('table:' + f);
@@ -66,11 +66,13 @@
   function curCards() { const c = store.get('pkm-cards'); return CARDS.some(x => x[0] === c) ? c : store.get('pkm-skin') === 'terminal' ? 'cb' : 'classic'; }
   const feltOf = f => allFelts().find(x => x[0] === f) || felts()[0];
   function curFelt() { const f = store.get(feltKey()), L = allFelts(); return L.some(x => x[0] === f) && ownsFelt(f) ? f : L[0][0]; }
-  // On the Space Bar background you drink at the Space Bar instead of the Tavern (Ruston, Dec 22): the same room and the same chat for
-  // everyone, but on your screen it has the Space Bar's name, colors and menu, and every Tavern mug is a martini glass (barSeen).
+  // On the Space Bar background you drink at the Cantina instead of the Tavern (Ruston, Dec 22): the same room and the same chat for
+  // everyone, but on your screen it has the Cantina's name, colors and menu, and every Tavern mug is a martini glass (barSeen).
+  // The room is the Cantina and whoever keeps it the Cantina Owner (Ruston, Jan 1 2027; they were the Space Bar and the Bartender).
+  // The theme that brings it is still called Space Bar.
   const cosmic = () => curFelt() === 'space';
   // a line of screen text that names the Tavern, as the bar you are in. Never used on what a player typed.
-  function barTxt(t) { return cosmic() ? t.replace(/Tavern Keeper|Tavern Keep\b/g, 'Bartender').replace(/Tavern/g, 'Space Bar') : t; }
+  function barTxt(t) { return cosmic() ? t.replace(/Tavern Keeper|Tavern Keep\b/g, 'Cantina Owner').replace(/Tavern/g, 'Cantina') : t; }
   // pick a table. The Space Bar's is not part of Christmas or summer, so it is kept when the season ends.
   function setFelt(f) {
     const was = cosmic();
@@ -543,12 +545,12 @@
   function showFeltGift(f) {
     const bar = f === 'space', name = feltOf(f)[1], more = nextGift(giftsDue().length - 1).map(b => [b[0], 'alt', b[2]]);
     const mine = () => { if (!ownsFelt(f)) ownedHeard(ownedNow().concat('table:' + f)); };
-    const use = () => { mine(); setFelt(f); if (bar && !more.length) navGo('tavern'); else giftDone(); toast(bar ? 'Welcome to the Space Bar.' : `${name} is on.`); };
+    const use = () => { mine(); setFelt(f); if (bar && !more.length) navGo('tavern'); else giftDone(); toast(bar ? 'Welcome to the Cantina.' : `${name} is on.`); };
     window.MOTLEY_GIFT.show({
       title: bar ? 'A place to play it' : 'A gift for thee', sub: bar ? 'Something to match your new Sci-fi deck.' : 'A new theme for your table.',
-      prize: feltArt(f), won: bar ? 'The Space Bar is open!' : `${esc(name)} is yours!`,
-      text: bar ? `A new theme to match your Sci-fi deck. While you use it, the Space Bar replaces the Tavern and pours its own menu of ${SB.SPACE_DRINKS.length} cosmic drinks. Same room, same friends.` : `${FELT_NOTE[f] || ''} Change it any time in Settings.`,
-      buttons: [[bar && !more.length ? 'Take me to the Space Bar' : 'Use this theme', '', use]].concat(more, [['Keep the one I have', 'alt', () => { giftDone(); toast('It is in Settings, under Theme, whenever you want it.'); }]]),
+      prize: feltArt(f), won: bar ? 'The Cantina is open!' : `${esc(name)} is yours!`,
+      text: bar ? `The Space Bar theme, to match your Sci-fi deck. While you use it, the Cantina replaces the Tavern and pours its own menu of ${SB.SPACE_DRINKS.length} cosmic drinks. Same room, same friends.` : `${FELT_NOTE[f] || ''} Change it any time in Settings.`,
+      buttons: [[bar && !more.length ? 'Take me to the Cantina' : 'Use this theme', '', use]].concat(more, [['Keep the one I have', 'alt', () => { giftDone(); toast('It is in Settings, under Theme, whenever you want it.'); }]]),
       play: (n, o) => SFX.play(n, o),
       onOpen: () => { giftSeen(feltGift(f), 1); mine(); },
       onLater: giftDone,
@@ -4812,10 +4814,12 @@
   }
   // The Tavern Keeper speaks in the chat like anyone else (Jan 1 2027): a line of kind 'say' with no account behind it, posted by the
   // database when a listed word is said (keeper_hush). She has her own crest and a small "Behind the bar" beside her name.
-  const TK_NAME = 'Tavern Keeper', TK_CREST = { s: 'round', p: 'plain', a: 'orange', b: 'gold', c: 'letter', k: 'bone' };
+  const TK_NAME = 'Tavern Keeper';
+  // her crest is a draught; on the Space Bar theme she is the Cantina Owner, with a martini glass (Ruston, Jan 1 2027)
+  const keeperCrest = size => CR ? CR.staff(cosmic() ? 'cantina' : 'tavern', size) : '';
   const isKeeper = r => !!r && r.kind === 'say' && !r.user_id && r.name === TK_NAME;
   const keeperTag = r => isKeeper(r) ? '<span class="ktag">Behind the bar</span>' : '';
-  function tavCrest(id, name) { const p = !id && name === TK_NAME ? { id: null, username: name, crest: TK_CREST } : tav.crest[id] || { id, username: name }; return crestOf(p, 26); }
+  function tavCrest(id, name) { return !id && name === TK_NAME ? keeperCrest(26) : crestOf(tav.crest[id] || { id, username: name }, 26); }
   // the Tavern shows what players say and their beer orders (Dec 8: messages only; old win, badge and gauntlet lines stay hidden)
   // beer orders show only when they're for you, by you, or by someone in your company (friends and foes)
   // a round for the whole Tavern (data.house) shows to everyone (Dec 16)
@@ -4875,7 +4879,7 @@
   function keeperHtml(r) {
     const t = keeperTell(r); if (!t) return '';
     const x = s => esc(s).replace(/\[\[([^|\]]*)\|([0-9a-f-]{36})\]\]/g, '<b class="tname" data-u="$2" data-n="$1">$1</b>');
-    return `<div class="tkeep"><div class="tkhead"><span class="tkface">${cosmic() ? '🛸' : '🍻'}</span><span><b>${barTxt('The Tavern Keeper')}</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(ago(r.created_at))}</span></div>
+    return `<div class="tkeep"><div class="tkhead"><span class="tkface tkcrest">${keeperCrest(34)}</span><span><b>${barTxt('The Tavern Keeper')}</b><small>${esc(t.head)}</small></span><span class="ttime">${esc(ago(r.created_at))}</span></div>
       <div class="ttext"><p>${x(t.intro)}</p>${t.matches.length ? `<ul class="tkm">${t.matches.map(m => `<li>${x(m)}</li>`).join('')}</ul>` : ''}
       ${t.stats.length ? `<dl class="tkstats">${t.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${x(v)}</dd></div>`).join('')}</dl>` : ''}
       ${t.gone ? `<p>${x(t.gone)}</p>` : ''}${t.crown ? `<p class="tkcrown">🏆 ${x(t.crown)}</p>` : ''}
@@ -4977,10 +4981,10 @@
   function tavReOf(r) {
     const re = r.data && r.data.re; if (!re) return '';
     const o = (tav.list || []).find(x => x.id === re.id), gone = !o || muted().includes(o.user_id);
-    return chatQuote(gone ? 0 : o.id, (o ? o.user_id : re.uid) === ACCT.uid() ? 'You' : re.name || 'Someone', gone ? 'This message is no longer here' : chatSnip(o.body));
+    return chatQuote(gone ? 0 : o.id, (o ? o.user_id : re.uid) === ACCT.uid() ? 'You' : re.name === TK_NAME && !(o ? o.user_id : re.uid) ? barTxt(TK_NAME) : re.name || 'Someone', gone ? 'This message is no longer here' : chatSnip(o.body));
   }
   function tavLine(r, prev, next) {
-    const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(r.name || 'Someone')}</b>`;
+    const nm = `<b class="tname" data-u="${esc(r.user_id || '')}" data-n="${esc(r.name || '')}">${esc(isKeeper(r) ? barTxt(TK_NAME) : r.name || 'Someone')}</b>`;
     if (r.kind === 'beer') {
       const d = r.data || {}, b = beerOf(barSeen(d.beer)), forMe = !d.for || d.for === r.user_id;
       if (d.house) { // a round for the whole Tavern, or a tab left open for whoever walks in
@@ -5048,7 +5052,7 @@
     const t = e.target.closest('[data-u]');
     if (t && t.dataset.u) return tavernWho(t.dataset.u, t.dataset.n, lid);
     if (t && t.dataset.n === TK_NAME && lid != null && tav.me && tav.me.admin && isKeeper((tav.list || []).find(r => r.id === lid))) { // no profile to open: an admin can take her line down
-      return void choose(TK_NAME, [{ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' }]).then(pick => {
+      return void choose(barTxt(TK_NAME), [{ label: '🗑️ Delete this message', sub: 'Admin', value: 'd' }]).then(pick => {
         if (pick === 'd') ACCT.tavernDelete(lid).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lid); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
       });
     }
@@ -5286,7 +5290,7 @@
       <p>Type <b>@</b> and a name to call someone over: they get a notification if theirs are on.</p>
       <p>Tap a name to challenge them, buy them ${pour('a draught')}, see their profile, send a friend request, or mute them. Draught orders show only when they're for you, from you, or from someone in your company (your friends and foes, under You). A round for the Tavern shows to everyone.</p>
       <button class="btn ghost" ${son(tavBack)}>${tav.sheet ? barTxt('Back to the Tavern') : 'Got it'}</button>`;
-    const why = '<p><b>Same room, different bar.</b> You are at the Space Bar because that is your theme (in Settings). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
+    const why = '<p><b>Same room, different bar.</b> You are at the Cantina because Space Bar is your theme (in Settings). Everyone on another theme sees the Tavern, and what they drink looks like a martini from here.</p>';
     openSheet(cosmic() ? barTxt(pour(html)).replace('<p>Type <b>@', why + '<p>Type <b>@') : html);
   }
   // the Tavern's room: who's here and coins, the open duels, the chat, and the bar at the bottom with the
@@ -5605,7 +5609,7 @@
     if (!signedIn()) return `<div class="favrow">${mugHtml(f, 1, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${esc(b.name)}</b></span></div>`;
     return `<button class="favrow" ${reg(() => mine ? beerMenu({ uid: p.id, name: p.username, fav: true, back }) : beerMenu(canOrder(f) ? { uid: p.id, name: p.username, pick: f, usual: f } : { uid: p.id, name: p.username }))}>
       ${f ? mugHtml(f, 1, 30) : mugHtml('ipa', 0, 30)}<span><small>Favorite ${barOf(f) === 'space' ? 'drink' : 'draught'}</small><b>${f ? esc(b.name) : 'Pick your favorite'}</b></span>
-      <em>${mine ? (f ? 'Change' : 'Pick') : canOrder(f) ? `Buy ${cocoaTime() ? 'a drink' : 'one'} ${openBar() ? '· free' : '🪙 1'}` : '🛸 Space Bar'}</em></button>`;
+      <em>${mine ? (f ? 'Change' : 'Pick') : canOrder(f) ? `Buy ${cocoaTime() ? 'a drink' : 'one'} ${openBar() ? '· free' : '🪙 1'}` : '🛸 Cantina'}</em></button>`;
   }
 
   // ---------- the beer menu: 52 on tap ----------
@@ -5645,7 +5649,7 @@
     const party = nye ? `<div class="bmcat nyehead" data-suit="N"><b>New Year’s Eve</b><small>One night only</small></div>
       ${NYE_ROWS.map(([g, t]) => `<p class="nyerow">${t}</p><div class="bgrid nye">${NYE_DRINKS.filter(b => b.glass === g).map(tile).join('')}</div>`).join('')}` : '';
     openSheet(`<div class="bmenu${bar === 'space' ? ' bmspace' : ''}">
-      <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Space Bar' : nye ? '🍺 The Tavern Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
+      <div class="bmhead"><h3>${bar === 'space' ? '🛸 The Cantina' : nye ? '🍺 The Tavern Bar' : '🍺 52 on Tap'}</h3>${o.fav ? '' : `<span class="barcoins"><span class="wbag">💰</span>🪙 <span class="bmcoins">${shop.w && shop.uid === ACCT.uid() ? num(shop.w.coins) : '…'}</span></span>`}</div>
       ${nye ? '<p class="openbar"><b>🥂 Open bar!</b> Every drink is free until 3 AM Central.</p>' : ''}
       ${o.fav ? '' : beerWhy(nye ? 'ny_peasant' : their || 'ipa')}
       ${head ? `<p class="bmsub">${head}</p>` : ''}
