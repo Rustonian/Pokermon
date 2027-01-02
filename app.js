@@ -2997,6 +2997,7 @@
   if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(pageHome, 60));
   document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('gmain')) hideTip(); }, { capture: true, passive: true });
   function render() {
+    if (navigator.onLine === false || document.getElementById('offbar')) offBar();
     if (shotHold()) return;
     if (tipFor && !document.contains(tipFor)) hideTip();
     document.documentElement.classList.toggle('pgame', phoneGame());
@@ -4864,7 +4865,8 @@
     openSheet(`<div class="mint"><h3>${esc(c.name)}</h3><div class="mintshow">${mintCard(null, c)}</div><p id="mabout" class="mabout hidden"></p>${c.ability ? `<p class="abline"><b>Ability.</b> ${esc(c.ability)}</p>` : ''}
       <p class="muted">Minted by <b>${esc(r.name || c.by || 'a player')}</b>, ${ago(r.created_at)}. It's in the Motley Deck.</p>
       <button class="btn" ${son(showMint)}>⚒️ Visit the Mint</button>
-      <button class="btn ghost" ${son(back ? tavBack : closeSheet)}>${back ? barTxt('Back to the Tavern') : 'Close'}</button></div>`);
+      <button class="btn ghost" ${son(back ? tavBack : closeSheet)}>${back ? barTxt('Back to the Tavern') : 'Close'}</button>
+      ${signedIn() && r.data.card ? `<p class="prep"><button class="glink" ${son(() => showReport({ kind: 'card', ref: String(r.data.card).replace(/^m(\d+)r\d+$/, '$1'), name: c.name }, () => showTavMinted(r)))}>🚩 Report this card</button></p>` : ''}</div>`);
     const tok = sheetTok, put = t => { r.about = t; const el = $('#mabout'); if (tok === sheetTok && el && t) { el.textContent = t; el.classList.remove('hidden'); } };
     if (r.about != null) put(r.about); else ACCT.cardAbout(r.data.card).then(t => put(t || ''), () => { });
   }
@@ -5276,7 +5278,8 @@
     items.push({ label: '👤 See profile', sub: id === me ? 'Your record, badges and favorite draught' : 'Record, badges and favorite draught', value: 'p' });
     items.push({ label: id === me ? pour('🍺 Order yourself a draught') : `${pour('🍺')} Buy ${esc(name)} ${pour('a draught')}`, sub: beerHeld(id).length >= 2 ? 'Both hands full right now' : cost(1), value: 'b' });
     if (id !== me && !isReg(id)) { const fb = frBtn(id); items.push({ label: fb[0], sub: fb[1], value: 'f' }); }
-    if (id !== me) items.push({ label: isMuted ? '🔊 Unmute' : '🔇 Mute', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hide ${esc(name)}'s messages, on this device`, value: 'm' });
+    if (id !== me) items.push({ label: isMuted ? '✅ Unblock' : '🚫 Block', sub: isMuted ? `See ${esc(name)}'s messages again` : `Hides their messages and stops their challenges`, value: 'm' });
+    if (id !== me && !isReg(id)) items.push(line && line.kind === 'say' ? { label: '🚩 Report this message', sub: 'Tell the keepers of the game', value: 'r' } : { label: `🚩 Report ${esc(name)}`, sub: 'Tell the keepers of the game', value: 'r' });
     if (admin && line && line.kind === 'say') items.push(pinned(line) ? { label: '📌 Unpin this message', sub: 'Admin: it goes back to its place in the chat', value: 'n0' } : { label: '📌 Pin this message', sub: 'Admin: it stays on top', value: 'n' }, { label: '🗑️ Delete this message', sub: 'Admin', value: 'd' });
     if (admin && id !== me) items.push({ label: '⛔ Ban from the Tavern', sub: 'Admin: their messages come down and they can no longer post', value: 'u0' }, { label: '✅ Lift a ban', sub: 'Admin', value: 'u' });
     const pick = await choose(name, items);
@@ -5291,7 +5294,8 @@
     if (pick !== 'u0' && tav.sheet) tavBack();
     if (pick === 'at') atPut(name);
     else if (pick === 'cw') toast(`Your challenge to ${name} is waiting on their answer.`);
-    else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unmuted.` : `${name} is muted. Tap their name again to unmute.`); tavernDraw(); duelPaint(); }
+    else if (pick === 'm') { setMuted(id, !isMuted); toast(isMuted ? `${name} is unblocked.` : `${name} is blocked. Unblock them in Settings.`); tavernDraw(); duelPaint(); }
+    else if (pick === 'r') showReport(line && line.kind === 'say' ? { kind: 'tavern', ref: lineId, user: id, name, said: line.body || '' } : { kind: 'player', user: id, name });
     else if (pick === 'n' || pick === 'n0') tavPin(lineId, pick === 'n');
     else if (pick === 'd') ACCT.tavernDelete(lineId).then(() => { tav.list = (tav.list || []).filter(r => r.id !== lineId); tavernDraw(); toast('Message deleted.'); }, e => toast(e.message));
     else if (pick === 'u0') {
@@ -7557,6 +7561,7 @@
       ${chal}
       ${!mine && !p.regular && signedIn() ? (fb => `<button class="btn alt relbtn" ${son(() => frAct(p.id, p.username, () => showProfile(p.id, fromBoard)))}>${fb[0]} <small>${fb[1]}</small></button>`)(frBtn(p.id)) : ''}
       ${favRow(p, son)}
+      ${signedIn() && !mine && !p.regular ? `<p class="prep"><button class="glink" ${son(() => showReport({ kind: 'player', user: p.id, name: p.username }, () => showProfile(p.id, fromBoard)))}>🚩 Report</button> · <button class="glink" ${son(() => { const was = muted().includes(p.id); setMuted(p.id, !was); toast(was ? `${p.username} is unblocked.` : `${p.username} is blocked. Unblock them in Settings.`); tavernDraw(); duelPaint(); showProfile(p.id, fromBoard); })}>${muted().includes(p.id) ? '✅ Unblock' : '🚫 Block'}</button></p>` : ''}
       ${signedIn() && !mine ? `<button class="btn alt beerbtn" ${son(() => beerBar(p.id, p.username))}>${pour('🍺')} Buy ${esc(p.username)} ${pour('a draught')} <small>${cost(1)}</small></button>` : ''}
       ${p.regular ? `<div class="regular"><b><img class="reglamp" src="emoji/beer/lantern.webp?v=${VER}" alt="">Tavern Regular</b>${p.lore ? `<span>${esc(p.lore)}</span>` : ''}<small>One of the old house players, played by the game itself. The Regulars have left the Tavern and take no new duels.</small></div>
       <button class="btn ghost" ${son(leave)}>${search ? 'Back to search' : 'Close'}</button>` : `
@@ -7643,7 +7648,9 @@
       <p class="step">Help</p>
       <div class="row2"><button class="btn alt" ${son(() => { closeSheet(); showTeach(); })}>Learn to play</button><button class="btn alt" ${son(showFeedback)}>Send feedback</button></div>
       ${signedIn() && !inGame ? `<p class="step">Account</p><button class="btn alt" ${son(showHistory)}>Match history</button>
-        <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>` : ''}
+        <button class="btn alt" ${son(showBlocked)}>Blocked players${muted().length ? ` <small>${muted().length}</small>` : ''}</button>
+        <button class="btn alt" ${son(() => { closeSheet(); signOut(); })}>Sign out</button>
+        <button class="glink dellink" ${son(showDeleteAccount)}>Delete my account</button>` : ''}
       <p class="muted setlegal"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
       <button class="btn ghost" ${son(closeSheet)}>Done</button>`);
   }
@@ -7721,6 +7728,66 @@
       openSheet(profileHtml(p, fromBoard));
       if (id === ACCT.uid() && CR) loadWallet(true).then(w => { const el = $('#pcoins'); if (el) el.textContent = coinTxt(w.coins); }, () => { });
     }, e => { if (tok === sheetTok) openSheet(`<h3>Profile</h3><p>${esc(e.message)}</p><button class="btn ghost" ${son(closeSheet)}>Close</button>`); });
+  }
+
+  // ---------- Report, Block, Delete my account (Jan 2 2027; section 67 of schema.sql) ----------
+  // A report goes to the admin's Feedback list. what: { kind: 'player' | 'tavern' | 'chat' | 'card', user, name, ref, said }
+  const WHYS = [['abuse', 'Harassment or threats'], ['hate', 'Hate or slurs'], ['sexual', 'Sexual content'], ['spam', 'Spam or scams'], ['cheat', 'Cheating'], ['other', 'Something else']];
+  function showReport(what, back) {
+    if (!signedIn()) return toast('Sign in to send a report.');
+    const who = what.name || 'this player', card = what.kind === 'card', st = { why: null };
+    const leave = back || (tav.sheet ? tavBack : closeSheet);
+    const draw = () => {
+      const keep = ($('#rpn') || {}).value || '';
+      const send = e => submitForm(e.target.closest('button'), async () => {
+        if (!st.why) throw new Error('Pick a reason first.');
+        await ACCT.reportSend(what.user, what.kind, what.ref, st.why, ($('#rpn') || {}).value.trim());
+        const blocked = what.user && muted().includes(what.user);
+        if (!what.user || what.user === ACCT.uid() || blocked || card) { leave(); return toast('Report sent. Thank you.'); }
+        const also = await choose('Report sent. Thank you.', [{ label: `🚫 Block ${esc(who)} too`, sub: 'Hides their messages and stops their challenges', value: 1 }], 'A keeper of the game reads every report.');
+        if (also) { setMuted(what.user, true); tavernDraw(); duelPaint(); toast(`${who} is blocked. Unblock them in Settings.`); }
+      });
+      openSheet(`<h3>🚩 Report ${card ? 'this card' : what.kind === 'player' ? esc(who) : 'this message'}</h3>
+        ${what.said ? `<p class="rpsaid"><b>${esc(who)}:</b> ${esc(what.said)}</p>` : ''}
+        <p class="step">What is wrong?</p>
+        <div class="themes rpwhy">${WHYS.filter(w => !card || w[0] !== 'cheat').map(w => `<button class="opt ${st.why === w[0] ? 'on' : ''}" ${son(() => { st.why = w[0]; draw(); })}>${w[1]}</button>`).join('')}</div>
+        <textarea id="rpn" class="fbta" rows="3" maxlength="400" placeholder="Anything to add? (optional)">${esc(keep)}</textarea>
+        <p id="ferr" class="ferr" role="alert"></p>
+        <button class="btn" ${son(send)}>Send report</button>
+        <button class="btn ghost" ${son(leave)}>Cancel</button>`);
+    };
+    draw();
+  }
+  // everyone you have blocked, with a way back (names come from the server, so the list works on a new device too)
+  function showBlocked() {
+    openSheet(`<h3>🚫 Blocked players</h3><p>Loading…</p><button class="btn ghost" ${son(showSettings)}>Back</button>`);
+    const tok = sheetTok, ids = muted();
+    Promise.all(ids.map(id => ACCT.playerProfile(id).then(p => ({ id, name: p ? p.username : null }), () => ({ id, name: null })))).then(rows => {
+      if (tok !== sheetTok) return;
+      const live = rows.filter(r => r.name);
+      openSheet(`<h3>🚫 Blocked players</h3>
+        ${live.length ? `<p class="muted">You don't see their messages, and they can't challenge you or send you a request.</p>${live.map(r => `<div class="frrow blkrow"><span><b>${esc(r.name)}</b></span><button class="btn alt sm" ${son(() => { setMuted(r.id, false); toast(`${r.name} is unblocked.`); showBlocked(); })}>Unblock</button></div>`).join('')}`
+          : '<p class="muted">Nobody. To block someone, tap their name in the Tavern or open their profile.</p>'}
+        <button class="btn ghost" ${son(showSettings)}>Back</button>`);
+    });
+  }
+  function showDeleteAccount() {
+    const name = ACCT.profile && ACCT.profile.username;
+    const go = e => submitForm(e.target.closest('button'), async () => {
+      const typed = $('#delnm').value.trim();
+      if (typed.toLowerCase() !== String(name).toLowerCase()) throw new Error('Type your username exactly as shown.');
+      try { await PUSH.signingOut(); } catch (err) { }
+      await ACCT.deleteAccount(typed);
+      PUSH.badge(0); closeSheet(); toast('Your account is deleted. Fare thee well.');
+    });
+    openSheet(`<h3>Delete your account</h3>
+      <p>This deletes <b>${esc(name)}</b> for good: your profile, crest, coins, badges, trophies, friends, chat messages, games and results. It can't be undone, and nobody can bring it back.</p>
+      <p class="muted">Cards you minted stay in the Motley Deck, without your name. Games you played leave your opponents' records too.</p>
+      <p class="step">Type your username to confirm</p>
+      <input id="delnm" class="fbin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16" placeholder="${esc(name)}">
+      <p id="ferr" class="ferr" role="alert"></p>
+      <button class="btn danger" ${son(go)}>Delete my account for good</button>
+      <button class="btn ghost" ${son(showSettings)}>Keep my account</button>`);
   }
 
   function signOut() { PUSH.signingOut().then(() => ACCT.signOut()).then(() => { PUSH.badge(0); toast('Signed out.'); }); }
@@ -8338,5 +8405,18 @@
     if (ACCT.ready) ACCT.onChange(); // the account can finish loading before this file runs: don't miss a saved game in the address
   }
   if (!window.Peer && !ACCT.enabled) setStatus('Online play could not load. Check your connection and reload.');
+  // ---------- no connection (Jan 2 2027) ----------
+  // A bar across the top while the device says it is offline, with a game against the computer on offer: that one runs on the
+  // device and needs no network. It goes away by itself when the connection is back, and the Games tab loads again.
+  function offBar() {
+    const off = navigator.onLine === false; let b = $('#offbar');
+    document.body.classList.toggle('isoff', off);
+    if (!off) { if (b) { b.remove(); if (!app.mode && signedIn()) { loadGames(true); render(); } } return; }
+    if (!b) { b = document.createElement('div'); b.id = 'offbar'; b.setAttribute('role', 'status'); document.body.appendChild(b); b.addEventListener('click', e => { if (e.target.closest('button')) { closeSheet(); app.name = app.name || (ACCT.profile && ACCT.profile.username) || 'Player 1'; startCpu(); offBar(); } }); }
+    const solo = app.mode === 'cpu' || app.mode === 'local';
+    b.innerHTML = `<span>📡 <b>No connection.</b> ${solo ? 'This game needs none. Play on.' : app.mode ? 'Your move will wait until you are back.' : 'Games with friends wait until you are back.'}</span>${app.mode ? '' : '<button type="button">Play the computer</button>'}`;
+    document.body.style.setProperty('--offh', b.offsetHeight + 'px');
+  }
+  window.addEventListener('offline', offBar); window.addEventListener('online', offBar); offBar(); app.offBar = offBar;
   window.__pokermon = app; app.act = act; app.cloud = cloud; app.refresh = () => (app.mode === "local" || app.mode === "cpu") ? refreshSolo() : render(); // for debugging
 })();

@@ -36,7 +36,7 @@
     if (!t) { t = document.createElement('div'); t.id = 'tip'; t.className = 'tip'; document.body.appendChild(t); }
     t.textContent = el.dataset.tip; t.classList.remove('hidden'); tipFor = el; tipTap = !!timed;
     // an Arcade trophy, tapped: the score, and a way to that machine (a hover tip can't be reached, so it stays words only)
-    const go = !!(timed && el.dataset.go && arcadeOk());
+    const go = false; // (Dec 31) the Tavern's cabinet button is the only way to the Arcade, so a trophy's tip is words only
     t.classList.toggle('golink', go || !!(timed && el.dataset.lib));
     if (go) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.go = el.dataset.go; b.textContent = el.dataset.gotext || 'Play it'; t.appendChild(b); }
     if (timed && el.dataset.lib) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link tipgo'; b.dataset.lib = el.dataset.lib; b.textContent = 'See the cards'; t.appendChild(b); }
@@ -523,7 +523,7 @@
     alive(P).forEach(iid => items.push(...cardOptions(v, c, iid)));
     const why = !mayAct ? 'You can play this on your turn.'
       : !items.length ? "You've used your card play this turn."
-      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' Hearts can attach for their pips or be discarded to heal (either one uses your card play).' : '');
+      : 'Tip: drag the card onto one of your Players.' + (E.isHeart(c) ? ' A heart in your hand can attach for its pips or be discarded to heal. Either one is your card play for the turn.' : '');
     const a = await choose(`${E.cardLabel(c)} (worth ${E.cardValue(c)})`, items, why);
     if (a) runCardAction(a);
   }
