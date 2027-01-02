@@ -1,13 +1,13 @@
 # The Sci-fi deck for the printer: 55 fronts and 55 backs in order, and a proof to print at home.  python3 tools/print-deck/space.py OUT
-# Same card design, size and bleed as build.py. The backs are the deck's own purple, and say PLAYER or ACTIVITY so the piles can be sorted.
+# Same card design, size and bleed as build.py. The backs are the deck's own (space_backs.py): a black hole for Players, a motherboard for Activity cards.
 import sys, os, io, json, subprocess
 OUT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import build as B, base64
 from PIL import Image
 from playwright.sync_api import sync_playwright
 C = json.loads(subprocess.check_output(['node', HERE + '/space.js']))
-def back(kind):
-    a, b, (c, d) = ('#6b5138', '#2c1f13', {'PLAYER': ('#5a38bd', '#150b3b'), 'ACTIVITY': ('#1f8a8c', '#06292e')}[kind]); return B.back('effect').replace(a, c).replace(b, d).replace('EFFECT', kind)
+import space_backs
+def back(kind): return space_backs.BACK[kind](kind)
 def act(a): return B.act(a).replace('#2a6fbd', '#1f8a8c').replace('#0d2f5c', '#06292e')
 CSS = B.CSS + '.a .art{background:radial-gradient(circle at 50% 45%,#e2f8f6,#86cfcc)}.a .kd{color:#cdf2ef}'
 jobs = [(f"{i:02d}-player-{B.slug(p['name'])}", B.player(p), 'PLAYER') for i, p in enumerate(C['players'], 1)]
