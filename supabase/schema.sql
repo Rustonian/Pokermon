@@ -2080,8 +2080,9 @@ on conflict do nothing;
 -- The Tavern Keeper minds the talk (Jan 1 2027, Ruston). A word list only, nobody reads the chat.
 -- Every word on chat_words has a level (edit the table in the Table Editor; lower case letters only):
 --   1  a watch word: the message stays as written, and the Keeper may tell the player to mind their tongue
---   2  starred out, as before, and the Keeper may say something
---   3  the worst: the whole message is wiped before anyone sees it, and the Keeper says so
+--   2  a swear: posted as typed in the Tavern (no stars since Jan 1 2027, Ruston: don't ban cuss words), and the Keeper may say
+--      something. Still refused in usernames and on minted cards (chat_filter)
+--   3  a slur: the whole message is wiped before anyone sees it, and the Keeper says so
 -- She speaks as an ordinary chat line (kind 'say', no user_id, name 'Tavern Keeper'), naming the player. For levels 1 and 2
 -- about one time in three, and never within 3 minutes of her last word. Her lines are in keeper_says ({name} is the player).
 -- Wiped messages are kept in chat_wipes, for admins only, so a ban can be judged later.
@@ -2097,7 +2098,7 @@ insert into public.chat_words (word, level) values
   ('douche', 1), ('turd', 1), ('skank', 1), ('hooker', 1), ('stfu', 1), ('wtf', 1)
 on conflict do nothing;
 
--- levels 2 and 3 are starred out (names, cards and game chat use this too; watch words are left alone)
+-- levels 2 and 3 starred out: used to refuse usernames and words on minted cards, no longer on what is said in the Tavern
 create or replace function public.chat_filter(s text) returns text
 language plpgsql stable set search_path = public
 as $$
@@ -2244,8 +2245,7 @@ begin
     perform public.keeper_hush(me, nm, lvl);
     return null;
   end if;
-  t := public.chat_filter(t);
-  at := public.tavern_mentions(t, me);
+  at := public.tavern_mentions(t, me);   -- swears are posted as typed (Ruston, Jan 1 2027): chat_filter no longer runs here
   insert into public.tavern (kind, user_id, name, body, data)
   values ('say', me, nm, t, nullif(jsonb_strip_nulls(jsonb_build_object('at', at))
     || coalesce(nullif(current_setting('motley.re', true), '')::jsonb, '{}'::jsonb), '{}'::jsonb)) returning id into nid;   -- motley.re: set by tavern_reply
