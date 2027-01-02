@@ -450,6 +450,14 @@
   A.mentionPush = line => { try { if (sb && line && A.uid()) sb.functions.invoke('mention-push', { body: { line } }).catch(() => { }); } catch (e) { } };
   // a muted player can't send me mention notifications either. Best effort: muting itself lives on the device
   A.chatMute = async (ids, on) => { const { error } = await sb.rpc('chat_mute', { p_ids: ids, p_on: !!on }); if (error) fail(error); };
+  // Report and Delete my account (section 67 of schema.sql). A report lands in the admin's Feedback list.
+  A.reportSend = async (user, kind, ref, why, note) => { const { error } = await sb.rpc('report_send', { p_user: user || null, p_kind: kind, p_ref: ref == null ? null : String(ref), p_why: why, p_note: note || null }); if (error) fail(/report_send/i.test(error.message || '') ? 'Reports are not open yet. Use Send feedback in Settings.' : error); };
+  // the account and everything tied to it is gone once this answers; the sign-in kept on this device is dropped too
+  A.deleteAccount = async name => {
+    const { error } = await sb.rpc('delete_account', { p_name: name }); if (error) fail(/delete_account\(/i.test(error.message || '') ? 'Deleting an account is not open yet. Write to hello@motley52.com.' : error);
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { }
+    A.user = null; A.profile = null; changed();
+  };
   // beers (section 17 of schema.sql): every beer poured in the last 30 minutes, with the buyer's name
   A.beers = async () => {
     const { data, error } = await sb.from('beers').select('id, holder, beer, bought_by, created_at, buyer:profiles!beers_bought_by_fkey(username)')
